@@ -415,6 +415,10 @@ public sealed partial class SketchSolveTests
     // (5 December 2026, the sample models: the board mount's three sketches, as an example and as a kept file, recorded from
     // the nodes and checked by hand: four circles of diameter 8 fixed at (±29, ±24.5), four points there, and two at
     // (±34, 0). The Gridfinity bin's one sketch is in its function's body, solved per call, and not among these.)
+    // (5 December 2026, the samples' first review: the board mount's three sketches held by their spacing, not fixed points, so
+    // a different board is a change to its inputs: each centred on the origin by a construction point and symmetric about
+    // it, level and upright, its spacing an hdistance and a vdistance driven by the inputs. Recorded again from the nodes and
+    // checked by hand: the same circles and points to the last digit, (±29, ±24.5) and (±34, 0), 58, 49 and 68 mm apart.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>

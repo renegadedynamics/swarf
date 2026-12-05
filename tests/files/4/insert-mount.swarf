@@ -140,13 +140,46 @@
                   "unit": "mm"
                 }
               }
+            },
+            {
+              "id": "7ee4qbinpj",
+              "name": "hole_spacing_x",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 58,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "uredqb5f8w",
+              "name": "hole_spacing_y",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 49,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "75742yngw5",
+              "name": "screw_spacing",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 68,
+                  "unit": "mm"
+                }
+              }
             }
           ]
         }
       ]
     },
     {
-      "id": "7ee4qbinpj",
+      "id": "fsxkkeqf6a",
       "name": "plate",
       "operation": "part.box",
       "arguments": {
@@ -183,13 +216,13 @@
       }
     },
     {
-      "id": "uredqb5f8w",
+      "id": "cs245gwu6r",
       "operation": "op.fillet",
       "arguments": {
         "edges": {
           "select": "edges",
           "of": {
-            "node": "7ee4qbinpj"
+            "node": "fsxkkeqf6a"
           },
           "steps": [
             {
@@ -226,13 +259,13 @@
       }
     },
     {
-      "id": "75742yngw5",
+      "id": "yz9fbscec2",
       "operation": "select.faces",
       "arguments": {
         "select": {
           "select": "faces",
           "of": {
-            "node": "uredqb5f8w"
+            "node": "cs245gwu6r"
           },
           "steps": [
             {
@@ -271,12 +304,12 @@
       }
     },
     {
-      "id": "fsxkkeqf6a",
+      "id": "v3j3hqpxt7",
       "name": "standoffs",
       "operation": "sketch.drawn",
       "arguments": {
         "plane": {
-          "node": "75742yngw5"
+          "node": "yz9fbscec2"
         }
       },
       "blocks": [
@@ -284,7 +317,35 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "cs245gwu6r",
+              "id": "ueie9ubdpz",
+              "name": "centre",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "construction": {
+                  "boolean": true
+                }
+              }
+            },
+            {
+              "id": "j433usai7t",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "node": "ueie9ubdpz"
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "pa453gw2s5",
               "name": "a",
               "operation": "geometry.circle",
               "arguments": {
@@ -301,7 +362,7 @@
               }
             },
             {
-              "id": "yz9fbscec2",
+              "id": "7ekcnk8948",
               "name": "b",
               "operation": "geometry.circle",
               "arguments": {
@@ -318,7 +379,7 @@
               }
             },
             {
-              "id": "v3j3hqpxt7",
+              "id": "qwm2eg4hnz",
               "name": "c",
               "operation": "geometry.circle",
               "arguments": {
@@ -335,7 +396,7 @@
               }
             },
             {
-              "id": "ueie9ubdpz",
+              "id": "kgq96z6wvd",
               "name": "d",
               "operation": "geometry.circle",
               "arguments": {
@@ -352,111 +413,254 @@
               }
             },
             {
-              "id": "j433usai7t",
-              "operation": "constraint.fix",
-              "arguments": {
-                "target": {
-                  "path": {
-                    "root": {
-                      "node": "cs245gwu6r"
-                    },
-                    "steps": [
-                      "center"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "pa453gw2s5",
-              "operation": "constraint.fix",
-              "arguments": {
-                "target": {
-                  "path": {
-                    "root": {
-                      "node": "yz9fbscec2"
-                    },
-                    "steps": [
-                      "center"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "7ekcnk8948",
-              "operation": "constraint.fix",
-              "arguments": {
-                "target": {
-                  "path": {
-                    "root": {
-                      "node": "v3j3hqpxt7"
-                    },
-                    "steps": [
-                      "center"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "qwm2eg4hnz",
-              "operation": "constraint.fix",
-              "arguments": {
-                "target": {
-                  "path": {
-                    "root": {
-                      "node": "ueie9ubdpz"
-                    },
-                    "steps": [
-                      "center"
-                    ]
-                  }
-                }
-              }
-            },
-            {
-              "id": "kgq96z6wvd",
-              "operation": "constraint.equal",
-              "arguments": {
-                "a": {
-                  "node": "cs245gwu6r"
-                },
-                "b": {
-                  "node": "yz9fbscec2"
-                }
-              }
-            },
-            {
               "id": "fb6j5h7jrs",
-              "operation": "constraint.equal",
+              "operation": "constraint.horizontal",
               "arguments": {
                 "a": {
-                  "node": "cs245gwu6r"
+                  "path": {
+                    "root": {
+                      "node": "pa453gw2s5"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
                 },
                 "b": {
-                  "node": "v3j3hqpxt7"
+                  "path": {
+                    "root": {
+                      "node": "7ekcnk8948"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
                 }
               }
             },
             {
               "id": "jm3xceuavp",
-              "operation": "constraint.equal",
+              "operation": "constraint.horizontal",
               "arguments": {
                 "a": {
-                  "node": "cs245gwu6r"
+                  "path": {
+                    "root": {
+                      "node": "qwm2eg4hnz"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
                 },
                 "b": {
-                  "node": "ueie9ubdpz"
+                  "path": {
+                    "root": {
+                      "node": "kgq96z6wvd"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
                 }
               }
             },
             {
               "id": "hp4pywpw7w",
+              "operation": "constraint.vertical",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "pa453gw2s5"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "kgq96z6wvd"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "wnw2cadw5i",
+              "operation": "constraint.vertical",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "7ekcnk8948"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "qwm2eg4hnz"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "w3ipqcaaey",
+              "operation": "constraint.symmetric",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "pa453gw2s5"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "qwm2eg4hnz"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "about": {
+                  "node": "ueie9ubdpz"
+                }
+              }
+            },
+            {
+              "id": "jnems88fsk",
+              "name": "across",
+              "operation": "dimension.hdistance",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "7ekcnk8948"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "pa453gw2s5"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "value": {
+                  "path": {
+                    "root": {
+                      "node": "ktf7haak3b"
+                    },
+                    "steps": [
+                      "hole_spacing_x"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "6u2iuu7yi4",
+              "name": "along",
+              "operation": "dimension.vdistance",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "kgq96z6wvd"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "pa453gw2s5"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "value": {
+                  "path": {
+                    "root": {
+                      "node": "ktf7haak3b"
+                    },
+                    "steps": [
+                      "hole_spacing_y"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "95ysfqnz7y",
+              "operation": "constraint.equal",
+              "arguments": {
+                "a": {
+                  "node": "pa453gw2s5"
+                },
+                "b": {
+                  "node": "7ekcnk8948"
+                }
+              }
+            },
+            {
+              "id": "dsg6xbgxmf",
+              "operation": "constraint.equal",
+              "arguments": {
+                "a": {
+                  "node": "pa453gw2s5"
+                },
+                "b": {
+                  "node": "qwm2eg4hnz"
+                }
+              }
+            },
+            {
+              "id": "qnt9ammj4r",
+              "operation": "constraint.equal",
+              "arguments": {
+                "a": {
+                  "node": "pa453gw2s5"
+                },
+                "b": {
+                  "node": "kgq96z6wvd"
+                }
+              }
+            },
+            {
+              "id": "hf9q4vwk52",
               "operation": "dimension.diameter",
               "arguments": {
                 "curve": {
-                  "node": "cs245gwu6r"
+                  "node": "pa453gw2s5"
                 },
                 "value": {
                   "path": {
@@ -475,12 +679,12 @@
       ]
     },
     {
-      "id": "wnw2cadw5i",
+      "id": "3rdjgj2u67",
       "name": "raised",
       "operation": "op.extrude",
       "arguments": {
         "profile": {
-          "node": "fsxkkeqf6a"
+          "node": "v3j3hqpxt7"
         },
         "distance": {
           "path": {
@@ -496,12 +700,12 @@
           "choice": "join"
         },
         "target": {
-          "node": "uredqb5f8w"
+          "node": "cs245gwu6r"
         }
       }
     },
     {
-      "id": "w3ipqcaaey",
+      "id": "4qhftj3gqa",
       "name": "insert_points",
       "operation": "sketch.drawn",
       "arguments": {
@@ -544,7 +748,35 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "jnems88fsk",
+              "id": "wjv9vv33xg",
+              "name": "centre",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "construction": {
+                  "boolean": true
+                }
+              }
+            },
+            {
+              "id": "r9h2phfpi6",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "node": "wjv9vv33xg"
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "azqwzww9v7",
               "name": "a",
               "operation": "geometry.point",
               "arguments": {
@@ -557,7 +789,7 @@
               }
             },
             {
-              "id": "6u2iuu7yi4",
+              "id": "pmhhv9tsxp",
               "name": "b",
               "operation": "geometry.point",
               "arguments": {
@@ -570,7 +802,7 @@
               }
             },
             {
-              "id": "95ysfqnz7y",
+              "id": "9g7f5yevex",
               "name": "c",
               "operation": "geometry.point",
               "arguments": {
@@ -583,7 +815,7 @@
               }
             },
             {
-              "id": "dsg6xbgxmf",
+              "id": "ne5r324jzb",
               "name": "d",
               "operation": "geometry.point",
               "arguments": {
@@ -596,38 +828,111 @@
               }
             },
             {
-              "id": "qnt9ammj4r",
-              "operation": "constraint.fix",
+              "id": "vr6u6kz3kp",
+              "operation": "constraint.horizontal",
               "arguments": {
-                "target": {
-                  "node": "jnems88fsk"
+                "a": {
+                  "node": "azqwzww9v7"
+                },
+                "b": {
+                  "node": "pmhhv9tsxp"
                 }
               }
             },
             {
-              "id": "hf9q4vwk52",
-              "operation": "constraint.fix",
+              "id": "gk67dzjry6",
+              "operation": "constraint.horizontal",
               "arguments": {
-                "target": {
-                  "node": "6u2iuu7yi4"
+                "a": {
+                  "node": "9g7f5yevex"
+                },
+                "b": {
+                  "node": "ne5r324jzb"
                 }
               }
             },
             {
-              "id": "3rdjgj2u67",
-              "operation": "constraint.fix",
+              "id": "msvb8n4678",
+              "operation": "constraint.vertical",
               "arguments": {
-                "target": {
-                  "node": "95ysfqnz7y"
+                "a": {
+                  "node": "azqwzww9v7"
+                },
+                "b": {
+                  "node": "ne5r324jzb"
                 }
               }
             },
             {
-              "id": "4qhftj3gqa",
-              "operation": "constraint.fix",
+              "id": "efwisb3p76",
+              "operation": "constraint.vertical",
               "arguments": {
-                "target": {
-                  "node": "dsg6xbgxmf"
+                "a": {
+                  "node": "pmhhv9tsxp"
+                },
+                "b": {
+                  "node": "9g7f5yevex"
+                }
+              }
+            },
+            {
+              "id": "2j5cumfm4r",
+              "operation": "constraint.symmetric",
+              "arguments": {
+                "a": {
+                  "node": "azqwzww9v7"
+                },
+                "b": {
+                  "node": "9g7f5yevex"
+                },
+                "about": {
+                  "node": "wjv9vv33xg"
+                }
+              }
+            },
+            {
+              "id": "4t8wffqjbe",
+              "name": "across",
+              "operation": "dimension.hdistance",
+              "arguments": {
+                "a": {
+                  "node": "pmhhv9tsxp"
+                },
+                "b": {
+                  "node": "azqwzww9v7"
+                },
+                "value": {
+                  "path": {
+                    "root": {
+                      "node": "ktf7haak3b"
+                    },
+                    "steps": [
+                      "hole_spacing_x"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "4e59mf9mh9",
+              "name": "along",
+              "operation": "dimension.vdistance",
+              "arguments": {
+                "a": {
+                  "node": "ne5r324jzb"
+                },
+                "b": {
+                  "node": "azqwzww9v7"
+                },
+                "value": {
+                  "path": {
+                    "root": {
+                      "node": "ktf7haak3b"
+                    },
+                    "steps": [
+                      "hole_spacing_y"
+                    ]
+                  }
                 }
               }
             }
@@ -636,15 +941,15 @@
       ]
     },
     {
-      "id": "wjv9vv33xg",
+      "id": "z7kqpq4zey",
       "name": "inserts",
       "operation": "op.hole",
       "arguments": {
         "at": {
-          "node": "w3ipqcaaey"
+          "node": "4qhftj3gqa"
         },
         "target": {
-          "node": "wnw2cadw5i"
+          "node": "3rdjgj2u67"
         },
         "kind": {
           "choice": "insert"
@@ -662,7 +967,7 @@
       }
     },
     {
-      "id": "r9h2phfpi6",
+      "id": "ssutar6mxn",
       "name": "screw_points",
       "operation": "sketch.drawn",
       "arguments": {
@@ -690,7 +995,35 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "azqwzww9v7",
+              "id": "kqvjbfddqt",
+              "name": "centre",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "construction": {
+                  "boolean": true
+                }
+              }
+            },
+            {
+              "id": "qddbi29ccg",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "node": "kqvjbfddqt"
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "3higesqc65",
               "name": "a",
               "operation": "geometry.point",
               "arguments": {
@@ -703,7 +1036,7 @@
               }
             },
             {
-              "id": "pmhhv9tsxp",
+              "id": "wibrddn3j7",
               "name": "b",
               "operation": "geometry.point",
               "arguments": {
@@ -716,20 +1049,52 @@
               }
             },
             {
-              "id": "9g7f5yevex",
-              "operation": "constraint.fix",
+              "id": "udp96h8r8v",
+              "operation": "constraint.horizontal",
               "arguments": {
-                "target": {
-                  "node": "azqwzww9v7"
+                "a": {
+                  "node": "3higesqc65"
+                },
+                "b": {
+                  "node": "wibrddn3j7"
                 }
               }
             },
             {
-              "id": "ne5r324jzb",
-              "operation": "constraint.fix",
+              "id": "vauwqggc7s",
+              "operation": "constraint.symmetric",
               "arguments": {
-                "target": {
-                  "node": "pmhhv9tsxp"
+                "a": {
+                  "node": "3higesqc65"
+                },
+                "b": {
+                  "node": "wibrddn3j7"
+                },
+                "about": {
+                  "node": "kqvjbfddqt"
+                }
+              }
+            },
+            {
+              "id": "5txwdfvr42",
+              "name": "across",
+              "operation": "dimension.hdistance",
+              "arguments": {
+                "a": {
+                  "node": "wibrddn3j7"
+                },
+                "b": {
+                  "node": "3higesqc65"
+                },
+                "value": {
+                  "path": {
+                    "root": {
+                      "node": "ktf7haak3b"
+                    },
+                    "steps": [
+                      "screw_spacing"
+                    ]
+                  }
                 }
               }
             }
@@ -738,15 +1103,15 @@
       ]
     },
     {
-      "id": "vr6u6kz3kp",
+      "id": "g36ne9v6kj",
       "name": "mount",
       "operation": "op.hole",
       "arguments": {
         "at": {
-          "node": "r9h2phfpi6"
+          "node": "ssutar6mxn"
         },
         "target": {
-          "node": "wjv9vv33xg"
+          "node": "z7kqpq4zey"
         },
         "kind": {
           "choice": "countersunk"
