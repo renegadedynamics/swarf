@@ -6218,7 +6218,10 @@ node after the selected one, named after the file, one undo step. Every head imp
     feature's `_Body` back to its Body, which FreeCAD itself doesn't count as a dependency; *changed* by review 2, so a
     hidden Body is named) is an intermediate shape, counted in the node's summary ("2 hidden
     shapes that others use (a tool, a profile, a step or a reference) left out"), as is a hidden sketch or datum; a hidden
-    one nothing uses is left out and named (`swarf.import-freecad-hidden`).
+    one nothing uses is left out and named (`swarf.import-freecad-hidden`). A Body's own feature (or sketch) left shown
+    that isn't its Tip is a shape FreeCAD shows and Swarf doesn't import, so it is named
+    (`swarf.import-freecad-not-tip`; *changed* by review 3, N5, 5 December 2026: it was left out without a word); not
+    where its Body is hidden, or a container above hides it, as FreeCAD then shows nothing of it.
   - **Containers, by their extensions** (*changed* by review 1): how an object holds what its `Group` lists is decided by
     the extensions Document.xml writes for it (`<Extensions><Extension type=…>`, every one, C++ and Python alike), not by
     its type: `App::GeoFeatureGroupExtension`, `App::OriginGroupExtension` or their `Python` forms **place and hide** what
@@ -6234,11 +6237,30 @@ node after the selected one, named after the file, one undo step. Every head imp
     how FreeCAD places and shows them couldn't be established from its published documentation (its wiki refused the
     request; GitHub isn't reachable), so they are never put where they may not stand.
   - **Names:** each body its Label (by `ImportNames`, a change said), "Label 1", "Label 2" where one shape holds several
-    solids, the number kept within the name's 80 characters however long the label (*changed* by review 2, so the bodies
-    of one shape never share a name). A label, a type or a file's name is cut at 200 characters with "…" wherever a
+    solids (the solid's number in that shape, as the notes count them), the number kept within the name's 80 characters
+    however long the label (*changed* by review 2, so the bodies of one shape never share a name). **No two bodies share
+    a name** (*changed* by review 3, N5): where several objects give one name ("Plate" twice), or one shape's numbers
+    would take another object's name (a label "Plate 1" beside "Plate" of two solids), that name's bodies are numbered in
+    turn in the document's order, passing over a name taken ("Plate 1" stays; "Plate 2", "Plate 3"), each number found in
+    a step or two however many there are. A label, a type or a file's name is cut at 200 characters with "…" wherever a
     message says it, and a label is cut before it is numbered, so a label of a million characters on a shape of hundreds
     of solids costs each solid a few hundred characters (*changed* by review 2: 800 solids under such a label took 19 s and
     1.9 GB before). A note's detail lists ten texts, each cut, and how many more.
+  - **Every text from the file is bounded as it is read, once** (*changed* by review 3, M1, 5 December 2026: a long
+    text times a count, past Cancel, had been found twice, labels by review 2 and a cause's words by review 3; 400,000
+    XLinks reached by 19,000 shapes, a 401 KB file, took 221 s). A label is read whole once, for its body's name and its
+    key, and kept cut; a name, a label and every word of an expression that may name one is kept whole up to 200
+    characters, else cut with a hash of the whole (64-bit FNV-1a), so two long names stay two and a link or `<<label>>`
+    still finds its object; a type and an extension are cut; FreeCAD's error is cut at 2,000; other documents' files are
+    kept as missing targets are, distinct, at most ten, each cut, with "and others" said; a shape's file name past the
+    longest a zip holds (65,535) can't be in the zip and is kept only to be said. The words of a cause's own object (its
+    files, the objects it names) are made once for it, never once for each shape it reaches, and a note works out only
+    the ten items it says. Every loop over objects, links, shapes, causes and notes, and the reading of the XML itself,
+    stops when asked. Measured (Release, a busy machine): review 3's 101e in 1.4 s, a 10-million-character error on
+    10,000 shapes in 0.4 s, a Part named with a million characters holding 10,000 shapes in 0.7 s (9.6 s before); Cancel
+    stops within milliseconds wherever it is asked. The XML is read by .NET's loader that hears Cancel, about a quarter
+    slower than the one that doesn't on documents of tens of megabytes; reading from bytes in memory, it completes as it is
+    called and never waits.
     **Colours are left out and said by label** (`swarf.import-freecad-colours`, where a body's ShapeColor isn't
     FreeCAD's default grey), as 3MF's and STEP's are: no body keeps a file's colour yet, which is a separate question for
     STEP, 3MF and FreeCAD together (the coordinator's ruling of 5 December 2026, to go to the owner).
@@ -6265,17 +6287,29 @@ node after the selected one, named after the file, one undo step. Every head imp
     object depends on: its links (a Boolean's tools, a feature's profile, a link's target), a Body's features, the objects
     its expressions and a spreadsheet's formulas name (by name or by `<<label>>`; a word of an expression that happens to
     name an object counts too, a warning too many rather than one too few), and the container placing it. A cause added
-    to the list is spread, said on what is imported and said by the backstop with no other change.
+    to the list is spread, said on what is imported and said by the backstop with no other change. A Body's `Group` and
+    `Tip` are links too: one naming an object the document doesn't hold is that cause (*changed* by review 3, N3), though
+    neither is a use. A Body depends on every feature in its `Group`, so a feature after its Tip changed and not
+    recomputed warns the Body, though it isn't in the Body's shape: a warning too many, kept **on purpose** (review 3,
+    N4). FreeCAD's own graph has the Body depend on its whole `Group` too (an ordinary link list), and telling a feature
+    after the Tip from one before it would rest on the order of the `Group`, which a hand-made or damaged file may not
+    keep. Not to be "fixed" into a silence.
     **The backstop:** an object with a cause that nothing imported is known to depend on is said as well
     (`swarf.import-freecad-stale-elsewhere`; it was `-not-recomputed-elsewhere` before review 2): something may depend on
     it in a way Swarf doesn't follow. Not said there: a link's own file or missing target, which the link's note says, and
     **kinds that never drive a solid** (*changed* by review 2): TechDraw's (pages, templates, views, dimensions, balloons,
     annotations), the spreadsheet and the VarSet (values, which reach a shape only through an expression naming them,
-    which Swarf follows: one nothing imported reaches is read only for display), App's annotations, text documents and
-    measurements and Measure's, meshes and point clouds (Mesh, Points, Inspection), FEM's and CAM's (Path's) objects, and
-    reference images, chosen from FreeCAD's documented object kinds by workbench, each of which reads shapes and makes
-    none. A document whose drawings are left out of date would otherwise warn on every import. Every other kind, a Python
-    feature's above all, stays. A frozen object (`Freeze`) isn't a cause: FreeCAD shows its frozen shape, and so does
+    which Swarf follows: one nothing imported reaches is read only for display), the Assembly's bill of materials
+    (`Assembly::BomObject`, a spreadsheet), App's annotations, text documents and measurements and Measure's, meshes and
+    point clouds (Mesh, Points, Inspection), FEM's and CAM's objects (written `Path::`; FreeCAD has no `CAM::` type yet),
+    and reference images, chosen from FreeCAD's documented object kinds by workbench: most make no shape, and the few that
+    do (a TechDraw projection's edges, a CAM area) make none that reaches a solid except by a link or an expression, which
+    Swarf follows. A document whose drawings are left out of date would otherwise warn on every import. Nor **what holds
+    without placing and makes no shape** (*changed* by review 3, N1): a plain group (`App::DocumentObjectGroup`, or the
+    group extension), an origin and its axes and planes, and a Draft Layer (an `App::FeaturePython` of Draft's `Layer`
+    class, or holding by a `Group` of the hidden scope): FreeCAD leaves a group touched after objects are moved between
+    folders and the file saved without a recompute. An Assembly's joint group stays, as a joint moves parts. Every other
+    kind, a Python feature's above all, stays. A frozen object (`Freeze`) isn't a cause: FreeCAD shows its frozen shape, and so does
     Swarf. The shape is imported as stored.
   - **Faults, each named by label** (and the object's internal name where they differ), the shape left out unless said:
     a link to another document, naming its file (`swarf.import-freecad-external-link`); a link within the document, not
@@ -6299,7 +6333,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     .NET throws on a damaged file said as `swarf.import-freecad-damaged` with where. A shape's file named in
     Document.xml is read only from the zip, never a path. Hidden and intermediate shapes are never read. Unlike the 3MF
     reader, an attribute's length isn't bounded on its own: FreeCAD keeps Python objects' state in attributes, which a
-    real document may make long, and the whole XML is bounded; what a message says of one is cut (above).
+    real document may make long, and the whole XML is bounded; what is kept of one, and so what a message says of it, is
+    bounded as it is read (above).
   - **Not done:** links within a document (App::Link, its arrays and its scale) and a link group's members aren't placed;
     a body's colour from the file isn't kept; the cross-check of a BREP's own location against the object's Placement
     isn't made (they agree in every document FreeCAD writes, by its own rule; a location that mirrors or scales is

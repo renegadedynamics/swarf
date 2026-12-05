@@ -39,11 +39,13 @@ document needs no export: import the `.FCStd` itself (below).
 ## FreeCAD: its final shapes
 
 A FreeCAD document (`.FCStd`) is imported as **its final shapes**: each solid FreeCAD shows comes in as a body, named by
-its label in FreeCAD ("Bracket", "Lid"), used like any imported solid. Its history doesn't come with it: no sketches,
+its label in FreeCAD ("Bracket", "Lid"), used like any imported solid. Where several shapes share a label, or one shape
+holds several solids, the bodies are numbered ("Plate 1", "Plate 2"), so no two share a name. Its history doesn't come with it: no sketches,
 features, constraints or expressions. To change the part, change it in FreeCAD, save, and **Take the new file**.
 
 - **What comes in is what FreeCAD shows.** A PartDesign Body comes in as its result (its Tip); its pads, pockets and
-  sketches don't. A Part workbench shape comes in if it is shown. A shape that is hidden because another uses it (a Cut's
+  sketches don't, and one you left shown is named, so you can hide it in FreeCAD if you meant it to stay behind. A Part
+  workbench shape comes in if it is shown. A shape that is hidden because another uses it (a Cut's
   tool, the sketch an Extrude was made from) is left out without a word, and the message counts them; a hidden shape that
   nothing uses is left out and named, so you can show it in FreeCAD and save if you meant it to come.
 - **Where each stands** is FreeCAD's: each shape's placement, and the placement of each container that holds it (an
@@ -61,7 +63,8 @@ features, constraints or expressions. To change the part, change it in FreeCAD, 
   SubShapeBinder, a link, a spreadsheet cell reading the other file), comes in as last saved here, with a warning naming
   the file: if the other document has changed since, recompute this one in FreeCAD and save. One FreeCAD never worked
   out, or whose stored shape can't be read, is left out. Recompute (Ctrl+R) in FreeCAD and save to bring them in. A
-  drawing, a spreadsheet nothing reads, or a measurement left out of date doesn't warn: it can't change a solid.
+  drawing, a spreadsheet nothing reads, a measurement, or a group or layer left out of date doesn't warn: it can't
+  change a solid.
 - **A document from a newer FreeCAD** whose format Swarf doesn't know is refused rather than read wrongly; export its
   solids as STEP from FreeCAD instead.
 
