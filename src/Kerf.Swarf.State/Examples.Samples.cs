@@ -90,7 +90,7 @@ public static partial class Examples
 
         var inputs = Node(Flow.Group).WithName("inputs").WithBlocks(Block.Of("nodes",
             Number("length", Mm(60)), Number("width", Mm(40)), Number("height", Mm(30)), Number("wall", Mm(2)), Number("corner", Mm(5)),
-            Number("lid", Mm(3)), Number("plug", Mm(4)), Number("clearance", Mm(0.2))));
+            Number("lid_thickness", Mm(3)), Number("plug_depth", Mm(4)), Number("clearance", Mm(0.2))));
         // The plug fills the box's mouth less the clearance all round; its corners are the mouth's, brought in as far.
         var derived = Node(Flow.Group).WithName("derived").WithBlocks(Block.Of("nodes",
             Number("plug_length", Typed("inputs.length - 2 * (inputs.wall + inputs.clearance)", null)),
@@ -98,11 +98,11 @@ public static partial class Examples
             Number("plug_corner", Typed("inputs.corner - inputs.wall - inputs.clearance", null))));
 
         // The lid, the way up it prints: its panel flat on the bed, the plug standing on it.
-        var panel = Node("part.box", ("length", Typed("inputs.length")), ("width", Typed("inputs.width")), ("height", Typed("inputs.lid"))).WithName("panel");
+        var panel = Node("part.box", ("length", Typed("inputs.length")), ("width", Typed("inputs.width")), ("height", Typed("inputs.lid_thickness"))).WithName("panel");
         var panelCorners = Node("op.fillet", ("edges", Edges(panel, Upright)), ("radius", Typed("inputs.corner")));
-        var plug = Node("part.box", ("length", Typed("derived.plug_length")), ("width", Typed("derived.plug_width")), ("height", Typed("inputs.plug"))).WithName("plug");
+        var plug = Node("part.box", ("length", Typed("derived.plug_length")), ("width", Typed("derived.plug_width")), ("height", Typed("inputs.plug_depth"))).WithName("plug");
         var plugCorners = Node("op.fillet", ("edges", Edges(plug, Upright)), ("radius", Typed("derived.plug_corner")));
-        var onPanel = Node("op.move", ("shape", Ref(plugCorners)), ("by", Literals.Vector(Mm(0), Mm(0), Typed("inputs.lid"))));
+        var onPanel = Node("op.move", ("shape", Ref(plugCorners)), ("by", Literals.Vector(Mm(0), Mm(0), Typed("inputs.lid_thickness"))));
         var joined = Node("op.join", ("target", Ref(panelCorners)), ("tool", Ref(onPanel)));
         var lid = Node(Flow.Group).WithName("lid").WithBlocks(Block.Of("nodes", panel, panelCorners, plug, plugCorners, onPanel, joined));
 
@@ -110,7 +110,7 @@ public static partial class Examples
         // centred, it stays there when the box changes.
         var block = Node("part.box", ("length", Typed("inputs.length")), ("width", Typed("inputs.width")), ("height", Typed("inputs.height"))).WithName("block");
         var blockCorners = Node("op.fillet", ("edges", Edges(block, Upright)), ("radius", Typed("inputs.corner")));
-        var shell = Node("op.shell", ("openings", Selectors.Make(Selects.Faces, Selectors.Top, Ref(blockCorners))), ("thickness", Typed("inputs.wall")));
+        var shell = Node("op.shell", ("openings", Selectors.Make(Selects.Faces, Selectors.Top, Ref(blockCorners))), ("thickness", Typed("inputs.wall"))).WithName("box_shell");
         var box = Node(Flow.Group).WithName("box").WithBlocks(Block.Of("nodes", block, blockCorners, shell));
         var rim = Selectors.Make(Selects.Faces, SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.Z)[1]"), Ref(lid));
         var closed = Node("op.place-against", ("face", rim), ("against", Selectors.Make(Selects.Faces, Selectors.Top, Ref(box)))).WithName("lid_on_box");

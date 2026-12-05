@@ -84,7 +84,7 @@
             },
             {
               "id": "a8jnw48fic",
-              "name": "lid",
+              "name": "lid_thickness",
               "operation": "value.number",
               "arguments": {
                 "value": {
@@ -95,7 +95,7 @@
             },
             {
               "id": "wr8baqbpjj",
-              "name": "plug",
+              "name": "plug_depth",
               "operation": "value.number",
               "arguments": {
                 "value": {
@@ -329,7 +329,7 @@
                       "node": "eew9pvr4ue"
                     },
                     "steps": [
-                      "lid"
+                      "lid_thickness"
                     ]
                   }
                 }
@@ -409,7 +409,7 @@
                       "node": "eew9pvr4ue"
                     },
                     "steps": [
-                      "plug"
+                      "plug_depth"
                     ]
                   }
                 }
@@ -482,7 +482,7 @@
                           "node": "eew9pvr4ue"
                         },
                         "steps": [
-                          "lid"
+                          "lid_thickness"
                         ]
                       }
                     }
@@ -606,6 +606,7 @@
                     },
                     {
                       "id": "xgrj83kjpr",
+                      "name": "box_shell",
                       "operation": "op.shell",
                       "arguments": {
                         "openings": {

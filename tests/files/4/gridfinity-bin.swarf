@@ -233,7 +233,7 @@
             },
             {
               "id": "fjzch7hza4",
-              "name": "foot",
+              "name": "foot_height",
               "operation": "value.number",
               "arguments": {
                 "value": {
@@ -836,7 +836,7 @@
                       "node": "q95jm8umq6"
                     },
                     "steps": [
-                      "foot"
+                      "foot_height"
                     ]
                   }
                 },
@@ -1131,7 +1131,7 @@
               "node": "q95jm8umq6"
             },
             "steps": [
-              "foot"
+              "foot_height"
             ]
           }
         },
@@ -1174,7 +1174,7 @@
                   "node": "q95jm8umq6"
                 },
                 "steps": [
-                  "foot"
+                  "foot_height"
                 ]
               }
             }
@@ -2579,7 +2579,7 @@
             },
             {
               "id": "t6dfyaymj4",
-              "name": "magnet_holes",
+              "name": "magnet_cut",
               "operation": "flow.if",
               "arguments": {
                 "condition": {
@@ -2641,7 +2641,7 @@
             },
             {
               "id": "qnxbsvp7n5",
-              "name": "screw_holes",
+              "name": "screw_cut",
               "operation": "flow.if",
               "arguments": {
                 "condition": {

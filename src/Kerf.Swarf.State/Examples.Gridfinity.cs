@@ -9,8 +9,8 @@ public static partial class Examples
 {
     /// <summary>
     /// A Gridfinity bin generator (the roadmap's sample models). Gridfinity is Zack Freedman's open modular storage system
-    /// (MIT licence); its figures here are the published standard's, as the community's pages give them (cited in the guide's
-    /// examples page and in docs/spikes/gridfinity-figures.md), and no model or code of anyone's was copied. The bin is built
+    /// (MIT licence); its figures here are the published standard's, as the community's pages give them (each cited on the
+    /// guide's examples page), and no model or code of anyone's was copied. The bin is built
     /// as a maker would: its size in grid units and its options at the top, the standard's figures in a group of their own,
     /// one function, Outline, giving every rounded rectangle the bin is made of (a foot's three slopes, the walls and the
     /// stacking lip's profile are each a ruled loft through them), and two loops: one spreading the dividers, one putting a
@@ -81,7 +81,7 @@ public static partial class Examples
             Number("foot_lower_slope", Mm(0.8)),
             Number("foot_upright", Mm(1.8)),
             Number("foot_upper_slope", Mm(2.15)),
-            Number("foot", Typed("foot_lower_slope + foot_upright + foot_upper_slope", null)),
+            Number("foot_height", Typed("foot_lower_slope + foot_upright + foot_upper_slope", null)),
             Number("floor", Mm(7)),
             Number("lip_upper_slope", Mm(0.7)),
             Number("lip_upright", Mm(1.8)),
@@ -112,7 +112,7 @@ public static partial class Examples
             Cell("gridfinity.foot_lower_slope + gridfinity.foot_upper_slope", "0 mm"),
             Cell("gridfinity.foot_upper_slope", "gridfinity.foot_lower_slope"),
             Cell("gridfinity.foot_upper_slope", "gridfinity.foot_lower_slope + gridfinity.foot_upright"),
-            Cell("0 mm", "gridfinity.foot")).WithName("foot_profile");
+            Cell("0 mm", "gridfinity.foot_height")).WithName("foot_profile");
         var foot = Node("op.loft", ("sections", Ref(footProfile)), ("ruled", Yes(true))).WithName("foot");
 
         // The tools for one cell's holes: four, one at each corner of the 26 mm square. Each goes as far below the bed as
@@ -126,8 +126,8 @@ public static partial class Examples
         var holeTools = Group("hole_tools", magnet, magnetAt, magnets, screw, screwAt, screws);
 
         // The body, from the top of the feet to the top of its walls, 7 mm a height unit from the bed.
-        var outer = Bin("0 mm", "gridfinity.foot").WithName("outer");
-        var body = Node("op.extrude", ("profile", Ref(outer)), ("distance", Typed("size.top - gridfinity.foot"))).WithName("body");
+        var outer = Bin("0 mm", "gridfinity.foot_height").WithName("outer");
+        var body = Node("op.extrude", ("profile", Ref(outer)), ("distance", Typed("size.top - gridfinity.foot_height"))).WithName("body");
 
         // The stacking lip: the outline carried on above the walls, for the bin above to stand in.
         var lipped = Node(Flow.If, ("condition", Typed("options.stacking_lip", null)), ("from", Ref(body))).WithName("lipped");
@@ -182,10 +182,10 @@ public static partial class Examples
             ("z", Mm(0))).WithName("at");
         var footAt = Node("op.move", ("shape", Ref(foot)), ("by", Ref(at)));
         var standing = Node("op.join", ("target", Ref(bin)), ("tool", Ref(footAt)));
-        var magnetHoles = Node(Flow.If, ("condition", Typed("options.magnet_holes", null)), ("from", Ref(standing))).WithName("magnet_holes");
+        var magnetHoles = Node(Flow.If, ("condition", Typed("options.magnet_holes", null)), ("from", Ref(standing))).WithName("magnet_cut");
         var magnetsAt = Node("op.move", ("shape", Of(holeTools, "magnets")), ("by", Ref(at)));
         magnetHoles = magnetHoles.WithBlocks(Block.Of("then", magnetsAt, Node("op.cut", ("target", Ref(magnetHoles)), ("tool", Ref(magnetsAt)))), Block.Of("else"));
-        var screwHoles = Node(Flow.If, ("condition", Typed("options.screw_holes", null)), ("from", Ref(magnetHoles))).WithName("screw_holes");
+        var screwHoles = Node(Flow.If, ("condition", Typed("options.screw_holes", null)), ("from", Ref(magnetHoles))).WithName("screw_cut");
         var screwsAt = Node("op.move", ("shape", Of(holeTools, "screws")), ("by", Ref(at)));
         screwHoles = screwHoles.WithBlocks(Block.Of("then", screwsAt, Node("op.cut", ("target", Ref(screwHoles)), ("tool", Ref(screwsAt)))), Block.Of("else"));
         bin = bin.WithBlocks(Block.Of("body", column, row, at, footAt, standing, magnetHoles, screwHoles));
