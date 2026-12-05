@@ -1350,6 +1350,7 @@ public sealed class Evaluator
 
             var (value, fromCache) = await evaluator.Compute(operation, bare, Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
+            value = MeshNodesNamed(operation, values, value);
 
             // A Hole's sketch that comes before its target can't take the target's face as its Plane until it is moved
             // below it: the advice says so first. Only the graph's order knows, which the cached result doesn't hold.
@@ -1661,6 +1662,14 @@ public sealed class Evaluator
                     {
                         Try = "Pick them in the view, or choose a rule for the selector.",
                     });
+                }
+
+                // A mesh goes where a solid goes, where the input takes one so, as the solid it bounds (C28, the owner's ruling
+                // of 4 December 2026), each mesh in a list too: made in the node's own work (Compute), under its cancellation
+                // and its protection, and cached by the mesh. Here it is only told the node it came from, to name it.
+                if (operation.Parameters[p].MeshAsSolid)
+                {
+                    values[p] = Tagged(values[p], sources[p]);
                 }
 
                 // A face goes where a plane goes as its frame, an edge or a round face where an axis goes as its axis (D10
@@ -2485,6 +2494,20 @@ public sealed class Evaluator
 
         private static string Describe(Node node, int index) => node.Name is { } name ? $"\"{name}\"" : $"node {index + 1}";
 
+        // A mesh, or a list's meshes, told the node it came from (MeshValue.TakenFrom, never part of what it is, so the
+        // cache still knows it by its triangles alone).
+        private static Value Tagged(Value given, string source)
+        {
+            var node = source.Length == 0 ? null : source;
+            return given switch
+            {
+                MeshValue mesh => mesh with { TakenFrom = node },
+                ListValue list when list.Items.Any(v => v is MeshValue) =>
+                    list with { Items = SchematiqList.Create(list.Items.Select(v => v is MeshValue m ? m with { TakenFrom = node } : v).ToArray()) },
+                _ => given,
+            };
+        }
+
         // Where a node is among the nodes of the block being run; null where it is in another (places compare only within
         // one block).
         private static int? Position(Scope scope, NodeId id)
@@ -2531,8 +2554,128 @@ public sealed class Evaluator
     {
         var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
                                                .ToDictionary(x => x.Name, x => x.Value));
-        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => Warmed(BuiltIn.WithVolume(operation, operation.Evaluate(inputs))), run, token,
+        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => Warmed(BuiltIn.WithVolume(operation, WithMeshes(operation, inputs))), run, token,
             value => Explain.Value(operation.Id, operation.DisplayName, inputs, value));
+    }
+
+    /// <summary>
+    /// The operation's work with each mesh given where it takes one as a solid made that solid first (C28; <see
+    /// cref="Parameter.MeshAsSolid"/>), each mesh in a list too, in the node's own work: under its cancellation, inside its
+    /// protection, so a stop or a fault lands on this node. A mesh that bounds no solid is the node's error, naming the
+    /// mesh, its node and its file; what Kerf turned round is said on the node's result.
+    /// </summary>
+    private static Value WithMeshes(Operation operation, Inputs inputs)
+    {
+        if (!operation.Parameters.Any(q => q.MeshAsSolid) || !inputs.All.Any(kv => kv.Value is MeshValue || kv.Value is ListValue l && l.Items.Any(v => v is MeshValue)))
+        {
+            return operation.Evaluate(inputs);
+        }
+
+        var given = new Dictionary<string, Value>(StringComparer.Ordinal);
+        var said = new List<Notice>();
+        foreach (var (name, value) in inputs.All)
+        {
+            given[name] = value;
+            if (operation.Parameter(name) is not { MeshAsSolid: true })
+            {
+                continue;
+            }
+
+            if (value is MeshValue mesh)
+            {
+                var solid = Imports.MeshTaken.Of(mesh, MeshNodeMark(name), operation.DisplayName);
+                if (solid is ErrorValue error)
+                {
+                    return error with { Input = name };
+                }
+
+                said.AddRange(solid.Warnings.Where(w => !said.Contains(w)));
+                given[name] = solid;
+            }
+            else if (value is ListValue list && list.Items.Any(v => v is MeshValue))
+            {
+                var items = new List<Value>(list.Items.Count);
+                for (var n = 0; n < list.Items.Count; n++)
+                {
+                    if (list.Items[n] is not MeshValue item)
+                    {
+                        items.Add(list.Items[n]);
+                        continue;
+                    }
+
+                    var at = $"item {n} of {MeshNodeMark(name)} (numbered from 0)";
+                    var solid = Imports.MeshTaken.Of(item, at, operation.DisplayName);
+                    if (solid is ErrorValue error)
+                    {
+                        return error with { Input = name };
+                    }
+
+                    said.AddRange(solid.Warnings.Where(w => !said.Contains(w)));
+                    items.Add(solid);
+                }
+
+                given[name] = list with { Items = SchematiqList.Create(items.ToArray()) };
+            }
+        }
+
+        var made = operation.Evaluate(new Inputs(given));
+        return made is ErrorValue || said.Count == 0 ? made : made with { Warnings = [.. said, .. made.Warnings.Where(w => !said.Contains(w))] };
+    }
+
+    /// <summary>
+    /// Where the words of a mesh taken as a solid name its node: a mark for the input (never the node's name), as what is
+    /// worked out is cached by the mesh's triangles, which a rename or a second import of the same file leaves the same,
+    /// so a name read in the work would be another node's or an old one (the review of 4 December 2026). The node's name
+    /// is put in after, outside the cache (<see cref="MeshNodesNamed"/>).
+    /// </summary>
+    internal static string MeshNodeMark(string input) => $"\u0001{input}\u0002";
+
+    /// <summary>The node each mesh taken as a solid came from, put into the words where its mark is (<see cref="MeshNodeMark"/>):
+    /// its name, or where it has none (an inline call's), the words without it.</summary>
+    internal static Value MeshNodesNamed(Operation operation, Value?[] values, Value value)
+    {
+        string Named(string text)
+        {
+            if (!text.Contains('\u0001', StringComparison.Ordinal))
+            {
+                return text;
+            }
+
+            for (var p = 0; p < values.Length; p++)
+            {
+                var mark = MeshNodeMark(operation.Parameters[p].Name);
+                if (!text.Contains(mark, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var node = values[p] switch
+                {
+                    MeshValue mesh => mesh.TakenFrom,
+                    ListValue list => list.Items.OfType<MeshValue>().Select(m => m.TakenFrom).FirstOrDefault(),
+                    _ => null,
+                };
+                text = node is null
+                    ? text.Replace($" of {mark}", "", StringComparison.Ordinal).Replace($" {mark}", "", StringComparison.Ordinal).Replace(mark, "", StringComparison.Ordinal)
+                    : text.Replace(mark, node, StringComparison.Ordinal);
+            }
+
+            return text;
+        }
+
+        Notice Said(Notice w) => w.Message.Contains('\u0001', StringComparison.Ordinal) || w.Detail?.Contains('\u0001', StringComparison.Ordinal) == true
+            ? w with { Message = Named(w.Message), Detail = w.Detail is null ? null : Named(w.Detail) }
+            : w;
+
+        if (!operation.Parameters.Any(q => q.MeshAsSolid))
+        {
+            return value;
+        }
+
+        var said = value.Warnings.Any(w => w.Message.Contains('\u0001', StringComparison.Ordinal)) ? value with { Warnings = [.. value.Warnings.Select(Said)] } : value;
+        return said is ErrorValue error && error.Message.Contains('\u0001', StringComparison.Ordinal)
+            ? error with { Message = Named(error.Message), Try = error.Try is null ? null : Named(error.Try), Detail = error.Detail is null ? null : Named(error.Detail) }
+            : said;
     }
 
     // A solid with a face on an offset surface has its volume measured finely here, off the app's thread, waiting under the

@@ -231,7 +231,7 @@ public sealed class StlUnitsTests
         var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));
         var graph = Graph.Of(mesh, solid);
         var code = CSharpExport.Export(graph);
-        Assert.Contains(unit is null ? "name: \"box.stl\")" : $"units: \"{unit}\")", code, StringComparison.Ordinal);
+        Assert.Contains(unit is null ? "name: \"box.stl\")" : $"units: \"{unit}\", name: \"box.stl\")", code, StringComparison.Ordinal);
         var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
         string results0() => results[mesh.Id].Warnings.Single(w => w.Code == MeshImport.UnitAssumed).Message;
         var warned = new List<IReadOnlyList<string>>();

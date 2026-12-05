@@ -662,7 +662,7 @@ key and Shift+F10 do everywhere. Still for the owner:
 - 36: a copy held as an image of another in the solve; a sketch's copies are fixed while it solves, and a dimension on
   one can't drive the spacing.
 - 37: readers for SVG, DXF and 3MF; Swarf reads SVG and DXF itself, and no 3MF.
-- 38: Booleans and measuring with a mesh; a large STL can't be cut, and Mesh to solid stops at 20,000 triangles.
+- 38: Booleans and measuring with a mesh; answered in Kerf 0.10.0-offline.19 and taken 4 December 2026 (`feat/meshes-in-booleans`): a closed STL is cut, joined and drilled as its solid.
 - 39: a binary STL of 10,800 triangles reads as none; Swarf hands Kerf such a file again as text.
 - 40: a STEP written "in inches" holds millimetres labelled as inches; Swarf exports in millimetres.
 - 41: a wire and a face of many edges in near-linear time, and stoppable; an outline past 6,000 lines is refused.

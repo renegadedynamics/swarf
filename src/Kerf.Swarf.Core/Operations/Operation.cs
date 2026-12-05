@@ -215,17 +215,25 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>Other kinds it takes as well as <see cref="Kind"/>: a selector's shape, a solid or a sketch (C20).</summary>
     public IReadOnlyList<ValueKind> AlsoAccepts { get; init; } = [];
 
+    /// <summary>
+    /// For a solid: whether a mesh given here is taken as the solid it bounds (C28, the owner's ruling of 4 December 2026),
+    /// made by Kerf where it is given, as a face given for a plane is its frame (D10); a list given here has each mesh in it
+    /// taken so. Set where a mesh can be cut, joined or copied as a solid: a Boolean's target and tool, a Result's target, a
+    /// pattern's or a mirror's shape, a Hole's target. Elsewhere a mesh is refused, with Mesh to solid as the step.
+    /// </summary>
+    public bool MeshAsSolid { get; init; }
+
     /// <summary>Whether a value of a kind can be given for it: its own kinds, or one converted to its kind where it is
     /// given (D10 of docs/format-4.md: a face where a plane goes, an edge or a face where an axis goes).</summary>
     public bool Accepts(ValueKind kind) =>
-        Kind == ValueKind.Any ? kind != ValueKind.Error : kind == Kind || AlsoAccepts.Contains(kind) || Planes.Converts(kind, Kind);
+        Kind == ValueKind.Any ? kind != ValueKind.Error : kind == Kind || AlsoAccepts.Contains(kind) || Planes.Converts(kind, Kind) || MeshAsSolid && kind == ValueKind.Mesh;
 
     /// <summary>What it takes, in words, for a message: "a solid or a sketch", "a plane, or one flat face".</summary>
     public string Wanted => Kind switch
     {
         ValueKind.Plane => "a plane, or one flat face",
         ValueKind.Axis => "an axis, one straight edge, or one face (round, for its axis, or flat, for its normal)",
-        _ => string.Join(" or ", AlsoAccepts.Prepend(Kind).Select(Describe)),
+        _ => string.Join(" or ", AlsoAccepts.Prepend(Kind).Select(Describe)) + (MeshAsSolid ? " (or a mesh, taken as its solid)" : ""),
     };
 
     /// <summary>Why a value doesn't suit this parameter, or null if it does.</summary>
@@ -241,7 +249,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
             return value is ErrorValue ? $"{DisplayName} can't be an error." : null;
         }
 
-        if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind))
+        if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind) && !(MeshAsSolid && value.Kind == ValueKind.Mesh))
         {
             return $"{DisplayName} needs {Wanted}, not {Describe(value.Kind)}.";
         }

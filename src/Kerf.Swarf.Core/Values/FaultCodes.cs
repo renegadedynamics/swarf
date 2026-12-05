@@ -49,6 +49,13 @@ public static class FaultCodes
         UnsaveableGraph, MoveStuck, HeldTwice, RuleNotFound, MeshInverted, CurveUnknown,
     ];
 
+    /// <summary>Kerf made a mesh's solid that isn't valid (its <c>result.invalid</c> from MakeMeshSolids), or failed to
+    /// make one without saying why: a bug in Kerf, said in Swarf's words (MeshSolids), so offered Report a problem….</summary>
+    public const string MeshSolidWrong = "swarf.mesh-solid-wrong";
+
+    // Kerf's bugs said under a code of Swarf's own, its words a report of Kerf's fault: listed, as Swarf's own are.
+    private static readonly string[] KerfBugs = [MeshSolidWrong];
+
     // Where Swarf can't tell whose fault it is, or whether it is one (FaultOf.Unknown): not Swarf's own, nor Kerf's report
     // of a bug, but offered Report a problem… as either may be its cause.
     private static readonly string[] Untold = [Operations.Volumes.UnknownFault];
@@ -67,7 +74,7 @@ public static class FaultCodes
 
     /// <summary>Whether a code says a fault: Swarf's own, part of Kerf's report of a bug (<see cref="KerfFaults.IsBug"/>), or
     /// one whose fault can't be told (a fault in either, or Kerf's refusal), which is offered Report a problem… in case.</summary>
-    public static bool IsFault(string code) => IsSwarfs(code) || KerfFaults.IsBug(code) || Array.IndexOf(Untold, code) >= 0;
+    public static bool IsFault(string code) => IsSwarfs(code) || KerfFaults.IsBug(code) || Array.IndexOf(KerfBugs, code) >= 0 || Array.IndexOf(Untold, code) >= 0;
 
     /// <summary>Whether an error is a fault: its own code, or any code Kerf gave with it (a refusal of the size asked that
     /// went on to meet a bug in Kerf is said with the bug, and the bug is reported). A "not run" is never one: the fault is

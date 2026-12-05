@@ -891,6 +891,7 @@ public static partial class Measuring
     private static Reading Together(IReadOnlyList<ModelShape> parts, Settings settings)
     {
         double solids = 0, meshes = 0;
+        var turned = new List<string>();
         var confirmed = true;
         var unbounded = false;
         foreach (var part in parts)
@@ -899,10 +900,14 @@ public static partial class Measuring
             {
                 if (mesh.Health.Volume is not { } volume)
                 {
-                    return new Reading("Volume", "not given", "an imported mesh among them isn't closed, so it has no inside to measure");
+                    return new Reading("Volume", "not given", $"an imported mesh among them has no inside to measure: {mesh.Health.VolumeWhyNot ?? "it isn't closed"}");
                 }
 
                 meshes += volume;
+                if (mesh.Health.VolumeTurned is { } turning)
+                {
+                    turned.Add(turning);
+                }
             }
             else if (part is Part solid)
             {
@@ -916,7 +921,8 @@ public static partial class Measuring
 
         var all = new Core.Operations.Volumes.Figure(solids + meshes, confirmed) { Unbounded = unbounded };
         return new Reading("Volume", all.Said(Volume(settings, all.Value)),
-                           $"{(all with { Value = solids }).Said(Volume(settings, solids))} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles");
+                           $"{(all with { Value = solids }).Said(Volume(settings, solids))} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles" +
+                           (turned.Count == 0 ? "" : $", Kerf having turned some round to face out ({string.Join("; ", turned)})"));
     }
 
     /// <summary>
@@ -957,6 +963,14 @@ public static partial class Measuring
             else if (parts is not null)
             {
                 readings.Add(Together(parts, settings));
+            }
+            else if (Core.Values.MeshValue.Of(shape) is { } mesh)
+            {
+                // A mesh alone: its volume as Kerf measures it, what Kerf turned round to measure it said beside it, never a
+                // bare figure; none where it bounds no inside, said why.
+                readings.Add(mesh.Health.Volume is { } volume
+                    ? new Reading("Volume", Volume(settings, volume), mesh.Health.VolumeTurned is { } turning ? $"by its triangles, Kerf having turned some round to face out: {turning}" : "by its triangles")
+                    : new Reading("Volume", "not given", $"the mesh has no inside to measure: {mesh.Health.VolumeWhyNot ?? "it isn't closed"}"));
             }
 
             // As a volume is (Volumes): marked unconfirmed where Kerf couldn't confirm it, its words among the warnings.

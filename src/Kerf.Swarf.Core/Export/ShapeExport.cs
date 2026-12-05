@@ -236,8 +236,8 @@ public static class ShapeExport
     /// </summary>
     public static IReadOnlyList<ExportMesh> MeshesOf(MeshValue mesh, string? label, int before = 0) =>
         mesh.Bodies.Count > 1
-            ? [.. mesh.Bodies.Select(b => new ExportMesh(label is null ? b.Name : BodyName(label, 0, 1, b.Name), b.Mesh, b.Health, before))]
-            : [new ExportMesh(label, mesh.Mesh, mesh.Health, before)];
+            ? [.. mesh.Bodies.Select(b => new ExportMesh(label is null ? b.Name : BodyName(label, 0, 1, b.Name), b.Mesh, b.Health, before) { Source = mesh, Label = label })]
+            : [new ExportMesh(label, mesh.Mesh, mesh.Health, before) { Source = mesh, Label = label }];
 
     /// <summary>
     /// A node's result as the shape an export writes, and how messages name it. Throws <see cref="ShapeExportException"/>,
@@ -273,10 +273,8 @@ public static class ShapeExport
             SketchValue s when format == ShapeFormat.Step => s.Sketch,
             // An imported mesh (D19) is written as its own triangles by a mesh format, never as a solid; STEP can't hold it.
             MeshValue m when IsMesh(format) => m.Shown,
-            MeshValue => throw new ShapeExportException($"{what} is an imported mesh, not a solid; {TypeName(format)} holds exact solids, not triangles.", "swarf.export-not-a-solid")
-            {
-                Try = "Export it as STL or 3MF, or make a solid of a sound mesh (Mesh to solid) and export that as STEP.",
-            },
+            // STEP writes it as the solid it bounds (C28), made where it is written (Write, MeshesAsSolids).
+            MeshValue m when format == ShapeFormat.Step => m.Shown,
             var v => throw new ShapeExportException(
                 $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}.", "swarf.export-not-a-solid"),
         };
@@ -453,6 +451,66 @@ public static class ShapeExport
     }
 
     /// <summary>
+    /// A STEP of a target with meshes among it (C28, the owner's ruling of 4 December 2026): each mesh written as the solid
+    /// it bounds, made as wherever a mesh is taken as a solid (<see cref="Imports.MeshTaken"/>), its warnings said with the
+    /// file. A mesh that bounds none refuses the whole file, naming it, its file and why: a STEP that quietly lacked a part
+    /// would look complete once it left Swarf.
+    /// </summary>
+    private static ShapeFile MeshesAsSolids(ExportTarget target, ShapeFormat format, ExportSettings settings, IProgress<ExportProgress>? progress, CancellationToken cancellationToken)
+    {
+        var bodies = new List<ExportBody>();
+        var notes = new List<Notice>(target.Notes);
+        foreach (var mesh in target.Meshes.GroupBy(m => (object?)m.Source ?? m).Select(g => g.First()))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (mesh.Source is not { } source)
+            {
+                throw new ShapeExportException($"{target.What} holds an imported mesh ({Called(mesh)}) whose solid isn't known, so it can't be written as {TypeName(format)}.", "swarf.export-not-a-solid");
+            }
+
+            var label = mesh.Label is { } l ? $"\"{l}\"" : null;
+            switch (Imports.MeshTaken.Of(source, label, "A STEP file"))
+            {
+                case ErrorValue error:
+                    // A fault (Kerf's solid not valid) carries its code in brackets, as every fault said as words does.
+                    throw new ShapeExportException($"{target.What} can't be written as STEP. {error.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
+                    {
+                        Try = $"Leave that node out of the export, or mend the mesh. {error.Try}".Trim(),
+                        Detail = error.Detail,
+                    };
+                case PartValue made:
+                    var solids = made.Part.Solids().Select(x => (Shape)x).ToList();
+                    for (var i = 0; i < solids.Count; i++)
+                    {
+                        // A 3MF's solid by its body's name, after its node's where it has one, as the view's list names it.
+                        var body = made.BodyNames.ElementAtOrDefault(i);
+                        var name = body is null ? mesh.Label : mesh.Label is { } of ? BodyName(of, 0, 1, body) : body;
+                        bodies.Add(new ExportBody(name, solids[i]));
+                    }
+
+                    notes.AddRange(made.Warnings.Where(w => !w.Note));
+                    break;
+            }
+        }
+
+        if (target.Shape is Part whole)
+        {
+            // The whole shape (its sketches too, where a list holds some) with the meshes' solids beside it; or, where bodies
+            // were left out or are turned, the bodies alone, as without a mesh.
+            List<ExportBody> all = [.. target.Bodies, .. bodies];
+            return Write(target with { Meshes = [], Notes = notes, Bodies = all, Shape = new Part([whole.Shape, .. bodies.Select(b => b.Solid)]) }, format, settings, progress, cancellationToken);
+        }
+
+        if (target.Shape is not Sketch)
+        {
+            return Write(target with { Meshes = [], Notes = notes, Bodies = bodies, Partial = true, Shape = new Part(bodies.Select(b => b.Solid)) }, format, settings, progress, cancellationToken);
+        }
+
+        // Sketches beside the meshes: both written, as a list of solids and sketches is.
+        return Write(target with { Meshes = [], Notes = notes, Bodies = bodies, Shape = new Assembly([target.Shape, new Part(bodies.Select(b => b.Solid))]) }, format, settings, progress, cancellationToken);
+    }
+
+    /// <summary>
     /// Writes a target with imported meshes among it (a list's STL beside its solids, or a mesh alone): an STL or a 3MF
     /// writes the solids meshed as ever and each mesh with its own triangles as imported (to single precision, as both
     /// formats keep points), in the list's order, a 3MF each as an object of its own, named; a STEP, which holds exact
@@ -467,23 +525,7 @@ public static class ShapeExport
         var many = target.Meshes.Count > 1;
         if (format == ShapeFormat.Step)
         {
-            if (target.Shape is not (Part or Sketch))
-            {
-                throw new ShapeExportException($"{what} is {(many ? "imported meshes" : "an imported mesh")} only ({names}); {TypeName(format)} holds exact solids, not triangles.",
-                                               "swarf.export-not-a-solid")
-                {
-                    Try = "Export it as STL or 3MF, or make a solid of a sound mesh (Mesh to solid) and export that as STEP.",
-                };
-            }
-
-            // The rest as the target has it: its whole shape, solids and sketches together, unless bodies were left out or
-            // turned (then the bodies alone, as without a mesh).
-            var left = new Notice("swarf.export-mesh-left-out",
-                                  $"{(many ? $"{target.Meshes.Count} imported meshes" : "An imported mesh")} ({names}) {(many ? "were" : "was")} left out: {TypeName(format)} holds exact solids and sketches, not triangles.")
-            {
-                Try = "Export as STL or 3MF to have the mesh with the solids, or make a solid of it (Mesh to solid) first.",
-            };
-            return Write(target with { Meshes = [], Notes = [.. target.Notes, left] }, format, settings, progress, cancellationToken);
+            return MeshesAsSolids(target, format, settings, progress, cancellationToken);
         }
 
         // Too many triangles in the meshes themselves: no tolerance can help, so said as the meshes' own size.

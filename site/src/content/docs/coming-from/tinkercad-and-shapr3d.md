@@ -85,10 +85,10 @@ whether you use a trackpad: then two fingers orbit, with **Shift** they pan, and
 ## Bringing your parts across
 
 - **From Tinkercad:** Tinkercad exports meshes. Export your design as STL and import it in Swarf with **Import…**: it
-  comes in as a **mesh**, which you can see, place and measure, and **Mesh to solid** makes a sound one into a solid to
-  cut and fillet. Swarf asks the STL's unit, as an STL doesn't say it: it's usually millimetres, and Swarf shows the
+  comes in as a **mesh**, which you can see, place and measure, and a closed one is cut, joined and drilled as the solid
+  it bounds; **Mesh to solid** makes that solid a node of its own, to fillet. Swarf asks the STL's unit, as an STL doesn't say it: it's usually millimetres, and Swarf shows the
   part's size in each unit, so check it against your part. OBJ isn't read. See
-  [importing](/swarf/how-to/importing/#stl-a-mesh-not-a-solid).
+  [importing](/swarf/how-to/importing/#stl-a-mesh-cut-and-joined-as-its-solid).
 - **From Shapr3D:** export the part as STEP, where your plan allows, and import it in Swarf: it comes in as solids you
   can cut, fillet and measure, but **its history doesn't come with it**. [Bring a part across as
   STEP](/swarf/how-to/bring-a-part-across-as-step/) says how to import one.

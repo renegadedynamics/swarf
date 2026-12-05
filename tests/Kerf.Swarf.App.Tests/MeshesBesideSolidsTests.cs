@@ -108,21 +108,30 @@ public sealed class MeshesBesideSolidsTests
     }
 
     [Fact]
-    public async Task A_STEP_writes_the_box_and_says_the_mesh_was_left_out_by_name()
+    public async Task A_STEP_writes_the_box_and_the_mesh_as_its_solid_and_refuses_the_file_for_a_mesh_that_bounds_none()
     {
+        // C28, 4 December 2026: the mesh is written as its solid, named as the view's list names it.
         var file = Exports.Write(await Worked(Pair()), ShapeFormat.Step, cancellationToken: Token);
-        Assert.Equal(1, file.Bodies);
-        var left = Assert.Single(file.Warnings, w => w.Code == "swarf.export-mesh-left-out");
-        Assert.Contains("(tet)", left.Message, StringComparison.Ordinal);
-        Assert.Contains("left out", left.Message, StringComparison.Ordinal);
+        Assert.Equal(2, file.Bodies);
+        Assert.Contains("tet", file.BodyNames);
+        Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-mesh-left-out");
 
-        // A list of meshes alone has nothing a STEP can hold: refused, saying so.
+        // A list of meshes alone: written too.
         var tet = Pair().Nodes[0].Block("items")!.Nodes[0];
         var only = Graph.Of(Node.Create(Flow.List, Registry.Default.Find(Flow.List)!.Version).WithName("meshes").WithBlocks(Block.Of("items", tet)));
         var meshesOnly = Commands.Select(await Worked(only), only.Nodes[0].Id);
-        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(meshesOnly, ShapeFormat.Step, cancellationToken: Token));
-        Assert.Equal("swarf.export-not-a-solid", refused.Code);
-        Assert.Contains("imported mesh", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(1, Exports.Write(meshesOnly, ShapeFormat.Step, cancellationToken: Token).Bodies);
+
+        // One that bounds none refuses the whole file, naming it, never a STEP quietly without it (the coordinator's ruling).
+        var open = Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("open.stl", Encoding.ASCII.GetBytes(
+            Encoding.ASCII.GetString(Tetrahedron()).Replace("facet normal 0 0 0\r\nouter loop\r\nvertex 0 0 0\r\nvertex 0 10 0\r\nvertex 10 0 0\r\nendloop\r\nendfacet\r\n", "", StringComparison.Ordinal)))))).WithName("lid");
+        var box = Node.Create("part.box", Registry.Default.Find("part.box")!.Version).WithName("block");
+        var mixed = Graph.Of(Node.Create(Flow.List, Registry.Default.Find(Flow.List)!.Version).WithName("parts").WithBlocks(Block.Of("items", open, box)));
+        var worked = Commands.Select(await Worked(mixed), mixed.Nodes[0].Id);
+        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(worked, ShapeFormat.Step, cancellationToken: Token));
+        Assert.Equal("swarf.mesh-open", refused.Code);
+        Assert.Contains("A STEP file can't take the mesh \"lid\" (open.stl) as a solid: it isn't closed", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Leave that node out of the export, or mend the mesh.", refused.Try, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -188,7 +197,7 @@ public sealed class MeshesBesideSolidsTests
     }
 
     [Fact]
-    public async Task A_mesh_on_its_own_is_written_as_imported_by_an_STL_or_a_3MF_and_refused_by_a_STEP()
+    public async Task A_mesh_on_its_own_is_written_as_imported_by_an_STL_or_a_3MF_and_as_its_solid_by_a_STEP()
     {
         // The same as a list holding it writes: its own four triangles, never meshed again.
         var tet = Pair().Nodes[0].Block("items")!.Nodes[0];
@@ -207,11 +216,9 @@ public sealed class MeshesBesideSolidsTests
         var selected = Commands.Select(await Worked(Graph.Of(tet, Node.Create("part.box", Registry.Default.Find("part.box")!.Version))), tet.Id);
         Assert.Equal(tet.Id, Exports.Write(selected, ShapeFormat.Stl, cancellationToken: Token).Node);
 
-        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(s, ShapeFormat.Step, cancellationToken: Token));
-        Assert.Equal("swarf.export-not-a-solid", refused.Code);
-        Assert.Contains("is an imported mesh, not a solid", refused.Message, StringComparison.Ordinal);
-        // Selected, too: refused, not another node's STEP in its place.
-        Assert.Throws<ShapeExportException>(() => Exports.Write(selected, ShapeFormat.Step, cancellationToken: Token));
+        // A STEP writes it as its solid (C28, 4 December 2026); selected, too, never another node's in its place.
+        Assert.Equal(1, Exports.Write(s, ShapeFormat.Step, cancellationToken: Token).Bodies);
+        Assert.Equal(tet.Id, Exports.Write(selected, ShapeFormat.Step, cancellationToken: Token).Node);
     }
 
     [AvaloniaFact]

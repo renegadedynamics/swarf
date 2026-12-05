@@ -82,8 +82,9 @@ public sealed class AboutAnythingImportTests
     }
 
     [Fact]
-    public async Task A_mesh_is_refused_by_the_mirror_and_every_pattern_in_words_that_say_what_to_do()
+    public async Task A_mesh_is_mirrored_and_patterned_as_its_solid()
     {
+        // C28 as the owner ruled on 4 December 2026: a closed mesh is copied as the solid it bounds, where it was refused.
         var mesh = Imported(BuiltIn.ImportMeshId, "box.stl", ImportTests.BoxStl());
         var path = Sketch("line a (0, 0) (40, 0)\nfix a");
         foreach (var node in new[]
@@ -94,10 +95,15 @@ public sealed class AboutAnythingImportTests
                      Graphs.Node.Create("op.pattern-path", 1, ("shape", Ref(mesh)), ("path", Ref(path))),
                  })
         {
-            var refused = Assert.IsType<ErrorValue>((await Run(mesh, path, node))[node.Id]);
-            // The words every operation that takes a solid says of a mesh, before anything is made of it.
-            Assert.Equal("swarf.wrong-argument", refused.Code);
-            Assert.Equal("Shape needs a solid, not a mesh.", refused.Message);
+            var made = (await Run(mesh, path, node))[node.Id];
+            Assert.True(made is PartValue, $"{node.Operation}: {made.Summary}");
         }
+
+        // An open one is refused on the copying node, in words that name the mesh and say why.
+        var open = Imported(BuiltIn.ImportMeshId, "open.stl", ImportTests.BoxStl(without: 2));
+        var mirror = Graphs.Node.Create("op.mirror", 1, ("shape", Ref(open)));
+        var refused = Assert.IsType<ErrorValue>((await Run(open, mirror))[mirror.Id]);
+        Assert.Equal("swarf.mesh-open", refused.Code);
+        Assert.StartsWith("Mirror can't take the mesh node 1 (open.stl) as a solid: it isn't closed", refused.Message, StringComparison.Ordinal);
     }
 }

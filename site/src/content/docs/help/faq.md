@@ -29,7 +29,7 @@ Swarf says why in its own words, with Kerf's own beneath, marked "Kerf:".
 ## Can I import STEP or STL files?
 
 Yes: **Import…** in the palette, or drop the file on the window. STEP comes in as solids you can cut and fillet; STL as
-a mesh, shown with a report of its health, which **Mesh to solid** makes a solid where it is sound; SVG and DXF as a
+a mesh, shown with a report of its health, which is cut and joined as the solid it bounds where it is closed; SVG and DXF as a
 sketch to extrude. See [importing](/swarf/how-to/importing/).
 
 ## Where are my files?

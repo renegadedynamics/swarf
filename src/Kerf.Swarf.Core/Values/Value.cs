@@ -365,6 +365,13 @@ public sealed record PartValue(Part Part) : Value
     /// </summary>
     public IReadOnlyList<Operations.RigidTransform> Copies { get; init; } = [];
 
+    /// <summary>
+    /// Whether this is a mesh taken as its solid where it was given to an input that takes one so (C28, the owner's ruling
+    /// of 4 December 2026): the warnings it carries are then what Kerf found making it, which the node that took it says as
+    /// its own. Never part of what the value is.
+    /// </summary>
+    public bool FromMesh { get; init; }
+
     public bool Equals(PartValue? other) => other is not null && ReferenceEquals(Part, other.Part);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Part);
 }
@@ -719,7 +726,7 @@ public sealed record Notice(string Code, string Message)
     public bool Note { get; init; }
 
     /// <summary>The codes that may be notes.</summary>
-    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) { "swarf.selection-not-checked" };
+    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) { "swarf.selection-not-checked", "swarf.mesh-faces-merged" };
 
     /// <summary>
     /// The words a step made from where it was raised says it in, where they aren't the same as at that step (C24, 2 December

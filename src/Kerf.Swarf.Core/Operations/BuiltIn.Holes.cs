@@ -121,8 +121,8 @@ public static partial class BuiltIn
             },
             Solid("target", "Target") with
             {
-                FilledFromSketch = true, Verb = "drill",
-                Documentation = "The solid to drill. A new Hole fills it in from the face its points' sketch is drawn on (the sketch's Plane).",
+                FilledFromSketch = true, Verb = "drill", MeshAsSolid = true,
+                Documentation = "The solid to drill (a mesh is taken as its solid). A new Hole fills it in from the face its points' sketch is drawn on (the sketch's Plane).",
             },
             ChoiceOf("kind", "Kind", HoleKinds, "plain") with
             {

@@ -139,7 +139,7 @@ public sealed class ThreeMfImportTests(ITestOutputHelper output)
         // Two bodies that are each sound: their health is theirs, never one crossing or one hole between them.
         Assert.All(mesh.Bodies, b => Assert.True(b.Health.Sound));
 
-        var solid = Assert.IsType<PartValue>(MeshImport.ToSolid(mesh, Token));
+        var solid = Assert.IsType<PartValue>(MeshTaken.Of(mesh, null, null));
         Assert.Equal(2, solid.Part.Solids().Count);
         Assert.Equal(1125, solid.Part.Volume, 6);
         Assert.Equal(["base", "part 2"], solid.BodyNames);
@@ -153,9 +153,9 @@ public sealed class ThreeMfImportTests(ITestOutputHelper output)
         var mesh = Assert.IsType<MeshValue>(await Imported(ThreeMf(Model(BoxObject(1, 10, 10, 10, "base") + open, "<item objectid=\"1\"/><item objectid=\"2\"/>"))));
         var warning = Assert.Single(mesh.Warnings, w => w.Code == "swarf.mesh-open");
         Assert.Contains("part.3mf's lid", warning.Message, StringComparison.Ordinal);
-        var refused = Assert.IsType<ErrorValue>(MeshImport.ToSolid(mesh, Token));
-        Assert.Equal("swarf.mesh-not-sound", refused.Code);
-        Assert.Contains("lid", refused.Message, StringComparison.Ordinal);
+        var refused = Assert.IsType<ErrorValue>(MeshTaken.Of(mesh, null, null));
+        Assert.Equal("swarf.mesh-open", refused.Code);
+        Assert.Contains("its body lid", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

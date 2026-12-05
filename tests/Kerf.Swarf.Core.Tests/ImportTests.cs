@@ -465,7 +465,9 @@ public sealed class ImportTests
         Assert.True(mesh.Health.Closed);
         Assert.Equal(3, mesh.Health.FlippedEdges);
         Assert.False(mesh.Health.Sound);
-        Assert.Null(mesh.Health.Volume);
+        // Kerf measures it with the triangle turned round, and that is said beside the figure (C28, 4 December 2026).
+        Assert.Equal(6000, mesh.Health.Volume!.Value, 6);
+        Assert.Equal("1 triangle turned round to face out", mesh.Health.VolumeTurned);
         Assert.Contains(mesh.Warnings, w => w.Code == "swarf.mesh-flipped");
     }
 
@@ -524,8 +526,10 @@ public sealed class ImportTests
         var refused = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(holed)));
         var after = await new Evaluator { Caches = false }.Evaluate(Graph.Of(holed, refused), Token);
         var error = Assert.IsType<ErrorValue>(after[refused.Id]);
-        Assert.Equal("swarf.mesh-not-sound", error.Code);
-        Assert.Contains("not closed", error.Message, StringComparison.Ordinal);
+        // Kerf's check, in Swarf's words, naming the mesh and its file (C28, Kerf request 38).
+        Assert.Equal("swarf.mesh-open", error.Code);
+        Assert.Contains("The mesh (holed.stl) can't be made a solid: it isn't closed", error.Message, StringComparison.Ordinal);
+        Assert.NotNull(error.Detail); // Kerf's own words, under Swarf's
     }
 
     [Fact]

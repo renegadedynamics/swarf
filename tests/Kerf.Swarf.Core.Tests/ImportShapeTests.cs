@@ -202,16 +202,23 @@ public sealed class ImportShapeTests
     }
 
     [Fact]
-    public async Task Two_separate_pieces_or_a_shell_inside_a_shell_aren_t_made_a_solid_quietly()
+    public void Two_separate_pieces_are_two_solids_and_a_shell_inside_a_shell_facing_the_same_way_is_refused()
     {
+        // Kerf's rule (request 38, decisions 3807 to 3809), which Swarf's Mesh to solid now follows: pieces apart are a
+        // solid each; a piece inside another facing the same way would make its space inside twice, and is refused.
         var (a, b) = (Box(0, 0, 0, 10, 10, 10, 0), Box(20, 0, 0, 30, 10, 10, 8));
         var two = Health(a, b);
         Assert.Equal(2, two.Pieces);
         Assert.False(two.Sound);
-        var mesh = new MeshValue(new Triangles([.. a.Nodes, .. b.Nodes], [.. a.Corners, .. b.Corners]), default, two);
-        var error = Assert.IsType<ErrorValue>(MeshImport.ToSolid(mesh, Token));
-        Assert.Contains("2 separate pieces", error.Message, StringComparison.Ordinal);
-        await Task.CompletedTask;
+        var apart = new Triangles([.. a.Nodes, .. b.Nodes], [.. a.Corners, .. b.Corners]);
+        var made = Assert.IsType<PartValue>(MeshTaken.Of(new MeshValue(apart, MeshImport.FaceOf(apart, Token)!.Value, two), null, null));
+        Assert.Equal(2, made.Part.Solids().Count);
+        Assert.Equal(2000, made.Part.Volume, 6);
+
+        var inner = Box(2, 2, 2, 8, 8, 8, 8);
+        var nested = new Triangles([.. a.Nodes, .. inner.Nodes], [.. a.Corners, .. inner.Corners]);
+        var error = Assert.IsType<ErrorValue>(MeshTaken.Of(new MeshValue(nested, MeshImport.FaceOf(nested, Token)!.Value, Health(a, inner)), null, null));
+        Assert.Equal("swarf.mesh-nested", error.Code);
     }
 
     // ----- B. Bounded and stoppable

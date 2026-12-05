@@ -104,6 +104,10 @@ public sealed record MeshHealth
     /// <summary>Separate pieces: groups of triangles joined by edges.</summary>
     public required int Pieces { get; init; }
 
+    /// <summary>Of the <see cref="Pieces"/>, those that are cavities: closed, facing in, inside another piece (a hollow part),
+    /// as Kerf takes them in its solid. Not separate parts, and not a fault.</summary>
+    public int Cavities { get; init; }
+
     /// <summary>Pairs of triangles found crossing each other, or null where not checked (past <see cref="CrossingLimit"/>).</summary>
     public required int? Crossings { get; init; }
 
@@ -122,10 +126,33 @@ public sealed record MeshHealth
 
     /// <summary>Whether it is sound enough to be made a solid: closed, wound one way, facing out, no triangle of no area and
     /// none crossing another, as checked.</summary>
-    public bool Sound => Closed && FlippedEdges == 0 && !InsideOut && Degenerate == 0 && Crossings == 0 && Pieces == 1;
+    public bool Sound => Closed && FlippedEdges == 0 && !InsideOut && Degenerate == 0 && Crossings == 0 && Pieces - Cavities == 1;
 
-    /// <summary>The volume where it encloses one, in cubic millimetres; null where it isn't closed and wound one way.</summary>
-    public double? Volume => Closed && FlippedEdges == 0 ? Math.Abs(SignedVolume) : null;
+    /// <summary>
+    /// The volume it encloses, in cubic millimetres, as Kerf measures it (Kerf request 38, decision 3805: exact for the
+    /// triangles, checked as its solid is checked), so the figure shown and the solid a Cut takes are one; null where Kerf
+    /// finds it bounds none (<see cref="VolumeWhyNot"/> says why). C28, 4 December 2026: Kerf's figure in place of Swarf's
+    /// own sum *proposed*; a closed mesh with flipped triangles given a figure, its turning said beside it, *settled*.
+    /// </summary>
+    public double? Volume { get; init; }
+
+    /// <summary>Kerf's bound on the rounding of <see cref="Volume"/>, in cubic millimetres (its <c>MassProperties.Error</c>).</summary>
+    public double VolumeError { get; init; }
+
+    /// <summary>What Kerf turned round to measure it, in words ("4 triangles turned round to face out"), which is said
+    /// beside the volume wherever it is shown, never a bare figure; null where nothing was.</summary>
+    public string? VolumeTurned { get; init; }
+
+    /// <summary>Why it has no volume, in words ("it isn't closed"), where <see cref="Volume"/> is null.</summary>
+    public string? VolumeWhyNot { get; init; }
+
+    /// <summary>The volume as said beside it: "6,000 mm³", "6,000 mm³ (4 triangles turned round to face out)".</summary>
+    public string? VolumeSaid => Volume is { } v
+        ? $"{v.ToString("#,0.###", CultureInfo.InvariantCulture)} mm³" +
+          // Kerf's bound on its rounding, where it reaches what is shown (a thousandth of a mm³): said, never hidden in the figure.
+          (VolumeError >= 0.0005 ? $" (± {VolumeError.ToString("#,0.###", CultureInfo.InvariantCulture)})" : "") +
+          (VolumeTurned is { } turned ? $" ({turned})" : "")
+        : null;
 
     /// <summary>What a maker reads: the count, the size, and what is wrong or that nothing is.</summary>
     public string Said
@@ -140,9 +167,9 @@ public sealed record MeshHealth
                 $"{N(Size.X)} × {N(Size.Y)} × {N(Size.Z)} mm",
             };
             parts.AddRange(Faults);
-            if (Volume is { } volume)
+            if (VolumeSaid is { } volume)
             {
-                parts.Add($"{N(volume)} mm³");
+                parts.Add(volume);
             }
 
             return string.Join(", ", parts);
@@ -191,9 +218,14 @@ public sealed record MeshHealth
                 faults.Add(Crossings is null ? "closed (not checked for crossing itself: too many triangles)" : "closed");
             }
 
-            if (Pieces > 1)
+            if (Cavities > 0)
             {
-                faults.Add($"{Pieces} separate pieces");
+                faults.Add(Cavities == 1 ? "hollow (1 cavity inside)" : $"hollow ({Cavities} cavities inside)");
+            }
+
+            if (Pieces - Cavities > 1)
+            {
+                faults.Add($"{Pieces - Cavities} separate pieces");
             }
 
             return faults;
@@ -205,7 +237,8 @@ public sealed record MeshHealth
     /// hole is counted once and two bodies that overlap aren't a crossing (each is a body of its own); unchecked for
     /// crossings where any is; its size the box round them all.
     /// </summary>
-    public static MeshHealth Together(IReadOnlyList<MeshHealth> bodies, Triangles all, string unit) => new()
+    public static MeshHealth Together(IReadOnlyList<MeshHealth> bodies, Triangles all, string unit,
+                                      (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) measured) => new()
     {
         Triangles = bodies.Sum(b => b.Triangles),
         Nodes = bodies.Sum(b => b.Nodes),
@@ -219,6 +252,13 @@ public sealed record MeshHealth
         Crossings = bodies.Any(b => b.Crossings is null) ? null : bodies.Sum(b => b.Crossings!.Value),
         SignedVolume = bodies.Sum(b => b.SignedVolume),
         Unit = unit,
+        // Measured together, as Kerf makes their solid (MeasuredTogether), never each alone: a body facing in is the cavity of
+        // the body round it, which alone it is not.
+        Volume = measured.Volume,
+        VolumeError = measured.Error,
+        VolumeTurned = measured.Turned,
+        VolumeWhyNot = measured.WhyNot,
+        Cavities = bodies.Sum(b => b.Cavities) + (measured.Volume is null || measured.InsideOut ? 0 : bodies.Count(b => b.InsideOut)),
     };
 
     /// <summary>Works out a mesh's health. Cancellable: the crossing check is the long part.</summary>
@@ -232,6 +272,7 @@ public sealed record MeshHealth
     {
         // The one check (MeshCheck), which the exported program's Mesh to solid runs too, on the same arrays.
         var c = MeshCheck.Count(mesh.Positions, mesh.Corners, cancellationToken);
+        var volume = Measured(mesh, cancellationToken);
         crossings ??= MeshCheck.Crossings(mesh.Positions, mesh.Corners, cancellationToken, counts is null ? null : work => counts.Comparisons += work);
         return new MeshHealth
         {
@@ -247,7 +288,159 @@ public sealed record MeshHealth
             Crossings = crossings,
             SignedVolume = c.SignedVolume,
             Unit = unit,
+            Volume = volume.Volume,
+            VolumeError = volume.Error,
+            VolumeTurned = volume.Turned,
+            VolumeWhyNot = volume.WhyNot,
+            // Pieces facing in, where Kerf found the whole bounds a solid without turning a piece round: its cavities.
+            Cavities = volume.Volume is null || volume.InsideOut || c.Pieces < 2 ? 0 : InwardPieces(mesh),
         };
+    }
+
+    /// <summary>
+    /// A mesh's volume as Kerf measures it (Kerf's <c>TriangleMesh.Measure</c>): the figure and its rounding's bound, what
+    /// was turned round to measure it, or why there is none, in Swarf's words. Every caller of Kerf's measure of a mesh's
+    /// volume comes through here, so a mesh that bounds none is always said, never measured as 0.
+    /// </summary>
+    public static (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) Measured(Triangles mesh, CancellationToken cancellationToken = default)
+    {
+        if (mesh.TriangleCount == 0)
+        {
+            return (null, 0, null, "it has no triangles", false);
+        }
+
+        // The triangles Kerf leaves out (two corners at one point) have no area, so no volume: what is measured is the rest.
+        var made = Kerf.Meshing.TriangleMesh.Make(mesh.Positions, mesh.Corners);
+        return made.TryGetValue(out var triangles) ? Measured([triangles], cancellationToken) : (null, 0, null, "Kerf can't hold its triangles", false);
+    }
+
+    /// <summary>
+    /// A 3MF's bodies measured together, as Kerf takes them to make their solid (<see cref="MeshTaken.Gather"/>: each an
+    /// object of its own, a body facing in the cavity of the body round it), so the volume shown is the volume a Cut takes.
+    /// </summary>
+    public static (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) MeasuredTogether(IReadOnlyList<Values.MeshBody> bodies, CancellationToken cancellationToken = default)
+    {
+        if (MeshTaken.Gather(bodies).Shape is not { } shape)
+        {
+            return (null, 0, null, "Kerf can't hold its triangles", false);
+        }
+
+        var parts = Kerf.Meshing.MeshParts.Of(shape);
+        return parts.Problem is not null ? (null, 0, null, "it mixes triangles and surfaces", false) : Measured(parts.Meshes, cancellationToken);
+    }
+
+    // The volume Kerf's meshes enclose, summed, in Swarf's words where there is none.
+    private static (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) Measured(IReadOnlyList<Kerf.Meshing.TriangleMesh> meshes, CancellationToken cancellationToken)
+    {
+        double volume = 0, error = 0;
+        var insideOut = false;
+        var turned = new List<string>();
+        foreach (var triangles in meshes)
+        {
+            var (one, bound, turning, why, turnedOut) = Measured(triangles, cancellationToken);
+            if (one is not { } v)
+            {
+                return (null, 0, null, why, false);
+            }
+
+            insideOut |= turnedOut;
+            (volume, error) = (volume + v, error + bound);
+            if (turning is not null)
+            {
+                turned.Add(turning);
+            }
+        }
+
+        return (volume, error, turned.Count == 0 ? null : string.Join(", ", turned), null, insideOut);
+    }
+
+    private static (double? Volume, double Error, string? Turned, string? WhyNot, bool InsideOut) Measured(Kerf.Meshing.TriangleMesh triangles, CancellationToken cancellationToken)
+    {
+        var measured = triangles.Measure(Kerf.Measurement.Dimension.Volume, cancellationToken);
+        static double? Count(Kerf.Diagnostic d) => d.Values.Where(v => v.Name == "count").Select(v => (double?)v.Value).FirstOrDefault();
+        if (!measured.TryGetValue(out var properties))
+        {
+            var why = measured.Diagnostics.FirstOrDefault(d => d.IsError)?.Code.Value switch
+            {
+                "mesh.open" => "it isn't closed",
+                "mesh.non-manifold" => "some edges or corners are shared by more than one surface",
+                "mesh.non-orientable" => "its triangles can't all face one way",
+                "mesh.degenerate" => "some triangles have no area",
+                "mesh.self-intersecting" => "it crosses or touches itself",
+                "mesh.nested" => "a piece lies inside another facing the same way",
+                var code => $"Kerf can't measure it ({code ?? "no reason given"})",
+            };
+            return (null, 0, null, why, false);
+        }
+
+        var turned = new List<string>();
+        foreach (var d in measured.Diagnostics)
+        {
+            if (d.Code.Value == "mesh.flipped")
+            {
+                turned.Add(Count(d) is { } n && n != 1 ? $"{n.ToString("#,0", CultureInfo.InvariantCulture)} triangles turned round to face out" : "1 triangle turned round to face out");
+            }
+            else if (d.Code.Value == "mesh.inside-out")
+            {
+                turned.Add(Count(d) is { } n && n != 1 ? $"{n.ToString("#,0", CultureInfo.InvariantCulture)} pieces inside out, turned round" : "inside out, turned round");
+            }
+        }
+
+        // Whether Kerf turned a whole piece round, by its code: a piece facing in that Kerf took as a cavity wasn't.
+        var insideOut = measured.Diagnostics.Any(d => d.Code.Value == "mesh.inside-out");
+        return (properties.Mass, properties.Error ?? 0, turned.Count == 0 ? null : string.Join(", ", turned), null, insideOut);
+    }
+
+    // How many of a mesh's pieces (triangles joined by edges) enclose a negative volume by their winding: face in.
+    private static int InwardPieces(Triangles mesh)
+    {
+        var t = mesh.Corners;
+        var p = mesh.Positions;
+        var n = t.Length / 3;
+        var parent = new int[n];
+        for (var i = 0; i < n; i++)
+        {
+            parent[i] = i;
+        }
+
+        int Find(int i)
+        {
+            while (parent[i] != i)
+            {
+                (parent[i], i) = (parent[parent[i]], parent[i]);
+            }
+
+            return i;
+        }
+
+        var first = new Dictionary<(int, int), int>();
+        for (var i = 0; i < n; i++)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                var (a, b) = (t[(3 * i) + k], t[(3 * i) + ((k + 1) % 3)]);
+                var edge = a < b ? (a, b) : (b, a);
+                if (first.TryGetValue(edge, out var other))
+                {
+                    parent[Find(i)] = Find(other);
+                }
+                else
+                {
+                    first[edge] = i;
+                }
+            }
+        }
+
+        var volume = new Dictionary<int, double>();
+        for (var i = 0; i < n; i++)
+        {
+            var (a, b, c) = (3 * t[3 * i], 3 * t[(3 * i) + 1], 3 * t[(3 * i) + 2]);
+            var v = ((p[a] * ((p[b + 1] * p[c + 2]) - (p[b + 2] * p[c + 1]))) - (p[a + 1] * ((p[b] * p[c + 2]) - (p[b + 2] * p[c]))) + (p[a + 2] * ((p[b] * p[c + 1]) - (p[b + 1] * p[c])))) / 6;
+            var root = Find(i);
+            volume[root] = volume.GetValueOrDefault(root) + v;
+        }
+
+        return volume.Values.Count(v => v < 0);
     }
 
     /// <summary>The most work the crossing check does (<see cref="MeshCheck.MaxCrossingWork"/>).</summary>

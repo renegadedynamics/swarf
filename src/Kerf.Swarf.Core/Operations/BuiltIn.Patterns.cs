@@ -22,7 +22,7 @@ public static partial class BuiltIn
                         "by default, so half a part becomes the whole. " + Normals,
         Parameters =
         [
-            Solid("shape", "Shape") with { Verb = "mirror", Documentation = "The solid to mirror." },
+            Solid("shape", "Shape") with { Verb = "mirror", Documentation = "The solid to mirror (a mesh is taken as its solid).", MeshAsSolid = true },
             PlaneInput("plane", "Plane", "YZ") with
             {
                 Documentation = "The plane it's mirrored about: a standard plane (YZ mirrors across X, XZ across Y, XY across Z), moved along its " +
@@ -128,7 +128,7 @@ public static partial class BuiltIn
                         "(a row of holes in a plate). A pattern of a pattern makes a grid. " + Overlaps + " " + Standing,
         Parameters =
         [
-            Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
+            Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy (a mesh is taken as its solid).", MeshAsSolid = true },
             Count(),
             AxisInput("direction", "Direction", "X") with
             {
@@ -197,7 +197,7 @@ public static partial class BuiltIn
                         "orientation unless it turns with the path. Joined to the solid by default, or cut from a target (holes along a curve).",
         Parameters =
         [
-            Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
+            Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy (a mesh is taken as its solid).", MeshAsSolid = true },
             new Parameter("path", "Path", ValueKind.Curve)
             {
                 AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
@@ -460,7 +460,7 @@ public static partial class BuiltIn
                         "straight edge, or a round face's axis (a ring of holes round a boss). " + Turning + " " + Overlaps + " " + Standing,
         Parameters =
         [
-            Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy." },
+            Solid("shape", "Shape") with { Verb = "copy", Documentation = "The solid to copy (a mesh is taken as its solid).", MeshAsSolid = true },
             Count(6),
             AxisInput("axis", "Axis", "Z") with
             {

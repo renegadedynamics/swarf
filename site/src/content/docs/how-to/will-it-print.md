@@ -78,7 +78,7 @@ Which way up is saved in the document, and undone as any edit is.
 - The faces resting on the bed aren't overhangs.
 - Text or a rib standing proud isn't a thin wall by its height: only across it.
 - A body hidden in the view isn't checked, as it isn't exported. Several bodies are checked together, as placed.
-- An imported mesh isn't checked: **Mesh to solid** makes a sound one a solid first.
+- An imported mesh isn't checked: **Mesh to solid** makes a closed one a solid first.
 - The checks don't cover warping, how well the first layer sticks, stringing, the fit between parts
   ([Check fit](/swarf/how-to/check-that-parts-fit/) does that), or anything the slicer decides.
 

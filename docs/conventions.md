@@ -96,7 +96,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **nut trap**: a Hole whose Kind is **Nut trap** (`nut`), a hexagonal **pocket** for a hex nut with the bolt's clearance hole through it, its **Nut** (`nut`) a row of the document's **nut table** (`nuts`: `flats`, `thickness`, `thin`, `clearance`); **Nut kind** (`nut-kind`: **Regular**, **Thin**); the **Allowance**, a thread's word and figure, how much larger than the nut the pocket is; **Nut goes in** (`entry`: **From the face**, **From the far side**, **From the side**, by a **slot** with its **Slot direction** and **Slot length**, and the **Depth to nut**); **Pocket depth** (`pocket`, with its **Depth of pocket**); **Turn**; **Bridging** (`bridging`: **None**, **Sacrificial layer**, **Stepped layers**) of a **Layer height**. "Nut trap" and "pocket", not "captive nut slot" or "hex hole"; "allowance", never "clearance", for the fit (*proposed*, 23 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
-| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles, never a solid; **Mesh to solid** (`mesh.solid`) is the step from a sound one (22 November 2026, *proposed*). An STL's **Unit** (`unit`: **Millimetres**, **Centimetres**, **Metres**, **Inches**) is **given** (the maker's answer to "What unit is … in?", or the caller's) or **not given** ("Not given" in the inspector, read as millimetres, warned); where no one can be asked it is the argument **`units`**, never "scale" or "unit system" (*settled*, owner, 2 December 2026) | C10, C13, C28 |
+| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles; where it is given to an input that **takes it as its solid** (a Cut's tool, a Result's target), it is the solid it bounds, made by Kerf (*settled*, owner, 4 December 2026); **Mesh to solid** (`mesh.solid`) makes that solid a node of its own (22 November 2026, *proposed*). An STL's **Unit** (`unit`: **Millimetres**, **Centimetres**, **Metres**, **Inches**) is **given** (the maker's answer to "What unit is … in?", or the caller's) or **not given** ("Not given" in the inspector, read as millimetres, warned); where no one can be asked it is the argument **`units`**, never "scale" or "unit system" (*settled*, owner, 2 December 2026) | C10, C13, C28 |
 | (new) | A Sketch's **Faces from** (`faces`): **Every region** (`regions`, the default) or **Every closed path** (`paths`, the import's word and key: a closed curve inside another is a hole, by the even-odd rule) (draft 32, 23 November 2026, *proposed*) | C20, C28 |
 | (new) | **Make editable** (`Editable.Command`): an imported drawing turned into an ordinary sketch of its own geometry, in its place; it then **no longer follows its file**. Not "explode", "convert" or "unlink" where a maker reads it (the palette finds it by those) (23 November 2026, *proposed*) | C20, C28 |
 | (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*). Its **Transparent colour** (with **Tolerance** and a soft edge), **Invert colours**, **Invert lightness**, **Greyscale** and **Contrast** (*settled*, owner, 1 December 2026, E1) | C28 |
@@ -5774,7 +5774,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   Kerf's `exchange.unit-missing`, said as `swarf.import-step-no-unit` beside it, as before. What isn't a
   solid is left out, by kind and count (`swarf.import-step-left-out`); an assembly is flattened into its placed solids,
   said (`swarf.import-step-flattened`); a solid Kerf finds invalid, or inside out, is said. A file of no solid is an error.
-- **STL** gives a **mesh**, a kind of value of its own, never a solid: shown (the view's note says "a mesh, not a
+- **STL** gives a **mesh**, a kind of value of its own, a solid only where an input takes it as one (below): shown (the view's note says "a mesh, not a
   solid", every time), placed (Move, Rotate), measured whole (a picked face of it is refused, as Kerf's area of a face of
   triangles isn't the mesh's), its health reported in its summary and as warnings: closed or with holes
   (`swarf.mesh-open`), edges of more than two triangles, triangles wound against their neighbours, inside out, of no area,
@@ -5841,9 +5841,76 @@ node after the selected one, named after the file, one undo step. Every head imp
   is Kerf's to look for (`exchange.unterminated`, said as before, `swarf.import-stl-truncated`); a triangle with two
   corners at one point, which Kerf's reader passed over quietly, is left out and said, naming the first
   (`swarf.import-stl-dropped`, Kerf's `exchange.triangles-dropped`); data past the limits is `swarf.import-too-large`.
-  Kerf 0.9.0 can't cut or join with a mesh, so
-  nothing that wants a solid takes one; **Mesh to solid** makes a solid of a sound mesh (closed, one piece, facing out,
-  not crossing itself) of at most 20,000 triangles, and refuses any other saying which fault.
+  *Changed* (*settled*, owner, 4 December 2026, Kerf request 38, Kerf 0.10.0-offline.19): **a sound closed mesh takes
+  part in Booleans directly, as a solid**, and Mesh to solid stays, for when a maker wants a B-rep node explicitly. Built
+  4 December 2026 (`feat/meshes-in-booleans`), with these choices, each *proposed*:
+  - **The value doesn't change kind; the input converts.** A mesh stays a mesh (shown as triangles, moved, turned,
+    written to STL and 3MF as imported). An input marked `Parameter.MeshAsSolid` takes a mesh as the solid it bounds,
+    converted where it is given, as a face given for a plane is its frame (D10): a Join's, a Cut's and an Intersect's
+    **Target** and **Tool** (each mesh in a Tool list too), **every Result's Target** (Extrude, Revolve, Loft, Sweep,
+    Thicken, Mirror, the patterns), **Mirror's and each pattern's Shape** (the copies are solids, and join as solids do)
+    and **a Hole's Target** (the coordinator's answer, 4 December 2026: drilling a printed part's STL is common). Fillet,
+    Chamfer, Shell, Draft, Thread, Split, Scale and the print checks still refuse a mesh, Mesh to solid the step. The file
+    is unchanged (draft 37): no new key, kind or parameter is written.
+  - **One conversion** (`Imports/MeshSolids.cs`, Kerf's `MakeMeshSolids`), used by the inputs, Mesh to solid, a STEP
+    file and the exported C# alike (the file's `<exported>` region is written into the program), so all four make the
+    same solid and say the same words. A 3MF's bodies are given to Kerf each as a face of its own triangles, so bodies
+    side by side are separate solids and a body facing in is the cavity of the body round it (Kerf's decision 3808, the
+    rule a glTF's split primitives follow; Swarf imports no glTF); Mesh to solid names each solid by the body holding its
+    outermost corner, and leaves one unnamed where two bodies do.
+  - **Made once, never stale, in the node's own work:** the mesh is given to the operation as it is (the evaluator's cache
+    knowing it by its triangles), and made a solid inside the node's work, under its cancellation and its protection, so
+    a stop or a fault lands on the taking node. Kerf's solids and the one part made of them are kept with the mesh's
+    triangles (`MeshTaken`), which a Move, a reload or Take the new file makes anew, so a changed file never reuses an old
+    solid, and the same triangles always give the same part, so a cut of a mesh is worked out once however often the
+    graph is run or whatever else is edited (the review found it worked out again on every run). **What is cached names
+    no node:** the work's words carry a mark for each input, and the taking node puts in the name of the node each mesh
+    came from after, outside the cache, as it is now, so a rename or a second import of the same file never says another
+    node's or an old name, and a rename never works the cut out again (the re-review, 4 December 2026). Two nodes taking
+    one mesh at once wait for one conversion, the wait stopped by the waiting node's own cancellation; a conversion
+    stopped part way keeps nothing. Kerf stops a conversion within
+    about 1.7 s and a Boolean within about 0.8 s of being asked (measured on a 100,000-triangle sphere).
+  - **The words, on the node that took the mesh** (the mesh itself is a fine mesh, its faults warned of at import), naming
+    the mesh's node and file, Kerf's words the detail: `mesh.open` → `swarf.mesh-open` ("Cut can't take the mesh "bracket"
+    (bracket.stl) as a solid: it isn't closed (3 open edges), so it bounds no inside."), `mesh.non-manifold` →
+    `swarf.mesh-not-manifold`, `mesh.non-orientable` → `swarf.mesh-one-sided`, `mesh.degenerate` → `swarf.mesh-degenerate`,
+    `mesh.self-intersecting` → `swarf.mesh-self-crossing` (Kerf counts touching too, so a health of "closed" may still be
+    refused here; the words say "crosses or touches"), `mesh.nested` → `swarf.mesh-nested`, `mesh.limit-exceeded` →
+    `swarf.mesh-too-large-for-solid` (Kerf's memory bound, about 500,000 faces, said in faces and MB), `mesh.mixed` →
+    `swarf.mesh-mixed` (no import of Swarf's makes one), `result.invalid` → `swarf.mesh-solid-wrong`, a bug in Kerf, so a
+    fault (`FaultCodes`), offered Report a problem… and carried in brackets in a STEP's refusal; a 3MF body whose data Kerf
+    can't hold (a corner not finite or too far away) `swarf.mesh-unreadable`, the file's to fix; a 3MF body's
+    triangles with two corners at one point, which Kerf leaves out as it takes the body (`exchange.triangles-dropped`),
+    `swarf.mesh-triangles-dropped`, naming the body; warnings
+    `mesh.flipped` → `swarf.mesh-flipped` and `mesh.inside-out` → `swarf.mesh-inside-out` ("… Cut took them turned
+    round"), `mesh.cavity-ambiguous` → `swarf.mesh-cavity-ambiguous`, and `mesh.faces-merged` → `swarf.mesh-faces-merged`
+    **past 0.001 mm only** (*settled*, owner, 4 December 2026: Kerf's `MergeWarningThreshold`); below it, where a merged
+    face's corners are off its plane by more than Kerf's 1e-7 at all, a **note** (never counted as a warning) whose detail
+    holds the figures. A mesh in a list is named by its item ("item 1 of "pegs" (numbered from 0), the mesh (peg.stl),").
+  - **Mesh to solid on Kerf**: Swarf's own sewing (`MeshCheck.Sewn`), its check (`MeshCheck.Unsound`), its 20,000-triangle
+    limit and `swarf.mesh-not-sound` are gone. A sound one-piece mesh gives a solid of the same volume, box and (for the
+    kept files) faces as before. **What changes:** no 20,000 limit (Kerf's memory bound instead); several pieces are a
+    solid each, where they were refused; a piece inside another facing in is a hollow solid, where it was refused as two
+    pieces; flipped or inside-out triangles are turned round and warned of, where they were refused; touching triangles
+    are refused, where Swarf's check let them by; each fault is refused by its own code. Faces merge at Kerf's planar
+    tolerance (2^-22 of the shell's size, at least the STL's precision), where Kerf's `Clean` after sewing merged at 1e-7,
+    so a 3MF's float-rounded flat side may become fewer faces; volumes agree.
+  - **A mesh's volume is Kerf's** (`TriangleMesh.Measure`): one figure for what is shown and what a Cut takes. A 3MF's
+    bodies are measured together as Kerf takes them for their solid, so a body that is the cavity of another is measured
+    as that cavity (the review found 1,064 mm³ shown for a solid of 936), and its health says **hollow (1 cavity inside)**,
+    never "2 separate pieces", as does a hollow STL's. Kerf's bound on the figure's rounding (`MassProperties.Error`) is
+    said beside it where it reaches what is shown, a thousandth of a mm³ ("± 0.002"). Where Kerf turned triangles round to measure it, that is said
+    beside the figure, wherever it is shown (the inspector's summary, Measure: "6,000 mm³ (1 triangle turned round to face
+    out)"), never a bare figure; where it bounds none, "not given" with why. So a closed mesh with flipped triangles now
+    has a volume (*settled*, the coordinator, 4 December 2026). The health's counts (holes, flipped edges, crossings…) stay
+    Swarf's, a report of everything at once where Kerf stops at the first fault.
+  - **STEP** writes a mesh as its solid, alone or in a list beside solids and sketches; a mesh that bounds none
+    **refuses the whole file**, naming the mesh, its file and the fault, with "Leave that node out of the export, or mend
+    the mesh." (*settled*, the coordinator, 4 December 2026: a STEP that quietly lacked a part looks complete once it leaves
+    Swarf). `swarf.export-mesh-left-out` is no longer given for STEP.
+  - **The cost:** the conversion and the Boolean run in the node's evaluation, off the app's thread and stopped by the
+    next edit, as every node's work is; measured figures are in the pull request (`MeshesInBooleansAppTests`,
+    `SWARF_MESH_COST=1`).
   - **A mesh in a list beside solids** (*proposed*, 24 November 2026; it was dropped from the view and every export
     without a word) is one of the list's shapes: drawn as its triangles, a body in the view's list with its own eye, and
     counted in the bed's fit. The shapes together are then an assembly, never a part, so nothing reads the triangles as
@@ -5859,7 +5926,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     crossing itself; separate pieces alone are no fault (an STL of several parts). A mesh past the triangles Swarf writes
     is said as too large itself (`swarf.export-mesh-too-large`), never as a tolerance to coarsen. A sketch beside them is
     left out of an STL or 3MF, said (`swarf.export-sketch-left-out`). A **STEP** writes the solids and sketches and says
-    each mesh left out by name (`swarf.export-mesh-left-out`), and refuses meshes alone. **Turned for printing**, the
+    each mesh left out by name (`swarf.export-mesh-left-out`), and refuses meshes alone (*changed* 4 December 2026: a
+    STEP writes each mesh as its solid, or refuses the file; above). **Turned for printing**, the
     solids rest on the face chosen for the bed, as the print checks checked them, and a mesh is moved with them, so it
     stays where it is beside them; one that then reaches below the bed is said by name (`swarf.export-mesh-below-bed`),
     with what the slicer will do (an STL's whole is lifted, so the solids stand in the air above their face; most
@@ -5869,7 +5937,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     solids together are the printed part). The **print checks** check the solids and say each mesh not checked, by name,
     the bed's fit included; meshes alone are refused as one is (`swarf.print-mesh`). **Check fit** measures it against
     the solids on its triangles, as it measures a mesh alone. **A mesh alone** is written the same way by an STL or a
-    3MF, unnamed where its node is, as a lone solid, and refused by a STEP, saying a mesh isn't a solid; shown, it counts
+    3MF, unnamed where its node is, as a lone solid, and refused by a STEP, saying a mesh isn't a solid (*changed* 4
+    December 2026: written as its solid); shown, it counts
     in the bed's fit.
 - **SVG and DXF** give a sketch on a plane (XY unless chosen), fixed to its file as Text is, not solver geometry; each
   curve the kind it is, exactly. *Changed by the review* (an SVG `<polygon>` lost its last corner; overlapping filled

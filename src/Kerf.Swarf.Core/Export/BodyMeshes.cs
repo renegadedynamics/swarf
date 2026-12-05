@@ -19,7 +19,15 @@ public sealed record ExportBody(string? Name, Shape Solid);
 /// mesh with no name of its own, which a slicer names after the file, as a lone solid; <paramref name="Before"/> how many
 /// of the target's bodies come before it, so a file lists its objects in the list's order.
 /// </summary>
-public sealed record ExportMesh(string? Name, Imports.Triangles Mesh, Imports.MeshHealth Health, int Before = 0);
+public sealed record ExportMesh(string? Name, Imports.Triangles Mesh, Imports.MeshHealth Health, int Before = 0)
+{
+    /// <summary>The mesh it is of, whole (a 3MF's bodies are each an ExportMesh of one mesh), so a STEP can write the
+    /// solid it bounds (C28); null where it isn't known.</summary>
+    public Values.MeshValue? Source { get; init; }
+
+    /// <summary>Its node as a maker reads it, to name the mesh where it can't be written; null where unnamed.</summary>
+    public string? Label { get; init; }
+}
 
 /// <summary>
 /// A body's mesh, welded so that triangles meeting at an edge share its two points, and checked: a body's mesh must be
