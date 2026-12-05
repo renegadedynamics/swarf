@@ -65,7 +65,7 @@ its last node selected.
 42 mm grid that sit in a baseplate, or on one another. The bin is 2 units wide, 1 deep and 3 high, with one divider, a
 stacking lip, holes for magnets and a label tab along the back.
 
-![The Gridfinity bin example: the parameters units_wide, units_deep, units_high and dividers above the graph, the groups of figures and the nodes that build the bin below, the last, a Repeat named bin, selected, and in the view a two-unit bin with a divider, a label shelf along the back and the stacking lip round its top.](../../../assets/generated/screens/gridfinity-bin.png)
+![The Gridfinity bin example: the parameters units_wide, units_deep, units_high and dividers above the graph, the groups of figures and the nodes that build the bin below, the inspector showing the last, a Repeat named bin, 83.5 × 41.5 × 24.8 mm, and in the view a two-unit bin with a divider, a label shelf along the back and the stacking lip round its top.](../../../assets/generated/screens/gridfinity-bin.png)
 
 Change it at the top of the graph. **units_wide**, **units_deep** and **units_high** are its size in grid units, and
 **dividers** is how many dividers it has. In the **options** group, each of **stacking_lip**, **magnet_holes**,
