@@ -1158,9 +1158,13 @@ public sealed class FreeCadImportTests
     [Fact]
     public void A_cause_with_thousands_of_long_other_files_reached_by_thousands_of_shapes_stops_when_asked()
     {
-        // Probe 101f, and its neighbour with long names: 10,000 distinct files of 2,000 characters each on one object, 10,000
-        // shapes through it. Cancelled at 5 s, it ran on to 40 s; now it reads in a fraction of a second and stops within
-        // milliseconds of being asked, anywhere in the read (the XML, the graph, the notes).
+        // Probe 101f: 200,000 XLinks to one file on one object, 10,000 shapes through it. Cancelled at 5 s, it ran on to 40 s;
+        // now it reads in a fraction of a second and stops within milliseconds of being asked, anywhere in the read (the
+        // XML, the graph, the notes).
+        var same = Fcstd([new Fc("Real", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("B", "Part::Feature") { Shown = false, Extra = XLinks(Enumerable.Repeat("other.FCStd", 200_000)) }, .. Through("B", 10_000)], gui: false);
+        Assert.Contains("\"D0\", through \"B\" (from other.FCStd)", Assert.Single(ReadBounded(same, 1000, TimeSpan.FromSeconds(6)).Notes, n => n.Code == "swarf.import-freecad-other-document").Words, StringComparison.Ordinal);
+
+        // Its neighbour with long names: 10,000 distinct files of 2,000 characters each on one object, 10,000 shapes.
         var files = Enumerable.Range(0, 10_000).Select(i => i + new string('f', 2_000));
         var bytes = Fcstd([new Fc("Real", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("B", "Part::Feature") { Shown = false, Extra = XLinks(files) }, .. Through("B", 10_000)], gui: false);
         var read = ReadBounded(bytes, 1000, TimeSpan.FromSeconds(6));
