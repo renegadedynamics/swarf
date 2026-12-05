@@ -927,6 +927,99 @@ public sealed class FreeCadImportTests
         Assert.Contains("mirrored", alone.Message, StringComparison.Ordinal);
     }
 
+    // A 10 mm box's text BREP with the placements given added to its table (each "1" and a matrix's three rows, or "2" and
+    // pairs of a number and a power, ending 0), its root placed by the one numbered `root` (review 5, S1). Kerf writes the
+    // box with no placements and its root as "+1 0".
+    private static byte[] RootPlaced(string[] places, int root)
+    {
+        var brep = Encoding.Latin1.GetString(Brep(Box(10, 10, 10))).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var at = brep.IndexOf("Locations 0\n", StringComparison.Ordinal);
+        var geometry = brep.IndexOf("Curve2ds", StringComparison.Ordinal);
+        Assert.True(at >= 0 && geometry > at);
+        var text = (brep[..at] + $"Locations {places.Length}\n" + string.Concat(places.Select(p => p + "\n")) + brep[geometry..]).TrimEnd();
+        Assert.EndsWith("\n+1 0", text, StringComparison.Ordinal);
+        return Encoding.Latin1.GetBytes(text[..^1] + root.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\n");
+    }
+
+    private const string Moved5 = "1\n1 0 0 5\n0 1 0 0\n0 0 1 0";
+    private const string Turned = "1\n0 -1 0 0\n1 0 0 0\n0 0 1 0";
+    private const string Twice = "1\n2 0 0 0\n0 2 0 0\n0 0 2 0";
+    private const string Half = "1\n0.5 0 0 0\n0 0.5 0 0\n0 0 0.5 0";
+    private const string Thousandth = "1\n0.001 0 0 0\n0 0.001 0 0\n0 0 0.001 0";
+    private const string MirroredInX = "1\n-1 0 0 0\n0 1 0 0\n0 0 1 0";
+
+    // Kerf makes a scale on a shape's own placement part of its geometry and says nothing, so it is judged from the BREP's
+    // table of placements before Kerf reads it, following the chain the root's number names as Kerf numbers them.
+    [Theory]
+    [InlineData("scaled 2", new[] { Twice }, 1)]
+    [InlineData("scaled 0.001", new[] { Thousandth }, 1)]
+    [InlineData("mirrored", new[] { MirroredInX }, 1)]
+    [InlineData("a scale deeper in its chain", new[] { Moved5, Twice, "2 1 1 2 1 0" }, 3)]
+    [InlineData("a scale to a power", new[] { Twice, "2 1 -1 0" }, 2)]
+    [InlineData("a scale numbered after a repeat Kerf doesn't number", new[] { Moved5, "2 1 1 0", Twice }, 2)]
+    public async Task A_shape_whose_own_placement_scales_or_mirrors_is_left_out_said_never_imported_the_wrong_size(string what, string[] places, int root)
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("C", "Part::Feature") { Label = "Scaled", ShapeBytes = RootPlaced(places, root) },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.True(value.BodyNames.SequenceEqual(["Other"]), what);
+        Assert.Equal(1, value.Part.Volume, 6);
+        Assert.Contains("\"Scaled\" (C) in part.FCStd is stored mirrored or scaled", Warned(value, "swarf.import-freecad-mirrored").Message, StringComparison.Ordinal);
+    }
+
+    // Its neighbours, read at their size and where they are placed: rigid placements, a chain of them, scales that cancel,
+    // and a number past the table's end, which Kerf reads as no placement.
+    [Theory]
+    [InlineData("moved", new[] { Moved5 }, 1, 5)]
+    [InlineData("turned", new[] { Turned }, 1, -10)]
+    [InlineData("a chain of rigid placements", new[] { Moved5, Turned, "2 1 1 2 1 0" }, 3, -10)]
+    [InlineData("scales that cancel", new[] { Twice, Half, "2 1 1 2 1 0" }, 3, 0)]
+    [InlineData("the placement before a repeat", new[] { Moved5, "2 1 1 0", Twice }, 1, 5)]
+    [InlineData("a number past the table", new[] { Twice }, 2, 0)]
+    public async Task A_shape_whose_own_placement_is_rigid_comes_in_at_its_size(string what, string[] places, int root, double minX)
+    {
+        var value = await Part(Fcstd([new Fc("C", "Part::Feature") { Label = "Placed", ShapeBytes = RootPlaced(places, root) }]));
+        Assert.True(value.BodyNames.SequenceEqual(["Placed"]), what);
+        Assert.Equal(1000, value.Part.Volume, 6);
+        Assert.Equal(minX, ((Shape)value.Part).Bounds().Min.X, 6);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-mirrored");
+    }
+
+    // The same in binary BREP: the table's placements are "Locations n", a line's end, then each a byte (1) and twelve
+    // doubles; the root's placement is the last four bytes.
+    [Fact]
+    public async Task A_binary_shape_whose_own_placement_scales_is_left_out_and_a_moved_one_read()
+    {
+        static byte[] Placed(double[] m)
+        {
+            var brep = Brep(Box(10, 10, 10), binary: true);
+            var at = brep.AsSpan().IndexOf("Locations 0\n"u8);
+            Assert.True(at >= 0);
+            Assert.Equal(0, BitConverter.ToInt32(brep, brep.Length - 4));
+            var place = new byte[1 + (12 * 8)];
+            place[0] = 1;
+            for (var i = 0; i < 12; i++)
+            {
+                System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(place.AsSpan(1 + (8 * i)), m[i]);
+            }
+
+            byte[] placed = [.. brep[..at], .. "Locations 1\n"u8, .. place, .. brep[(at + 12)..]];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(placed.AsSpan(placed.Length - 4), 1);
+            return placed;
+        }
+
+        Fc Shape(string name, double[] m) => new(name, "Part::Feature") { ShapeBytes = Placed(m), ShapeFile = $"PartShape{name}.bin" };
+        var scaled = Shape("Scaled", [2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0]);
+        var moved = Shape("Moved", [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0]);
+        var value = await Part(Fcstd([scaled, moved], more: [("PartShapeScaled.bin", scaled.ShapeBytes!), ("PartShapeMoved.bin", moved.ShapeBytes!)]));
+        Assert.Equal(["Moved"], value.BodyNames);
+        Assert.Equal(1000, value.Part.Volume, 6);
+        Assert.Equal(5, ((Shape)value.Part).Bounds().Min.X, 6);
+        Assert.Contains("\"Scaled\"", Warned(value, "swarf.import-freecad-mirrored").Message, StringComparison.Ordinal);
+    }
+
     // ----- What is left out, said (review 1, S1, S2 and N3)
 
     [Fact]

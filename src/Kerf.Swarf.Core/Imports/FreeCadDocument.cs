@@ -117,7 +117,7 @@ public static class FreeCadDocument
         {
             // Never said as damage (review 4, N5): the file may be whole, and too much to read.
             throw new Refused("swarf.import-too-large", $"{fileName} needs more memory to read ({where[0]}) than Swarf has, so it isn't read.",
-                "Export the solids you need from FreeCAD as STEP and import that.");
+                "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.");
         }
         catch (System.Exception e) when (e is not (Refused or System.OperationCanceledException))
         {
@@ -288,8 +288,10 @@ public static class FreeCadDocument
 
     // How a shape's table was counted: Held where it was; NoTable where the data holds no table Kerf could read (so Kerf, which
     // then makes no shape and walks nothing, says why); Why where it can't be followed as Kerf follows it, which Kerf would
-    // refuse too (but Swarf never hands Kerf what it couldn't count).
-    private readonly record struct FreeCadCounted(FreeCadHeld? Held, bool NoTable, string? Why);
+    // refuse too (but Swarf never hands Kerf what it couldn't count). RootScaled where the shape itself is placed with a scale
+    // or a mirror (review 5, S1): Kerf's Brep.Read makes a scale on the root's own placement part of the geometry and says
+    // nothing (it refuses one only below the root), so a box would come in at twice its size, or a thousandth, unless said.
+    private readonly record struct FreeCadCounted(FreeCadHeld? Held, bool NoTable, string? Why, bool RootScaled = false);
 
     // Counts a BREP's table of shapes as Kerf reads it, text or binary (Kerf tells them apart by the first line, as here). The
     // table follows the geometry, whose layout is long to follow; it is found instead by its word, "TShapes", which a table
@@ -385,8 +387,399 @@ public static class FreeCadDocument
             Step();
         }
 
-        private FreeCadCounted Counted(int root) =>
-            new(root == 0 ? new FreeCadHeld(0, 0, 0) : new FreeCadHeld(_parts[root], _solids[root], _loose[root]), false, null);
+        private FreeCadCounted Counted(int root, Place? placed = null) =>
+            new(root == 0 ? new FreeCadHeld(0, 0, 0) : new FreeCadHeld(_parts[root], _solids[root], _loose[root]), false, null,
+                root != 0 && Scaled(placed));
+
+        // ----- Placements (review 5, S1): the table of locations, read as Kerf reads it, for the root's own placement alone.
+        //
+        // The first section of a BREP lists its placements, each "1" and the twelve numbers of a matrix (a new item of its own),
+        // or "2" and pairs of an earlier placement's number and a power, ending 0 (their product). As OCCT keeps them (TopLoc),
+        // a placement is a chain of items, each an elementary one to a power, and a product joins two chains, adding the powers
+        // of an item meeting itself at the join and dropping a power of nothing. Kerf numbers a placement only where it isn't
+        // nothing and isn't the same chain (the same items, by identity, to the same powers) as one already numbered: so the
+        // numbers can't be known without following the chains, and they are followed here as Kerf follows them, sharing their
+        // tails as Kerf's do, so this costs what Kerf's own reading of the section costs. Only the scale is worked out: a
+        // chain's is the product of its items' scales to their powers, each item's the cube root of its matrix's determinant,
+        // as Kerf's (OCCT's gp_Trsf::SetValues) is, negative for a mirror.
+        private sealed class Place(int item, int power, Place? next)
+        {
+            public readonly int Item = item;
+            public readonly int Power = power;
+            public readonly Place? Next = next;
+
+            // Kerf keeps a chain's inverse on its head, so asking for it again shares it.
+            public Place? Inverse;
+        }
+
+        // Chains compared as Kerf's set of placements compares them: the same items to the same powers, in order.
+        private sealed class SamePlace : System.Collections.Generic.IEqualityComparer<Place>
+        {
+            public bool Equals(Place? x, Place? y)
+            {
+                for (; x is not null && y is not null; x = x.Next, y = y.Next)
+                {
+                    if (ReferenceEquals(x, y))
+                    {
+                        return true;
+                    }
+
+                    if (x.Item != y.Item || x.Power != y.Power)
+                    {
+                        return false;
+                    }
+                }
+
+                return x is null && y is null;
+            }
+
+            public int GetHashCode(Place obj)
+            {
+                var hash = 17;
+                for (var p = obj; p is not null; p = p.Next)
+                {
+                    hash = System.HashCode.Combine(hash, p.Item, p.Power);
+                }
+
+                return hash;
+            }
+        }
+
+        // Kerf's bound on a placement's items (LocationSet.MaxLocationItems).
+        private const int MostItems = 1000;
+        private readonly System.Collections.Generic.List<double> _itemScales = [];
+        private readonly System.Collections.Generic.List<Place> _places = [];
+        private readonly System.Collections.Generic.HashSet<Place> _placed = new(new SamePlace());
+
+        // Whether a placement scales or mirrors: by more than a part in a billion, as the faces' placements are judged (NaN is
+        // never 1).
+        private bool Scaled(Place? placed)
+        {
+            var scale = 1.0;
+            for (var p = placed; p is not null; p = p.Next)
+            {
+                Step();
+                scale *= System.Math.Pow(_itemScales[p.Item], p.Power);
+            }
+
+            return !(System.Math.Abs(scale - 1) <= 1e-9);
+        }
+
+        // A new elementary placement, from its matrix's twelve numbers, row by row.
+        private void Item(System.ReadOnlySpan<double> m)
+        {
+            var det = (m[0] * ((m[5] * m[10]) - (m[6] * m[9]))) - (m[1] * ((m[4] * m[10]) - (m[6] * m[8]))) + (m[2] * ((m[4] * m[9]) - (m[5] * m[8])));
+            _itemScales.Add(det > 0 ? System.Math.Pow(det, 1.0 / 3.0) : -System.Math.Pow(-det, 1.0 / 3.0));
+            Number(new Place(_itemScales.Count - 1, 1, null));
+        }
+
+        // Numbered where it isn't nothing and isn't a chain already numbered.
+        private void Number(Place? placed)
+        {
+            if (placed is not null && _placed.Add(placed))
+            {
+                _places.Add(placed);
+            }
+        }
+
+        // A chain's items, counted as far as one past Kerf's bound.
+        private static int Items(Place? placed)
+        {
+            var n = 0;
+            for (; placed is not null && n <= MostItems; placed = placed.Next)
+            {
+                n++;
+            }
+
+            return n;
+        }
+
+        // `left * right` (TopLoc_Location::Multiplied): right's items, last first, each put at the head of left, joining a head
+        // of the same item.
+        private Place? Times(Place? left, Place? right)
+        {
+            if (left is null)
+            {
+                return right;
+            }
+
+            if (right is null)
+            {
+                return left;
+            }
+
+            var items = new System.Collections.Generic.List<Place>();
+            for (var p = right; p is not null; p = p.Next)
+            {
+                items.Add(p);
+            }
+
+            var head = left;
+            for (var i = items.Count - 1; i >= 0; i--)
+            {
+                Step();
+                var power = items[i].Power;
+                if (head is not null && head.Item == items[i].Item)
+                {
+                    power = unchecked(power + head.Power);
+                    head = head.Next;
+                }
+
+                if (power != 0)
+                {
+                    head = new Place(items[i].Item, power, head);
+                }
+            }
+
+            return head;
+        }
+
+        private Place? Inverted(Place? placed)
+        {
+            if (placed is null)
+            {
+                return null;
+            }
+
+            if (placed.Inverse is null)
+            {
+                Place? inverse = null;
+                for (var p = placed; p is not null; p = p.Next)
+                {
+                    Step();
+                    inverse = new Place(p.Item, unchecked(-p.Power), inverse);
+                }
+
+                placed.Inverse = inverse;
+            }
+
+            return placed.Inverse;
+        }
+
+        // TopLoc_Location::Powered, as Kerf has it.
+        private Place? Powered(Place? placed, int power)
+        {
+            if (placed is null || power == 1)
+            {
+                return placed;
+            }
+
+            if (power == 0)
+            {
+                return null;
+            }
+
+            if (placed.Next is null)
+            {
+                return new Place(placed.Item, unchecked(placed.Power * power), null);
+            }
+
+            if (power < 0)
+            {
+                return Powered(Inverted(placed), unchecked(-power));
+            }
+
+            var result = placed;
+            for (var i = 1; i < power; i++)
+            {
+                result = Times(placed, result);
+            }
+
+            return result;
+        }
+
+        // An earlier placement to a power, times the product so far, within Kerf's bounds on the items (each format its own),
+        // past which Kerf refuses the data.
+        private Place? PoweredTimes(int number, int power, Place? right, bool binary)
+        {
+            if (number < 1 || number > _places.Count)
+            {
+                throw new Stop();
+            }
+
+            var placed = _places[number - 1];
+            long items = Items(placed);
+            if (items > 1 && (power == int.MinValue || items * System.Math.Abs((long)power) > MostItems))
+            {
+                throw new Stop();
+            }
+
+            var powered = items > 1 ? items * System.Math.Abs((long)power) : items;
+            if (binary ? items + Items(right) > MostItems + 1 : powered + Items(right) > MostItems)
+            {
+                throw new Stop();
+            }
+
+            return Times(Powered(placed, power), right);
+        }
+
+        // TopTools_LocationSet::Read. A table not named "Locations" is none (Kerf says so on its console and reads on); a number
+        // that can't be read fails the stream, after which Kerf builds no shape, so the table can't be followed.
+        private void TextPlaces()
+        {
+            var length = Buffer(out var first);
+            var nul = System.Array.IndexOf(data, (byte)0, first, length);
+            if (!System.MemoryExtensions.SequenceEqual(new System.ReadOnlySpan<byte>(data, first, nul >= 0 ? nul - first : length), "Locations"u8))
+            {
+                return;
+            }
+
+            var count = Int();
+            if (count > data.Length / 4)
+            {
+                throw new Stop();
+            }
+
+            System.Span<double> m = stackalloc double[12];
+            for (var i = 1; i <= count; i++)
+            {
+                Step();
+                var type = Int();
+                if (type == 1)
+                {
+                    for (var k = 0; k < 12; k++)
+                    {
+                        m[k] = RealValue();
+                    }
+
+                    Item(m);
+                }
+                else if (type == 2)
+                {
+                    Place? product = null;
+                    for (var number = Int(); number != 0; number = Int())
+                    {
+                        Step();
+                        var power = Int();
+                        product = PoweredTimes(number, power, product, binary: false);
+                    }
+
+                    Number(product);
+                }
+
+                // Any other kind leaves the placement read last, which is numbered already or is nothing.
+            }
+        }
+
+        // The root's placement in text: its number where one can be read; none, or one out of the table's range, places it at
+        // nothing, as Kerf does.
+        private Place? TextRootPlace()
+        {
+            int number;
+            try
+            {
+                number = Int();
+            }
+            catch (Stop)
+            {
+                return null;
+            }
+
+            return number >= 1 && number <= _places.Count ? _places[number - 1] : null;
+        }
+
+        // BinTools_LocationSet::Read: its word, its count as text and the line's end, then each placement.
+        private void BinaryPlaces()
+        {
+            int c;
+            do
+            {
+                c = Get();
+            }
+            while (Space(c));
+
+            var first = _at - 1;
+            while (_at < data.Length && !Space(data[_at]))
+            {
+                if (_at - first >= 254)
+                {
+                    throw new Stop();
+                }
+
+                _at++;
+            }
+
+            var word = new System.ReadOnlySpan<byte>(data, first, _at - first);
+            if (_at < data.Length)
+            {
+                _at++; // the white space after it
+            }
+
+            if (!System.MemoryExtensions.SequenceEqual(word, "Locations"u8))
+            {
+                throw new Stop();
+            }
+
+            while (_at < data.Length && Space(data[_at]))
+            {
+                _at++;
+            }
+
+            var negative = _at < data.Length && data[_at] == '-';
+            if (_at < data.Length && data[_at] is (byte)'+' or (byte)'-')
+            {
+                _at++;
+            }
+
+            long count = 0;
+            var digits = false;
+            while (_at < data.Length && data[_at] is >= (byte)'0' and <= (byte)'9')
+            {
+                digits = true;
+                count = (count * 10) + (data[_at] - '0');
+                if (count > (long)int.MaxValue + 1)
+                {
+                    throw new Stop();
+                }
+
+                _at++;
+            }
+
+            count = negative ? -count : count;
+            if (!digits || count < 0 || count > int.MaxValue)
+            {
+                throw new Stop();
+            }
+
+            Get(); // the line's end
+            if (count > (data.Length - _at) / 5)
+            {
+                throw new Stop();
+            }
+
+            System.Span<double> m = stackalloc double[12];
+            for (var i = 1; i <= count; i++)
+            {
+                Step();
+                var type = Get();
+                if (type == 1)
+                {
+                    for (var k = 0; k < 12; k++)
+                    {
+                        Skip(8);
+                        m[k] = System.Buffers.Binary.BinaryPrimitives.ReadDoubleLittleEndian(new System.ReadOnlySpan<byte>(data, _at - 8, 8));
+                    }
+
+                    Item(m);
+                }
+                else if (type == 2)
+                {
+                    Place? product = null;
+                    for (var number = Integer(); number != 0; number = Integer())
+                    {
+                        Step();
+                        var power = Integer();
+                        product = PoweredTimes(number, power, product, binary: true);
+                    }
+
+                    Number(product);
+                }
+                else
+                {
+                    throw new Stop();
+                }
+            }
+        }
 
         private void Begin(int count)
         {
@@ -516,6 +909,76 @@ public static class FreeCadDocument
             }
         }
 
+        // GeomTools::GetReal with its value, where a placement's matrix needs it: 0 at the end of the text or where the word
+        // holds no number, its longest prefix that is one otherwise (Kerf's Strtod); one that isn't finite Kerf refuses.
+        private double RealValue()
+        {
+            if (_eof)
+            {
+                return 0;
+            }
+
+            var length = Word(30, out var first);
+            if (length <= 0)
+            {
+                return 0;
+            }
+
+            var i = first;
+            var end = first + length;
+            if (data[i] is (byte)'+' or (byte)'-')
+            {
+                i++;
+            }
+
+            if (end - i >= 3 && (System.Text.Ascii.EqualsIgnoreCase(new System.ReadOnlySpan<byte>(data, i, 3), "inf"u8) ||
+                                 System.Text.Ascii.EqualsIgnoreCase(new System.ReadOnlySpan<byte>(data, i, 3), "nan"u8)))
+            {
+                throw new Stop();
+            }
+
+            var digits = 0;
+            for (; i < end && data[i] is >= (byte)'0' and <= (byte)'9'; i++)
+            {
+                digits++;
+            }
+
+            if (i < end && data[i] == '.')
+            {
+                for (i++; i < end && data[i] is >= (byte)'0' and <= (byte)'9'; i++)
+                {
+                    digits++;
+                }
+            }
+
+            if (digits == 0)
+            {
+                return 0;
+            }
+
+            if (i < end && data[i] is (byte)'e' or (byte)'E')
+            {
+                var j = i + 1;
+                if (j < end && data[j] is (byte)'+' or (byte)'-')
+                {
+                    j++;
+                }
+
+                if (j < end && data[j] is >= (byte)'0' and <= (byte)'9')
+                {
+                    while (j < end && data[j] is >= (byte)'0' and <= (byte)'9')
+                    {
+                        j++;
+                    }
+
+                    i = j;
+                }
+            }
+
+            var value = double.Parse(System.Text.Encoding.Latin1.GetString(data, first, i - first), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
+            return double.IsFinite(value) ? value : throw new Stop();
+        }
+
         // `IS.getline(buffer, count, '\n')`: the line's first character, or -1 where it is empty.
         private int Line(int count)
         {
@@ -637,6 +1100,9 @@ public static class FreeCadDocument
                 _format = System.Array.IndexOf(TextVersions, System.Text.Encoding.Latin1.GetString(data, from, length)) + 1;
             }
 
+            // The placements, which follow the version: the root's own is judged by them.
+            TextPlaces();
+
             // The table's word as Kerf compares it, a C string: up to a NUL, if the word holds one.
             _at = table;
             _fail = _eof = false;
@@ -685,7 +1151,8 @@ public static class FreeCadDocument
                 Add(type, held);
             }
 
-            return Counted(count < 1 ? 0 : TextReference(count, root: true));
+            var root = count < 1 ? 0 : TextReference(count, root: true);
+            return Counted(root, root == 0 ? null : TextRootPlace());
         }
 
         // BRepTools_ShapeSet::ReadGeometry's reading, field by field: what it reads decides where the next field starts.
@@ -837,9 +1304,10 @@ public static class FreeCadDocument
             return System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(new System.ReadOnlySpan<byte>(data, _at - 4, 4));
         }
 
-        // A reference to a shape: its number from the start, or 0 for "*".
-        private int BinaryReference(int count)
+        // A reference to a shape: its number from the start, or 0 for "*"; and its placement's number.
+        private int BinaryReference(int count, out int place)
         {
+            place = 0;
             int c;
             do
             {
@@ -863,7 +1331,7 @@ public static class FreeCadDocument
                 throw new Stop();
             }
 
-            Integer(); // its placement's number
+            place = Integer();
             return (int)index;
         }
 
@@ -919,6 +1387,9 @@ public static class FreeCadDocument
                     return new FreeCadCounted(null, true, null);
                 }
             }
+
+            // The placements, which follow the version: the root's own is judged by them.
+            BinaryPlaces();
 
             // "TShapes", the white space after it, the count as text, then the line's end.
             _at = table + 7;
@@ -979,7 +1450,7 @@ public static class FreeCadDocument
                 BinaryGeometry(type);
                 Skip(7); // the flags
                 held.Clear();
-                for (int sub; (sub = BinaryReference((int)count)) != 0;)
+                for (int sub; (sub = BinaryReference((int)count, out _)) != 0;)
                 {
                     Held(held, sub);
                 }
@@ -987,7 +1458,14 @@ public static class FreeCadDocument
                 Add(type, held);
             }
 
-            return Counted(BinaryReference((int)count));
+            // The root's placement: Kerf refuses a number out of the table's range.
+            var root = BinaryReference((int)count, out var place);
+            if (root != 0 && (place < 0 || place > _places.Count))
+            {
+                throw new Stop();
+            }
+
+            return Counted(root, place == 0 ? null : _places[place - 1]);
         }
 
         // BinTools_ShapeSet::ReadShape's reading, field by field.
@@ -2207,8 +2685,16 @@ public static class FreeCadDocument
                         : ("faces, edges and other parts (each counted every place it is used)", partsHeld, limits.MaxShapeParts);
                     throw new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
                             $"{fileName}'s shapes hold at least {count:N0} {what}, more than the {most:N0} Swarf reads in a FreeCAD document (counted as far as {o.Said})."),
-                        "If it is a real document, export the solids you need from FreeCAD as STEP and import that; a pattern of many copies is better imported once and repeated in Swarf.");
+                        "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.");
                 }
+            }
+
+            // A shape placed as a whole with a scale or a mirror (review 5, S1): Kerf would make the scale part of its geometry and
+            // say nothing, so it is left out before Kerf reads it (which spares Kerf folding a scale it may fail on).
+            if (counted.RootScaled)
+            {
+                mirrored.Add(o.Said);
+                continue;
             }
 
             using var stream = new System.IO.MemoryStream(brep, writable: false);
@@ -2271,8 +2757,9 @@ public static class FreeCadDocument
                 var said = solids.Count == 1 ? o.Said : $"{o.Said}, solid {i + 1}";
 
                 // A solid stored mirrored or scaled (a location FreeCAD never writes, as it sets the shape's place from its
-                // rigid Placement) is inside out or the wrong size: left out, never shown as right. Its faces are walked
-                // hearing Cancel.
+                // rigid Placement) is inside out or the wrong size: left out, never shown as right. One placed so as a whole
+                // was left out above, from the count; one below (a mirror: Kerf refuses a scale there) is found by its
+                // faces' placements, walked hearing Cancel.
                 var inverted = !(solid.Volume > 0);
                 var faces = 0;
                 foreach (var face in solid.Explore<global::Kerf.Topology.Face>())
