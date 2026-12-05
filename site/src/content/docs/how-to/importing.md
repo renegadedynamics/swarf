@@ -44,7 +44,8 @@ holds several solids, the bodies are numbered ("Plate 1", "Plate 2"), so no two 
 features, constraints or expressions. To change the part, change it in FreeCAD, save, and **Take the new file**.
 
 - **What comes in is what FreeCAD shows.** A PartDesign Body comes in as its result (its Tip); its pads, pockets and
-  sketches don't, and one you left shown is named, so you can hide it in FreeCAD if you meant it to stay behind. A Part
+  sketches don't, and one you left shown is named (a sketch or datum plane as not a solid), so you can hide it in
+  FreeCAD if you meant it to stay behind. A Part
   workbench shape comes in if it is shown. A shape that is hidden because another uses it (a Cut's
   tool, the sketch an Extrude was made from) is left out without a word, and the message counts them; a hidden shape that
   nothing uses is left out and named, so you can show it in FreeCAD and save if you meant it to come.
@@ -69,7 +70,10 @@ features, constraints or expressions. To change the part, change it in FreeCAD, 
   solids as STEP from FreeCAD instead.
 
 A `.FCStd` is a zip, read with the same care as a 3MF: no more files, bytes or nesting than any real document needs, and
-nothing that would lead outside it.
+nothing that would lead outside it. Its shapes are counted before they are read, each part counted every place it is
+used, so an array of arrays comes in, while a document holding more than 20,000 solids, or more than five million faces,
+edges and other parts in all, is refused at once rather than read for minutes: export the solids you need as STEP, or
+bring one copy in and repeat it in Swarf.
 
 ## STL: a mesh, cut and joined as its solid
 

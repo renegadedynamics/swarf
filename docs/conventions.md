@@ -6221,7 +6221,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     one nothing uses is left out and named (`swarf.import-freecad-hidden`). A Body's own feature (or sketch) left shown
     that isn't its Tip is a shape FreeCAD shows and Swarf doesn't import, so it is named
     (`swarf.import-freecad-not-tip`; *changed* by review 3, N5, 5 December 2026: it was left out without a word); not
-    where its Body is hidden, or a container above hides it, as FreeCAD then shows nothing of it.
+    where its Body is hidden, or a container above hides it, as FreeCAD then shows nothing of it. A datum or a sketch
+    left shown in a Body isn't a step of its solid, so it is said as not a solid (`swarf.import-freecad-not-solid`,
+    "“DatumPlane” in “Plate” (Body)"; *changed* by review 4, N4, 5 December 2026).
   - **Containers, by their extensions** (*changed* by review 1): how an object holds what its `Group` lists is decided by
     the extensions Document.xml writes for it (`<Extensions><Extension type=…>`, every one, C++ and Python alike), not by
     its type: `App::GeoFeatureGroupExtension`, `App::OriginGroupExtension` or their `Python` forms **place and hide** what
@@ -6242,7 +6244,10 @@ node after the selected one, named after the file, one undo step. Every head imp
     a name** (*changed* by review 3, N5): where several objects give one name ("Plate" twice), or one shape's numbers
     would take another object's name (a label "Plate 1" beside "Plate" of two solids), that name's bodies are numbered in
     turn in the document's order, passing over a name taken ("Plate 1" stays; "Plate 2", "Plate 3"), each number found in
-    a step or two however many there are. A label, a type or a file's name is cut at 200 characters with "…" wherever a
+    a step or two however many there are. Every object's own name is kept from the numbers first, a shape of several
+    solids' and a shared one's too, so no body is numbered into another object's label (*changed* by review 4, N3: "Plate"
+    numbered in turn beside a "Plate 2" of two solids was "Plate 2"); a label changed by the rule for names is said
+    without the number put after it. A label, a type or a file's name is cut at 200 characters with "…" wherever a
     message says it, and a label is cut before it is numbered, so a label of a million characters on a shape of hundreds
     of solids costs each solid a few hundred characters (*changed* by review 2: 800 solids under such a label took 19 s and
     1.9 GB before). A note's detail lists ten texts, each cut, and how many more.
@@ -6250,17 +6255,48 @@ node after the selected one, named after the file, one undo step. Every head imp
     text times a count, past Cancel, had been found twice, labels by review 2 and a cause's words by review 3; 400,000
     XLinks reached by 19,000 shapes, a 401 KB file, took 221 s). A label is read whole once, for its body's name and its
     key, and kept cut; a name, a label and every word of an expression that may name one is kept whole up to 200
-    characters, else cut with a hash of the whole (64-bit FNV-1a), so two long names stay two and a link or `<<label>>`
-    still finds its object; a type and an extension are cut; FreeCAD's error is cut at 2,000; other documents' files are
+    characters, else its first 200 and a number given from a dictionary of the whole texts in the order they are first
+    read ("…#1", "#2", never said), so two long names that differ anywhere stay two, exactly, and a link or `<<label>>`
+    still finds its object (*changed* by review 4, S1: it was a 64-bit FNV-1a hash of the whole, which a hostile file
+    could collide in seconds, merging two objects silently). One name defined twice in Document.xml's objects or their
+    properties, or in GuiDocument.xml, which FreeCAD never writes, is refused (`swarf.import-freecad-unreadable`): two
+    objects merged into one would lose one silently. Each word of an expression is kept once for its object, however
+    often it is written, and the tokeniser hears Cancel every 64K characters (review 4, N1); a type and an extension are
+    cut; FreeCAD's error is cut at 2,000; other documents' files are
     kept as missing targets are, distinct, at most ten, each cut, with "and others" said; a shape's file name past the
     longest a zip holds (65,535) can't be in the zip and is kept only to be said. The words of a cause's own object (its
     files, the objects it names) are made once for it, never once for each shape it reaches, and a note works out only
     the ten items it says. Every loop over objects, links, shapes, causes and notes, and the reading of the XML itself,
     stops when asked. Measured (Release, a busy machine): review 3's 101e in 1.4 s, a 10-million-character error on
     10,000 shapes in 0.4 s, a Part named with a million characters holding 10,000 shapes in 0.7 s (9.6 s before); Cancel
-    stops within milliseconds wherever it is asked. The XML is read by .NET's loader that hears Cancel, about a quarter
-    slower than the one that doesn't on documents of tens of megabytes; reading from bytes in memory, it completes as it is
-    called and never waits.
+    stops within milliseconds wherever it is asked. The XML is read by .NET's loader that hears Cancel, which costs about
+    half as much again as the one that doesn't, more on large documents (review 4's measure, best of 21: +44% to +47%
+    from 17 KB to 1.7 MB of Document.xml, +87% at 13 MB; 1 to 10 ms for an ordinary document, far below its shapes;
+    *changed* by review 4, N2: this said "a quarter"); reading from bytes in memory, it completes as it is called and
+    never waits. One attribute is parsed by .NET whole, unheard: a 50 MB expression's about 0.4 s.
+  - **The work on shapes is bounded by what they hold, counted first, not by their bytes** (*changed* by review 4, M1,
+    5 December 2026). BREP stores each sub-shape once and refers to it by number, each time with a placement, so a
+    compound of ten placed copies of a compound of ten copies of … a box is a few hundred bytes a level and holds ten to
+    the power of its depth: a 1 KB document 5 deep took 20 s and 17.5 GB; 7 deep never heard Cancel and ran out of
+    memory. Every walk over a shape (Kerf's own check as it reads, its solids, a solid's faces) costs what it holds. So
+    before Kerf reads a shape, Swarf **counts its own table of shapes**, text or binary, linearly: it reads the table as
+    Kerf's reader does (OCCT's `BRepTools_ShapeSet` and `BinTools_ShapeSet`, ported), field by field, and works out what
+    each sub-shape holds, counted every place it is used, from what its own sub-shapes hold, each once. The table is
+    found by its word, "TShapes", which OCCT writes once: data holding it twice is said unreadable, and one whose table
+    can't be followed as Kerf follows it is never handed to Kerf. **Bounds, for the document** (every shape read):
+    `MaxSolids` 20,000 (as many as `MaxObjects`), and `MaxShapeParts` 5,000,000 (every solid, shell, face, wire, edge
+    and vertex, and compounds, each counted every place it is used: a box is 86, a part of 300 faces about 5,000, a 20 by
+    20 array of that part about 2 million, 20,000 boxes 1.7 million), each refused past (`swarf.import-too-large`, "…
+    shapes hold at least 100,000 solids, more than the 20,000 Swarf reads in a FreeCAD document (counted as far as
+    “Array”)"). The parts' bound was chosen so ordinary arrays of arrays come in and the costs within it stay seconds:
+    at the bounds, 19,000 shared boxes read in 4 s, 10,000 in 1.6 s; a solid of a million edges by sharing about 0.9 s,
+    of which up to 0.4 s is Kerf's own work on one solid, unheard. **Each stored shape is read once**, for the first
+    object naming it: a second object naming it, which FreeCAD never writes, is left out and said
+    (`swarf.import-freecad-same-shape`; a 93 KB document whose 2,000 objects named one compound took 8.4 minutes). What
+    isn't a solid and what lies beside a shape's solids are counted from the table too, and the solids found and a
+    solid's faces are walked hearing Cancel. A reading that runs out of memory is said as too large
+    (`swarf.import-too-large`), never as damaged. Kerf's `Brep.Read` doesn't hear Cancel in its own check and has no
+    bound of its own: a Kerf request (queued separately) would let this count go.
     **Colours are left out and said by label** (`swarf.import-freecad-colours`, where a body's ShapeColor isn't
     FreeCAD's default grey), as 3MF's and STEP's are: no body keeps a file's colour yet, which is a separate question for
     STEP, 3MF and FreeCAD together (the coordinator's ruling of 5 December 2026, to go to the owner).
@@ -6307,7 +6343,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     Swarf follows. A document whose drawings are left out of date would otherwise warn on every import. Nor **what holds
     without placing and makes no shape** (*changed* by review 3, N1): a plain group (`App::DocumentObjectGroup`, or the
     group extension), an origin and its axes and planes, and a Draft Layer (an `App::FeaturePython` of Draft's `Layer`
-    class, or holding by a `Group` of the hidden scope): FreeCAD leaves a group touched after objects are moved between
+    class, or, where no Python class is written, holding by a `Group` of the hidden scope; *changed* by review 4, S2:
+    where a class is written it decides, so another workbench's feature so holding still warns): FreeCAD leaves a group touched after objects are moved between
     folders and the file saved without a recompute. An Assembly's joint group stays, as a joint moves parts. Every other
     kind, a Python feature's above all, stays. A frozen object (`Freeze`) isn't a cause: FreeCAD shows its frozen shape, and so does
     Swarf. The shape is imported as stored.
@@ -6317,7 +6354,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     depends on, imported as last stored, said (`swarf.import-freecad-other-document`, above); no stored shape (`swarf.import-freecad-no-shape`); a shape kept inside
     Document.xml (FreeCAD's setting to save shapes as XML, `<Part brep="1">` or `binary="1"`), which Swarf doesn't read
     (`swarf.import-freecad-inline-shape`); a BREP Kerf can't read, or one missing from the zip
-    (`swarf.import-freecad-shape-unreadable`, Kerf's words the detail); a shown shape of no solid, a sketch included,
+    (`swarf.import-freecad-shape-unreadable`, Kerf's words the detail); a stored shape a second object names
+    (`swarf.import-freecad-same-shape`, above); a shown shape of no solid, a sketch included,
     and the faces, wires or points beside a shape's solids (`swarf.import-freecad-not-solid`); what isn't a shape, by
     label and type (`swarf.import-freecad-left-out`); a solid Kerf finds invalid (`swarf.import-freecad-invalid-solid`);
     Kerf's own warnings on reading a BREP kept as every Kerf warning is. **Versions:** a Document.xml `SchemaVersion`
@@ -6329,8 +6367,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     read (20,000), every entry's name judged before any is read (no `..`, `.`, backslash, drive, leading slash or
     control character; two of one name refused), every entry's bytes counted as they decompress, never the zip's claim
     (Document.xml and GuiDocument.xml 64 MB each, a shape 256 MB, all together 1 GB), the XML with its DTD prohibited, no
-    resolver and its depth bounded (64) in a first pass that builds nothing, at most 20,000 objects, and anything else
-    .NET throws on a damaged file said as `swarf.import-freecad-damaged` with where. A shape's file named in
+    resolver and its depth bounded (64) in a first pass that builds nothing, at most 20,000 objects, the shapes' work by
+    what they hold (above), and anything else .NET throws on a damaged file said as `swarf.import-freecad-damaged` with
+    where, but running out of memory, said as too large. A shape's file named in
     Document.xml is read only from the zip, never a path. Hidden and intermediate shapes are never read. Unlike the 3MF
     reader, an attribute's length isn't bounded on its own: FreeCAD keeps Python objects' state in attributes, which a
     real document may make long, and the whole XML is bounded; what is kept of one, and so what a message says of it, is
