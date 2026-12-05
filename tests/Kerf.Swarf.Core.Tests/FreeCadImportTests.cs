@@ -525,7 +525,7 @@ public sealed class FreeCadImportTests
         ]));
         Assert.Equal(["Plate"], value.BodyNames);
         Assert.Contains("\"Plate\" (Body), through \"Pad\"", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-not-recomputed-elsewhere");
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-stale-elsewhere");
     }
 
     [Fact]
@@ -579,21 +579,136 @@ public sealed class FreeCadImportTests
                 new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10), Extra = Expression("Length", expression) },
             ]));
             Assert.Contains("\"Box\", through \"Sizes\" (Spreadsheet)", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
-            Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-not-recomputed-elsewhere");
+            Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-stale-elsewhere");
         }
     }
 
     [Fact]
     public async Task A_change_nothing_imported_is_known_to_depend_on_is_still_said()
     {
-        // Probe 04: a spreadsheet changed, no expression naming it: something may depend on it in a way Swarf doesn't follow.
+        // A Python feature changed, nothing known to depend on it: something may, in a way Swarf doesn't follow.
         var value = await Part(Fcstd(
         [
-            new Fc("Spreadsheet", "Spreadsheet::Sheet") { Label = "Sizes", Touched = true },
+            new Fc("Feature", "Part::FeaturePython") { Label = "Gear", Touched = true },
             new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10) },
         ]));
-        Assert.Contains("\"Sizes\" (Spreadsheet)", Warned(value, "swarf.import-freecad-not-recomputed-elsewhere").Message, StringComparison.Ordinal);
+        Assert.Contains("\"Gear\" (Feature), changed and not recomputed", Warned(value, "swarf.import-freecad-stale-elsewhere").Message, StringComparison.Ordinal);
         Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-not-recomputed");
+    }
+
+    [Fact]
+    public async Task What_never_drives_a_solid_changed_and_reaching_nothing_imported_isnt_said()
+    {
+        // Review 2, S2 (probe 82 and its neighbours): a drawing view left out of date ("Keep updated" off), its page, a
+        // spreadsheet nothing names (probe 04, read only for display), an annotation and a measurement read shapes and make
+        // none, so being out of date they can't have changed a solid.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10) },
+            new Fc("Page", "TechDraw::DrawPage") { Touched = true, Extra = "<Property name=\"Views\" type=\"App::PropertyLinkList\"><LinkList count=\"1\"><Link value=\"View\"/></LinkList></Property>\n" },
+            new Fc("View", "TechDraw::DrawViewPart") { Touched = true, Extra = "<Property name=\"Source\" type=\"App::PropertyLinkList\"><LinkList count=\"1\"><Link value=\"Box\"/></LinkList></Property>\n" },
+            new Fc("Spreadsheet", "Spreadsheet::Sheet") { Label = "Sizes", Touched = true },
+            new Fc("Note", "App::AnnotationLabel") { Touched = true },
+            new Fc("Measure", "Measure::MeasureDistance") { Invalid = true, Error = "nothing to measure" },
+        ]));
+        Assert.DoesNotContain(value.Warnings, w => w.Code is "swarf.import-freecad-stale-elsewhere" or "swarf.import-freecad-not-recomputed" or "swarf.import-freecad-failed");
+
+        // A spreadsheet an imported shape's expression names is followed as before: said through it.
+        var named = await Part(Fcstd(
+        [
+            new Fc("Spreadsheet", "Spreadsheet::Sheet") { Label = "Sizes", Touched = true },
+            new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10), Extra = Expression("Length", "Sizes.L") },
+        ]));
+        Assert.Contains("\"Box\", through \"Sizes\" (Spreadsheet)", Warned(named, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
+    }
+
+    // ----- Another document, and every cause of "may be stale" spread alike (review 2, M1)
+
+    private static string XLinkSubList(string property, string file, string name) =>
+        $"<Property name=\"{property}\" type=\"App::PropertyXLinkSubList\"><XLinkSubList count=\"1\"><XLinkSub file=\"{file}\" stamp=\"\" name=\"{name}\"/></XLinkSubList></Property>\n";
+
+    [Fact]
+    public async Task A_Body_whose_SubShapeBinder_binds_another_document_is_said_through_it()
+    {
+        // Probe 61: PartDesign's way of designing one part from another file.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Body", "PartDesign::Body") { Label = "Plate", Shape = Box(10, 10, 10), Group = ["Binder", "Pad"], Extra = Link("Tip", "Pad") },
+            new Fc("Binder", "PartDesign::SubShapeBinder") { Shape = Box(10, 10, 10), Shown = false, Extra = XLinkSubList("Support", "other.FCStd", "Box") },
+            new Fc("Pad", "PartDesign::Pad") { Shape = Box(10, 10, 10), Shown = false, Extra = Link("BaseFeature", "Binder") },
+        ]));
+        Assert.Equal(["Plate"], value.BodyNames);
+        Assert.Contains("\"Plate\" (Body), through \"Binder\" (from other.FCStd)", Warned(value, "swarf.import-freecad-other-document").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_Cut_whose_hidden_Base_is_a_link_to_another_document_is_said_through_it()
+    {
+        // Probe 62.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Link", "App::Link") { Shown = false, Extra = "<Property name=\"LinkedObject\" type=\"App::PropertyXLink\"><XLink file=\"other.FCStd\" stamp=\"\" name=\"Box\"/></Property>\n" },
+            new Fc("Cyl", "Part::Cylinder") { Shape = Solid.MakeCylinder(2, 10), Shown = false },
+            new Fc("Cut", "Part::Cut") { Shape = Box(10, 10, 10), Extra = Link("Base", "Link") + Link("Tool", "Cyl") },
+        ]));
+        Assert.Equal(["Cut"], value.BodyNames);
+        Assert.Contains("\"Cut\", through \"Link\" (from other.FCStd)", Warned(value, "swarf.import-freecad-other-document").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_shape_driven_by_a_spreadsheet_cell_from_another_document_is_said_through_the_sheet()
+    {
+        // Probe 63b: the cell is =other#Sheet.a; FreeCAD writes the other document's XLinks into the cells, as it does into
+        // an expression engine.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Spreadsheet", "Spreadsheet::Sheet") { Extra =
+                "<Property name=\"cells\" type=\"Spreadsheet::PropertySheet\"><Cells Count=\"1\" xlink=\"1\"><XLinks count=\"1\" docs=\"1\"><DocMap name=\"other\" label=\"other\" index=\"0\"/><XLink file=\"other.FCStd\" stamp=\"\" name=\"Sheet\"/></XLinks><Cell address=\"A1\" content=\"=other#Sheet.a\"/></Cells></Property>\n" },
+            new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10), Extra = Expression("Length", "Spreadsheet.A1") },
+        ]));
+        Assert.Contains("\"Box\", through \"Spreadsheet\" (from other.FCStd)", Warned(value, "swarf.import-freecad-other-document").Message, StringComparison.Ordinal);
+        // The sheet itself is no shape: left out, said; the other document isn't said again by the backstop.
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-stale-elsewhere");
+    }
+
+    [Fact]
+    public async Task Every_cause_reaching_one_shape_is_said_each_by_its_own_code()
+    {
+        // A Cut whose tool failed, whose base changed, which reads another document by a binder, and which names an object
+        // the document doesn't hold: four causes, each spread the same way, each said.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Tool", "Part::Box") { Shape = Box(1, 1, 1), Shown = false, Invalid = true, Error = "Box: zero length" },
+            new Fc("Base", "Part::Box") { Shape = Box(10, 10, 10), Shown = false, Touched = true },
+            new Fc("Binder", "PartDesign::SubShapeBinder") { Shape = Box(1, 1, 1), Shown = false, Extra = XLinkSubList("Support", "frame.FCStd", "Body") },
+            new Fc("Fuse", "Part::MultiFuse") { Shape = Box(10, 10, 10), Shown = false, Extra = Link("Shapes", "Binder") + Link("Ref", "Gone") },
+            new Fc("Cut", "Part::Cut") { Label = "Bracket", Shape = Box(10, 10, 10), Extra = Link("Base", "Base") + Link("Tool", "Tool") + Link("Extra", "Fuse") },
+        ]));
+        Assert.Equal(["Bracket"], value.BodyNames);
+        var failed = Warned(value, "swarf.import-freecad-failed");
+        Assert.Contains("\"Bracket\" (Cut), through \"Tool\"", failed.Message, StringComparison.Ordinal);
+        Assert.Equal("Box: zero length", failed.Detail);
+        Assert.Contains("\"Bracket\" (Cut), through \"Base\"", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
+        Assert.Contains("\"Bracket\" (Cut), through \"Binder\" (from frame.FCStd)", Warned(value, "swarf.import-freecad-other-document").Message, StringComparison.Ordinal);
+        Assert.Contains("\"Bracket\" (Cut), through \"Fuse\" (naming \"Gone\", which the document doesn't hold)", Warned(value, "swarf.import-freecad-missing-dependency").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-stale-elsewhere");
+    }
+
+    [Fact]
+    public async Task Another_document_read_by_what_nothing_imported_reaches_is_said_by_the_backstop()
+    {
+        // A hidden binder reading another file, which nothing imported is known to use: the backstop says it, as it says a
+        // change; a shown link to another file is said by the link's own note, not again.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10) },
+            new Fc("Binder", "PartDesign::SubShapeBinder") { Shape = Box(1, 1, 1), Shown = false, Extra = XLinkSubList("Support", "frame.FCStd", "Body") },
+            new Fc("Link", "App::Link") { Label = "Motor", Extra = "<Property name=\"LinkedObject\" type=\"App::PropertyXLink\"><XLink file=\"motor.FCStd\" stamp=\"\" name=\"Body\"/></Property>\n" },
+        ]));
+        var elsewhere = Warned(value, "swarf.import-freecad-stale-elsewhere").Message;
+        Assert.Contains("\"Binder\" (from frame.FCStd)", elsewhere, StringComparison.Ordinal);
+        Assert.DoesNotContain("motor.FCStd", elsewhere, StringComparison.Ordinal);
+        Warned(value, "swarf.import-freecad-external-link");
     }
 
     // ----- Containers: decided by the extensions Document.xml lists (review 1, M2 and S7)
@@ -778,7 +893,9 @@ public sealed class FreeCadImportTests
             new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
         ]));
         Assert.Equal(["Other"], value.BodyNames);
-        Assert.Contains("\"Box\" (\"Part\", which holds it, is placed more than 10 km away)", Warned(value, "swarf.import-freecad-placement").Message, StringComparison.Ordinal);
+        var placement = Warned(value, "swarf.import-freecad-placement").Message;
+        Assert.Contains("\"Box\" (placed there by \"Part\", which holds it) in part.FCStd lies more than 10 km from the origin, farther than Swarf imports", placement, StringComparison.Ordinal);
+        Assert.DoesNotContain("trusted", placement, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -790,7 +907,7 @@ public sealed class FreeCadImportTests
             new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1) },
         ]));
         Assert.Equal(["Other"], value.BodyNames);
-        Assert.Contains("\"Far\" (it reaches more than 10 km", Warned(value, "swarf.import-freecad-placement").Message, StringComparison.Ordinal);
+        Assert.Contains("\"Far\" in part.FCStd lies more than 10 km from the origin, farther than Swarf imports, so it is left out", Warned(value, "swarf.import-freecad-placement").Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -871,6 +988,78 @@ public sealed class FreeCadImportTests
     }
 
     [Fact]
+    public void A_label_of_a_million_characters_on_hundreds_of_solids_reads_quickly_in_little_memory()
+    {
+        // Review 2, M2 (probe 92): the label was kept whole for each of 800 solids and each compared with every earlier one,
+        // 18.9 s and 1.86 GB. Cut before it is numbered, named once, and renamed labels kept in a set: linear.
+        var compound = Compound.Make(Enumerable.Range(0, 800).Select(i => Box(1, 1, 1, at: 2 * i)));
+        var bytes = Fcstd([new Fc("C", "Part::Compound") { Label = new string('x', 1_000_000), Shape = compound }], gui: false);
+
+        // What it allocates is the measure that doesn't depend on the machine: the XML and 800 boxes' BREP, a few hundred
+        // characters of name a solid. The time is the best of three, so a machine busy with other runs doesn't fail it.
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var read = FreeCadDocument.OpenFreeCad(bytes, "long.FCStd", Token);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 400L * 1024 * 1024, $"{(GC.GetAllocatedBytesForCurrentThread() - allocated) / (1024 * 1024)} MB");
+        var best = TimeSpan.MaxValue;
+        for (var i = 0; i < 3 && best >= TimeSpan.FromSeconds(4); i++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            FreeCadDocument.OpenFreeCad(bytes, "long.FCStd", Token);
+            best = clock.Elapsed < best ? clock.Elapsed : best;
+        }
+
+        Assert.True(best < TimeSpan.FromSeconds(4), $"{best.TotalMilliseconds} ms at best");
+
+        // Each body keeps its number within the 80 characters (N7), so no two share a name; every label is cut in what is
+        // said, and the renaming said once, briefly.
+        Assert.Equal(800, read.Bodies.Count);
+        Assert.Equal(800, read.Bodies.Select(b => b.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(read.Bodies, b => Assert.True(b.Name.Length <= ImportNames.MaxLength && b.Label.Length < 300));
+        Assert.Equal(new string('x', 76) + " 800", read.Bodies[^1].Name);
+        Assert.All(read.Notes, n => Assert.True(n.Words.Length < 2000));
+        Assert.Contains(read.Notes, n => n.Code == "swarf.import-name-changed");
+    }
+
+    [Fact]
+    public async Task A_hidden_Body_nothing_uses_is_named_though_its_features_link_back_to_it()
+    {
+        // Review 2, S1 (probe 86): a PartDesign feature's _Body (an App::PropertyLinkHidden, which the fixtures write as
+        // FreeCAD does) is no use of the Body, so a hidden Body, an old version kept, is named, not counted.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Body", "PartDesign::Body") { Label = "Old", Shape = Box(1, 1, 1), Shown = false, Group = ["Pad"], Extra = Link("Tip", "Pad") },
+            new Fc("Pad", "PartDesign::Pad") { Shape = Box(1, 1, 1), Shown = false },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1, at: 5) },
+        ]));
+        Assert.Contains("\"Old\" (Body)", Warned(value, "swarf.import-freecad-hidden").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("hidden shape", value.Imported, StringComparison.Ordinal);
+        Assert.Contains("_Body", Document([new Fc("Body", "PartDesign::Body") { Group = ["Pad"] }, new Fc("Pad", "PartDesign::Pad")]), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_notes_detail_and_an_entrys_name_are_bounded_in_what_is_said()
+    {
+        // Review 2, N1 (probe 80): a thousand failed objects, each its own long error: ten of them said, and how many more.
+        var list = new List<Fc>();
+        for (var i = 0; i < 1000; i++)
+        {
+            list.Add(new Fc($"B{i}", "Part::Box") { ShapeFile = "PartShapeX.brp", Invalid = true, Error = i + new string('e', 2500) });
+        }
+
+        var read = FreeCadDocument.OpenFreeCad(Fcstd(list, gui: false, more: ("PartShapeX.brp", Brep(Box(1, 1, 1)))), "f.FCStd", Token);
+        var failed = Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-failed");
+        Assert.True(failed.Detail!.Length < 25_000, $"{failed.Detail.Length} characters");
+        Assert.EndsWith("and 990 more", failed.Detail, StringComparison.Ordinal);
+
+        // N2 (probe 88): a zip bomb's refusal names its entry cut.
+        var name = new string('n', 60_000) + ".brp";
+        var bomb = Zip([("Document.xml", Encoding.UTF8.GetBytes(Document([new Fc("Box", "Part::Box") { ShapeFile = name }]))), (name, new byte[3 * 1024 * 1024])]);
+        var refused = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(bomb, "b.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxShapeBytes = 1024 * 1024 }));
+        Assert.Equal("swarf.import-too-large", refused.Code);
+        Assert.True(refused.Said.Length < 1000);
+    }
+
+    [Fact]
     public async Task A_version_that_isnt_a_whole_number_is_said_as_unknown_never_older()
     {
         foreach (var head in new[] { "SchemaVersion=\"4.0\" FileVersion=\"1\"", "FileVersion=\"1\"", "SchemaVersion=\"4\" FileVersion=\"one\"" })
@@ -892,7 +1081,7 @@ public sealed class FreeCadImportTests
         var bytes = Fcstd(
         [
             new Fc("Box", "Part::Box") { Label = "Base\u2028plate", Shape = Box(10, 10, 10), Extra = Link("Base", "Tool") },
-            new Fc("Tool", "Part::Box") { Shape = Box(1, 1, 1), Shown = false, Touched = true },
+            new Fc("Tool", "Part::Box") { Shape = Box(1, 1, 1), Shown = false, Touched = true, Extra = XLinkSubList("Support", "frame.FCStd", "Body") },
             new Fc("Spare", "Part::Box") { Shape = Box(1, 1, 1, at: 50), Shown = false },
             new Fc("Part", "App::Part") { Group = ["Pin"], Placement = [0, 0, 20, 0, 0, 0, 1] },
             new Fc("Pin", "Part::Cylinder") { Shape = Solid.MakeCylinder(1, 2) },
@@ -914,6 +1103,7 @@ public sealed class FreeCadImportTests
         Assert.Equal(value.Warnings.Select(w => (w.Code, w.Message)), words);
         Assert.Contains(words, w => w.Item1 == "swarf.import-name-changed");
         Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-not-recomputed");
+        Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-other-document" && w.Item2.Contains("through \"Tool\" (from frame.FCStd)", StringComparison.Ordinal));
     }
 
     [Fact]

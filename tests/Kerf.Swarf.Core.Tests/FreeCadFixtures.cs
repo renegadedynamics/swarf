@@ -97,6 +97,18 @@ internal static class FreeCadFixtures
 
         s.Append("    </Objects>\n");
         s.Append($"    <ObjectData Count=\"{objects.Count}\">\n");
+
+        // Every PartDesign feature in a Body links back to it by `_Body` (PartDesign::Feature's App::PropertyLinkHidden, in
+        // PartDesign/App/Feature.h), as FreeCAD writes it; sketches, datums and binders aren't PartDesign::Features.
+        var bodyOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var body in objects.Where(o => o.Type.StartsWith("PartDesign::Body", StringComparison.Ordinal)))
+        {
+            foreach (var member in body.Group)
+            {
+                bodyOf.TryAdd(member, body.Name);
+            }
+        }
+
         foreach (var o in objects)
         {
             s.Append($"        <Object name=\"{X(o.Name)}\"{(o.Extensions.Length > 0 ? " Extensions=\"True\"" : "")}>\n");
@@ -141,6 +153,11 @@ internal static class FreeCadFixtures
                 s.Append($"                <Property name=\"Visibility\" type=\"App::PropertyBool\" status=\"16\">\n                    <Bool value=\"{(visible ? "true" : "false")}\"/>\n                </Property>\n");
             }
 
+            if (bodyOf.TryGetValue(o.Name, out var owner) && IsPartDesignFeature(o.Type) && !o.Extra.Contains("\"_Body\"", StringComparison.Ordinal))
+            {
+                s.Append($"                <Property name=\"_Body\" type=\"App::PropertyLinkHidden\">\n                    <Link value=\"{X(owner)}\"/>\n                </Property>\n");
+            }
+
             s.Append(o.Extra);
             s.Append("            </Properties>\n        </Object>\n");
         }
@@ -148,6 +165,12 @@ internal static class FreeCadFixtures
         s.Append("    </ObjectData>\n</Document>\n");
         return s.ToString();
     }
+
+    // A PartDesign::Feature (a Pad, a Pocket, a Fillet, a Boolean…), not a Body, a datum or a binder, which aren't.
+    private static bool IsPartDesignFeature(string type) =>
+        type.StartsWith("PartDesign::", StringComparison.Ordinal) &&
+        !new[] { "PartDesign::Body", "PartDesign::Plane", "PartDesign::Line", "PartDesign::Point", "PartDesign::CoordinateSystem", "PartDesign::ShapeBinder", "PartDesign::SubShapeBinder" }
+            .Any(k => type.StartsWith(k, StringComparison.Ordinal));
 
     // The same rotation by angle and axis, as FreeCAD writes it beside the quaternion (and reads first): none where the
     // quaternion has no length, which FreeCAD never writes, so that a test of one reads the quaternion.
