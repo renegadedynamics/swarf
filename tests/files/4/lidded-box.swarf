@@ -1,0 +1,762 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 38,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "eew9pvr4ue",
+      "name": "inputs",
+      "operation": "value.group",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "v3sxew4j8i",
+              "name": "length",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 60,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "ndiqy284ka",
+              "name": "width",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 40,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "etwmcbsh52",
+              "name": "height",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 30,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "vmsjd9u59a",
+              "name": "wall",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 2,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "b6smiza53h",
+              "name": "corner",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 5,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "a8jnw48fic",
+              "name": "lid",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 3,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "wr8baqbpjj",
+              "name": "plug",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "4qeuupmzg2",
+              "name": "clearance",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 0.2,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xa3fbwcbhi",
+      "name": "derived",
+      "operation": "value.group",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "m3mc95kp24",
+              "name": "plug_length",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "call": "math.subtract",
+                  "arguments": {
+                    "a": {
+                      "path": {
+                        "root": {
+                          "node": "eew9pvr4ue"
+                        },
+                        "steps": [
+                          "length"
+                        ]
+                      }
+                    },
+                    "b": {
+                      "call": "math.multiply",
+                      "arguments": {
+                        "a": {
+                          "number": 2
+                        },
+                        "b": {
+                          "call": "math.add",
+                          "arguments": {
+                            "a": {
+                              "path": {
+                                "root": {
+                                  "node": "eew9pvr4ue"
+                                },
+                                "steps": [
+                                  "wall"
+                                ]
+                              }
+                            },
+                            "b": {
+                              "path": {
+                                "root": {
+                                  "node": "eew9pvr4ue"
+                                },
+                                "steps": [
+                                  "clearance"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "xkexigr4cr",
+              "name": "plug_width",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "call": "math.subtract",
+                  "arguments": {
+                    "a": {
+                      "path": {
+                        "root": {
+                          "node": "eew9pvr4ue"
+                        },
+                        "steps": [
+                          "width"
+                        ]
+                      }
+                    },
+                    "b": {
+                      "call": "math.multiply",
+                      "arguments": {
+                        "a": {
+                          "number": 2
+                        },
+                        "b": {
+                          "call": "math.add",
+                          "arguments": {
+                            "a": {
+                              "path": {
+                                "root": {
+                                  "node": "eew9pvr4ue"
+                                },
+                                "steps": [
+                                  "wall"
+                                ]
+                              }
+                            },
+                            "b": {
+                              "path": {
+                                "root": {
+                                  "node": "eew9pvr4ue"
+                                },
+                                "steps": [
+                                  "clearance"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "i8h62wemg8",
+              "name": "plug_corner",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "call": "math.subtract",
+                  "arguments": {
+                    "a": {
+                      "call": "math.subtract",
+                      "arguments": {
+                        "a": {
+                          "path": {
+                            "root": {
+                              "node": "eew9pvr4ue"
+                            },
+                            "steps": [
+                              "corner"
+                            ]
+                          }
+                        },
+                        "b": {
+                          "path": {
+                            "root": {
+                              "node": "eew9pvr4ue"
+                            },
+                            "steps": [
+                              "wall"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "b": {
+                      "path": {
+                        "root": {
+                          "node": "eew9pvr4ue"
+                        },
+                        "steps": [
+                          "clearance"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "p3cseg3yr3",
+      "name": "lid",
+      "operation": "value.group",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "agtzgr3a5c",
+              "name": "panel",
+              "operation": "part.box",
+              "arguments": {
+                "length": {
+                  "path": {
+                    "root": {
+                      "node": "eew9pvr4ue"
+                    },
+                    "steps": [
+                      "length"
+                    ]
+                  }
+                },
+                "width": {
+                  "path": {
+                    "root": {
+                      "node": "eew9pvr4ue"
+                    },
+                    "steps": [
+                      "width"
+                    ]
+                  }
+                },
+                "height": {
+                  "path": {
+                    "root": {
+                      "node": "eew9pvr4ue"
+                    },
+                    "steps": [
+                      "lid"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "zkajr2p6wq",
+              "operation": "op.fillet",
+              "arguments": {
+                "edges": {
+                  "select": "edges",
+                  "of": {
+                    "node": "agtzgr3a5c"
+                  },
+                  "steps": [
+                    {
+                      "step": "parallel",
+                      "to": {
+                        "axis": "Z"
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 4,
+                    "types": [
+                      "line"
+                    ],
+                    "shape": {"centre": [0, 0, 1.5], "size": [60, 40, 3], "mean": [0, 0, 1.5]},
+                    "elements": [
+                      {"type": "line", "at": [-30, -20, 1.5], "size": [0, 0, 3], "measure": 3, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                      {"type": "line", "at": [-30, 20, 1.5], "size": [0, 0, 3], "measure": 3, "facing": [[-1, 0, 0], [0, 1, 0]]},
+                      {"type": "line", "at": [30, -20, 1.5], "size": [0, 0, 3], "measure": 3, "facing": [[0, -1, 0], [1, 0, 0]]},
+                      {"type": "line", "at": [30, 20, 1.5], "size": [0, 0, 3], "measure": 3, "facing": [[0, 1, 0], [1, 0, 0]]}
+                    ]
+                  }
+                },
+                "radius": {
+                  "path": {
+                    "root": {
+                      "node": "eew9pvr4ue"
+                    },
+                    "steps": [
+                      "corner"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "ry78fjk98c",
+              "name": "plug",
+              "operation": "part.box",
+              "arguments": {
+                "length": {
+                  "path": {
+                    "root": {
+                      "node": "xa3fbwcbhi"
+                    },
+                    "steps": [
+                      "plug_length"
+                    ]
+                  }
+                },
+                "width": {
+                  "path": {
+                    "root": {
+                      "node": "xa3fbwcbhi"
+                    },
+                    "steps": [
+                      "plug_width"
+                    ]
+                  }
+                },
+                "height": {
+                  "path": {
+                    "root": {
+                      "node": "eew9pvr4ue"
+                    },
+                    "steps": [
+                      "plug"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "mm44spbqv9",
+              "operation": "op.fillet",
+              "arguments": {
+                "edges": {
+                  "select": "edges",
+                  "of": {
+                    "node": "ry78fjk98c"
+                  },
+                  "steps": [
+                    {
+                      "step": "parallel",
+                      "to": {
+                        "axis": "Z"
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 4,
+                    "types": [
+                      "line"
+                    ],
+                    "shape": {"centre": [0, 0, 2], "size": [55.6, 35.6, 4], "mean": [0, 0, 2]},
+                    "elements": [
+                      {"type": "line", "at": [-27.8, -17.8, 2], "size": [0, 0, 4], "measure": 4, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                      {"type": "line", "at": [-27.8, 17.8, 2], "size": [0, 0, 4], "measure": 4, "facing": [[-1, 0, 0], [0, 1, 0]]},
+                      {"type": "line", "at": [27.8, -17.8, 2], "size": [0, 0, 4], "measure": 4, "facing": [[0, -1, 0], [1, 0, 0]]},
+                      {"type": "line", "at": [27.8, 17.8, 2], "size": [0, 0, 4], "measure": 4, "facing": [[0, 1, 0], [1, 0, 0]]}
+                    ]
+                  }
+                },
+                "radius": {
+                  "path": {
+                    "root": {
+                      "node": "xa3fbwcbhi"
+                    },
+                    "steps": [
+                      "plug_corner"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "6stjmuuf7z",
+              "operation": "op.move",
+              "arguments": {
+                "shape": {
+                  "node": "mm44spbqv9"
+                },
+                "by": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "path": {
+                        "root": {
+                          "node": "eew9pvr4ue"
+                        },
+                        "steps": [
+                          "lid"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "87hxdf6ptv",
+              "operation": "op.join",
+              "arguments": {
+                "target": {
+                  "node": "zkajr2p6wq"
+                },
+                "tool": {
+                  "node": "6stjmuuf7z"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7ijgxrtkz7",
+      "name": "assembled",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "p9cuun22tx",
+              "name": "box",
+              "operation": "value.group",
+              "arguments": {},
+              "blocks": [
+                {
+                  "name": "nodes",
+                  "nodes": [
+                    {
+                      "id": "n247p4ber9",
+                      "name": "block",
+                      "operation": "part.box",
+                      "arguments": {
+                        "length": {
+                          "path": {
+                            "root": {
+                              "node": "eew9pvr4ue"
+                            },
+                            "steps": [
+                              "length"
+                            ]
+                          }
+                        },
+                        "width": {
+                          "path": {
+                            "root": {
+                              "node": "eew9pvr4ue"
+                            },
+                            "steps": [
+                              "width"
+                            ]
+                          }
+                        },
+                        "height": {
+                          "path": {
+                            "root": {
+                              "node": "eew9pvr4ue"
+                            },
+                            "steps": [
+                              "height"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "dkdepz3h3j",
+                      "operation": "op.fillet",
+                      "arguments": {
+                        "edges": {
+                          "select": "edges",
+                          "of": {
+                            "node": "n247p4ber9"
+                          },
+                          "steps": [
+                            {
+                              "step": "parallel",
+                              "to": {
+                                "axis": "Z"
+                              }
+                            }
+                          ],
+                          "expect": {
+                            "count": 4,
+                            "types": [
+                              "line"
+                            ],
+                            "shape": {"centre": [0, 0, 15], "size": [60, 40, 30], "mean": [0, 0, 15]},
+                            "elements": [
+                              {"type": "line", "at": [-30, -20, 15], "size": [0, 0, 30], "measure": 30, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                              {"type": "line", "at": [-30, 20, 15], "size": [0, 0, 30], "measure": 30, "facing": [[-1, 0, 0], [0, 1, 0]]},
+                              {"type": "line", "at": [30, -20, 15], "size": [0, 0, 30], "measure": 30, "facing": [[0, -1, 0], [1, 0, 0]]},
+                              {"type": "line", "at": [30, 20, 15], "size": [0, 0, 30], "measure": 30, "facing": [[0, 1, 0], [1, 0, 0]]}
+                            ]
+                          }
+                        },
+                        "radius": {
+                          "path": {
+                            "root": {
+                              "node": "eew9pvr4ue"
+                            },
+                            "steps": [
+                              "corner"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "id": "xgrj83kjpr",
+                      "operation": "op.shell",
+                      "arguments": {
+                        "openings": {
+                          "select": "faces",
+                          "of": {
+                            "node": "dkdepz3h3j"
+                          },
+                          "steps": [
+                            {
+                              "step": "group",
+                              "along": {
+                                "axis": "Z"
+                              },
+                              "take": {
+                                "number": -1
+                              }
+                            }
+                          ],
+                          "expect": {
+                            "count": 1,
+                            "types": [
+                              "plane"
+                            ],
+                            "shape": {"centre": [0, 0, 15], "size": [60, 40, 30], "mean": [0, 0, 15]},
+                            "elements": [
+                              {"type": "plane", "at": [0, 0, 30], "size": [60, 40, 0], "measure": 2378.5398, "facing": [[0, 0, 1]]}
+                            ],
+                            "frame": {
+                              "x": [
+                                1,
+                                0,
+                                0
+                              ],
+                              "normal": [
+                                0,
+                                0,
+                                1
+                              ]
+                            }
+                          }
+                        },
+                        "thickness": {
+                          "path": {
+                            "root": {
+                              "node": "eew9pvr4ue"
+                            },
+                            "steps": [
+                              "wall"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "uyzdhrs5c6",
+              "name": "lid_on_box",
+              "operation": "op.place-against",
+              "arguments": {
+                "face": {
+                  "select": "faces",
+                  "of": {
+                    "node": "p3cseg3yr3"
+                  },
+                  "steps": [
+                    {
+                      "step": "parallel",
+                      "to": {
+                        "axis": "Z"
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": 1
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "plane"
+                    ],
+                    "shape": {"centre": [0, 0, 3.5], "size": [60, 40, 7], "mean": [0, 0, 3.25]},
+                    "elements": [
+                      {"type": "plane", "at": [0, -17.8, 3], "size": [60, 40, 0], "measure": 405.9097, "facing": [[0, 0, 1]]}
+                    ],
+                    "frame": {
+                      "x": [
+                        1,
+                        0,
+                        0
+                      ],
+                      "normal": [
+                        0,
+                        0,
+                        1
+                      ]
+                    }
+                  }
+                },
+                "against": {
+                  "select": "faces",
+                  "of": {
+                    "node": "p9cuun22tx"
+                  },
+                  "steps": [
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "plane"
+                    ],
+                    "shape": {"centre": [0, 0, 15], "size": [60, 40, 30], "mean": [0, 0, 15.5]},
+                    "elements": [
+                      {"type": "plane", "at": [0, 18, 30], "size": [60, 40, 0], "measure": 370.2655, "facing": [[0, 0, 1]]}
+                    ],
+                    "frame": {
+                      "x": [
+                        1,
+                        0,
+                        0
+                      ],
+                      "normal": [
+                        0,
+                        0,
+                        1
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

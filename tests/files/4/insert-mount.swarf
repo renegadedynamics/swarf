@@ -1,0 +1,760 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 38,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "screws": {
+      "M3": {
+        "clearance": {
+          "number": 3.4,
+          "unit": "mm"
+        },
+        "tap": {
+          "number": 2.5,
+          "unit": "mm"
+        },
+        "counterbore": {
+          "number": 6.5,
+          "unit": "mm"
+        },
+        "counterbore-depth": {
+          "number": 3.4,
+          "unit": "mm"
+        },
+        "countersink": {
+          "number": 6.72,
+          "unit": "mm"
+        },
+        "countersink-angle": {
+          "number": 90,
+          "unit": "deg"
+        },
+        "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+      }
+    },
+    "inserts": {
+      "M3": {
+        "diameter": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "depth": {
+          "number": 6.7,
+          "unit": "mm"
+        },
+        "wall": {
+          "number": 1.6,
+          "unit": "mm"
+        },
+        "source": "CNC Kitchen's standard M3 × 5.7 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 24 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 4.0 mm (its D2); depth 6.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 1.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short M3 × 3, the same hole and wall and a depth of 4.0 mm: edit the depth; the M3 × 5 × 4 made for Voron printers wants a 4.4 mm hole, 5.0 mm deep, and the same wall; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "ktf7haak3b",
+      "name": "inputs",
+      "operation": "value.group",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "a29wyzfkek",
+              "name": "length",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 80,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "8nkp3j4yhr",
+              "name": "width",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 64,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "rk9jhfpxsy",
+              "name": "thickness",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 3,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "uvbnqeu3er",
+              "name": "corner",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "4d8me4y8xg",
+              "name": "standoff",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 8,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "7vuarckpfv",
+              "name": "standoff_height",
+              "operation": "value.number",
+              "arguments": {
+                "value": {
+                  "number": 6,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "7ee4qbinpj",
+      "name": "plate",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "path": {
+            "root": {
+              "node": "ktf7haak3b"
+            },
+            "steps": [
+              "length"
+            ]
+          }
+        },
+        "width": {
+          "path": {
+            "root": {
+              "node": "ktf7haak3b"
+            },
+            "steps": [
+              "width"
+            ]
+          }
+        },
+        "height": {
+          "path": {
+            "root": {
+              "node": "ktf7haak3b"
+            },
+            "steps": [
+              "thickness"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "uredqb5f8w",
+      "operation": "op.fillet",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "7ee4qbinpj"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "Z"
+              }
+            }
+          ],
+          "expect": {
+            "count": 4,
+            "types": [
+              "line"
+            ],
+            "shape": {"centre": [0, 0, 1.5], "size": [80, 64, 3], "mean": [0, 0, 1.5]},
+            "elements": [
+              {"type": "line", "at": [-40, -32, 1.5], "size": [0, 0, 3], "measure": 3, "facing": [[-1, 0, 0], [0, -1, 0]]},
+              {"type": "line", "at": [-40, 32, 1.5], "size": [0, 0, 3], "measure": 3, "facing": [[-1, 0, 0], [0, 1, 0]]},
+              {"type": "line", "at": [40, -32, 1.5], "size": [0, 0, 3], "measure": 3, "facing": [[0, -1, 0], [1, 0, 0]]},
+              {"type": "line", "at": [40, 32, 1.5], "size": [0, 0, 3], "measure": 3, "facing": [[0, 1, 0], [1, 0, 0]]}
+            ]
+          }
+        },
+        "radius": {
+          "path": {
+            "root": {
+              "node": "ktf7haak3b"
+            },
+            "steps": [
+              "corner"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "75742yngw5",
+      "operation": "select.faces",
+      "arguments": {
+        "select": {
+          "select": "faces",
+          "of": {
+            "node": "uredqb5f8w"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 1.5], "size": [80, 64, 3], "mean": [0, 0, 1.5]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 3], "size": [80, 64, 0], "measure": 5106.2655, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "fsxkkeqf6a",
+      "name": "standoffs",
+      "operation": "sketch.drawn",
+      "arguments": {
+        "plane": {
+          "node": "75742yngw5"
+        }
+      },
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "cs245gwu6r",
+              "name": "a",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    29,
+                    24.5
+                  ]
+                },
+                "radius": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "yz9fbscec2",
+              "name": "b",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    -29,
+                    24.5
+                  ]
+                },
+                "radius": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "v3j3hqpxt7",
+              "name": "c",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    -29,
+                    -24.5
+                  ]
+                },
+                "radius": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "ueie9ubdpz",
+              "name": "d",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    29,
+                    -24.5
+                  ]
+                },
+                "radius": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "j433usai7t",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "path": {
+                    "root": {
+                      "node": "cs245gwu6r"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "pa453gw2s5",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "path": {
+                    "root": {
+                      "node": "yz9fbscec2"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "7ekcnk8948",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "path": {
+                    "root": {
+                      "node": "v3j3hqpxt7"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "qwm2eg4hnz",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "path": {
+                    "root": {
+                      "node": "ueie9ubdpz"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "kgq96z6wvd",
+              "operation": "constraint.equal",
+              "arguments": {
+                "a": {
+                  "node": "cs245gwu6r"
+                },
+                "b": {
+                  "node": "yz9fbscec2"
+                }
+              }
+            },
+            {
+              "id": "fb6j5h7jrs",
+              "operation": "constraint.equal",
+              "arguments": {
+                "a": {
+                  "node": "cs245gwu6r"
+                },
+                "b": {
+                  "node": "v3j3hqpxt7"
+                }
+              }
+            },
+            {
+              "id": "jm3xceuavp",
+              "operation": "constraint.equal",
+              "arguments": {
+                "a": {
+                  "node": "cs245gwu6r"
+                },
+                "b": {
+                  "node": "ueie9ubdpz"
+                }
+              }
+            },
+            {
+              "id": "hp4pywpw7w",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "cs245gwu6r"
+                },
+                "value": {
+                  "path": {
+                    "root": {
+                      "node": "ktf7haak3b"
+                    },
+                    "steps": [
+                      "standoff"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wnw2cadw5i",
+      "name": "raised",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "fsxkkeqf6a"
+        },
+        "distance": {
+          "path": {
+            "root": {
+              "node": "ktf7haak3b"
+            },
+            "steps": [
+              "standoff_height"
+            ]
+          }
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "uredqb5f8w"
+        }
+      }
+    },
+    {
+      "id": "w3ipqcaaey",
+      "name": "insert_points",
+      "operation": "sketch.drawn",
+      "arguments": {
+        "plane": {
+          "call": "plane.offset",
+          "arguments": {
+            "plane": {
+              "plane": "XY"
+            },
+            "distance": {
+              "call": "math.add",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "ktf7haak3b"
+                    },
+                    "steps": [
+                      "thickness"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "ktf7haak3b"
+                    },
+                    "steps": [
+                      "standoff_height"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "jnems88fsk",
+              "name": "a",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    29,
+                    24.5
+                  ]
+                }
+              }
+            },
+            {
+              "id": "6u2iuu7yi4",
+              "name": "b",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    -29,
+                    24.5
+                  ]
+                }
+              }
+            },
+            {
+              "id": "95ysfqnz7y",
+              "name": "c",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    -29,
+                    -24.5
+                  ]
+                }
+              }
+            },
+            {
+              "id": "dsg6xbgxmf",
+              "name": "d",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    29,
+                    -24.5
+                  ]
+                }
+              }
+            },
+            {
+              "id": "qnt9ammj4r",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "jnems88fsk"
+                }
+              }
+            },
+            {
+              "id": "hf9q4vwk52",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "6u2iuu7yi4"
+                }
+              }
+            },
+            {
+              "id": "3rdjgj2u67",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "95ysfqnz7y"
+                }
+              }
+            },
+            {
+              "id": "4qhftj3gqa",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "dsg6xbgxmf"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wjv9vv33xg",
+      "name": "inserts",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "node": "w3ipqcaaey"
+        },
+        "target": {
+          "node": "wnw2cadw5i"
+        },
+        "kind": {
+          "choice": "insert"
+        },
+        "insert": {
+          "choice": "M3"
+        },
+        "extent": {
+          "choice": "to-depth"
+        },
+        "depth": {
+          "number": 6.7,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "r9h2phfpi6",
+      "name": "screw_points",
+      "operation": "sketch.drawn",
+      "arguments": {
+        "plane": {
+          "call": "plane.offset",
+          "arguments": {
+            "plane": {
+              "plane": "XY"
+            },
+            "distance": {
+              "path": {
+                "root": {
+                  "node": "ktf7haak3b"
+                },
+                "steps": [
+                  "thickness"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "azqwzww9v7",
+              "name": "a",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    34,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "pmhhv9tsxp",
+              "name": "b",
+              "operation": "geometry.point",
+              "arguments": {
+                "at": {
+                  "point": [
+                    -34,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "9g7f5yevex",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "azqwzww9v7"
+                }
+              }
+            },
+            {
+              "id": "ne5r324jzb",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "pmhhv9tsxp"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "vr6u6kz3kp",
+      "name": "mount",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "node": "r9h2phfpi6"
+        },
+        "target": {
+          "node": "wjv9vv33xg"
+        },
+        "kind": {
+          "choice": "countersunk"
+        },
+        "size": {
+          "choice": "M3"
+        }
+      }
+    }
+  ]
+}
