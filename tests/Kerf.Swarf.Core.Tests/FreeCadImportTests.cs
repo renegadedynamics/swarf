@@ -835,7 +835,7 @@ public sealed class FreeCadImportTests
     }
 
     [Fact]
-    public void Twenty_thousand_nested_groups_read_in_well_under_a_second()
+    public void Twenty_thousand_nested_groups_read_in_linear_time_and_memory()
     {
         // Each holder's frame is worked out once (S4): 15.6 GB and 8 s before, by walking every object's holders afresh.
         var list = new List<Fc>();
@@ -849,19 +849,20 @@ public sealed class FreeCadImportTests
         var bytes = Fcstd(list, gui: false);
 
         // What it allocates is the measure that doesn't depend on the machine: linear, a few hundred bytes an object beside
-        // the XML. The time is the best of three, so a machine busy with other runs doesn't fail it: about 0.2 s alone.
+        // the XML. The time is the best of up to five, under a bound well clear of the 8 s it took when quadratic, so a
+        // machine busy with other runs doesn't fail it: about 0.2 s alone, 1.1 s at best with the machine full (round 3).
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var read = FreeCadDocument.OpenFreeCad(bytes, "deep.FCStd", Token);
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 500L * 1024 * 1024);
         var best = TimeSpan.MaxValue;
-        for (var i = 0; i < 3 && best >= TimeSpan.FromSeconds(1); i++)
+        for (var i = 0; i < 5 && best >= TimeSpan.FromSeconds(3); i++)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             FreeCadDocument.OpenFreeCad(bytes, "deep.FCStd", Token);
             best = clock.Elapsed < best ? clock.Elapsed : best;
         }
 
-        Assert.True(best < TimeSpan.FromSeconds(1), $"{best.TotalMilliseconds} ms at best");
+        Assert.True(best < TimeSpan.FromSeconds(3), $"{best.TotalMilliseconds} ms at best");
         // 9,999 App::Parts each 0.001 mm along X.
         Assert.Equal(9.999, read.Bodies.Single().Solid.Bounds().Min.X, 6);
     }
@@ -996,12 +997,13 @@ public sealed class FreeCadImportTests
         var bytes = Fcstd([new Fc("C", "Part::Compound") { Label = new string('x', 1_000_000), Shape = compound }], gui: false);
 
         // What it allocates is the measure that doesn't depend on the machine: the XML and 800 boxes' BREP, a few hundred
-        // characters of name a solid. The time is the best of three, so a machine busy with other runs doesn't fail it.
+        // characters of name a solid. The time is the best of up to five, under a bound well clear of the 19 s it took, so
+        // a machine busy with other runs doesn't fail it: about 0.4 s alone.
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var read = FreeCadDocument.OpenFreeCad(bytes, "long.FCStd", Token);
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 400L * 1024 * 1024, $"{(GC.GetAllocatedBytesForCurrentThread() - allocated) / (1024 * 1024)} MB");
         var best = TimeSpan.MaxValue;
-        for (var i = 0; i < 3 && best >= TimeSpan.FromSeconds(4); i++)
+        for (var i = 0; i < 5 && best >= TimeSpan.FromSeconds(4); i++)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             FreeCadDocument.OpenFreeCad(bytes, "long.FCStd", Token);
