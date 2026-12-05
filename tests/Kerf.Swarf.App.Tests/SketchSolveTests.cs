@@ -274,7 +274,8 @@ public sealed partial class SketchSolveTests
     [
         ("example bracket", State.Examples.Bracket()), ("example sketched-link", State.Examples.SketchedLink()),
         ("example constrained-link", State.Examples.ConstrainedLink()), ("example hole-plate", State.Examples.HolePlate()),
-        ("example spacer", State.Examples.Spacer()),
+        ("example spacer", State.Examples.Spacer()), ("example gridfinity-bin", State.Examples.GridfinityBin()),
+        ("example insert-mount", State.Examples.InsertMount()),
     ];
 
     private static IEnumerable<(string Name, Graph Graph)> KeptFiles()
@@ -316,6 +317,14 @@ public sealed partial class SketchSolveTests
             var k = 0;
             foreach (var sketch in graph.EveryNode().Where(n => n.Operation == Flow.Sketch))
             {
+                // A sketch in a function's body (the Gridfinity bin's Outline) has no one set of values: its dimensions are
+                // sums of the function's inputs, solved anew at each call, whose results the kept files hold. Only the
+                // graph's own sketches have values here to solve them with.
+                if (graph.Find(sketch.Id)?.Function is not null)
+                {
+                    continue;
+                }
+
                 k++;
                 var given = new Dictionary<NodeId, Value>();
                 foreach (var (id, (argument, problem)) in SketchNodes.Values(sketch))
@@ -403,6 +412,9 @@ public sealed partial class SketchSolveTests
     // five holes of radius 3 dimensioned from both edges of a 100 × 40 plate, its spacing driven, solved to 20 (the plate's
     // 4000 mm² in six faces); a ring's copy held where the ring's angle would have to move, a conflict naming the ring; and a
     // circle's offset past its centre as it solves, said naming the copy.)
+    // (5 December 2026, the sample models: the board mount's three sketches, as an example and as a kept file, recorded from
+    // the nodes and checked by hand: four circles of diameter 8 fixed at (±29, ±24.5), four points there, and two at
+    // (±34, 0). The Gridfinity bin's one sketch is in its function's body, solved per call, and not among these.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>
