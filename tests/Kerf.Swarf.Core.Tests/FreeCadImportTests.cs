@@ -1089,8 +1089,8 @@ public sealed class FreeCadImportTests
     // is the best of up to five, under a bound well clear of the time the multiplied cost took, so a machine busy with
     // other runs doesn't fail it. And Cancel, asked a fifth, half and four fifths of the way through, stops it promptly: the
     // quickest of up to five tries at each point within a quarter of a second (it was seconds to minutes).
-    private static FreeCadDocument.FreeCadRead ReadBounded(byte[] bytes, long mostMegabytes, TimeSpan most) =>
-        Assert.IsType<FreeCadDocument.FreeCadRead>(Bounded(bytes, mostMegabytes, most));
+    private static FreeCadDocument.FreeCadRead ReadBounded(byte[] bytes, long mostMegabytes, TimeSpan most, bool cancels = true) =>
+        Assert.IsType<FreeCadDocument.FreeCadRead>(Bounded(bytes, mostMegabytes, most, cancels));
 
     // The same for a document refused: refused as quickly, in as little, and as promptly stopped.
     private static Refused RefusedBounded(byte[] bytes, long mostMegabytes, TimeSpan most) => Assert.IsType<Refused>(Bounded(bytes, mostMegabytes, most));
@@ -1108,7 +1108,7 @@ public sealed class FreeCadImportTests
         }
     }
 
-    private static object Bounded(byte[] bytes, long mostMegabytes, TimeSpan most)
+    private static object Bounded(byte[] bytes, long mostMegabytes, TimeSpan most, bool cancels = true)
     {
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var read = ReadOrRefused(bytes, Token);
@@ -1124,7 +1124,7 @@ public sealed class FreeCadImportTests
 
         Assert.True(best < most, $"{best.TotalMilliseconds} ms at best");
         // A reading over in a few milliseconds has nothing to stop part-way.
-        foreach (var part in best < TimeSpan.FromMilliseconds(20) ? [] : new[] { 0.2, 0.5, 0.8 })
+        foreach (var part in !cancels || best < TimeSpan.FromMilliseconds(20) ? [] : new[] { 0.2, 0.5, 0.8 })
         {
             var after = best * part;
             var quickest = TimeSpan.MaxValue;
@@ -1452,7 +1452,8 @@ public sealed class FreeCadImportTests
         Assert.Equal(1_000, three.Bodies.Count);
         var four = Brep(Shared(10, 10, 10, 10));
         Assert.True(four.Length < 16_000);
-        Assert.Equal(10_000, ReadBounded(Holding(four), 4_000, TimeSpan.FromSeconds(15)).Bodies.Count);
+        // Its Cancel is asked at three points by the 3-deep document's (the same work, a tenth of it), so not again here.
+        Assert.Equal(10_000, ReadBounded(Holding(four), 4_000, TimeSpan.FromSeconds(15), cancels: false).Bodies.Count);
         foreach (var (levels, solids) in new[] { (1, "100,000"), (2, "1,000,000"), (3, "10,000,000") })
         {
             var deeper = Holding(Deeper(four, levels));
