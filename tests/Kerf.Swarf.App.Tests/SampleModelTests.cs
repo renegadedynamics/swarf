@@ -49,6 +49,10 @@ public sealed class SampleModelTests
 
     private static bool Near(double a, double b, double within = 1e-6) => Math.Abs(a - b) < within;
 
+    // How far the Gridfinity bin's dividers and label shelf stand below its walls' top: at the foot of the 45° slope under
+    // the stacking lip, the lip's 0.7 and 1.9 mm less the 1.2 mm wall (more than design.below_top's 1 mm).
+    private const double ShelfBelowTop = 1.4;
+
     private static ElementRef Face(Part part, Func<Face, bool> which) => Element(ElementKind.Face, part.Faces(), which);
 
     private static ElementRef Edge(Part part, Func<Edge, bool> which) => Element(ElementKind.Edge, part.Edges(), which);
@@ -89,14 +93,14 @@ public sealed class SampleModelTests
 
         // Heights from the bed: the floor at 7 mm; the walls' top 7 mm a height unit, 21 mm for 3, where the lip's profile
         // starts, at the edge round its narrowest; the lip's flat top 3.8 mm above that, its 4.4 mm profile cut flat; the
-        // label tab 1 mm below the walls' top.
+        // label tab 1.4 mm below the walls' top, at the foot of the slope under the lip.
         var bed = Flat(0, -1);
         Assert.Equal("7 mm", Apart(bed, Flat(7, 1)));
         var narrowest = Measuring.Picks(bin, [Face(bin, bed), Edge(bin, e => e.GeomType == GeomType.Line && Near(e.Center().Z, 21) && Near(e.Center().X, 0) &&
                                                                          Near(Math.Abs(e.Center().Y), 41.5 / 2 - 2.6))], Mm, "bin");
         Assert.Equal("21 mm", narrowest.Readings[0].Figures[0].Text);
         Assert.Equal("24.8 mm", Apart(bed, Flat(24.8, 1)));
-        Assert.Equal("20 mm", Apart(bed, Flat(20, 1)));
+        Assert.Equal("19.6 mm", Apart(bed, Flat(19.6, 1)));
 
         // The foot on the bed: 35.6 mm square with corners of 0.8 mm (41.5 less twice its two slopes, 0.8 and 2.15), so its
         // straight sides are 34 mm.
@@ -141,7 +145,7 @@ public sealed class SampleModelTests
     {
         // The bin above stands in the lip of the one below, the lower slope of each foot flat on the lip's lower slope, both
         // 45°: so its feet come 0.35 mm below the walls' top (the foot's 2.95 mm inset at the bed less the lip's narrowest,
-        // 2.6), clear of the dividers and the label tab 1 mm below it, and nothing is shared.
+        // 2.6), clear of the dividers and the label tab 1.4 mm below it, and nothing is shared.
         var graph = Examples.GridfinityBin();
         var bin = graph.Nodes[^1];
         var below = Node.Create("op.move", 1, ("shape", new NodeReference(bin.Id)), ("by", Literals.Vector(0, 0, 0)));
@@ -197,8 +201,143 @@ public sealed class SampleModelTests
         var s = AppState.Empty with { Graph = Examples.GridfinityBin() };
         s = Commands.SetArgument(s, Named(s.Graph, "units_high").Id, "value", new Literal(new NumberValue(1, Dimension.None)));
         var results = await new Evaluator().Evaluate(s.Graph, Token);
-        Assert.Equal("construction.loft-folds", Assert.IsType<ErrorValue>(results[Named(s.Graph, "hollow").Id]).Code);
+        Assert.Equal("construction.loft-folds", Assert.IsType<ErrorValue>(results[Named(s.Graph, "space").Id]).Code);
         Assert.IsType<ErrorValue>(results[s.Graph.Nodes[^1].Id]);
+    }
+
+    private static Graph Set(Graph graph, params (string Name, double Value, Dimension Unit)[] values)
+    {
+        var s = AppState.Empty with { Graph = graph };
+        foreach (var (name, value, unit) in values)
+        {
+            s = Commands.SetArgument(s, Named(s.Graph, name, "value.number").Id, "value", new Literal(new NumberValue(value, unit)));
+        }
+
+        return s.Graph;
+    }
+
+    [Theory]
+    [InlineData(1.5, 2)]
+    [InlineData(0.5, 2)]
+    [InlineData(2.5, 2)]
+    [InlineData(1.5, 1)]
+    [InlineData(2, 1.5)]
+    [InlineData(4, 0.5)]
+    public async Task A_gridfinity_bin_of_part_of_a_unit_either_way_is_refused(double wide, double deep)
+    {
+        // The feet are a loop of rows, each a loop of the row's cells, so each count is taken as a whole number of passes by
+        // its own loop: half a unit either way is refused with the loop's code, even where the two multiply to a whole
+        // number (1.5 × 2, 4 × 0.5), which a single loop of every cell would have taken, giving feet out past the walls.
+        var graph = Set(Examples.GridfinityBin(), ("units_wide", wide, Dimension.None), ("units_deep", deep, Dimension.None));
+        var results = await new Evaluator().Evaluate(graph, Token);
+        Assert.IsType<ErrorValue>(results[graph.Nodes[^1].Id]);
+        var refused = Assert.IsType<ErrorValue>(results[Named(graph, Math.Abs(deep - Math.Round(deep)) > 1e-9 ? "bin" : "cells").Id]);
+        Assert.Equal("swarf.bad-count", refused.Code);
+        Assert.Contains(Math.Abs(deep - Math.Round(deep)) > 1e-9 ? deep.ToString(System.Globalization.CultureInfo.InvariantCulture) : wide.ToString(System.Globalization.CultureInfo.InvariantCulture), refused.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(3, 2)]
+    [InlineData(1, 3)]
+    public async Task A_gridfinity_bin_of_whole_units_has_a_foot_under_each_cell(int wide, int deep)
+    {
+        var graph = Set(Examples.GridfinityBin(), ("units_wide", wide, Dimension.None), ("units_deep", deep, Dimension.None));
+        var bin = PartOf(await Worked(graph), "bin");
+        var box = bin.Shape.Bounds();
+        Assert.Equal(42 * wide - 0.5, box.Max.X - box.Min.X, 5);
+        Assert.Equal(42 * deep - 0.5, box.Max.Y - box.Min.Y, 5);
+        // Each foot's 34 mm straight sides on the bed, four a foot.
+        Assert.Equal(4 * wide * deep, bin.Edges().Count(e => e.GeomType == GeomType.Line && Near(e.Center().Z, 0) && Near(e.Length, 34, 1e-4)));
+    }
+
+    [Theory]
+    [InlineData(1.5, 12)]
+    [InlineData(1.5, 30)]
+    [InlineData(1.5, 45)]
+    [InlineData(2, 12)]
+    [InlineData(2, 30)]
+    [InlineData(2, 45)]
+    [InlineData(3, 12)]
+    [InlineData(3, 30)]
+    [InlineData(3, 45)]
+    [InlineData(6, 12)]
+    [InlineData(6, 30)]
+    [InlineData(6, 45)]
+    public async Task The_gridfinity_bins_label_tab_stays_inside_it_at_any_height_and_depth(double high, double label)
+    {
+        // The label shelf is as deep as asked where the bin has the room, never below the floor nor past the inside, and is
+        // cut to the space inside the walls: so at every height and label depth the bin stands on the bed at z = 0, nothing
+        // is under its floor but its feet (what's below the floor is the same with the label and dividers as without), and
+        // nothing comes out through a wall or a corner (nothing outside the bin's outline carried straight up). One unit
+        // deep, where a deep label has the least room.
+        var graph = Set(Examples.GridfinityBin(), ("units_high", high, Dimension.None), ("label", label, Dimension.Length));
+        var (lowest, outside, under) = await Reach(graph);
+        var (_, _, bareUnder) = await Reach(Set(graph, ("dividers", 0, Dimension.None)), labelTab: false);
+        Assert.Equal(0, lowest, 6);
+        Assert.Equal(0, outside, 6);
+        Assert.Equal(bareUnder, under, 4);
+
+        // The shelf: as deep as asked, or the room from its top (1 mm below the walls' top) down to the 7 mm floor, or the
+        // inside's 39.1 mm depth, whichever is least.
+        var results = await new Evaluator().Evaluate(graph, Token);
+        var depth = Assert.IsType<NumberValue>(Assert.IsType<GroupValue>(results[Named(graph, "size").Id]).Named["label_depth"]).Number;
+        Assert.Equal(Math.Min(label, Math.Min(7 * high - ShelfBelowTop - 7, 41.5 - 2.4)), depth, 9);
+    }
+
+    // What a bin has where it shouldn't, each by nodes added after it: its lowest point; the volume of it outside its own
+    // outline carried straight up from below the bed (through a wall, or a corner); and the volume of it below the 7 mm
+    // floor, between and beside the feet as well as the feet.
+    private static async Task<(double Lowest, double Outside, double Under)> Reach(Graph graph, bool labelTab = true)
+    {
+        if (!labelTab)
+        {
+            var s = AppState.Empty with { Graph = graph };
+            graph = Commands.SetArgument(s, Named(graph, "label_tab", "value.boolean").Id, "value", new Literal(new BooleanValue(false))).Graph;
+        }
+
+        static Literal Length(double x) => new(new NumberValue(x, Dimension.Length));
+        Argument Of(string group, string name) => new PathReference(new NodeReference(Named(graph, group).Id), Schematiq.Collections.SchematiqList.Create<PathStep>(new NameStep(name)));
+        var bin = graph.Nodes[^1];
+        var outline = Node.Create("fn.outline", 1, ("width", Of("size", "width")), ("depth", Of("size", "depth")), ("corner", Of("gridfinity", "corner")),
+            ("inset", Length(0)), ("level", Length(-1)));
+        var envelope = Node.Create("op.extrude", 1, ("profile", new NodeReference(outline.Id)), ("distance", Length(200)));
+        var everywhere = Node.Create("part.box", 1, ("length", Length(1000)), ("width", Length(1000)), ("height", Length(300)), ("align", new Literal(new ChoiceValue(BuiltIn.Centre))));
+        var beyond = Node.Create("op.cut", 1, ("target", new NodeReference(everywhere.Id)), ("tool", new NodeReference(envelope.Id)));
+        var outside = Node.Create("op.intersect", 1, ("target", new NodeReference(bin.Id)), ("tool", new NodeReference(beyond.Id)));
+        var low = Node.Create("part.box", 1, ("length", Length(1000)), ("width", Length(1000)), ("height", Length(107)));
+        var lowAt = Node.Create("op.move", 1, ("shape", new NodeReference(low.Id)), ("by", Literals.Vector(-500, -500, -100)));
+        var under = Node.Create("op.intersect", 1, ("target", new NodeReference(bin.Id)), ("tool", new NodeReference(lowAt.Id)));
+        var whole = graph.Append(outline).Append(envelope).Append(everywhere).Append(beyond).Append(outside).Append(low).Append(lowAt).Append(under);
+        var results = await new Evaluator().Evaluate(whole, Token);
+        foreach (var id in graph.Nodes.Select(n => n.Id))
+        {
+            Assert.False(results[id] is ErrorValue { Code: not "swarf.not-taken" }, $"node {id.Value}: {results[id].Summary}");
+            Assert.True(results[id].Warnings.Count == 0, $"node {id.Value}: {string.Join(" ", results[id].Warnings)}");
+        }
+
+        // An intersection with nothing in common is refused as empty: nothing there.
+        double Volume(Node node) => results[node.Id] switch
+        {
+            PartValue p => p.Part.Volume,
+            ErrorValue { Code: "swarf.empty-intersection" } => 0,
+            var other => throw new InvalidOperationException($"{node.Operation}: {other.Summary}"),
+        };
+        var lowest = Assert.IsType<PartValue>(results[bin.Id]).Part.Shape.Bounds().Min.Z;
+        return (lowest, Volume(outside), Volume(under));
+    }
+
+    [Theory]
+    [InlineData(-1, "swarf.wrong-argument")]
+    [InlineData(-2, "swarf.wrong-argument")]
+    [InlineData(1.5, "swarf.bad-count")]
+    public async Task A_gridfinity_bin_of_a_negative_or_part_divider_count_is_refused(double dividers, string code)
+    {
+        // Only 0 dividers passes the loop by: any other count reaches it, and it takes a whole number, 0 or more, alone.
+        var graph = Set(Examples.GridfinityBin(), ("dividers", dividers, Dimension.None));
+        var results = await new Evaluator().Evaluate(graph, Token);
+        Assert.Equal(code, Assert.IsType<ErrorValue>(results[Named(graph, "spread").Id]).Code);
+        Assert.IsType<ErrorValue>(results[graph.Nodes[^1].Id]);
     }
 
     [Fact]
@@ -223,11 +362,21 @@ public sealed class SampleModelTests
         // the label tab's underside are at 45°, which prints, and the magnet holes' ceilings are short bridges.
         var s = await Worked(Examples.GridfinityBin());
         var report = PrintChecks.Run(s, Printer.Default, cancellationToken: Token);
-        var warnings = report.Findings.Where(f => !f.Note).ToList();
-        var thin = Assert.Single(warnings, f => f.Code == "swarf.print-thin-wall");
+        var thin = Assert.Single(report.Warnings);
+        Assert.Equal("swarf.print-thin-wall", thin.Code);
         Assert.True(thin.Region!.Box.Min.Z >= 21 - 1e-3, $"The thin wall is below the lip: {thin.Region.Box}");
-        // What the checks couldn't read, a few rays along a face of millions, is said too, and is the only other warning.
-        Assert.All(warnings.Where(f => f != thin), f => Assert.Equal("swarf.print-unchecked", f.Code));
+
+        // What the checks couldn't read isn't a finding but a line of its own beside them (said as swarf.print-unchecked):
+        // here a few dozen of the walls' 159,000 points, whose rays left along a face. At most that one line, and held to a
+        // thousandth of the points measured, so a change that leaves much of the bin unread fails here.
+        Assert.True(report.Unchecked.Count <= 1, string.Join(" ", report.Unchecked));
+        foreach (var line in report.Unchecked)
+        {
+            var said = System.Text.RegularExpressions.Regex.Match(line, @"^([0-9,]+) of ([0-9,]+) points measured for walls couldn't be read");
+            Assert.True(said.Success, line);
+            static long Count(string text) => long.Parse(text, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(Count(said.Groups[1].Value) * 1000 <= Count(said.Groups[2].Value), line);
+        }
     }
 
     [Theory]
@@ -301,6 +450,35 @@ public sealed class SampleModelTests
         Assert.Equal("58 mm", Measuring.Picks(mount, [Face(mount, f => f.IsSame(corner)), Face(mount, f => f.IsSame(across))], Mm, "mount").Readings[0].Figures[0].Text);
         // Two countersinks, cones, opening in the plate's top.
         Assert.Equal(2, mount.Faces().Count(f => f.GeomType == GeomType.Cone));
+    }
+
+    [Fact]
+    public async Task The_board_mounts_hole_spacing_is_its_inputs_so_another_board_is_a_change_there()
+    {
+        // A different board: its holes 50 × 40 mm apart, and the plate's screws 60 mm apart. The standoffs, their pockets and
+        // the countersinks move with the inputs, each sketch held by its spacing, centred on the plate.
+        var graph = Set(Examples.InsertMount(), ("hole_spacing_x", 50, Dimension.Length), ("hole_spacing_y", 40, Dimension.Length),
+            ("screw_spacing", 60, Dimension.Length));
+        var mount = PartOf(await Worked(graph), "mount");
+        string Apart(Face a, Face b) => Measuring.Picks(mount, [Face(mount, f => f.IsSame(a)), Face(mount, f => f.IsSame(b))], Mm, "mount").Readings[0].Figures[0].Text;
+
+        // The pockets, centre to centre, across and along; and the standoffs round them, the same.
+        foreach (var height in new[] { 9 - 6.7 / 2, 3 + 6 / 2.0 })
+        {
+            var round = mount.Faces().Where(f => f.GeomType == GeomType.Cylinder && Near(f.Center().Z, height, 1e-4)).ToList();
+            Assert.Equal(4, round.Count);
+            var corner = round.Single(p => p.Center().X > 0 && p.Center().Y > 0);
+            Assert.Equal("50 mm", Apart(corner, round.Single(p => p.Center().X < 0 && p.Center().Y > 0)));
+            Assert.Equal("40 mm", Apart(corner, round.Single(p => p.Center().X > 0 && p.Center().Y < 0)));
+        }
+
+        // The two countersinks, each a cone round its hole's axis, 60 mm apart across the plate's middle: the middles of their
+        // boxes at (±30, 0).
+        var countersinks = mount.Faces().Where(f => f.GeomType == GeomType.Cone).Select(f => f.Bounds()).OrderBy(b => b.Min.X).ToList();
+        Assert.Equal(2, countersinks.Count);
+        Assert.Equal(-30, (countersinks[0].Min.X + countersinks[0].Max.X) / 2, 6);
+        Assert.Equal(30, (countersinks[1].Min.X + countersinks[1].Max.X) / 2, 6);
+        Assert.All(countersinks, b => Assert.Equal(0, (b.Min.Y + b.Max.Y) / 2, 6));
     }
 
     [Theory]
