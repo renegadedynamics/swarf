@@ -742,7 +742,6 @@ public sealed class FileCompatibilityTests
         }
     }
 
-    // A 10 mm box as a 3MF soup: each of its twelve triangles with three points of its own, the same bytes every time.
     /// <summary>A FreeCAD document written by hand as FreeCAD lays one out: Document.xml, GuiDocument.xml and a BREP per shape.</summary>
     private static byte[] FreeCad(Kerf.Topology.Shape plate)
     {
@@ -792,6 +791,7 @@ public sealed class FileCompatibilityTests
         return zipped.ToArray();
     }
 
+    // A 10 mm box as a 3MF soup: each of its twelve triangles with three points of its own, the same bytes every time.
     private static byte[] SoupThreeMf()
     {
         (int, int, int)[] triangles = [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4), (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)];
