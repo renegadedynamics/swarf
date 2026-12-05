@@ -169,16 +169,20 @@ public static class FreeCadDocument
         Unknown,    // holds by a Group of a kind Swarf doesn't know
     }
 
-    // An object of Document.xml as the reading needs it.
+    // An object of Document.xml as the reading needs it. Every text in it is bounded as it is read, once (review 3, M1):
+    // nothing later can then cost more for a long text, however many shapes, links or notes reach it.
     private sealed class FreeCadObject
     {
-        public required string Name { get; init; }
-        public string Type { get; set; } = "";
-        public string Label { get; set; } = "";
+        public required string Name { get; init; }          // its key (Key, in the reading)
+        public string Type { get; set; } = "";               // cut
+        public string Label { get; set; } = "";              // cut, as said
+        public string? LabelKey { get; set; }                // its key, which a <<label>> finds; null where it has none
+        public string Stem { get; set; } = "";               // its body's name, by ImportNames from the whole label
+        public bool StemChanged { get; set; }
         public bool Touched { get; set; }
         public bool Invalid { get; set; }
-        public string? Error { get; set; }
-        public string? ShapeFile { get; set; }
+        public string? Error { get; set; }                   // cut to ten times MaxSaid
+        public string? ShapeFile { get; set; }               // at most the longest name a zip holds
         public bool HasShape { get; set; }
         public bool ShapeInline { get; set; }
         public bool? Visible { get; set; }
@@ -191,11 +195,17 @@ public static class FreeCadDocument
         public System.Collections.Generic.List<string> Elements { get; } = [];
         public System.Collections.Generic.List<string> Uses { get; } = [];
         public System.Collections.Generic.List<string> Named { get; } = [];
-        public System.Collections.Generic.List<string> OtherFiles { get; } = [];
-        public System.Collections.Generic.List<string> Missing { get; } = [];
+        public System.Collections.Generic.List<string> OtherFiles { get; } = [];   // distinct, at most ten, each cut
+        public bool MoreOtherFiles { get; set; }
+        public System.Collections.Generic.List<string> Missing { get; } = [];      // distinct keys, at most ten
+        public bool MoreMissing { get; set; }
+        public string? Tip { get; set; }
         public string? LinkedTo { get; set; }
         public string? LinkedFile { get; set; }
+        public bool DraftLayer { get; set; }
         public string Said { get; set; } = "";
+        public string FromWords { get; set; } = "";     // " (from a.FCStd, b.FCStd)", made once
+        public string MissingWords { get; set; } = "";  // " (naming “X”, which the document doesn't hold)", made once
     }
 
     // Where an object sits: what the containers above it do to it.
@@ -226,19 +236,39 @@ public static class FreeCadDocument
         _ => o.Missing.Count > 0,
     };
 
-    // Kinds that only read shapes and never make one a solid is built from, or reach a solid only through an expression naming
-    // them, which Swarf follows (C28, review 2's S2). Chosen from FreeCAD's documented object kinds, by workbench, as
-    // Document.xml writes their types: TechDraw's pages, templates, views, dimensions, balloons and annotations; the
-    // spreadsheet and the VarSet (values, which reach a shape only by an expression); App's annotations, text documents and
-    // measurements, and Measure's; meshes and point clouds (Mesh, Points, Inspection), FEM's analyses and CAM's (Path's) jobs,
-    // all of which read a shape and make none; and a reference image. One of these changed and reaching nothing imported
-    // can't have changed a solid, so the backstop doesn't say it: a document with drawings left out of date ("Keep updated"
-    // off) would otherwise warn on every import. Every other kind, a Python feature's above all, stays in the backstop.
+    // Kinds that make no shape a solid is built from by any edge Swarf doesn't follow, or reach a solid only through an
+    // expression naming them, which Swarf follows (C28, review 2's S2). Chosen from FreeCAD's documented object kinds, by
+    // workbench, as Document.xml writes their types: TechDraw's pages, templates, views, dimensions, balloons and annotations;
+    // the spreadsheet, the VarSet and the Assembly's bill of materials (a spreadsheet: values, which reach a shape only by an
+    // expression); App's annotations, text documents and measurements, and Measure's; meshes and point clouds (Mesh, Points,
+    // Inspection), FEM's analyses and CAM's jobs (still written `Path::` in every FreeCAD so far; there is no `CAM::` type);
+    // and a reference image. Most of them make no shape at all; the few that do (a TechDraw projection's edges, a CAM area's
+    // faces) make one that only a link or an expression would carry into a solid, and Swarf follows those. So one of these
+    // changed and reaching nothing imported can't have changed a solid, and the backstop doesn't say it: a document with
+    // drawings left out of date ("Keep updated" off) would otherwise warn on every import. Every other kind, a Python
+    // feature's above all, stays in the backstop.
     private static readonly string[] FreeCadNeverDrives =
     [
-        "TechDraw::", "Spreadsheet::", "App::VarSet", "App::Annotation", "App::TextDocument", "App::MeasureDistance", "Measure::",
-        "Mesh::", "Points::", "Inspection::", "Fem::", "Path::", "CAM::", "Image::",
+        "TechDraw::", "Spreadsheet::", "App::VarSet", "Assembly::BomObject", "App::Annotation", "App::TextDocument", "App::MeasureDistance",
+        "Measure::", "Mesh::", "Points::", "Inspection::", "Fem::", "Path::", "Image::",
     ];
+
+    // The longest name a zip's entry can have (its length is a 16-bit count): a shape's file named longer can't be in the
+    // zip, so its name is kept only to be said.
+    private const int FreeCadLongestEntry = 65_535;
+
+    // A text marked with a hash of the whole of it (64-bit FNV-1a over its characters): what a long name or label is kept as,
+    // cut, so that two long names stay two and a link still finds its object, each text paid for once as it is read.
+    private static string FreeCadHashed(string text)
+    {
+        var hash = 14695981039346656037UL;
+        foreach (var c in text)
+        {
+            hash = (hash ^ c) * 1099511628211UL;
+        }
+
+        return "#" + hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     private static readonly string[] FreeCadPlacingExtensions = ["App::GeoFeatureGroupExtension", "App::GeoFeatureGroupExtensionPython", "App::OriginGroupExtension", "App::OriginGroupExtensionPython"];
     private static readonly string[] FreeCadGroupExtensions = ["App::GroupExtension", "App::GroupExtensionPython"];
@@ -301,10 +331,10 @@ public static class FreeCadDocument
         return text[..at] + "…";
     }
 
-    // What an expression names: each object by its name or its label (<<label>>). A property's name after a dot, a unit
-    // after a number and a word in a string are names too, often: an object of that name found by one is a dependency too
-    // many, which can only add a warning, never lose one.
-    private static void FreeCadExpressionNames(string expression, System.Collections.Generic.List<string> names)
+    // What an expression names: each object by its name or its label (<<label>>), each word kept as a name is (key). A
+    // property's name after a dot, a unit after a number and a word in a string are names too, often: an object of that name
+    // found by one is a dependency too many, which can only add a warning, never lose one.
+    private static void FreeCadExpressionNames(string expression, System.Collections.Generic.List<string> names, System.Func<string, string> key)
     {
         for (var i = 0; i < expression.Length;)
         {
@@ -317,7 +347,7 @@ public static class FreeCadDocument
                     return;
                 }
 
-                names.Add(expression[(i + 2)..end]);
+                names.Add(key(expression[(i + 2)..end]));
                 i = end + 2;
             }
             else if (char.IsLetter(c) || c == '_')
@@ -328,7 +358,7 @@ public static class FreeCadDocument
                     i++;
                 }
 
-                names.Add(expression[start..i]);
+                names.Add(key(expression[start..i]));
             }
             else if (char.IsDigit(c))
             {
@@ -368,6 +398,7 @@ public static class FreeCadDocument
         var entries = new System.Collections.Generic.Dictionary<string, System.IO.Compression.ZipArchiveEntry>(System.StringComparer.Ordinal);
         foreach (var entry in zip.Entries)
         {
+            token.ThrowIfCancellationRequested();
             if (!ZipNameStaysInside(entry.FullName.TrimEnd('/')))
             {
                 throw new Refused("swarf.import-freecad-unsafe-path", $"{fileName} holds a file named so that it would lie outside the archive, which FreeCAD never writes, so it isn't read.",
@@ -420,20 +451,29 @@ public static class FreeCadDocument
             };
             try
             {
-                // Its depth judged in a first pass that builds nothing, then read whole.
+                // Its depth judged in a first pass that builds nothing, then read whole; both stop when asked (review 3: 64 MB
+                // of XML takes a second or two to read, and a cancel waited for it).
                 using (var reader = System.Xml.XmlReader.Create(new System.IO.MemoryStream(data, writable: false), settings))
                 {
-                    while (reader.Read())
+                    for (var n = 0; reader.Read(); n++)
                     {
                         if (reader.Depth > limits.MaxDepth)
                         {
                             throw new Refused("swarf.import-too-large", $"{fileName}'s {Cut(entry.FullName)} nests deeper than {limits.MaxDepth}, far deeper than FreeCAD writes, so it isn't read.");
                         }
+
+                        if (n % 4096 == 0)
+                        {
+                            token.ThrowIfCancellationRequested();
+                        }
                     }
                 }
 
+                // Read whole by the loader that stops when asked; from bytes in memory, so it never waits and completes as it
+                // is called.
+                settings.Async = true;
                 using var again = System.Xml.XmlReader.Create(new System.IO.MemoryStream(data, writable: false), settings);
-                return System.Xml.Linq.XDocument.Load(again);
+                return System.Xml.Linq.XDocument.LoadAsync(again, System.Xml.Linq.LoadOptions.None, token).GetAwaiter().GetResult();
             }
             catch (System.Xml.XmlException)
             {
@@ -457,6 +497,12 @@ public static class FreeCadDocument
         }
 
         string Cut(string text) => FreeCadCut(text, limits.MaxSaid);
+
+        // A name, a label or an expression's word, as the reading keeps it: whole up to MaxSaid characters, else cut and marked
+        // with a hash of the whole (review 3, M1). So no text from the file is longer than a few hundred characters past the
+        // point it is read, a long name still finds its object, and what is said of it (Cut) is its first characters, as
+        // before. A short name can't be taken for a long one's key: the key is longer than any name kept whole.
+        string Key(string text) => text.Length <= limits.MaxSaid ? text : Cut(text) + FreeCadHashed(text);
         var notes = new System.Collections.Generic.List<FreeCadNote>();
 
         // A version is a whole number: digits alone, which a number too large for an int is too (so it is newer, not
@@ -530,13 +576,13 @@ public static class FreeCadDocument
         }
 
         static bool Flag(System.Xml.Linq.XElement e, string name) => (string?)e.Attribute(name) is "1" or "true" or "True";
-        static void Extended(FreeCadObject o, System.Xml.Linq.XElement e)
+        void Extended(FreeCadObject o, System.Xml.Linq.XElement e)
         {
             foreach (var extension in System.Xml.Linq.Extensions.Elements(e.Elements("Extensions"), "Extension"))
             {
                 if ((string?)extension.Attribute("type") is { Length: > 0 } type)
                 {
-                    o.Extensions.Add(type);
+                    o.Extensions.Add(Cut(type));
                 }
             }
         }
@@ -549,10 +595,10 @@ public static class FreeCadDocument
                 continue;
             }
 
-            var o = Object(name);
-            o.Type = (string?)e.Attribute("type") ?? "";
+            var o = Object(Key(name));
+            o.Type = Cut((string?)e.Attribute("type") ?? "");
             o.Touched |= Flag(e, "Touched");
-            o.Error ??= (string?)e.Attribute("Error") is { Length: > 0 } error ? error : null;
+            o.Error ??= (string?)e.Attribute("Error") is { Length: > 0 } error ? FreeCadCut(error, 10 * limits.MaxSaid) : null;
             // FreeCAD writes an error only with Invalid; one written alone is a failure all the same.
             o.Invalid |= Flag(e, "Invalid") || o.Error is not null;
             Extended(o, e);
@@ -613,18 +659,26 @@ public static class FreeCadDocument
                 continue;
             }
 
-            var o = Object(name);
+            var o = Object(Key(name));
             o.Touched |= Flag(e, "Touched");
             o.Invalid |= Flag(e, "Invalid");
             Extended(o, e);
             foreach (var property in System.Xml.Linq.Extensions.Elements(e.Elements("Properties"), "Property"))
             {
+                token.ThrowIfCancellationRequested();
                 var pname = (string?)property.Attribute("name") ?? "";
                 var ptype = (string?)property.Attribute("type") ?? "";
                 switch (pname)
                 {
                     case "Label":
-                        o.Label = (string?)property.Element("String")?.Attribute("value") ?? "";
+                        // The whole label is read here once: cut as it is said, kept by its key for a <<label>> to find, and
+                        // its body's name made from the whole of it by ImportNames (which keeps at most 80 characters).
+                        var label = (string?)property.Element("String")?.Attribute("value") ?? "";
+                        o.Label = Cut(label);
+                        o.LabelKey = label.Length == 0 ? null : Key(label);
+                        var stemChanged = false;
+                        o.Stem = label.Length == 0 ? "" : ImportNames.Body(label, out stemChanged);
+                        o.StemChanged = stemChanged;
                         break;
                     case "Visibility":
                         o.Visible = Bool(property);
@@ -635,7 +689,7 @@ public static class FreeCadDocument
                     case "Shape" when ptype == "Part::PropertyPartShape":
                         o.HasShape = true;
                         var part = property.Element("Part");
-                        o.ShapeFile = (string?)part?.Attribute("file") is { Length: > 0 } file ? file : null;
+                        o.ShapeFile = (string?)part?.Attribute("file") is { Length: > 0 } file ? (file.Length <= FreeCadLongestEntry ? file : Cut(file)) : null;
                         // FreeCAD's forced-XML mode writes the shape inside Document.xml (brep="1" as text, binary="1"
                         // as base64), never a file.
                         o.ShapeInline = o.ShapeFile is null && part is not null &&
@@ -644,9 +698,15 @@ public static class FreeCadDocument
                     case "ExpressionEngine":
                         foreach (var expression in property.Descendants("Expression"))
                         {
-                            FreeCadExpressionNames((string?)expression.Attribute("expression") ?? "", o.Named);
+                            token.ThrowIfCancellationRequested();
+                            FreeCadExpressionNames((string?)expression.Attribute("expression") ?? "", o.Named, Key);
                         }
 
+                        break;
+                    case "Proxy" when property.Element("Python") is { } python:
+                        // Draft's Layer: a Python object of that class, by the module FreeCAD 0.19 on keeps it in (0.18's too).
+                        o.DraftLayer |= (string?)python.Attribute("class") == "Layer" &&
+                                        (string?)python.Attribute("module") is "draftobjects.layer" or "DraftLayer" or "Draft";
                         break;
                 }
 
@@ -655,9 +715,10 @@ public static class FreeCadDocument
                 {
                     foreach (var cell in property.Descendants("Cell"))
                     {
+                        token.ThrowIfCancellationRequested();
                         if ((string?)cell.Attribute("content") is { } content && content.StartsWith('='))
                         {
-                            FreeCadExpressionNames(content, o.Named);
+                            FreeCadExpressionNames(content, o.Named, Key);
                         }
                     }
                 }
@@ -667,29 +728,43 @@ public static class FreeCadDocument
                 // back to its Body) is no dependency in FreeCAD, made so that it closes no loop: it is neither a use nor a
                 // dependency here either (review 2, S1), so a hidden Body is still named.
                 var hiddenScope = ptype.EndsWith("Hidden", System.StringComparison.Ordinal) || pname == "_Body";
+                // A Draft Layer holds its objects by a Group of the hidden scope, in an App::FeaturePython: one written without
+                // its Python class is known by that.
+                o.DraftLayer |= pname == "Group" && hiddenScope;
                 foreach (var link in property.Descendants())
                 {
+                    token.ThrowIfCancellationRequested();
                     var local = link.Name.LocalName;
-                    var target = local switch
+                    var named = local switch
                     {
                         "Link" => (string?)link.Attribute("value") ?? (string?)link.Attribute("obj"),
                         "LinkSub" => (string?)link.Attribute("value"),
                         "XLink" or "XLinkSub" => (string?)link.Attribute("name"),
                         _ => null,
                     };
-                    var otherFile = local is "XLink" or "XLinkSub" ? (string?)link.Attribute("file") : null;
-                    if (!string.IsNullOrEmpty(otherFile))
+                    var target = string.IsNullOrEmpty(named) ? null : Key(named);
+                    var file = local is "XLink" or "XLinkSub" ? (string?)link.Attribute("file") : null;
+                    var otherFile = string.IsNullOrEmpty(file) ? null : Cut(file);
+                    if (otherFile is not null && !o.OtherFiles.Contains(otherFile, System.StringComparer.Ordinal))
                     {
-                        o.OtherFiles.Add(otherFile);
+                        // Kept as the missing targets are: distinct, ten at most, each cut as it is read (review 3, M1).
+                        if (o.OtherFiles.Count < 10)
+                        {
+                            o.OtherFiles.Add(otherFile);
+                        }
+                        else
+                        {
+                            o.MoreOtherFiles = true;
+                        }
                     }
 
                     if (pname == "LinkedObject")
                     {
                         o.LinkedTo ??= target;
-                        o.LinkedFile ??= string.IsNullOrEmpty(otherFile) ? null : otherFile;
+                        o.LinkedFile ??= otherFile;
                     }
 
-                    if (string.IsNullOrEmpty(target) || hiddenScope)
+                    if (target is null || hiddenScope)
                     {
                         continue;
                     }
@@ -699,6 +774,10 @@ public static class FreeCadDocument
                         if (pname == "Group")
                         {
                             o.Group.Add(target);
+                        }
+                        else if (pname == "Tip")
+                        {
+                            o.Tip ??= target;
                         }
                     }
                     else if (string.IsNullOrEmpty(otherFile))
@@ -721,13 +800,14 @@ public static class FreeCadDocument
             foreach (var view in gui is null ? [] : System.Xml.Linq.Extensions.Elements(gui.Elements("ViewProviderData"), "ViewProvider"))
             {
                 token.ThrowIfCancellationRequested();
-                if ((string?)view.Attribute("name") is not { } name || !objects.TryGetValue(name, out var o))
+                if ((string?)view.Attribute("name") is not { } name || !objects.TryGetValue(Key(name), out var o))
                 {
                     continue;
                 }
 
                 foreach (var property in System.Xml.Linq.Extensions.Elements(view.Elements("Properties"), "Property"))
                 {
+                    token.ThrowIfCancellationRequested();
                     switch ((string?)property.Attribute("name"))
                     {
                         case "Visibility":
@@ -748,10 +828,15 @@ public static class FreeCadDocument
         {
             token.ThrowIfCancellationRequested();
             o.Holds = FreeCadHolds(o);
-            o.Said = o.Label.Length == 0 || o.Label == o.Name ? $"\"{Cut(o.Name)}\"" : $"\"{Cut(o.Label)}\" ({Cut(o.Name)})";
-            if (o.Label.Length > 0)
+            o.Said = o.LabelKey is null || o.LabelKey == o.Name ? $"\"{Cut(o.Name)}\"" : $"\"{o.Label}\" ({Cut(o.Name)})";
+            if (o.LabelKey is { } labelKey)
             {
-                byLabel.TryAdd(o.Label, o);
+                byLabel.TryAdd(labelKey, o);
+            }
+            else
+            {
+                o.Stem = ImportNames.Body(o.Name, out var stemChanged);
+                o.StemChanged = stemChanged;
             }
         }
 
@@ -767,6 +852,7 @@ public static class FreeCadDocument
             token.ThrowIfCancellationRequested();
             foreach (var member in h.Holds == FreeCadHolding.LinkGroup ? h.Group.Concat(h.Elements) : h.Group)
             {
+                token.ThrowIfCancellationRequested();
                 if (member != h.Name && objects.ContainsKey(member) &&
                     (!holder.TryGetValue(member, out var was) || (was.Holds == FreeCadHolding.Plain && h.Holds != FreeCadHolding.Plain)))
                 {
@@ -881,30 +967,62 @@ public static class FreeCadDocument
                 }
             }
 
+            // A link to an object the document doesn't hold (FreeCAD never saves one; a file edited by hand or damaged may):
+            // its own cause of "may be stale". A few are kept to say, never all.
+            void Missed(string name)
+            {
+                if (!o.Missing.Contains(name, System.StringComparer.Ordinal))
+                {
+                    if (o.Missing.Count < 10)
+                    {
+                        o.Missing.Add(name);
+                    }
+                    else
+                    {
+                        o.MoreMissing = true;
+                    }
+                }
+            }
+
             foreach (var use in o.Uses)
             {
+                token.ThrowIfCancellationRequested();
                 if (objects.TryGetValue(use, out var x))
                 {
                     On(x);
                 }
-                else if (!o.Missing.Contains(use, System.StringComparer.Ordinal) && o.Missing.Count < 10)
+                else
                 {
-                    // A link to an object the document doesn't hold (FreeCAD never saves one; a file edited by hand or
-                    // damaged may): its own cause of "may be stale". A few are kept to say, never all.
-                    o.Missing.Add(use);
+                    Missed(use);
                 }
             }
 
             foreach (var name in o.Named)
             {
+                token.ThrowIfCancellationRequested();
                 On(Named(name));
             }
 
             if (o.Holds == FreeCadHolding.Body)
             {
+                // A Body's Group and Tip are links too: one naming an object the document doesn't hold is the same cause
+                // (review 3, N3), though neither is a use.
                 foreach (var feature in o.Group)
                 {
-                    On(objects.TryGetValue(feature, out var x) ? x : null);
+                    token.ThrowIfCancellationRequested();
+                    if (objects.TryGetValue(feature, out var x))
+                    {
+                        On(x);
+                    }
+                    else
+                    {
+                        Missed(feature);
+                    }
+                }
+
+                if (o.Tip is { } tip && !objects.ContainsKey(tip))
+                {
+                    Missed(tip);
                 }
             }
 
@@ -916,6 +1034,7 @@ public static class FreeCadDocument
             dependsOn[o.Name] = on;
             foreach (var x in on)
             {
+                token.ThrowIfCancellationRequested();
                 if (!dependents.TryGetValue(x.Name, out var list))
                 {
                     dependents[x.Name] = list = [];
@@ -947,6 +1066,7 @@ public static class FreeCadDocument
                 token.ThrowIfCancellationRequested();
                 foreach (var d in dependents.TryGetValue(o.Name, out var list) ? list : [])
                 {
+                    token.ThrowIfCancellationRequested();
                     if (by.TryAdd(d.Name, by[o.Name]))
                     {
                         queue.Enqueue(d);
@@ -955,11 +1075,26 @@ public static class FreeCadDocument
             }
         }
 
-        // What a cause's own object is said with: another document's file, or the object it names that isn't there.
-        string Owning(FreeCadStale cause, FreeCadObject by) => cause switch
+        // What a cause's own object is said with (another document's files, or the objects it names that aren't there): made
+        // once for the object, never again for each shape that reaches it (review 3, M1), from at most ten texts, each cut.
+        foreach (var o in order)
         {
-            FreeCadStale.OtherDocument => $" (from {Listed(by.OtherFiles.Distinct(System.StringComparer.Ordinal).Select(Cut))})",
-            FreeCadStale.Missing => $" (naming {Listed(by.Missing.Select(m => $"\"{Cut(m)}\""))}, which the document doesn't hold)",
+            token.ThrowIfCancellationRequested();
+            if (o.OtherFiles.Count > 0)
+            {
+                o.FromWords = $" (from {string.Join(", ", o.OtherFiles)}{(o.MoreOtherFiles ? " and others" : "")})";
+            }
+
+            if (o.Missing.Count > 0)
+            {
+                o.MissingWords = $" (naming {string.Join(", ", o.Missing.Select(m => $"\"{Cut(m)}\""))}{(o.MoreMissing ? " and others" : "")}, which the document doesn't hold)";
+            }
+        }
+
+        static string Owning(FreeCadStale cause, FreeCadObject by) => cause switch
+        {
+            FreeCadStale.OtherDocument => by.FromWords,
+            FreeCadStale.Missing => by.MissingWords,
             _ => "",
         };
 
@@ -970,6 +1105,7 @@ public static class FreeCadDocument
             token.ThrowIfCancellationRequested();
             foreach (var u in o.Uses)
             {
+                token.ThrowIfCancellationRequested();
                 if (u != o.Name)
                 {
                     used.Add(u);
@@ -996,20 +1132,23 @@ public static class FreeCadDocument
         var internalLinks = new System.Collections.Generic.List<(string Said, string? To)>();
         // Links said as links, with their file or target: the backstop doesn't say that of them again.
         var saidAsLinks = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        // Each link group once, in the document's order, found by a dictionary: never a walk of every group for each object
+        // one holds (groups times what they hold).
         var linkGroups = new System.Collections.Generic.List<(FreeCadObject Group, System.Collections.Generic.List<string> Held)>();
+        var heldBy = new System.Collections.Generic.Dictionary<FreeCadObject, System.Collections.Generic.List<string>>();
         System.Collections.Generic.List<string> HeldBy(FreeCadObject g)
         {
-            foreach (var (known, held) in linkGroups)
+            if (!heldBy.TryGetValue(g, out var held))
             {
-                if (known == g)
-                {
-                    return held;
-                }
+                heldBy[g] = held = [];
+                linkGroups.Add((g, held));
             }
 
-            linkGroups.Add((g, []));
-            return linkGroups[^1].Held;
+            return held;
         }
+
+        // A Body's own features left shown, not its Tip: what FreeCAD shows of them isn't imported (review 3, N5).
+        var notTip = new System.Collections.Generic.List<string>();
         var invalidSolids = new System.Collections.Generic.List<string>();
         var mirrored = new System.Collections.Generic.List<string>();
         var coloured = new System.Collections.Generic.List<string>();
@@ -1022,6 +1161,9 @@ public static class FreeCadDocument
         var renamed = new System.Collections.Generic.List<(string From, string To)>();
         var renamedFrom = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
         var intermediate = 0;
+        // Each solid kept, named once every one is known: its object, its number in that object's shape, and whether that
+        // shape holds several.
+        var kept = new System.Collections.Generic.List<(FreeCadObject Of, global::Kerf.Topology.Shape Solid, int Index, bool Several)>();
 
         foreach (var o in order)
         {
@@ -1029,7 +1171,16 @@ public static class FreeCadDocument
             var frame = Where(o);
             if (frame.InBody || o.Holds == FreeCadHolding.Origin)
             {
-                continue; // a Body's features are its history, and an origin's axes and planes are FreeCAD's, not the document's
+                // A Body's features are its history, and an origin's axes and planes are FreeCAD's, not the document's. But a
+                // feature left shown that isn't its Body's Tip is a shape FreeCAD shows and Swarf doesn't import: named. Its
+                // Body shown, and nothing above hiding it, or FreeCAD shows nothing of it either.
+                if (o.HasShape && Shown(o) && !frame.Hidden && frame.LinkGroup is null &&
+                    holder.TryGetValue(o.Name, out var body) && body.Holds == FreeCadHolding.Body && body.Tip != o.Name && Shown(body))
+                {
+                    notTip.Add($"{o.Said} in {body.Said}");
+                }
+
+                continue;
             }
 
             if (o.Holds == FreeCadHolding.LinkGroup && frame.LinkGroup is null)
@@ -1055,7 +1206,7 @@ public static class FreeCadDocument
             {
                 if (o.Holds is FreeCadHolding.None or FreeCadHolding.Unknown && System.Array.IndexOf(FreeCadStructure, o.Type) < 0)
                 {
-                    leftOut.Add($"{o.Said} ({Cut(o.Type)})");
+                    leftOut.Add($"{o.Said} ({o.Type})");
                 }
 
                 continue;
@@ -1081,7 +1232,7 @@ public static class FreeCadDocument
             {
                 if (o.LinkedFile is { } other)
                 {
-                    external.Add((o.Said, Cut(other)));
+                    external.Add((o.Said, other));
                 }
                 else
                 {
@@ -1133,7 +1284,7 @@ public static class FreeCadDocument
             Warned.Keep(read.Diagnostics);
             if (!read.TryGetValue(out var shape))
             {
-                unreadable.Add((o.Said, read.Error?.Message));
+                unreadable.Add((o.Said, read.Error?.Message is { } message ? FreeCadCut(message, 10 * limits.MaxSaid) : null));
                 continue;
             }
 
@@ -1165,12 +1316,6 @@ public static class FreeCadDocument
                 loose.Add(o.Said);
             }
 
-            // The label is cut before it is numbered, and named once (review 2, M2): a label of a million characters on a
-            // shape of hundreds of solids then costs each solid a few hundred characters, not the whole label again. Its
-            // name is the whole label's by ImportNames (which keeps at most 80 characters), and a number goes after the
-            // name, kept within the 80 however long the label, so the bodies of one shape never share a name.
-            var label = Cut(o.Label.Length == 0 ? o.Name : o.Label);
-            var stem = ImportNames.Body(o.Label.Length == 0 ? o.Name : o.Label, out var stemChanged);
             for (var i = 0; i < solids.Count; i++)
             {
                 token.ThrowIfCancellationRequested();
@@ -1196,22 +1341,7 @@ public static class FreeCadDocument
                     continue;
                 }
 
-                var number = solids.Count == 1 ? "" : " " + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var bodyLabel = label + number;
-                var name = stem + number;
-                if (name.Length > ImportNames.MaxLength)
-                {
-                    var at = ImportNames.MaxLength - number.Length;
-                    at = at > 0 && char.IsHighSurrogate(stem[at - 1]) ? at - 1 : at;
-                    name = stem[..at].TrimEnd() + number;
-                }
-
-                bodies.Add(new FreeCadBody(bodyLabel, name, solid, o.Name));
-                if ((stemChanged || name.Length != stem.Length + number.Length) && renamedFrom.Add(bodyLabel))
-                {
-                    renamed.Add((bodyLabel, name));
-                }
-
+                kept.Add((o, solid, i + 1, solids.Count > 1));
                 if (!solid.IsValid)
                 {
                     invalidSolids.Add(said);
@@ -1222,6 +1352,96 @@ public static class FreeCadDocument
             if (o.Colour is { } colour && (colour >> 8) != 0xCCCCCC)
             {
                 coloured.Add(o.Said);
+            }
+        }
+
+        // Names (review 2, M2; review 3, N5). Each body is its object's label, its name made once from the whole label by
+        // ImportNames (at most 80 characters) as the label was read, so a label of a million characters on hundreds of solids
+        // costs each solid a few hundred characters. A number goes after it, kept within the 80 however long the label, where
+        // its shape holds several solids (the solid's number in that shape, as the notes count them, so "Plate 2" is the
+        // second solid where the first was left out) or where other objects share its name. No two bodies then share a name
+        // (review 3, N5): a name with no number is its object's alone and keeps it, and the bodies of a name shared by several
+        // objects, or one whose numbers clash with another's name (a label "Plate 1" beside "Plate" of two solids), are
+        // numbered in turn in the document's order, from 1, passing over a name taken ("Plate 2", "Plate 3"). Numbers in turn
+        // are counted by the name's first 72 characters, which a number never cuts, so names that differ only past them share
+        // one count, and each number is found free in a step or two however many bodies there are, never by trying every
+        // name before it.
+        static string Numbered(string stem, int number)
+        {
+            if (number == 0)
+            {
+                return stem;
+            }
+
+            var after = " " + number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (stem.Length + after.Length <= ImportNames.MaxLength)
+            {
+                return stem + after;
+            }
+
+            var at = ImportNames.MaxLength - after.Length;
+            at = at > 0 && char.IsHighSurrogate(stem[at - 1]) ? at - 1 : at;
+            return stem[..at].TrimEnd() + after;
+        }
+
+        var ownerOf = new System.Collections.Generic.Dictionary<string, FreeCadObject>(System.StringComparer.Ordinal);
+        var shared = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var k in kept)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!ownerOf.TryAdd(k.Of.Stem, k.Of) && ownerOf[k.Of.Stem] != k.Of)
+            {
+                shared.Add(k.Of.Stem);
+            }
+        }
+
+        static string Counted(string stem) => stem.Length <= ImportNames.MaxLength - 8 ? stem : stem[..(ImportNames.MaxLength - 8)];
+        var names = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var k in kept)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!k.Several && !shared.Contains(k.Of.Stem))
+            {
+                names.Add(k.Of.Stem);
+            }
+        }
+
+        var inTurn = new System.Collections.Generic.HashSet<string>(shared, System.StringComparer.Ordinal);
+        foreach (var k in kept)
+        {
+            token.ThrowIfCancellationRequested();
+            if (k.Several && names.Contains(Numbered(k.Of.Stem, k.Index)))
+            {
+                inTurn.Add(k.Of.Stem);
+            }
+        }
+
+        var next = new System.Collections.Generic.Dictionary<string, int>(System.StringComparer.Ordinal);
+        int Free(string stem)
+        {
+            var counted = Counted(stem);
+            var n = next.TryGetValue(counted, out var from) ? from : 1;
+            while (!names.Add(Numbered(stem, n)))
+            {
+                n++;
+            }
+
+            next[counted] = n + 1;
+            return n;
+        }
+
+        foreach (var (of, solid, index, several) in kept)
+        {
+            token.ThrowIfCancellationRequested();
+            var n = inTurn.Contains(of.Stem) ? Free(of.Stem) : !several ? 0 : names.Add(Numbered(of.Stem, index)) ? index : Free(of.Stem);
+            var name = Numbered(of.Stem, n);
+
+            var number = n == 0 ? "" : " " + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var bodyLabel = (of.LabelKey is null ? Cut(of.Name) : of.Label) + number;
+            bodies.Add(new FreeCadBody(bodyLabel, name, solid, of.Name));
+            if ((of.StemChanged || name.Length != of.Stem.Length + number.Length) && renamedFrom.Add(bodyLabel))
+            {
+                renamed.Add((bodyLabel, name));
             }
         }
 
@@ -1238,16 +1458,25 @@ public static class FreeCadDocument
             {
                 foreach (var d in dependsOn[o.Name])
                 {
+                    token.ThrowIfCancellationRequested();
                     toVisit.Push(d);
                 }
             }
         }
 
-        var staleElsewhere = new System.Collections.Generic.List<string>();
+        // Not said here either: a plain group, an origin and its axes and planes, and a Draft Layer (review 3, N1). They hold
+        // without placing and make no shape, so their change can't have changed a solid; FreeCAD leaves a group touched
+        // after its objects are moved between folders and the file saved without a recompute.
+        bool Holding(FreeCadObject o) =>
+            !o.HasShape && (o.Holds is FreeCadHolding.Plain or FreeCadHolding.Origin ||
+                            (holder.TryGetValue(o.Name, out var h) && h.Holds == FreeCadHolding.Origin) ||
+                            (o.DraftLayer && o.Type.StartsWith("App::FeaturePython", System.StringComparison.Ordinal)));
+
+        var staleElsewhere = new System.Collections.Generic.List<(FreeCadObject Of, FreeCadStale Cause)>();
         foreach (var o in order)
         {
             token.ThrowIfCancellationRequested();
-            if (reached.Contains(o.Name) || FreeCadNeverDrives.Any(k => o.Type.StartsWith(k, System.StringComparison.Ordinal)))
+            if (reached.Contains(o.Name) || Holding(o) || FreeCadNeverDrives.Any(k => o.Type.StartsWith(k, System.StringComparison.Ordinal)))
             {
                 continue;
             }
@@ -1256,68 +1485,73 @@ public static class FreeCadDocument
             {
                 if (FreeCadStaleOwn(cause, o) && !(cause is FreeCadStale.OtherDocument or FreeCadStale.Missing && saidAsLinks.Contains(o.Name)))
                 {
-                    staleElsewhere.Add(cause switch
-                    {
-                        FreeCadStale.Failed => $"{o.Said}, whose last recompute failed",
-                        FreeCadStale.NotRecomputed => $"{o.Said}, changed and not recomputed",
-                        _ => $"{o.Said}{Owning(cause, o)}",
-                    });
+                    staleElsewhere.Add((o, cause));
                 }
             }
         }
 
-        // A list said: ten, then how many more, so a document of thousands says a line, not thousands.
-        static string Listed(System.Collections.Generic.IEnumerable<string> items, string between = ", ")
+        // A list said: ten, then how many more, so a document of thousands says a line, not thousands. Only the ten are
+        // worked out into words; the rest are counted (review 3, M1).
+        string ListedOf<T>(System.Collections.Generic.IReadOnlyList<T> items, System.Func<T, string> say, string between = ", ")
         {
             var first = new System.Collections.Generic.List<string>();
-            var more = 0;
-            foreach (var item in items)
+            for (var i = 0; i < items.Count && i < 10; i++)
             {
-                if (first.Count < 10)
+                token.ThrowIfCancellationRequested();
+                first.Add(say(items[i]));
+            }
+
+            return string.Join(between, first) + (items.Count > 10 ? $" and {items.Count - 10} more" : "");
+        }
+
+        string Listed(System.Collections.Generic.IReadOnlyList<string> items) => ListedOf(items, s => s);
+
+        // A note's detail: the distinct texts (each cut as it was read), ten of them and how many more, never every one whole.
+        // Each object's text is looked at once, however many shapes reach it.
+        string Details(System.Collections.Generic.IEnumerable<(FreeCadObject? Of, string? Text)> texts)
+        {
+            var objectsSeen = new System.Collections.Generic.HashSet<FreeCadObject>();
+            var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
+            var distinct = new System.Collections.Generic.List<string>();
+            foreach (var (of, text) in texts)
+            {
+                token.ThrowIfCancellationRequested();
+                if ((of is null || objectsSeen.Add(of)) && !string.IsNullOrEmpty(text) && seen.Add(text))
                 {
-                    first.Add(item);
-                }
-                else
-                {
-                    more++;
+                    distinct.Add(text);
                 }
             }
 
-            return string.Join(between, first) + (more > 0 ? $" and {more} more" : "");
+            return ListedOf(distinct, t => t, " ");
         }
 
-        // A note's detail: the distinct texts, each cut, ten of them and how many more, never every one whole.
-        string Details(System.Collections.Generic.IEnumerable<string?> texts)
-        {
-            var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.Ordinal);
-            return Listed(texts.Where(t => !string.IsNullOrEmpty(t) && seen.Add(t)).Select(t => FreeCadCut(t!, 10 * limits.MaxSaid)), " ");
-        }
-
-        // A shape taken that may be stale, said with its cause: "“Plate” (Body), through “Binder” (from other.FCStd)".
-        string Through(FreeCadStale cause, (FreeCadObject Taken, FreeCadObject By) s) =>
+        // A shape taken that may be stale, said with its cause: "“Plate” (Body), through “Binder” (from other.FCStd)". The
+        // cause's own words were made once for its object.
+        static string Through(FreeCadStale cause, (FreeCadObject Taken, FreeCadObject By) s) =>
             s.By == s.Taken ? $"{s.Taken.Said}{Owning(cause, s.By)}" : $"{s.Taken.Said}, through {s.By.Said}{Owning(cause, s.By)}";
 
         if (external.Count > 0)
         {
             notes.Add(new FreeCadNote("swarf.import-freecad-external-link",
-                $"{fileName} links to other FreeCAD documents, which Swarf doesn't read: {Listed(external.Select(x => $"{x.Said} to {x.File}"))}; left out.",
+                $"{fileName} links to other FreeCAD documents, which Swarf doesn't read: {ListedOf(external, x => $"{x.Said} to {x.File}")}; left out.",
                 "Open the document in FreeCAD and export its solids as STEP (which places what links bring in), or import each linked document too."));
         }
 
         if (internalLinks.Count > 0 || linkGroups.Count > 0)
         {
-            var said = internalLinks.Select(x => x.To is null ? x.Said : $"{x.Said}, a link to {x.To}")
-                .Concat(linkGroups.Select(g => g.Held.Count == 0 ? $"{g.Group.Said}, a link group" : $"{g.Group.Said}, a link group holding {Listed(g.Held)}"));
+            var links = new System.Collections.Generic.List<(string Said, string? To, System.Collections.Generic.List<string>? Held)>();
+            links.AddRange(internalLinks.Select(x => (x.Said, x.To, (System.Collections.Generic.List<string>?)null)));
+            links.AddRange(linkGroups.Select(g => (g.Group.Said, (string?)null, (System.Collections.Generic.List<string>?)g.Held)));
             notes.Add(new FreeCadNote("swarf.import-freecad-link",
-                $"{fileName} holds links, which Swarf doesn't place yet: {Listed(said)}; left out.",
+                $"{fileName} holds links, which Swarf doesn't place yet: {ListedOf(links, x => x.Held is { } held ? (held.Count == 0 ? $"{x.Said}, a link group" : $"{x.Said}, a link group holding {Listed(held)}") : x.To is null ? x.Said : $"{x.Said}, a link to {x.To}")}; left out.",
                 "In FreeCAD, make a simple copy of each linked solid where it is placed (Part, Create a copy, Create simple copy), save, and import again; or export the solids as STEP."));
         }
 
         if (unreadable.Count > 0)
         {
             notes.Add(new FreeCadNote("swarf.import-freecad-shape-unreadable",
-                $"Kerf couldn't read the shape of {Listed(unreadable.Select(x => x.Said))} in {fileName}; left out.",
-                "Open the document in FreeCAD, recompute it (Ctrl+R) and save it again.", Details(unreadable.Select(x => x.Detail))));
+                $"Kerf couldn't read the shape of {ListedOf(unreadable, x => x.Said)} in {fileName}; left out.",
+                "Open the document in FreeCAD, recompute it (Ctrl+R) and save it again.", Details(unreadable.Select(x => ((FreeCadObject?)null, x.Detail)))));
         }
 
         if (inline.Count > 0)
@@ -1343,13 +1577,14 @@ public static class FreeCadDocument
                 continue;
             }
 
+            token.ThrowIfCancellationRequested();
             var one = list.Count == 1;
-            var items = Listed(list.Select(s => Through(cause, s)));
+            var items = ListedOf(list, s => Through(cause, s));
             notes.Add(cause switch
             {
                 FreeCadStale.Failed => new FreeCadNote("swarf.import-freecad-failed",
                     $"FreeCAD's last recompute of {items} in {fileName} failed, so the shape imported is the one it last stored, which may be out of date.",
-                    "Fix the error in FreeCAD, recompute and save, and take the new file.", Details(list.Select(s => s.By.Error))),
+                    "Fix the error in FreeCAD, recompute and save, and take the new file.", Details(list.Select(s => ((FreeCadObject?)s.By, s.By.Error)))),
                 FreeCadStale.NotRecomputed => new FreeCadNote("swarf.import-freecad-not-recomputed",
                     $"{items} in {fileName} changed in FreeCAD (or what {(one ? "it depends" : "they depend")} on did) and {(one ? "wasn't" : "weren't")} recomputed before it was saved, so the shape imported may be out of date.",
                     "Open the document in FreeCAD, recompute it (Ctrl+R), save, and take the new file."),
@@ -1365,7 +1600,12 @@ public static class FreeCadDocument
         if (staleElsewhere.Count > 0)
         {
             notes.Add(new FreeCadNote("swarf.import-freecad-stale-elsewhere",
-                $"{fileName} also holds {Listed(staleElsewhere, "; ")}; so what depends on {(staleElsewhere.Count == 1 ? "it" : "them")} may be out of date. No solid imported is known to depend on {(staleElsewhere.Count == 1 ? "it" : "them")}, but one may, in a way Swarf doesn't follow.",
+                $"{fileName} also holds {ListedOf(staleElsewhere, s => s.Cause switch
+                {
+                    FreeCadStale.Failed => $"{s.Of.Said}, whose last recompute failed",
+                    FreeCadStale.NotRecomputed => $"{s.Of.Said}, changed and not recomputed",
+                    _ => $"{s.Of.Said}{Owning(s.Cause, s.Of)}",
+                }, "; ")}; so what depends on {(staleElsewhere.Count == 1 ? "it" : "them")} may be out of date. No solid imported is known to depend on {(staleElsewhere.Count == 1 ? "it" : "them")}, but one may, in a way Swarf doesn't follow.",
                 "Open the document in FreeCAD, recompute it (Ctrl+R), save, and take the new file."));
         }
 
@@ -1406,6 +1646,13 @@ public static class FreeCadDocument
             notes.Add(new FreeCadNote("swarf.import-freecad-hidden",
                 $"{Listed(hidden)} {(hidden.Count == 1 ? "is" : "are")} hidden in {fileName}, and nothing uses {(hidden.Count == 1 ? "it" : "them")}, so {(hidden.Count == 1 ? "it is" : "they are")} left out: Swarf imports what FreeCAD shows.",
                 "To bring one in, show it in FreeCAD (Space), save, and take the new file."));
+        }
+
+        if (notTip.Count > 0)
+        {
+            notes.Add(new FreeCadNote("swarf.import-freecad-not-tip",
+                $"{Listed(notTip)} in {fileName} {(notTip.Count == 1 ? "is" : "are")} shown in FreeCAD but {(notTip.Count == 1 ? "isn't its Body's Tip" : "aren't their Bodies' Tips")}, so {(notTip.Count == 1 ? "it is" : "they are")} left out: Swarf imports a Body as its Tip's shape, its result.",
+                "To leave one out without a word, hide it in FreeCAD; to bring that step's shape in as well, make a simple copy of it in FreeCAD (Part, Create a copy, Create simple copy), save, and take the new file."));
         }
 
         if (notSolid.Count > 0 || loose.Count > 0)

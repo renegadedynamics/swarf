@@ -1075,6 +1075,292 @@ public sealed class FreeCadImportTests
         Assert.Equal("swarf.import-freecad-newer", (await Error(Fcstd([new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) }], head: "SchemaVersion=\"99999999999\""))).Code);
     }
 
+    // ----- Review 3: every text bounded as it is read, each cause's words made once, Cancel heard throughout (M1)
+
+    // Cheap shown shapes (an empty file attribute: nothing to read), each linking to one object.
+    private static IEnumerable<Fc> Through(string cause, int shapes) =>
+        Enumerable.Range(0, shapes).Select(i => new Fc($"D{i}", "Part::Feature") { ShapeFile = "", Extra = Link("Base", cause) });
+
+    private static string XLinks(IEnumerable<string> files) =>
+        "<Property name=\"Refs\" type=\"App::PropertyXLinkSubList\"><XLinkSubList count=\"1\">" +
+        string.Concat(files.Select(f => $"<XLink file=\"{f}\" stamp=\"\" name=\"B\"/>")) + "</XLinkSubList></Property>\n";
+
+    // A document read as a maker waits on it. What it allocates is the measure that doesn't depend on the machine. The time
+    // is the best of up to five, under a bound well clear of the time the multiplied cost took, so a machine busy with
+    // other runs doesn't fail it. And Cancel, asked a fifth, half and four fifths of the way through, stops it promptly: the
+    // quickest of up to five tries at each point within a quarter of a second (it was seconds to minutes).
+    private static FreeCadDocument.FreeCadRead ReadBounded(byte[] bytes, long mostMegabytes, TimeSpan most)
+    {
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        var read = FreeCadDocument.OpenFreeCad(bytes, "b.FCStd", Token);
+        var used = (GC.GetAllocatedBytesForCurrentThread() - allocated) / (1024 * 1024);
+        Assert.True(used < mostMegabytes, $"{used} MB");
+        var best = TimeSpan.MaxValue;
+        for (var i = 0; i < 5 && best >= most; i++)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            FreeCadDocument.OpenFreeCad(bytes, "b.FCStd", Token);
+            best = clock.Elapsed < best ? clock.Elapsed : best;
+        }
+
+        Assert.True(best < most, $"{best.TotalMilliseconds} ms at best");
+        foreach (var part in new[] { 0.2, 0.5, 0.8 })
+        {
+            var after = best * part;
+            var quickest = TimeSpan.MaxValue;
+            for (var i = 0; i < 5 && quickest >= TimeSpan.FromMilliseconds(250); i++)
+            {
+                using var stop = new CancellationTokenSource();
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                long asked = 0;
+                // The time is taken before Cancel is asked, so the read can't see it asked before the time is known.
+                var asking = Task.Run(async () =>
+                {
+                    await Task.Delay(after, Token);
+                    Interlocked.Exchange(ref asked, clock.Elapsed.Ticks);
+                    await stop.CancelAsync();
+                }, Token);
+                try
+                {
+                    FreeCadDocument.OpenFreeCad(bytes, "b.FCStd", stop.Token);
+                    after /= 2; // read before it was asked: ask sooner on the next try
+                }
+                catch (OperationCanceledException)
+                {
+                    var late = clock.Elapsed - TimeSpan.FromTicks(Interlocked.Read(ref asked));
+                    quickest = late < quickest ? late : quickest;
+                }
+
+                asking.Wait(Token);
+            }
+
+            Assert.True(quickest < TimeSpan.FromMilliseconds(250), $"asked {part:P0} of the way through, it stopped {quickest.TotalMilliseconds} ms later at best");
+        }
+
+        return read;
+    }
+
+    [Fact]
+    public void A_cause_with_hundreds_of_thousands_of_other_files_reached_by_thousands_of_shapes_reads_quickly()
+    {
+        // Review 3, M1 (probe 101e): one hidden object holding 400,000 XLinks to another file, and 19,000 shown shapes depending
+        // on it, a 400 KB file within every bound. Each shape's note made the object's words again, its files made distinct
+        // afresh each time: 221 s. Its files are now kept as read, distinct, ten at most, and its words made once: about 1.4 s
+        // with the machine busy, most of it reading 18 MB of XML.
+        var bytes = Fcstd([new Fc("Real", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("B", "Part::Feature") { Shown = false, Extra = XLinks(Enumerable.Repeat("other.FCStd", 400_000)) }, .. Through("B", 19_000)], gui: false);
+        var read = ReadBounded(bytes, 1500, TimeSpan.FromSeconds(10));
+        var other = Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-other-document");
+        Assert.Contains("\"D0\", through \"B\" (from other.FCStd)", other.Words, StringComparison.Ordinal);
+        Assert.Contains("and 18990 more", other.Words, StringComparison.Ordinal);
+        Assert.True(other.Words.Length < 2000);
+    }
+
+    [Fact]
+    public void A_cause_with_thousands_of_long_other_files_reached_by_thousands_of_shapes_stops_when_asked()
+    {
+        // Probe 101f, and its neighbour with long names: 10,000 distinct files of 2,000 characters each on one object, 10,000
+        // shapes through it. Cancelled at 5 s, it ran on to 40 s; now it reads in a fraction of a second and stops within
+        // milliseconds of being asked, anywhere in the read (the XML, the graph, the notes).
+        var files = Enumerable.Range(0, 10_000).Select(i => i + new string('f', 2_000));
+        var bytes = Fcstd([new Fc("Real", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("B", "Part::Feature") { Shown = false, Extra = XLinks(files) }, .. Through("B", 10_000)], gui: false);
+        var read = ReadBounded(bytes, 1000, TimeSpan.FromSeconds(6));
+        var other = Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-other-document");
+        // Each file cut as it is read, ten of them said, and that there are others.
+        Assert.Contains("0" + new string('f', 199) + "…", other.Words, StringComparison.Ordinal);
+        Assert.Contains("and others)", other.Words, StringComparison.Ordinal);
+        Assert.True(other.Words.Length < 25_000, $"{other.Words.Length} characters");
+    }
+
+    [Fact]
+    public void A_long_error_or_a_long_file_name_reached_by_thousands_of_shapes_reads_quickly()
+    {
+        // Probe 121: an Invalid object whose Error is 10 million characters, 10,000 shapes through it. Each shape's error was
+        // hashed whole: 1.8 s for 1,000 shapes, 3.2 s for 2,000, so about 16 s here. The error is cut as it is read and
+        // looked at once for its object: a fifth of a second.
+        var failed = Fcstd([new Fc("Real", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("B", "Part::Feature") { Shown = false, Invalid = true, Error = new string('e', 10_000_000) }, .. Through("B", 10_000)], gui: false);
+        var read = ReadBounded(failed, 1000, TimeSpan.FromSeconds(4));
+        var note = Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-failed");
+        Assert.Equal(new string('e', 2000) + "…", note.Detail);
+
+        // Probe 121d: one XLink whose file is 25 million characters (here 10 million), 10,000 shapes through it: 8.3 s for
+        // 2,000 shapes before.
+        var named = Fcstd([new Fc("Real", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("B", "Part::Feature") { Shown = false, Extra = XLinks([new string('f', 10_000_000)]) }, .. Through("B", 10_000)], gui: false);
+        var other = Assert.Single(ReadBounded(named, 1000, TimeSpan.FromSeconds(4)).Notes, n => n.Code == "swarf.import-freecad-other-document");
+        Assert.Contains("(from " + new string('f', 200) + "…)", other.Words, StringComparison.Ordinal);
+        Assert.True(other.Words.Length < 5000);
+    }
+
+    [Fact]
+    public void A_long_name_is_kept_bounded_and_still_finds_its_object()
+    {
+        // Found looking for review 3's siblings: an object's name was a key hashed whole on every link and container edge, so a
+        // Part with a name of a million characters holding 10,000 shapes took 9.6 s. A name longer than 200 characters is
+        // kept cut, with a hash of the whole: 0.7 s.
+        var name = new string('G', 1_000_000);
+        var bytes = Fcstd([new Fc("Real", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc(name, "App::Part") { Group = [.. Enumerable.Range(0, 10_000).Select(i => $"D{i}")], Placement = [0, 0, 0, 0, 0, 0, 1], Touched = true },
+            .. Enumerable.Range(0, 10_000).Select(i => new Fc($"D{i}", "Part::Feature") { ShapeFile = "" })], gui: false);
+        var read = ReadBounded(bytes, 1000, TimeSpan.FromSeconds(4));
+        // The Part still holds and places them, so its change is said through it, by its name cut.
+        var through = Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-not-recomputed");
+        Assert.Contains("\"D0\", through \"" + new string('G', 200) + "…\"", through.Words, StringComparison.Ordinal);
+        Assert.True(through.Words.Length < 3000, $"{through.Words.Length} characters");
+    }
+
+    [Fact]
+    public async Task Two_long_names_alike_in_their_first_characters_stay_two_and_a_long_label_is_found_by_an_expression()
+    {
+        // A name or label is kept cut with a hash of the whole: two that differ only past the cut are still two objects, and
+        // each link and <<label>> finds its own.
+        var stem = new string('n', 300);
+        var label = new string('L', 300) + " params";
+        var value = await Part(Fcstd(
+        [
+            new Fc(stem + "A", "Part::Box") { Shape = Box(1, 1, 1), Shown = false, Touched = true },
+            new Fc(stem + "B", "Part::Box") { Shape = Box(1, 1, 1), Shown = false },
+            new Fc("Cut", "Part::Cut") { Shape = Box(5, 5, 5), Extra = Link("Base", stem + "B") },
+            new Fc("Sheet", "Spreadsheet::Sheet") { Label = label, Touched = true },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1, at: 10), Extra = Expression("Length", $"&lt;&lt;{label}&gt;&gt;.width") },
+        ]));
+        Assert.Equal(["Cut", "Box"], value.BodyNames);
+        // The Cut uses B, which didn't change; A changed and nothing imported reaches it; the Box's sheet changed.
+        Assert.Contains("\"Box\", through \"" + new string('L', 200) + "…\" (Sheet)", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Cut\"", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
+        Assert.Contains("changed and not recomputed", Warned(value, "swarf.import-freecad-stale-elsewhere").Message, StringComparison.Ordinal);
+        Assert.Contains("1 hidden shape that others use", value.Imported, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Many_causes_each_with_long_texts_reached_by_many_shapes_read_quickly()
+    {
+        // Many causes times many shapes: 4,000 objects, each Touched and Invalid with a 2,000-character error, ten other files
+        // of 200 characters and ten missing targets, each reached by a shape; then every cause's words are made once.
+        var list = new List<Fc> { new("Real", "Part::Box") { Shape = Box(1, 1, 1) } };
+        for (var i = 0; i < 4_000; i++)
+        {
+            var missing = "<Property name=\"Miss\" type=\"App::PropertyLinkList\"><LinkList count=\"10\">" +
+                          string.Concat(Enumerable.Range(0, 11).Select(k => $"<Link value=\"m{i}-{k}{new string('m', 200)}\"/>")) + "</LinkList></Property>\n";
+            list.Add(new Fc($"C{i}", "Part::Feature") { Shown = false, Touched = true, Invalid = true, Error = i + new string('e', 2_000),
+                Extra = XLinks(Enumerable.Range(0, 11).Select(k => $"{i}-{k}" + new string('f', 200))) + missing });
+            list.Add(new Fc($"D{i}", "Part::Feature") { ShapeFile = "", Extra = Link("Base", $"C{i}") });
+        }
+
+        var read = ReadBounded(Fcstd(list, gui: false), 1500, TimeSpan.FromSeconds(8));
+        foreach (var code in new[] { "swarf.import-freecad-failed", "swarf.import-freecad-not-recomputed", "swarf.import-freecad-other-document", "swarf.import-freecad-missing-dependency" })
+        {
+            var note = Assert.Single(read.Notes, n => n.Code == code);
+            Assert.True(note.Words.Length < 30_000, $"{code}: {note.Words.Length} characters");
+            Assert.Contains("and 3990 more", note.Words, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("and others, which the document doesn't hold", Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-missing-dependency").Words, StringComparison.Ordinal);
+        Assert.True(Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-failed").Detail!.Length < 25_000);
+    }
+
+    // ----- Review 3's NITs
+
+    [Fact]
+    public async Task What_holds_without_placing_changed_and_reaching_nothing_imported_isnt_said()
+    {
+        // N1: a plain group (by its type or by the group extension), an origin and its planes, a Draft Layer (by its Python
+        // class, or an App::FeaturePython holding by a hidden-scope Group) and the Assembly's bill of materials, each Touched,
+        // can't have changed a solid. A joint group can move parts, and a Python feature may make anything: both still said.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Group", "App::DocumentObjectGroup") { Group = ["Box"], Touched = true },
+            new Fc("PyGroup", "App::FeaturePython") { Extensions = ["App::GroupExtensionPython"], Touched = true },
+            new Fc("Origin", "App::Origin") { Group = ["XY_Plane"], Touched = true },
+            new Fc("XY_Plane", "App::Plane") { Touched = true },
+            new Fc("Layer", "App::FeaturePython") { Touched = true,
+                Extra = "<Property name=\"Group\" type=\"App::PropertyLinkListHidden\"><LinkList count=\"1\"><Link value=\"Box\"/></LinkList></Property>\n" },
+            new Fc("Layer001", "App::FeaturePython") { Touched = true,
+                Extra = "<Property name=\"Proxy\" type=\"App::PropertyPythonObject\"><Python value=\"e30=\" encoded=\"yes\" module=\"draftobjects.layer\" class=\"Layer\"/></Property>\n" },
+            new Fc("Bom", "Assembly::BomObject") { Touched = true },
+            new Fc("Joints", "Assembly::JointGroup") { Touched = true },
+            new Fc("Py", "Part::FeaturePython") { Touched = true },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+        ]));
+        var said = Warned(value, "swarf.import-freecad-stale-elsewhere").Message;
+        Assert.Contains("\"Joints\"", said, StringComparison.Ordinal);
+        Assert.Contains("\"Py\"", said, StringComparison.Ordinal);
+        foreach (var quiet in new[] { "\"Group\"", "\"PyGroup\"", "\"Origin\"", "\"XY_Plane\"", "\"Layer\"", "\"Layer001\"", "\"Bom\"" })
+        {
+            Assert.DoesNotContain(quiet, said, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_Body_whose_Group_or_Tip_names_an_object_the_document_doesnt_hold_is_said()
+    {
+        // N3: a Body's Group and Tip are links too, so one naming an object that isn't there is the missing-dependency cause
+        // (probes 104 and 105; FreeCAD never saves either, so a file edited by hand).
+        foreach (var (group, tip) in new[] { (new[] { "Pad", "Ghost" }, "Pad"), (new[] { "Pad" }, "Ghost") })
+        {
+            var value = await Part(Fcstd(
+            [
+                new Fc("Body", "PartDesign::Body") { Label = "Plate", Shape = Box(10, 10, 10), Group = group, Extra = Link("Tip", tip) },
+                new Fc("Pad", "PartDesign::Pad") { Shape = Box(10, 10, 10), Shown = false },
+            ]));
+            Assert.Contains("\"Plate\" (Body) (naming \"Ghost\", which the document doesn't hold)", Warned(value, "swarf.import-freecad-missing-dependency").Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_shown_feature_in_a_Body_that_isnt_its_Tip_is_named()
+    {
+        // N5: FreeCAD shows it, Swarf imports the Body's shape (its Tip's): left out, so said. The Tip shown, or a feature of a
+        // hidden Body or in a hidden Part, says nothing: FreeCAD shows nothing more there.
+        var value = await Part(Fcstd(
+        [
+            new Fc("Body", "PartDesign::Body") { Label = "Plate", Shape = Box(10, 10, 10), Group = ["Sketch", "Pad", "Pocket"], Extra = Link("Tip", "Pocket") },
+            new Fc("Sketch", "Sketcher::SketchObject") { Shape = Box(1, 1, 1), Shown = false },
+            new Fc("Pad", "PartDesign::Pad") { Shape = Box(10, 10, 20) },
+            new Fc("Pocket", "PartDesign::Pocket") { Shape = Box(10, 10, 10), Extra = Link("BaseFeature", "Pad") },
+            new Fc("Old", "PartDesign::Body") { Shape = Box(1, 1, 1), Shown = false, Group = ["OldPad"], Extra = Link("Tip", "Ghost2") },
+            new Fc("OldPad", "PartDesign::Pad") { Shape = Box(1, 1, 1) },
+            new Fc("Part", "App::Part") { Shown = false, Group = ["Inner"] },
+            new Fc("Inner", "PartDesign::Body") { Shape = Box(1, 1, 1), Group = ["InnerPad"], Extra = Link("Tip", "Ghost3") },
+            new Fc("InnerPad", "PartDesign::Pad") { Shape = Box(1, 1, 1) },
+        ]));
+        Assert.Equal(["Plate"], value.BodyNames);
+        var named = Warned(value, "swarf.import-freecad-not-tip").Message;
+        Assert.StartsWith("\"Pad\" in \"Plate\" (Body) in part.FCStd is shown in FreeCAD but isn't its Body's Tip", named, StringComparison.Ordinal);
+        Assert.DoesNotContain("Pocket", named, StringComparison.Ordinal);
+        Assert.DoesNotContain("OldPad", named, StringComparison.Ordinal);
+        Assert.DoesNotContain("InnerPad", named, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Bodies_of_one_name_are_numbered_so_no_two_share_one()
+    {
+        // N5 (probe 103): a label "Plate 1" of one solid beside "Plate" of two gave two bodies "Plate 1". Now the name with
+        // no number keeps it, and the others are numbered in turn past it.
+        var beside = await Part(Fcstd(
+        [
+            new Fc("A", "Part::Box") { Label = "Plate 1", Shape = Box(1, 1, 1) },
+            new Fc("B", "Part::Compound") { Label = "Plate", Shape = Compound.Make([Box(1, 1, 1, at: 5), Box(1, 1, 1, at: 10)]) },
+        ]));
+        Assert.Equal(["Plate 1", "Plate 2", "Plate 3"], beside.BodyNames);
+
+        // Two objects of one label, each of one solid, and a third of two: numbered in turn, in the document's order.
+        var alike = await Part(Fcstd(
+        [
+            new Fc("A", "Part::Box") { Label = "Plate", Shape = Box(1, 1, 1) },
+            new Fc("B", "Part::Box") { Label = "Plate", Shape = Box(1, 1, 1, at: 5) },
+            new Fc("C", "Part::Compound") { Label = "Plate", Shape = Compound.Make([Box(1, 1, 1, at: 10), Box(1, 1, 1, at: 15)]) },
+            new Fc("D", "Part::Box") { Label = "Lid", Shape = Box(1, 1, 1, at: 20) },
+        ]));
+        Assert.Equal(["Plate 1", "Plate 2", "Plate 3", "Plate 4", "Lid"], alike.BodyNames);
+        Assert.DoesNotContain(alike.Warnings, w => w.Code == "swarf.import-name-changed");
+
+        // 2,000 labels alike in their first 80 characters, each of two solids: 4,000 names, all distinct, each at most 80.
+        var two = Compound.Make([Box(1, 1, 1), Box(1, 1, 1, at: 5)]);
+        var read = FreeCadDocument.OpenFreeCad(
+            Fcstd([.. Enumerable.Range(0, 2_000).Select(i => new Fc($"B{i}", "Part::Compound") { Label = new string('p', 90) + i.ToString("D6", System.Globalization.CultureInfo.InvariantCulture), Shape = two })], gui: false),
+            "alike.FCStd", Token);
+        Assert.Equal(4_000, read.Bodies.Select(b => b.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.All(read.Bodies, b => Assert.True(b.Name.Length <= ImportNames.MaxLength));
+    }
+
     // ----- The exported C#
 
     [Fact]
@@ -1087,6 +1373,10 @@ public sealed class FreeCadImportTests
             new Fc("Spare", "Part::Box") { Shape = Box(1, 1, 1, at: 50), Shown = false },
             new Fc("Part", "App::Part") { Group = ["Pin"], Placement = [0, 0, 20, 0, 0, 0, 1] },
             new Fc("Pin", "Part::Cylinder") { Shape = Solid.MakeCylinder(1, 2) },
+            // Review 3: a Body with a feature left shown that isn't its Tip, and a label it shares with the pin.
+            new Fc("Body", "PartDesign::Body") { Label = "Pin", Shape = Box(2, 2, 2, at: -10), Group = ["Pad", "Pocket"], Extra = Link("Tip", "Pocket") },
+            new Fc("Pad", "PartDesign::Pad") { Shape = Box(2, 2, 3, at: -10) },
+            new Fc("Pocket", "PartDesign::Pocket") { Shape = Box(2, 2, 2, at: -10), Extra = Link("BaseFeature", "Pad") },
         ]);
         var node = Graphs.Node.Create(BuiltIn.ImportFreeCadId, 1, ("file", new Literal(ImportFiles.Embedded("part.FCStd", bytes))));
         var graph = Graph.Of(node);
@@ -1106,6 +1396,8 @@ public sealed class FreeCadImportTests
         Assert.Contains(words, w => w.Item1 == "swarf.import-name-changed");
         Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-not-recomputed");
         Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-other-document" && w.Item2.Contains("through \"Tool\" (from frame.FCStd)", StringComparison.Ordinal));
+        Assert.Contains(words, w => w.Item1 == "swarf.import-freecad-not-tip");
+        Assert.Equal(["Base plate", "Pin 1", "Pin 2"], value.BodyNames);
     }
 
     [Fact]
