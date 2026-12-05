@@ -11,7 +11,7 @@ namespace Kerf.Swarf.App.Tests;
 /// and the parametric spacer's volume, worked by hand, follows its inputs.</summary>
 public sealed class ExampleTests
 {
-    public static TheoryData<string> Names => ["Bracket", "SketchedLink", "ConstrainedLink", "HolePlate", "Spacer"];
+    public static TheoryData<string> Names => ["Bracket", "SketchedLink", "ConstrainedLink", "HolePlate", "Spacer", "GridfinityBin", "InsertMount", "LiddedBox"];
 
     private static Graph Example(string name) => name switch
     {
@@ -19,6 +19,9 @@ public sealed class ExampleTests
         "SketchedLink" => Examples.SketchedLink(),
         "ConstrainedLink" => Examples.ConstrainedLink(),
         "HolePlate" => Examples.HolePlate(),
+        "GridfinityBin" => Examples.GridfinityBin(),
+        "InsertMount" => Examples.InsertMount(),
+        "LiddedBox" => Examples.LiddedBox(),
         _ => Examples.Spacer(),
     };
 
@@ -30,11 +33,15 @@ public sealed class ExampleTests
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         foreach (var (id, value) in results)
         {
-            Assert.False(value is ErrorValue, $"{name}, node {id.Value}: {value.Summary}");
+            // A branch an If didn't take isn't a problem (the problems list leaves it out too): the sample models choose options so.
+            Assert.False(value is ErrorValue { Code: not "swarf.not-taken" }, $"{name}, node {id.Value}: {value.Summary}");
             Assert.True(value.Warnings.Count == 0, $"{name}, node {id.Value}: {string.Join(" ", value.Warnings)}");
         }
 
-        Assert.IsType<PartValue>(results[graph.Nodes[^1].Id]);
+        // A part, or parts side by side in a List (the lidded box: the box, a group whose shape is a part, and its lid on it).
+        var last = results[graph.Nodes[^1].Id];
+        Assert.True(last is PartValue || last is ListValue { Items: var items } && items.All(i => i is PartValue or GroupValue { Shape: PartValue }),
+            $"{name} ends in {last.Summary}");
     }
 
     [Fact]

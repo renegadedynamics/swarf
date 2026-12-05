@@ -321,6 +321,9 @@ public sealed partial class MainView
             .. SketchConstraintCommands(),
             new("Example: a plate of holes, made by a loop and a function", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.HolePlate(), "Hole plate example")), Command: "example.hole-plate"),
             new("Example: a parametric spacer, its sizes in an inputs group", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.Spacer(), "Spacer example")), Command: "example.spacer"),
+            new("Example: a Gridfinity bin, its size in grid units", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.GridfinityBin(), "Gridfinity bin example")), Command: "example.gridfinity-bin"),
+            new("Example: a board mount with heat-set inserts", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.InsertMount(), "Insert mount example")), Command: "example.insert-mount"),
+            new("Example: a box with a lid that fits", "File", Icons.FolderOpen, () => Ui.Observe(OpenExampleAsync(Examples.LiddedBox(), "Lidded box example")), Command: "example.lidded-box"),
             new("Fit the model in the view", "View", Icons.Maximize, Model.FitAll, Command: "view.fit"),
             // The model's problems (the roadmap's "Legible failure"): the list under the view, stepping through it, and check.
             new("Check the model", "Check", Icons.Search, () => Ui.Observe(Model.Problems.CheckAsync()),

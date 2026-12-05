@@ -9,7 +9,7 @@ namespace Kerf.Swarf.State;
 /// <summary>Example graphs, to open from the palette and to test and take screenshots with. Every input is a reference
 /// by id (D1 of docs/format-4.md): where a node works on the one before it, the list joins the two by its rail. Every
 /// selector holds what it selected when the example was made (D6), as one made in the app does.</summary>
-public static class Examples
+public static partial class Examples
 {
     private static NodeReference Ref(Node node) => new(node.Id);
 
