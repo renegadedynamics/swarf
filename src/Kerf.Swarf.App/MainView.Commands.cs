@@ -831,7 +831,7 @@ public sealed partial class MainView
     /// the bed (PickActions), where it can be pointed at.
     /// </summary>
     /// <summary>The palette's Import…, by its title, which the synonyms and the absences name too.</summary>
-    public const string ImportTitle = "Import… (STEP, STL, 3MF, SVG, DXF, PNG, JPEG)";
+    public const string ImportTitle = "Import… (STEP, FreeCAD, STL, 3MF, SVG, DXF, PNG, JPEG)";
 
     /// <summary>The palette's way to bring a picture in to draw over.</summary>
     public const string PictureTitle = "Reference image…";
