@@ -324,6 +324,79 @@ public sealed class FreeCadImportTests
         Assert.Contains(value.Warnings, w => w.Message.Contains("top plate", StringComparison.Ordinal));
     }
 
+    [Fact]
+    public async Task A_Body_in_a_placed_App_Part_is_placed_by_it()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Part", "App::Part") { Group = ["Body"], Placement = [0, 0, 50, 0, 0, 0, 1] },
+            new Fc("Body", "PartDesign::Body") { Label = "Lid", Shape = Box(10, 10, 2), Group = ["Pad"] },
+            new Fc("Pad", "PartDesign::Pad") { Shape = Box(10, 10, 2) },
+        ]));
+        Assert.Equal(["Lid"], value.BodyNames);
+        Assert.Equal(50, ((Shape)value.Part).Bounds().Min.Z, 6);
+    }
+
+    [Fact]
+    public async Task A_binary_BREP_reads_as_the_text_one_does()
+    {
+        using var stream = new MemoryStream();
+        Kerf.Exchange.Brep.Write(Box(2, 3, 4), stream, new Kerf.Exchange.BrepWriteOptions { Binary = true });
+        var value = await Part(Fcstd([new Fc("Box", "Part::Box") { ShapeBytes = stream.ToArray(), ShapeFile = "PartShapeBox.bin" }],
+                                     more: ("PartShapeBox.bin", stream.ToArray())));
+        Assert.Equal(24, value.Part.Volume, 6);
+    }
+
+    [Fact]
+    public async Task An_empty_stored_shape_is_said_as_no_shape()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
+            new Fc("Body", "PartDesign::Body") { Label = "Empty body", Shape = Compound.Make([]) },
+        ]));
+        Assert.Contains("\"Empty body\" (Body)", Warned(value, "swarf.import-freecad-no-shape").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_placement_that_isnt_numbers_leaves_what_it_holds_out_rather_than_misplaced()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Part", "App::Part") { Group = ["Inside"], Placement = [0, 0, 0, 0, 0, 0, 0] },
+            new Fc("Inside", "Part::Box") { Shape = Box(1, 1, 1) },
+            new Fc("Outside", "Part::Box") { Shape = Box(1, 1, 1, at: 5) },
+        ]));
+        Assert.Equal(["Outside"], value.BodyNames);
+        Assert.Contains("\"Inside\"", Warned(value, "swarf.import-freecad-placement").Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_hidden_Body_a_shown_link_uses_is_counted_and_the_link_said()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Body", "PartDesign::Body") { Shape = Box(1, 1, 1), Shown = false },
+            new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1, at: 5) },
+            new Fc("Link", "App::Link") { Extra = """
+                                <Property name="LinkedObject" type="App::PropertyXLink">
+                                    <XLink name="Body"/>
+                                </Property>
+
+                """ },
+        ]));
+        Assert.Equal(["Box"], value.BodyNames);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-hidden");
+        Warned(value, "swarf.import-freecad-link");
+    }
+
+    [Fact]
+    public async Task Two_entries_of_one_name_are_refused()
+    {
+        var error = await Error(Fcstd([new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) }], more: ("PartShapeBox.brp", Brep(Box(2, 2, 2)))));
+        Assert.Equal("swarf.import-freecad-unreadable", error.Code);
+    }
+
     // ----- Versions
 
     [Fact]
