@@ -342,5 +342,11 @@ public sealed class SampleModelTests
             var gap = Math.Abs(x * (wall.Center().X - plug.Center().X) + y * (wall.Center().Y - plug.Center().Y));
             Assert.Equal(0.2, gap, 6);
         }
+
+        // Held to the box's top, the lid follows the box when it is made taller: 50 mm, the lid's top at 53.
+        var taller = Commands.SetArgument(s, Named(s.Graph, "height").Id, "value", new Literal(new NumberValue(50, Dimension.Length)));
+        var moved = await Worked(taller.Graph);
+        Assert.Equal(53, PartOf(moved, "lid_on_box").Shape.Bounds().Max.Z, 6);
+        Assert.Equal(FitKind.Touching, Assert.Single(FitChecks.Run(moved, 0.2, cancellationToken: Token).Pairs).Kind);
     }
 }

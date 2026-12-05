@@ -2515,7 +2515,10 @@ each older format version is kept, with tests.
   is made in code, not by edits, so the sizes its Holes name are copied in from Swarf's table as it is made, as the
   edits naming them would have (`Rows.CopiedIn`), and it opens with nothing to fix. Its kept file takes them from the
   library the rewrite is given, as every generator's file does, so the rewrite keeps them like any other's. A branch an
-  If didn't take is no problem in an example, as the problems list leaves it out.
+  If didn't take is no problem in an example, as the problems list leaves it out. `EditSweepTests` sweeps the board mount
+  of the sample models: not the Gridfinity bin, too large to sweep (a hundred nodes, each edited two dozen ways), nor yet
+  the lidded box, whose sweep found a move out of a group into a List, and a paste beside them, raising
+  `swarf.part-again` with nothing said, to be mended first.
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D15 and D18, pull request F12, 20 November 2026): **the document's settings and tables.** `settings` is
 required, and holds the length unit and **`export`**: a `tolerance` (a length, 0.02 mm from the start; 0.01 mm for a document made from 22 November 2026, C27) and an `angle`
