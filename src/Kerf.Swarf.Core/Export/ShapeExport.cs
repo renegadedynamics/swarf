@@ -472,7 +472,8 @@ public static class ShapeExport
             switch (Imports.MeshTaken.Of(source, label, "A STEP file"))
             {
                 case ErrorValue error:
-                    throw new ShapeExportException($"{target.What} can't be written as STEP. {error.Message}", error.Code)
+                    // A fault (Kerf's solid not valid) carries its code in brackets, as every fault said as words does.
+                    throw new ShapeExportException($"{target.What} can't be written as STEP. {error.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
                     {
                         Try = $"Leave that node out of the export, or mend the mesh. {error.Try}".Trim(),
                         Detail = error.Detail,

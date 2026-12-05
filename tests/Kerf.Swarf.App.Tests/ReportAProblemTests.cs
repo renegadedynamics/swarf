@@ -445,6 +445,17 @@ public sealed class ReportAProblemTests : IDisposable
         Assert.True(FaultCodes.Of(ErrorValue.Of(interrupted)));
         Assert.True(FaultCodes.Of(new Notice(KerfFaults.Interrupted, "What this checks isn't known.") { Grave = true }));
 
+        // A bug in Kerf said in Swarf's words: a mesh's solid Kerf made invalid (C28), on the node and in a STEP's refusal.
+        var invalid = Kerf.Swarf.Core.Imports.MeshSolids.Make(
+            global::Kerf.Result<System.Collections.Immutable.ImmutableArray<global::Kerf.Meshing.MeshSolid>>.Failure([global::Kerf.Diagnostic.Error(global::Kerf.DiagnosticCode.InvalidResult, "The solid isn't valid.")]),
+            "the mesh \"lid\" (lid.stl)", "Cut").Findings.Single(f => f.Error);
+        Assert.Equal(FaultCodes.MeshSolidWrong, invalid.Code);
+        Assert.Contains("a fault in Kerf", invalid.Words, StringComparison.Ordinal);
+        Assert.True(FaultCodes.Of(new ErrorValue(invalid.Code, invalid.Words) { Try = invalid.Try }));
+        Assert.Equal(FaultCodes.MeshSolidWrong, FaultCodes.In($"Node 1 (lid) can't be written as STEP. {invalid.Words} ({invalid.Code})"));
+        // Data Kerf can't hold is the file's to fix, not a fault.
+        Assert.False(FaultCodes.Of(new ErrorValue("swarf.mesh-unreadable", "Kerf can't hold its triangles.")));
+
         // Refusals: Kerf's and Swarf's, which are the model's to fix.
         Assert.False(FaultCodes.Of(ErrorValue.From([Error("modeling.fillet-failed", "Kerf refused: the fillet is larger than the edge.")])));
         Assert.False(FaultCodes.Of(ErrorValue.Of(new Refused("swarf.point-undecided", "Kerf couldn't place the point inside or outside."))));

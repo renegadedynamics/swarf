@@ -73,7 +73,7 @@ public static class MeshSolids
         {
             if (!System.Linq.Enumerable.Any(findings, f => f.Error))
             {
-                findings.Insert(0, new Said("swarf.mesh-solid-wrong", $"{Cannot(who, op)}: Kerf failed to make it, without saying why.", null, null, true));
+                findings.Insert(0, new Said("swarf.mesh-solid-wrong", $"{Cannot(who, op)}: Kerf failed to make it without saying why, which is a fault in Kerf.", "Please report it (Report a problem…), with the file.", null, true));
             }
 
             return new Made(null, findings);
@@ -143,7 +143,8 @@ public static class MeshSolids
             }
 
             var words = d.IsError
-                ? new Said("swarf.mesh-solid-wrong", $"{Cannot($"{who}, its body {body},", op)}: Kerf can't hold its triangles.", null, null, true)
+                ? new Said("swarf.mesh-unreadable", $"{Cannot($"{who}, its body {body},", op)}: Kerf can't hold its triangles (a corner that isn't a finite number, or too far away).",
+                    "Export it again from the program that made it, nearer the origin.", null, true)
                 : new Said("swarf.mesh-triangles-dropped",
                     Invariant($"{(count is { } n && n != 1 ? $"{n:#,0} triangles" : "A triangle")} of {who}, its body {body}, {(count is { } m && m != 1 ? "have" : "has")} two corners at one point: no area, so left out of its solid."),
                     "Nothing is lost from the surface.", null, false);
@@ -211,7 +212,7 @@ public static class MeshSolids
             "mesh.cavity-ambiguous" => new Said("swarf.mesh-cavity-ambiguous",
                 $"A cavity of {named} lies inside {Count("piece", "pieces")} of it that overlap there; {took} made it the cavity of the smallest alone.",
                 "Check the result is hollow where you meant. Separate overlapping pieces in a mesh program to say which holds it.", null, false),
-            "result.invalid" => new Said("swarf.mesh-solid-wrong", $"{cannot}: Kerf's solid of it wasn't valid, which is a fault of Kerf's.", null, null, true),
+            "result.invalid" => new Said("swarf.mesh-solid-wrong", $"{cannot}: Kerf's solid of it wasn't valid, which is a fault in Kerf.", "Please report it (Report a problem…), with the file.", null, true),
             _ => new Said(d.Code.Value, d.IsError ? $"{cannot}: Kerf refused it ({d.Code.Value})." : $"Kerf warned of {named} ({d.Code.Value}).", null, null, d.IsError),
         };
 

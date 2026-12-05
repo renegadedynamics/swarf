@@ -5877,7 +5877,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     `mesh.self-intersecting` → `swarf.mesh-self-crossing` (Kerf counts touching too, so a health of "closed" may still be
     refused here; the words say "crosses or touches"), `mesh.nested` → `swarf.mesh-nested`, `mesh.limit-exceeded` →
     `swarf.mesh-too-large-for-solid` (Kerf's memory bound, about 500,000 faces, said in faces and MB), `mesh.mixed` →
-    `swarf.mesh-mixed` (no import of Swarf's makes one), `result.invalid` → `swarf.mesh-solid-wrong`; a 3MF body's
+    `swarf.mesh-mixed` (no import of Swarf's makes one), `result.invalid` → `swarf.mesh-solid-wrong`, a bug in Kerf, so a
+    fault (`FaultCodes`), offered Report a problem… and carried in brackets in a STEP's refusal; a 3MF body whose data Kerf
+    can't hold (a corner not finite or too far away) `swarf.mesh-unreadable`, the file's to fix; a 3MF body's
     triangles with two corners at one point, which Kerf leaves out as it takes the body (`exchange.triangles-dropped`),
     `swarf.mesh-triangles-dropped`, naming the body; warnings
     `mesh.flipped` → `swarf.mesh-flipped` and `mesh.inside-out` → `swarf.mesh-inside-out` ("… Cut took them turned
