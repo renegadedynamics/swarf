@@ -1094,7 +1094,7 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   the guide and the Coming from… pages); **Download** (`download/`: an overview with the command line, and a page each
   for Windows, macOS, Linux and the web app, linking to Installing Swarf rather than repeating it, with no link to a
   file that may not exist; macOS releases signed and notarised, a release candidate perhaps not, Windows unsigned until
-  1.0); **Examples** (`about/examples`: the five examples Swarf ships, each
+  1.0); **Examples** (`about/examples`: the eight examples Swarf ships, the five tutorials' and three sample models, each
   pictured by the guide's own scenes); and **What Swarf isn't (yet)** (`about/what-swarf-isnt-yet`: 2D drawings,
   assemblies, relief from an image and a screen reader in the browser, each with why and when, then what is planned
   before 1.0, after it, and not at all). Every picture is the guide's: a scene photographed by `npm run screens` in

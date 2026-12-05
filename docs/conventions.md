@@ -2511,7 +2511,7 @@ each older format version is kept, with tests.
   their codes once warnings have them, D17). Until format 4 is released, `SWARF_REWRITE_CORPUS=1` on that test writes
   the current format's files again from the build; they are never merged by hand (`tests/files/README.md`). The
   promise from 1.0, that every later Swarf opens them all, is written here when format 4 is released.
-  *Changed* (5 December 2026, `feat/sample-models`, *proposed*): **an example with holes carries its rows.** An example
+  *Changed* (5 December 2026, `feat/sample-models`; *Settled* (owner, 5 December 2026), as proposed): **an example with holes carries its rows.** An example
   is made in code, not by edits, so the sizes its Holes name are copied in from Swarf's table as it is made, as the
   edits naming them would have (`Rows.CopiedIn`), and it opens with nothing to fix. Its kept file takes them from the
   library the rewrite is given, as every generator's file does, so the rewrite keeps them like any other's. A branch an

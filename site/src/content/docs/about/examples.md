@@ -70,8 +70,10 @@ stacking lip, holes for magnets and a label tab along the back.
 Change it at the top of the graph. **units_wide**, **units_deep** and **units_high** are its size in grid units, and
 **dividers** is how many dividers it has. In the **options** group, each of **stacking_lip**, **magnet_holes**,
 **screw_holes** and **label_tab** is yes or no. The standard's own figures are in the **gridfinity** group, and the
-choices it leaves to you, such as the wall's thickness, are in **design**. A bin must be at least 2 units high: the
-floor is 7 mm up, a whole unit, so one 1 unit high has no inside, and the inside's Loft says it can't be made.
+choices it leaves to you, such as the wall's thickness, are in **design**. Its width and depth are whole units: half a
+unit is refused, saying the count must be a whole number. A bin needs more than a unit of height: the floor is 7 mm up, a
+whole unit, so one 1 unit high has no inside, and the inside's Loft says it can't be made. Half units of height are
+fine from 1.5 up. On a low bin the label shelf is only as deep as the room between its top and the floor.
 
 It's built as you might build it yourself, and shows Swarf's [programs](/swarf/concepts/programs-in-the-graph/) at work:
 
@@ -79,8 +81,10 @@ It's built as you might build it yourself, and shows Swarf's [programs](/swarf/c
   height. A **ruled Loft** through four of them makes a foot, and one through six makes the inside of the walls with
   the stacking lip's profile at the top.
 - **If** nodes add the stacking lip, the dividers and the label tab only when you want them.
-- A **Repeat** loop spreads the dividers evenly. Another puts a foot under each cell of the grid, one pass a cell, and
-  cuts that cell's magnet and screw holes.
+- A **Repeat** loop spreads the dividers evenly. Two more, one inside the other, put a foot under each cell of the
+  grid, a pass for each row and within it a pass for each cell of the row, and cut that cell's magnet and screw holes.
+- The space inside the walls is a solid of its own, which the dividers and the label shelf are cut to, so they end on
+  the walls and follow the rounded corners whatever the walls' thickness.
 
 **The figures it uses.** These come from the published standard, as these pages give them:
 
@@ -92,17 +96,18 @@ It's built as you might build it yourself, and shows Swarf's [programs](/swarf/c
 | Corners | 3.75 mm round the bin; 0.8 mm at the foot's bottom, 35.6 mm square | [Creative3DP](https://tools.creative3dp.com/tools/gridfinity-generator/), [buildcad.ai](https://buildcad.ai/gridfinity-generator) |
 | The floor | 7 mm above the bed: the feet and a 2.25 mm bridge | [buildcad.ai](https://buildcad.ai/gridfinity-generator), [Creative3DP](https://tools.creative3dp.com/tools/gridfinity-generator/) |
 | The stacking lip | from its top down, 0.7 mm at 45°, 1.8 mm upright, 1.9 mm at 45°: 4.4 mm | [Creative3DP](https://tools.creative3dp.com/tools/gridfinity-generator/), [buildcad.ai](https://buildcad.ai/gridfinity-generator) |
-| Magnets | 6 × 2 mm, in holes 6.5 mm across and 2.4 mm deep, four a cell, 26 mm apart | [Gridfinity's specification](https://gridfinity.xyz/specification/), [buildcad.ai](https://buildcad.ai/gridfinity-generator) |
-| Screws | M3, in holes 3 mm across and 6 mm deep, where the magnets are | [Gridfinity's specification](https://gridfinity.xyz/specification/), [buildcad.ai](https://buildcad.ai/gridfinity-generator) |
+| Magnets and screws | magnets 6 × 2 mm; M3 screws | [Gridfinity's specification](https://gridfinity.xyz/specification/) |
+| Magnet holes | 6.5 mm across and 2.4 mm deep, four a cell, 26 mm apart: 8 mm in from the cell's edges | [buildcad.ai](https://buildcad.ai/gridfinity-generator), [Creative3DP](https://tools.creative3dp.com/tools/gridfinity-generator/) |
+| Screw holes | 3 mm across and 6 mm deep, where the magnets are | [buildcad.ai](https://buildcad.ai/gridfinity-generator) |
 
 The lip's 45° top would come to a knife edge, so it's cut flat 3.8 mm above the walls, as many published bins have it.
-The walls are 1.2 mm thick and the label shelf 12 mm deep: the standard doesn't fix these. Gridfinity is published under
+The walls are 1.2 mm thick and the label shelf at most 12 mm deep: the standard doesn't fix these. Gridfinity is published under
 the MIT licence. Swarf's bin is built from these figures alone; it copies no one's model or code.
 
 **What Swarf says of it.** Measure gives the standard's figures on the bin itself: 83.5 × 41.5 mm across, the floor 7 mm
 up, the walls' top 21 mm, the foot 35.6 mm square on the bed, the magnet holes 6.5 mm across and 26 mm apart. Stack a
 second bin on the first, in a List: its feet sit 0.35 mm below the walls' top, the dividers and the label tab stopping
-1 mm below it to leave them room, and [Check fit](/swarf/how-to/check-that-parts-fit/) says the two touch face to face,
+1.4 mm below it, at the foot of the slope under the lip, to leave them room, and [Check fit](/swarf/how-to/check-that-parts-fit/) says the two touch face to face,
 each foot's lower slope on the lip's, and overlap nowhere. The
 [print checks](/swarf/how-to/will-it-print/) find one thin wall: the stacking lip, which the standard makes 0.7 mm
 across where it stands upright. A slicer that varies its line width can print it; if yours leaves it out, turn off
@@ -120,7 +125,9 @@ board's screws go into metal threads, and two countersunk holes screw the plate 
 The pockets are a [Hole](/swarf/how-to/a-screw-that-fits/#a-pocket-for-a-heat-set-insert) whose Kind is Heat-set
 insert: 4 mm across and 6.7 mm deep, from CNC Kitchen's figures in the document's insert table. The standoffs are 8 mm
 across, which leaves 2 mm of wall round each pocket, more than the 1.6 mm the datasheet asks for: make **standoff**
-smaller than 7.2 mm and the Hole warns. The print checks find nothing to look at.
+smaller than 7.2 mm and the Hole warns. For another board, change **hole_spacing_x** and **hole_spacing_y** in the
+inputs to its holes' spacing, and **screw_spacing** for the plate's own screws: the standoffs, their pockets and the
+countersinks move with them. The print checks find nothing to look at.
 
 ### A box with a lid that fits
 
