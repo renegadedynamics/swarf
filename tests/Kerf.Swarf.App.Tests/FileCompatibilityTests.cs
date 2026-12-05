@@ -329,7 +329,7 @@ public sealed class FileCompatibilityTests
             var folder = Path.Combine(root, Current);
             await Rewrite(folder, operations: false);
             var (count, failures) = await Check(root);
-            Assert.Equal(5, count);
+            Assert.Equal(8, count); // the examples alone: the five tutorials' and the three sample models
             Assert.Empty(failures);
 
             // Written again, the same graph gives the same file: ids are made from the file's name, not at random, so a
@@ -443,10 +443,16 @@ public sealed class FileCompatibilityTests
         {
             ("bracket", Examples.Bracket()), ("sketched-link", Examples.SketchedLink()), ("constrained-link", Examples.ConstrainedLink()),
             ("hole-plate", Examples.HolePlate()), ("spacer", Examples.Spacer()),
+            ("gridfinity-bin", Examples.GridfinityBin()), ("insert-mount", Examples.InsertMount()), ("lidded-box", Examples.LiddedBox()),
         };
         foreach (var (name, graph) in examples)
         {
-            await Save(folder, held, name, graph);
+            // An example with holes carries the rows its holes name, copied from Swarf's own table as the palette opens
+            // it; written here, they are the library's the rewrite is given, as every generator's are, so a kept file's
+            // rows are kept by the rewrite (KeepRows) like any other's.
+            var rowed = graph.Tables.SelectMany(t => t.Rows.Select(r => (t.Kind, r.Key)))
+                .Aggregate(graph, (g, row) => g.WithRow(row.Kind, LibraryRow(library, row.Kind, row.Key)));
+            await Save(folder, held, name, rowed);
         }
 
         if (!operations)

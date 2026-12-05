@@ -1743,3 +1743,95 @@ hole geometry.circle: error swarf.not-run "Not run: the sketch's solve failed." 
 ring geometry.pattern-circle: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "" detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause #2 where [sketch distance1, sketch fix1, sketch ring, sketch origin]
 - dimension.distance: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "" detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause #3 where [sketch distance1, sketch fix1, sketch ring, sketch origin]
 results for 4 nodes
+== example insert-mount: standoffs
+sketch: sketch 4 faces, 4 edges, area 201.06192982974676, "sketch, 4 faces, 201.0619 mm²" parts [a={center=(29, 24.5, 0), radius=4 Length}, across=58 Length, along=49 Length, b={center=(-29, 24.5, 0), radius=4 Length}, c={center=(-29, -24.5, 0), radius=4 Length}, centre={at=(0, 0, 0)}, d={center=(29, -24.5, 0), radius=4 Length}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.circle: {center=(29, 24.5, 0), radius=4 Length}
+b geometry.circle: {center=(-29, 24.5, 0), radius=4 Length}
+c geometry.circle: {center=(-29, -24.5, 0), radius=4 Length}
+d geometry.circle: {center=(29, -24.5, 0), radius=4 Length}
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.symmetric: True
+across dimension.hdistance: 58 Length
+along dimension.vdistance: 49 Length
+- constraint.equal: True
+- constraint.equal: True
+- constraint.equal: True
+- dimension.diameter: 8 Length
+results for 17 nodes
+== example insert-mount: insert_points
+sketch: sketch 0 faces, 0 edges, area 0, "sketch, 0 faces, 0 mm², 4 points" parts [a={at=(29, 24.5, 0)}, across=58 Length, along=49 Length, b={at=(-29, 24.5, 0)}, c={at=(-29, -24.5, 0)}, centre={at=(0, 0, 0)}, d={at=(29, -24.5, 0)}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.point: {at=(29, 24.5, 0)}
+b geometry.point: {at=(-29, 24.5, 0)}
+c geometry.point: {at=(-29, -24.5, 0)}
+d geometry.point: {at=(29, -24.5, 0)}
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.symmetric: True
+across dimension.hdistance: 58 Length
+along dimension.vdistance: 49 Length
+results for 13 nodes
+== example insert-mount: screw_points
+sketch: sketch 0 faces, 0 edges, area 0, "sketch, 0 faces, 0 mm², 2 points" parts [a={at=(34, 0, 0)}, across=68 Length, b={at=(-34, 0, 0)}, centre={at=(0, 0, 0)}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.point: {at=(34, 0, 0)}
+b geometry.point: {at=(-34, 0, 0)}
+- constraint.horizontal: True
+- constraint.symmetric: True
+across dimension.hdistance: 68 Length
+results for 7 nodes
+== kept 4/insert-mount.swarf: standoffs
+sketch: sketch 4 faces, 4 edges, area 201.06192982974676, "sketch, 4 faces, 201.0619 mm²" parts [a={center=(29, 24.5, 0), radius=4 Length}, across=58 Length, along=49 Length, b={center=(-29, 24.5, 0), radius=4 Length}, c={center=(-29, -24.5, 0), radius=4 Length}, centre={at=(0, 0, 0)}, d={center=(29, -24.5, 0), radius=4 Length}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.circle: {center=(29, 24.5, 0), radius=4 Length}
+b geometry.circle: {center=(-29, 24.5, 0), radius=4 Length}
+c geometry.circle: {center=(-29, -24.5, 0), radius=4 Length}
+d geometry.circle: {center=(29, -24.5, 0), radius=4 Length}
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.symmetric: True
+across dimension.hdistance: 58 Length
+along dimension.vdistance: 49 Length
+- constraint.equal: True
+- constraint.equal: True
+- constraint.equal: True
+- dimension.diameter: 8 Length
+results for 17 nodes
+== kept 4/insert-mount.swarf: insert_points
+sketch: sketch 0 faces, 0 edges, area 0, "sketch, 0 faces, 0 mm², 4 points" parts [a={at=(29, 24.5, 0)}, across=58 Length, along=49 Length, b={at=(-29, 24.5, 0)}, c={at=(-29, -24.5, 0)}, centre={at=(0, 0, 0)}, d={at=(29, -24.5, 0)}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.point: {at=(29, 24.5, 0)}
+b geometry.point: {at=(-29, 24.5, 0)}
+c geometry.point: {at=(-29, -24.5, 0)}
+d geometry.point: {at=(29, -24.5, 0)}
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.symmetric: True
+across dimension.hdistance: 58 Length
+along dimension.vdistance: 49 Length
+results for 13 nodes
+== kept 4/insert-mount.swarf: screw_points
+sketch: sketch 0 faces, 0 edges, area 0, "sketch, 0 faces, 0 mm², 2 points" parts [a={at=(34, 0, 0)}, across=68 Length, b={at=(-34, 0, 0)}, centre={at=(0, 0, 0)}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.point: {at=(34, 0, 0)}
+b geometry.point: {at=(-34, 0, 0)}
+- constraint.horizontal: True
+- constraint.symmetric: True
+across dimension.hdistance: 68 Length
+results for 7 nodes

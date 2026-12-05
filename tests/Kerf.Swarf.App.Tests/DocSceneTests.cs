@@ -143,6 +143,24 @@ public sealed partial class DocSceneTests
         Assert.True(drilled < box - count * Math.PI * 2.75 * 2.75 * 8 + 1e-6, "The holes go right through the plate.");
     }
 
+    [AvaloniaTheory]
+    [InlineData("gridfinity-bin", "bin")]
+    [InlineData("insert-mount", "mount")]
+    [InlineData("lidded-box", "assembled")]
+    public async Task An_examples_page_picture_shows_its_sample_opened_its_part_selected_with_nothing_to_fix(string scene, string last)
+    {
+        // The examples page shows each sample model as the palette opens it, and names its scene: the picture is of the
+        // sample, whole, its last node selected, with no problem in the list under the view.
+        var page = new GuidePage("about/examples");
+        Assert.Contains($"generated/screens/{scene}.png", page.Markdown, StringComparison.Ordinal);
+        var view = await Run(scene);
+        var s = view.Store.State;
+        var selected = s.Graph.Nodes[^1];
+        Assert.Equal(last, selected.Name);
+        Assert.Equal(selected.Id, s.Selected);
+        Assert.Empty(Problems.Of(s).Items.Select(p => p.ToString()));
+    }
+
     // "Add a **Box**", "Add **Place**", and "Swarf adds a Faces node".
     [GeneratedRegex(@"Add (?:an? )?\*\*([^*]+)\*\*|Swarf adds an? (\w+) node")]
     private static partial Regex Added();

@@ -43,6 +43,12 @@ public sealed class ExportSweepTests(ITestOutputHelper output)
         // Found when the sweep began reading what the code keeps of the warnings, 22 November 2026: a mirror that is its solid
         // itself, which Swarf says (swarf.mirror-same) in place of the join adding nothing, is said by the code as the join.
         ["operations/op.mirror.swarf"] = "22 November 2026: the code keeps swarf.join-nothing where Swarf says swarf.mirror-same",
+
+        // Found by this sweep with the Gridfinity bin, 5 December 2026: a sketch's dimension driven negative inside a function
+        // (the bin's Outline, its width from a grid count made negative) is the graph's swarf.drawing, but the code hands it to
+        // Kerf unchecked, which throws its own words with no code.
+        ["gridfinity-bin.swarf, units_deep = -1"] = "5 December 2026: a driven sketch dimension made negative isn't checked in the code",
+        ["gridfinity-bin.swarf, units_wide = -2"] = "5 December 2026: a driven sketch dimension made negative isn't checked in the code",
     };
 
     private enum Outcome
