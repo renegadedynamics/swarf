@@ -6206,7 +6206,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     its features are its history. Shown is the object's own `Visibility` in Document.xml where written (FreeCAD 0.19 on
     copies it into the view on loading), else the view provider's in GuiDocument.xml, else shown (*changed* by review 1:
     Document.xml's first, as current FreeCAD has it). A hidden candidate another object uses by a link (any link property
-    but a group's `Group`, a Body's `Tip` and `Origin`) is an intermediate shape, counted in the node's summary ("2 hidden
+    but a group's `Group`, a Body's `Tip` and `Origin`, and a link of FreeCAD's hidden scope, such as a PartDesign
+    feature's `_Body` back to its Body, which FreeCAD itself doesn't count as a dependency; *changed* by review 2, so a
+    hidden Body is named) is an intermediate shape, counted in the node's summary ("2 hidden
     shapes that others use (a tool, a profile, a step or a reference) left out"), as is a hidden sketch or datum; a hidden
     one nothing uses is left out and named (`swarf.import-freecad-hidden`).
   - **Containers, by their extensions** (*changed* by review 1): how an object holds what its `Group` lists is decided by
@@ -6224,7 +6226,11 @@ node after the selected one, named after the file, one undo step. Every head imp
     how FreeCAD places and shows them couldn't be established from its published documentation (its wiki refused the
     request; GitHub isn't reachable), so they are never put where they may not stand.
   - **Names:** each body its Label (by `ImportNames`, a change said), "Label 1", "Label 2" where one shape holds several
-    solids. A label, a type or a file's name is cut at 200 characters with "…" wherever a message says it.
+    solids, the number kept within the name's 80 characters however long the label (*changed* by review 2, so the bodies
+    of one shape never share a name). A label, a type or a file's name is cut at 200 characters with "…" wherever a
+    message says it, and a label is cut before it is numbered, so a label of a million characters on a shape of hundreds
+    of solids costs each solid a few hundred characters (*changed* by review 2: 800 solids under such a label took 19 s and
+    1.9 GB before). A note's detail lists ten texts, each cut, and how many more.
     **Colours are left out and said by label** (`swarf.import-freecad-colours`, where a body's ShapeColor isn't
     FreeCAD's default grey), as 3MF's and STEP's are: no body keeps a file's colour yet, which is a separate question for
     STEP, 3MF and FreeCAD together (the coordinator's ruling of 5 December 2026, to go to the owner).
@@ -6233,23 +6239,40 @@ node after the selected one, named after the file, one undo step. Every head imp
     is; only the placements of the containers above it, which aren't in it, are composed from Document.xml. A placement
     is read as FreeCAD's `PropertyPlacement` reads it: Px, Py, Pz, then the rotation by angle and axis (`A`, `Ox`, `Oy`,
     `Oz`) where `A` is written, else the quaternion Q0 to Q3 as x, y, z, w (*changed* by review 1). A placement that isn't
-    numbers, a rotation of no length, or a container placed more than 10 km away leaves what it holds out, said
-    (`swarf.import-freecad-placement`); so does a solid reaching more than 10 km from the origin. A solid stored mirrored
+    numbers, a rotation of no length, or containers in a loop leave what they hold out, said
+    (`swarf.import-freecad-placement`); so do a container placed, or a solid reaching, more than 10 km from the origin,
+    said as lying farther than Swarf imports (a site's survey coordinates aren't a part Swarf models; *reworded* by
+    review 2). A solid stored mirrored
     or scaled (a negative volume, or a location that isn't rigid, which FreeCAD never writes) is left out, said
     (`swarf.import-freecad-mirrored`), never brought in inside out or the wrong size.
-  - **Stale shapes** (*changed* by review 1): FreeCAD marks `Touched` or `Invalid` only the object changed, never what
-    depends on it. So a shape imported is said as possibly out of date where anything it depends on, however far, is
-    `Touched` (`swarf.import-freecad-not-recomputed`) or `Invalid` (`swarf.import-freecad-failed`, FreeCAD's error the
-    detail), naming the cause ("“Plate” (Body), through “Pad”"). What it depends on: its links (a Boolean's tools, a
-    feature's profile), a Body's features, the objects its expressions and a spreadsheet's formulas name (by name or by
-    `<<label>>`; a word of an expression that happens to name an object counts too, a warning too many rather than one
-    too few), and the container placing it. A `Touched` or `Invalid` object nothing imported is known to depend on is
-    said as well (`swarf.import-freecad-not-recomputed-elsewhere`): something may depend on it in a way Swarf doesn't
-    follow. The shape is imported as stored.
+  - **Stale shapes** (*changed* by review 1; *redesigned* by review 2, *proposed*): **one state, "may be stale"**,
+    with four causes, each an object's own: `Touched` (changed and not recomputed, `swarf.import-freecad-not-recomputed`),
+    `Invalid` or an `Error` written (its last recompute failed, `swarf.import-freecad-failed`, FreeCAD's errors the
+    detail), reading another document (an `XLink` with a `file`, in any property, an expression's or a spreadsheet's
+    `XLinks` included, `swarf.import-freecad-other-document`), and naming by a link an object the document doesn't hold
+    (which FreeCAD never saves, `swarf.import-freecad-missing-dependency`). FreeCAD marks only the object itself, never
+    what depends on it, so **each cause is spread the same way**, over one graph, from every object that has it to
+    everything that depends on it, however far, each object once (linear). A shape imported is said with every cause
+    that reaches it, naming the object with the cause ("“Plate” (Body), through “Binder” (from other.FCStd)"). What an
+    object depends on: its links (a Boolean's tools, a feature's profile, a link's target), a Body's features, the objects
+    its expressions and a spreadsheet's formulas name (by name or by `<<label>>`; a word of an expression that happens to
+    name an object counts too, a warning too many rather than one too few), and the container placing it. A cause added
+    to the list is spread, said on what is imported and said by the backstop with no other change.
+    **The backstop:** an object with a cause that nothing imported is known to depend on is said as well
+    (`swarf.import-freecad-stale-elsewhere`; it was `-not-recomputed-elsewhere` before review 2): something may depend on
+    it in a way Swarf doesn't follow. Not said there: a link's own file or missing target, which the link's note says, and
+    **kinds that never drive a solid** (*changed* by review 2): TechDraw's (pages, templates, views, dimensions, balloons,
+    annotations), the spreadsheet and the VarSet (values, which reach a shape only through an expression naming them,
+    which Swarf follows: one nothing imported reaches is read only for display), App's annotations, text documents and
+    measurements and Measure's, meshes and point clouds (Mesh, Points, Inspection), FEM's and CAM's (Path's) objects, and
+    reference images, chosen from FreeCAD's documented object kinds by workbench, each of which reads shapes and makes
+    none. A document whose drawings are left out of date would otherwise warn on every import. Every other kind, a Python
+    feature's above all, stays. A frozen object (`Freeze`) isn't a cause: FreeCAD shows its frozen shape, and so does
+    Swarf. The shape is imported as stored.
   - **Faults, each named by label** (and the object's internal name where they differ), the shape left out unless said:
     a link to another document, naming its file (`swarf.import-freecad-external-link`); a link within the document, not
-    placed yet (`swarf.import-freecad-link`); a shape that depends on another document, imported as last stored, said
-    (`swarf.import-freecad-other-document`); no stored shape (`swarf.import-freecad-no-shape`); a shape kept inside
+    placed yet (`swarf.import-freecad-link`); a shape that depends on another document, directly or through anything it
+    depends on, imported as last stored, said (`swarf.import-freecad-other-document`, above); no stored shape (`swarf.import-freecad-no-shape`); a shape kept inside
     Document.xml (FreeCAD's setting to save shapes as XML, `<Part brep="1">` or `binary="1"`), which Swarf doesn't read
     (`swarf.import-freecad-inline-shape`); a BREP Kerf can't read, or one missing from the zip
     (`swarf.import-freecad-shape-unreadable`, Kerf's words the detail); a shown shape of no solid, a sketch included,

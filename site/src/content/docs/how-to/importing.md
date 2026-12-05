@@ -49,15 +49,19 @@ features, constraints or expressions. To change the part, change it in FreeCAD, 
 - **Where each stands** is FreeCAD's: each shape's placement, and the placement of each container that holds it (an
   **App::Part**, an **Assembly**, or another container that places what it holds), however deeply they nest. A hidden
   container hides what it holds, as in FreeCAD; a plain group doesn't. Its lengths are millimetres, as FreeCAD's always
-  are. A shape stored mirrored, or placed absurdly far away, is left out and named rather than brought in wrong.
+  are. A shape stored mirrored is left out and named rather than brought in wrong, and so is one more than 10 km from
+  the origin (a site's survey coordinates, say), farther than Swarf imports.
 - **Named, every time**, and left out: a **link** (to another FreeCAD document, or within this one, which Swarf doesn't
   place yet) and what a **link group** holds, what **isn't a solid** (a sketch shown, a surface, a wire, or loose faces
   beside a shape's solids), and what **isn't a shape** (a spreadsheet, a drawing page, a mesh). **Colours** are left out and said: Swarf colours bodies by its own palette.
 - **A shape FreeCAD didn't finish** is said by name: one changed and not recomputed before saving, or whose last
   recompute failed, comes in as FreeCAD last stored it, with a warning. That counts what it is made from too: a Body
   whose pad you changed, a Cut whose tool you moved, a box whose length a spreadsheet cell drives ("Plate", through
-  "Pad"). One FreeCAD never worked out, or whose stored shape can't be read, is left out. Recompute (Ctrl+R) in FreeCAD
-  and save to bring them in.
+  "Pad"). A shape made from **another FreeCAD document**, directly or through anything it is made from (a
+  SubShapeBinder, a link, a spreadsheet cell reading the other file), comes in as last saved here, with a warning naming
+  the file: if the other document has changed since, recompute this one in FreeCAD and save. One FreeCAD never worked
+  out, or whose stored shape can't be read, is left out. Recompute (Ctrl+R) in FreeCAD and save to bring them in. A
+  drawing, a spreadsheet nothing reads, or a measurement left out of date doesn't warn: it can't change a solid.
 - **A document from a newer FreeCAD** whose format Swarf doesn't know is refused rather than read wrongly; export its
   solids as STEP from FreeCAD instead.
 
