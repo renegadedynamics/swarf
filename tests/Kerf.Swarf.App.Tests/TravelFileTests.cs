@@ -40,16 +40,17 @@ public sealed class TravelFileTests
     // code figure is as it was. The enclosure's code figure moved on 4 December 2026 (fix/trimmed-browser-publish): its
     // program carries KerfFaults, whose text gained how it reads the frames in a trimmed or ahead-of-time build
     // (DiagnosticMethodInfo, "whose fault can't be told"); a desktop's answers, and what the program builds, are as they
-    // were. Text only.
+    // were. Text only. The file figures moved again with the draft alone, 38 to 39 (feat/freecad-documents, Import
+    // FreeCAD): no example imports a FreeCAD document, and every code figure is as it was.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("A3A49B98D7794223", "D14034C1C5146E7E"),
-        ["constrained-link"] = ("5DA2FE92269E115D", "6D91571227FF63A6"),
+        ["bracket"] = ("2E19878A856A0BB7", "D14034C1C5146E7E"),
+        ["constrained-link"] = ("4868D5322838EC2D", "6D91571227FF63A6"),
         ["enclosure, the box 30 → 40 tall"] = ("", "3741411D707B9E17"),
         ["flange, the bolt holes suppressed"] = ("", "425EDB2087F96C05"),
-        ["hole-plate"] = ("D73213CA742CAA32", "FFDDF1FEB57D9726"),
-        ["sketched-link"] = ("D3937B4EF70F8760", "EC8C909298452E5B"),
-        ["spacer"] = ("B54A31BB2B5FC7A3", "B4C7B420BB7579D8"),
+        ["hole-plate"] = ("271681622E0CE613", "FFDDF1FEB57D9726"),
+        ["sketched-link"] = ("D594243C5B0E3BD1", "EC8C909298452E5B"),
+        ["spacer"] = ("1318EA51B1C2CAD3", "B4C7B420BB7579D8"),
     };
 
     [Fact]
