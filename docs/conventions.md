@@ -6198,46 +6198,81 @@ node after the selected one, named after the file, one undo step. Every head imp
   - **One reader, two places** (`Imports/FreeCadDocument.cs`): compiled into Swarf and written into the exported C#
     (`ImportedFreeCad(file, "part.FCStd")`, the file's bytes kept in the code or read by its path, as STEP's), so the node
     and the program choose the same objects, read them by the same code and say the same; a refusal in the program is
-    the node's, by its code and words. Only System, LINQ and Kerf (Kerf's `Brep.Read`, text or binary BREP).
+    the node's, by its code and words. Only System, LINQ and Kerf (Kerf's `Brep.Read`, text or binary BREP), and
+    `ImportNames`, whose rule is exported beside it, so a label renamed is said by the program too
+    (`swarf.import-name-changed`; *changed* by review 1, 5 December 2026).
   - **What comes in is what FreeCAD shows.** Every object storing a shape (`Part::PropertyPartShape` named `Shape`) is a
     candidate, except a PartDesign Body's own features (by its `Group`): the Body's stored shape is its Tip's, placed, and
-    its features are its history. Shown is the view provider's `Visibility` in GuiDocument.xml, else the object's own in
-    Document.xml (0.19 on), else shown; a hidden `App::Part` hides what it holds, a plain group doesn't (FreeCAD sets its
-    members' eyes one by one). A hidden candidate another object uses (any link property but a group's `Group`, a Body's
-    `Tip` and `Origin`) is an intermediate shape, counted in the node's summary ("2 hidden shapes used by others left
-    out"), as is a hidden sketch or datum; a hidden one nothing uses is left out and named
-    (`swarf.import-freecad-hidden`). Origins and containers are structure, said nowhere.
+    its features are its history. Shown is the object's own `Visibility` in Document.xml where written (FreeCAD 0.19 on
+    copies it into the view on loading), else the view provider's in GuiDocument.xml, else shown (*changed* by review 1:
+    Document.xml's first, as current FreeCAD has it). A hidden candidate another object uses by a link (any link property
+    but a group's `Group`, a Body's `Tip` and `Origin`) is an intermediate shape, counted in the node's summary ("2 hidden
+    shapes that others use (a tool, a profile, a step or a reference) left out"), as is a hidden sketch or datum; a hidden
+    one nothing uses is left out and named (`swarf.import-freecad-hidden`).
+  - **Containers, by their extensions** (*changed* by review 1): how an object holds what its `Group` lists is decided by
+    the extensions Document.xml writes for it (`<Extensions><Extension type=…>`, every one, C++ and Python alike), not by
+    its type: `App::GeoFeatureGroupExtension`, `App::OriginGroupExtension` or their `Python` forms **place and hide** what
+    they hold (an `App::Part`, an `Assembly::AssemblyObject`, a Python container), as do the types `App::Part` and
+    `Assembly::AssemblyObject` where no extension is written; `App::GroupExtension` (or `App::DocumentObjectGroup`) holds
+    without placing or hiding (FreeCAD sets its members' eyes one by one). Placements of nested containers compose,
+    outermost first; a hidden placing container hides everything below it. An object two containers list is held by the
+    one that places it. Containers are structure, said nowhere. A container of a kind Swarf doesn't know, with a placement
+    that isn't none, is said for what it holds (`swarf.import-freecad-unknown-container`): its members come in where their
+    own shapes put them. Containers holding each other in a loop leave what they hold out, said. Each container's frame is
+    worked out once, so nesting of any depth is linear (20,000 nested groups read in a fraction of a second).
+  - **An `App::LinkGroup`'s members are left out and named** (`swarf.import-freecad-link`, "a link group holding …"):
+    how FreeCAD places and shows them couldn't be established from its published documentation (its wiki refused the
+    request; GitHub isn't reachable), so they are never put where they may not stand.
   - **Names:** each body its Label (by `ImportNames`, a change said), "Label 1", "Label 2" where one shape holds several
-    solids. **Colours are left out and said by label** (`swarf.import-freecad-colours`, where a body's ShapeColor isn't
+    solids. A label, a type or a file's name is cut at 200 characters with "…" wherever a message says it.
+    **Colours are left out and said by label** (`swarf.import-freecad-colours`, where a body's ShapeColor isn't
     FreeCAD's default grey), as 3MF's and STEP's are: no body keeps a file's colour yet, which is a separate question for
     STEP, 3MF and FreeCAD together (the coordinator's ruling of 5 December 2026, to go to the owner).
   - **Units and placement:** FreeCAD's lengths are millimetres, always. A shape's BREP carries its own object's
     placement (FreeCAD keeps the two equal: a Part feature's Shape and Placement follow each other), so it is read as it
-    is; only the placements of the `App::Part`s above it, which aren't in it, are composed from Document.xml
-    (`PropertyPlacement` Px, Py, Pz and the quaternion Q0 to Q3 as x, y, z, w), outermost first. A placement that isn't
-    numbers, or a rotation of no length, leaves what it holds out, said (`swarf.import-freecad-placement`).
+    is; only the placements of the containers above it, which aren't in it, are composed from Document.xml. A placement
+    is read as FreeCAD's `PropertyPlacement` reads it: Px, Py, Pz, then the rotation by angle and axis (`A`, `Ox`, `Oy`,
+    `Oz`) where `A` is written, else the quaternion Q0 to Q3 as x, y, z, w (*changed* by review 1). A placement that isn't
+    numbers, a rotation of no length, or a container placed more than 10 km away leaves what it holds out, said
+    (`swarf.import-freecad-placement`); so does a solid reaching more than 10 km from the origin. A solid stored mirrored
+    or scaled (a negative volume, or a location that isn't rigid, which FreeCAD never writes) is left out, said
+    (`swarf.import-freecad-mirrored`), never brought in inside out or the wrong size.
+  - **Stale shapes** (*changed* by review 1): FreeCAD marks `Touched` or `Invalid` only the object changed, never what
+    depends on it. So a shape imported is said as possibly out of date where anything it depends on, however far, is
+    `Touched` (`swarf.import-freecad-not-recomputed`) or `Invalid` (`swarf.import-freecad-failed`, FreeCAD's error the
+    detail), naming the cause ("“Plate” (Body), through “Pad”"). What it depends on: its links (a Boolean's tools, a
+    feature's profile), a Body's features, the objects its expressions and a spreadsheet's formulas name (by name or by
+    `<<label>>`; a word of an expression that happens to name an object counts too, a warning too many rather than one
+    too few), and the container placing it. A `Touched` or `Invalid` object nothing imported is known to depend on is
+    said as well (`swarf.import-freecad-not-recomputed-elsewhere`): something may depend on it in a way Swarf doesn't
+    follow. The shape is imported as stored.
   - **Faults, each named by label** (and the object's internal name where they differ), the shape left out unless said:
     a link to another document, naming its file (`swarf.import-freecad-external-link`); a link within the document, not
     placed yet (`swarf.import-freecad-link`); a shape that depends on another document, imported as last stored, said
-    (`swarf.import-freecad-other-document`); no stored shape (`swarf.import-freecad-no-shape`); a BREP Kerf can't read,
-    or one missing from the zip (`swarf.import-freecad-shape-unreadable`, Kerf's words the detail); `Touched` (changed,
-    not recomputed: imported as stored, `swarf.import-freecad-not-recomputed`) and `Invalid` (its last recompute failed:
-    imported as stored, FreeCAD's error the detail, `swarf.import-freecad-failed`); a shown shape of no solid
-    (`swarf.import-freecad-not-solid`); what isn't a shape, by label and type (`swarf.import-freecad-left-out`); a solid
-    Kerf finds invalid (`swarf.import-freecad-invalid-solid`); Kerf's own warnings on reading a BREP kept as every Kerf
-    warning is. **Versions:** a Document.xml `SchemaVersion` above 4 is refused (`swarf.import-freecad-newer`), a
-    `FileVersion` above 1 warned of with the same code, one older than 4 warned of (`swarf.import-freecad-older`). A
-    document with no solid shown is the node's error (`swarf.import-freecad-no-solid`), saying everything above.
+    (`swarf.import-freecad-other-document`); no stored shape (`swarf.import-freecad-no-shape`); a shape kept inside
+    Document.xml (FreeCAD's setting to save shapes as XML, `<Part brep="1">` or `binary="1"`), which Swarf doesn't read
+    (`swarf.import-freecad-inline-shape`); a BREP Kerf can't read, or one missing from the zip
+    (`swarf.import-freecad-shape-unreadable`, Kerf's words the detail); a shown shape of no solid, a sketch included,
+    and the faces, wires or points beside a shape's solids (`swarf.import-freecad-not-solid`); what isn't a shape, by
+    label and type (`swarf.import-freecad-left-out`); a solid Kerf finds invalid (`swarf.import-freecad-invalid-solid`);
+    Kerf's own warnings on reading a BREP kept as every Kerf warning is. **Versions:** a Document.xml `SchemaVersion`
+    above 4 (a number too large for an int included) is refused (`swarf.import-freecad-newer`), a `FileVersion` above 1
+    warned of with the same code, a schema below 4 warned of (`swarf.import-freecad-older`), and a schema or file version
+    that isn't a whole number, or no schema, warned of as unknown (`swarf.import-freecad-unknown-version`, never "older").
+    A document with no solid shown is the node's error (`swarf.import-freecad-no-solid`), saying everything above.
   - **Someone else's data,** as the 3MF reader's: the zip's entries counted from its end record before its directory is
     read (20,000), every entry's name judged before any is read (no `..`, `.`, backslash, drive, leading slash or
     control character; two of one name refused), every entry's bytes counted as they decompress, never the zip's claim
     (Document.xml and GuiDocument.xml 64 MB each, a shape 256 MB, all together 1 GB), the XML with its DTD prohibited, no
     resolver and its depth bounded (64) in a first pass that builds nothing, at most 20,000 objects, and anything else
     .NET throws on a damaged file said as `swarf.import-freecad-damaged` with where. A shape's file named in
-    Document.xml is read only from the zip, never a path. Hidden and intermediate shapes are never read.
-  - **Not done:** links within a document (App::Link, its arrays and its scale) aren't placed; a body's colour from the
-    file isn't kept; the cross-check of a BREP's own location against the object's Placement isn't made (they agree in
-    every document FreeCAD writes, by its own rule).
+    Document.xml is read only from the zip, never a path. Hidden and intermediate shapes are never read. Unlike the 3MF
+    reader, an attribute's length isn't bounded on its own: FreeCAD keeps Python objects' state in attributes, which a
+    real document may make long, and the whole XML is bounded; what a message says of one is cut (above).
+  - **Not done:** links within a document (App::Link, its arrays and its scale) and a link group's members aren't placed;
+    a body's colour from the file isn't kept; the cross-check of a BREP's own location against the object's Placement
+    isn't made (they agree in every document FreeCAD writes, by its own rule; a location that mirrors or scales is
+    refused, above).
   - **Tested on hand-made files only.** No FreeCAD-saved file was available and FreeCAD wasn't installed where it was
     built: the tests' documents are zips written by hand in FreeCAD's documented layout, their shapes Kerf's BREP. They
     test Swarf's reading of that layout, not that the layout is FreeCAD's in every detail. **The first real document

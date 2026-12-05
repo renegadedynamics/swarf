@@ -46,14 +46,18 @@ features, constraints or expressions. To change the part, change it in FreeCAD, 
   sketches don't. A Part workbench shape comes in if it is shown. A shape that is hidden because another uses it (a Cut's
   tool, the sketch an Extrude was made from) is left out without a word, and the message counts them; a hidden shape that
   nothing uses is left out and named, so you can show it in FreeCAD and save if you meant it to come.
-- **Where each stands** is FreeCAD's: each shape's placement, and the placement of each **App::Part** that holds it. Its
-  lengths are millimetres, as FreeCAD's always are.
+- **Where each stands** is FreeCAD's: each shape's placement, and the placement of each container that holds it (an
+  **App::Part**, an **Assembly**, or another container that places what it holds), however deeply they nest. A hidden
+  container hides what it holds, as in FreeCAD; a plain group doesn't. Its lengths are millimetres, as FreeCAD's always
+  are. A shape stored mirrored, or placed absurdly far away, is left out and named rather than brought in wrong.
 - **Named, every time**, and left out: a **link** (to another FreeCAD document, or within this one, which Swarf doesn't
-  place yet), what **isn't a solid** (a sketch shown, a surface, a wire), and what **isn't a shape** (a spreadsheet, a
-  drawing page, a mesh). **Colours** are left out and said: Swarf colours bodies by its own palette.
+  place yet) and what a **link group** holds, what **isn't a solid** (a sketch shown, a surface, a wire, or loose faces
+  beside a shape's solids), and what **isn't a shape** (a spreadsheet, a drawing page, a mesh). **Colours** are left out and said: Swarf colours bodies by its own palette.
 - **A shape FreeCAD didn't finish** is said by name: one changed and not recomputed before saving, or whose last
-  recompute failed, comes in as FreeCAD last stored it, with a warning; one FreeCAD never worked out, or whose stored
-  shape can't be read, is left out. Recompute (Ctrl+R) in FreeCAD and save to bring them in.
+  recompute failed, comes in as FreeCAD last stored it, with a warning. That counts what it is made from too: a Body
+  whose pad you changed, a Cut whose tool you moved, a box whose length a spreadsheet cell drives ("Plate", through
+  "Pad"). One FreeCAD never worked out, or whose stored shape can't be read, is left out. Recompute (Ctrl+R) in FreeCAD
+  and save to bring them in.
 - **A document from a newer FreeCAD** whose format Swarf doesn't know is refused rather than read wrongly; export its
   solids as STEP from FreeCAD instead.
 
