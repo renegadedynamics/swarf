@@ -13,8 +13,9 @@ public static partial class Examples
     /// guide's examples page), and no model or code of anyone's was copied. The bin is built
     /// as a maker would: its size in grid units and its options at the top, the standard's figures in a group of their own,
     /// one function, Outline, giving every rounded rectangle the bin is made of (a foot's three slopes, the walls and the
-    /// stacking lip's profile are each a ruled loft through them), and two loops: one spreading the dividers, one putting a
-    /// foot under each cell of the grid and cutting that cell's magnet and screw holes.
+    /// stacking lip's profile are each a ruled loft through them), and loops: one spreading the dividers, and one of rows
+    /// holding one of a row's cells, putting a foot under each cell of the grid and cutting that cell's magnet and screw
+    /// holes.
     /// </summary>
     public static Graph GridfinityBin()
     {
@@ -95,7 +96,7 @@ public static partial class Examples
         // The maker's own choices, which the standard leaves open. The lip's 45° top would come to a knife edge: cut flat at
         // 3.8 mm, it is 0.6 mm across, as many published bins have it. A bin stacked above rests its feet's lower slopes on
         // the lip's lower slope, its feet 0.35 mm below the walls' top (their 2.95 mm inset less the lip's 2.6 mm): the
-        // dividers and the label tab stop 1 mm below the top, clear of them.
+        // dividers and the label tab stop at least 1 mm below the top, clear of them. The label shelf is at most 12 mm deep.
         var design = Group("design",
             Number("wall", Mm(1.2)),
             Number("divider", Mm(1.2)),
@@ -103,12 +104,19 @@ public static partial class Examples
             Number("below_top", Mm(1)),
             Number("lip_height", Mm(3.8)));
 
+        // Worked out from the rest. The dividers and the label shelf stand up to the shelf's top: below the walls' top by
+        // design.below_top, and never above the foot of the 45° slope under the stacking lip (1.4 mm down with 1.2 mm walls,
+        // further with thinner ones), so they meet straight walls, not the slope. The label shelf is as deep as design.label
+        // asks where the bin has the room, and no deeper: never below the floor, so it can't reach under the bin (a low
+        // bin, a deep label), nor past the inside, so it can't reach the front wall.
         var size = Group("size",
             Number("width", Typed("gridfinity.pitch * units_wide - gridfinity.clearance", null)),
             Number("depth", Typed("gridfinity.pitch * units_deep - gridfinity.clearance", null)),
             Number("top", Typed("gridfinity.height_unit * units_high", null)),
             Number("inside_width", Typed("width - 2 * design.wall", null)),
-            Number("inside_depth", Typed("depth - 2 * design.wall", null)));
+            Number("inside_depth", Typed("depth - 2 * design.wall", null)),
+            Number("shelf_top", Typed("top - max(design.below_top, gridfinity.lip_upper_slope + gridfinity.lip_lower_slope - design.wall)", null)),
+            Number("label_depth", Typed("min(design.label, min(shelf_top - gridfinity.floor, inside_depth))", null)));
 
         // One foot: a ruled loft up its profile, from 35.6 mm square on the bed to the cell's 41.5 mm at 4.75 mm.
         var footProfile = List(
@@ -139,7 +147,8 @@ public static partial class Examples
         lipped = lipped.WithBlocks(Block.Of("then", rim, raised), Block.Of("else"));
 
         // The inside: straight walls down to the floor; with the lip, the lip's profile above them, and under it a 45° slope
-        // back out to the wall, so the lip prints without support.
+        // back out to the wall, so the lip prints without support. Made as a solid of its own, the space inside the walls,
+        // so what stands in it (the dividers, the label shelf) is cut to it and can never reach through a wall or the floor.
         var inside = Node(Flow.If, ("condition", Typed("options.stacking_lip", null)), ("from", Ref(lipped))).WithName("inside");
         inside = inside.WithBlocks(
             Block.Of("then", List(
@@ -152,49 +161,58 @@ public static partial class Examples
             Block.Of("else", List(
                 Bin("design.wall", "gridfinity.floor"),
                 Bin("design.wall", "size.top + 1 mm"))));
-        var hollow = Node("op.loft", ("sections", Ref(inside)), ("ruled", Yes(true)), ("result", Choice("cut")), ("target", Ref(lipped))).WithName("hollow");
+        var space = Node("op.loft", ("sections", Ref(inside)), ("ruled", Yes(true))).WithName("space");
+        var hollow = Node("op.cut", ("target", Ref(lipped)), ("tool", Ref(space))).WithName("hollow");
 
-        // Dividers, spread evenly across the inside, each standing on the floor to just below the top of the walls. In an If,
-        // so a bin of none runs no loop, which would say its nodes didn't run.
-        var divided = Node(Flow.If, ("condition", Typed("dividers > 0", null)), ("from", Ref(hollow))).WithName("divided");
+        // Dividers, spread evenly across the inside, each standing on the floor to the shelf's top: drawn across the whole
+        // bin, then cut to the space inside, so each ends on the walls whatever their thickness. In an If, so a bin of none
+        // runs no loop, which would say its nodes didn't run; any other count, a negative one too, reaches the loop, which
+        // takes only a whole number of passes.
+        var divided = Node(Flow.If, ("condition", Typed("dividers != 0", null)), ("from", Ref(hollow))).WithName("divided");
         var spread = Node(Flow.Repeat, ("count", Ref(dividers)), ("from", Ref(divided))).WithName("spread");
         var x = Number("x", Typed("(pass + 1) * size.inside_width / (dividers + 1) - size.inside_width / 2", null));
-        var wall = Node("part.box", ("length", Typed("design.divider")), ("width", Typed("size.inside_depth")), ("height", Typed("size.top - design.below_top - gridfinity.floor")));
+        var wall = Node("part.box", ("length", Typed("design.divider")), ("width", Typed("size.depth")), ("height", Typed("size.shelf_top - gridfinity.floor")));
         var placed = Node("op.move", ("shape", Ref(wall)), ("by", Vector("x", "0 mm", "gridfinity.floor")));
-        var joined = Node("op.join", ("target", Ref(spread)), ("tool", Ref(placed)));
-        spread = spread.WithBlocks(Block.Of("body", x, wall, placed, joined));
+        var fitted = Node("op.intersect", ("target", Ref(placed)), ("tool", Ref(space)));
+        var joined = Node("op.join", ("target", Ref(spread)), ("tool", Ref(fitted)));
+        spread = spread.WithBlocks(Block.Of("body", x, wall, placed, fitted, joined));
         divided = divided.WithBlocks(Block.Of("then", spread), Block.Of("else"));
 
-        // The label tab: a shelf along the back wall, as wide as the inside, just below the top of the walls, its underside
-        // at 45° so it prints without support. A wedge, turned over and round so its upright face is against the wall.
+        // The label tab: a shelf along the back wall, across the inside, its top the shelf's top, its underside at 45° so it
+        // prints without support. A wedge, turned over and round so its upright face is against the wall, as deep as
+        // size.label_depth (no deeper than the room it has), then cut to the space inside, so its ends follow the corners.
         var labelled = Node(Flow.If, ("condition", Typed("options.label_tab", null)), ("from", Ref(divided))).WithName("labelled");
-        var ramp = Node("part.wedge", ("length", Typed("design.label")), ("width", Typed("size.inside_width")), ("height", Typed("design.label")), ("top", Mm(0)));
+        var ramp = Node("part.wedge", ("length", Typed("size.label_depth")), ("width", Typed("size.width")), ("height", Typed("size.label_depth")), ("top", Mm(0)));
         var over = Node("op.rotate", ("shape", Ref(ramp)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", new Literal(new NumberValue(180, Dimension.Angle))));
         var round = Node("op.rotate", ("shape", Ref(over)), ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", new Literal(new NumberValue(-90, Dimension.Angle))));
-        var shelf = Node("op.move", ("shape", Ref(round)), ("by", Vector("0 mm", "size.inside_depth / 2 - design.label / 2", "size.top - design.below_top")));
-        var tab = Node("op.join", ("target", Ref(labelled)), ("tool", Ref(shelf)));
-        labelled = labelled.WithBlocks(Block.Of("then", ramp, over, round, shelf, tab), Block.Of("else"));
+        var shelf = Node("op.move", ("shape", Ref(round)), ("by", Vector("0 mm", "size.inside_depth / 2 - size.label_depth / 2", "size.shelf_top")));
+        var shelfFitted = Node("op.intersect", ("target", Ref(shelf)), ("tool", Ref(space)));
+        var tab = Node("op.join", ("target", Ref(labelled)), ("tool", Ref(shelfFitted)));
+        labelled = labelled.WithBlocks(Block.Of("then", ramp, over, round, shelf, shelfFitted, tab), Block.Of("else"));
 
-        // The feet: one under each cell, a pass a cell, row by row; then that cell's holes, where the options have them.
-        var bin = Node(Flow.Repeat, ("count", Count("units_wide * units_deep")), ("from", Ref(labelled))).WithName("bin");
-        var column = Node("value.number", ("value", Typed("pass - floor(pass / units_wide) * units_wide", null)), ("kind", Choice("number"))).WithName("column");
-        var row = Node("value.number", ("value", Typed("floor(pass / units_wide)", null)), ("kind", Choice("number"))).WithName("row");
+        // The feet: a loop of rows, units_deep of them, each a loop of the row's cells, units_wide of them, so each count is
+        // taken as a whole number of passes by its own loop (half a unit is refused, not rounded). Under each cell a foot,
+        // then that cell's holes, where the options have them.
+        var bin = Node(Flow.Repeat, ("count", Ref(unitsDeep)), ("from", Ref(labelled))).WithName("bin");
+        var row = Number("row", Typed("(pass - (units_deep - 1) / 2) * gridfinity.pitch", null));
+        var cells = Node(Flow.Repeat, ("count", Ref(unitsWide)), ("from", Ref(bin))).WithName("cells");
         var at = Node("value.vector",
-            ("x", Typed("(column - (units_wide - 1) / 2) * gridfinity.pitch")),
-            ("y", Typed("(row - (units_deep - 1) / 2) * gridfinity.pitch")),
+            ("x", Typed("(pass - (units_wide - 1) / 2) * gridfinity.pitch")),
+            ("y", Typed("row")),
             ("z", Mm(0))).WithName("at");
         var footAt = Node("op.move", ("shape", Ref(foot)), ("by", Ref(at)));
-        var standing = Node("op.join", ("target", Ref(bin)), ("tool", Ref(footAt)));
+        var standing = Node("op.join", ("target", Ref(cells)), ("tool", Ref(footAt)));
         var magnetHoles = Node(Flow.If, ("condition", Typed("options.magnet_holes", null)), ("from", Ref(standing))).WithName("magnet_cut");
         var magnetsAt = Node("op.move", ("shape", Of(holeTools, "magnets")), ("by", Ref(at)));
         magnetHoles = magnetHoles.WithBlocks(Block.Of("then", magnetsAt, Node("op.cut", ("target", Ref(magnetHoles)), ("tool", Ref(magnetsAt)))), Block.Of("else"));
         var screwHoles = Node(Flow.If, ("condition", Typed("options.screw_holes", null)), ("from", Ref(magnetHoles))).WithName("screw_cut");
         var screwsAt = Node("op.move", ("shape", Of(holeTools, "screws")), ("by", Ref(at)));
         screwHoles = screwHoles.WithBlocks(Block.Of("then", screwsAt, Node("op.cut", ("target", Ref(screwHoles)), ("tool", Ref(screwsAt)))), Block.Of("else"));
-        bin = bin.WithBlocks(Block.Of("body", column, row, at, footAt, standing, magnetHoles, screwHoles));
+        cells = cells.WithBlocks(Block.Of("body", at, footAt, standing, magnetHoles, screwHoles));
+        bin = bin.WithBlocks(Block.Of("body", row, cells));
 
         return Read(Graph.Of(unitsWide, unitsDeep, unitsHigh, dividers, options, gridfinity, design, size, footProfile, foot, holeTools,
-            outer, body, lipped, inside, hollow, divided, labelled, bin) with { Functions = [outline] });
+            outer, body, lipped, inside, space, hollow, divided, labelled, bin) with { Functions = [outline] });
     }
 
     // A named node's result inside a group: group.name.
