@@ -79,8 +79,6 @@ Among the things on the way, but not in Swarf yet:
 - **The promise about files:** from 1.0, every later Swarf opens every file. Until then, a file saved by a preview may
   not open in every later version.
 - **The public web app**, open to everyone. Until then it's by invitation ([the web app](/swarf/download/web-app/)).
-- **Opening a FreeCAD document directly**, as its final shapes. Until then, export STEP from FreeCAD
-  ([bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/)).
 - **Swarf in other languages:** German, French, Spanish, Brazilian Portuguese, Italian, Polish, Dutch, Japanese,
   Simplified Chinese and Korean, translated by AI and marked as such until someone who speaks the language has
   reviewed it. The guide is translated after 1.0.

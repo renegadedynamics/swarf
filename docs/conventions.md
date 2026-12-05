@@ -96,7 +96,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **nut trap**: a Hole whose Kind is **Nut trap** (`nut`), a hexagonal **pocket** for a hex nut with the bolt's clearance hole through it, its **Nut** (`nut`) a row of the document's **nut table** (`nuts`: `flats`, `thickness`, `thin`, `clearance`); **Nut kind** (`nut-kind`: **Regular**, **Thin**); the **Allowance**, a thread's word and figure, how much larger than the nut the pocket is; **Nut goes in** (`entry`: **From the face**, **From the far side**, **From the side**, by a **slot** with its **Slot direction** and **Slot length**, and the **Depth to nut**); **Pocket depth** (`pocket`, with its **Depth of pocket**); **Turn**; **Bridging** (`bridging`: **None**, **Sacrificial layer**, **Stepped layers**) of a **Layer height**. "Nut trap" and "pocket", not "captive nut slot" or "hex hole"; "allowance", never "clearance", for the fit (*proposed*, 23 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
-| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles; where it is given to an input that **takes it as its solid** (a Cut's tool, a Result's target), it is the solid it bounds, made by Kerf (*settled*, owner, 4 December 2026); **Mesh to solid** (`mesh.solid`) makes that solid a node of its own (22 November 2026, *proposed*). An STL's **Unit** (`unit`: **Millimetres**, **Centimetres**, **Metres**, **Inches**) is **given** (the maker's answer to "What unit is … in?", or the caller's) or **not given** ("Not given" in the inspector, read as millimetres, warned); where no one can be asked it is the argument **`units`**, never "scale" or "unit system" (*settled*, owner, 2 December 2026) | C10, C13, C28 |
+| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.freecad` **Import FreeCAD**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles; where it is given to an input that **takes it as its solid** (a Cut's tool, a Result's target), it is the solid it bounds, made by Kerf (*settled*, owner, 4 December 2026); **Mesh to solid** (`mesh.solid`) makes that solid a node of its own (22 November 2026, *proposed*). An STL's **Unit** (`unit`: **Millimetres**, **Centimetres**, **Metres**, **Inches**) is **given** (the maker's answer to "What unit is … in?", or the caller's) or **not given** ("Not given" in the inspector, read as millimetres, warned); where no one can be asked it is the argument **`units`**, never "scale" or "unit system" (*settled*, owner, 2 December 2026) | C10, C13, C28 |
 | (new) | A Sketch's **Faces from** (`faces`): **Every region** (`regions`, the default) or **Every closed path** (`paths`, the import's word and key: a closed curve inside another is a hole, by the even-odd rule) (draft 32, 23 November 2026, *proposed*) | C20, C28 |
 | (new) | **Make editable** (`Editable.Command`): an imported drawing turned into an ordinary sketch of its own geometry, in its place; it then **no longer follows its file**. Not "explode", "convert" or "unlink" where a maker reads it (the palette finds it by those) (23 November 2026, *proposed*) | C20, C28 |
 | (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*). Its **Transparent colour** (with **Tolerance** and a soft edge), **Invert colours**, **Invert lightness**, **Greyscale** and **Contrast** (*settled*, owner, 1 December 2026, E1) | C28 |
@@ -5644,7 +5644,7 @@ warning of the file.
 **C28. What an import reads, and what it gives.** *Proposed* (22 November 2026, the roadmap's "Import", for the owner;
 *changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing but an
 STL's unit (below):
-**Import…** in the palette, or a file dropped on the window, brings a STEP, STL, 3MF, SVG or DXF file (or a picture to draw over) in at true size, as one
+**Import…** in the palette, or a file dropped on the window, brings a STEP, FreeCAD, STL, 3MF, SVG or DXF file (or a picture to draw over) in at true size, as one
 node after the selected one, named after the file, one undo step. Every head imports through one place (`Importing` in
 `Kerf.Swarf.State`): the app, `swarf import` and the assistants' `import` tool.
 
@@ -6182,8 +6182,8 @@ node after the selected one, named after the file, one undo step. Every head imp
   and volumes within the tolerance it was written to; hand-written fixtures hold what Swarf's own writer never makes.
   **A body's name in an export** comes by one rule (`ShapeExport.BodyName` with the file's names, `FileNames`): the app,
   `swarf export` and the assistants' tool (all through `Exports`) and Core's own export of a graph alike ("kept, lid").
-- **A FreeCAD document** (*settled*, owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers"; not yet
-  built): **Import…** opens a `.FCStd` directly, **as its final shapes**: each solid it holds comes in as an imported
+- **A FreeCAD document** (*settled*, owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers"; built 5
+  December 2026, below): **Import…** opens a `.FCStd` directly, **as its final shapes**: each solid it holds comes in as an imported
   solid, a body named from the document's own label, with no history (no sketches, no features, no expressions). It is a
   file like any other here: kept in the document or beside it, read and refused by the rules above (a zip, so bounded
   before it is opened, as a 3MF is), and followed when it changes. What the document holds that isn't a solid is left
@@ -6193,6 +6193,55 @@ node after the selected one, named after the file, one undo step. Every head imp
   shape each feature stored; a feature that can't be translated brought in as a solid from its stored shape, with a
   warning naming it; and the rebuilt graph checked against FreeCAD's final shape, a mismatch loud. The owner decides from
   its write-up whether history comes before 1.0.
+  *Built* (5 December 2026, `feat/freecad-documents`, draft 39; what follows the ruling is *proposed*): a node of its own,
+  `import.freecad` (**Import FreeCAD**), taking `.FCStd` in any case, its result a part, each solid a body.
+  - **One reader, two places** (`Imports/FreeCadDocument.cs`): compiled into Swarf and written into the exported C#
+    (`ImportedFreeCad(file, "part.FCStd")`, the file's bytes kept in the code or read by its path, as STEP's), so the node
+    and the program choose the same objects, read them by the same code and say the same; a refusal in the program is
+    the node's, by its code and words. Only System, LINQ and Kerf (Kerf's `Brep.Read`, text or binary BREP).
+  - **What comes in is what FreeCAD shows.** Every object storing a shape (`Part::PropertyPartShape` named `Shape`) is a
+    candidate, except a PartDesign Body's own features (by its `Group`): the Body's stored shape is its Tip's, placed, and
+    its features are its history. Shown is the view provider's `Visibility` in GuiDocument.xml, else the object's own in
+    Document.xml (0.19 on), else shown; a hidden `App::Part` hides what it holds, a plain group doesn't (FreeCAD sets its
+    members' eyes one by one). A hidden candidate another object uses (any link property but a group's `Group`, a Body's
+    `Tip` and `Origin`) is an intermediate shape, counted in the node's summary ("2 hidden shapes used by others left
+    out"), as is a hidden sketch or datum; a hidden one nothing uses is left out and named
+    (`swarf.import-freecad-hidden`). Origins and containers are structure, said nowhere.
+  - **Names:** each body its Label (by `ImportNames`, a change said), "Label 1", "Label 2" where one shape holds several
+    solids. **Colours are left out and said by label** (`swarf.import-freecad-colours`, where a body's ShapeColor isn't
+    FreeCAD's default grey), as 3MF's and STEP's are: no body keeps a file's colour yet, which is a separate question for
+    STEP, 3MF and FreeCAD together (the coordinator's ruling of 5 December 2026, to go to the owner).
+  - **Units and placement:** FreeCAD's lengths are millimetres, always. A shape's BREP carries its own object's
+    placement (FreeCAD keeps the two equal: a Part feature's Shape and Placement follow each other), so it is read as it
+    is; only the placements of the `App::Part`s above it, which aren't in it, are composed from Document.xml
+    (`PropertyPlacement` Px, Py, Pz and the quaternion Q0 to Q3 as x, y, z, w), outermost first. A placement that isn't
+    numbers, or a rotation of no length, leaves what it holds out, said (`swarf.import-freecad-placement`).
+  - **Faults, each named by label** (and the object's internal name where they differ), the shape left out unless said:
+    a link to another document, naming its file (`swarf.import-freecad-external-link`); a link within the document, not
+    placed yet (`swarf.import-freecad-link`); a shape that depends on another document, imported as last stored, said
+    (`swarf.import-freecad-other-document`); no stored shape (`swarf.import-freecad-no-shape`); a BREP Kerf can't read,
+    or one missing from the zip (`swarf.import-freecad-shape-unreadable`, Kerf's words the detail); `Touched` (changed,
+    not recomputed: imported as stored, `swarf.import-freecad-not-recomputed`) and `Invalid` (its last recompute failed:
+    imported as stored, FreeCAD's error the detail, `swarf.import-freecad-failed`); a shown shape of no solid
+    (`swarf.import-freecad-not-solid`); what isn't a shape, by label and type (`swarf.import-freecad-left-out`); a solid
+    Kerf finds invalid (`swarf.import-freecad-invalid-solid`); Kerf's own warnings on reading a BREP kept as every Kerf
+    warning is. **Versions:** a Document.xml `SchemaVersion` above 4 is refused (`swarf.import-freecad-newer`), a
+    `FileVersion` above 1 warned of with the same code, one older than 4 warned of (`swarf.import-freecad-older`). A
+    document with no solid shown is the node's error (`swarf.import-freecad-no-solid`), saying everything above.
+  - **Someone else's data,** as the 3MF reader's: the zip's entries counted from its end record before its directory is
+    read (20,000), every entry's name judged before any is read (no `..`, `.`, backslash, drive, leading slash or
+    control character; two of one name refused), every entry's bytes counted as they decompress, never the zip's claim
+    (Document.xml and GuiDocument.xml 64 MB each, a shape 256 MB, all together 1 GB), the XML with its DTD prohibited, no
+    resolver and its depth bounded (64) in a first pass that builds nothing, at most 20,000 objects, and anything else
+    .NET throws on a damaged file said as `swarf.import-freecad-damaged` with where. A shape's file named in
+    Document.xml is read only from the zip, never a path. Hidden and intermediate shapes are never read.
+  - **Not done:** links within a document (App::Link, its arrays and its scale) aren't placed; a body's colour from the
+    file isn't kept; the cross-check of a BREP's own location against the object's Placement isn't made (they agree in
+    every document FreeCAD writes, by its own rule).
+  - **Tested on hand-made files only.** No FreeCAD-saved file was available and FreeCAD wasn't installed where it was
+    built: the tests' documents are zips written by hand in FreeCAD's documented layout, their shapes Kerf's BREP. They
+    test Swarf's reading of that layout, not that the layout is FreeCAD's in every detail. **The first real document
+    opened is the real test**, and one that reads wrongly is to be reported with the file.
 - **A reference image** (*added* 23 November 2026, *proposed*; the roadmap's "a reference image scaled by two points";
   *changed by its review* the same day): a node of its own kind (`import.image`, **Reference image**) whose result is a
   **picture** (`PictureValue`, `ValueKind.Picture`), never part of the model. Its **file** is kept and read by the rules
@@ -6255,7 +6304,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   suppressed notes, the warnings' words, a reference image's and a 3MF's file name, a path kept, a function input's
   default, a typed unit, a screw table's key, and a choice's options in a driven switch's refusal (an interpolated string
   a key could end, and a brace open). A kept test puts a hostile string in each and the program parses to the same shape.
-- **No new keys.** The palette's **Import… (STEP, STL, 3MF, SVG, DXF, PNG, JPEG)**, **Reference image…**, **Scale
+- **No new keys.** The palette's **Import… (STEP, FreeCAD, STL, 3MF, SVG, DXF, PNG, JPEG)**, **Reference image…**, **Scale
   reference image by two points**, **Hide the reference image** and **Make editable** (on the node's menu too), dropping
   a file on the window, and the inspector's **Read it**, **Take the new file**, **Keep it in the document**, **Make
   editable** and **Choose file…**.

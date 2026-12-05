@@ -1071,6 +1071,11 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   matching geometry against each feature's stored shape; what can't be translated a solid from its stored shape, warned
   of by name; the rebuild checked against FreeCAD's final shape, a mismatch loud. The owner decides from the write-up
   whether history ships before 1.0.
+  *Built* (5 December 2026, `feat/freecad-documents`, draft 39): `import.freecad`, **Import FreeCAD**: the solids FreeCAD
+  shows, each a body named by its label, App::Part placements applied; hidden shapes, links, what isn't a solid, shapes
+  never recomputed or failed and damaged BREPs said by name; colours left out and said; zip and XML bounded as 3MF's;
+  the exported C# reads the file by the same code. Tested on hand-made documents only (C28 has it in full). Internal
+  links aren't placed yet.
 - **STL units asked on every import** (C28): millimetres, inches or centimetres, Swarf's guess from the size chosen
   already, the last answer the next default. Where no one can be asked, an optional `units` argument, and without it
   millimetres with a warning (owner, 2 December 2026). *Built* (4 December 2026, `feat/stl-units`, draft 36): the

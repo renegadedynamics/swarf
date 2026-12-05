@@ -1,22 +1,23 @@
 ---
 title: Importing
-description: Bring in a STEP file's solids, an STL or 3MF mesh with a report of its health, an SVG or DXF drawing as a sketch, or a picture to draw over.
+description: Bring in a STEP file's solids, a FreeCAD document's, an STL or 3MF mesh with a report of its health, an SVG or DXF drawing as a sketch, or a picture to draw over.
 sidebar:
   order: 13
 ---
 
-Makers rarely start from nothing: a motor's STEP from a supplier, a broken part's STL from a model site, a logo as SVG,
+Makers rarely start from nothing: a motor's STEP from a supplier, a part of your own drawn in FreeCAD, a broken part's STL from a model site, a logo as SVG,
 a laser file as DXF. Swarf brings each in at its true size, asking nothing but an STL's unit, which an STL never says.
 
 ## Import a file
 
-Run **Import… (STEP, STL, 3MF, SVG, DXF, PNG, JPEG)** in the palette and choose the file, or **drop the file on the window**. A new node
+Run **Import… (STEP, FreeCAD, STL, 3MF, SVG, DXF, PNG, JPEG)** in the palette and choose the file, or **drop the file on the window**. A new node
 appears after the selected one, named after the file, and the message bar says what it became and how it is kept. One
 undo takes it out again.
 
 | File | Becomes | Node |
 |---|---|---|
 | STEP (`.step`, `.stp`) | a solid, each of its solids a body | **Import STEP** |
+| FreeCAD (`.FCStd`) | a solid, each solid FreeCAD shows a body | **Import FreeCAD** |
 | STL (`.stl`), 3MF (`.3mf`) | a mesh, with a report of its health | **Import mesh** |
 | SVG (`.svg`), DXF (`.dxf`) | a sketch, to extrude | **Import drawing** |
 | PNG (`.png`), JPEG (`.jpg`, `.jpeg`) | a picture to draw over, never part of the model | **Reference image** |
@@ -31,8 +32,33 @@ millimetres, and the node's result says which it was ("motor.step, in inches, co
 is read as millimetres, with a warning. What isn't a solid (surfaces, curves) is left out and said, and an assembly's
 parts come in where it places them, as bodies of one result.
 
-To bring a part across from Fusion, Onshape, SOLIDWORKS or FreeCAD, export it there as STEP:
-[bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/) says how, and what stays behind.
+To bring a part across from Fusion, Onshape or SOLIDWORKS, export it there as STEP:
+[bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/) says how, and what stays behind. A FreeCAD
+document needs no export: import the `.FCStd` itself (below).
+
+## FreeCAD: its final shapes
+
+A FreeCAD document (`.FCStd`) is imported as **its final shapes**: each solid FreeCAD shows comes in as a body, named by
+its label in FreeCAD ("Bracket", "Lid"), used like any imported solid. Its history doesn't come with it: no sketches,
+features, constraints or expressions. To change the part, change it in FreeCAD, save, and **Take the new file**.
+
+- **What comes in is what FreeCAD shows.** A PartDesign Body comes in as its result (its Tip); its pads, pockets and
+  sketches don't. A Part workbench shape comes in if it is shown. A shape that is hidden because another uses it (a Cut's
+  tool, the sketch an Extrude was made from) is left out without a word, and the message counts them; a hidden shape that
+  nothing uses is left out and named, so you can show it in FreeCAD and save if you meant it to come.
+- **Where each stands** is FreeCAD's: each shape's placement, and the placement of each **App::Part** that holds it. Its
+  lengths are millimetres, as FreeCAD's always are.
+- **Named, every time**, and left out: a **link** (to another FreeCAD document, or within this one, which Swarf doesn't
+  place yet), what **isn't a solid** (a sketch shown, a surface, a wire), and what **isn't a shape** (a spreadsheet, a
+  drawing page, a mesh). **Colours** are left out and said: Swarf colours bodies by its own palette.
+- **A shape FreeCAD didn't finish** is said by name: one changed and not recomputed before saving, or whose last
+  recompute failed, comes in as FreeCAD last stored it, with a warning; one FreeCAD never worked out, or whose stored
+  shape can't be read, is left out. Recompute (Ctrl+R) in FreeCAD and save to bring them in.
+- **A document from a newer FreeCAD** whose format Swarf doesn't know is refused rather than read wrongly; export its
+  solids as STEP from FreeCAD instead.
+
+A `.FCStd` is a zip, read with the same care as a 3MF: no more files, bytes or nesting than any real document needs, and
+nothing that would lead outside it.
 
 ## STL: a mesh, cut and joined as its solid
 
@@ -192,7 +218,8 @@ kept.
 `--embed no` to choose how the file is kept. No one can be asked an STL's unit there, so give it: `swarf import
 part.swarf bracket.stl --units in` (`mm`, `cm`, `m` or `in`; the tool's `units`). Without it, the mesh is read as
 millimetres with the warning above, never guessed from its size, so the same file always reads the same way. The
-exported C# does the same: `ImportedStl(file, units: "in")`, or without `units` millimetres, keeping the warning. A file from outside the document's folder is kept in the document unless
+exported C# does the same: `ImportedStl(file, units: "in")`, or without `units` millimetres, keeping the warning; a FreeCAD document is
+`ImportedFreeCad(file, "part.FCStd")`, read by the same code as the node, its warnings kept. A file from outside the document's folder is kept in the document unless
 you say `--embed no`, so later commands have it. When a command opens a document, its files outside its folder are read
 only with `--read-outside yes`.
 

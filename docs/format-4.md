@@ -2718,6 +2718,21 @@ document, undoable, and never a side effect of exporting.
   - **Embedded text is bounded as it is read:** the lines' length is counted as they are read and the document refused
     past what 32 MB could take (as text, or as base64), before any is decoded.
 
+  *As built (5 December 2026, `feat/freecad-documents`, **draft 39**; conventions.md C28, the owner's ruling of 1
+  December 2026):* **A FreeCAD document** is a node of its own operation, `import.freecad` (**Import FreeCAD**), taking
+  `.FCStd` (any case), with `file` as every import's and nothing else:
+
+  ```json
+  { "id": "1", "operation": "import.freecad",
+    "arguments": { "file": { "file": { "name": "plate.FCStd", "hash": "sha256:…", "size": 3071, "base64": ["…"] } } } }
+  ```
+
+  What it chooses from the document (the solids FreeCAD shows), how it places them and what it says are the import's
+  working, not the file's (C28). Its result is a part, each solid a body named by its FreeCAD label. No migration (D16): a
+  draft 38 file is refused, as every other draft is; the kept files were written again with only the draft changed
+  (some results by an ulp, as at drafts 36 to 38), and two added: `operations/import.freecad` and
+  `imports/freecad-body-and-placed-part`.
+
   *Changed (4 December 2026, `feat/stl-units`, draft 36; conventions.md C28, the owner's ruling of 2 December 2026):*
   `import.mesh`'s `unit` has no default. Every STL import asks it, so a new node holds the answer, `{"choice": "mm"}`
   included; a node without `unit` is an STL whose unit nobody gave, read as millimetres and warned of. A file of
@@ -2865,7 +2880,7 @@ then F7 with F10; then F11 with F12; then F11b; then the soak and F9b; then F13.
 changes no file. *As of 22 November 2026* every row is done but F13, and the file is at draft 24 (patterns and
 mirrors about anything's; draft 15 was F14's, 16 phase 3's feature depth, 19 the Hole's Ends become its Extent, the
 rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the print checks' branch takes draft 27 for
-`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; a pattern's Meant to overlap (`overlap`, D10's as built) draft 33; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 34; every pass and call remembering its own case (`"cases"`, D6 as changed on 3 December 2026) draft 35; an STL's unit given only where chosen (`unit` on `import.mesh` with no default, D19's as changed on 4 December 2026) draft 36; a sketch's own axes named by its constraints and dimensions (`{"sketch": "x"}` and `{"sketch": "y"}` there, D11's as built, pick by keys piece D) draft 37. F11b, F12, V1,
+`settings.print` (D18's "Which way up", below), 25 and 26 being other open lanes'; threads and insert pockets take draft 29 for D18's `threads` and `inserts` tables (merged 23 November 2026), and the reference image draft 30 after them for `import.image` (D19); nut traps draft 31 for D18's `nuts` table and the Hole's `nut` kind, and a sketch's Faces from (`faces` on `sketch.drawn`, D11's as built) draft 32 after them; a pattern's Meant to overlap (`overlap`, D10's as built) draft 33; an item kept as a copy (`"copy": "id"`, what it is a copy of; D2's "Kept as a copy") draft 34; every pass and call remembering its own case (`"cases"`, D6 as changed on 3 December 2026) draft 35; an STL's unit given only where chosen (`unit` on `import.mesh` with no default, D19's as changed on 4 December 2026) draft 36; a sketch's own axes named by its constraints and dimensions (`{"sketch": "x"}` and `{"sketch": "y"}` there, D11's as built, pick by keys piece D) draft 37; a line pattern's driven spacing and its step (D11's as built) draft 38; a FreeCAD document's import (`import.freecad`, D19's as built) draft 39. F11b, F12, V1,
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the

@@ -101,7 +101,6 @@ Swarf makes single parts for making. Several things FreeCAD does, it doesn't:
   3MF for your slicer, or STEP for a CAM program.
 - **Python macros.** Swarf's graph is a program of its own, with [loops, conditions and
   functions](/swarf/concepts/programs-in-the-graph/), and it exports as C# code.
-- **Opening a `.FCStd` directly.** For now, export STEP from FreeCAD (below).
 
 ## Keys and the mouse
 
@@ -132,9 +131,11 @@ Swarf has no two-key sequences, such as FreeCAD's **V**, **F**. Each one you'd u
 
 ## Bringing your parts across
 
-Export a part from FreeCAD as STEP and import it into Swarf: it comes in as solids you can cut, fillet and measure, but
-**its tree of features doesn't come with it**. [Bring a part across as
-STEP](/swarf/how-to/bring-a-part-across-as-step/#from-freecad) says how.
+Import the `.FCStd` itself (**Import…** in the palette, or drop it on the window): each solid FreeCAD shows comes in as
+a body named by its label, which you can cut, fillet and measure, but **its tree of features doesn't come with it**.
+Hidden shapes, links and what isn't a solid are left out and named. [Importing](/swarf/how-to/importing/#freecad-its-final-shapes)
+says what comes in; [bring a part across as STEP](/swarf/how-to/bring-a-part-across-as-step/#from-freecad) is the other
+way, for only what you select.
 
 Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't
 connected with them.
