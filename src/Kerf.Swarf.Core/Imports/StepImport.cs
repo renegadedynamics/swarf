@@ -22,8 +22,9 @@ public static class StepImport
         // Read by Kerf's STEP reader itself, whose model names the units the file declares (Kerf.Modeling's ImportStep
         // gives the same solids, but not the units: request 49).
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
-        var read = Kerf.Exchange.Step.Read(stream, new Kerf.Exchange.StepReadOptions { Limits = new Kerf.Exchange.ReadLimits { MaxBytes = ImportFiles.MaxBytes } },
-                                           cancellationToken: cancellationToken);
+        // Through the seam, so a test can plant a failure of the reader's that no file is known to make (KerfSeam.Faults).
+        var read = KerfSeam.Planted("step-read", Kerf.Exchange.Step.Read(stream, new Kerf.Exchange.StepReadOptions { Limits = new Kerf.Exchange.ReadLimits { MaxBytes = ImportFiles.MaxBytes } },
+                                                                          cancellationToken: cancellationToken));
         if (!read.TryGetValue(out var model))
         {
             var error = read.Error;
@@ -35,9 +36,24 @@ public static class StepImport
                     Try = "Export the assembly from its program as one STEP file holding every part (often called \"single file\" or \"no external references\").",
                     Detail = ErrorValue.Words(error.Message),
                 },
+                // Past the bytes Swarf reads, or, from Kerf 0.10.0-offline.21 (its decisions 7001 to 7008, Swarf's request 70),
+                // past the nodes Kerf's model would have once each shared assembly or part is counted everywhere it is placed,
+                // the shapes it would copy to scale them, or its own guards on a shape: refused before anything is built.
+                // Kerf's words, the detail, give the count and the limit.
                 "exchange.limit-exceeded" => new ErrorValue("swarf.import-too-large", $"{file.Name} is past the limits Swarf reads a STEP file within.")
                 {
+                    Try = "It may be a file made to fill memory. If it is a real assembly, export the parts you need as a file of their own, " +
+                          "or one copy of a part repeated many times, and repeat it in Swarf.",
                     Detail = ErrorValue.Words(error.Message),
+                },
+                // A fault of Kerf's reader's own, met on data that is likely damaged too (Kerf 0.10.0-offline.21, its decision
+                // 7005), where it threw: a bug in Kerf (C10), never said as the file alone being unreadable, and offered
+                // Report a problem… by its code.
+                KerfFaults.Fault => ErrorValue.From(error) with
+                {
+                    Message = $"Kerf couldn't read {file.Name}: its reader met a fault of its own, a bug in Kerf. The file may be damaged too.",
+                    Try = "Save it again from the program that made it. " + Explain.Report,
+                    Unexplained = false,
                 },
                 _ => new ErrorValue("swarf.import-step-unreadable", $"{file.Name} isn't a STEP file Swarf can read.")
                 {
@@ -88,9 +104,15 @@ public static class StepImport
                 {
                     Detail = ErrorValue.Words(d.Message),
                 },
-                var c when c == Kerf.Exchange.Step.EntitySkipped => new Notice("swarf.import-step-skipped", $"Kerf left part of {file.Name} out as it read it: what it couldn't read, and what refers to it.")
+                // From Kerf 0.10.0-offline.21 (its decision 7005) a damaged colour, name or layer is skipped too, under the same
+                // code with no value to tell it from a shape: Kerf's words, the detail, list what was skipped and why. So the words
+                // say both, and that a colour, name or layer skipped loses no geometry.
+                var c when c == Kerf.Exchange.Step.EntitySkipped => new Notice("swarf.import-step-skipped",
+                    $"Kerf left part of {file.Name} out as it read it: what it couldn't read, and what refers to it. That may be a shape, or only a colour, " +
+                    "name or layer, which loses no geometry; Kerf's words below list what it left out.")
                 {
-                    Try = "Compare the solids with the file in the program that made it; saving it again as AP214 or AP242 may help.",
+                    Try = "Where Kerf's words name only a colour, a name or a layer, the solids are whole. Otherwise compare the solids with the file in the " +
+                          "program that made it; saving it again as AP214 or AP242 may help.",
                     Detail = ErrorValue.Words(d.Message),
                 },
                 var c when c == Kerf.Exchange.Step.InvalidFace => new Notice("swarf.import-step-invalid-face", $"Some faces of {file.Name} are invalid as read: a cut, a fillet or a hole on them may fail.")

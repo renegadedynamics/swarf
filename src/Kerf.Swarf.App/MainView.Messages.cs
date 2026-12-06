@@ -645,9 +645,9 @@ public sealed partial class MainView
         _told.Pane(said);
         Announcer.Say(said); // heard as the edit is made, wherever the focus is
         var panel = new StackPanel { Spacing = Tokens.SpaceS, Children = { text } };
-        if (told.Kept is not null)
+        if (told.Kept is { } kept && Choose.Reported(kept.Whose))
         {
-            // Finding the picks' rule failed, a fault in Swarf: reported from where it is said (C23).
+            // Finding the picks' rule failed, a fault in Swarf or a bug in Kerf: reported from where it is said (C23).
             var report = Ui.Button(ReportTitle, ReportAProblem);
             report.Name = "ToldReport";
             report.HorizontalAlignment = HorizontalAlignment.Left;

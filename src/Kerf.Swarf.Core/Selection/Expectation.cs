@@ -151,8 +151,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             var (xx, xy, xz) = FrameXOf(nx, ny, nz);
             return ([xx, xy, xz], [nx, ny, nz]);
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "a flat face's normal, to remember its frame");
             return null; // a face with no normal to speak of: nothing to remember
         }
     }
@@ -233,8 +234,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         {
             return Key(s.GeomType);
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "an element's kind of geometry, to remember the selection by");
             return Key(GeomType.Other);
         }
     }
@@ -599,10 +601,11 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                     }
                 }
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException)
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException, out var threw))
             {
                 // An element Kerf can't measure (a degenerate edge) is remembered by what could be: it faces no way, so
-                // nothing is like it, and a change near it warns rather than passes.
+                // nothing is like it, and a change near it warns rather than passes. A bug in Kerf is said as Kerf's (C10).
+                KerfFaults.Caught(e, threw, "an element's measure and the way it faces, to remember the selection by");
                 facing.Clear();
             }
 
@@ -623,8 +626,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                         : throw new InvalidOperationException("Kerf found no point on the face.");
                 return [p.X, p.Y, p.Z];
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException)
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException, out var threw))
             {
+                KerfFaults.Caught(e, threw, "a point on an element, to remember the selection by");
                 return Extent.Of(Boxes.Of(s).Known).Centre;
             }
         }

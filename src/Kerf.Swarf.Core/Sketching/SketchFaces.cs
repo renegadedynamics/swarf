@@ -156,12 +156,14 @@ public static class SketchFaces
 
             return new Sketch(kept);
         }
-        catch (Refused)
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false, out var threw) && KerfFaults.Threw(e, asWas: true) == threw)
         {
-            throw;
-        }
-        catch (System.Exception e) when (e is not System.OperationCanceledException and not System.OutOfMemoryException)
-        {
+            // Only Kerf's refusal is said as Kerf failing there, with a way round it (C10): a bug in Kerf ends the work as
+            // Kerf's (KerfFaulted), and Swarf's own (a refusal of its own, a fault in its own code here), or one whose fault
+            // can't be told, isn't caught, so it is said as what it is. So is an argument exception Kerf doesn't mark (where
+            // Threw with asWas differs): its frames call it a bug, but Kerf's upper layers refuse sizes so, so it goes on to
+            // the evaluator, which says it as Swarf's or Kerf's, to report, as the search for a pick's rule does.
+            KerfFaults.Caught(e, threw, "to work out by Every closed path which areas of a sketch are faces, at " + where);
             throw new Refused(Failed,
                 $"Swarf couldn't work out by Every closed path which areas are faces at {where}: Kerf failed there.",
                 "Choose Every region, or redraw the curves there.") { Detail = e.Message };

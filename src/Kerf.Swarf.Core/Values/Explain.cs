@@ -198,6 +198,14 @@ public static class Explain
              c.Operation == "op.shell"
                  ? "Make the walls thinner, so they don't reach past a hole, pocket or boss in the solid, or shell before adding that feature."
                  : "Thicken by less, or thicken the faces apart from the feature next to them.")),
+        // A face that comes to a point Kerf can't offset across (Kerf 0.10.0-offline.21, its decisions 6801 and 6805): a
+        // point that isn't round enough (an elliptic cone's, a crater's whose profile rises and falls), or a cone's apex
+        // where even its two halves fail. Kerf refuses it rather than give a solid of the wrong size, as it once did; its
+        // words, the detail, give the point. Before the general words, which blame the thickness.
+        new(["op.shell", "op.thicken"], ["offset.cone-apex"], c =>
+            ((c.Operation == "op.shell" ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: " : $"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {c.Mm("thickness")}: ") +
+             $"{Faces(c.Where, "a face")} comes to a point that Kerf can't offset across and be sure it is right, so it refused it rather than give a solid of the wrong size. Kerf's words below give the point.",
+             "Round off or cut off the point first, or make the " + (c.Operation == "op.shell" ? "hollow part" : "thick shape") + " as one solid less another (Cut a smaller copy from a larger one).")),
         // Kerf's offset says no cause here, so none is claimed as certain: walls too thick for the solid are the usual one,
         // but Kerf's offset also fails where two faces meet nearly tangent (its decision 3214: a taper's exact sides, a plane
         // and a cone meeting at a thousandth of a radian, shelled 0.5 mm in, failed where its earlier lofted sides shelled),
@@ -214,9 +222,17 @@ public static class Explain
                    "filleting, or try the other side. ") +
              "Kerf's offset can also fail where two faces meet nearly tangent, at a very slight corner: make such a corner tangent, or clearly a corner.")),
         // Kerf's limit is one face's (the one it names), so a number to try is given only where the node thickens that face
-        // alone; given several, another face may take less, and the limit is said as the face's.
+        // alone; given several, another face may take less, and the limit is said as the face's. Where Kerf can only bound
+        // it (a free-form face's least bend, found at the points it sampled; from Kerf 0.10.0-offline.21, its decision
+        // 6804, a pointed cone's side thickened towards its axis, past which its wide end crosses the axis), the bound is
+        // said as what can't fit, never as what does.
         new(["op.thicken"], ["result.invalid", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
-            c.Value("offset.too-large", DiagnosticValue.Limit) is { } most
+            c.Value("offset.too-large", DiagnosticValue.Limit) is null && c.Value("offset.too-large", DiagnosticValue.Bound) is { } rim && rim > 0
+                && c.SizeAndBound("thickness", rim) is var (thick, past)
+                ? ($"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {thick}: {Faces(c.Where, c.Count("faces") == 1 ? "it" : "one of them")} can't be thickened towards the centre it curves about " +
+                   $"by {(past is null ? "this much" : past)} or more.",
+                   BoundTry(c, rim))
+            : c.Value("offset.too-large", DiagnosticValue.Limit) is { } most
                 ? c.Count("faces") == 1
                     ? ($"The face couldn't be thickened by {c.MmBeside("thickness", most)}: a curved face can't be thickened past the centre it curves about, so {Room(most, "thickness", "a {0} under {1} fits")}.",
                        Fits(most) is { } fits ? $"Thicken by {fits} or less." : "Thicken it the other way, away from the centre it curves about.")
@@ -350,6 +366,17 @@ public static class Explain
         new(["sketch.text"], ["text.missing-glyph"], _ => ("The font has no shape for some of the characters.", "Choose a font that has them, or leave them out.")),
         new(["sketch.text"], ["text.empty"], _ => ("The text has nothing to draw.", "Give it some letters.")),
         new(["sketch.text"], ["font.*"], _ => ("The font can't be read.", "Choose another font.")),
+
+        // An approximation Kerf would have kept further from the true shape than its tolerance, where nothing could warn of
+        // it (Kerf 0.10.0-offline.21, its decision 5002): refused as an error, where it was an unexpected exception. Its
+        // values are as the warning's below: `largest` a proved bound on how far, in Kerf's own measure, and `tolerance`.
+        new([], ["geometry.conversion-inexact"], c =>
+            ((c.Value("geometry.conversion-inexact", "largest") is { } off
+                 ? $"Kerf couldn't make the {c.Noun} within {Within(c)}: an approximation it needed was off by up to {Plain(off)} " +
+                   "(by its own measure, which may not be in millimetres), with no exact form to fall back on"
+                 : $"Kerf couldn't make the {c.Noun} within {Within(c)}: it couldn't prove how far an approximation it needed strays from the true shape") +
+             ", so it refused it rather than keep it.",
+             "Change a size a little (0.01 mm will do), or make the shape from simpler curves (lines, arcs and circles), so that no approximation is needed.")),
 
         // A value Kerf refused, in any operation.
         new([], ["kernel.invalid-argument", "input.invalid"], c =>
@@ -707,6 +734,10 @@ public static class Explain
     // A figure of Kerf's whose unit isn't known (an approximation's own measure), rounded up to four significant figures.
     private static string Plain(double x) => Export.BodyMeshes.Figure(x, up: true)[..^3];
 
+    // The tolerance an approximation Kerf refused was held to: "its tolerance of 0.0001", or, without one, in words.
+    private static string Within(Case c) =>
+        c.Value("geometry.conversion-inexact", "tolerance") is { } t && double.IsFinite(t) ? $"its tolerance of {Plain(t)}" : "the tolerance asked";
+
     // The value of conversion-inexact by that name, as Plain says it; or, without one, in words.
     private static string Plain(Case c, string name) =>
         c.Value("geometry.conversion-inexact", name) is { } t && double.IsFinite(t) ? Plain(t) : "the tolerance asked";
@@ -951,10 +982,16 @@ public static class Explain
             var centre = shape.Center();
             return new Place($"a shape at {Point(centre)}") { Shape = shape, At = centre };
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
-            // A shape Kerf can't measure is still a place: the view can draw it, though the words can't say more.
-            return new Place(number is { } n ? $"{whose}shape {n}" : "a shape Kerf named") { Shape = shape, Number = number, Input = input };
+            // A shape Kerf can't measure is still a place: the view can draw it, though the words can't say more. Where Kerf
+            // met a bug measuring it, the place says so, as Kerf's (C10): it is only a place in an error already being said,
+            // so the error is kept, never replaced by the fault.
+            var named = number is { } n ? $"{whose}shape {n}" : "a shape Kerf named";
+            return new Place(threw == KerfThrew.Bug ? $"{named} (Kerf met a fault of its own measuring it, a bug in Kerf)" : named)
+            {
+                Shape = shape, Number = number, Input = input,
+            };
         }
     }
 
@@ -1088,6 +1125,18 @@ public static class Explain
     // A thickness clear of where two faces meet (Kerf's bound): walls a little under it fail too, so half a percent
     // under it or 0.05 mm, whichever is more (half a bound of a tenth or less), cut down to a place or two significant
     // figures; null where that is nothing.
+    // What to try past a bound Kerf gives for a thickening (offset.too-large without a limit): less, clear of the bound; or the
+    // other way, which exists only where the faces are thickened one way (with Each side both ways are taken). Kerf's bound
+    // is exact for a cone's rim but, for a free-form face, the sharpest bend among the points it sampled (its decision 2580),
+    // so a sharper bend between them may still refuse less: hedged, as the shell's offset.faces-meet is.
+    private static string BoundTry(Case c, double bound)
+    {
+        var each = TryInput(c, "direction") is ChoiceValue { Choice: Operations.BuiltIn.EachSide };
+        var other = each ? " on each side, or thicken it one way only, away from the centre it curves about" : ", or the other way";
+        return (Clear(bound) is { } clear ? $"Thicken by {clear} mm or less{other}." : $"Thicken by less{other}.") +
+               " If a free-form face still fails, thicken by less again: Kerf finds its bound from points it samples, and it may bend more sharply between them.";
+    }
+
     private static string? Clear(double bound) =>
         bound > 0 && Cut(bound > 0.1 ? bound - Math.Max(0.05, bound * 0.005) : bound / 2, 1, 2, up: false) is var said &&
         double.Parse(said, CultureInfo.InvariantCulture) > 0 ? said : null;

@@ -250,8 +250,9 @@ public static class SwarfSteps
             var (leaving, arriving) = (Unit(e.TangentAt(0)), Unit(e.TangentAt(1)));
             return leaving is { } l && arriving is { } a ? [(start, l), (end, new Vector3D(-a.X, -a.Y, -a.Z))] : [];
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "an edge's ends and the way it leaves them, to follow a chain");
             return [];
         }
     }

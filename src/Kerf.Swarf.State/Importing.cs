@@ -91,6 +91,14 @@ public static class Importing
             {
                 throw;
             }
+            catch (Exception e) when (Core.KerfFaults.Threw(e, asWas: true) == Core.KerfThrew.Bug)
+            {
+                // A bug in Kerf is said as Kerf's (C10), never as a file Swarf can't read: one Kerf marks, or one of a bug's kind
+                // thrown inside Kerf (a null reference, a bad cast, an index, a division). Only an argument exception Kerf
+                // doesn't mark stays as it was, as Kerf's readers may refuse with one (KerfFaults.Threw).
+                // Said as a node's error is (Explain), so the words name the bug in Kerf, never only "Kerf couldn't do this".
+                return Explain.Value(op.Id, op.DisplayName, new Inputs(inputs), ErrorValue.Of(Core.KerfFaults.Of(e, $"reading {file.Name}", asked: true)));
+            }
             catch (Exception)
             {
                 return new ErrorValue("swarf.import-unreadable", $"{file.Name} couldn't be read as {Parameter.Describe(op.Output)}.");

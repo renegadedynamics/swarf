@@ -103,15 +103,18 @@ public static partial class Measuring
         }
 
         string L(double mm) => Length(settings, mm);
-        // An element Kerf can't bound even loosely (a face reaching the whole space, C32) has no length or area to trust:
-        // said, never a figure of 1e100, with Kerf's reason as the row's help where it gave one.
-        if (Boxes.Enclosure(all[index]) is { IsKnown: false } unknown)
-        {
-            return ($"not measured: Kerf can't bound this {KindName(kind)}", unknown.Fallback?.Message);
-        }
-
         try
         {
+            // An element Kerf can't bound even loosely (a face reaching the whole space, or a box Kerf refused, C32) has no
+            // length or area to trust: said, never a figure of 1e100, with Kerf's reason as the row's help where it gave
+            // one. Read inside the catch, so a bug in Kerf at the box is said in the row as Kerf's, as below.
+            if (Boxes.Enclosure(all[index]) is { IsKnown: false } unknown)
+            {
+                // In the seam's words: a box Kerf refused isn't one it can't bound (C32).
+                return (unknown.IsRefused ? $"not measured: Kerf refused to work out this {KindName(kind)}'s box" : $"not measured: Kerf can't bound this {KindName(kind)}",
+                    unknown.Fallback?.Message);
+            }
+
             switch (Classify(all[index], kind, index))
             {
                 case Corner c:
@@ -144,11 +147,14 @@ public static partial class Measuring
                         : "not measured", null);
             }
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
             // Said as Kerf couldn't measure it: never a number that might be wrong, and never an exception's text read out;
-            // Kerf's own reason is the row's help, for whoever asks.
-            return ($"not measured: Kerf couldn't measure this {KindName(kind)}", e.Message);
+            // Kerf's own reason is the row's help, for whoever asks. A bug in Kerf is said as Kerf's (C10), with its code, so
+            // Report a problem… is offered under it, as Measure says it.
+            return threw == Core.KerfThrew.Bug
+                ? ($"not measured: Kerf met a fault of its own measuring this {KindName(kind)}, a bug in Kerf ({Core.KerfFaults.Fault})", e.Message)
+                : ($"not measured: Kerf couldn't measure this {KindName(kind)}", e.Message);
         }
     }
 

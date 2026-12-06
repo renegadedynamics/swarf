@@ -728,8 +728,10 @@ public sealed class ViewMeasures
                     _ => Edges.Select((e, i) => (e, i)).Where(p => p.e.Vertices().Any(v => v.IsSame(Vertices[index]))).Select(p => p.i),
                 };
             }
-            catch (InvalidOperationException)
+            catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException, out var threw))
             {
+                // Kerf refusing to find them is none found; a bug in Kerf is said as Kerf's (C10).
+                Core.KerfFaults.Caught(e, threw, "an element's neighbours");
                 return null;
             }
 
@@ -745,8 +747,9 @@ public sealed class ViewMeasures
         {
             return shape.TryAs<Kerf.Topology.Vertex>(out _) ? "corner" : shape.GeomType.ToString();
         }
-        catch (InvalidOperationException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException, out var threw))
         {
+            Core.KerfFaults.Caught(e, threw, "an element's kind of geometry");
             return null;
         }
     }

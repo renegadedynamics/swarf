@@ -44,9 +44,13 @@ public static class Pictures
         {
             (options, known) = Boxes.PictureOptions(shape);
         }
-        catch (InvalidOperationException e)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException, out var threw))
         {
-            throw new AssistException($"Swarf can't draw the result: {e.Message}");
+            // Kerf's refusal of the box (an approximation it wouldn't keep, say) in its words; a bug in Kerf said as Kerf's
+            // (C10), with a report asked for.
+            throw new AssistException(threw == Core.KerfThrew.Bug
+                ? $"Swarf can't draw the result: Kerf met a fault of its own, a bug in Kerf, not a problem with the model. Please report it. ({Core.KerfFaults.Fault}: {e.Message})"
+                : $"Swarf can't draw the result: {e.Message}");
         }
 
         var mesh = s.Mesh(options);

@@ -101,6 +101,36 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.21
+
+*6 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 5a157665d, which adds to offline.19
+offsets of moved, turned and mirrored pointed faces (decisions 6801 to 6805), STEP reads bounded by what the data makes
+them do (Swarf's request 70; decisions 7001 to 7008), the `SelectFrom` race fixed (decision 32801), and Kerf on Windows
+again (decisions 5001, 5002 and 5008). Swarf compiled unchanged, with no warnings: `ImportLimits` gains a sixth
+parameter, and Swarf calls it by name. What changed in Swarf:*
+
+- *Request 68 is answered: a pointed cone's side thickened outwards is the thick cone, its outer cone carried on to its
+  own tip (1671.27663 mm³ for a cone 20 across and 20 tall, by 2 mm), bounded, where it was a "solid" reaching the whole
+  space; inwards it is built (1168.6218053 mm³ by 2 mm), and past where its wide rim reaches the axis (11.1803 mm) Kerf
+  refuses it with that as a bound, said as what can't fit ("by 11.181 mm or more"), never as what fits.*
+- *A point Kerf can't offset across (`offset.cone-apex`) is said for a shell or a thickening as that, with what to try
+  (round or cut off the point, or one solid less another), before the general words, which blame the thickness.*
+- *An approximation kept past its tolerance with nothing watching is now an `ArithmeticException` Kerf marks as its own
+  (`geometry.conversion-inexact`), where it was an `InvalidOperationException` told Kerf's only by its frames: Swarf's
+  one answer to whose fault it is (C10) now calls it Kerf's refusal in every build, the web app compiled ahead of time
+  too (the trim probe has a case for it), and the searches that read Kerf's refusals of a kernel call as "can't" (a
+  hole's sliver, a taper's outline areas, a thread's shape and sewing) catch it where they caught the old exception.
+  As an error from Kerf.Modeling it is said as Kerf refusing to keep the approximation, with how far, where Kerf says.*
+- *A STEP file past Kerf's read limits (now the model's nodes, each shared part counted everywhere it is placed, and the
+  shapes copied to scale them, as well as the bytes Swarf sets) is refused before anything is built, with what to try; a
+  fault of Kerf's reader's own, which threw, is now its failure (`engine.fault`), said as a bug in Kerf with Report a
+  problem… offered, never as a file that merely isn't STEP. A part shared between assemblies is one node reached by two
+  paths, and Swarf's walk places it at each.*
+- *A ring of loft sections matched mirror-wise is refused (`construction.loft-folds`), already said in Swarf's words.
+  Booleans now watch their whole work, so a fit past its tolerance in their checks is a warning on the result.*
+- *The kept files, written again on Windows from this build, moved only in their last digits (at most 7e-15 relative, or
+  a box side of 1e-16 against nought) and were left as they were. None holds a thickening across a point.*
+
 ## Taking Kerf 0.10.0-offline.19
 
 *4 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 78d15941a, which adds to offline.18
@@ -470,6 +500,11 @@ S-19's). What changed in Swarf:*
   `offset.too-large`, as it should. Swarf's `ShapingTests.A_cones_side_thickened_out_across_its_tip_is_said_as_Kerf_cant_bound_it`
   holds today's behaviour.
 - *Raised 4 December 2026 (`kerf/offline-19`).*
+- *Answered, unreleased: 0.10.0-offline.21 (decisions 6801 and 6804).* Outwards it is the thick cone with its sharp tip,
+  1671.27663, bounded; inwards it is built up to where the wide end's rim reaches the axis, past which it fails with
+  `offset.too-large` carrying that as a bound. A thickening is now checked against a reach worked out from its geometry.
+  `ShapingTests.A_cones_side_thickened_across_its_tip_is_the_thick_cone_and_past_its_rim_is_refused_saying_how_far`
+  holds the answer.
 
 ### 67. A turned face read back from Kerf's own STEP file has a loose box short of its own optimal box
 
