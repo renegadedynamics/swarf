@@ -1574,7 +1574,7 @@ public sealed class FreeCadImportTests
         Assert.IsType<FreeCadDocument.FreeCadRead>(Bounded(bytes, mostMegabytes, most, cancels));
 
     // The same for a document refused: refused as quickly, in as little, and as promptly stopped.
-    private static Refused RefusedBounded(byte[] bytes, long mostMegabytes, TimeSpan most) => Assert.IsType<Refused>(Bounded(bytes, mostMegabytes, most));
+    private static Refused RefusedBounded(byte[] bytes, long mostMegabytes, TimeSpan most, TimeSpan? heard = null) => Assert.IsType<Refused>(Bounded(bytes, mostMegabytes, most, heard: heard));
 
     // A read, or its refusal.
     private static object ReadOrRefused(byte[] bytes, CancellationToken token)
@@ -1589,8 +1589,10 @@ public sealed class FreeCadImportTests
         }
     }
 
-    private static object Bounded(byte[] bytes, long mostMegabytes, TimeSpan most, bool cancels = true)
+    // `heard`: how soon Cancel must be heard, a quarter of a second unless a case says why it may take longer.
+    private static object Bounded(byte[] bytes, long mostMegabytes, TimeSpan most, bool cancels = true, TimeSpan? heard = null)
     {
+        var soon = heard ?? TimeSpan.FromMilliseconds(250);
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var read = ReadOrRefused(bytes, Token);
         var used = (GC.GetAllocatedBytesForCurrentThread() - allocated) / (1024 * 1024);
@@ -1609,7 +1611,7 @@ public sealed class FreeCadImportTests
         {
             var after = best * part;
             var quickest = TimeSpan.MaxValue;
-            for (var i = 0; i < 5 && quickest >= TimeSpan.FromMilliseconds(250); i++)
+            for (var i = 0; i < 5 && quickest >= soon; i++)
             {
                 using var stop = new CancellationTokenSource();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -1635,7 +1637,7 @@ public sealed class FreeCadImportTests
                 asking.Wait(Token);
             }
 
-            Assert.True(quickest < TimeSpan.FromMilliseconds(250), $"asked {part:P0} of the way through, it stopped {quickest.TotalMilliseconds} ms later at best");
+            Assert.True(quickest < soon, $"asked {part:P0} of the way through, it stopped {quickest.TotalMilliseconds} ms later at best");
         }
 
         return read;
@@ -1982,12 +1984,15 @@ public sealed class FreeCadImportTests
     public void A_solid_listing_one_face_millions_of_times_is_refused_and_Cancel_is_heard_as_it_is_counted()
     {
         // Within one solid too: its shell names one face 4,000,000 times (24 MB of BREP, 140 KB zipped), 56 million parts.
-        // Kerf reads its 24 MB and walks it within its limits, hearing Cancel (about 4 s, 3.8 GB allocated, nearly all of it
-        // gone at once); then it is counted and refused, before Swarf walks it.
+        // Kerf reads its 24 MB and walks it within its limits (about 4 s, 3.8 GB allocated, nearly all of it gone at once);
+        // then it is counted and refused, before Swarf walks it. Kerf hears Cancel between the entries of its table, and
+        // this shell is one entry of 4,000,000 sub-shapes, read whole before Cancel is heard again: about 0.8 s at best on a
+        // machine running other suites (the 256 MB a shape may hold allows about ten times that, C28's "up to about ten
+        // seconds"), so Cancel is held to two seconds here.
         var wide = Holding(Repeated(Brep(Box(1, 1, 1)), "Sh", 4_000_000));
         Assert.True(wide.Length < 200_000, $"{wide.Length} bytes");
         Assert.Contains("faces, edges and other parts (each counted every place it is used), more than the 5,000,000",
-            RefusedBounded(wide, 6_000, TimeSpan.FromSeconds(15)).Said, StringComparison.Ordinal);
+            RefusedBounded(wide, 6_000, TimeSpan.FromSeconds(15), heard: TimeSpan.FromSeconds(2)).Said, StringComparison.Ordinal);
 
         // Each wire naming one edge 2,000 times, in a shell naming one face 1,000 times: six million edges and vertices.
         Assert.Equal("swarf.import-too-large", RefusedBounded(Holding(Repeated(Repeated(Brep(Box(1, 1, 1)), "Wi", 2_000), "Sh", 1_000)), 64, TimeSpan.FromSeconds(1)).Code);

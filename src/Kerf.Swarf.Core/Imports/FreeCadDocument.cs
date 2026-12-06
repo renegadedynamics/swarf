@@ -434,9 +434,12 @@ public static class FreeCadDocument
             // </not-exported>
             if (within < left && FreeCadPastPlacements(read, within))
             {
+                // A measure Kerf refused: a probe, thrown away, so nothing it warned of is kept.
                 continue;
             }
 
+            // What Kerf warns of as it reads a shape is kept as every Kerf warning is: the node's, and the program's to say.
+            Warned.Keep(read.Diagnostics);
             return (read, within);
         }
     }
@@ -1565,11 +1568,10 @@ public static class FreeCadDocument
             where[0] = $"the shape of {o.Said}, {Cut(shapeFile)}";
             var brep = Bytes(shapeEntry, limits.MaxShapeBytes);
 
-            // Read by Kerf within its limits and what is left of the document's placements (FreeCadReadShape). What Kerf warns of
-            // as it reads a shape is kept as every Kerf warning is: the node's, and the program's to say.
+            // Read by Kerf within its limits and what is left of the document's placements (FreeCadReadShape), which keeps what
+            // Kerf warns of.
             var (read, charged) = FreeCadReadShape(brep, limits, limits.MaxPlacementItems - placeItems, token);
             placeItems += charged;
-            Warned.Keep(read.Diagnostics);
 
             // A fault of Kerf's reader's own (engine.fault, its decision 5104) is a bug in Kerf, never the file alone: it ends
             // the reading, said as Kerf's, with Report a problem… offered (C10).
