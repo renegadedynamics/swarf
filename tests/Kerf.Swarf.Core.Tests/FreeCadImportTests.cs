@@ -1986,13 +1986,14 @@ public sealed class FreeCadImportTests
         // Within one solid too: its shell names one face 4,000,000 times (24 MB of BREP, 140 KB zipped), 56 million parts.
         // Kerf reads its 24 MB and walks it within its limits (about 4 s, 3.8 GB allocated, nearly all of it gone at once);
         // then it is counted and refused, before Swarf walks it. Kerf hears Cancel between the entries of its table, and
-        // this shell is one entry of 4,000,000 sub-shapes, read whole before Cancel is heard again: about 0.8 s at best on a
-        // machine running other suites (the 256 MB a shape may hold allows about ten times that, C28's "up to about ten
-        // seconds"), so Cancel is held to two seconds here.
+        // this shell is one entry of 4,000,000 sub-shapes, read whole before Cancel is heard again: 0.2 to 0.8 s on a quiet
+        // machine, 2.2 s at best with the other suites and other lanes' runs going. Before Kerf reads a shape, the names in
+        // its table are held to the 5,000,000 parts, so no entry is much longer than this one; Cancel is held to C28's
+        // "a few seconds" here, five.
         var wide = Holding(Repeated(Brep(Box(1, 1, 1)), "Sh", 4_000_000));
         Assert.True(wide.Length < 200_000, $"{wide.Length} bytes");
         Assert.Contains("faces, edges and other parts (each counted every place it is used), more than the 5,000,000",
-            RefusedBounded(wide, 6_000, TimeSpan.FromSeconds(15), heard: TimeSpan.FromSeconds(2)).Said, StringComparison.Ordinal);
+            RefusedBounded(wide, 6_000, TimeSpan.FromSeconds(15), heard: TimeSpan.FromSeconds(5)).Said, StringComparison.Ordinal);
 
         // What its table names is counted before Kerf reads it, as Kerf builds each sub-shape named (about 200 bytes each)
         // and bounds that only by the bytes: a shell naming one face 20,000,000 times (683 KB zipped) held 4 GB in Kerf's

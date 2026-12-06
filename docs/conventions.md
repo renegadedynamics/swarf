@@ -6385,8 +6385,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     5,000,000 …" after other shapes). In text the names
     are counted, the pairs listed after each shape's flags; in binary each takes nine bytes at least, so the table's bytes
     bound them. So Kerf's reading of one shape holds about a gigabyte at most: a shell naming one face 4,000,000 times
-    peaked at 971 MB, its Cancel heard within a second (Kerf reads one entry of its table whole, and hears Cancel between
-    entries). Once Kerf has read a shape, **what it holds is counted** before Swarf walks it: each distinct sub-shape once,
+    peaked at 971 MB. Kerf reads one entry of its table whole and hears Cancel between entries, so that shell held Cancel
+    for 0.2 to 0.8 s on a quiet machine and 2.2 s with other suites running (a Kerf request would hear it within an
+    entry). Once Kerf has read a shape, **what it holds is counted** before Swarf walks it: each distinct sub-shape once,
     from its own sub-shapes', hearing Cancel. **Bounds, for the document** (every shape read):
     `MaxSolids` 20,000 (as many as `MaxObjects`), and `MaxShapeParts` 5,000,000 (every solid, shell, face, wire, edge
     and vertex, and compounds, each counted every place it is used: a box is 86, a part of 300 faces about 5,000, a 20 by
