@@ -2848,47 +2848,59 @@ public sealed class Evaluator
             {
                 throw;
             }
-            catch (ModelingException e)
-            {
-                return ErrorValue.From(e.Diagnostics);
-            }
-            catch (KerfFaulted e)
-            {
-                // A fault in Kerf that ended a search or judgement of Swarf's (KerfFaults): said as Kerf's bug, never as a size.
-                return ErrorValue.Of(e);
-            }
-            catch (Refused e)
-            {
-                // Swarf's own refusal, from a check the exported code makes too (a point Kerf couldn't place inside or
-                // outside, Checks.Decided): the node's error in its own words, as the exported code throws it.
-                return ErrorValue.Of(e);
-            }
-            catch (Exception e) when (KerfFaults.Threw(e, asWas: true) == KerfThrew.Bug)
-            {
-                // A bug Kerf marks as one, thrown bare past Kerf.Modeling (a box read straight from the kernel): said as Kerf's,
-                // never as a fault Swarf doesn't expect. One only its frames would call a bug is said below, as before: Kerf's
-                // upper layers refuse sizes with plain exceptions of a bug's kind (KerfFaults.Threw).
-                return ErrorValue.Of(KerfFaults.Of(e, what, asked: true));
-            }
-            catch (Exception e) when (KerfFaults.Threw(e) == KerfThrew.Refusal && Diagnostic.IsKernelFailure(e))
-            {
-                // Kerf's refusal thrown bare, past Kerf.Modeling, and marked with its failure (from Kerf 0.10.0-offline.21 an
-                // approximation it wouldn't keep unwatched, geometry.conversion-inexact, among them): an error carrying
-                // Kerf's code, so Explain says it in Swarf's words. One Kerf doesn't mark carries no code worth saying
-                // (Kerf's diagnostic of it would call it a fault), so it is said below.
-                return ErrorValue.From(Diagnostic.FromException(e));
-            }
             catch (Exception e)
             {
-                return new ErrorValue(FaultCodes.OperationFailed, $"{what} failed in a way Swarf doesn't expect.")
-                {
-                    Detail = e.Message,
-                    Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
-                };
+                return Failure(e, what);
             }
         });
 
         return Bounded(explain is null ? value : explain(value));
+    }
+
+    /// <summary>
+    /// An operation's failure as its node's error (<see cref="Safely"/>'s catches, and a call evaluated in place inside an
+    /// argument's, <see cref="Operations.Literals"/>), cancellation apart: Kerf's own failure with its codes, a fault in Kerf
+    /// that ended a search of Swarf's, Swarf's own refusal, then Kerf's bug and Kerf's marked refusal thrown bare past
+    /// Kerf.Modeling, and anything else as a failure Swarf doesn't expect.
+    /// </summary>
+    internal static Value Failure(Exception e, string what)
+    {
+        switch (e)
+        {
+            case ModelingException m:
+                return ErrorValue.From(m.Diagnostics);
+            case KerfFaulted f:
+                // A fault in Kerf that ended a search or judgement of Swarf's (KerfFaults): said as Kerf's bug, never as a size.
+                return ErrorValue.Of(f);
+            case Refused r:
+                // Swarf's own refusal, from a check the exported code makes too (a point Kerf couldn't place inside or
+                // outside, Checks.Decided): the node's error in its own words, as the exported code throws it.
+                return ErrorValue.Of(r);
+        }
+
+        if (KerfFaults.Threw(e, asWas: true) == KerfThrew.Bug)
+        {
+            // A bug in Kerf thrown bare past Kerf.Modeling (a box read straight from the kernel): said as Kerf's, never as a
+            // fault Swarf doesn't expect. Marked by Kerf, or of a bug's kind (a null reference, a bad cast, an index, a
+            // division) thrown inside Kerf; only an argument exception Kerf doesn't mark is said below, as before: Kerf's
+            // upper layers refuse sizes with plain argument exceptions (KerfFaults.Threw).
+            return ErrorValue.Of(KerfFaults.Of(e, what, asked: true));
+        }
+
+        if (KerfFaults.Threw(e) == KerfThrew.Refusal && Diagnostic.IsKernelFailure(e))
+        {
+            // Kerf's refusal thrown bare, past Kerf.Modeling, and marked with its failure (from Kerf 0.10.0-offline.21 an
+            // approximation it wouldn't keep unwatched, geometry.conversion-inexact, among them): an error carrying
+            // Kerf's code, so Explain says it in Swarf's words. One Kerf doesn't mark carries no code worth saying
+            // (Kerf's diagnostic of it would call it a fault), so it is said below.
+            return ErrorValue.From(Diagnostic.FromException(e));
+        }
+
+        return new ErrorValue(FaultCodes.OperationFailed, $"{what} failed in a way Swarf doesn't expect.")
+        {
+            Detail = e.Message,
+            Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
+        };
     }
 
     // A part Kerf can't bound (a damaged face, C32) is said on its node's value, so every head that shows the node says it,
@@ -2908,7 +2920,7 @@ public sealed class Evaluator
             Warnings =
             [
                 .. value.Warnings,
-                new Notice(Boxes.Code, Boxes.Words + ".")
+                new Notice(Boxes.Code, (loose.IsRefused ? loose.Words : Boxes.Words) + ".")
                 {
                     Try = Boxes.TryThis, Detail = loose.Fallback?.Message, Where = loose.Fallback is { } said ? Place.Of(said.Shapes) : [],
                 },

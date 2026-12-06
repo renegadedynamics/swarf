@@ -3,6 +3,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
+using Kerf.Swarf.Core.Sketching;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 
@@ -37,6 +38,13 @@ public sealed class KerfCatchTests
         // A bug in Kerf by Kerf's own verdict (a colour's component out of range), and one told by where it was thrown.
         "bug" => () => _ = new Kerf.Color(2, 0, 0),
         "bug-unmarked" => Kerf.Testing.Inside.Thrower.Null,
+        // The other bug kinds Kerf doesn't mark, thrown inside Kerf: a bad cast, an index, a division by zero. Kerf refuses
+        // nothing with them, so they are Kerf's bug at every catch (the second review, S4).
+        "cast" => Kerf.Testing.Inside.Thrower.Cast,
+        "index" => Kerf.Testing.Inside.Thrower.Index,
+        "divide" => Kerf.Testing.Inside.Thrower.Divide,
+        // Kerf's refusal it doesn't mark, told by where it was thrown.
+        "refusal-unmarked" => Kerf.Testing.Inside.Thrower.Refusal,
         // Swarf's own, of a type the catches caught before, and of one they didn't.
         "swarf" => () => throw new InvalidOperationException("Swarf's own."),
         "swarf-other" => () => throw new KeyNotFoundException("Swarf's own."),
@@ -48,6 +56,10 @@ public sealed class KerfCatchTests
     [InlineData("unwatched", KerfThrew.Refusal)]
     [InlineData("bug", KerfThrew.Bug)]
     [InlineData("bug-unmarked", KerfThrew.Bug)]
+    [InlineData("cast", KerfThrew.Bug)]
+    [InlineData("index", KerfThrew.Bug)]
+    [InlineData("divide", KerfThrew.Bug)]
+    [InlineData("refusal-unmarked", KerfThrew.Refusal)]
     [InlineData("swarf", KerfThrew.NotKerfs)]
     [InlineData("swarf-other", KerfThrew.NotKerfs)]
     public void What_a_catch_around_Kerf_caught_is_told_by_Kerfs_marks_not_its_type(string kind, KerfThrew expected)
@@ -70,9 +82,10 @@ public sealed class KerfCatchTests
             Assert.Equal(expected, KerfFaults.Caught(e, KerfFaults.Threw(e), "a trial"));
         }
 
-        // At a catch that took its type before, an exception Kerf doesn't mark stays what the catch took it as: only its
-        // frames call it a bug. What Kerf marks is told by its marks alone.
-        Assert.Equal(kind == "bug-unmarked" ? KerfThrew.Refusal : expected, KerfFaults.Threw(e, asWas: true));
+        // At a catch that took its type before, only an argument exception Kerf doesn't mark stays what the catch took it as
+        // (below): a null reference, a bad cast, an index or a division thrown inside Kerf is Kerf's bug there too. What
+        // Kerf marks is told by its marks alone.
+        Assert.Equal(expected, KerfFaults.Threw(e, asWas: true));
 
         // Cancellation and running out of memory are never Kerf's to sort, wherever they come from.
         Assert.Equal(KerfThrew.NotKerfs, KerfFaults.Threw(new OperationCanceledException()));
@@ -110,6 +123,10 @@ public sealed class KerfCatchTests
     [InlineData("unwatched")]
     [InlineData("bug")]
     [InlineData("bug-unmarked")]
+    [InlineData("cast")]
+    [InlineData("index")]
+    [InlineData("divide")]
+    [InlineData("refusal-unmarked")]
     [InlineData("swarf")]
     [InlineData("swarf-other")]
     public void A_box_read_for_a_handle_says_Kerfs_refusal_as_no_handle_and_a_bug_in_Kerf_as_Kerfs(string kind)
@@ -122,12 +139,14 @@ public sealed class KerfCatchTests
             var part = new Box(10, 20, 30);
             switch (kind)
             {
-                case "refusal" or "unwatched":
-                    // Kerf refused the box: no middle to put the handle by, so none, never a fault in Swarf.
+                case "refusal" or "unwatched" or "refusal-unmarked":
+                    // Kerf refused the box: no middle to put the handle by, so none, never a fault in Swarf. A refusal Kerf
+                    // marks is an unknown box at the seam (Boxes.Refuses); one it doesn't, the handles' own catch.
                     Assert.Empty(TurnGrips(part));
                     break;
-                case "bug" or "bug-unmarked":
-                    // A bug in Kerf ends it as Kerf's fault, which the app says as Kerf's (SwarfFault.InKerf).
+                case "bug" or "bug-unmarked" or "cast" or "index" or "divide":
+                    // A bug in Kerf ends it as Kerf's fault, which the app says as Kerf's (SwarfFault.InKerf): a bad cast inside
+                    // Kerf too, which the handles' catch took by its type before (the second review, S4).
                     var fault = Assert.Throws<KerfFaulted>(() => TurnGrips(part));
                     Assert.Contains(fault.Diagnostics, d => d.Code.Value == KerfFaults.Fault);
                     break;
@@ -148,6 +167,7 @@ public sealed class KerfCatchTests
     [InlineData("unwatched")]
     [InlineData("bug")]
     [InlineData("bug-unmarked")]
+    [InlineData("refusal-unmarked")]
     [InlineData("swarf")]
     [InlineData("swarf-other")]
     public void A_box_read_in_the_selector_search_says_Kerfs_refusal_as_no_nearest_rule_and_a_bug_in_Kerf_as_Kerfs(string kind)
@@ -161,7 +181,7 @@ public sealed class KerfCatchTests
         {
             switch (kind)
             {
-                case "refusal" or "unwatched" or "swarf":
+                case "refusal" or "unwatched" or "refusal-unmarked" or "swarf":
                     // Kerf refused the box (or Swarf's own, caught as before): no nearest rule; Kerf's are still offered.
                     var found = SelectorSearch.Suggest(box, Selects.Faces, top);
                     Assert.NotEmpty(found);
@@ -179,9 +199,15 @@ public sealed class KerfCatchTests
     }
 
     [Theory]
+    [InlineData("refusal")]
     [InlineData("unwatched")]
     [InlineData("bug")]
+    [InlineData("bug-unmarked")]
+    [InlineData("cast")]
+    [InlineData("refusal-unmarked")]
+    [InlineData("argument-unmarked")]
     [InlineData("swarf")]
+    [InlineData("swarf-other")]
     public async Task Kerfs_own_failure_thrown_bare_inside_a_node_is_said_in_Swarfs_words_not_as_a_fault_Swarf_doesnt_expect(string kind)
     {
         // A node that reads Kerf past Kerf.Modeling (a STEP file read by Kerf's reader itself, here; a box read straight from
@@ -189,25 +215,148 @@ public sealed class KerfCatchTests
         // Kerf's code, which Explain says in Swarf's words; a bug in Kerf, as Kerf's; anything else, as before.
         using var stream = new MemoryStream();
         Assert.True(Exporters3D.ExportStep(new Box(1, 1, 1), stream, StepExportOptions.Default with { Timestamp = "2026-12-06T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
-        using (KerfSeam.Throwing("step-read", Thrower(kind)))
+        using (KerfSeam.Throwing("step-read", kind == "argument-unmarked" ? Kerf.Testing.Inside.Thrower.OutOfRange : Thrower(kind)))
         {
             var error = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportStepId, "box.step", stream.ToArray()));
             switch (kind)
             {
+                case "refusal":
+                    // Kerf's plain refusal it marks (a direction of no length): the node's error with Kerf's code, never a
+                    // bug, nor a failure Swarf doesn't expect.
+                    Assert.NotEmpty(error.KerfCodes);
+                    Assert.DoesNotContain(KerfFaults.Fault, error.KerfCodes);
+                    Assert.DoesNotContain("doesn't expect", error.Message, StringComparison.Ordinal);
+                    Assert.False(FaultCodes.Of(error));
+                    break;
                 case "unwatched":
                     Assert.Contains("geometry.conversion-inexact", error.KerfCodes);
                     Assert.DoesNotContain("doesn't expect", error.Message, StringComparison.Ordinal);
                     Assert.Contains("within its tolerance of 0.0001", error.Message, StringComparison.Ordinal);
                     Assert.False(FaultCodes.Of(error));
                     break;
-                case "bug":
+                case "bug" or "bug-unmarked" or "cast":
+                    // Marked or not: a null reference or a bad cast inside Kerf is Kerf's bug (the second review, S4).
                     Assert.Equal(KerfFaults.Fault, error.Code);
                     Assert.Contains("bug in Kerf", error.Message, StringComparison.Ordinal);
                     Assert.True(FaultCodes.Of(error));
                     break;
                 default:
+                    // Kerf's refusal it doesn't mark, an argument exception it doesn't mark (which may be a refusal: Kerf's
+                    // upper layers refuse sizes so), and Swarf's own of any type: a failure Swarf doesn't expect, as before.
                     Assert.Equal(FaultCodes.OperationFailed, error.Code);
                     Assert.Contains("doesn't expect", error.Message, StringComparison.Ordinal);
+                    break;
+            }
+        }
+    }
+
+    // ----- The box seam turns Kerf's marked refusal into an unknown box (the second review, S2), so the readers without a
+    // catch of their own (the inspector's Size, the face on the bed, placing, the assistant's places, Expectation's sizes)
+    // say "unknown" in their own words (C32), never a fault in Swarf.
+
+    [Theory]
+    [InlineData("refusal")]
+    [InlineData("unwatched")]
+    [InlineData("bug")]
+    [InlineData("bug-unmarked")]
+    [InlineData("refusal-unmarked")]
+    [InlineData("swarf")]
+    public void Kerfs_marked_refusal_of_a_box_is_an_unknown_box_and_anything_else_goes_on_as_thrown(string kind)
+    {
+        using (KerfSeam.Throwing("box", Thrower(kind)))
+        {
+            // A part of its own each time: a part's box is read once and kept.
+            var part = new Box(10, 20, 30);
+            switch (kind)
+            {
+                case "refusal" or "unwatched":
+                {
+                    var box = Boxes.Of(part);
+                    Assert.False(box.IsKnown);
+                    Assert.True(box.IsRefused);
+                    Assert.Null(box.Known);
+                    Assert.Equal(Boxes.RefusedWords, box.Words);
+                    // Kerf's own words after Swarf's, as for a box that fell back.
+                    Assert.StartsWith(Boxes.RefusedWords + ". Kerf: ", box.Said, StringComparison.Ordinal);
+                    Assert.Equal(Boxes.Code, Assert.Throws<Refused>(() => box.Box).Code);
+                    Assert.False(Boxes.Enclosure(new Box(1, 2, 3)).IsKnown);
+                    if (kind == "unwatched")
+                    {
+                        Assert.Equal("geometry.conversion-inexact", box.Fallback?.Code.Value);
+                    }
+
+                    // A reader without a catch: Expectation's size of the shape is unknown, never thrown.
+                    Part other = new Box(4, 5, 6);
+                    var expect = Expectation.Of(other.Faces(), other);
+                    Assert.Equal(new double[] { 0, 0, 0 }, expect.Shape!.Size);
+
+                    // And the node's warning says Kerf refused the box, not that it isn't finite.
+                    var warned = Evaluation.Evaluator.Bounded(new PartValue(new Box(7, 8, 9)));
+                    var warning = Assert.Single(warned.Warnings, w => w.Code == Boxes.Code);
+                    Assert.Equal(Boxes.RefusedWords + ".", warning.Message);
+                    Assert.NotNull(warning.Detail);
+                    break;
+                }
+
+                case "bug" or "bug-unmarked":
+                    // A bug in Kerf is never an unknown size: it goes on, to be said as Kerf's where it is caught.
+                    Assert.Equal(KerfThrew.Bug, KerfFaults.Threw(Assert.ThrowsAny<Exception>(() => Boxes.Of(part))));
+                    break;
+                case "refusal-unmarked":
+                    // Kerf doesn't mark it: told only by its frames, so not the seam's to read as unknown; each catch sorts it.
+                    Assert.IsType<InvalidOperationException>(Assert.ThrowsAny<Exception>(() => Boxes.Of(part)));
+                    break;
+                default:
+                    Assert.Throws<InvalidOperationException>(() => Boxes.Of(part));
+                    break;
+            }
+        }
+    }
+
+    // ----- Every closed path's catch around Kerf (SketchFaces.Nested, exported code) under the rule (the second review, S5).
+
+    [Theory]
+    [InlineData("refusal")]
+    [InlineData("bug")]
+    [InlineData("bug-unmarked")]
+    [InlineData("refusal-unmarked")]
+    [InlineData("swarf")]
+    [InlineData("swarf-other")]
+    public async Task Every_closed_path_says_only_Kerfs_refusal_as_Kerf_failing_a_bug_as_Kerfs_and_Swarfs_own_as_thrown(string kind)
+    {
+        // A 20 mm square, its region and its four sides, worked out by Every region.
+        var node = SketchNodes.Create(string.Join('\n', "line b (0, 0) (20, 0)", "line r (20, 0) (20, 20)", "line t (20, 20) (0, 20)", "line l (0, 20) (0, 0)",
+            "coincident b.end r.start", "coincident r.end t.start", "coincident t.end l.start", "coincident l.end b.start"));
+        var sketch = Assert.IsType<SketchValue>((await new Evaluation.Evaluator { Caches = false }.Evaluate(Graph.Of(node), TestContext.Current.CancellationToken))[node.Id]).Sketch;
+        var curves = sketch.Faces().SelectMany(f => ((Kerf.Topology.Shape)f).Edges()).Select((e, i) => ($"e{i}", (Kerf.Topology.IShape)e)).ToList();
+        Assert.Single(SketchFaces.Nested(sketch, curves).Faces());
+
+        using (KerfSeam.Throwing("box", Thrower(kind)))
+        {
+            switch (kind)
+            {
+                case "refusal":
+                    // Kerf refused a box it read: the box is unknown, said in Swarf's words of an unknown box (C32).
+                    var unknown = Assert.Throws<Refused>(() => SketchFaces.Nested(sketch, curves));
+                    Assert.Equal(Boxes.Code, unknown.Code);
+                    break;
+                case "refusal-unmarked":
+                    // Kerf's refusal, told by its frames: said as Kerf failing there, with a way round it, as before.
+                    var refused = Assert.Throws<Refused>(() => SketchFaces.Nested(sketch, curves));
+                    Assert.Equal(SketchFaces.Failed, refused.Code);
+                    Assert.Contains("Kerf failed there", refused.Said, StringComparison.Ordinal);
+                    break;
+                case "bug" or "bug-unmarked":
+                    // A bug in Kerf, never a refusal with a way round it.
+                    var fault = Assert.Throws<KerfFaulted>(() => SketchFaces.Nested(sketch, curves));
+                    Assert.Contains(fault.Diagnostics, d => d.Code.Value == KerfFaults.Fault);
+                    break;
+                case "swarf":
+                    // Swarf's own, never said as Kerf failing: on as thrown, to the evaluator, which says it as unexpected.
+                    Assert.Throws<InvalidOperationException>(() => SketchFaces.Nested(sketch, curves));
+                    break;
+                default:
+                    Assert.Throws<KeyNotFoundException>(() => SketchFaces.Nested(sketch, curves));
                     break;
             }
         }

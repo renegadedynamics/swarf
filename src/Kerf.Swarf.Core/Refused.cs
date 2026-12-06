@@ -171,15 +171,17 @@ public static class KerfFaults
 
     /// <summary>
     /// <see cref="Threw(System.Exception)"/> at a catch that took <paramref name="e"/>'s type before (<paramref name="asWas"/>):
-    /// there an exception Kerf doesn't mark, which only its frames would call a bug, stays the refusal the catch took it
-    /// as. Kerf.Sketching and Kerf.Modeling refuse sizes with plain argument exceptions of a bug's kind (a negative length
-    /// is an <c>ArgumentOutOfRangeException</c> thrown inside Kerf.Sketching), so the frames alone are no evidence of a bug
-    /// where the catch was written for Kerf's refusals of that type. What Kerf marks is told by its marks alone.
+    /// there an argument exception Kerf doesn't mark, which only its frames would call a bug, stays the refusal the catch
+    /// took it as. Kerf.Sketching and Kerf.Modeling refuse sizes with plain argument exceptions (a negative length is an
+    /// <c>ArgumentOutOfRangeException</c> thrown inside Kerf.Sketching), so the frames alone are no evidence of a bug where
+    /// the catch was written for Kerf's refusals of that type. Only argument exceptions: Kerf refuses nothing with a null
+    /// reference, a bad cast, an index or a division, so those thrown inside Kerf are Kerf's bug at every catch. What Kerf
+    /// marks is told by its marks alone.
     /// </summary>
     public static KerfThrew Threw(System.Exception e, bool asWas)
     {
         var threw = Threw(e);
-        return threw == KerfThrew.Bug && asWas && !Marked(e) ? KerfThrew.Refusal : threw;
+        return threw == KerfThrew.Bug && asWas && e is System.ArgumentException && !Marked(e) ? KerfThrew.Refusal : threw;
     }
 
     // Whether Kerf marked it as its own: a fault already met, Kerf.Modeling's failure, or the kernel's failure or argument
