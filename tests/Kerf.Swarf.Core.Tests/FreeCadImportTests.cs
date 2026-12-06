@@ -1983,14 +1983,22 @@ public sealed class FreeCadImportTests
         var flags = text.IndexOf('\n', text.IndexOf('\n', at + 4) + 1);
         var end = text.IndexOf('*', flags);
         var first = text[(flags + 1)..end].Split(' ', '\n', StringSplitOptions.RemoveEmptyEntries);
-        var name = $"{orientation}{first[0][1..]} {first[1]}";
-        var list = new StringBuilder(n * (name.Length + 1));
+        // Written as bytes, a name at a time: 20,000,000 of them are 117 MB, which a string would double.
+        var name = Encoding.Latin1.GetBytes($"{orientation}{first[0][1..]} {first[1]}");
+        var head = Encoding.Latin1.GetBytes(text[..flags] + (sameLine ? " " : "\n"));
+        var tail = Encoding.Latin1.GetBytes(text[end..]);
+        var bytes = new byte[head.Length + ((long)n * (name.Length + 1)) + tail.Length];
+        head.CopyTo(bytes, 0);
+        var written = head.Length;
         for (var i = 0; i < n; i++)
         {
-            list.Append(name).Append(i % 10 == 9 ? '\n' : ' ');
+            name.CopyTo(bytes, written);
+            written += name.Length;
+            bytes[written++] = (byte)(i % 10 == 9 ? '\n' : ' ');
         }
 
-        return Encoding.Latin1.GetBytes(text[..flags] + (sameLine ? " " : "\n") + list + text[end..]);
+        tail.CopyTo(bytes, written);
+        return bytes;
     }
 
     [Fact]
@@ -2090,15 +2098,22 @@ public sealed class FreeCadImportTests
     }
 
     [Fact]
-    public void A_binary_shape_of_twenty_thousand_distinct_boxes_reads_its_names_counted_entry_by_entry()
+    public void A_binary_shape_of_distinct_boxes_reads_up_to_the_parts_bound_its_names_counted_entry_by_entry()
     {
         // Review 8, S1: a bound of the binary table's bytes over nine took each name's geometry for names, about three times
         // the parts, and refused real binary shapes from about 1.6 million parts. Counted entry by entry as Kerf reads them,
-        // 20,000 distinct boxes (1,720,001 parts, each box its own geometry) read whole, as their text BREP does.
-        var boxes = Compound.Make(Enumerable.Range(0, 20_000).Select(i => Box(1, 1, 1, 2 * i)));
-        var binary = Brep(boxes, binary: true);
-        var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { Label = "Boxes", ShapeBytes = binary, ShapeFile = "PartShapeC.bin" }], gui: false, more: [("PartShapeC.bin", binary)]), "b.FCStd", Token);
-        Assert.Equal(20_000, read.Bodies.Count);
+        // distinct boxes, each its own geometry, read up to the parts' bound in binary as in text (20,000 of them, 1.72
+        // million parts, read so; the full run kept them out for the memory they take beside the other classes). With the
+        // tests' smaller bound: 580 boxes, 49,881 parts, within 50,000, read; 582, 50,053 parts, refused.
+        var limits = new FreeCadDocument.FreeCadLimits { MaxShapeParts = 50_000 };
+        byte[] Boxes(int n)
+        {
+            var binary = Brep(Compound.Make(Enumerable.Range(0, n).Select(i => Box(1, 1, 1, 2 * i))), binary: true);
+            return Fcstd([new Fc("C", "Part::Compound") { Label = "Boxes", ShapeBytes = binary, ShapeFile = "PartShapeC.bin" }], gui: false, more: [("PartShapeC.bin", binary)]);
+        }
+
+        Assert.Equal(580, FreeCadDocument.OpenFreeCad(Boxes(580), "b.FCStd", Token, limits).Bodies.Count);
+        Assert.Contains("at least 50,053 faces, edges and other parts", Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(Boxes(582), "b.FCStd", Token, limits)).Said, StringComparison.Ordinal);
     }
 
     [Fact]
