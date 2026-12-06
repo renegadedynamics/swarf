@@ -99,31 +99,32 @@ public sealed class ShapingTests
     }
 
     [Fact]
-    public async Task A_cones_side_thickened_out_across_its_tip_is_said_as_Kerf_cant_bound_it()
+    public async Task A_cones_side_thickened_across_its_tip_is_the_thick_cone_and_past_its_rim_is_refused_saying_how_far()
     {
-        // A Kerf fault (Swarf's request 68): the side of a cone that comes to a point, thickened outwards, is a "solid" whose
-        // faces reach the whole space (a volume of about 3.7e102 mm³), with no word from Kerf. From Kerf 0.10.0-offline.19
-        // its loose box is the whole space too (it was finite, 11.8 across, before), so the node says it can't be bounded,
-        // where before it said nothing; Kerf gives no reason, so the warning has no detail. Inwards it is refused.
+        // Swarf's request 68, answered in Kerf 0.10.0-offline.21 (its decisions 6801 and 6804). The side of a cone that comes
+        // to a point, thickened outwards, was a "solid" whose faces reached the whole space (about 3.7e102 mm³), with no
+        // word from Kerf; Swarf said only that it couldn't bound it. It is now the thick cone, its outer cone carried on to
+        // its own sharp tip, bounded, and nothing said. Inwards it was refused; it is now the cone carried down its axis by
+        // the thickness over the sine of its half-angle.
         var cone = Node("part.cone", ("diameter", Mm(20)), ("tip", Mm(0)), ("height", Mm(20)));
         var side = FacesOf(cone, ".Where(GeomType.Cone)");
         var outwards = await Last(cone, ThickenNode(side, 2));
-        Assert.IsType<PartValue>(outwards);
-        var said = Assert.Single(outwards.Warnings, w => w.Code == Boxes.Code);
-        Assert.Null(said.Detail);
-        Assert.Equal(Boxes.Words + ".", said.Message);
-        // Its volume and area are no figures to trust: never confirmed, and said so, wherever they are shown.
-        var part = ((PartValue)outwards).Part;
+        Assert.DoesNotContain(outwards.Warnings, w => w.Code == Boxes.Code);
+        var part = PartOf(outwards);
+        Assert.Equal(1671.27663, part.Volume, 4);
         foreach (var figure in new[] { Volumes.Of(part), Volumes.AreaOf(part) })
         {
-            Assert.True(figure.Unbounded);
-            Assert.False(figure.Confirmed);
-            Assert.EndsWith($" (not confirmed: {Boxes.Unconfirmed})", figure.Said("a figure"), StringComparison.Ordinal);
+            Assert.False(figure.Unbounded);
         }
 
-        // A part Kerf bounds is measured as ever.
-        Assert.False(Volumes.Of(new Box(10, 10, 10)).Unbounded);
-        Assert.Equal("modeling.thicken-failed", Assert.IsType<ErrorValue>(await Last(cone, ThickenNode(side, 2, "in"))).Code);
+        Assert.Equal(1168.6218053, PartOf(await Last(cone, ThickenNode(side, 2, "in"))).Volume, 6);
+
+        // Past where its wide end's rim reaches the axis (its radius over the cosine of its half-angle, 10 / cos 26.57° =
+        // 11.1803 mm), Kerf refuses it with how far it can go as a bound: said as what can't fit, never as what does.
+        var past = Assert.IsType<ErrorValue>(await Last(cone, ThickenNode(side, 12, "in")));
+        Assert.Contains("offset.too-large", past.KerfCodes);
+        Assert.Equal("The face couldn't be thickened by 12 mm: face 0 can't be thickened towards the centre it curves about by 11.181 mm or more.", past.Message);
+        Assert.Equal("Thicken by 11.1 mm or less, or the other way.", past.Try);
     }
 
     [Fact]
