@@ -6366,29 +6366,40 @@ node after the selected one, named after the file, one undo step. Every head imp
     a few hundred bytes a level and holds ten to the power of its depth: a 1 KB document 5 deep took 20 s and 17.5 GB; 7
     deep never heard Cancel and ran out of memory. **Each shape is read by Kerf within Kerf's own limits**
     (`Kerf.Exchange.Brep.Read` with its `ReadLimits`): its bytes (`MaxShapeBytes`, 256 MB); the steps of its walks where
-    its listings, not its size, set their length (`MaxWalkSteps`, Kerf's own 200,000,000: its check of each sub-shape's
-    placement at every place it is used, each curve of an edge compared as another is added, each version-1 face's
-    edges; about 8 s at the bound); and the items its table of placements makes (below). Each is counted by Kerf before
+    its listings, not its size, set their length (`MaxWalkSteps`: its check of each sub-shape's placement at every place
+    it is used, each curve of an edge compared as another is added, each version-1 face's edges); and the items its table of placements makes (below). Each is counted by Kerf before
     the work and refused past it, and Kerf hears Cancel throughout, within tens of milliseconds where it waited up to two
-    minutes. Swarf's own reading of each BREP's tables, which stood in for these limits from review 4 to review 7 (its
-    table of shapes and of placements, read field by field as Kerf reads them), is gone. A shape Kerf refuses past its
+    minutes. **`MaxWalkSteps` is 100,000,000 for FreeCAD, half Kerf's own** (the coordinator's ruling on review 8, S2, for
+    the owner): real shapes cost Kerf 1.6 to 5 steps a part, and up to 9.7 as version-1 data, so at the parts' bound
+    about 50 million at most, and OCCT's own data 18.8 million, so it is twice the first and five times the second, as
+    Kerf's own rule for its limits asks; a shape made to be slow within it (17 KB, boxes whose every sub-shape is placed by
+    a chain of 700 moves) takes Swarf about half the 6.5 minutes it took at Kerf's 200,000,000, Cancel heard throughout.
+    Swarf's reading of each BREP's table of placements, which stood in for Kerf's limits from review 5 to review 7, is
+    gone; its reading of the table of shapes stays (below). A shape Kerf refuses past its
     walks' limit, or past its own guards on a shape (compounds nested past 64), refuses the document as too large
     (`swarf.import-too-large`, "The shape of … lists its parts, or its edges' curves, so many times over that Kerf would
     take too long to read it, so the document isn't read."), with Kerf's code, count and limit as the detail, never its
     words (D17): review 7's 109 KB document of 20,000 copies under 700-item chains is refused in about 0.3 s, where Kerf
-    held Cancel for 84 s. **Before Kerf reads a shape, the sub-shapes its table names are counted**: Kerf builds each one
-    named as it reads the table, about 200 bytes apiece, bounded only by the data's bytes (a shell naming one face
-    20,000,000 times, 683 KB zipped, held 4 GB in Kerf's reading before Kerf refused its walk). Each name is a part at a
+    held Cancel for 84 s. **Before Kerf reads a shape, its table of shapes is counted** (review 4, M1; dropped while
+    unparking, and restored by review 8, M1 and S1), text or binary, linearly: Swarf reads the table as Kerf's reader does
+    (OCCT's `BRepTools_ShapeSet` and `BinTools_ShapeSet`, ported), text as a stream of words character by character, as
+    Kerf reads it whatever the lines, a name's orientation any character, binary entry by entry by its fields' layout, and
+    works out what each sub-shape holds, counted every place it is used, from what its own sub-shapes hold, each once,
+    and how many sub-shapes every entry's list names. The table is found by its word, "TShapes", which OCCT writes once:
+    data holding it twice is said unreadable, and one whose table can't be followed as Kerf follows it is never handed to
+    Kerf. The placements are Kerf's to count. **The names**: Kerf builds each sub-shape named as it reads the table,
+    about 200 bytes apiece, in every entry whether the root uses it or not, bounded only by the data's bytes (a shell
+    naming one face 20,000,000 times, 683 KB zipped, held 4 GB in Kerf's reading before Kerf refused its walk; review 8
+    found a count of the names by lines, and of `+` and `-` alone, missed the same names spelt `i`, as OCCT writes an
+    internal one, `e`, any other character, which Kerf takes, or on the flags' own line). Each name is a part at a
     place, so a shape naming more than what is left of `MaxShapeParts` is refused before Kerf reads it
     (`swarf.import-too-large`, "The shape of … names 20,000,000 sub-shapes in its table of shapes, more than the 5,000,000
     faces, edges and other parts Swarf reads in a FreeCAD document, so it isn't read.", or "… more than the … left of the
-    5,000,000 …" after other shapes). In text the names
-    are counted, the pairs listed after each shape's flags; in binary each takes nine bytes at least, so the table's bytes
-    bound them. So Kerf's reading of one shape holds about a gigabyte at most: a shell naming one face 4,000,000 times
-    peaked at 971 MB. Kerf reads one entry of its table whole and hears Cancel between entries, so that shell held Cancel
-    for 0.2 to 0.8 s on a quiet machine and 2.2 s with other suites running (a Kerf request would hear it within an
-    entry). Once Kerf has read a shape, **what it holds is counted** before Swarf walks it: each distinct sub-shape once,
-    from its own sub-shapes', hearing Cancel. **Bounds, for the document** (every shape read):
+    5,000,000 …" after other shapes). Binary is counted entry by entry as text is, where a bound of its bytes over nine
+    (the least a name takes) refused real shapes from about 1.6 million parts, three times too soon (review 8, S1): 20,000
+    distinct boxes in binary, 1.72 million parts, read. So Kerf's reading of one shape builds at most 5,000,000 named
+    sub-shapes, about a gigabyte. **What it holds** is refused past the document's bounds (below) before Kerf reads it, and
+    counted again from what Kerf built, each distinct sub-shape once, before Swarf walks it, hearing Cancel. **Bounds, for the document** (every shape read):
     `MaxSolids` 20,000 (as many as `MaxObjects`), and `MaxShapeParts` 5,000,000 (every solid, shell, face, wire, edge
     and vertex, and compounds, each counted every place it is used: a box is 86, a part of 300 faces about 5,000, a 20 by
     20 array of that part about 2 million, 20,000 boxes 1.7 million), each refused past (`swarf.import-too-large`, "…
@@ -6396,9 +6407,7 @@ node after the selected one, named after the file, one undo step. Every head imp
     “Array”)", with the advice to split the document or import its parts separately, and to bring one copy of a pattern
     in and repeat it in Swarf, never to export it as STEP, which holds the same faces; *changed* by review 5, N3). The
     refusal comes as soon as the count passes a bound, not at once: every shape before that point has been read, so with
-    heavy geometry before it the refusal can wait as long as that geometry takes (*corrected* by review 6, N2); and the
-    shape that passes it has been read by Kerf, within Kerf's limits, so a shape listing its parts millions of times
-    within them is refused after Kerf's walk of it, seconds at most, heard by Cancel. The parts' bound was chosen so
+    heavy geometry before it the refusal can wait as long as that geometry takes (*corrected* by review 6, N2). The parts' bound was chosen so
     ordinary arrays of arrays come in: a face of a real part costs 14 to 22 parts (a box 14.3, a plate with 100 holes
     21.6), and a triangle of a mesh made a shape about 11, so the bound is **about 230,000 to 350,000 faces of real
     parts**, or about 450,000 triangles of a converted mesh (review 5's measure). A 20 by 20 array of a 300-face part, or
@@ -6431,7 +6440,13 @@ node after the selected one, named after the file, one undo step. Every head imp
     `MaxPlacementItems`, **2,000,000**. Kerf doesn't say how many it counted, so each shape is charged the limit it was
     read within, measured with Kerf's own limit: first 10, then twice as many each time Kerf refuses it for that limit
     alone, up to what is left, so it is charged at most twice Kerf's count (or 10), and each reading refused on the way
-    stops as its count passes, before anything is built (the placements are the data's first section). Past it the
+    stops as its count passes, before anything is built (the placements are the data's first section), though each
+    decodes the shape's bytes first, about four times their size in memory (review 8, N1: 15 readings of a 4.2 MB shape
+    of 20,000 copies took 272 ms and 309 MB besides the read itself; at the 256 MB a shape may hold, 18 readings would
+    take some seconds and about 19 GB, all of it garbage at once, Cancel heard). A start nearer the shape's count would
+    need its table of placements read, which Kerf now does; recorded, until Kerf reports its count (the request below).
+    Once nothing is left, each shape is still read within one item, so the document's bound can be passed by one item a
+    shape whose placements Kerf counts at one or none (review 8, N2): at most 20,000 items. Past it the
     document is refused (`swarf.import-too-large`, "The shape of … holds more placements than Swarf reads: Kerf's reading
     of its table of placements, with every shape's before it, makes more than the 2,000,000 items Swarf reads in a
     FreeCAD document (as several hundred thousand holes or other features patterned into one part would; 20,000 placed
@@ -6475,8 +6490,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     (`swarf.import-freecad-placement`); so do a container placed, or a solid reaching, more than 10 km from the origin,
     said as lying farther than Swarf imports (a site's survey coordinates aren't a part Swarf models; *reworded* by
     review 2). A solid's reach is read through the box seam (C32), by a box that holds it: one that no finite box holds (a
-    damaged face) comes in, said (`swarf.box-unknown`, "… in … : Kerf can't bound this part (its box isn't finite), so
-    its size and where it lies aren't known."), never measured as lying 1e100 mm away (*changed* 6 December 2026,
+    damaged face) comes in, said (`swarf.box-unknown`, "… in … comes in, but Kerf can't bound it (no finite box is known
+    to hold it), so its size and where it lies aren't known."; *corrected* by review 8, N4), never measured as lying 1e100 mm away (*changed* 6 December 2026,
     unparking: the reader read `Bounds()` as a figure, which C32's source test refuses, and said such a solid as
     farther than Swarf imports; the branch's targeted runs never ran that test). A solid stored mirrored
     or scaled (a negative volume, or a location that isn't rigid, which FreeCAD never writes) is left out, said

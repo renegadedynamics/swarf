@@ -113,14 +113,23 @@ boxes known or not (decision 5051, `ShapeBox`; Swarf's request 66, its second ha
   its check for a scale, an edge's curves, version-1 faces), and the copy a scaled root needs (`MaxExpandedShapes`),
   each before the work, refuses past them with `exchange.limit-exceeded` and its `count` and `limit`, hears Cancel
   throughout, refuses a placement that isn't rigid (`exchange.malformed`, `placement`, `departure`) and gives every fault
-  as its failure (`engine.fault`). The FreeCAD reader's own reading of each BREP's tables (reviews 4 to 7) is gone; it
-  reads each shape within Kerf's limits (C28).*
-- *Two things Kerf's read doesn't give, which Swarf works round (C28), each a request below if the owner wants it
-  cleaner:*
+  as its failure (`engine.fault`). The FreeCAD reader's own reading of each BREP's table of placements (reviews 5 to 7)
+  is gone; it reads each shape within Kerf's limits (C28).*
+- *Three things Kerf's read doesn't give, which Swarf works round (C28), each a request if the owner wants it cleaner:*
+  - *Kerf builds every sub-shape its table of shapes names, about 200 bytes apiece, bounded only by the data's bytes,
+    and hears Cancel only between the table's entries: a shell naming one face 20,000,000 times (683 KB zipped) held
+    4 GB, and one of 4,000,000 held Cancel for up to 2.2 s. So Swarf still counts the table of shapes itself, as Kerf
+    reads it, before Kerf reads it (its counter of review 4, restored by its review 8). The request: a limit on the
+    sub-shapes a BREP read builds, counted as it reads the table, and Cancel heard within an entry. And Kerf takes any
+    character as a name's orientation (`x25 0` reads as a forward one), where OCCT writes only `+ - i e`.*
   - *Kerf doesn't say how many items a read counted, so a document's placements, which Kerf can't see across its shapes,
     are measured by Kerf's own limit, doubled from 10 until it reads (each shape charged at most twice Kerf's count).*
   - *Kerf makes a scaled root part of the geometry without a word, so Swarf gives it no room for that copy
     (`MaxExpandedShapes` 0) and tells the refusal by its limit, 0.*
+- *Kerf's `Brep.Read` writes to standard output as it reads (OCCT's console lines: "File was not written with this
+  version of the topology", "Not a TShape table", "Interrupted by the user"), seen in the FreeCAD reader's probes
+  (review 8, N5). A library a desktop app reads files through shouldn't write to the console: a request to say these as
+  diagnostics, or not at all.*
 - *`CheckedBoundingBox` returns a `ShapeBox` (known, an enclosure or unknown, with its reason): the box seam (C32) reads
   it in place of the result, with Swarf's own words and rules as they were. `Renderer.DefaultMeshOptions` is a result.
   Request 66 (b) is answered (Kerf's mesh defaults cope with a box that isn't known); the seam's own fineness rule stays
