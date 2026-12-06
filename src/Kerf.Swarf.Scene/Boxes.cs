@@ -106,11 +106,10 @@ static partial class Boxes
             return new Boxed(Kerf.Geometry.BoundingBox.Empty);
         }
 
-        Kerf.Geometry.BoundingBox box;
-        Kerf.Diagnostic? fallback;
+        Kerf.Geometry.ShapeBox box;
         try
         {
-            (box, fallback) = Kerfs(shape, optimal);
+            box = Kerfs(shape, optimal);
         }
         catch (System.Exception e) when (Refuses(e))
         {
@@ -120,7 +119,10 @@ static partial class Boxes
             return Boxed.Refusal(Kerf.Diagnostic.FromException(e));
         }
 
-        return fallback is null ? Boxed.From(box) : Boxed.Fallen(fallback, coarse: IsBounded(box));
+        // From Kerf 0.10.0-offline.22 (its decision 5051) Kerf says itself whether the box is known: an enclosure is a finite box
+        // that holds the shape but may be larger (Swarf's coarse box), and an unknown one has no finite box; either has its
+        // reason (measurement.box-fallback).
+        return box.Kind == Kerf.Geometry.ShapeBoxKind.Known ? Boxed.From(box.Box) : Boxed.Fallen(box.Reason!, coarse: box.Kind == Kerf.Geometry.ShapeBoxKind.Enclosure);
     }
 
     /// <summary>Whether an exception from Kerf's box is Kerf's own refusal by Kerf's marks: its failure
@@ -132,22 +134,23 @@ static partial class Boxes
         !Kerf.Diagnostic.IsKernelBug(e);
 
     /// <summary>
-    /// Kerf's box of a shape, and Kerf's warning where it held a face only by a coarser enclosure than asked
-    /// (<c>measurement.box-fallback</c>), else null. Read as a result, not by <c>Bounds()</c>, which raises that warning into
-    /// whatever capture is open: a part's box is worked out once and kept, so it would land on whichever node or surface
-    /// asked first, and nowhere after. A mesh's face is boxed by its triangles (from Kerf 0.10.0-offline.19).
+    /// Kerf's box of a shape as Kerf knows it (from Kerf 0.10.0-offline.22, its decision 5051): known, an enclosure where it
+    /// held a face only by a coarser box than asked, or unknown, with the reason (<c>measurement.box-fallback</c>). Read as a
+    /// value, not by <c>Bounds()</c>, which raises that warning into whatever capture is open: a part's box is worked out once
+    /// and kept, so it would land on whichever node or surface asked first, and nowhere after. A mesh's face is boxed by its
+    /// triangles (from Kerf 0.10.0-offline.19).
     /// </summary>
-    public static (Kerf.Geometry.BoundingBox Box, Kerf.Diagnostic? Fallback) Kerfs(Shape shape, bool optimal)
+    public static Kerf.Geometry.ShapeBox Kerfs(Shape shape, bool optimal)
     {
         var read = Kerf.Measurement.MeasureOperations.CheckedBoundingBox(shape, optimal);
         // <not-exported>
 #if !SWARF_SCENE
-        // A test's throw at the box read (KerfSeam.Throwing("box", …)), as Kerf would throw it here: so each catch that reads
-        // a box is shown to say Kerf's refusal, Kerf's bug and Swarf's own each as what it is.
-        read = KerfSeam.Planted("box", read);
+        // A test's throw at the box read (KerfSeam.Throwing("box", …)), or a failure planted there, as Kerf would throw it
+        // here: so each catch that reads a box is shown to say Kerf's refusal, Kerf's bug and Swarf's own each as what it is.
+        read = KerfSeam.Planted("box", Kerf.Result<Kerf.Geometry.ShapeBox>.Success(read)).Value;
 #endif
         // </not-exported>
-        return (read.Value, read.Diagnostics.FirstOrDefault(d => d.Code == Kerf.Measurement.MeasureOperations.BoxFallback));
+        return read;
     }
 }
 
@@ -257,7 +260,16 @@ static partial class Boxes
         {
             try
             {
-                edges = edges.Union(Kerfs((Shape)e, optimal: true).Box);
+                // An edge Kerf holds only by a coarser box still bounds where the faces meet, as its box did before
+                // Kerf 0.10.0-offline.22 said so; one with no finite box leaves the extent unknown.
+                if (Kerfs((Shape)e, optimal: true).TryGetEnclosure(out var held))
+                {
+                    edges = edges.Union(held);
+                }
+                else
+                {
+                    refused = true;
+                }
             }
             catch (Exception x) when (Refuses(x))
             {
@@ -284,7 +296,8 @@ static partial class Boxes
     {
         if (Loose(shape).IsKnown)
         {
-            return (Renderer.DefaultMeshOptions(shape.AsShape()), true);
+            // Kerf's own, which from Kerf 0.10.0-offline.22 is a result: a known box always gives the options.
+            return (Renderer.DefaultMeshOptions(shape.AsShape()).Value, true);
         }
 
         var (view, _) = ViewTolerances(shape);
