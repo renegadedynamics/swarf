@@ -301,8 +301,19 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.18`** (3 December 2026,
-  `kerf/offline-18`), Kerf's `integration/offline` at 562561a56, which adds to offline.17 boxes for a face with an edge it
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.21`** (6 December 2026,
+  `kerf/offline-21`), Kerf's `integration/offline` at 5a157665d, which adds to offline.19 offsets and thickenings of
+  moved, turned and mirrored cones and spheres built exactly, a pointed cone's side thickened either way built (Swarf's
+  request 68), and a point that isn't provably round refused (`offset.cone-apex`); a STEP read bounded by the nodes and
+  copies its data makes it build (`exchange.limit-exceeded`), with shared parts one node and a fault of the reader's own
+  a failure (`engine.fault`), not an exception; the `SelectFrom` race fixed; a mirror-matched loft refused
+  (`construction.loft-folds`); and an approximation kept past its tolerance with nothing watching thrown as an
+  `ArithmeticException` Kerf marks as its own (`geometry.conversion-inexact`), where it was an `InvalidOperationException`.
+  Swarf compiled unchanged; it says the new refusals in its own words, catches the new exception where it caught the old,
+  and no kept result moved past its last digits (`docs/kerf-requests.md`). offline.19 (4 December 2026,
+  `kerf/offline-19`), Kerf's `integration/offline` at 78d15941a, added valid faces' boxes, said where they fall back
+  (C32), copies and the nearest other answer in a sketch's solve, and Booleans and measuring with a mesh. offline.18
+  (3 December 2026, `kerf/offline-18`), Kerf's `integration/offline` at 562561a56, added to offline.17 boxes for a face with an edge it
   can't read, as only a damaged shape has (decision 12602): bounded by its edges, its surface's whole range, or a projection of
   the edge, else the whole space, where they were up to 19 short; and a turned face past its meridian's trim boxed there. No
   public API or diagnostic changed, and Swarf compiled unchanged. Probed against offline.17, no STEP file Swarf imports (72
