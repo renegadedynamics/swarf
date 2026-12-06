@@ -167,6 +167,65 @@ public sealed class ImportTests
         Assert.All(solids, s => Assert.Contains(exported, e => Near(e, ((Shape)s).Bounds().Min)));
     }
 
+    [Fact]
+    public async Task A_STEP_part_placed_in_two_assemblies_comes_in_at_each_place()
+    {
+        // From Kerf 0.10.0-offline.21 (its decisions 7001 to 7008, Swarf's request 70) a STEP model holds one node for a
+        // shared part, in every place it is placed: one object, reached by two paths. Swarf's walk places it by each path,
+        // so it comes in twice, once where each assembly puts it, each named.
+        Placement At(double x, double y, double z) => new Location(new Vector3D(x, y, z)).ToPlacement();
+        var peg = Kerf.Exchange.ModelNode.Part(Solid.MakeBox(1, 1, 1), "peg");
+        var left = Kerf.Exchange.ModelNode.Assembly([peg], "left", At(0, 0, 0));
+        var right = Kerf.Exchange.ModelNode.Assembly([peg], "right", At(10, 0, 0));
+        var both = Kerf.Exchange.ModelNode.Assembly([left, right], "both", At(0, 0, 0));
+        using var stream = new MemoryStream();
+        Assert.True(Kerf.Exchange.Step.Write(both, stream, cancellationToken: Token).IsSuccess);
+        var bytes = stream.ToArray();
+        var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "shared.step", bytes));
+        var solids = value.Part.Solids();
+        Assert.Equal(2, solids.Count);
+        Assert.Equal(["peg", "peg"], value.BodyNames);
+        var corners = solids.Select(s => ((Shape)s).Bounds().Min).ToList();
+        Assert.Contains(corners, c => Near(new Point3D(0, 0, 0), c));
+        Assert.Contains(corners, c => Near(new Point3D(10, 0, 0), c));
+        Assert.Equal(2, Volumes.Of(value.Part).Value, 6);
+        Assert.Contains(value.Warnings, w => w.Code == "swarf.import-step-flattened");
+    }
+
+    [Fact]
+    public async Task A_STEP_file_past_Kerfs_limits_or_that_faults_Kerfs_reader_is_said_so_never_as_unreadable_alone()
+    {
+        // Kerf 0.10.0-offline.21 (its decisions 7001 to 7008) refuses a file past its read limits before building any of it,
+        // and gives a fault of its reader's own as a failure (engine.fault) where it threw. No small file is known to make
+        // the reader fault, so both are planted where Swarf reads Kerf's answer.
+        var box = Step(Solid.MakeBox(1, 1, 1));
+        using (KerfSeam.Faults((site, _) => site == "step-read"
+                   ? [Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("exchange.limit-exceeded"), "The STEP data's model has 1111111 nodes … (ReadLimits.MaxNodes).")
+                       .WithValue("count", 1111111).WithValue(Kerf.DiagnosticValue.Limit, 1000000)]
+                   : null))
+        {
+            var past = Assert.IsType<ErrorValue>(await Imported(BuiltIn.ImportStepId, "many.step", box));
+            Assert.Equal("swarf.import-too-large", past.Code);
+            Assert.Equal("many.step is past the limits Swarf reads a STEP file within.", past.Message);
+            Assert.StartsWith("It may be a file made to fill memory.", past.Try, StringComparison.Ordinal);
+            Assert.Contains("ReadLimits.MaxNodes", past.Detail, StringComparison.Ordinal);
+            Assert.False(FaultCodes.Of(past));
+        }
+
+        using (KerfSeam.Faults((site, _) => site == "step-read"
+                   ? [Kerf.Diagnostic.Error(new Kerf.DiagnosticCode(KerfFaults.Fault), "The STEP data couldn't be read: Kerf's reader met a fault of its own (a NullReferenceException), which is a bug in Kerf.")]
+                   : null))
+        {
+            var fault = Assert.IsType<ErrorValue>(await Imported(BuiltIn.ImportStepId, "damaged.step", box));
+            Assert.Equal(KerfFaults.Fault, fault.Code);
+            Assert.Equal("Kerf couldn't read damaged.step: its reader met a fault of its own, a bug in Kerf. The file may be damaged too.", fault.Message);
+            Assert.EndsWith(Explain.Report, fault.Try, StringComparison.Ordinal);
+            Assert.Contains("NullReferenceException", fault.Detail, StringComparison.Ordinal);
+            // A bug in Kerf, so Report a problem… is offered.
+            Assert.True(FaultCodes.Of(fault));
+        }
+    }
+
     private static bool Near(Point3D a, Point3D b) => Math.Abs(a.X - b.X) < 1e-6 && Math.Abs(a.Y - b.Y) < 1e-6 && Math.Abs(a.Z - b.Z) < 1e-6;
 
     // A STEP text's length units, by their entity numbers ("#12").
