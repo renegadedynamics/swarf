@@ -1178,14 +1178,14 @@ public sealed class FreeCadImportTests
     [Fact]
     public void The_placements_bound_is_the_documents_over_every_shape_read()
     {
-        // Two shapes of 1,200 moves each: within 2,400, both come in; within 2,000, the second is refused. The tests' bound is
-        // smaller; the rule is the same.
+        // Two shapes of 1,200 moves each, each move counted as made and as hashed to number it (2,400 a shape): within 4,800,
+        // both come in; within 4,000, the second is refused. The tests' bound is smaller; the rule is the same.
         var moves = RootPlaced([.. Enumerable.Range(0, 1200).Select(i => PlaceText([1, 0, 0, i, 0, 1, 0, 0, 0, 0, 1, 0], "R"))], 1);
         var doc = Fcstd([new Fc("A", "Part::Feature") { ShapeBytes = moves }, new Fc("B", "Part::Feature") { ShapeBytes = moves }], gui: false);
-        Assert.Equal(2, FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxPlacementItems = 2_400 }).Bodies.Count);
-        var refused = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxPlacementItems = 2_000 }));
+        Assert.Equal(2, FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxPlacementItems = 4_800 }).Bodies.Count);
+        var refused = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxPlacementItems = 4_000 }));
         Assert.StartsWith("The shape of \"B\" in two.FCStd holds more placements than Swarf reads", refused.Said, StringComparison.Ordinal);
-        Assert.Contains("more than the 2,000 items", refused.Said, StringComparison.Ordinal);
+        Assert.Contains("more than the 4,000 items", refused.Said, StringComparison.Ordinal);
     }
 
     [Fact]
