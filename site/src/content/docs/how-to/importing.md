@@ -55,7 +55,7 @@ features, constraints or expressions. To change the part, change it in FreeCAD, 
   are. A shape stored mirrored, scaled, sheared or stretched unevenly (which FreeCAD never writes) is left out and named
   rather than brought in wrong, at the wrong size or at a turn the file doesn't give, and so is one more than 10 km from
   the origin (a site's survey coordinates, say), farther than
-  Swarf imports.
+  Swarf imports. A solid whose extent Kerf can't work out (a damaged face) comes in, said: where it lies isn't known.
 - **Named, every time**, and left out: a **link** (to another FreeCAD document, or within this one, which Swarf doesn't
   place yet) and what a **link group** holds, what **isn't a solid** (a sketch shown, a surface, a wire, or loose faces
   beside a shape's solids), and what **isn't a shape** (a spreadsheet, a drawing page, a mesh). **Colours** are left out and said: Swarf colours bodies by its own palette.
@@ -72,23 +72,27 @@ features, constraints or expressions. To change the part, change it in FreeCAD, 
   solids as STEP from FreeCAD instead.
 
 A `.FCStd` is a zip, read with the same care as a 3MF: no more files, bytes or nesting than any real document needs, and
-nothing that would lead outside it. Its shapes are counted before they are read, each part counted every place it is
-used, so an array of arrays comes in (a 20 by 20 array of a 300-face part, or 500 screws with modelled threads), while a
-document holding more than 20,000 solids, or more than about a quarter of a million faces of real parts (230,000 to
-350,000, depending on the part; five million faces, edges and other parts, each counted every place it is used), is
-refused as soon as the count passes the bound rather than read for minutes; the shapes counted before that point have
-been read by then, so a document of heavy shapes can take as long to refuse as they take to read. A STEP of the same
-solids holds the same faces, so exporting one doesn't help: split the document in FreeCAD, or copy the parts you need
-into a document of their own and import each, and bring one copy of a pattern in and repeat it in Swarf. The placements
-inside each shape are counted too, and a shape whose table of placements is far larger than FreeCAD ever writes (more
-than a million items with the shapes before it; 20,000 placed copies count about 160,000) is refused as made by hand
-or damaged: recompute it in FreeCAD and save, which writes its placements anew.
+nothing that would lead outside it. Each shape is read by Kerf within limits on what its data can make the reading do,
+and one that lists its parts, or its edges' curves, so many times over that reading it would take too long is refused.
+What each shape holds is counted as soon as it is read, each part counted every place it is used, so an array of
+arrays comes in (a 20 by 20 array of a 300-face part, or 500 screws with modelled threads), while a document holding
+more than 20,000 solids, or more than about a quarter of a million faces of real parts (230,000 to 350,000, depending on
+the part; five million faces, edges and other parts, each counted every place it is used), is refused as soon as the
+count passes the bound rather than read for minutes; the shapes counted before that point have been read by then, so a
+document of heavy shapes can take as long to refuse as they take to read. A STEP of the same solids holds the same
+faces, so exporting one doesn't help: split the document in FreeCAD, or copy the parts you need into a document of
+their own and import each, and bring one copy of a pattern in and repeat it in Swarf. The placements inside each shape
+are counted too, by Kerf as it reads them, and a document whose shapes' placements are far more than FreeCAD writes
+(more than two million items together; 20,000 placed copies make about 130,000, a plate of 3,000 holes about 12,000) is
+refused the same way; a document of few shapes refused so may be damaged: recompute it in FreeCAD and save, which
+writes its placements anew.
 
 The count covers faces, not how detailed their curves are: many copies of a part whose surfaces are very detailed (an
 imported logo outline of thousands of points, say) can take minutes to check, and thousands of such copies can take
 hours (about a minute and a half for 1,000 copies of a detailed part; 35 minutes for 19,000 copies of a 10,000-point
-outline). **Cancel** is always heard: it stops the import at any point, though inside a single very detailed solid it
-can take a few seconds, up to about ten, to stop.
+outline), and so can a few kilobytes made to be slow (hundreds of boxes whose every face and edge is placed by a chain
+of hundreds of moves can take minutes). **Cancel** is always heard: it stops the import at any point, Kerf's reading of
+a shape included, though inside a single very detailed solid it can take a few seconds, up to about ten, to stop.
 
 ## STL: a mesh, cut and joined as its solid
 
