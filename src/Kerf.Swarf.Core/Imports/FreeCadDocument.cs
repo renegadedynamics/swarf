@@ -71,6 +71,15 @@ public static class FreeCadDocument
         /// 300 faces about 5,000; a 20 by 20 array of that part about 2 million; 20,000 boxes 1.7 million.</summary>
         public long MaxShapeParts { get; init; } = 5_000_000;
 
+        /// <summary>The most items the shapes' tables of placements may make or walk together (review 6, M1). A BREP's
+        /// placement is a chain of items, and a product of earlier placements copies its right-hand chain, up to 1,000 items,
+        /// so a line of 18 bytes can make 1,000 items that Kerf keeps (about 170 bytes each): a document of 116 KB held 8 GB.
+        /// Every item is counted as Kerf's reading makes or walks it (made, joined in a product, counted, hashed), a repeated
+        /// product's again, so the count is Kerf's cost or a little more, in time as in memory. FreeCAD writes a placement or
+        /// two for each placed part of a shape, of one to three items: 20,000 placed copies, moved once to three times, count
+        /// about 160,000. A million is six times that, and Kerf's reading at the bound takes a second or two.</summary>
+        public long MaxPlacementItems { get; init; } = 1_000_000;
+
         /// <summary>The farthest from the origin, in millimetres, a container may be placed or a solid may reach (10 km): what
         /// lies farther (a site's survey coordinates, a placement gone wrong) isn't a part Swarf models, so it is left out and
         /// said, never brought in.</summary>
@@ -291,7 +300,11 @@ public static class FreeCadDocument
     // refuse too (but Swarf never hands Kerf what it couldn't count). RootScaled where the shape itself is placed with a scale
     // or a mirror (review 5, S1): Kerf's Brep.Read makes a scale on the root's own placement part of the geometry and says
     // nothing (it refuses one only below the root), so a box would come in at twice its size, or a thousandth, unless said.
-    private readonly record struct FreeCadCounted(FreeCadHeld? Held, bool NoTable, string? Why, bool RootScaled = false);
+    // NotRigid where any item of its table of placements isn't rigid once its scale is taken out (a shear, an uneven scale;
+    // review 6, S1): Kerf squares such a matrix up and says nothing, so a sheared box would come in turned 45°. PlaceItems is
+    // how many items its placements made, and TooManyPlaces where that passed what was left of the document's bound, at
+    // which the counting stopped (review 6, M1).
+    private readonly record struct FreeCadCounted(FreeCadHeld? Held, bool NoTable, string? Why, bool RootScaled = false, bool NotRigid = false, long PlaceItems = 0, bool TooManyPlaces = false);
 
     // Counts a BREP's table of shapes as Kerf reads it, text or binary (Kerf tells them apart by the first line, as here). The
     // table follows the geometry, whose layout is long to follow; it is found instead by its word, "TShapes", which a table
@@ -299,7 +312,11 @@ public static class FreeCadDocument
     // Kerf's reader reads it (OCCT's BRepTools_ShapeSet and BinTools_ShapeSet, ported), character by character for text, so
     // the shapes counted are the ones Kerf would build: each shape's type, its geometry's fields (skipped, as only their
     // layout matters), its flags and its list of sub-shapes, each "orientation, number from the end, placement", ending "*".
-    private static FreeCadCounted FreeCadCount(byte[] data, System.Threading.CancellationToken token)
+    //
+    // Its placements come first (review 6, M1), and are counted with a table of shapes or without one: Kerf reads them before it
+    // looks for the shapes, so data with no table of shapes can still make Kerf hold gigabytes. `places` is how many items the
+    // placements may still make in the document; past it the counting stops, said as TooManyPlaces.
+    private static FreeCadCounted FreeCadCount(byte[] data, long places, System.Threading.CancellationToken token)
     {
         var start = 0;
         while (start < data.Length && data[start] is (byte)'\r' or (byte)'\n')
@@ -309,32 +326,43 @@ public static class FreeCadDocument
 
         var binary = new System.ReadOnlySpan<byte>(data, start, data.Length - start).StartsWith("Open CASCADE Topology V"u8);
         var table = System.MemoryExtensions.IndexOf(new System.ReadOnlySpan<byte>(data), "TShapes"u8);
-        if (table < 0)
-        {
-            return new FreeCadCounted(null, true, null);
-        }
-
-        if (System.MemoryExtensions.IndexOf(new System.ReadOnlySpan<byte>(data, table + 1, data.Length - table - 1), "TShapes"u8) >= 0)
+        if (table >= 0 && System.MemoryExtensions.IndexOf(new System.ReadOnlySpan<byte>(data, table + 1, data.Length - table - 1), "TShapes"u8) >= 0)
         {
             return new FreeCadCounted(null, false, "It holds two tables of shapes, which OCCT never writes.");
         }
 
-        var reader = new FreeCadBrep(data, token);
+        // With no table of shapes, only the placements are followed, and Kerf, which then makes no shape, says why.
+        var noTable = table < 0;
+        var reader = new FreeCadBrep(data, places, token);
         try
         {
-            return binary ? reader.Binary(table) : reader.Text(table);
+            var counted = binary ? reader.Binary(noTable ? data.Length : table) : reader.Text(noTable ? data.Length : table);
+            return counted with { PlaceItems = reader.Made };
         }
         catch (FreeCadBrep.Stop)
         {
-            return new FreeCadCounted(null, false, "Its table of shapes can't be followed as OCCT writes one.");
+            return noTable
+                ? new FreeCadCounted(null, true, null, PlaceItems: reader.Made)
+                : new FreeCadCounted(null, false, "Its table of shapes can't be followed as OCCT writes one.", PlaceItems: reader.Made);
+        }
+        catch (FreeCadBrep.TooMany)
+        {
+            return new FreeCadCounted(null, false, null, PlaceItems: reader.Made, TooManyPlaces: true);
         }
     }
 
     // OCCT's BREP read as Kerf reads it, to count its shapes and nothing more (FreeCadCount).
-    private sealed class FreeCadBrep(byte[] data, System.Threading.CancellationToken token)
+    private sealed class FreeCadBrep(byte[] data, long places, System.Threading.CancellationToken token)
     {
         // Where Kerf's reader would throw, or its stream fail and then throw: the table can't be followed.
         public sealed class Stop : System.Exception;
+
+        // Where the placements have made more items than the document has left (review 6, M1): the counting stops there, so
+        // it never holds more items than the bound.
+        public sealed class TooMany : System.Exception;
+
+        // How many items the placements have made or walked, as Kerf's reading makes or walks them, a repeated product's again.
+        public long Made { get; private set; }
 
         private const long Most = 1L << 60;
         private const int Compound = 0, CompSolid = 1, Solid = 2, Shell = 3, Face = 4, Wire = 5, Edge = 6, Vertex = 7;
@@ -389,7 +417,7 @@ public static class FreeCadDocument
 
         private FreeCadCounted Counted(int root, Place? placed = null) =>
             new(root == 0 ? new FreeCadHeld(0, 0, 0) : new FreeCadHeld(_parts[root], _solids[root], _loose[root]), false, null,
-                root != 0 && Scaled(placed));
+                root != 0 && Scaled(placed), root != 0 && _notRigid);
 
         // ----- Placements (review 5, S1): the table of locations, read as Kerf reads it, for the root's own placement alone.
         //
@@ -402,14 +430,33 @@ public static class FreeCadDocument
         // tails as Kerf's do, so this costs what Kerf's own reading of the section costs. Only the scale is worked out: a
         // chain's is the product of its items' scales to their powers, each item's the cube root of its matrix's determinant,
         // as Kerf's (OCCT's gp_Trsf::SetValues) is, negative for a mirror.
+        //
+        // Each item made or walked is counted against the document's bound as Kerf's reading makes or walks it (review 6, M1): a
+        // product copies its right-hand chain, so a table of short lines can make millions of items, which Kerf keeps, and a
+        // line naming a long chain costs Kerf its length to count and to hash. So the counting stops as the bound is passed,
+        // having made no more items than it. A chain keeps its length and its hash, worked out from its tail's as it is made,
+        // so the counter itself never walks one to measure or hash it.
         private sealed class Place(int item, int power, Place? next)
         {
             public readonly int Item = item;
             public readonly int Power = power;
             public readonly Place? Next = next;
+            public readonly int Length = 1 + (next?.Length ?? 0);
+            public readonly int Hash = System.HashCode.Combine(next?.Hash ?? 17, item, power);
 
             // Kerf keeps a chain's inverse on its head, so asking for it again shares it.
             public Place? Inverse;
+        }
+
+        // An item made, or an item of a chain joined in a product (which makes it, unless it cancels), counted: so the count
+        // bounds the time the placements take as well as what they hold.
+        private void Count(long items = 1)
+        {
+            Made += items;
+            if (Made > places)
+            {
+                throw new TooMany();
+            }
         }
 
         // Chains compared as Kerf's set of placements compares them: the same items to the same powers, in order.
@@ -417,6 +464,11 @@ public static class FreeCadDocument
         {
             public bool Equals(Place? x, Place? y)
             {
+                if (x is not null && y is not null && x.Length != y.Length)
+                {
+                    return false;
+                }
+
                 for (; x is not null && y is not null; x = x.Next, y = y.Next)
                 {
                     if (ReferenceEquals(x, y))
@@ -433,16 +485,7 @@ public static class FreeCadDocument
                 return x is null && y is null;
             }
 
-            public int GetHashCode(Place obj)
-            {
-                var hash = 17;
-                for (var p = obj; p is not null; p = p.Next)
-                {
-                    hash = System.HashCode.Combine(hash, p.Item, p.Power);
-                }
-
-                return hash;
-            }
+            public int GetHashCode(Place obj) => obj.Hash;
         }
 
         // Kerf's bound on a placement's items (LocationSet.MaxLocationItems).
@@ -450,6 +493,8 @@ public static class FreeCadDocument
         private readonly System.Collections.Generic.List<double> _itemScales = [];
         private readonly System.Collections.Generic.List<Place> _places = [];
         private readonly System.Collections.Generic.HashSet<Place> _placed = new(new SamePlace());
+        private readonly System.Collections.Generic.List<Place> _items = [];
+        private bool _notRigid;
 
         // Whether a placement scales or mirrors: by more than a part in a billion, as the faces' placements are judged (NaN is
         // never 1).
@@ -469,30 +514,44 @@ public static class FreeCadDocument
         private void Item(System.ReadOnlySpan<double> m)
         {
             var det = (m[0] * ((m[5] * m[10]) - (m[6] * m[9]))) - (m[1] * ((m[4] * m[10]) - (m[6] * m[8]))) + (m[2] * ((m[4] * m[9]) - (m[5] * m[8])));
-            _itemScales.Add(det > 0 ? System.Math.Pow(det, 1.0 / 3.0) : -System.Math.Pow(-det, 1.0 / 3.0));
+            var scale = det > 0 ? System.Math.Pow(det, 1.0 / 3.0) : -System.Math.Pow(-det, 1.0 / 3.0);
+            _itemScales.Add(scale);
+
+            // Rigid once its scale is taken out (review 6, S1): its columns, divided by the scale, orthonormal to a part in a
+            // billion. Kerf (as OCCT's gp_Trsf::SetValues) squares up a matrix that isn't, and says nothing, so a shear comes in
+            // turned and an uneven scale at a size the file doesn't give. FreeCAD and Kerf write only rigid placements, so one
+            // anywhere in the table, used by the root or below it, is enough to leave the shape out. NaN is never rigid.
+            System.Span<double> c = [m[0] / scale, m[4] / scale, m[8] / scale, m[1] / scale, m[5] / scale, m[9] / scale, m[2] / scale, m[6] / scale, m[10] / scale];
+            for (var i = 0; i < 3; i++)
+            {
+                for (var j = i; j < 3; j++)
+                {
+                    var dot = (c[3 * i] * c[3 * j]) + (c[(3 * i) + 1] * c[(3 * j) + 1]) + (c[(3 * i) + 2] * c[(3 * j) + 2]);
+                    if (!(System.Math.Abs(dot - (i == j ? 1 : 0)) <= 1e-9))
+                    {
+                        _notRigid = true;
+                    }
+                }
+            }
+
+            Count();
             Number(new Place(_itemScales.Count - 1, 1, null));
         }
 
         // Numbered where it isn't nothing and isn't a chain already numbered.
         private void Number(Place? placed)
         {
+            // Kerf hashes the chain, item by item, to find whether it is numbered: a line naming a long chain again makes
+            // nothing, but costs Kerf the chain's length, so that is counted too.
+            Count(placed?.Length ?? 0);
             if (placed is not null && _placed.Add(placed))
             {
                 _places.Add(placed);
             }
         }
 
-        // A chain's items, counted as far as one past Kerf's bound.
-        private static int Items(Place? placed)
-        {
-            var n = 0;
-            for (; placed is not null && n <= MostItems; placed = placed.Next)
-            {
-                n++;
-            }
-
-            return n;
-        }
+        // A chain's items, as far as one past Kerf's bound (as Kerf counts them).
+        private static int Items(Place? placed) => System.Math.Min(placed?.Length ?? 0, MostItems + 1);
 
         // `left * right` (TopLoc_Location::Multiplied): right's items, last first, each put at the head of left, joining a head
         // of the same item.
@@ -508,7 +567,8 @@ public static class FreeCadDocument
                 return left;
             }
 
-            var items = new System.Collections.Generic.List<Place>();
+            var items = _items;
+            items.Clear();
             for (var p = right; p is not null; p = p.Next)
             {
                 items.Add(p);
@@ -518,6 +578,7 @@ public static class FreeCadDocument
             for (var i = items.Count - 1; i >= 0; i--)
             {
                 Step();
+                Count();
                 var power = items[i].Power;
                 if (head is not null && head.Item == items[i].Item)
                 {
@@ -547,6 +608,7 @@ public static class FreeCadDocument
                 for (var p = placed; p is not null; p = p.Next)
                 {
                     Step();
+                    Count();
                     inverse = new Place(p.Item, unchecked(-p.Power), inverse);
                 }
 
@@ -571,6 +633,7 @@ public static class FreeCadDocument
 
             if (placed.Next is null)
             {
+                Count();
                 return new Place(placed.Item, unchecked(placed.Power * power), null);
             }
 
@@ -610,6 +673,8 @@ public static class FreeCadDocument
                 throw new Stop();
             }
 
+            // Kerf counts both chains' items, walking each, before it multiplies them.
+            Count(items + Items(right));
             return Times(Powered(placed, power), right);
         }
 
@@ -1102,6 +1167,10 @@ public static class FreeCadDocument
 
             // The placements, which follow the version: the root's own is judged by them.
             TextPlaces();
+            if (table >= data.Length)
+            {
+                return new FreeCadCounted(null, true, null); // no table of shapes: only its placements were followed
+            }
 
             // The table's word as Kerf compares it, a C string: up to a NUL, if the word holds one.
             _at = table;
@@ -1390,6 +1459,10 @@ public static class FreeCadDocument
 
             // The placements, which follow the version: the root's own is judged by them.
             BinaryPlaces();
+            if (table >= data.Length)
+            {
+                return new FreeCadCounted(null, true, null); // no table of shapes: only its placements were followed
+            }
 
             // "TShapes", the white space after it, the count as text, then the line's end.
             _at = table + 7;
@@ -2537,7 +2610,7 @@ public static class FreeCadDocument
         // read hold together, against the document's bounds.
         var readFor = new System.Collections.Generic.Dictionary<string, FreeCadObject>(System.StringComparer.Ordinal);
         var sameShape = new System.Collections.Generic.List<string>();
-        long solidsHeld = 0, partsHeld = 0;
+        long solidsHeld = 0, partsHeld = 0, placeItems = 0;
         // Each solid kept, named once every one is known: its object, its number in that object's shape, and whether that
         // shape holds several.
         var kept = new System.Collections.Generic.List<(FreeCadObject Of, global::Kerf.Topology.Shape Solid, int Index, bool Several)>();
@@ -2667,7 +2740,18 @@ public static class FreeCadDocument
 
             // What it holds, counted before Kerf reads it (review 4, M1): reading it, finding its solids and checking each cost
             // what it holds, which a few bytes can make millions, so the document is refused past its bounds before any of that.
-            var counted = FreeCadCount(brep, token);
+            var counted = FreeCadCount(brep, limits.MaxPlacementItems - placeItems, token);
+
+            // Its placements' items, counted with every shape's before (review 6, M1): a table of short lines can make Kerf hold
+            // gigabytes, so the document is refused as the count passes its bound, before Kerf reads this shape.
+            placeItems += counted.PlaceItems;
+            if (counted.TooManyPlaces || placeItems > limits.MaxPlacementItems)
+            {
+                throw new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The shape of {o.Said} in {fileName} holds more placements than Swarf reads: its table of placements makes more than the {limits.MaxPlacementItems:N0} items Swarf reads in a FreeCAD document, with every shape's before it. FreeCAD writes a placement or two for each placed part of a shape, so this was made by hand or damaged."),
+                    "Open the document in FreeCAD, recompute it (Ctrl+R) and save it again, which writes each shape's placements anew; if it stays, export the solids as STEP and import that.");
+            }
+
             if (counted.Why is { } cannot)
             {
                 unreadable.Add((o.Said, cannot));
@@ -2689,9 +2773,10 @@ public static class FreeCadDocument
                 }
             }
 
-            // A shape placed as a whole with a scale or a mirror (review 5, S1): Kerf would make the scale part of its geometry and
-            // say nothing, so it is left out before Kerf reads it (which spares Kerf folding a scale it may fail on).
-            if (counted.RootScaled)
+            // A shape placed as a whole with a scale or a mirror (review 5, S1), or whose table of placements holds one that isn't
+            // rigid (review 6, S1): Kerf would make the scale part of its geometry, or square the matrix up, and say nothing, so
+            // it is left out before Kerf reads it (which spares Kerf folding a scale it may fail on).
+            if (counted.RootScaled || counted.NotRigid)
             {
                 mirrored.Add(o.Said);
                 continue;
@@ -3105,7 +3190,7 @@ public static class FreeCadDocument
         if (mirrored.Count > 0)
         {
             notes.Add(new FreeCadNote("swarf.import-freecad-mirrored",
-                $"{Listed(mirrored)} in {fileName} {(mirrored.Count == 1 ? "is" : "are")} stored mirrored or scaled (inside out, or the wrong size), which FreeCAD never writes, so {(mirrored.Count == 1 ? "it is" : "they are")} left out.",
+                $"{Listed(mirrored)} in {fileName} {(mirrored.Count == 1 ? "is" : "are")} stored mirrored or scaled, or placed sheared or scaled unevenly (inside out, the wrong size, or at a turn the file doesn't give), which FreeCAD never writes, so {(mirrored.Count == 1 ? "it is" : "they are")} left out.",
                 "Open the document in FreeCAD, recompute it (Ctrl+R) and save it again; if it stays, export the solids as STEP and import that."));
         }
 

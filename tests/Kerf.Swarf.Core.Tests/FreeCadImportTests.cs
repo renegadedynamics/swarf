@@ -1020,6 +1020,193 @@ public sealed class FreeCadImportTests
         Assert.Contains("\"Scaled\"", Warned(value, "swarf.import-freecad-mirrored").Message, StringComparison.Ordinal);
     }
 
+    // ----- Review 6: placements that aren't rigid left out (S1), and the table of placements bounded (M1)
+
+    private const string ShearYByX = "1\n1 0 0 0\n1 1 0 0\n0 0 1 0";
+    private const string ShearXByY = "1\n1 1 0 0\n0 1 0 0\n0 0 1 0";
+    private const string Uneven = "1\n2 0 0 0\n0 1 0 0\n0 0 0.5 0";
+
+    // A matrix's twelve numbers as a text placement, each written as `format` writes it.
+    private static string PlaceText(double[] m, string format) =>
+        "1\n" + string.Join("\n", Enumerable.Range(0, 3).Select(r => string.Join(" ", m.Skip(4 * r).Take(4).Select(v => v.ToString(format, System.Globalization.CultureInfo.InvariantCulture)))));
+
+    // A turn by `angle` about the unit axis (x, y, z), moved by 3 along x, row by row.
+    private static double[] TurnAbout(double x, double y, double z, double angle)
+    {
+        double c = Math.Cos(angle), s = Math.Sin(angle), t = 1 - c;
+        return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, 3, t * x * y + s * z, t * y * y + c, t * y * z - s * x, 0, t * x * z - s * y, t * y * z + s * x, t * z * z + c, 0];
+    }
+
+    // Kerf (as OCCT's gp_Trsf::SetValues) takes the cube root of a matrix's determinant as its scale and squares the rest up,
+    // saying nothing: a shear `y += x` (determinant 1) came in turned 45°, and a scale of 2, 1, 0.5 at the box's stored size,
+    // which the file doesn't say. FreeCAD and Kerf write only rigid placements, so a table holding any other is left out.
+    [Theory]
+    [InlineData("a shear y += x at the root", new[] { ShearYByX }, 1)]
+    [InlineData("a shear x += y at the root", new[] { ShearXByY }, 1)]
+    [InlineData("an uneven scale 2, 1, 0.5 at the root", new[] { Uneven }, 1)]
+    [InlineData("a shear in the root's chain", new[] { Moved5, ShearYByX, "2 1 1 2 1 0" }, 3)]
+    [InlineData("a shear in the table the root doesn't use", new[] { Moved5, ShearYByX }, 1)]
+    public async Task A_shape_whose_table_of_placements_holds_one_that_isnt_rigid_is_left_out_said(string what, string[] places, int root)
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("C", "Part::Feature") { Label = "Sheared", ShapeBytes = RootPlaced(places, root) },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.True(value.BodyNames.SequenceEqual(["Other"]), what);
+        Assert.Equal(1, value.Part.Volume, 6);
+        Assert.Contains("\"Sheared\" (C) in part.FCStd is stored mirrored or scaled, or placed sheared or scaled unevenly", Warned(value, "swarf.import-freecad-mirrored").Message, StringComparison.Ordinal);
+    }
+
+    // Below the root: the solid's shell placed by the shear, or the uneven scale. Kerf's own check sees a scale of 1 there,
+    // and so does Swarf's check of the faces' placements, so only the table can tell.
+    [Theory]
+    [InlineData(ShearYByX)]
+    [InlineData(Uneven)]
+    public async Task A_shell_placed_by_a_placement_that_isnt_rigid_is_left_out_said(string place)
+    {
+        var text = Encoding.Latin1.GetString(RootPlaced([place], 0));
+        var shell = new System.Text.RegularExpressions.Regex(@"(So\s+\d+\s+[+-]\d+) 0 \*");
+        Assert.Matches(shell, text);
+        var value = await Part(Fcstd(
+        [
+            new Fc("C", "Part::Feature") { Label = "Sheared", ShapeBytes = Encoding.Latin1.GetBytes(shell.Replace(text, "$1 1 *")) },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.Equal(["Other"], value.BodyNames);
+        Assert.Contains("\"Sheared\" (C)", Warned(value, "swarf.import-freecad-mirrored").Message, StringComparison.Ordinal);
+    }
+
+    // Rigid placements still come in, written to 17 digits as Kerf writes them or to 15 as older OCCT does: a part in a
+    // billion is far above what the digits leave.
+    [Theory]
+    [InlineData(0.0, 0.0, 1.0, 30.0, "R")]
+    [InlineData(0.0, 0.0, 1.0, 30.0, "G15")]
+    [InlineData(0.57735026918962573, 0.57735026918962573, 0.57735026918962573, 40.0, "R")]
+    [InlineData(0.57735026918962573, 0.57735026918962573, 0.57735026918962573, 40.0, "G15")]
+    [InlineData(0.0, 0.6, 0.8, 123.0, "G15")]
+    public async Task A_shape_turned_and_moved_rigidly_comes_in(double x, double y, double z, double degrees, string format)
+    {
+        var turn = TurnAbout(x, y, z, degrees * Math.PI / 180);
+        var value = await Part(Fcstd([new Fc("C", "Part::Feature") { Label = "Turned", ShapeBytes = RootPlaced([PlaceText(turn, format), Moved5, "2 1 1 2 1 0"], 3) }]));
+        Assert.Equal(["Turned"], value.BodyNames);
+        Assert.Equal(1000, value.Part.Volume, 6);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-mirrored");
+    }
+
+    // Review 6, M1 (probe 610): 1,000 moves, a chain of 999 of them, then `records` products, each one move to a power times
+    // the chain, all distinct. A product copies its right-hand chain, so each 18-byte line makes 999 items, which Kerf keeps:
+    // 50,000 lines are a document of 116 KB, and Kerf held 8 GB (the counter 1.9 GB). `shapes` false leaves out the table of
+    // shapes, which Kerf looks for only after reading the placements.
+    private static byte[] ManyPlacements(int records, bool shapes = true)
+    {
+        var places = new List<string>(1001 + records);
+        places.AddRange(Enumerable.Range(0, 1000).Select(i => PlaceText([1, 0, 0, i, 0, 1, 0, 0, 0, 0, 1, 0], "R")));
+        places.Add("2 " + string.Concat(Enumerable.Range(1, 999).Select(i => $"{i} 1 ")) + "0");
+        places.AddRange(Enumerable.Range(0, records).Select(i => $"2 1001 1 {1 + (i % 1000)} {2 + (i / 1000)} 0"));
+        var brep = RootPlaced([.. places], 1);
+        return shapes ? brep : Encoding.Latin1.GetBytes(Encoding.Latin1.GetString(brep).Replace("TShapes", "Tshapes", StringComparison.Ordinal));
+    }
+
+    // The same in binary: each placement a byte (1, or 2) and twelve doubles, or pairs of a number and a power ending 0.
+    private static byte[] ManyPlacementsBinary(int records)
+    {
+        var brep = Brep(Box(10, 10, 10), binary: true);
+        var at = brep.AsSpan().IndexOf("Locations 0\n"u8);
+        Assert.True(at >= 0);
+        var places = new List<byte>(Encoding.ASCII.GetBytes($"Locations {1001 + records}\n"));
+        void Int(int v)
+        {
+            var bytes = new byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(bytes, v);
+            places.AddRange(bytes);
+        }
+
+        for (var i = 0; i < 1000; i++)
+        {
+            places.Add(1);
+            foreach (var v in new double[] { 1, 0, 0, i, 0, 1, 0, 0, 0, 0, 1, 0 })
+            {
+                var bytes = new byte[8];
+                System.Buffers.Binary.BinaryPrimitives.WriteDoubleLittleEndian(bytes, v);
+                places.AddRange(bytes);
+            }
+        }
+
+        places.Add(2);
+        for (var i = 1; i <= 999; i++)
+        {
+            Int(i);
+            Int(1);
+        }
+
+        Int(0);
+        for (var i = 0; i < records; i++)
+        {
+            places.Add(2);
+            Int(1001);
+            Int(1);
+            Int(1 + (i % 1000));
+            Int(2 + (i / 1000));
+            Int(0);
+        }
+
+        byte[] placed = [.. brep[..at], .. places, .. brep[(at + 12)..]];
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(placed.AsSpan(placed.Length - 4), 1);
+        return placed;
+    }
+
+    [Fact]
+    public void A_table_of_placements_making_millions_of_items_is_refused_within_a_second_holding_little()
+    {
+        // Review 6's 116 KB document: 50 million items, refused as the count passes 1,000,000, before Kerf reads the shape.
+        var doc = Fcstd([new Fc("C", "Part::Feature") { Label = "Placed", ShapeBytes = ManyPlacements(50_000) }], gui: false);
+        Assert.True(doc.Length < 130_000, $"{doc.Length} bytes");
+        var refused = RefusedBounded(doc, 250, TimeSpan.FromSeconds(1));
+        Assert.Equal("swarf.import-too-large", refused.Code);
+        Assert.Equal("The shape of \"Placed\" (C) in b.FCStd holds more placements than Swarf reads: its table of placements makes more than the 1,000,000 items Swarf reads in a FreeCAD document, with every shape's before it. FreeCAD writes a placement or two for each placed part of a shape, so this was made by hand or damaged.", refused.Said);
+        Assert.StartsWith("Open the document in FreeCAD, recompute it (Ctrl+R) and save it again", refused.Try, StringComparison.Ordinal);
+
+        // Its larger neighbour (446 KB, 200 million items), the same in binary, and the same with no table of shapes, whose
+        // placements Kerf would still read.
+        Assert.Equal("swarf.import-too-large", RefusedBounded(Fcstd([new Fc("C", "Part::Feature") { ShapeBytes = ManyPlacements(200_000) }], gui: false), 250, TimeSpan.FromSeconds(1)).Code);
+        var binary = ManyPlacementsBinary(50_000);
+        Assert.Equal("swarf.import-too-large", RefusedBounded(Fcstd([new Fc("C", "Part::Feature") { ShapeBytes = binary, ShapeFile = "PartShapeC.bin" }], gui: false, more: [("PartShapeC.bin", binary)]), 250, TimeSpan.FromSeconds(1)).Code);
+        Assert.Equal("swarf.import-too-large", RefusedBounded(Fcstd([new Fc("C", "Part::Feature") { ShapeBytes = ManyPlacements(50_000, shapes: false) }], gui: false), 250, TimeSpan.FromSeconds(1)).Code);
+    }
+
+    [Fact]
+    public void The_placements_bound_is_the_documents_over_every_shape_read()
+    {
+        // Two shapes of 1,200 moves each: within 2,400, both come in; within 2,000, the second is refused. The tests' bound is
+        // smaller; the rule is the same.
+        var moves = RootPlaced([.. Enumerable.Range(0, 1200).Select(i => PlaceText([1, 0, 0, i, 0, 1, 0, 0, 0, 0, 1, 0], "R"))], 1);
+        var doc = Fcstd([new Fc("A", "Part::Feature") { ShapeBytes = moves }, new Fc("B", "Part::Feature") { ShapeBytes = moves }], gui: false);
+        Assert.Equal(2, FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxPlacementItems = 2_400 }).Bodies.Count);
+        var refused = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxPlacementItems = 2_000 }));
+        Assert.StartsWith("The shape of \"B\" in two.FCStd holds more placements than Swarf reads", refused.Said, StringComparison.Ordinal);
+        Assert.Contains("more than the 2,000 items", refused.Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Twenty_thousand_placed_copies_moved_once_twice_or_three_times_still_come_in()
+    {
+        // FreeCAD writes a placement or two for each placed part of a shape: a compound of 20,000 copies of a box, each moved
+        // once, twice or three times (a chain of one to three items), counts about 160,000 items made or walked, far within
+        // the bound.
+        var x = new Location(new Vector3D(0, 0, 1));
+        var y = new Location(new Vector3D(0, 1, 0));
+        var box = Box(1, 1, 1);
+        var copies = Compound.Make(Enumerable.Range(0, 20_000).Select(i =>
+        {
+            var copy = box.Moved(new Location(new Vector3D(2 * i, 0, 0)));
+            return i % 3 == 0 ? copy : i % 3 == 1 ? copy.Moved(x) : copy.Moved(x).Moved(y);
+        }));
+        var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { Label = "Copies", Shape = copies }], gui: false), "copies.FCStd", Token);
+        Assert.Equal(20_000, read.Bodies.Count);
+        Assert.DoesNotContain(read.Notes, n => n.Code == "swarf.import-freecad-mirrored");
+    }
+
     // ----- What is left out, said (review 1, S1, S2 and N3)
 
     [Fact]
