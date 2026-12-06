@@ -19,8 +19,10 @@ public sealed class TravelFileTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    // SHA-256 of the file as written and of the C# as exported with the results Swarf showed, each with its line endings
-    // made "\n" first, so Windows' "\r\n" gives the same figure.
+    // SHA-256 of the file as written and of the C# as exported with the results Swarf showed, each worked out on its text
+    // with every "\r" taken out (Lf), as macOS and Linux write it, so every platform gives the same figure: on Windows the
+    // export writes "\r\n" in places, and "\r\r\n" where a CRLF checkout's text meets an AppendLine, so making "\r\n" "\n"
+    // alone isn't enough (the second review of kerf/offline-21). The line endings are held apart, below.
     // Written again on 3 December 2026 (fix/every-call-checked): the files are at draft 35, and the code that checks a
     // selection carries Swarf's Expectation, which no longer holds a pass (C14: each pass remembers its own); nothing of a
     // travelling warning reaches either, as before. The code's figures moved again that day (kerf/offline-18) as the
@@ -40,16 +42,22 @@ public sealed class TravelFileTests
     // code figure is as it was. The enclosure's code figure moved on 4 December 2026 (fix/trimmed-browser-publish): its
     // program carries KerfFaults, whose text gained how it reads the frames in a trimmed or ahead-of-time build
     // (DiagnosticMethodInfo, "whose fault can't be told"); a desktop's answers, and what the program builds, are as they
-    // were. Text only.
+    // were. Text only. Every program carrying KerfFaults moved on 6 December 2026 (kerf/offline-21, its first review's
+    // M1): the programs of the bracket, the sketched link and the spacer call KerfFaults.Catches in Expectation's catches,
+    // and Refused.cs, which the enclosure's and the flange's carry too, gained Threw, Catches and Caught; constrained-link
+    // and hole-plate carry neither and are as they were. The files are as they were. Text only: the exported programs'
+    // sweep builds and runs every kept file's program against the graph's result. Worked out on LF text two ways (this
+    // test's own method, and an outside SHA-256 of the dumped code with every "\r" taken out), which agreed; Windows' line
+    // endings had hidden the move (the second review, M1).
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("A3A49B98D7794223", "D14034C1C5146E7E"),
+        ["bracket"] = ("A3A49B98D7794223", "15B838DD9995947D"),
         ["constrained-link"] = ("5DA2FE92269E115D", "6D91571227FF63A6"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "3741411D707B9E17"),
-        ["flange, the bolt holes suppressed"] = ("", "425EDB2087F96C05"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "7551906FC5BA07D7"),
+        ["flange, the bolt holes suppressed"] = ("", "323FB6A0B3563C4F"),
         ["hole-plate"] = ("D73213CA742CAA32", "FFDDF1FEB57D9726"),
-        ["sketched-link"] = ("D3937B4EF70F8760", "EC8C909298452E5B"),
-        ["spacer"] = ("B54A31BB2B5FC7A3", "B4C7B420BB7579D8"),
+        ["sketched-link"] = ("D3937B4EF70F8760", "7AB9947AE948A9B0"),
+        ["spacer"] = ("B54A31BB2B5FC7A3", "84853DC562718850"),
     };
 
     [Fact]
@@ -60,7 +68,7 @@ public sealed class TravelFileTests
         {
             var path = Path.Combine(Root(), name + ".swarf");
             var graph = GraphFile.Read(await File.ReadAllTextAsync(path, Token));
-            found[name] = await Figures(graph);
+            found[name] = await Figures(graph, name);
         }
 
         // Models whose selection changed after an early edit, so warnings travel from it. Their nodes' ids are made afresh
@@ -76,14 +84,16 @@ public sealed class TravelFileTests
             var start = await Selectors.Filled(model.Build(model.Start), evaluator, Token);
             var edit = model.Edits().Single(e => e.Label == label);
             var edited = await Selectors.Filled(edit.Apply(start), evaluator, Token);
-            var before = GraphFile.Write(edited);
+            var written = GraphFile.Write(edited);
             var results = await evaluator.Evaluate(edited, Token);
             Assert.Contains(results.Values, v => v.Warnings.Any(w => w.Code == Core.Operations.BuiltIn.SelectionChanged));
-            Assert.Equal(before, GraphFile.Write(edited));
-            Assert.Equal(before, GraphFile.Write(GraphFile.Read(before)));
-            Assert.DoesNotContain("selection changed", before, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("now selects", before, StringComparison.Ordinal);
-            found[$"{model.Name}, {label}"] = ("", Hash(CSharpExport.Export(edited)));
+            Assert.Equal(written, GraphFile.Write(edited));
+            Assert.Equal(written, GraphFile.Write(GraphFile.Read(written)));
+            Assert.DoesNotContain("selection changed", written, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("now selects", written, StringComparison.Ordinal);
+            var code = CSharpExport.Export(edited);
+            found[$"{model.Name}, {label}"] = ("", Hash(code));
+            Crs($"{model.Name}, {label}", code);
         }
 
         // Shown apart from the figures written again (the code review): each file is b79924bc's but for its draft, and each
@@ -91,20 +101,77 @@ public sealed class TravelFileTests
         // it was: every code figure that carries it came back as b79924bc's, and those that don't are b79924bc's as they
         // stand), so the code without it is held to its own figure.
         var stripped = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var before = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var name in new[] { "bracket", "hole-plate", "spacer", "sketched-link", "constrained-link" })
         {
             var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(Root(), name + ".swarf"), Token));
-            Assert.Equal(Before[name], Hash(GraphFile.Write(graph).Replace($"\"draft\": {GraphFile.Draft}", "\"draft\": 34", StringComparison.Ordinal)));
+            before[name] = Hash(GraphFile.Write(graph).Replace($"\"draft\": {GraphFile.Draft}", "\"draft\": 34", StringComparison.Ordinal));
             var results = await new Evaluator().Evaluate(graph, Token);
             var code = CSharpExport.Export(graph, results: results);
-            stripped[name] = Hash(Without(code));
+            stripped[name] = Hash(Without(Lf(code)));
+            Crs(name, code);
         }
 
-        Assert.True(stripped.All(p => WithoutExpectation[p.Key] == p.Value), "Without Expectation: " + string.Join(", ", stripped.Select(p => $"[\"{p.Key}\"] = \"{p.Value}\"")));
+        // Every figure, on LF text, held to what is recorded; each that moved named, with the figure it moved to. A change to
+        // code the exported programs carry (Refused.cs's KerfFaults, the box seam, Expectation, …) moves the figures of the
+        // programs that carry it, on every platform: it must be recorded here, said in the comment above, so it can't hide
+        // behind another failure of this test (as it did on Windows behind the line endings, kerf/offline-21).
+        var moved = new List<string>();
+        foreach (var (name, figure) in before.Where(b => Before[b.Key] != b.Value))
+        {
+            moved.Add($"{name}'s file, drafted back to 34, moved: held {Before[name]}, now {figure}");
+        }
 
-        var said = string.Join("\n", found.Select(f => $"[\"{f.Key}\"] = (\"{f.Value.File}\", \"{f.Value.Code}\"),"));
-        Assert.True(AtB79924bc.Count == found.Count && found.All(f => AtB79924bc.TryGetValue(f.Key, out var was) && was == f.Value),
-            $"The files or the code differ from b79924bc's:\n{said}");
+        foreach (var (name, figure) in stripped.Where(p => WithoutExpectation[p.Key] != p.Value))
+        {
+            moved.Add($"{name}'s code without its Expectation moved: held {WithoutExpectation[name]}, now {figure} ([\"{name}\"] = \"{figure}\")");
+        }
+
+        foreach (var (name, figures) in found)
+        {
+            if (!AtB79924bc.TryGetValue(name, out var was))
+            {
+                moved.Add($"{name} isn't recorded: [\"{name}\"] = (\"{figures.File}\", \"{figures.Code}\"),");
+                continue;
+            }
+
+            if (was.File != figures.File)
+            {
+                moved.Add($"{name}'s file moved: held {was.File}, now {figures.File}");
+            }
+
+            if (was.Code != figures.Code)
+            {
+                moved.Add($"{name}'s code moved: held {was.Code}, now {figures.Code} ([\"{name}\"] = (\"{figures.File}\", \"{figures.Code}\"),)");
+            }
+        }
+
+        moved.AddRange(AtB79924bc.Keys.Where(k => !found.ContainsKey(k)).Select(k => $"{k} is recorded but wasn't worked out"));
+
+        // The line endings, held apart from the figures: the export writes "\n" alone on macOS and Linux, and "\r" in places on
+        // Windows (CSharpExport's AppendLine and Environment.NewLine, and text read from a CRLF checkout; the Windows
+        // baseline's triage, 5 December 2026). That is the export's fault, known and not yet fixed; said on its own, so a
+        // figure that moved is never mistaken for it, nor hidden by it.
+        var endings = _carriageReturns.Count == 0 ? "" :
+            "The exported code isn't written with \"\\n\" alone (the export's known line-ending fault on Windows, not a figure): " +
+            string.Join(", ", _carriageReturns.Select(c => $"{c.Key} has {c.Value} \"\\r\"")) + ".";
+        Assert.True(moved.Count == 0 && endings.Length == 0,
+            (moved.Count == 0
+                ? "No figure moved: every file and code figure is as recorded, on LF text."
+                : "Figures moved, on LF text (record them, and say why in the comments, if the change is text only):\n" + string.Join("\n", moved)) +
+            (endings.Length == 0 ? "" : "\n" + endings));
+    }
+
+    // How many "\r" each program's exported code holds: none, where the export writes "\n" alone.
+    private readonly SortedDictionary<string, int> _carriageReturns = new(StringComparer.Ordinal);
+
+    private void Crs(string name, string code)
+    {
+        var count = code.Count(c => c == '\r');
+        if (count > 0)
+        {
+            _carriageReturns[name] = count;
+        }
     }
 
     private static string Root()
@@ -121,10 +188,12 @@ public sealed class TravelFileTests
         throw new DirectoryNotFoundException("No tests/files/4 folder above the tests.");
     }
 
-    private static async Task<(string File, string Code)> Figures(Graph graph)
+    private async Task<(string File, string Code)> Figures(Graph graph, string name)
     {
         var results = await new Evaluator().Evaluate(graph, Token);
-        return (Hash(GraphFile.Write(graph)), Hash(CSharpExport.Export(graph, results: results)));
+        var code = CSharpExport.Export(graph, results: results);
+        Crs(name, code);
+        return (Hash(GraphFile.Write(graph)), Hash(code));
     }
 
     // b79924bc's file figures, before draft 35.
@@ -139,15 +208,17 @@ public sealed class TravelFileTests
     // day (feat/export-checks-each-call, its review): Warned, which every program here carries, keeps what it is told with
     // the flow of the work rather than per thread (C9), and constrained-link's header lost a line (above). Text only.
     // Bracket, sketched-link and spacer moved again on 4 December 2026 (kerf/offline-19): the box seam their programs
-    // carry reads Kerf's box as a result and says what is known (C32, amended). Text only.
+    // carry reads Kerf's box as a result and says what is known (C32, amended). Text only. The same three moved again on
+    // 6 December 2026 (kerf/offline-21): their programs carry KerfFaults (Expectation's catches call KerfFaults.Catches,
+    // and Refused.cs gained Threw, Catches and Caught). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "B8C1E70478FA8D02", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
-        ["sketched-link"] = "2B6310DB445CB43D", ["spacer"] = "A50B6C73507FE290",
+        ["bracket"] = "924C9B2F241B783D", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
+        ["sketched-link"] = "42AAD230602A47BD", ["spacer"] = "64741057D35AFC06",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it
-    // has one.
+    // has one. Given LF text (Lf): it finds the class's end by "\n    }\n".
     private static string Without(string code)
     {
         var at = code.IndexOf("    private static class Selections", StringComparison.Ordinal);
@@ -161,6 +232,8 @@ public sealed class TravelFileTests
         return code[..from] + code[to..];
     }
 
-    private static string Hash(string text) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n", StringComparison.Ordinal))))[..16];
+    // The text as macOS and Linux write it: every "\r" taken out, as the export holds "\r\r\n" in places on Windows.
+    private static string Lf(string text) => text.Replace("\r", "", StringComparison.Ordinal);
+
+    private static string Hash(string text) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Lf(text))))[..16];
 }
