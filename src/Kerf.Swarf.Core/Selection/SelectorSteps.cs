@@ -932,16 +932,12 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         {
             applied = Values.KerfSeam.Planted("selector", new KerfSelector(type, kerf).Apply(part.AsShape()));
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
-            // A bug in Kerf is no step that can't be applied (KerfFaults), and a fault in Swarf's own code, or one whose
-            // fault can't be told, goes on to the safety net, never said as a step.
-            if (KerfFaults.Whose(e) is FaultOf.Swarf or FaultOf.Unknown)
-            {
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
-            }
-
-            if (KerfFaults.IsKerfBug(e))
+            // Kerf's alone, whatever type Kerf throws it as (KerfFaults.Threw): a bug in Kerf is no step that can't be
+            // applied, and a fault in Swarf's own code, or one whose fault can't be told, isn't caught, so goes on to the
+            // safety net, never said as a step.
+            if (KerfFaults.Threw(e) == KerfThrew.Bug)
             {
                 throw KerfBug(KerfFaults.Of(e, "the selector's steps").Diagnostics);
             }
@@ -1038,8 +1034,14 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
                     _ => throw new SelectorException($"Swarf can't apply the step .{step.Text}."),
                 };
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException, out var threw))
             {
+                // A bug in Kerf is no step that can't be applied (C10): said as Kerf's, as where Kerf applies the steps.
+                if (threw == KerfThrew.Bug)
+                {
+                    throw KerfBug(KerfFaults.Of(e, "the selector's steps").Diagnostics);
+                }
+
                 throw new SelectorException($"The step .{step.Text} can't be applied to the {(part is Sketch ? "sketch" : "solid")}'s {what}" +
                                             (i > 0 ? " left by the steps before it." : "."))
                 {
@@ -1070,16 +1072,11 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
             // A fault in Kerf is never a step that doesn't apply: it ends the search for the one that doesn't.
             return KerfFaults.Holds(applied.Diagnostics) ? throw KerfBug(applied.Diagnostics) : applied.IsSuccess;
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
-            // A fault in Swarf's own code, or one whose fault can't be told, goes on to the safety net, never read as a
-            // step that doesn't apply.
-            if (KerfFaults.Whose(e) is FaultOf.Swarf or FaultOf.Unknown)
-            {
-                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
-            }
-
-            return KerfFaults.IsKerfBug(e) ? throw KerfBug(KerfFaults.Of(e, "the selector's steps").Diagnostics) : false;
+            // Kerf's alone (KerfFaults.Threw): a fault in Swarf's own code, or one whose fault can't be told, isn't caught,
+            // so goes on to the safety net, never read as a step that doesn't apply.
+            return KerfFaults.Threw(e) == KerfThrew.Bug ? throw KerfBug(KerfFaults.Of(e, "the selector's steps").Diagnostics) : false;
         }
     });
 

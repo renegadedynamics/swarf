@@ -133,9 +133,10 @@ public static class SelectorSearch
                     return rule;
                 }
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException, out var threw))
             {
-                // A step that can't be applied to these is no candidate.
+                // A step Kerf can't apply to these is no candidate; a bug in Kerf ends the search, as Kerf's (C10).
+                KerfFaults.Caught(e, threw, $"the step .{step.Text}, to find a selector for the picks");
             }
         }
 
@@ -170,8 +171,9 @@ public static class SelectorSearch
             {
                 groups = made.GroupBy(Values.AxisValue.Named(axis)!.Axis).Count;
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException, out var threw))
             {
+                KerfFaults.Caught(e, threw, "the picks' groups along an axis, to find a selector for them");
                 continue;
             }
 
@@ -197,8 +199,9 @@ public static class SelectorSearch
         {
             found = Kerf.Modeling.Selector.For(part.AsShape(), target.Select(i => all[i]), count, maxSteps);
         }
-        catch (ArgumentException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is ArgumentException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "Kerf's own selectors for the picks");
             yield break;
         }
 
@@ -231,8 +234,9 @@ public static class SelectorSearch
                         _ => face.Edges(),
                     };
                 }
-                catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+                catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
                 {
+                    KerfFaults.Caught(e, threw, "a face's edges, to find a selector for the picks");
                     continue;
                 }
 
@@ -284,8 +288,11 @@ public static class SelectorSearch
         {
             return Boxes.Of(shape).Known?.Centre; // an unknown box (C32) has no centre: no "nearest" rule, the others still offered
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
+            // Kerf refusing the box (an approximation it wouldn't keep, say) is no centre either; a bug in Kerf is said as
+            // Kerf's, never passed over as no centre (C10).
+            KerfFaults.Caught(e, threw, "a pick's box, to find the nearest");
             return null;
         }
     }
@@ -377,8 +384,9 @@ public static class SelectorSearch
             var length = Math.Sqrt(n.X * n.X + n.Y * n.Y + n.Z * n.Z);
             return length > 1e-12 ? new Vector3D(n.X / length, n.Y / length, n.Z / length) : null;
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "a face's normal, to find a selector for the picks");
             return null;
         }
     }
@@ -389,8 +397,9 @@ public static class SelectorSearch
         {
             return s.GeomType;
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "a pick's kind of geometry, to find a selector for the picks");
             return null;
         }
     }
@@ -419,8 +428,9 @@ public static class SelectorSearch
 
             return key.All(k => k >= 0) ? key : null;
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "the picks' groups, to find a selector for them");
             return null;
         }
     }

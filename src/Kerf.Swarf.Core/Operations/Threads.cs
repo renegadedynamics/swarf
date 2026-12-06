@@ -145,9 +145,9 @@ public static class Threads
             faces.Add(end.Moved(new Location(new Vector3D(0, 0, turns * pitch))));
             made = new Part(Solid.Make(Shell.Make(faces, 1e-6)));
         }
-        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException or System.ArithmeticException)
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
-            // A bug in Kerf (an argument out of range among them) is never the thread's size (KerfFaults). A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
+            // A bug in Kerf (an argument out of range among them) is never the thread's size (KerfFaults). A fault in Swarf's own code, or one whose fault can't be told, isn't caught (KerfFaults.Catches): it goes on to the safety net.
             KerfFaults.Sort(e, $"the thread's shape, {F(2 * majorRadius)} mm across, pitch {F(pitch)} mm, {turns} turns", asked: true);
 
             throw new Refused("swarf.thread-wrong", $"Kerf couldn't build the thread's shape ({F(2 * majorRadius)} mm across, pitch {F(pitch)} mm, {turns} turns).",
@@ -991,9 +991,9 @@ public static class Threads
             // of "the top face", a sketch or a Shell on it, finds one (the review: two faces broke the next step).
             made = new Part(Kerf.Topology.Solid.Make(Shell.Make(faces, 1e-6))).Clean();
         }
-        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException or System.ArithmeticException)
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
-            // A bug in Kerf (an argument out of range among them) is never a shape that couldn't be sewn (KerfFaults). A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
+            // A bug in Kerf (an argument out of range among them) is never a shape that couldn't be sewn (KerfFaults). A fault in Swarf's own code, or one whose fault can't be told, isn't caught (KerfFaults.Catches): it goes on to the safety net.
             KerfFaults.Sort(e, "sewing the thread's faces into a solid", asked: true);
 
             return null;

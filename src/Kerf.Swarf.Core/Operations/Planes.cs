@@ -384,8 +384,9 @@ public static class Planes
                 var t => t.ToString().ToLowerInvariant(),
             };
         }
-        catch (Exception e) when (e is InvalidOperationException or NotSupportedException or ArgumentException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or NotSupportedException or ArgumentException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "an edge's or face's kind of geometry, to name it in an error");
             type = "other";
         }
 

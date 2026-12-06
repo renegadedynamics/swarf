@@ -1904,8 +1904,11 @@ public sealed class Evaluator
                 {
                     return transform();
                 }
-                catch (Exception e) when (e is KeyNotFoundException or InvalidCastException or ArgumentException)
+                catch (Exception e) when (KerfFaults.Catches(e, asWas: e is KeyNotFoundException or InvalidCastException or ArgumentException, out var threw))
                 {
+                    // An input it can't be read from, or one Kerf refuses as a transform (a plane of no normal), carries no
+                    // threads; a bug in Kerf is said as Kerf's (C10).
+                    KerfFaults.Caught(e, threw, "the transform that carries the threads of its shape");
                     return null;
                 }
             }
@@ -2859,6 +2862,21 @@ public sealed class Evaluator
                 // Swarf's own refusal, from a check the exported code makes too (a point Kerf couldn't place inside or
                 // outside, Checks.Decided): the node's error in its own words, as the exported code throws it.
                 return ErrorValue.Of(e);
+            }
+            catch (Exception e) when (KerfFaults.Threw(e, asWas: true) == KerfThrew.Bug)
+            {
+                // A bug Kerf marks as one, thrown bare past Kerf.Modeling (a box read straight from the kernel): said as Kerf's,
+                // never as a fault Swarf doesn't expect. One only its frames would call a bug is said below, as before: Kerf's
+                // upper layers refuse sizes with plain exceptions of a bug's kind (KerfFaults.Threw).
+                return ErrorValue.Of(KerfFaults.Of(e, what, asked: true));
+            }
+            catch (Exception e) when (KerfFaults.Threw(e) == KerfThrew.Refusal && Diagnostic.IsKernelFailure(e))
+            {
+                // Kerf's refusal thrown bare, past Kerf.Modeling, and marked with its failure (from Kerf 0.10.0-offline.21 an
+                // approximation it wouldn't keep unwatched, geometry.conversion-inexact, among them): an error carrying
+                // Kerf's code, so Explain says it in Swarf's words. One Kerf doesn't mark carries no code worth saying
+                // (Kerf's diagnostic of it would call it a fault), so it is said below.
+                return ErrorValue.From(Diagnostic.FromException(e));
             }
             catch (Exception e)
             {

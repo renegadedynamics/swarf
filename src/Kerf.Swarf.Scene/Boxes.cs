@@ -115,6 +115,13 @@ static partial class Boxes
     public static (Kerf.Geometry.BoundingBox Box, Kerf.Diagnostic? Fallback) Kerfs(Shape shape, bool optimal)
     {
         var read = Kerf.Measurement.MeasureOperations.CheckedBoundingBox(shape, optimal);
+        // <not-exported>
+#if !SWARF_SCENE
+        // A test's throw at the box read (KerfSeam.Throwing("box", …)), as Kerf would throw it here: so each catch that reads
+        // a box is shown to say Kerf's refusal, Kerf's bug and Swarf's own each as what it is.
+        read = KerfSeam.Planted("box", read);
+#endif
+        // </not-exported>
         return (read.Value, read.Diagnostics.FirstOrDefault(d => d.Code == Kerf.Measurement.MeasureOperations.BoxFallback));
     }
 }

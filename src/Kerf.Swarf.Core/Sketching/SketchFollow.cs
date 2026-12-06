@@ -137,8 +137,10 @@ public static class SketchFollow
         {
             entity = System.Linq.Enumerable.Single(new ConstrainedSketch(Plane.XY).Project("model-edge", edge).Entities);
         }
-        catch (System.ArgumentException e)
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: e is System.ArgumentException, out var threw))
         {
+            // Kerf refusing the curve is said in Swarf's words; a bug in Kerf, as Kerf's (C10).
+            KerfFaults.Caught(e, threw, "a model edge projected onto the sketch's plane");
             return (null, new Trouble("swarf.model-edge-unprojectable", "This edge is a curve Kerf can't project into a sketch: only straight edges, circles and arcs can be model edges.", [], e.Message));
         }
 
@@ -164,8 +166,9 @@ public static class SketchFollow
         {
             return edge.GeomType == GeomType.Line;
         }
-        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException or System.NotSupportedException)
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: e is System.InvalidOperationException or System.ArgumentException or System.NotSupportedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "a model edge's kind of geometry");
             return false;
         }
     }

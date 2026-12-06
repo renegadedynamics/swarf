@@ -802,9 +802,9 @@ public static partial class BuiltIn
             whole = less is null;
             return less ?? behind;
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or ArithmeticException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
-            // A bug in Kerf is no answer to take the safe side of (KerfFaults): it ends the work. A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
+            // A bug in Kerf is no answer to take the safe side of (KerfFaults): it ends the work. A fault in Swarf's own code, or one whose fault can't be told, isn't caught (KerfFaults.Catches): it goes on to the safety net.
             KerfFaults.Sort(e, "the cut behind the hole's start face, to work out what it takes off");
 
             return behind;
