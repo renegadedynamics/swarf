@@ -27,6 +27,7 @@ public static class Program
             ("Kerf's refusal rethrown across a task", () => Across(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0)), FaultOf.KerfRefused),
             ("Kerf's argument error alone, of a bug's kind (a colour out of range)", () => Caught(() => _ = new Kerf.Color(2, 0, 0)), FaultOf.KerfBug),
             ("Kerf's measure it couldn't confirm", () => Caught(ThrowUnconfirmed), FaultOf.KerfRefused),
+            ("Kerf's approximation it wouldn't keep unwatched", () => Caught(ThrowUnwatchedFit), FaultOf.KerfRefused),
             ("a fault in Kerf already met", () => Task.FromResult<Exception>(new KerfFaulted("a trial", [], asked: false)), FaultOf.KerfBug),
         };
 
@@ -67,6 +68,19 @@ public static class Program
         var made = type.GetConstructor(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public,
                                        [typeof(Kerf.Diagnostic)])!;
         throw (Exception)made.Invoke([Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("measurement.unconfirmed"), "Planted by the trim probe.")]);
+    }
+
+    // Kerf's UnwatchedFitException (from Kerf 0.10.0-offline.21, its decision 5002, where an InvalidOperationException told
+    // only by its frames was thrown), made as ThrowUnconfirmed makes its: an ArithmeticException Kerf marks as its failure,
+    // geometry.conversion-inexact, so its type alone says it is Kerf's refusal, in every build.
+    [System.Diagnostics.CodeAnalysis.DynamicDependency(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors,
+        "Kerf.Engine.Foundation.UnwatchedFitException", "Kerf.Kernel.Foundation")]
+    private static void ThrowUnwatchedFit()
+    {
+        var type = Type.GetType("Kerf.Engine.Foundation.UnwatchedFitException, Kerf.Kernel.Foundation", throwOnError: true)!;
+        var made = type.GetConstructor(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public,
+                                       [typeof(Kerf.Diagnostic)])!;
+        throw (Exception)made.Invoke([Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("geometry.conversion-inexact"), "Planted by the trim probe.")]);
     }
 
     private static Task<Exception> Caught(Action thrower)

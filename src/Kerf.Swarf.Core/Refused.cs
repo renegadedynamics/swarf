@@ -89,7 +89,10 @@ public static class KerfFaults
     /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>), a refusal Kerf marks as
     /// its own (<c>Diagnostic.IsKernelFailure</c>, <c>IsKernelArgumentError</c>) and not of a bug's kind by Kerf's own
     /// verdict, or any other exception thrown inside Kerf: a refusal of what it was asked, which a search may read as a
-    /// size or a shape.</item>
+    /// size or a shape. Among those Kerf marks are three <c>ArithmeticException</c>s: a measure it couldn't confirm, a
+    /// point it couldn't place, and, from Kerf 0.10.0-offline.21 (its decision 5002), an approximation kept past its
+    /// tolerance where nothing watched for it (<c>geometry.conversion-inexact</c>), which was an unmarked
+    /// <c>InvalidOperationException</c> told only by its frames.</item>
     /// <item><see cref="FaultOf.Swarf"/>: anything thrown in Swarf's own code, a null reference among them, which is
     /// never put on Kerf nor read as a size or a shape.</item>
     /// <item><see cref="FaultOf.Unknown"/>: thrown where this build can't read the frames that would say whose it is: a

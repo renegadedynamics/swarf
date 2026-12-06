@@ -56,6 +56,44 @@ public sealed class FaultOfTests
         Assert.Equal(FaultOf.Swarf, KerfFaults.Whose(new NullReferenceException("Never thrown.")));
     }
 
+    // Kerf's UnwatchedFitException, made as Kerf makes it (the type is internal, its constructor public; Kerf found no input
+    // that reaches it through its public members): an approximation kept past its tolerance where nothing watched for it.
+    private static Exception UnwatchedFit()
+    {
+        var type = Type.GetType("Kerf.Engine.Foundation.UnwatchedFitException, Kerf.Kernel.Foundation", throwOnError: true)!;
+        var made = type.GetConstructor([typeof(Kerf.Diagnostic)])!;
+        return Caught(() => throw (Exception)made.Invoke([Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("geometry.conversion-inexact"), "Planted.")
+            .WithValue("largest", 0.002).WithValue("tolerance", 1e-4)]));
+    }
+
+    [Theory]
+    [InlineData("kept")]
+    [InlineData("unreadable")]
+    [InlineData("dropped")]
+    public void An_approximation_Kerf_refuses_to_keep_unwatched_is_Kerfs_refusal_in_every_build(string frames)
+    {
+        // Kerf 0.10.0-offline.21 (its decision 5002): an approximation kept past its tolerance where no operation watched for
+        // it is thrown as an ArithmeticException Kerf marks as its own failure (geometry.conversion-inexact), where it was an
+        // unmarked InvalidOperationException, told Kerf's only by its frames, and so not at all where a build drops them.
+        // It is now Kerf's refusal by the exception alone: never Swarf's fault, never a bug, never "can't be told".
+        using (frames == "kept" ? null : Reading(frames))
+        {
+            var e = UnwatchedFit();
+            Assert.IsAssignableFrom<ArithmeticException>(e);
+            Assert.Equal(FaultOf.KerfRefused, KerfFaults.Whose(e));
+            Assert.False(KerfFaults.IsKerfBug(e));
+
+            // A search reads it as a refusal: Sort returns, for the caller to take the trial as one that doesn't build.
+            KerfFaults.Sort(e, "a trial");
+
+            // Kerf's own diagnostic, with its figures, is what a measure for the app says.
+            var said = Volumes.Failure(e);
+            Assert.Equal(Volumes.KerfFailed, said.Code.Value);
+            Assert.Contains("geometry.conversion-inexact", said.Message, StringComparison.Ordinal);
+            Assert.False(Values.FaultCodes.IsFault(said.Code.Value));
+        }
+    }
+
     // How a build that can't say where an exception was thrown reads the frames: "unreadable", a trimmed build that keeps
     // no name for a frame's method (DiagnosticMethodInfo.Create giving null); "dropped", the web app compiled ahead of
     // time, which keeps only the frames that caught (tools/trim-check shows it: a null reference thrown inside Kerf had

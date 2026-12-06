@@ -1445,7 +1445,7 @@ public static class FeatureDepth
         {
             return System.Math.Abs(Face.Make(wire).Area);
         }
-        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
+        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException or System.ArithmeticException)
         {
             // A bug in Kerf (an argument out of range among them) is no outline it can't make a face of (KerfFaults). A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
             KerfFaults.Sort(e, "a face of one of the profile's outlines, to judge the taper by its area");
@@ -1463,7 +1463,7 @@ public static class FeatureDepth
             return Asked(Offset(Face.Make(wire), by, mitred)).TryGetValue(out var grown) && grown.Faces().Count > 0
                 ? System.Math.Abs(grown.Faces().Sum(f => f.Area)) : null;
         }
-        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
+        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException or System.ArithmeticException)
         {
             // A bug in Kerf is no outline it can't offset (KerfFaults). A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
             KerfFaults.Sort(e, $"an offset of one of the profile's outlines by {F(by)} mm, to judge the taper by its area");
