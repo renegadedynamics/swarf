@@ -248,9 +248,22 @@ public static class CSharpExport
         }
 
         // An import's helpers (D19): only those the code calls.
-        if (Calls("ImportedStep(", "ImportedStl(", "MeshSolid(", "MeshAsSolid(", "SolidsOf(", "SolidIfMesh(", "Mended(", "DrawingRegions(", "DrawingUnited("))
+        if (Calls("ImportedStep(", "ImportedFreeCad(", "ImportedStl(", "MeshSolid(", "MeshAsSolid(", "SolidsOf(", "SolidIfMesh(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
             Group("Imported", "What an import makes of its file, as the import's node makes it (D19).", ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
+        }
+
+        // A FreeCAD document read as the node reads it: Swarf's own reader (FreeCadDocument).
+        if (Calls("FreeCadDocument."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.FreeCadDocument.cs", "FreeCadDocument", "A FreeCAD document's final solids (C9, C28): Swarf's own reader, as Swarf runs it.");
+        }
+
+        // The one rule for a body's name from a file (ImportNames), where the code reads a file whose bodies it names: a
+        // FreeCAD document's, so that the program says a label changed as the node does.
+        if (Calls("ImportNames."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.ImportNames.cs", "ImportNames", "The one rule for a body's name from a file (C28): Swarf's own code, as Swarf runs it.");
         }
 
         // A mesh's points made one, and moved and turned, as the node does them: Swarf's own code (MeshCheck).
@@ -430,7 +443,7 @@ public static class CSharpExport
         ["HolePlaces"] = ["HoleLocations", "ThroughDepth", "Drilled"],
         ["Places"] = ["GroupPlace"],
         ["ModelEdges"] = ["SketchEdge", "SketchModelEdge"],
-        ["Imported"] = ["ImportedStep", "ImportedStl", "MeshSolid", "MeshAsSolid", "SolidsOf", "SolidIfMesh", "Mended", "DrawingRegions", "DrawingUnited"],
+        ["Imported"] = ["ImportedStep", "ImportedFreeCad", "ImportedStl", "MeshSolid", "MeshAsSolid", "SolidsOf", "SolidIfMesh", "Mended", "DrawingRegions", "DrawingUnited"],
         ["Steps"] = ["EdgesOf", "OuterEdgesOf", "HoleEdgesOf", "Chain", "Near", "MadeBy", "MadeEdges", "MadeFaces", "Maker"],
         ["Frames"] = ["FaceFrame", "FaceCentre", "EdgeAxis", "FaceAxis", "AxisThrough", "SketchAxis", "FramePlaced", "FrameMoved", "FrameTurned", "OnePlane",
                       "PlaneBetween", "AxisAlong", "DirectionOf"],

@@ -1,0 +1,21 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 2,
+    "faces": 10,
+    "edges": 18,
+    "volume": 6056.548667764616,
+    "area": 2614.6902302738526,
+    "bounds": [
+      0,
+      -3,
+      0,
+      43,
+      20,
+      12
+    ],
+    "warnings": [
+      "swarf.import-freecad-hidden"
+    ]
+  }
+}

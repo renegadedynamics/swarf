@@ -16,11 +16,12 @@ public static partial class BuiltIn
     public const string ImportStepId = "import.step";
     public const string ImportMeshId = "import.mesh";
     public const string ImportDrawingId = "import.drawing";
+    public const string ImportFreeCadId = "import.freecad";
     public const string MeshSolidId = "mesh.solid";
 
     private const string ImportCategory = "Import";
 
-    private static IEnumerable<Operation> ImportOperations() => [ImportStep(), ImportMesh(), ImportDrawing(), MeshSolid(), ImportImage()];
+    private static IEnumerable<Operation> ImportOperations() => [ImportStep(), ImportFreeCad(), ImportMesh(), ImportDrawing(), MeshSolid(), ImportImage()];
 
     public const string ImportImageId = "import.image";
 
@@ -206,6 +207,20 @@ public static partial class BuiltIn
         Chain = Chain.None,
         Evaluate = i => Imported(i, ImportStepId, (file, bytes) => StepImport.Read(file, bytes, Kerf.Cancellation.Current)),
         Export = e => $"ImportedStep({e["file"]})",
+    };
+
+    private static Operation ImportFreeCad() => new()
+    {
+        Id = ImportFreeCadId, DisplayName = "Import FreeCAD", Category = ImportCategory, Icon = "file-plus", NameStem = "imported",
+        Documentation = "A FreeCAD document's final shapes, as solids: each solid FreeCAD shows (a Body's result, a Part workbench shape) is a body, " +
+                        "named by its label, with no history (no sketches, features or expressions). Hidden shapes, links, and what isn't a " +
+                        "solid are left out and said by name, as is a shape FreeCAD never worked out or failed to. Its lengths are millimetres, " +
+                        "as FreeCAD's always are; an App::Part's placement is applied.",
+        Parameters = [FileInput("a FreeCAD document (.FCStd)")],
+        Output = ValueKind.Part,
+        Chain = Chain.None,
+        Evaluate = i => Imported(i, ImportFreeCadId, (file, bytes) => FreeCadImport.Read(file, bytes, Kerf.Cancellation.Current)),
+        Export = e => $"ImportedFreeCad({e["file"]}, {Results.String((e.Literal("file") as FileValue)?.Name ?? "the FreeCAD document")})",
     };
 
     private static Parameter MeshUnit() =>
@@ -625,6 +640,19 @@ public static partial class BuiltIn
             /// <summary>A STEP file's solids, placed, as one part (Swarf's Import STEP).</summary>
             private static Part ImportedStep(byte[] file) =>
                 new Part(((Shape)Warned.Kept(Importers.ImportStep(new System.IO.MemoryStream(file))).Value).Solids().Select(s => (Shape)s));
+
+            /// <summary>A FreeCAD document's final solids as one part (Swarf's Import FreeCAD), read by Swarf's own reader, what it
+            /// says kept as the node says it.</summary>
+            private static Part ImportedFreeCad(byte[] file, string name)
+            {
+                var read = FreeCadDocument.OpenFreeCad(file, name, System.Threading.CancellationToken.None);
+                foreach (var note in read.Notes)
+                {
+                    Warned.Add(note.Code, note.Words);
+                }
+
+                return new Part(read.Bodies.Select(b => b.Solid));
+            }
 
             /// <summary>
             /// The solid a mesh bounds (Swarf's Mesh to solid), by Kerf, refused or warned of as the node does, by the same code

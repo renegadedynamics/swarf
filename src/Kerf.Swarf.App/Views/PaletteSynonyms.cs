@@ -153,7 +153,7 @@ public static class PaletteSynonyms
         [MainView.UngroupTitle] = ["unwrap", "flatten", "dissolve", "explode group", "take out of group", "unnest"],
         ["New graph"] = ["new file", "new document", "new design", "new part", "from scratch"],
         ["Open…"] = ["load", "open file"],
-        [MainView.ImportTitle] = ["bring in", "open step", "open stl", "open 3mf", "stp", "logo", "laser file", "supplier", "thingiverse", "printables"],
+        [MainView.ImportTitle] = ["bring in", "open step", "open stl", "open 3mf", "open freecad", "fcstd", "stp", "logo", "laser file", "supplier", "thingiverse", "printables"],
         [MainView.PictureTitle] = ["picture", "photo", "photograph", "image", "underlay", "background", "blueprint", "scan", "canvas", "png", "jpeg", "jpg"],
         [State.Editable.Command] = ["explode", "convert to sketch", "edit drawing", "unlink", "break link", "edit svg", "edit dxf", "make sketch"],
         [State.ReferenceImages.ScaleCommand] = ["calibrate", "two points", "scale picture", "scale image", "scale photo"],

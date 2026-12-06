@@ -89,9 +89,12 @@ public sealed class BoxSeamReadersTests
         var surface = new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, -1)),
                                                               new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 1);
         var face = (Shape)Kerf.Construction.ShapeFactory.FromSurface(surface, (new Interval(-0.5, 0.5), new Interval(-0.5877, 0.4123)), checkResult: false).Value;
-        var (tight, fallback) = Boxes.Kerfs(face, optimal: true);
+        // Kerf says so itself from 0.10.0-offline.22 (its decision 5051): an enclosure, with its reason.
+        var kerfs = Boxes.Kerfs(face, optimal: true);
+        Assert.Equal(ShapeBoxKind.Enclosure, kerfs.Kind);
+        var tight = kerfs.Enclosure;
         Assert.False(tight.IsInfinite);
-        Assert.NotNull(fallback);
+        Assert.NotNull(kerfs.Reason);
         var boxed = Boxes.Of(face);
         Assert.False(boxed.IsKnown);
         Assert.Equal(Kerf.Measurement.MeasureOperations.BoxFallback, boxed.Fallback?.Code);

@@ -15,7 +15,7 @@ public static class PaletteAbsent
     public static readonly IReadOnlyList<PaletteAbsence> Table =
     [
         new(["wavefront", "obj file"],
-            "Swarf imports STEP, STL, 3MF, SVG and DXF, not OBJ. A mesh saved again as STL or 3MF from the program that made it imports.",
+            "Swarf imports STEP, FreeCAD documents, STL, 3MF, SVG and DXF, not OBJ. A mesh saved again as STL or 3MF from the program that made it imports.",
             [MainView.ImportTitle]),
         new(["trace a picture", "auto trace", "autotrace", "vectorise", "vectorize"],
             "Swarf doesn't trace a picture into curves by itself. A reference image lays a picture on a plane, scaled by two points, " +

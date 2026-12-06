@@ -53,16 +53,20 @@ public sealed class TravelFileTests
     // KerfFaults.Threw keeps only an argument exception Kerf doesn't mark as a refusal (C10). Text only, and worked out the
     // same two ways, which agreed. And once more in the third review's answer: a box Kerf refused gives Kerf's code after
     // Swarf's words, never Kerf's words (Boxed.Said, D17), and Every closed path lets an argument exception Kerf doesn't
-    // mark go on. Text only; the same two ways agreed.
+    // mark go on. Text only; the same two ways agreed. The file figures moved again with the draft alone, 38 to 39
+    // (feat/freecad-documents, Import FreeCAD): no example imports a FreeCAD document. The five programs carrying the box
+    // seam moved with it on Kerf 0.10.0-offline.22 (that branch): the seam reads Kerf's ShapeBox, which says itself whether a
+    // box is known (Kerf's decision 5051), where it read a result; what each builds is as it was. Text only, worked out on
+    // LF text.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("A3A49B98D7794223", "DB0B728DD719E96C"),
-        ["constrained-link"] = ("5DA2FE92269E115D", "6D91571227FF63A6"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "9A54D3DD618FE9B2"),
-        ["flange, the bolt holes suppressed"] = ("", "3209069C1E0461DE"),
-        ["hole-plate"] = ("D73213CA742CAA32", "FFDDF1FEB57D9726"),
-        ["sketched-link"] = ("D3937B4EF70F8760", "B8421D75F67B99BE"),
-        ["spacer"] = ("B54A31BB2B5FC7A3", "A150EB97D2DEE6E8"),
+        ["bracket"] = ("2E19878A856A0BB7", "390E7B0D59520962"),
+        ["constrained-link"] = ("4868D5322838EC2D", "6D91571227FF63A6"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "F8A8AEFA2B355416"),
+        ["flange, the bolt holes suppressed"] = ("", "C653EBC97250CE45"),
+        ["hole-plate"] = ("271681622E0CE613", "FFDDF1FEB57D9726"),
+        ["sketched-link"] = ("D594243C5B0E3BD1", "087A16159DC8D155"),
+        ["spacer"] = ("1318EA51B1C2CAD3", "28D0FCC285CEDD57"),
     };
 
     [Fact]
@@ -217,11 +221,13 @@ public sealed class TravelFileTests
     // 6 December 2026 (kerf/offline-21): their programs carry KerfFaults (Expectation's catches call KerfFaults.Catches,
     // and Refused.cs gained Threw, Catches and Caught). Text only. And again that day, in the second review's answer: the
     // box seam reads Kerf's marked refusal as an unknown box, and Threw's narrowing is to argument exceptions. Text only.
-    // And in the third review's answer (Boxed.Said gives a refused box's code, not Kerf's words). Text only.
+    // And in the third review's answer (Boxed.Said gives a refused box's code, not Kerf's words). Text only. The same three
+    // moved again on 6 December 2026 (feat/freecad-documents, on Kerf 0.10.0-offline.22): the box seam they carry reads
+    // Kerf's ShapeBox, which says itself whether a box is known (Kerf's decision 5051), where it read a result. Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "51C72C4E9963E7EC", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
-        ["sketched-link"] = "D408784690DA37FB", ["spacer"] = "701E66A0FBE8A75C",
+        ["bracket"] = "CE8AA46F418190A6", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
+        ["sketched-link"] = "11D5C6A3A0D07043", ["spacer"] = "116B606F99FA1291",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

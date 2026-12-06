@@ -748,6 +748,55 @@ public sealed class FileCompatibilityTests
         }
     }
 
+    /// <summary>A FreeCAD document written by hand as FreeCAD lays one out: Document.xml, GuiDocument.xml and a BREP per shape.</summary>
+    private static byte[] FreeCad(Kerf.Topology.Shape plate)
+    {
+        static byte[] Brep(Kerf.Topology.Shape shape)
+        {
+            using var stream = new MemoryStream();
+            Kerf.Exchange.Brep.Write(shape, stream, new Kerf.Exchange.BrepWriteOptions());
+            return stream.ToArray();
+        }
+
+        static string Property(string name, string type, string value) =>
+            $"<Property name=\"{name}\" type=\"{type}\">{value}</Property>";
+        static string Object(string name, string label, params string[] properties) =>
+            $"<Object name=\"{name}\"><Properties Count=\"{properties.Length + 1}\" TransientCount=\"0\">{Property("Label", "App::PropertyString", $"<String value=\"{label}\"/>")}{string.Concat(properties)}</Properties></Object>";
+        static string Shape(string file) => Property("Shape", "Part::PropertyPartShape", $"<Part file=\"{file}\"/>");
+        static string Shown(string name, bool shown) =>
+            $"<ViewProvider name=\"{name}\" expanded=\"0\"><Properties Count=\"1\" TransientCount=\"0\">{Property("Visibility", "App::PropertyBool", $"<Bool value=\"{(shown ? "true" : "false")}\"/>")}</Properties></ViewProvider>";
+
+        var document = "<?xml version='1.0' encoding='utf-8'?>\n<Document SchemaVersion=\"4\" ProgramVersion=\"0.21.2R33771 (Git)\" FileVersion=\"1\">" +
+                       "<Objects Count=\"4\" Dependencies=\"1\"><Object type=\"PartDesign::Body\" name=\"Body\" id=\"1\"/><Object type=\"App::Part\" name=\"Part\" id=\"2\"/>" +
+                       "<Object type=\"Part::Cylinder\" name=\"Cylinder\" id=\"3\"/><Object type=\"Part::Box\" name=\"Box\" id=\"4\"/></Objects><ObjectData Count=\"4\">" +
+                       Object("Body", "Plate", Shape("PartShape.brp")) +
+                       Object("Part", "Pins", Property("Group", "App::PropertyLinkList", "<LinkList count=\"1\"><Link value=\"Cylinder\"/></LinkList>"),
+                              Property("Placement", "App::PropertyPlacement", "<PropertyPlacement Px=\"40\" Py=\"0\" Pz=\"0\" Q0=\"0\" Q1=\"0\" Q2=\"0\" Q3=\"1\" A=\"0\" Ox=\"0\" Oy=\"0\" Oz=\"1\"/>")) +
+                       Object("Cylinder", "Pin", Shape("PartShape1.brp")) +
+                       Object("Box", "Spare", Shape("PartShape2.brp")) +
+                       "</ObjectData></Document>\n";
+        var gui = "<?xml version='1.0' encoding='utf-8'?>\n<GuiDocument SchemaVersion=\"1\"><ViewProviderData Count=\"4\">" +
+                  Shown("Body", true) + Shown("Part", true) + Shown("Cylinder", true) + Shown("Box", false) + "</ViewProviderData></GuiDocument>\n";
+        using var zipped = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(zipped, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, bytes) in new[]
+                     {
+                         ("Document.xml", System.Text.Encoding.UTF8.GetBytes(document)), ("GuiDocument.xml", System.Text.Encoding.UTF8.GetBytes(gui)),
+                         ("PartShape.brp", Brep(plate)), ("PartShape1.brp", Brep(Kerf.Topology.Solid.MakeCylinder(3, 12))),
+                         ("PartShape2.brp", Brep(Kerf.Topology.Solid.MakeBox(5, 5, 5))),
+                     })
+            {
+                var entry = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.Optimal);
+                entry.LastWriteTime = new DateTimeOffset(1980, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var w = entry.Open();
+                w.Write(bytes);
+            }
+        }
+
+        return zipped.ToArray();
+    }
+
     // A 10 mm box as a 3MF soup: each of its twelve triangles with three points of its own, the same bytes every time.
     private static byte[] SoupThreeMf()
     {
@@ -816,6 +865,11 @@ public sealed class FileCompatibilityTests
         // as a loop, so the square is a hole in the cut line's face (300 mm²; automatically, it would be the square alone).
         var engraved = System.Text.Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20mm\" height=\"20mm\" viewBox=\"0 0 20 20\"><rect width=\"20\" height=\"20\" fill=\"none\" stroke=\"red\"/><rect x=\"5\" y=\"5\" width=\"10\" height=\"10\"/></svg>");
         yield return ("svg-every-closed-path", Graph.Of(N(BuiltIn.ImportDrawingId, ("file", File("engraved.svg", engraved)), ("faces", new Literal(new ChoiceValue("paths"))))));
+
+        // A FreeCAD document (C28), written by hand in FreeCAD's layout (no FreeCAD-saved file is to hand): a Body (the plate
+        // with its hole, as its Tip stored it), a pin in an App::Part placed 40 mm along X, and a hidden block nothing uses,
+        // which is left out and said.
+        yield return ("freecad-body-and-placed-part", Graph.Of(N(BuiltIn.ImportFreeCadId, ("file", File("plate.FCStd", FreeCad(plate))))));
 
         // A 3MF of two named bodies by Swarf's own export, each made a solid: the mesh's bodies keep the file's names.
         var pair = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(5, 5, 5).Moved(new Location(new Kerf.Geometry.Vector3D(20, 0, 0)))]);

@@ -38,11 +38,13 @@ it's offered). Save.
 Select what to export in the tree: for a part made in PartDesign, its **Body**, not one of its features. Then **File** ›
 **Export…** (**Ctrl+E**), choose a STEP type in the list of file types, and save. Only what's selected is exported.
 
-Swarf can't open a FreeCAD document (`.FCStd`) directly yet, so STEP is the way for now.
+Swarf also imports a FreeCAD document (`.FCStd`) directly, as the solids it shows, each named by its label: no export
+needed ([importing](/swarf/how-to/importing/#freecad-its-final-shapes)). STEP is the way where you want only what you
+select, or a link to another document placed.
 
 ## Into Swarf
 
-Run **Import… (STEP, STL, 3MF, SVG, DXF, PNG, JPEG)** in the palette (**Ctrl+K**, **Cmd+K** on a Mac) and choose the
+Run **Import… (STEP, FreeCAD, STL, 3MF, SVG, DXF, PNG, JPEG)** in the palette (**Ctrl+K**, **Cmd+K** on a Mac) and choose the
 file, or drop it on Swarf's window. An **Import STEP** node appears after the selected node, named after the file, and
 the message bar says what it became. One undo takes it out again.
 

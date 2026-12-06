@@ -96,7 +96,7 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
 | (new) | A **nut trap**: a Hole whose Kind is **Nut trap** (`nut`), a hexagonal **pocket** for a hex nut with the bolt's clearance hole through it, its **Nut** (`nut`) a row of the document's **nut table** (`nuts`: `flats`, `thickness`, `thin`, `clearance`); **Nut kind** (`nut-kind`: **Regular**, **Thin**); the **Allowance**, a thread's word and figure, how much larger than the nut the pocket is; **Nut goes in** (`entry`: **From the face**, **From the far side**, **From the side**, by a **slot** with its **Slot direction** and **Slot length**, and the **Depth to nut**); **Pocket depth** (`pocket`, with its **Depth of pocket**); **Turn**; **Bridging** (`bridging`: **None**, **Sacrificial layer**, **Stepped layers**) of a **Layer height**. "Nut trap" and "pocket", not "captive nut slot" or "hex hole"; "allowance", never "clearance", for the fit (*proposed*, 23 November 2026) | C11, C22 |
 | (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
-| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles; where it is given to an input that **takes it as its solid** (a Cut's tool, a Result's target), it is the solid it bounds, made by Kerf (*settled*, owner, 4 December 2026); **Mesh to solid** (`mesh.solid`) makes that solid a node of its own (22 November 2026, *proposed*). An STL's **Unit** (`unit`: **Millimetres**, **Centimetres**, **Metres**, **Inches**) is **given** (the maker's answer to "What unit is … in?", or the caller's) or **not given** ("Not given" in the inspector, read as millimetres, warned); where no one can be asked it is the argument **`units`**, never "scale" or "unit system" (*settled*, owner, 2 December 2026) | C10, C13, C28 |
+| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.freecad` **Import FreeCAD**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles; where it is given to an input that **takes it as its solid** (a Cut's tool, a Result's target), it is the solid it bounds, made by Kerf (*settled*, owner, 4 December 2026); **Mesh to solid** (`mesh.solid`) makes that solid a node of its own (22 November 2026, *proposed*). An STL's **Unit** (`unit`: **Millimetres**, **Centimetres**, **Metres**, **Inches**) is **given** (the maker's answer to "What unit is … in?", or the caller's) or **not given** ("Not given" in the inspector, read as millimetres, warned); where no one can be asked it is the argument **`units`**, never "scale" or "unit system" (*settled*, owner, 2 December 2026) | C10, C13, C28 |
 | (new) | A Sketch's **Faces from** (`faces`): **Every region** (`regions`, the default) or **Every closed path** (`paths`, the import's word and key: a closed curve inside another is a hole, by the even-odd rule) (draft 32, 23 November 2026, *proposed*) | C20, C28 |
 | (new) | **Make editable** (`Editable.Command`): an imported drawing turned into an ordinary sketch of its own geometry, in its place; it then **no longer follows its file**. Not "explode", "convert" or "unlink" where a maker reads it (the palette finds it by those) (23 November 2026, *proposed*) | C20, C28 |
 | (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*). Its **Transparent colour** (with **Tolerance** and a soft edge), **Invert colours**, **Invert lightness**, **Greyscale** and **Contrast** (*settled*, owner, 1 December 2026, E1) | C28 |
@@ -301,8 +301,13 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.21`** (6 December 2026,
-  `kerf/offline-21`), Kerf's `integration/offline` at 5a157665d, which adds to offline.19 offsets and thickenings of
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.22`** (6 December 2026,
+  taken by `feat/freecad-documents`), Kerf's `integration/offline` at 3085c3edf, which adds to offline.21 BREP reads
+  bounded by what the data makes them do, hearing Cancel throughout (Swarf's request 70; the FreeCAD reader reads each
+  shape within those limits, C28), boxes known or not (`ShapeBox`, read by the box seam, C32) and faces that mesh to
+  nothing said (`meshing.failed`, `meshing.faces-not-meshed`); its Swarf adoption beyond the box seam's reading is listed
+  in `docs/kerf-requests.md`. offline.21 (6 December 2026,
+  `kerf/offline-21`), Kerf's `integration/offline` at 5a157665d, added to offline.19 offsets and thickenings of
   moved, turned and mirrored cones and spheres built exactly, a pointed cone's side thickened either way built (Swarf's
   request 68), and a point that isn't provably round refused (`offset.cone-apex`); a STEP read bounded by the nodes and
   copies its data makes it build (`exchange.limit-exceeded`), with shared parts one node and a fault of the reader's own
@@ -5723,7 +5728,7 @@ warning of the file.
 **C28. What an import reads, and what it gives.** *Proposed* (22 November 2026, the roadmap's "Import", for the owner;
 *changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing but an
 STL's unit (below):
-**Import…** in the palette, or a file dropped on the window, brings a STEP, STL, 3MF, SVG or DXF file (or a picture to draw over) in at true size, as one
+**Import…** in the palette, or a file dropped on the window, brings a STEP, FreeCAD, STL, 3MF, SVG or DXF file (or a picture to draw over) in at true size, as one
 node after the selected one, named after the file, one undo step. Every head imports through one place (`Importing` in
 `Kerf.Swarf.State`): the app, `swarf import` and the assistants' `import` tool.
 
@@ -6269,8 +6274,8 @@ node after the selected one, named after the file, one undo step. Every head imp
   and volumes within the tolerance it was written to; hand-written fixtures hold what Swarf's own writer never makes.
   **A body's name in an export** comes by one rule (`ShapeExport.BodyName` with the file's names, `FileNames`): the app,
   `swarf export` and the assistants' tool (all through `Exports`) and Core's own export of a graph alike ("kept, lid").
-- **A FreeCAD document** (*settled*, owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers"; not yet
-  built): **Import…** opens a `.FCStd` directly, **as its final shapes**: each solid it holds comes in as an imported
+- **A FreeCAD document** (*settled*, owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers"; built 5
+  December 2026, below): **Import…** opens a `.FCStd` directly, **as its final shapes**: each solid it holds comes in as an imported
   solid, a body named from the document's own label, with no history (no sketches, no features, no expressions). It is a
   file like any other here: kept in the document or beside it, read and refused by the rules above (a zip, so bounded
   before it is opened, as a 3MF is), and followed when it changes. What the document holds that isn't a solid is left
@@ -6280,6 +6285,307 @@ node after the selected one, named after the file, one undo step. Every head imp
   shape each feature stored; a feature that can't be translated brought in as a solid from its stored shape, with a
   warning naming it; and the rebuilt graph checked against FreeCAD's final shape, a mismatch loud. The owner decides from
   its write-up whether history comes before 1.0.
+  *Built* (5 December 2026, `feat/freecad-documents`, draft 39; what follows the ruling is *proposed*): a node of its own,
+  `import.freecad` (**Import FreeCAD**), taking `.FCStd` in any case, its result a part, each solid a body.
+  - **One reader, two places** (`Imports/FreeCadDocument.cs`): compiled into Swarf and written into the exported C#
+    (`ImportedFreeCad(file, "part.FCStd")`, the file's bytes kept in the code or read by its path, as STEP's), so the node
+    and the program choose the same objects, read them by the same code and say the same; a refusal in the program is
+    the node's, by its code and words. Only System, LINQ and Kerf (Kerf's `Brep.Read`, text or binary BREP), and
+    `ImportNames`, whose rule is exported beside it, so a label renamed is said by the program too
+    (`swarf.import-name-changed`; *changed* by review 1, 5 December 2026).
+  - **What comes in is what FreeCAD shows.** Every object storing a shape (`Part::PropertyPartShape` named `Shape`) is a
+    candidate, except a PartDesign Body's own features (by its `Group`): the Body's stored shape is its Tip's, placed, and
+    its features are its history. Shown is the object's own `Visibility` in Document.xml where written (FreeCAD 0.19 on
+    copies it into the view on loading), else the view provider's in GuiDocument.xml, else shown (*changed* by review 1:
+    Document.xml's first, as current FreeCAD has it). A hidden candidate another object uses by a link (any link property
+    but a group's `Group`, a Body's `Tip` and `Origin`, and a link of FreeCAD's hidden scope, such as a PartDesign
+    feature's `_Body` back to its Body, which FreeCAD itself doesn't count as a dependency; *changed* by review 2, so a
+    hidden Body is named) is an intermediate shape, counted in the node's summary ("2 hidden
+    shapes that others use (a tool, a profile, a step or a reference) left out"), as is a hidden sketch or datum; a hidden
+    one nothing uses is left out and named (`swarf.import-freecad-hidden`). A Body's own feature (or sketch) left shown
+    that isn't its Tip is a shape FreeCAD shows and Swarf doesn't import, so it is named
+    (`swarf.import-freecad-not-tip`; *changed* by review 3, N5, 5 December 2026: it was left out without a word); not
+    where its Body is hidden, or a container above hides it, as FreeCAD then shows nothing of it. A datum or a sketch
+    left shown in a Body isn't a step of its solid, so it is said as not a solid (`swarf.import-freecad-not-solid`,
+    "“DatumPlane” in “Plate” (Body)"; *changed* by review 4, N4, 5 December 2026).
+  - **Containers, by their extensions** (*changed* by review 1): how an object holds what its `Group` lists is decided by
+    the extensions Document.xml writes for it (`<Extensions><Extension type=…>`, every one, C++ and Python alike), not by
+    its type: `App::GeoFeatureGroupExtension`, `App::OriginGroupExtension` or their `Python` forms **place and hide** what
+    they hold (an `App::Part`, an `Assembly::AssemblyObject`, a Python container), as do the types `App::Part` and
+    `Assembly::AssemblyObject` where no extension is written; `App::GroupExtension` (or `App::DocumentObjectGroup`) holds
+    without placing or hiding (FreeCAD sets its members' eyes one by one). Placements of nested containers compose,
+    outermost first; a hidden placing container hides everything below it. An object two containers list is held by the
+    one that places it. Containers are structure, said nowhere. A container of a kind Swarf doesn't know, with a placement
+    that isn't none, is said for what it holds (`swarf.import-freecad-unknown-container`): its members come in where their
+    own shapes put them. Containers holding each other in a loop leave what they hold out, said. Each container's frame is
+    worked out once, so nesting of any depth is linear (20,000 nested groups read in a fraction of a second).
+  - **An `App::LinkGroup`'s members are left out and named** (`swarf.import-freecad-link`, "a link group holding …"):
+    how FreeCAD places and shows them couldn't be established from its published documentation (its wiki refused the
+    request; GitHub isn't reachable), so they are never put where they may not stand.
+  - **Names:** each body its Label (by `ImportNames`, a change said), "Label 1", "Label 2" where one shape holds several
+    solids (the solid's number in that shape, as the notes count them), the number kept within the name's 80 characters
+    however long the label (*changed* by review 2, so the bodies of one shape never share a name). **No two bodies share
+    a name** (*changed* by review 3, N5): where several objects give one name ("Plate" twice), or one shape's numbers
+    would take another object's name (a label "Plate 1" beside "Plate" of two solids), that name's bodies are numbered in
+    turn in the document's order, passing over a name taken ("Plate 1" stays; "Plate 2", "Plate 3"), each number found in
+    a step or two however many there are. Every object's own name is kept from the numbers first, a shape of several
+    solids' and a shared one's too, so no body is numbered into another object's label (*changed* by review 4, N3: "Plate"
+    numbered in turn beside a "Plate 2" of two solids was "Plate 2"); a label changed by the rule for names is said
+    without the number put after it. A label, a type or a file's name is cut at 200 characters with "…" wherever a
+    message says it, and a label is cut before it is numbered, so a label of a million characters on a shape of hundreds
+    of solids costs each solid a few hundred characters (*changed* by review 2: 800 solids under such a label took 19 s and
+    1.9 GB before). A note's detail lists ten texts, each cut, and how many more.
+  - **Every text from the file is bounded as it is read, once** (*changed* by review 3, M1, 5 December 2026: a long
+    text times a count, past Cancel, had been found twice, labels by review 2 and a cause's words by review 3; 400,000
+    XLinks reached by 19,000 shapes, a 401 KB file, took 221 s). A label is read whole once, for its body's name and its
+    key, and kept cut; a name, a label and every word of an expression that may name one is kept whole up to 200
+    characters, else its first 200 and a number given from a dictionary of the whole texts in the order they are first
+    read ("…#1", "#2", never said), so two long names that differ anywhere stay two, exactly, and a link or `<<label>>`
+    still finds its object (*changed* by review 4, S1: it was a 64-bit FNV-1a hash of the whole, which a hostile file
+    could collide in seconds, merging two objects silently). One name defined twice in Document.xml's objects or their
+    properties, or in GuiDocument.xml, which FreeCAD never writes, is refused (`swarf.import-freecad-unreadable`): two
+    objects merged into one would lose one silently. Each word of an expression is kept once for its object, however
+    often it is written, and the tokeniser hears Cancel every 64K characters (review 4, N1); a type and an extension are
+    cut; FreeCAD's error is cut at 2,000; other documents' files are
+    kept as missing targets are, distinct, at most ten, each cut, with "and others" said; a shape's file name past the
+    longest a zip holds (65,535) can't be in the zip and is kept only to be said. The words of a cause's own object (its
+    files, the objects it names) are made once for it, never once for each shape it reaches, and a note works out only
+    the ten items it says. Every loop over objects, links, shapes, causes and notes, and the reading of the XML itself,
+    stops when asked. Measured (Release, a busy machine): review 3's 101e in 1.4 s, a 10-million-character error on
+    10,000 shapes in 0.4 s, a Part named with a million characters holding 10,000 shapes in 0.7 s (9.6 s before); Cancel
+    stops within milliseconds wherever it is asked in Swarf's own reading, not inside Kerf's work on one solid (below;
+    *corrected* by review 5, N1). The XML is read by .NET's loader that hears Cancel, which costs about
+    half as much again as the one that doesn't, more on large documents (review 4's measure, best of 21: +44% to +47%
+    from 17 KB to 1.7 MB of Document.xml, +87% at 13 MB; 1 to 10 ms for an ordinary document, far below its shapes;
+    *changed* by review 4, N2: this said "a quarter"); reading from bytes in memory, it completes as it is called and
+    never waits. One attribute is parsed by .NET whole, unheard: a 50 MB expression's about 0.4 s.
+  - **The work on shapes is bounded by what they hold, not by their bytes** (*changed* by review 4, M1, 5 December
+    2026; *changed* again 6 December 2026, `feat/freecad-documents` unparked on Kerf 0.10.0-offline.22, whose BREP
+    reading is bounded by what the data makes it do, Swarf's request 70). BREP stores each sub-shape once and refers to
+    it by number, each time with a placement, so a compound of ten placed copies of a compound of ten copies of … a box is
+    a few hundred bytes a level and holds ten to the power of its depth: a 1 KB document 5 deep took 20 s and 17.5 GB; 7
+    deep never heard Cancel and ran out of memory. **Each shape is read by Kerf within Kerf's own limits**
+    (`Kerf.Exchange.Brep.Read` with its `ReadLimits`): its bytes (`MaxShapeBytes`, 256 MB); the steps of its walks where
+    its listings, not its size, set their length (`MaxWalkSteps`: its check of each sub-shape's placement at every place
+    it is used, each curve of an edge compared as another is added, each version-1 face's edges); and the items its table of placements makes (below). Each is counted by Kerf before
+    the work and refused past it, and Kerf hears Cancel throughout, within tens of milliseconds where it waited up to two
+    minutes. **`MaxWalkSteps` is 100,000,000 for FreeCAD, half Kerf's own** (the coordinator's ruling on review 8, S2, for
+    the owner): real shapes cost Kerf 1.6 to 5 steps a part, and up to 9.7 as version-1 data, so at the parts' bound
+    about 50 million at most, and OCCT's own data 18.8 million, so it is twice the first and five times the second, as
+    Kerf's own rule for its limits asks; a shape made to be slow within it (17 KB, boxes whose every sub-shape is placed by
+    a chain of 700 moves) takes Swarf about half the 6.5 minutes it took at Kerf's 200,000,000, Cancel heard throughout.
+    Swarf's reading of each BREP's table of placements, which stood in for Kerf's limits from review 5 to review 7, is
+    gone; its reading of the table of shapes stays (below). A shape Kerf refuses past its
+    walks' limit, or past its own guards on a shape (compounds nested past 64), refuses the document as too large
+    (`swarf.import-too-large`, "The shape of … lists its parts, or its edges' curves, so many times over that Kerf would
+    take too long to read it, so the document isn't read."), with Kerf's code, count and limit as the detail, never its
+    words (D17): review 7's 109 KB document of 20,000 copies under 700-item chains is refused in about 0.3 s, where Kerf
+    held Cancel for 84 s. **Before Kerf reads a shape, its table of shapes is counted** (review 4, M1; dropped while
+    unparking, and restored by review 8, M1 and S1), text or binary, linearly: Swarf reads the table as Kerf's reader does
+    (OCCT's `BRepTools_ShapeSet` and `BinTools_ShapeSet`, ported), text as a stream of words character by character, as
+    Kerf reads it whatever the lines, a name's orientation any character, binary entry by entry by its fields' layout, and
+    works out what each sub-shape holds, counted every place it is used, from what its own sub-shapes hold, each once,
+    and how many sub-shapes every entry's list names. The table is found by its word, "TShapes", which OCCT writes once:
+    data holding it twice is said unreadable, and one whose table can't be followed as Kerf follows it is never handed to
+    Kerf. The placements are Kerf's to count. **The names**: Kerf builds each sub-shape named as it reads the table,
+    about 200 bytes apiece, in every entry whether the root uses it or not, bounded only by the data's bytes (a shell
+    naming one face 20,000,000 times, 683 KB zipped, held 4 GB in Kerf's reading before Kerf refused its walk; review 8
+    found a count of the names by lines, and of `+` and `-` alone, missed the same names spelt `i`, as OCCT writes an
+    internal one, `e`, any other character, which Kerf takes, or on the flags' own line). Each name is a part at a
+    place, so a shape naming more than what is left of `MaxShapeParts` is refused before Kerf reads it
+    (`swarf.import-too-large`, "The shape of … names 20,000,000 sub-shapes in its table of shapes, more than the 5,000,000
+    faces, edges and other parts Swarf reads in a FreeCAD document, so it isn't read.", or "… more than the … left of the
+    5,000,000 …" after other shapes). Binary is counted entry by entry as text is, where a bound of its bytes over nine
+    (the least a name takes) refused real shapes from about 1.6 million parts, three times too soon (review 8, S1): 20,000
+    distinct boxes in binary, 1.72 million parts, read. So Kerf's reading of one shape builds at most 5,000,000 named
+    sub-shapes, about a gigabyte. **What it holds** is refused past the document's bounds (below) before Kerf reads it, and
+    counted again from what Kerf built, each distinct sub-shape once, before Swarf walks it, hearing Cancel. **Bounds, for the document** (every shape read):
+    `MaxSolids` 20,000 (as many as `MaxObjects`), and `MaxShapeParts` 5,000,000 (every solid, shell, face, wire, edge
+    and vertex, and compounds, each counted every place it is used: a box is 86, a part of 300 faces about 5,000, a 20 by
+    20 array of that part about 2 million, 20,000 boxes 1.7 million), each refused past (`swarf.import-too-large`, "…
+    shapes hold at least 100,000 solids, more than the 20,000 Swarf reads in a FreeCAD document (counted as far as
+    “Array”)", with the advice to split the document or import its parts separately, and to bring one copy of a pattern
+    in and repeat it in Swarf, never to export it as STEP, which holds the same faces; *changed* by review 5, N3). The
+    refusal comes as soon as the count passes a bound, not at once: every shape before that point has been read, so with
+    heavy geometry before it the refusal can wait as long as that geometry takes (*corrected* by review 6, N2). The parts' bound was chosen so
+    ordinary arrays of arrays come in: a face of a real part costs 14 to 22 parts (a box 14.3, a plate with 100 holes
+    21.6), and a triangle of a mesh made a shape about 11, so the bound is **about 230,000 to 350,000 faces of real
+    parts**, or about 450,000 triangles of a converted mesh (review 5's measure). A 20 by 20 array of a 300-face part, or
+    500 screws with modelled threads, comes in; a whole printer's assembly brought into FreeCAD from STEP (a million
+    faces and more) is refused. **What the bounds bound, and what they don't yet** (*corrected* by review 5, M1 and N1, 5
+    December 2026: this said "the costs within it stay seconds", measured only on boxes, whose geometry is a plane a
+    face). They bound the **topology**, so every walk over a shape (Kerf's own, by its limits; Swarf's, its solids and a
+    solid's faces, by the parts) costs at most what they allow. They don't bound **geometry**. BREP shares a surface or a
+    curve by number as it shares a sub-shape, so one solid holding a large spline, placed many times, is many solids to
+    check (each one's volume, bounds and validity), and each check costs what the spline holds, however small the file:
+    with a spline of 10,000 points about 110 ms a solid, so 1,000 copies (524 KB) take 110 s and 19,000 copies (618 KB)
+    about 35 minutes; with 50,000 points, 19,000 copies (2.6 MB) about 2.7 hours. An honest neighbour, a Draft array of
+    1,000 copies of a part with an imported logo outline of thousands of poles, takes about a minute and a half. So does a
+    hostile one within Kerf's limits: review 7's 1,000 boxes whose every sub-shape is placed by a chain of 700 moves (10
+    KB) read in about three minutes, each solid's checks composing the chains. Such a document is slow, not refused, and
+    nothing bounds it yet. *Ruled* by the owner (5 December 2026, on review 5's M1): against hostile files the importers
+    have **limits, and a Cancel that is always heard, now**; a **work budget shared by the FreeCAD, STEP and 3MF
+    importers** comes later, before 1.0, in a lane of its own. So geometry shared across copies being slow, with Cancel
+    heard, waits for that budget; anything a small file can make **hold** gigabytes needs a limit now (the placements'
+    bound, and the solids kept, below). **Cancel is heard throughout**, inside Kerf's reading of a shape too, and between
+    solids, except inside Kerf's own work on one solid (its volume, its bounds and its validity), which lasts as long as
+    that solid's geometry takes: a solid of a 200,000-point spline (a 24 MB BREP, 9.5 MB zipped) held Cancel for 1.06 s,
+    and the 256 MB bound on a shape allows about ten times that (a Kerf request to hear Cancel there would end it).
+    **The placements are bounded for the document** (*changed* by review 6, M1; *changed* on Kerf 0.10.0-offline.22). A
+    BREP's placement is a chain of items (each an elementary placement to a power), and a product of earlier placements
+    copies its right-hand chain, up to Kerf's 1,000 items for one placement: a 116 KB document of 50,000 products held 8
+    GB. Kerf now counts the items its reading of a shape makes (made, copied, inverted, numbered), each by its power's
+    bits, and refuses past its `MaxPlacementItems`. A document holds many shapes, and what each shape's placements make
+    stays with its bodies, so the shapes are bounded together: each is read within what is left of the document's
+    `MaxPlacementItems`, **2,000,000**. Kerf doesn't say how many it counted, so each shape is charged the limit it was
+    read within, measured with Kerf's own limit: first 10, then twice as many each time Kerf refuses it for that limit
+    alone, up to what is left, so it is charged at most twice Kerf's count (or 10), and each reading refused on the way
+    stops as its count passes, before anything is built (the placements are the data's first section), though each
+    decodes the shape's bytes first, about four times their size in memory (review 8, N1: 15 readings of a 4.2 MB shape
+    of 20,000 copies took 272 ms and 309 MB besides the read itself; at the 256 MB a shape may hold, 18 readings would
+    take some seconds and about 19 GB, all of it garbage at once, Cancel heard). A start nearer the shape's count would
+    need its table of placements read, which Kerf now does; recorded, until Kerf reports its count (the request below).
+    Once nothing is left, each shape is still read within one item, so the document's bound can be passed by one item a
+    shape whose placements Kerf counts at one or none (review 8, N2): at most 20,000 items. Past it the
+    document is refused (`swarf.import-too-large`, "The shape of … holds more placements than Swarf reads: Kerf's reading
+    of its table of placements, with every shape's before it, makes more than the 2,000,000 items Swarf reads in a
+    FreeCAD document (as several hundred thousand holes or other features patterned into one part would; 20,000 placed
+    copies make about 130,000).", with the advice to split the document or bring a pattern in once
+    and repeat it in Swarf, and, for a document of few shapes, that it may be damaged: recompute it in FreeCAD and save;
+    *changed* by review 7, S1, which found the words "made by hand or damaged" false of a plate patterned with tens of
+    thousands of holes, as FreeCAD's patterns place each tool copy and the Boolean keeps those placements). Review 6's
+    116 KB document is refused in about 0.5 s, Kerf's readings of it allocating about 630 MB together, nearly all at
+    once garbage (a peak heap of about 100 MB). What real shapes are charged (Kerf's count in brackets, measured by
+    `fcstd-probes/builder9`): a solid placed once, 10 (2), so 20,000 such shapes 200,000; a compound of 20,000 copies of a
+    box moved once to three times, 163,840 (133,333); a plate cut by 3,000 located holes, 20,480 (12,000, four a hole), so
+    the bound is met by several hundred thousand features patterned into one part, far past the parts' bound, or by a
+    table no writer of FreeCAD's makes. **The solids kept are kept
+    at one placement each** (6 December 2026, found unparking): a solid found in a shape composes the placements above
+    it (its container's, the shape's own, each compound's) by copying its own chain, up to 1,024 items, so 5,000 solids
+    under 700-item chains, kept as found, held 620 MB (20,000 would hold about 2.5 GB) though Kerf's count of the table
+    was small (the chain numbered once). So each is kept at one placement holding the transformation it composes to,
+    the same figures (the 5,000 held 64 MB, the boxes themselves). Two solids alike but for chains composing to the same
+    transformation are one body, as they lie in one place (Kerf's `IsSame`, which compared the chains, kept both).
+    **Each stored shape is read once**, for the first object naming it: a second object naming it, which FreeCAD never
+    writes, is left out and said (`swarf.import-freecad-same-shape`; a 93 KB document whose 2,000 objects named one
+    compound took 8.4 minutes). What isn't a solid and what lies beside a shape's solids are counted with what it holds,
+    and the solids found and a solid's faces are walked hearing Cancel. A reading that runs out of memory is said as too
+    large (`swarf.import-too-large`), never as damaged. **What the reading throws is sorted by whose it is** (C10,
+    `KerfFaults`, from `kerf/offline-21`): the zip's reader refusing its data, or Kerf refusing what the data asks of it,
+    is the file damaged (`swarf.import-freecad-damaged`, with where); a fault of Kerf's reader's own (`engine.fault`,
+    which Kerf gives as its failure from offline.22, where a root scaled by 1e100 threw out of `Brep.Read`), or a bug in
+    Kerf met anywhere in the reading, ends it as Kerf's, said with Report a problem… offered; anything else, Swarf's own or
+    whose can't be told, goes on to be said as a fault in Swarf or Kerf, never as the file's. A shape Kerf can't read is
+    left out and said (`swarf.import-freecad-shape-unreadable`), with Kerf's code and figures as the detail, never its
+    words (D17).
+    **Colours are left out and said by label** (`swarf.import-freecad-colours`, where a body's ShapeColor isn't
+    FreeCAD's default grey), as 3MF's and STEP's are: no body keeps a file's colour yet, which is a separate question for
+    STEP, 3MF and FreeCAD together (the coordinator's ruling of 5 December 2026, to go to the owner).
+  - **Units and placement:** FreeCAD's lengths are millimetres, always. A shape's BREP carries its own object's
+    placement (FreeCAD keeps the two equal: a Part feature's Shape and Placement follow each other), so it is read as it
+    is; only the placements of the containers above it, which aren't in it, are composed from Document.xml. A placement
+    is read as FreeCAD's `PropertyPlacement` reads it: Px, Py, Pz, then the rotation by angle and axis (`A`, `Ox`, `Oy`,
+    `Oz`) where `A` is written, else the quaternion Q0 to Q3 as x, y, z, w (*changed* by review 1). A placement that isn't
+    numbers, a rotation of no length, or containers in a loop leave what they hold out, said
+    (`swarf.import-freecad-placement`); so do a container placed, or a solid reaching, more than 10 km from the origin,
+    said as lying farther than Swarf imports (a site's survey coordinates aren't a part Swarf models; *reworded* by
+    review 2). A solid's reach is read through the box seam (C32), by a box that holds it: one that no finite box holds (a
+    damaged face) comes in, said (`swarf.box-unknown`, "… in … comes in, but Kerf can't bound it (no finite box is known
+    to hold it), so its size and where it lies aren't known."; *corrected* by review 8, N4), never measured as lying 1e100 mm away (*changed* 6 December 2026,
+    unparking: the reader read `Bounds()` as a figure, which C32's source test refuses, and said such a solid as
+    farther than Swarf imports; the branch's targeted runs never ran that test). A solid stored mirrored
+    or scaled (a negative volume, or a location that isn't rigid, which FreeCAD never writes) is left out, said
+    (`swarf.import-freecad-mirrored`, "… stored mirrored or scaled, or placed sheared or scaled unevenly (inside out, the
+    wrong size, or at a turn the file doesn't give) …"), never brought in inside out or the wrong size. That includes a **shape placed as
+    a whole** with a scale or a mirror (*changed* by review 5, S1): Kerf's `Brep.Read` makes a scale on the root's own
+    placement part of the geometry without a word (it refuses one only below the root), so a box placed with a scale of 2
+    came in at twice its size, said nothing. From review 5 to review 7 Swarf read the BREP's table of placements itself to
+    find it; *changed* on Kerf 0.10.0-offline.22: Swarf gives Kerf's reading no room for the copy that would make the scale
+    part of the geometry (`ReadLimits.MaxExpandedShapes` 0, a copy only a scaled root needs), so Kerf refuses such a shape
+    as past that limit, told from any other by its limit of 0, and the shape is left out, said, unbuilt. Kerf takes a
+    scale within a part in a billion of one as a turn written short (its decision 5105), as Swarf did. A mirror at the
+    root is read, and found by the solid's volume and its faces' placements. **A placement that isn't rigid** (*changed*
+    by review 6, S1; *changed* on Kerf 0.10.0-offline.22): OCCT's `gp_Trsf::SetValues` takes the cube root of a matrix's
+    determinant as its scale and squares the rest up without a word, so a shear `y += x` came in turned 45°, and a scale
+    of 2, 1 and 0.5 at the box's stored size, at the root or below it. Swarf judged every item of the table itself; Kerf
+    now refuses such data (its decision 5105: each elementary placement of the table, used or not, at the root or below
+    it, its matrix divided by its scale orthonormal to a part in a billion, else `exchange.malformed` with the placement's
+    number and how far it departs, `departure`), and refuses a scale below the root as before (with the `scale`). Swarf
+    tells both by the value Kerf gives, never its words, and leaves the shape out, said, under the same code. A turn
+    written to fewer than ten significant digits, which OCCT never writes (it writes fifteen), may depart by more than a
+    part in a billion and be refused as not rigid: at nine digits about one turn in ten (review 7, N2; Kerf's review 1
+    found 50 of 500), at eight nearly all.
+  - **Stale shapes** (*changed* by review 1; *redesigned* by review 2, *proposed*): **one state, "may be stale"**,
+    with four causes, each an object's own: `Touched` (changed and not recomputed, `swarf.import-freecad-not-recomputed`),
+    `Invalid` or an `Error` written (its last recompute failed, `swarf.import-freecad-failed`, FreeCAD's errors the
+    detail), reading another document (an `XLink` with a `file`, in any property, an expression's or a spreadsheet's
+    `XLinks` included, `swarf.import-freecad-other-document`), and naming by a link an object the document doesn't hold
+    (which FreeCAD never saves, `swarf.import-freecad-missing-dependency`). FreeCAD marks only the object itself, never
+    what depends on it, so **each cause is spread the same way**, over one graph, from every object that has it to
+    everything that depends on it, however far, each object once (linear). A shape imported is said with every cause
+    that reaches it, naming the object with the cause ("“Plate” (Body), through “Binder” (from other.FCStd)"). What an
+    object depends on: its links (a Boolean's tools, a feature's profile, a link's target), a Body's features, the objects
+    its expressions and a spreadsheet's formulas name (by name or by `<<label>>`; a word of an expression that happens to
+    name an object counts too, a warning too many rather than one too few), and the container placing it. A cause added
+    to the list is spread, said on what is imported and said by the backstop with no other change. A Body's `Group` and
+    `Tip` are links too: one naming an object the document doesn't hold is that cause (*changed* by review 3, N3), though
+    neither is a use. A Body depends on every feature in its `Group`, so a feature after its Tip changed and not
+    recomputed warns the Body, though it isn't in the Body's shape: a warning too many, kept **on purpose** (review 3,
+    N4). FreeCAD's own graph has the Body depend on its whole `Group` too (an ordinary link list), and telling a feature
+    after the Tip from one before it would rest on the order of the `Group`, which a hand-made or damaged file may not
+    keep. Not to be "fixed" into a silence.
+    **The backstop:** an object with a cause that nothing imported is known to depend on is said as well
+    (`swarf.import-freecad-stale-elsewhere`; it was `-not-recomputed-elsewhere` before review 2): something may depend on
+    it in a way Swarf doesn't follow. Not said there: a link's own file or missing target, which the link's note says, and
+    **kinds that never drive a solid** (*changed* by review 2): TechDraw's (pages, templates, views, dimensions, balloons,
+    annotations), the spreadsheet and the VarSet (values, which reach a shape only through an expression naming them,
+    which Swarf follows: one nothing imported reaches is read only for display), the Assembly's bill of materials
+    (`Assembly::BomObject`, a spreadsheet), App's annotations, text documents and measurements and Measure's, meshes and
+    point clouds (Mesh, Points, Inspection), FEM's and CAM's objects (written `Path::`; FreeCAD has no `CAM::` type yet),
+    and reference images, chosen from FreeCAD's documented object kinds by workbench: most make no shape, and the few that
+    do (a TechDraw projection's edges, a CAM area) make none that reaches a solid except by a link or an expression, which
+    Swarf follows. A document whose drawings are left out of date would otherwise warn on every import. Nor **what holds
+    without placing and makes no shape** (*changed* by review 3, N1): a plain group (`App::DocumentObjectGroup`, or the
+    group extension), an origin and its axes and planes, and a Draft Layer (an `App::FeaturePython` of Draft's `Layer`
+    class, or, where no Python class is written, holding by a `Group` of the hidden scope; *changed* by review 4, S2:
+    where a class is written it decides, so another workbench's feature so holding still warns): FreeCAD leaves a group touched after objects are moved between
+    folders and the file saved without a recompute. An Assembly's joint group stays, as a joint moves parts. Every other
+    kind, a Python feature's above all, stays. A frozen object (`Freeze`) isn't a cause: FreeCAD shows its frozen shape, and so does
+    Swarf. The shape is imported as stored.
+  - **Faults, each named by label** (and the object's internal name where they differ), the shape left out unless said:
+    a link to another document, naming its file (`swarf.import-freecad-external-link`); a link within the document, not
+    placed yet (`swarf.import-freecad-link`); a shape that depends on another document, directly or through anything it
+    depends on, imported as last stored, said (`swarf.import-freecad-other-document`, above); no stored shape (`swarf.import-freecad-no-shape`); a shape kept inside
+    Document.xml (FreeCAD's setting to save shapes as XML, `<Part brep="1">` or `binary="1"`), which Swarf doesn't read
+    (`swarf.import-freecad-inline-shape`); a BREP Kerf can't read, or one missing from the zip
+    (`swarf.import-freecad-shape-unreadable`, Kerf's words the detail); a stored shape a second object names
+    (`swarf.import-freecad-same-shape`, above); a shown shape of no solid, a sketch included,
+    and the faces, wires or points beside a shape's solids (`swarf.import-freecad-not-solid`); what isn't a shape, by
+    label and type (`swarf.import-freecad-left-out`); a solid Kerf finds invalid (`swarf.import-freecad-invalid-solid`);
+    Kerf's own warnings on reading a BREP kept as every Kerf warning is. **Versions:** a Document.xml `SchemaVersion`
+    above 4 (a number too large for an int included) is refused (`swarf.import-freecad-newer`), a `FileVersion` above 1
+    warned of with the same code, a schema below 4 warned of (`swarf.import-freecad-older`), and a schema or file version
+    that isn't a whole number, or no schema, warned of as unknown (`swarf.import-freecad-unknown-version`, never "older").
+    A document with no solid shown is the node's error (`swarf.import-freecad-no-solid`), saying everything above.
+  - **Someone else's data,** as the 3MF reader's: the zip's entries counted from its end record before its directory is
+    read (20,000), every entry's name judged before any is read (no `..`, `.`, backslash, drive, leading slash or
+    control character; two of one name refused), every entry's bytes counted as they decompress, never the zip's claim
+    (Document.xml and GuiDocument.xml 64 MB each, a shape 256 MB, all together 1 GB), the XML with its DTD prohibited, no
+    resolver and its depth bounded (64) in a first pass that builds nothing, at most 20,000 objects, the shapes' work by
+    what they hold (above), and anything else .NET throws on a damaged file said as `swarf.import-freecad-damaged` with
+    where, but running out of memory, said as too large. A shape's file named in
+    Document.xml is read only from the zip, never a path. Hidden and intermediate shapes are never read. Unlike the 3MF
+    reader, an attribute's length isn't bounded on its own: FreeCAD keeps Python objects' state in attributes, which a
+    real document may make long, and the whole XML is bounded; what is kept of one, and so what a message says of it, is
+    bounded as it is read (above).
+  - **Not done:** links within a document (App::Link, its arrays and its scale) and a link group's members aren't placed;
+    a body's colour from the file isn't kept; the cross-check of a BREP's own location against the object's Placement
+    isn't made (they agree in every document FreeCAD writes, by its own rule; a location that mirrors or scales is
+    refused, above).
+  - **Tested on hand-made files only.** No FreeCAD-saved file was available and FreeCAD wasn't installed where it was
+    built: the tests' documents are zips written by hand in FreeCAD's documented layout, their shapes Kerf's BREP. They
+    test Swarf's reading of that layout, not that the layout is FreeCAD's in every detail. **The first real document
+    opened is the real test**, and one that reads wrongly is to be reported with the file.
 - **A reference image** (*added* 23 November 2026, *proposed*; the roadmap's "a reference image scaled by two points";
   *changed by its review* the same day): a node of its own kind (`import.image`, **Reference image**) whose result is a
   **picture** (`PictureValue`, `ValueKind.Picture`), never part of the model. Its **file** is kept and read by the rules
@@ -6342,7 +6648,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   suppressed notes, the warnings' words, a reference image's and a 3MF's file name, a path kept, a function input's
   default, a typed unit, a screw table's key, and a choice's options in a driven switch's refusal (an interpolated string
   a key could end, and a brace open). A kept test puts a hostile string in each and the program parses to the same shape.
-- **No new keys.** The palette's **Import… (STEP, STL, 3MF, SVG, DXF, PNG, JPEG)**, **Reference image…**, **Scale
+- **No new keys.** The palette's **Import… (STEP, FreeCAD, STL, 3MF, SVG, DXF, PNG, JPEG)**, **Reference image…**, **Scale
   reference image by two points**, **Hide the reference image** and **Make editable** (on the node's menu too), dropping
   a file on the window, and the inspector's **Read it**, **Take the new file**, **Keep it in the document**, **Make
   editable** and **Choose file…**.

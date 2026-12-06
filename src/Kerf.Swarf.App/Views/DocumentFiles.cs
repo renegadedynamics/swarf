@@ -119,9 +119,9 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
         return file.Name;
     }
 
-    private static readonly FilePickerFileType ImportFiles = new("STEP, STL, 3MF, SVG and DXF files, and pictures")
+    private static readonly FilePickerFileType ImportFiles = new("STEP, FreeCAD, STL, 3MF, SVG and DXF files, and pictures")
     {
-        Patterns = ["*.step", "*.stp", "*.stl", "*.3mf", "*.svg", "*.dxf", "*.png", "*.jpg", "*.jpeg", "*.STEP", "*.STP", "*.STL", "*.3MF", "*.SVG", "*.DXF", "*.PNG", "*.JPG", "*.JPEG"],
+        Patterns = ["*.step", "*.stp", "*.FCStd", "*.fcstd", "*.FCSTD", "*.stl", "*.3mf", "*.svg", "*.dxf", "*.png", "*.jpg", "*.jpeg", "*.STEP", "*.STP", "*.STL", "*.3MF", "*.SVG", "*.DXF", "*.PNG", "*.JPG", "*.JPEG"],
         MimeTypes = ["model/step", "model/stl", "model/3mf", "image/svg+xml", "image/vnd.dxf", "image/png", "image/jpeg", "application/octet-stream"],
     };
 

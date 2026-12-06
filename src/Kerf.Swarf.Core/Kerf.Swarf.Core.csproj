@@ -30,6 +30,8 @@
     <EmbeddedResource Include="..\Kerf.Swarf.Scene\Boxes.cs" LogicalName="Kerf.Swarf.Core.Values.Boxes.cs" />
     <EmbeddedResource Include="Imports/MeshCheck.cs" LogicalName="Kerf.Swarf.Core.Imports.MeshCheck.cs" />
     <EmbeddedResource Include="Imports/MeshSolids.cs" LogicalName="Kerf.Swarf.Core.Imports.MeshSolids.cs" />
+    <EmbeddedResource Include="Imports/FreeCadDocument.cs" LogicalName="Kerf.Swarf.Core.Imports.FreeCadDocument.cs" />
+    <EmbeddedResource Include="Imports/ImportNames.cs" LogicalName="Kerf.Swarf.Core.Imports.ImportNames.cs" />
     <EmbeddedResource Include="Operations/Booleans.cs" LogicalName="Kerf.Swarf.Core.Operations.Booleans.cs" />
     <EmbeddedResource Include="Operations/SketchBooleans.cs" LogicalName="Kerf.Swarf.Core.Operations.SketchBooleans.cs" />
     <EmbeddedResource Include="Operations/Checks.cs" LogicalName="Kerf.Swarf.Core.Operations.Checks.cs" />
