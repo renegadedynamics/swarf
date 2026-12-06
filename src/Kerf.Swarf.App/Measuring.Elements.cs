@@ -144,11 +144,14 @@ public static partial class Measuring
                         : "not measured", null);
             }
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
             // Said as Kerf couldn't measure it: never a number that might be wrong, and never an exception's text read out;
-            // Kerf's own reason is the row's help, for whoever asks.
-            return ($"not measured: Kerf couldn't measure this {KindName(kind)}", e.Message);
+            // Kerf's own reason is the row's help, for whoever asks. A bug in Kerf is said as Kerf's (C10), with its code, so
+            // Report a problemâ€¦ is offered under it, as Measure says it.
+            return threw == Core.KerfThrew.Bug
+                ? ($"not measured: Kerf met a fault of its own measuring this {KindName(kind)}, a bug in Kerf ({Core.KerfFaults.Fault})", e.Message)
+                : ($"not measured: Kerf couldn't measure this {KindName(kind)}", e.Message);
         }
     }
 

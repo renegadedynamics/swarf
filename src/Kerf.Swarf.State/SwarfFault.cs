@@ -29,6 +29,10 @@ public sealed record SwarfFault(Exception Exception, FaultDuring During, DateTim
     /// and any inner exception's). Never the words a maker reads as the message itself.</summary>
     public string Detail => Exception.ToString();
 
+    /// <summary>Whether it is a bug in Kerf that Swarf's own work met and ended at (<see cref="Core.KerfFaulted"/>, C10): said
+    /// as Kerf's, never as a fault in Swarf's own code, and reported all the same.</summary>
+    public bool InKerf => Exception is Core.KerfFaulted;
+
     /// <summary>What may never be caught and carried on from: out of memory leaves nothing sound to carry on with.</summary>
     public static bool Fatal(Exception exception) => exception is OutOfMemoryException;
 }
@@ -51,7 +55,9 @@ public sealed class SwarfFaultException(SwarfFault fault, string? file = null) :
     // For an assistant, which reads the whole of it: what happened to the model (or the file) first, then the detail.
     private static string Words(SwarfFault fault, string? file)
     {
-        const string ours = "because of a fault in Swarf itself, not in the request";
+        var ours = fault.InKerf
+            ? "because of a fault in Kerf, the modelling library Swarf is built on (a bug in Kerf), not in the request"
+            : "because of a fault in Swarf itself, not in the request";
         var what = file is not null
             // Whatever the store had done in memory, nothing reached the file: that is what the assistant must know.
             ? $"Swarf failed, {ours}, so nothing was saved: {file} was not written, and is exactly as it was before this call."

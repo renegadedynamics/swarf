@@ -143,20 +143,23 @@ public sealed class ConsoleFaultLog : IFaultLog
 public static class FaultWords
 {
     /// <summary>
-    /// The banner's words: what happened to what they were doing, that it's a fault in Swarf and not theirs, what became
-    /// of their model, and how to report it. Never the exception's own words, which are in the details and the log.
+    /// The banner's words: what happened to what they were doing, that it's a fault in Swarf (or, where
+    /// <paramref name="kerfs"/>, a bug in Kerf that Swarf's own work met: <see cref="SwarfFault.InKerf"/>, C10) and not
+    /// theirs, what became of their model, and how to report it. Never the exception's own words, which are in the details
+    /// and the log.
     /// </summary>
     /// <param name="log">Where the log is, or null if the fault couldn't be written there.</param>
-    public static string Said(FaultDuring during, string? log, bool kept = false)
+    public static string Said(FaultDuring during, string? log, bool kept = false, bool kerfs = false)
     {
+        var ran = kerfs ? "Swarf ran into a fault in Kerf, the modelling library it is built on (a bug in Kerf)" : "Swarf ran into a fault in its own code";
         var what = during switch
         {
-            FaultDuring.Command => "That didn't happen: Swarf ran into a fault in its own code. It isn't something you did, and your model is unchanged.",
-            FaultDuring.AfterChange => "Swarf ran into a fault in its own code just after a change. The change was made, but what's shown may not be " +
+            FaultDuring.Command => $"That didn't happen: {ran}. It isn't something you did, and your model is unchanged.",
+            FaultDuring.AfterChange => $"{ran} just after a change. The change was made, but what's shown may not be " +
                                        "up to date: save your work, then undo and redo it to check. It isn't something you did.",
-            FaultDuring.Results => "Swarf ran into a fault in its own code while working out what to show. Your model is as you left it, but what's " +
+            FaultDuring.Results => $"{ran} while working out what to show. Your model is as you left it, but what's " +
                                    "shown may not be up to date: undo and redo your last change to work it out again. It isn't something you did.",
-            _ => "Swarf ran into a fault in its own code, so what you were doing may not have finished. It isn't something you did, and your " +
+            _ => $"{ran}, so what you were doing may not have finished. It isn't something you did, and your " +
                  "model is as shown" + (kept ? ": a recovery copy of your unsaved changes was kept just now." : "."),
         };
         var report = log is null

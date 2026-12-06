@@ -180,8 +180,11 @@ public sealed class PicksPanel : UserControl
             var state = _store.State;
             found = await Task.Run(() => Suggested(state, picks, 5));
         }
-        catch (Exception e) when (e is SelectorException or ArgumentException or InvalidOperationException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is SelectorException or ArgumentException or InvalidOperationException, out var threw))
         {
+            // Kerf refusing the search offers no rule, the picks still offered by number; a bug in Kerf is said as Kerf's
+            // (C10), never passed over as no rule.
+            Core.KerfFaults.Caught(e, threw, "a search for selectors for the picks");
             found = [];
         }
 

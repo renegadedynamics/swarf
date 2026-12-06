@@ -28,6 +28,29 @@ public sealed class FaultNetTests : IDisposable
 
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "swarf-tests", Guid.NewGuid().ToString("N"));
 
+    [Fact]
+    public void A_bug_in_Kerf_that_Swarfs_own_work_ended_at_is_said_as_Kerfs_never_as_a_fault_in_Swarfs_code()
+    {
+        // A catch around Kerf ends the work at a bug in Kerf as KerfFaulted (KerfFaults.Caught, C10): from the view's handles
+        // or a search for selectors it reaches the net, which says it as Kerf's, still asking for a report; Swarf's own
+        // faults are said as before. The review of kerf/offline-21 (M1) found Kerf's refusals said as Swarf's here.
+        var kerfs = new SwarfFault(new Core.KerfFaulted("the shape's box", [], asked: true), FaultDuring.Elsewhere, DateTimeOffset.UnixEpoch);
+        var ours = new SwarfFault(new InvalidOperationException(Seam), FaultDuring.Elsewhere, DateTimeOffset.UnixEpoch);
+        Assert.True(kerfs.InKerf);
+        Assert.False(ours.InKerf);
+        foreach (var during in Enum.GetValues<FaultDuring>())
+        {
+            var said = FaultWords.Said(during, "in the log", kerfs: true);
+            Assert.Contains("a fault in Kerf, the modelling library it is built on (a bug in Kerf)", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("its own code", said, StringComparison.Ordinal);
+            Assert.Contains("Please report it", said, StringComparison.Ordinal);
+            Assert.Contains("a fault in its own code", FaultWords.Said(during, "in the log"), StringComparison.Ordinal);
+        }
+
+        Assert.Contains("because of a fault in Kerf, the modelling library Swarf is built on (a bug in Kerf), not in the request", new SwarfFaultException(kerfs).Message, StringComparison.Ordinal);
+        Assert.Contains("because of a fault in Swarf itself, not in the request", new SwarfFaultException(ours).Message, StringComparison.Ordinal);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_folder))

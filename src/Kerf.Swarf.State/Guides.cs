@@ -35,16 +35,18 @@ public static class Guides
         return Kept.GetValue(result, _ => new Made(Safely(() => Make(s, n, made)))).Part;
     }
 
-    // A guide that Kerf can't build (a path it can't sweep a tube along) is left undrawn: it is only a picture of an input
-    // the node has already used, and the node says anything wrong with that input itself.
+    // A guide that Kerf refuses to build (a path it can't sweep a tube along) is left undrawn: it is only a picture of an
+    // input the node has already used, and the node says anything wrong with that input itself. A bug in Kerf is said as
+    // Kerf's, never passed over as no guide (Core.KerfFaults.Caught, C10).
     private static Part? Safely(Func<Part?> make)
     {
         try
         {
             return make();
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or Core.Refused)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or Core.Refused, out var threw))
         {
+            Core.KerfFaults.Caught(e, threw, "the guide of a mirror, split or pattern, to draw it");
             return null;
         }
     }

@@ -91,6 +91,12 @@ public static class Importing
             {
                 throw;
             }
+            catch (Exception e) when (Core.KerfFaults.Threw(e, asWas: true) == Core.KerfThrew.Bug)
+            {
+                // A bug Kerf marks as one is said as Kerf's (C10), never as a file Swarf can't read; one only its frames would
+                // call a bug stays as it was (KerfFaults.Threw).
+                return ErrorValue.Of(Core.KerfFaults.Of(e, $"reading {file.Name}", asked: true));
+            }
             catch (Exception)
             {
                 return new ErrorValue("swarf.import-unreadable", $"{file.Name} couldn't be read as {Parameter.Describe(op.Output)}.");
