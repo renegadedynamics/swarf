@@ -5,6 +5,7 @@
 // other type in full, so it reads alike in both places.
 
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Imports;
@@ -31,8 +32,9 @@ namespace Kerf.Swarf.Core.Imports;
 /// said by label. <b>Someone else's data:</b> the zip is never extracted; its entries are counted from its end record before
 /// its directory is read, every name is judged before any is read, each entry's bytes are counted as they decompress (never
 /// the sizes the zip claims), the XML is read with no DTD and no resolver and its depth bounded, every label is cut in what
-/// is said, and the whole reading is behind one boundary, so whatever a damaged file makes .NET throw is a refusal in
-/// Swarf's words.
+/// is said, each shape is read by Kerf within Kerf's limits on what its data makes the reading do (from Kerf
+/// 0.10.0-offline.22), and the whole reading is behind one boundary that says what is thrown as whose it is (C10): a damaged
+/// file as the file's, in Swarf's words, a bug in Kerf as Kerf's.
 /// </para>
 /// </summary>
 public static class FreeCadDocument
@@ -65,20 +67,31 @@ public static class FreeCadDocument
         public long MaxSolids { get; init; } = 20_000;
 
         /// <summary>The most parts the shapes read may hold together: every solid, shell, face, wire, edge and vertex
-        /// counted each place it is used, the shapes themselves and their compounds too. What reading a shape costs
-        /// (Kerf's check as it reads, the solids found, each solid checked) follows this count, not the shape's bytes,
-        /// as a compound of placed copies of a compound of copies is a few hundred bytes a level. A box is 86; a part of
-        /// 300 faces about 5,000; a 20 by 20 array of that part about 2 million; 20,000 boxes 1.7 million.</summary>
+        /// counted each place it is used, the shapes themselves and their compounds too, counted over each shape's distinct
+        /// parts once Kerf has read it. What Swarf's walks over a shape cost (its solids found, each solid checked) follows
+        /// this count, not the shape's bytes, as a compound of placed copies of a compound of copies is a few hundred bytes a
+        /// level. A box is 86; a part of 300 faces about 5,000; a 20 by 20 array of that part about 2 million; 20,000 boxes
+        /// 1.7 million.</summary>
         public long MaxShapeParts { get; init; } = 5_000_000;
 
-        /// <summary>The most items the shapes' tables of placements may make or walk together (review 6, M1). A BREP's
-        /// placement is a chain of items, and a product of earlier placements copies its right-hand chain, up to 1,000 items,
-        /// so a line of 18 bytes can make 1,000 items that Kerf keeps (about 170 bytes each): a document of 116 KB held 8 GB.
-        /// Every item is counted as Kerf's reading makes or walks it (made, joined in a product, counted, hashed), a repeated
-        /// product's again, so the count is Kerf's cost or a little more, in time as in memory. FreeCAD writes a placement or
-        /// two for each placed part of a shape, of one to three items: 20,000 placed copies, moved once to three times, count
-        /// about 160,000. A million is six times that, and Kerf's reading at the bound takes a second or two.</summary>
-        public long MaxPlacementItems { get; init; } = 1_000_000;
+        /// <summary>The most placement items Kerf's readings of the shapes may make together (review 6, M1), by Kerf's own
+        /// count (its <c>ReadLimits.MaxPlacementItems</c>, from Kerf 0.10.0-offline.22): a BREP's placement is a chain of
+        /// items, and a product of earlier placements copies its right-hand chain, so a line of 18 bytes can make 1,000 items
+        /// (about 170 bytes each). Kerf bounds each shape's reading; what a shape's placements make stays with its bodies, so
+        /// the document's shapes are bounded together too, each read within what is left. Kerf doesn't say how many it
+        /// counted, so each shape is charged the limit it was read within, measured from 10 and doubled each time Kerf
+        /// refuses it for that alone: at most twice Kerf's count, or 10. A solid placed once is charged 10 (Kerf counts
+        /// 2), so 20,000 such shapes 200,000; a compound of 20,000 copies moved once to three times 163,840 (Kerf counts
+        /// 133,333); a plate cut by 3,000 located holes 20,480 (Kerf counts 4 a hole). At the bound Kerf keeps at most
+        /// about 340 MB of placements, and its reading of one shape takes about a quarter of a second.</summary>
+        public long MaxPlacementItems { get; init; } = 2_000_000;
+
+        /// <summary>The most steps Kerf's walks of one shape may take where its listings, not its size, set their length
+        /// (Kerf's <c>ReadLimits.MaxWalkSteps</c>, its default, from Kerf 0.10.0-offline.22): its check of every sub-shape's
+        /// placement at every place it is used, each curve of an edge compared as another is added, each version-1 face's
+        /// edges. Counted by Kerf before each walk and refused past it, so a shape listing its parts many times over is
+        /// refused as too large; at the bound a walk takes Kerf about 8 seconds, hearing Cancel throughout.</summary>
+        public long MaxWalkSteps { get; init; } = 200_000_000;
 
         /// <summary>The farthest from the origin, in millimetres, a container may be placed or a solid may reach (10 km): what
         /// lies farther (a site's survey coordinates, a placement gone wrong) isn't a part Swarf models, so it is left out and
@@ -112,8 +125,11 @@ public static class FreeCadDocument
 
     /// <summary>
     /// A FreeCAD document's final solids, or why it can't be read (<see cref="Refused"/>, a code and words a maker can act
-    /// on). The one boundary: anything else the reading throws is said as the file being damaged, with where; a cancellation
-    /// is passed on.
+    /// on). The one boundary, sorting what the reading throws by whose it is (C10, <see cref="KerfFaults"/>): the zip's or the
+    /// XML's own readers refusing the data, or Kerf refusing what the data asks of it, is the file being damaged, said with
+    /// where; a bug in Kerf ends the reading as Kerf's (<see cref="KerfFaulted"/>), with Report a problem… offered; anything
+    /// else, Swarf's own or whose can't be told, goes on as it was thrown, to be said as a fault in Swarf or Kerf, never as
+    /// the file's. A cancellation is passed on.
     /// </summary>
     public static FreeCadRead OpenFreeCad(byte[] bytes, string fileName, System.Threading.CancellationToken cancellationToken, FreeCadLimits? limits = null)
     {
@@ -128,8 +144,18 @@ public static class FreeCadDocument
             throw new Refused("swarf.import-too-large", $"{fileName} needs more memory to read ({where[0]}) than Swarf has, so it isn't read.",
                 "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.");
         }
-        catch (System.Exception e) when (e is not (Refused or System.OperationCanceledException))
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false, out var threw) || e is System.IO.InvalidDataException)
         {
+            // A bug in Kerf ends the reading as Kerf's (KerfFaults.Caught throws it). The zip's reader refusing its data (a
+            // damaged directory or entry), or Kerf's refusal of what the data asks of it, is the file's; but Kerf's refusal only
+            // where Kerf marked it so: one thrown inside Kerf that Kerf doesn't mark may be a refusal or a bug, and goes on, to be
+            // said as a fault in Swarf or Kerf, to report (C10, as the search for a pick's rule says it).
+            KerfFaults.Caught(e, threw, $"reading {where[0]} of {fileName}", asked: true);
+            if (threw == KerfThrew.Refusal && !(e is global::Kerf.Modeling.ModelingException || global::Kerf.Diagnostic.IsKernelFailure(e) || global::Kerf.Diagnostic.IsKernelArgumentError(e)))
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
+            }
+
             throw new Refused("swarf.import-freecad-damaged", $"{fileName} is damaged ({where[0]}), so Swarf can't read it.",
                 "Open it in FreeCAD and save it again.");
         }
@@ -285,1371 +311,171 @@ public static class FreeCadDocument
     // zip, so its name is kept only to be said.
     private const int FreeCadLongestEntry = 65_535;
 
-    // What a shape's BREP holds, counted from its own table of shapes before Kerf reads it (review 4, M1): Parts, every
-    // sub-shape each place it is used, the shape too; Solids, each solid likewise; Loose, each face, edge or vertex held
-    // other than by a solid (what is said as left out beside a shape's solids). BREP stores each sub-shape once and refers to
-    // it by number, each time with a placement, so a compound of ten placed copies of a compound of ten copies of … a box is
-    // a few hundred bytes a level and holds ten to the power of its depth. Every walk over a shape (Kerf's own check as it
-    // reads, its solids, a solid's faces) costs what it holds, not what it weighs: so it is counted first, linearly, each
-    // sub-shape's counts the sums of its own sub-shapes', worked out once in the order the table lists them (each after
-    // what it holds), and a shape past the bounds is never handed to Kerf. A count stops growing at 2^60, so never wraps.
+    // What a shape read holds (review 4, M1): Parts, every sub-shape each place it is used, the shape too; Solids, each solid
+    // likewise; Loose, each face, edge or vertex held other than by a solid (what is said as left out beside a shape's
+    // solids). BREP stores each sub-shape once and refers to it by number, each time with a placement, so a compound of ten
+    // placed copies of a compound of ten copies of … a box is a few hundred bytes a level and holds ten to the power of its
+    // depth. Kerf's reading bounds its own walks over such listings (its ReadLimits.MaxWalkSteps, from Kerf
+    // 0.10.0-offline.22), but Swarf's walks after it (its solids, each solid's faces, Kerf's checks of each) cost what the
+    // shape holds too: so it is counted as soon as Kerf has read it, over its distinct sub-shapes once each, and the document
+    // is refused past its bounds before any of those walks. A count stops growing at 2^60, so never wraps.
     private readonly record struct FreeCadHeld(long Parts, long Solids, long Loose);
 
-    // How a shape's table was counted: Held where it was; NoTable where the data holds no table Kerf could read (so Kerf, which
-    // then makes no shape and walks nothing, says why); Why where it can't be followed as Kerf follows it, which Kerf would
-    // refuse too (but Swarf never hands Kerf what it couldn't count). RootScaled where the shape itself is placed with a scale
-    // or a mirror (review 5, S1): Kerf's Brep.Read makes a scale on the root's own placement part of the geometry and says
-    // nothing (it refuses one only below the root), so a box would come in at twice its size, or a thousandth, unless said.
-    // NotRigid where any item of its table of placements isn't rigid once its scale is taken out (a shear, an uneven scale;
-    // review 6, S1): Kerf squares such a matrix up and says nothing, so a sheared box would come in turned 45°. PlaceItems is
-    // how many items its placements made, and TooManyPlaces where that passed what was left of the document's bound, at
-    // which the counting stopped (review 6, M1).
-    private readonly record struct FreeCadCounted(FreeCadHeld? Held, bool NoTable, string? Why, bool RootScaled = false, bool NotRigid = false, long PlaceItems = 0, bool TooManyPlaces = false);
-
-    // Counts a BREP's table of shapes as Kerf reads it, text or binary (Kerf tells them apart by the first line, as here). The
-    // table follows the geometry, whose layout is long to follow; it is found instead by its word, "TShapes", which a table
-    // Kerf reads starts with and which OCCT writes once: data holding it twice isn't counted. From there it is read exactly as
-    // Kerf's reader reads it (OCCT's BRepTools_ShapeSet and BinTools_ShapeSet, ported), character by character for text, so
-    // the shapes counted are the ones Kerf would build: each shape's type, its geometry's fields (skipped, as only their
-    // layout matters), its flags and its list of sub-shapes, each "orientation, number from the end, placement", ending "*".
-    //
-    // Its placements come first (review 6, M1), and are counted with a table of shapes or without one: Kerf reads them before it
-    // looks for the shapes, so data with no table of shapes can still make Kerf hold gigabytes. `places` is how many items the
-    // placements may still make in the document; past it the counting stops, said as TooManyPlaces.
-    private static FreeCadCounted FreeCadCount(byte[] data, long places, System.Threading.CancellationToken token)
+    // The counts of a shape Kerf read: each distinct sub-shape (Kerf's TShape, so a shape listed in many places is counted
+    // once, its counts used at each) is counted once from its own sub-shapes', hearing Cancel. Every sub-shape is taken
+    // at no placement, so its children come with their own placements alone and nothing is composed.
+    private static FreeCadHeld FreeCadCountHeld(global::Kerf.Topology.Shape shape, System.Threading.CancellationToken token)
     {
-        var start = 0;
-        while (start < data.Length && data[start] is (byte)'\r' or (byte)'\n')
+        const long most = 1L << 60;
+        static long Sum(long a, long b) => System.Math.Min(a + b, most);
+        var held = new System.Collections.Generic.Dictionary<global::Kerf.Topology.Shape, FreeCadHeld>(global::Kerf.Topology.ShapeComparer.Same);
+        var steps = 0;
+
+        // Depth first, without recursion: each shape is entered, then summed once its children are.
+        var stack = new System.Collections.Generic.Stack<(global::Kerf.Topology.Shape Shape, bool Entered)>();
+        var root = shape.Located(new global::Kerf.Topology.Placement());
+        stack.Push((root, false));
+        while (stack.Count > 0)
         {
-            start++;
-        }
-
-        var binary = new System.ReadOnlySpan<byte>(data, start, data.Length - start).StartsWith("Open CASCADE Topology V"u8);
-        var table = System.MemoryExtensions.IndexOf(new System.ReadOnlySpan<byte>(data), "TShapes"u8);
-        if (table >= 0 && System.MemoryExtensions.IndexOf(new System.ReadOnlySpan<byte>(data, table + 1, data.Length - table - 1), "TShapes"u8) >= 0)
-        {
-            return new FreeCadCounted(null, false, "It holds two tables of shapes, which OCCT never writes.");
-        }
-
-        // With no table of shapes, only the placements are followed, and Kerf, which then makes no shape, says why.
-        var noTable = table < 0;
-        var reader = new FreeCadBrep(data, places, token);
-        try
-        {
-            var counted = binary ? reader.Binary(noTable ? data.Length : table) : reader.Text(noTable ? data.Length : table);
-            return counted with { PlaceItems = reader.Made };
-        }
-        catch (FreeCadBrep.Stop)
-        {
-            return noTable
-                ? new FreeCadCounted(null, true, null, PlaceItems: reader.Made)
-                : new FreeCadCounted(null, false, "Its table of shapes can't be followed as OCCT writes one.", PlaceItems: reader.Made);
-        }
-        catch (FreeCadBrep.TooMany)
-        {
-            return new FreeCadCounted(null, false, null, PlaceItems: reader.Made, TooManyPlaces: true);
-        }
-    }
-
-    // OCCT's BREP read as Kerf reads it, to count its shapes and nothing more (FreeCadCount).
-    private sealed class FreeCadBrep(byte[] data, long places, System.Threading.CancellationToken token)
-    {
-        // Where Kerf's reader would throw, or its stream fail and then throw: the table can't be followed.
-        public sealed class Stop : System.Exception;
-
-        // Where the placements have made more items than the document has left (review 6, M1): the counting stops there, so
-        // it never holds more items than the bound.
-        public sealed class TooMany : System.Exception;
-
-        // How many items the placements have made or walked, as Kerf's reading makes or walks them, a repeated product's again.
-        public long Made { get; private set; }
-
-        private const long Most = 1L << 60;
-        private const int Compound = 0, CompSolid = 1, Solid = 2, Shell = 3, Face = 4, Wire = 5, Edge = 6, Vertex = 7;
-        private int _at;
-        private bool _fail, _eof;
-        private int _format;
-        private long[] _parts = [];
-        private long[] _solids = [];
-        private long[] _loose = [];
-        private int _shapes;
-        private int _steps;
-
-        // Each loop of the reading takes a step: Cancel is heard every few thousand.
-        private void Step()
-        {
-            if (++_steps % 4096 == 0)
+            if (++steps % 4096 == 0)
             {
                 token.ThrowIfCancellationRequested();
             }
-        }
 
-        private static bool Space(int c) => c is ' ' or '\t' or '\n' or '\v' or '\f' or '\r';
-
-        private static long Sum(long a, long b) => System.Math.Min(a + b, Most);
-
-        // A shape of the table read (its number from the start, 1 on), from its type and the numbers of what it holds.
-        private void Add(int type, System.Collections.Generic.List<int> held)
-        {
-            long p = 1, s = type == Solid ? 1 : 0, l = type is Face or Edge or Vertex ? 1 : 0;
-            foreach (var h in held)
+            var (s, entered) = stack.Pop();
+            if (held.ContainsKey(s))
             {
-                p = Sum(p, _parts[h]);
-                if (type != Solid)
-                {
-                    s = Sum(s, _solids[h]);
-                    l = Sum(l, _loose[h]);
-                }
+                continue;
             }
 
-            _shapes++;
-            _parts[_shapes] = p;
-            _solids[_shapes] = s;
-            _loose[_shapes] = type == Solid ? 0 : l;
-        }
-
-        // A sub-shape of the shape being read; a list may be long, so Cancel is heard along it.
-        private void Held(System.Collections.Generic.List<int> held, int sub)
-        {
-            held.Add(sub);
-            Step();
-        }
-
-        private FreeCadCounted Counted(int root, Place? placed = null) =>
-            new(root == 0 ? new FreeCadHeld(0, 0, 0) : new FreeCadHeld(_parts[root], _solids[root], _loose[root]), false, null,
-                root != 0 && Scaled(placed), root != 0 && _notRigid);
-
-        // ----- Placements (review 5, S1): the table of locations, read as Kerf reads it, for the root's own placement alone.
-        //
-        // The first section of a BREP lists its placements, each "1" and the twelve numbers of a matrix (a new item of its own),
-        // or "2" and pairs of an earlier placement's number and a power, ending 0 (their product). As OCCT keeps them (TopLoc),
-        // a placement is a chain of items, each an elementary one to a power, and a product joins two chains, adding the powers
-        // of an item meeting itself at the join and dropping a power of nothing. Kerf numbers a placement only where it isn't
-        // nothing and isn't the same chain (the same items, by identity, to the same powers) as one already numbered: so the
-        // numbers can't be known without following the chains, and they are followed here as Kerf follows them, sharing their
-        // tails as Kerf's do, so this costs what Kerf's own reading of the section costs. Only the scale is worked out: a
-        // chain's is the product of its items' scales to their powers, each item's the cube root of its matrix's determinant,
-        // as Kerf's (OCCT's gp_Trsf::SetValues) is, negative for a mirror.
-        //
-        // Each item made or walked is counted against the document's bound as Kerf's reading makes or walks it (review 6, M1): a
-        // product copies its right-hand chain, so a table of short lines can make millions of items, which Kerf keeps, and a
-        // line naming a long chain costs Kerf its length to count and to hash. So the counting stops as the bound is passed,
-        // having made no more items than it. A chain keeps its length and its hash, worked out from its tail's as it is made,
-        // so the counter itself never walks one to measure or hash it.
-        private sealed class Place(int item, int power, Place? next)
-        {
-            public readonly int Item = item;
-            public readonly int Power = power;
-            public readonly Place? Next = next;
-            public readonly int Length = 1 + (next?.Length ?? 0);
-            public readonly int Hash = System.HashCode.Combine(next?.Hash ?? 17, item, power);
-
-            // Kerf keeps a chain's inverse on its head, so asking for it again shares it.
-            public Place? Inverse;
-        }
-
-        // An item made, or an item of a chain joined in a product (which makes it, unless it cancels), counted: so the count
-        // bounds the time the placements take as well as what they hold.
-        private void Count(long items = 1)
-        {
-            Made += items;
-            if (Made > places)
+            if (!entered)
             {
-                throw new TooMany();
-            }
-        }
-
-        // Chains compared as Kerf's set of placements compares them: the same items to the same powers, in order.
-        private sealed class SamePlace : System.Collections.Generic.IEqualityComparer<Place>
-        {
-            public bool Equals(Place? x, Place? y)
-            {
-                if (x is not null && y is not null && x.Length != y.Length)
+                stack.Push((s, true));
+                foreach (var child in s.Children)
                 {
-                    return false;
-                }
-
-                for (; x is not null && y is not null; x = x.Next, y = y.Next)
-                {
-                    if (ReferenceEquals(x, y))
+                    if (++steps % 4096 == 0)
                     {
-                        return true;
+                        token.ThrowIfCancellationRequested();
                     }
 
-                    if (x.Item != y.Item || x.Power != y.Power)
+                    var bare = child.Located(new global::Kerf.Topology.Placement());
+                    if (!held.ContainsKey(bare))
                     {
-                        return false;
+                        stack.Push((bare, false));
                     }
                 }
 
-                return x is null && y is null;
+                continue;
             }
 
-            public int GetHashCode(Place obj) => obj.Hash;
+            var type = s.Type;
+            long parts = 1, solids = type == global::Kerf.Topology.ShapeType.Solid ? 1 : 0;
+            long loose = type is global::Kerf.Topology.ShapeType.Face or global::Kerf.Topology.ShapeType.Edge or global::Kerf.Topology.ShapeType.Vertex ? 1 : 0;
+            foreach (var child in s.Children)
+            {
+                if (++steps % 4096 == 0)
+                {
+                    token.ThrowIfCancellationRequested();
+                }
+
+                var of = held[child.Located(new global::Kerf.Topology.Placement())];
+                parts = Sum(parts, of.Parts);
+                if (type != global::Kerf.Topology.ShapeType.Solid)
+                {
+                    solids = Sum(solids, of.Solids);
+                    loose = Sum(loose, of.Loose);
+                }
+            }
+
+            held[s] = new FreeCadHeld(parts, solids, type == global::Kerf.Topology.ShapeType.Solid ? 0 : loose);
         }
 
-        // Kerf's bound on a placement's items (LocationSet.MaxLocationItems).
-        private const int MostItems = 1000;
-        private readonly System.Collections.Generic.List<double> _itemScales = [];
-        private readonly System.Collections.Generic.List<Place> _places = [];
-        private readonly System.Collections.Generic.HashSet<Place> _placed = new(new SamePlace());
-        private readonly System.Collections.Generic.List<Place> _items = [];
-        private bool _notRigid;
+        return held[root];
+    }
 
-        // Whether a placement scales or mirrors: by more than a part in a billion, as the faces' placements are judged (NaN is
-        // never 1).
-        private bool Scaled(Place? placed)
+    // Kerf's code for data past one of its read limits, and for data it can't read as BREP.
+    private const string FreeCadLimitExceeded = "exchange.limit-exceeded";
+    private const string FreeCadMalformed = "exchange.malformed";
+
+    // The first measure of a shape's placements (FreeCadReadShape): what a FreeCAD shape's placements cost Kerf, a placement
+    // or two of one to three items each counted as made and as numbered, is a few items.
+    private const long FreeCadFirstPlacements = 10;
+
+    // One stored shape read by Kerf (Kerf.Exchange.Brep.Read) within Kerf's own limits (from Kerf 0.10.0-offline.22, Swarf's
+    // request 70): its bytes, the steps of its walks (FreeCadLimits.MaxWalkSteps), and the items its table of placements
+    // makes, each counted by Kerf before the work and refused past it; Kerf hears Cancel throughout. A scaled root, which Kerf
+    // makes part of the geometry without a word, is refused instead: no copy is allowed for it (MaxExpandedShapes 0), so Kerf
+    // refuses it as past that limit, told from any other by the limit 0 (FreeCadScaledRoot).
+    //
+    // The document's placements (review 6, M1): Kerf bounds a shape's, but a document holds many shapes, and what a shape's
+    // placements make stays with its bodies, so every shape is read within what is left of the document's
+    // (FreeCadLimits.MaxPlacementItems). Kerf counts the items but doesn't say how many it counted, so the count is
+    // measured with Kerf's own limit: the shape is read first within FreeCadFirstPlacements, and, each time Kerf refuses it
+    // for that limit alone, within twice as many, up to what is left. The limit it was read within is what it is charged:
+    // at most twice what Kerf counted, or the first measure. Each refused reading stops as its count passes the limit,
+    // before anything is built (the placements are the data's first section), so the readings before the last cost less
+    // than it together. Returns the read and the charge.
+    private static (global::Kerf.Result<global::Kerf.Topology.Shape> Read, long Charged) FreeCadReadShape(byte[] brep, FreeCadLimits limits, long left, System.Threading.CancellationToken token)
+    {
+        for (var measure = FreeCadFirstPlacements; ; measure *= 2)
         {
-            var scale = 1.0;
-            for (var p = placed; p is not null; p = p.Next)
-            {
-                Step();
-                scale *= System.Math.Pow(_itemScales[p.Item], p.Power);
-            }
-
-            return !(System.Math.Abs(scale - 1) <= 1e-9);
-        }
-
-        // A new elementary placement, from its matrix's twelve numbers, row by row.
-        private void Item(System.ReadOnlySpan<double> m)
-        {
-            var det = (m[0] * ((m[5] * m[10]) - (m[6] * m[9]))) - (m[1] * ((m[4] * m[10]) - (m[6] * m[8]))) + (m[2] * ((m[4] * m[9]) - (m[5] * m[8])));
-            var scale = det > 0 ? System.Math.Pow(det, 1.0 / 3.0) : -System.Math.Pow(-det, 1.0 / 3.0);
-            _itemScales.Add(scale);
-
-            // Rigid once its scale is taken out (review 6, S1): its columns, divided by the scale, orthonormal to a part in a
-            // billion. Kerf (as OCCT's gp_Trsf::SetValues) squares up a matrix that isn't, and says nothing, so a shear comes in
-            // turned and an uneven scale at a size the file doesn't give. FreeCAD and Kerf write only rigid placements, so one
-            // anywhere in the table, used by the root or below it, is enough to leave the shape out. NaN is never rigid.
-            System.Span<double> c = [m[0] / scale, m[4] / scale, m[8] / scale, m[1] / scale, m[5] / scale, m[9] / scale, m[2] / scale, m[6] / scale, m[10] / scale];
-            for (var i = 0; i < 3; i++)
-            {
-                for (var j = i; j < 3; j++)
-                {
-                    var dot = (c[3 * i] * c[3 * j]) + (c[(3 * i) + 1] * c[(3 * j) + 1]) + (c[(3 * i) + 2] * c[(3 * j) + 2]);
-                    if (!(System.Math.Abs(dot - (i == j ? 1 : 0)) <= 1e-9))
-                    {
-                        _notRigid = true;
-                    }
-                }
-            }
-
-            Count();
-            Number(new Place(_itemScales.Count - 1, 1, null));
-        }
-
-        // Numbered where it isn't nothing and isn't a chain already numbered.
-        private void Number(Place? placed)
-        {
-            // Kerf hashes the chain, item by item, to find whether it is numbered: a line naming a long chain again makes
-            // nothing, but costs Kerf the chain's length, so that is counted too.
-            Count(placed?.Length ?? 0);
-            if (placed is not null && _placed.Add(placed))
-            {
-                _places.Add(placed);
-            }
-        }
-
-        // A chain's items, as far as one past Kerf's bound (as Kerf counts them).
-        private static int Items(Place? placed) => System.Math.Min(placed?.Length ?? 0, MostItems + 1);
-
-        // `left * right` (TopLoc_Location::Multiplied): right's items, last first, each put at the head of left, joining a head
-        // of the same item.
-        private Place? Times(Place? left, Place? right)
-        {
-            if (left is null)
-            {
-                return right;
-            }
-
-            if (right is null)
-            {
-                return left;
-            }
-
-            var items = _items;
-            items.Clear();
-            for (var p = right; p is not null; p = p.Next)
-            {
-                items.Add(p);
-            }
-
-            var head = left;
-            for (var i = items.Count - 1; i >= 0; i--)
-            {
-                Step();
-                Count();
-                var power = items[i].Power;
-                if (head is not null && head.Item == items[i].Item)
-                {
-                    power = unchecked(power + head.Power);
-                    head = head.Next;
-                }
-
-                if (power != 0)
-                {
-                    head = new Place(items[i].Item, power, head);
-                }
-            }
-
-            return head;
-        }
-
-        private Place? Inverted(Place? placed)
-        {
-            if (placed is null)
-            {
-                return null;
-            }
-
-            if (placed.Inverse is null)
-            {
-                Place? inverse = null;
-                for (var p = placed; p is not null; p = p.Next)
-                {
-                    Step();
-                    Count();
-                    inverse = new Place(p.Item, unchecked(-p.Power), inverse);
-                }
-
-                placed.Inverse = inverse;
-            }
-
-            return placed.Inverse;
-        }
-
-        // TopLoc_Location::Powered, as Kerf has it.
-        private Place? Powered(Place? placed, int power)
-        {
-            if (placed is null || power == 1)
-            {
-                return placed;
-            }
-
-            if (power == 0)
-            {
-                return null;
-            }
-
-            if (placed.Next is null)
-            {
-                Count();
-                return new Place(placed.Item, unchecked(placed.Power * power), null);
-            }
-
-            if (power < 0)
-            {
-                return Powered(Inverted(placed), unchecked(-power));
-            }
-
-            var result = placed;
-            for (var i = 1; i < power; i++)
-            {
-                result = Times(placed, result);
-            }
-
-            return result;
-        }
-
-        // An earlier placement to a power, times the product so far, within Kerf's bounds on the items (each format its own),
-        // past which Kerf refuses the data.
-        private Place? PoweredTimes(int number, int power, Place? right, bool binary)
-        {
-            if (number < 1 || number > _places.Count)
-            {
-                throw new Stop();
-            }
-
-            var placed = _places[number - 1];
-            long items = Items(placed);
-            if (items > 1 && (power == int.MinValue || items * System.Math.Abs((long)power) > MostItems))
-            {
-                throw new Stop();
-            }
-
-            var powered = items > 1 ? items * System.Math.Abs((long)power) : items;
-            if (binary ? items + Items(right) > MostItems + 1 : powered + Items(right) > MostItems)
-            {
-                throw new Stop();
-            }
-
-            // Kerf counts both chains' items, walking each, before it multiplies them.
-            Count(items + Items(right));
-            return Times(Powered(placed, power), right);
-        }
-
-        // TopTools_LocationSet::Read. A table not named "Locations" is none (Kerf says so on its console and reads on); a number
-        // that can't be read fails the stream, after which Kerf builds no shape, so the table can't be followed.
-        private void TextPlaces()
-        {
-            var length = Buffer(out var first);
-            var nul = System.Array.IndexOf(data, (byte)0, first, length);
-            if (!System.MemoryExtensions.SequenceEqual(new System.ReadOnlySpan<byte>(data, first, nul >= 0 ? nul - first : length), "Locations"u8))
-            {
-                return;
-            }
-
-            var count = Int();
-            if (count > data.Length / 4)
-            {
-                throw new Stop();
-            }
-
-            System.Span<double> m = stackalloc double[12];
-            for (var i = 1; i <= count; i++)
-            {
-                Step();
-                var type = Int();
-                if (type == 1)
-                {
-                    for (var k = 0; k < 12; k++)
-                    {
-                        m[k] = RealValue();
-                    }
-
-                    Item(m);
-                }
-                else if (type == 2)
-                {
-                    Place? product = null;
-                    for (var number = Int(); number != 0; number = Int())
-                    {
-                        Step();
-                        var power = Int();
-                        product = PoweredTimes(number, power, product, binary: false);
-                    }
-
-                    Number(product);
-                }
-
-                // Any other kind leaves the placement read last, which is numbered already or is nothing.
-            }
-        }
-
-        // The root's placement in text: its number where one can be read; none, or one out of the table's range, places it at
-        // nothing, as Kerf does.
-        private Place? TextRootPlace()
-        {
-            int number;
-            try
-            {
-                number = Int();
-            }
-            catch (Stop)
-            {
-                return null;
-            }
-
-            return number >= 1 && number <= _places.Count ? _places[number - 1] : null;
-        }
-
-        // BinTools_LocationSet::Read: its word, its count as text and the line's end, then each placement.
-        private void BinaryPlaces()
-        {
-            int c;
-            do
-            {
-                c = Get();
-            }
-            while (Space(c));
-
-            var first = _at - 1;
-            while (_at < data.Length && !Space(data[_at]))
-            {
-                if (_at - first >= 254)
-                {
-                    throw new Stop();
-                }
-
-                _at++;
-            }
-
-            var word = new System.ReadOnlySpan<byte>(data, first, _at - first);
-            if (_at < data.Length)
-            {
-                _at++; // the white space after it
-            }
-
-            if (!System.MemoryExtensions.SequenceEqual(word, "Locations"u8))
-            {
-                throw new Stop();
-            }
-
-            while (_at < data.Length && Space(data[_at]))
-            {
-                _at++;
-            }
-
-            var negative = _at < data.Length && data[_at] == '-';
-            if (_at < data.Length && data[_at] is (byte)'+' or (byte)'-')
-            {
-                _at++;
-            }
-
-            long count = 0;
-            var digits = false;
-            while (_at < data.Length && data[_at] is >= (byte)'0' and <= (byte)'9')
-            {
-                digits = true;
-                count = (count * 10) + (data[_at] - '0');
-                if (count > (long)int.MaxValue + 1)
-                {
-                    throw new Stop();
-                }
-
-                _at++;
-            }
-
-            count = negative ? -count : count;
-            if (!digits || count < 0 || count > int.MaxValue)
-            {
-                throw new Stop();
-            }
-
-            Get(); // the line's end
-            if (count > (data.Length - _at) / 5)
-            {
-                throw new Stop();
-            }
-
-            System.Span<double> m = stackalloc double[12];
-            for (var i = 1; i <= count; i++)
-            {
-                Step();
-                var type = Get();
-                if (type == 1)
-                {
-                    for (var k = 0; k < 12; k++)
-                    {
-                        Skip(8);
-                        m[k] = System.Buffers.Binary.BinaryPrimitives.ReadDoubleLittleEndian(new System.ReadOnlySpan<byte>(data, _at - 8, 8));
-                    }
-
-                    Item(m);
-                }
-                else if (type == 2)
-                {
-                    Place? product = null;
-                    for (var number = Integer(); number != 0; number = Integer())
-                    {
-                        Step();
-                        var power = Integer();
-                        product = PoweredTimes(number, power, product, binary: true);
-                    }
-
-                    Number(product);
-                }
-                else
-                {
-                    throw new Stop();
-                }
-            }
-        }
-
-        private void Begin(int count)
-        {
-            _parts = new long[count + 1];
-            _solids = new long[count + 1];
-            _loose = new long[count + 1];
-        }
-
-        // ----- Text: OCCT's C++ stream reading, as Kerf's StreamUtilities emulates it, and BRepTools_ShapeSet's order.
-
-        private static readonly string[] TextVersions = ["CASCADE Topology V1, (c) Matra-Datavision", "CASCADE Topology V2, (c) Matra-Datavision", "CASCADE Topology V3, (c) Open Cascade"];
-
-        // A formatted read's start: fails on a stream that isn't good, then skips white space.
-        private bool Sentry()
-        {
-            if (_fail || _eof)
-            {
-                _fail = true;
-                return false;
-            }
-
-            while (_at < data.Length && Space(data[_at]))
-            {
-                _at++;
-            }
-
-            if (_at >= data.Length)
-            {
-                _eof = _fail = true;
-                return false;
-            }
-
-            return true;
-        }
-
-        // A word of at most `most` characters: its first character's place and its length, or -1 where there is none.
-        private int Word(int most, out int first)
-        {
-            first = _at;
-            if (!Sentry())
-            {
-                return -1;
-            }
-
-            first = _at;
-            while (_at - first < most)
-            {
-                if (_at >= data.Length)
-                {
-                    _eof = true;
-                    break;
-                }
-
-                if (Space(data[_at]))
-                {
-                    break;
-                }
-
-                _at++;
-            }
-
-            return _at - first;
-        }
-
-        // A word into OCCT's buffer of 255: one that doesn't fit is refused by Kerf; none fails the stream.
-        private int Buffer(out int first)
-        {
-            var length = Word(255, out first);
-            if (length >= 255)
-            {
-                throw new Stop();
-            }
-
-            if (_fail)
-            {
-                throw new Stop();
-            }
-
-            return length;
-        }
-
-        // `IS >> int`: an optional sign and digits; none, or too many for an int, fails the stream.
-        private int Int()
-        {
-            if (!Sentry())
-            {
-                throw new Stop();
-            }
-
-            var negative = false;
-            if (data[_at] is (byte)'+' or (byte)'-')
-            {
-                negative = data[_at] == '-';
-                _at++;
-            }
-
-            long value = 0;
-            var digits = false;
-            while (_at < data.Length && data[_at] is >= (byte)'0' and <= (byte)'9')
-            {
-                digits = true;
-                value = System.Math.Min((value * 10) + (data[_at] - '0'), (long)int.MaxValue + 2);
-                _at++;
-            }
-
-            if (_at >= data.Length)
-            {
-                _eof = true;
-            }
-
-            value = negative ? -value : value;
-            if (!digits || value > int.MaxValue || value < int.MinValue)
-            {
-                throw new Stop();
-            }
-
-            return (int)value;
-        }
-
-        // GeomTools::GetReal: nothing at the end of the text, else a word of at most 30 characters (its value doesn't matter
-        // here: one Kerf refuses ends its reading, which only makes this count one more than Kerf would build).
-        private void Real()
-        {
-            if (!_eof)
-            {
-                Word(30, out _);
-            }
-        }
-
-        // GeomTools::GetReal with its value, where a placement's matrix needs it: 0 at the end of the text or where the word
-        // holds no number, its longest prefix that is one otherwise (Kerf's Strtod); one that isn't finite Kerf refuses.
-        private double RealValue()
-        {
-            if (_eof)
-            {
-                return 0;
-            }
-
-            var length = Word(30, out var first);
-            if (length <= 0)
-            {
-                return 0;
-            }
-
-            var i = first;
-            var end = first + length;
-            if (data[i] is (byte)'+' or (byte)'-')
-            {
-                i++;
-            }
-
-            if (end - i >= 3 && (System.Text.Ascii.EqualsIgnoreCase(new System.ReadOnlySpan<byte>(data, i, 3), "inf"u8) ||
-                                 System.Text.Ascii.EqualsIgnoreCase(new System.ReadOnlySpan<byte>(data, i, 3), "nan"u8)))
-            {
-                throw new Stop();
-            }
-
-            var digits = 0;
-            for (; i < end && data[i] is >= (byte)'0' and <= (byte)'9'; i++)
-            {
-                digits++;
-            }
-
-            if (i < end && data[i] == '.')
-            {
-                for (i++; i < end && data[i] is >= (byte)'0' and <= (byte)'9'; i++)
-                {
-                    digits++;
-                }
-            }
-
-            if (digits == 0)
-            {
-                return 0;
-            }
-
-            if (i < end && data[i] is (byte)'e' or (byte)'E')
-            {
-                var j = i + 1;
-                if (j < end && data[j] is (byte)'+' or (byte)'-')
-                {
-                    j++;
-                }
-
-                if (j < end && data[j] is >= (byte)'0' and <= (byte)'9')
-                {
-                    while (j < end && data[j] is >= (byte)'0' and <= (byte)'9')
-                    {
-                        j++;
-                    }
-
-                    i = j;
-                }
-            }
-
-            var value = double.Parse(System.Text.Encoding.Latin1.GetString(data, first, i - first), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture);
-            return double.IsFinite(value) ? value : throw new Stop();
-        }
-
-        // `IS.getline(buffer, count, '\n')`: the line's first character, or -1 where it is empty.
-        private int Line(int count)
-        {
-            int stored = 0, taken = 0, firstChar = -1;
-            if (!_fail && !_eof)
-            {
-                while (true)
-                {
-                    if (_at >= data.Length)
-                    {
-                        _eof = true;
-                        break;
-                    }
-
-                    if (data[_at] == '\n')
-                    {
-                        _at++;
-                        taken++;
-                        break;
-                    }
-
-                    if (stored >= count - 1)
-                    {
-                        _fail = true;
-                        break;
-                    }
-
-                    if (stored == 0)
-                    {
-                        firstChar = data[_at];
-                    }
-
-                    _at++;
-                    stored++;
-                    taken++;
-                }
-            }
-
-            if (taken == 0)
-            {
-                _fail = true;
-            }
-
-            return firstChar;
-        }
-
-        // The C string from a buffer's second character, by atoi.
-        private int Atoi(int first, int length)
-        {
-            var i = first + 1;
-            var end = first + length;
-            var negative = false;
-            if (i < end && data[i] is (byte)'+' or (byte)'-')
-            {
-                negative = data[i] == '-';
-                i++;
-            }
-
-            long value = 0;
-            for (; i < end && data[i] is >= (byte)'0' and <= (byte)'9'; i++)
-            {
-                value = System.Math.Min((value * 10) + (data[i] - '0'), (long)int.MaxValue + 1);
-            }
-
-            return (int)System.Math.Clamp(negative ? -value : value, int.MinValue, int.MaxValue);
-        }
-
-        // A reference to a shape read: its number from the start, or 0 for "*", the end of a list. The root's placement
-        // number may be missing: Kerf then places it at none and builds it all the same, where in a list it stops.
-        private int TextReference(int count, bool root = false)
-        {
-            var length = Buffer(out var first);
-            if (data[first] == '*')
-            {
-                return 0;
-            }
-
-            var index = (long)count - Atoi(first, length) + 1;
-            if (index < 1 || index > _shapes)
-            {
-                throw new Stop();
-            }
-
-            if (!root)
-            {
-                Int(); // its placement's number
-            }
-
-            return (int)index;
-        }
-
-        public FreeCadCounted Text(int table)
-        {
-            // The version, from the lines before the table, as Kerf finds it: the first line that is one (after a Draw header).
-            _format = 0;
-            while (_format == 0)
-            {
-                Step();
-                var from = _at;
-                Line(100);
-                if (_fail || from >= table)
-                {
-                    return new FreeCadCounted(null, true, null);
-                }
-
-                var length = _at - from;
-                if (length > 0 && data[_at - 1] == '\n')
-                {
-                    length--;
-                }
-
-                var nul = System.Array.IndexOf(data, (byte)0, from, length);
-                length = nul >= 0 ? nul - from : length;
-                while (length > 1 && data[from + length - 1] is (byte)'\r' or (byte)'\n')
-                {
-                    length--;
-                }
-
-                _format = System.Array.IndexOf(TextVersions, System.Text.Encoding.Latin1.GetString(data, from, length)) + 1;
-            }
-
-            // The placements, which follow the version: the root's own is judged by them.
-            TextPlaces();
-            if (table >= data.Length)
-            {
-                return new FreeCadCounted(null, true, null); // no table of shapes: only its placements were followed
-            }
-
-            // The table's word as Kerf compares it, a C string: up to a NUL, if the word holds one.
-            _at = table;
-            _fail = _eof = false;
-            var wordLength = Word(255, out _);
-            if (wordLength >= 255)
-            {
-                throw new Stop();
-            }
-
-            if (wordLength != 7 && data[table + 7] != 0)
-            {
-                return new FreeCadCounted(null, true, null);
-            }
-
-            var count = Int();
-            if (count < 0 || count > data.Length / 8)
-            {
-                throw new Stop();
-            }
-
-            Begin(count);
-            var held = new System.Collections.Generic.List<int>();
-            for (var i = 1; i <= count; i++)
-            {
-                Step();
-                var length = Buffer(out var first);
-                var c0 = data[first];
-                var c1 = length > 1 ? data[first + 1] : 0;
-                var type = c0 switch
-                {
-                    (byte)'V' => Vertex,
-                    (byte)'E' => Edge,
-                    (byte)'W' => Wire,
-                    (byte)'F' => Face,
-                    (byte)'S' => c1 == 'h' ? Shell : Solid,
-                    _ => c0 == 'C' && c1 == 'S' ? CompSolid : Compound,
-                };
-                TextGeometry(type);
-                Buffer(out _); // the flags
-                held.Clear();
-                for (int sub; (sub = TextReference(count)) != 0;)
-                {
-                    Held(held, sub);
-                }
-
-                Add(type, held);
-            }
-
-            var root = count < 1 ? 0 : TextReference(count, root: true);
-            return Counted(root, root == 0 ? null : TextRootPlace());
-        }
-
-        // BRepTools_ShapeSet::ReadGeometry's reading, field by field: what it reads decides where the next field starts.
-        private void TextGeometry(int type)
-        {
-            switch (type)
-            {
-                case Vertex:
-                    Real();
-                    Real();
-                    Real();
-                    Real();
-                    for (var kind = 1; kind > 0;)
-                    {
-                        Step();
-                        Real();
-                        kind = Int();
-                        switch (kind)
-                        {
-                            case 1:
-                                Int();
-                                break;
-                            case 2:
-                                Int();
-                                Int();
-                                break;
-                            case 3:
-                                Real();
-                                Int();
-                                break;
-                        }
-
-                        if (kind > 0)
-                        {
-                            Int();
-                        }
-                    }
-
-                    break;
-                case Edge:
-                    Real();
-                    Int();
-                    Int();
-                    Int();
-                    for (var kind = 1; kind > 0;)
-                    {
-                        Step();
-                        kind = Int();
-                        switch (kind)
-                        {
-                            case 1:
-                                Int();
-                                Int();
-                                Real();
-                                Real();
-                                break;
-                            case 2:
-                            case 3:
-                                Int();
-                                if (kind == 3)
-                                {
-                                    Int();
-                                    Buffer(out _); // the regularity
-                                }
-
-                                Int();
-                                Int();
-                                Real();
-                                Real();
-                                if (_format == 2)
-                                {
-                                    Real();
-                                    Real();
-                                    Real();
-                                    Real();
-                                }
-
-                                break;
-                            case 4:
-                                Buffer(out _);
-                                Int();
-                                Int();
-                                Int();
-                                Int();
-                                break;
-                            case 5:
-                                Int();
-                                Int();
-                                break;
-                            case 6:
-                            case 7:
-                                Int();
-                                if (kind == 7)
-                                {
-                                    Int();
-                                }
-
-                                Int();
-                                Int();
-                                break;
-                        }
-                    }
-
-                    break;
-                case Face:
-                    var restriction = Int();
-                    if (restriction is 0 or 1)
-                    {
-                        Real();
-                        Int();
-                        Int();
-                    }
-                    else if (restriction == 2)
-                    {
-                        Int();
-                        break;
-                    }
-
-                    Line(256);
-                    Line(256);
-                    if (_fail)
-                    {
-                        throw new Stop();
-                    }
-
-                    break;
-            }
-        }
-
-        // ----- Binary: BinTools_ShapeSet's order, over the bytes as Kerf's BinTools reads them.
-
-        private static readonly string[] BinaryVersions = ["Open CASCADE Topology V1 (c)", "Open CASCADE Topology V2 (c)", "Open CASCADE Topology V3 (c)", "Open CASCADE Topology V4, (c) Open Cascade"];
-
-        private int Get() => _at < data.Length ? data[_at++] : throw new Stop();
-
-        private void Skip(int bytes)
-        {
-            if (data.Length - _at < bytes)
-            {
-                throw new Stop();
-            }
-
-            _at += bytes;
-        }
-
-        private int Integer()
-        {
-            Skip(4);
-            return System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(new System.ReadOnlySpan<byte>(data, _at - 4, 4));
-        }
-
-        // A reference to a shape: its number from the start, or 0 for "*"; and its placement's number.
-        private int BinaryReference(int count, out int place)
-        {
-            place = 0;
-            int c;
-            do
-            {
-                c = Get();
-            }
-            while (Space(c));
-
-            if (c == '*')
-            {
-                return 0;
-            }
-
-            if (c > 3)
-            {
-                throw new Stop();
-            }
-
-            var index = (long)count - Integer() + 1;
-            if (index < 1 || index > _shapes)
-            {
-                throw new Stop();
-            }
-
-            place = Integer();
-            return (int)index;
-        }
-
-        public FreeCadCounted Binary(int table)
-        {
-            // The version line, as BinTools finds it.
-            _format = 0;
-            while (_format == 0)
-            {
-                Step();
-                var from = _at;
-                var length = 0;
-                var failed = false;
-                while (true)
-                {
-                    if (_at >= data.Length)
-                    {
-                        failed = length == 0;
-                        break;
-                    }
-
-                    if (data[_at] == '\n')
-                    {
-                        _at++;
-                        break;
-                    }
-
-                    if (length == 99)
-                    {
-                        failed = true;
-                        break;
-                    }
-
-                    _at++;
-                    length++;
-                }
-
-                if (failed || from >= table)
-                {
-                    return new FreeCadCounted(null, true, null);
-                }
-
-                var nul = System.Array.IndexOf(data, (byte)0, from, length);
-                length = nul >= 0 ? nul - from : length;
-                while (length > 1 && data[from + length - 1] is (byte)'\r' or (byte)'\n')
-                {
-                    length--;
-                }
-
-                _format = System.Array.IndexOf(BinaryVersions, System.Text.Encoding.Latin1.GetString(data, from, length)) + 1;
-                if (_at >= data.Length && _format == 0)
-                {
-                    return new FreeCadCounted(null, true, null);
-                }
-            }
-
-            // The placements, which follow the version: the root's own is judged by them.
-            BinaryPlaces();
-            if (table >= data.Length)
-            {
-                return new FreeCadCounted(null, true, null); // no table of shapes: only its placements were followed
-            }
-
-            // "TShapes", the white space after it, the count as text, then the line's end.
-            _at = table + 7;
-            if (_at >= data.Length || !Space(data[_at]))
-            {
-                return new FreeCadCounted(null, true, null);
-            }
-
-            _at++;
-            while (_at < data.Length && Space(data[_at]))
-            {
-                _at++;
-            }
-
-            var negative = _at < data.Length && data[_at] == '-';
-            if (_at < data.Length && data[_at] is (byte)'+' or (byte)'-')
-            {
-                _at++;
-            }
-
-            long count = 0;
-            var digits = false;
-            while (_at < data.Length && data[_at] is >= (byte)'0' and <= (byte)'9')
-            {
-                digits = true;
-                count = (count * 10) + (data[_at] - '0');
-                if (count > (long)int.MaxValue + 1)
-                {
-                    throw new Stop();
-                }
-
-                _at++;
-            }
-
-            count = negative ? -count : count;
-            if (!digits || count < 0 || count > int.MaxValue)
-            {
-                throw new Stop();
-            }
-
-            Get(); // the line's end
-            if (count > (data.Length - _at) / 9)
-            {
-                throw new Stop();
-            }
-
-            Begin((int)count);
-            var held = new System.Collections.Generic.List<int>();
-            for (var i = 1; i <= count; i++)
-            {
-                Step();
-                var type = Get();
-                if (type > Vertex)
-                {
-                    throw new Stop();
-                }
-
-                BinaryGeometry(type);
-                Skip(7); // the flags
-                held.Clear();
-                for (int sub; (sub = BinaryReference((int)count, out _)) != 0;)
-                {
-                    Held(held, sub);
-                }
-
-                Add(type, held);
-            }
-
-            // The root's placement: Kerf refuses a number out of the table's range.
-            var root = BinaryReference((int)count, out var place);
-            if (root != 0 && (place < 0 || place > _places.Count))
-            {
-                throw new Stop();
-            }
-
-            return Counted(root, place == 0 ? null : _places[place - 1]);
-        }
-
-        // BinTools_ShapeSet::ReadShape's reading, field by field.
-        private void BinaryGeometry(int type)
-        {
-            switch (type)
-            {
-                case Vertex:
-                    Skip(32);
-                    for (var kind = 1; kind > 0;)
-                    {
-                        Step();
-                        if (_format == 3)
-                        {
-                            kind = Get();
-                            if (kind is > 0 and <= 3)
-                            {
-                                Skip(8);
-                            }
-                        }
-                        else
-                        {
-                            // The parameter first, as older files store it, stepping back where the byte after it isn't a kind.
-                            var from = _at;
-                            Skip(8);
-                            kind = Get();
-                            if (kind is not (1 or 2 or 3))
-                            {
-                                _at = from;
-                                kind = Get();
-                                if (kind is > 0 and <= 3)
-                                {
-                                    Skip(8);
-                                }
-                            }
-                        }
-
-                        switch (kind)
-                        {
-                            case 0:
-                                break;
-                            case 1:
-                                Skip(4);
-                                break;
-                            case 2:
-                                Skip(8);
-                                break;
-                            case 3:
-                                Skip(12);
-                                break;
-                            default:
-                                throw new Stop();
-                        }
-
-                        if (kind > 0)
-                        {
-                            Skip(4);
-                        }
-                    }
-
-                    break;
-                case Edge:
-                    Skip(11);
-                    for (var kind = 1; kind > 0;)
-                    {
-                        Step();
-                        kind = Get();
-                        switch (kind)
-                        {
-                            case 0:
-                                break;
-                            case 1:
-                                Skip(24);
-                                break;
-                            case 2:
-                            case 3:
-                                Skip(kind == 3 ? 9 : 4);
-                                Skip(24);
-                                if (_format is 2 or 3)
-                                {
-                                    Skip(32);
-                                }
-
-                                break;
-                            case 4:
-                                Skip(17);
-                                break;
-                            case 5:
-                                Skip(8);
-                                break;
-                            case 6:
-                            case 7:
-                                Skip(kind == 7 ? 16 : 12);
-                                break;
-                            default:
-                                throw new Stop();
-                        }
-                    }
-
-                    break;
-                case Face:
-                    Skip(17);
-                    if (Get() == 2)
-                    {
-                        Skip(4);
-                    }
-
-                    break;
-            }
+            var within = System.Math.Max(1, System.Math.Min(measure, left));
+            using var stream = new System.IO.MemoryStream(brep, writable: false);
+            var read = global::Kerf.Exchange.Brep.Read(stream, new global::Kerf.Exchange.ReadLimits
+            {
+                MaxBytes = limits.MaxShapeBytes,
+                MaxPlacementItems = within,
+                MaxWalkSteps = limits.MaxWalkSteps,
+                MaxExpandedShapes = 0,
+            }, token);
+            // <not-exported>
+            // Through the seam, so a test can plant a failure of Kerf's reader that no file is known to make (KerfSeam.Faults).
+            read = KerfSeam.Planted("brep-read", read);
+            // </not-exported>
+            if (within < left && FreeCadPastPlacements(read, within))
+            {
+                continue;
+            }
+
+            return (read, within);
         }
     }
+
+    // Whether Kerf refused the read past the placements' limit it was given: its code, and its limit, which no other of
+    // the read's limits is (the steps' is MaxWalkSteps, the scaled root's 0, Kerf's own guards 64 and 100,000,000, the
+    // bytes' MaxShapeBytes; the measures are 10 doubled, or what is left, and never 0 here).
+    private static bool FreeCadPastPlacements(global::Kerf.Result<global::Kerf.Topology.Shape> read, long within) =>
+        read.Error is { } e && e.Code.Value == FreeCadLimitExceeded && within > 0 && e.TryGetValue("limit", out var limit) && limit == within;
+
+    // Whether Kerf refused the read as its root is scaled: past the copy's limit of 0, which only a scaled root meets
+    // (FreeCadReadShape).
+    private static bool FreeCadScaledRoot(global::Kerf.Diagnostic e) =>
+        e.Code.Value == FreeCadLimitExceeded && e.TryGetValue("limit", out var limit) && limit == 0;
+
+    // Whether Kerf refused a placement as one it can't hold rigidly: one that isn't rigid (a shear, a scale that differs
+    // along its axes, given with how far it departs from a turn), or one below the root with a scale (given with the
+    // scale). Each is malformed data to Kerf, told apart by the value it carries, never its words.
+    private static bool FreeCadNotRigid(global::Kerf.Diagnostic e) =>
+        e.Code.Value == FreeCadMalformed && (e.TryGetValue("departure", out _) || e.TryGetValue("scale", out _));
+
+    // Shapes alike where they are one stored shape (Kerf's TShape) at one transformation, whatever chain of placements made it
+    // and whichever way it faces: the solids a shape holds, each kept at one placement holding its transformation.
+    private sealed class FreeCadSamePlace : System.Collections.Generic.IEqualityComparer<global::Kerf.Topology.Shape>
+    {
+        public static readonly FreeCadSamePlace Instance = new();
+
+        public bool Equals(global::Kerf.Topology.Shape x, global::Kerf.Topology.Shape y) =>
+            x.IsPartner(y) && x.Placement.Transformation == y.Placement.Transformation;
+
+        public int GetHashCode(global::Kerf.Topology.Shape s) =>
+            System.HashCode.Combine(s.Located(new global::Kerf.Topology.Placement()).GetHashCode(), s.Placement.Transformation.GetHashCode());
+    }
+
+    // What Kerf said of a shape it refused, as a detail: its code and the figures it gave, never its words (D17).
+    private static string FreeCadKerfSaid(global::Kerf.Diagnostic e) =>
+        e.Values.IsDefaultOrEmpty
+            ? $"Kerf: {e.Code.Value}"
+            : $"Kerf: {e.Code.Value} ({string.Join(", ", System.Linq.Enumerable.Select(e.Values, v => v.Name + " " + v.Value.ToString("R", System.Globalization.CultureInfo.InvariantCulture)))})";
 
     private static readonly string[] FreeCadPlacingExtensions = ["App::GeoFeatureGroupExtension", "App::GeoFeatureGroupExtensionPython", "App::OriginGroupExtension", "App::OriginGroupExtensionPython"];
     private static readonly string[] FreeCadGroupExtensions = ["App::GroupExtension", "App::GroupExtensionPython"];
@@ -2594,6 +1420,7 @@ public static class FreeCadDocument
         // A Body's own features left shown, not its Tip: what FreeCAD shows of them isn't imported (review 3, N5).
         var notTip = new System.Collections.Generic.List<string>();
         var invalidSolids = new System.Collections.Generic.List<string>();
+        var unbounded = new System.Collections.Generic.List<string>();
         var mirrored = new System.Collections.Generic.List<string>();
         var coloured = new System.Collections.Generic.List<string>();
         var leftOut = new System.Collections.Generic.List<string>();
@@ -2738,65 +1565,69 @@ public static class FreeCadDocument
             where[0] = $"the shape of {o.Said}, {Cut(shapeFile)}";
             var brep = Bytes(shapeEntry, limits.MaxShapeBytes);
 
-            // What it holds, counted before Kerf reads it (review 4, M1): reading it, finding its solids and checking each cost
-            // what it holds, which a few bytes can make millions, so the document is refused past its bounds before any of that.
-            var counted = FreeCadCount(brep, limits.MaxPlacementItems - placeItems, token);
-
-            // Its placements' items, counted with every shape's before (review 6, M1): a table of short lines can make Kerf hold
-            // gigabytes, so the document is refused as the count passes its bound, before Kerf reads this shape.
-            placeItems += counted.PlaceItems;
-            if (counted.TooManyPlaces || placeItems > limits.MaxPlacementItems)
-            {
-                throw new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                        $"The shape of {o.Said} in {fileName} holds more placements than Swarf reads: its table of placements makes more than the {limits.MaxPlacementItems:N0} items Swarf reads in a FreeCAD document, with every shape's before it. FreeCAD writes a placement or two for each placed part of a shape, so this was made by hand or damaged."),
-                    "Open the document in FreeCAD, recompute it (Ctrl+R) and save it again, which writes each shape's placements anew; if it stays, export the solids as STEP and import that.");
-            }
-
-            if (counted.Why is { } cannot)
-            {
-                unreadable.Add((o.Said, cannot));
-                continue;
-            }
-
-            if (counted.Held is { } held)
-            {
-                solidsHeld = System.Math.Min(solidsHeld + held.Solids, 1L << 61);
-                partsHeld = System.Math.Min(partsHeld + held.Parts, 1L << 61);
-                if (solidsHeld > limits.MaxSolids || partsHeld > limits.MaxShapeParts)
-                {
-                    var (what, count, most) = solidsHeld > limits.MaxSolids
-                        ? ("solids", solidsHeld, limits.MaxSolids)
-                        : ("faces, edges and other parts (each counted every place it is used)", partsHeld, limits.MaxShapeParts);
-                    throw new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                            $"{fileName}'s shapes hold at least {count:N0} {what}, more than the {most:N0} Swarf reads in a FreeCAD document (counted as far as {o.Said})."),
-                        "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.");
-                }
-            }
-
-            // A shape placed as a whole with a scale or a mirror (review 5, S1), or whose table of placements holds one that isn't
-            // rigid (review 6, S1): Kerf would make the scale part of its geometry, or square the matrix up, and say nothing, so
-            // it is left out before Kerf reads it (which spares Kerf folding a scale it may fail on).
-            if (counted.RootScaled || counted.NotRigid)
-            {
-                mirrored.Add(o.Said);
-                continue;
-            }
-
-            using var stream = new System.IO.MemoryStream(brep, writable: false);
-            var read = global::Kerf.Exchange.Brep.Read(stream, new global::Kerf.Exchange.ReadLimits { MaxBytes = limits.MaxShapeBytes }, token);
-            // What Kerf warns of as it reads a shape is kept as every Kerf warning is: the node's, and the program's to say.
+            // Read by Kerf within its limits and what is left of the document's placements (FreeCadReadShape). What Kerf warns of
+            // as it reads a shape is kept as every Kerf warning is: the node's, and the program's to say.
+            var (read, charged) = FreeCadReadShape(brep, limits, limits.MaxPlacementItems - placeItems, token);
+            placeItems += charged;
             Warned.Keep(read.Diagnostics);
-            if (!read.TryGetValue(out var shape))
+
+            // A fault of Kerf's reader's own (engine.fault, its decision 5104) is a bug in Kerf, never the file alone: it ends
+            // the reading, said as Kerf's, with Report a problem… offered (C10).
+            KerfFaults.Check(read.Diagnostics, $"reading the shape of {o.Said} in {fileName}", asked: true);
+            if (read.Error is { } failed)
             {
-                unreadable.Add((o.Said, read.Error?.Message is { } message ? FreeCadCut(message, 10 * limits.MaxSaid) : null));
+                // Its placements, with every shape's before it, make more items than the document's bound (review 6, M1): the
+                // document is refused as too large, before anything more is read.
+                if (FreeCadPastPlacements(read, charged))
+                {
+                    throw new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                            $"The shape of {o.Said} in {fileName} holds more placements than Swarf reads: Kerf's reading of its table of placements, with every shape's before it, makes more than the {limits.MaxPlacementItems:N0} items Swarf reads in a FreeCAD document (as several hundred thousand holes or other features patterned into one part would; 20,000 placed copies make about 130,000)."),
+                        "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many features or copies is better imported once and repeated in Swarf. A document that holds few shapes may be damaged: open it in FreeCAD, recompute it (Ctrl+R) and save it again.")
+                    {
+                        Detail = FreeCadKerfSaid(failed),
+                    };
+                }
+
+                // Placed with a scale as a whole (review 5, S1), or holding a placement that isn't rigid, a shear or an uneven
+                // scale, or a scale below its root (review 6, S1): Kerf refuses each rather than build it at a size or turn the
+                // file doesn't give, and the shape is left out, said.
+                if (FreeCadScaledRoot(failed) || FreeCadNotRigid(failed))
+                {
+                    mirrored.Add(o.Said);
+                    continue;
+                }
+
+                // Past Kerf's own limits on its walks (each sub-shape at every place it is used, each curve of an edge, each
+                // version-1 face's edges; or its guards on a shape, compounds nested past 64): a shape listed many times over
+                // is refused as too large, as a document of too many parts is.
+                if (failed.Code.Value == FreeCadLimitExceeded)
+                {
+                    throw new Refused("swarf.import-too-large", $"The shape of {o.Said} in {fileName} lists its parts, or its edges' curves, so many times over that Kerf would take too long to read it, so the document isn't read.",
+                        "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.")
+                    {
+                        Detail = FreeCadKerfSaid(failed),
+                    };
+                }
+
+                unreadable.Add((o.Said, FreeCadKerfSaid(failed)));
                 continue;
             }
 
-            if (counted.Held is not { } holds)
+            var shape = read.Value;
+
+            // What it holds, counted as soon as Kerf has read it (review 4, M1): finding its solids and checking each cost
+            // what it holds, which a few bytes can make millions, so the document is refused past its bounds before that.
+            var holds = FreeCadCountHeld(shape, token);
+            solidsHeld = System.Math.Min(solidsHeld + holds.Solids, 1L << 61);
+            partsHeld = System.Math.Min(partsHeld + holds.Parts, 1L << 61);
+            if (solidsHeld > limits.MaxSolids || partsHeld > limits.MaxShapeParts)
             {
-                // Kerf found a table where none was counted: what wasn't counted is never walked.
-                unreadable.Add((o.Said, "Its table of shapes can't be followed as OCCT writes one."));
-                continue;
+                var (what, count, most) = solidsHeld > limits.MaxSolids
+                    ? ("solids", solidsHeld, limits.MaxSolids)
+                    : ("faces, edges and other parts (each counted every place it is used)", partsHeld, limits.MaxShapeParts);
+                throw new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"{fileName}'s shapes hold at least {count:N0} {what}, more than the {most:N0} Swarf reads in a FreeCAD document (counted as far as {o.Said})."),
+                    "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.");
             }
 
             if (frame.Unknown is { } unknown)
@@ -2804,10 +1635,15 @@ public static class FreeCadDocument
                 unknownHeld.Add($"{o.Said}, in {unknown.Said} ({Cut(unknown.Type)})");
             }
 
-            // Its solids, distinct as Kerf's Solids() gives them, found by a walk that hears Cancel.
+            // Its solids, found by a walk that hears Cancel, each kept once: a stored solid at a place of its own, told by its
+            // transformation. Each is kept at one placement holding that transformation, the same figures: a solid found
+            // composes the placements above it (the container's, the shape's, each compound's), copying its own chain of up
+            // to 1,024 items each time, so 20,000 solids under long chains, each kept with its copy, would hold gigabytes from a
+            // file of kilobytes. Two solids alike but for chains that compose to the same transformation are one, as they lie
+            // in one place.
             var placed = frame.Place is { } moved ? shape.Moved(new global::Kerf.Topology.Placement(moved)) : shape;
             var solids = new System.Collections.Generic.List<global::Kerf.Topology.Shape>();
-            var distinct = new System.Collections.Generic.HashSet<global::Kerf.Topology.Shape>(global::Kerf.Topology.ShapeComparer.Same);
+            var distinct = new System.Collections.Generic.HashSet<global::Kerf.Topology.Shape>(FreeCadSamePlace.Instance);
             var walked = 0;
             foreach (var found in placed.Explore<global::Kerf.Topology.Solid>())
             {
@@ -2816,9 +1652,11 @@ public static class FreeCadDocument
                     token.ThrowIfCancellationRequested();
                 }
 
-                if (distinct.Add(found))
+                var solid = found.AsShape();
+                var flat = solid.Placement.IsIdentity ? solid : solid.Located(new global::Kerf.Topology.Placement(solid.Placement.Transformation));
+                if (distinct.Add(flat))
                 {
-                    solids.Add(found);
+                    solids.Add(flat);
                 }
             }
 
@@ -2842,9 +1680,9 @@ public static class FreeCadDocument
                 var said = solids.Count == 1 ? o.Said : $"{o.Said}, solid {i + 1}";
 
                 // A solid stored mirrored or scaled (a location FreeCAD never writes, as it sets the shape's place from its
-                // rigid Placement) is inside out or the wrong size: left out, never shown as right. One placed so as a whole
-                // was left out above, from the count; one below (a mirror: Kerf refuses a scale there) is found by its
-                // faces' placements, walked hearing Cancel.
+                // rigid Placement) is inside out or the wrong size: left out, never shown as right. One scaled as a whole, or
+                // anywhere below, Kerf refused above; a mirror, which Kerf reads, is found by the volume or by its faces'
+                // placements, walked hearing Cancel.
                 var inverted = !(solid.Volume > 0);
                 var faces = 0;
                 foreach (var face in solid.Explore<global::Kerf.Topology.Face>())
@@ -2869,13 +1707,22 @@ public static class FreeCadDocument
                     continue;
                 }
 
-                var bounds = solid.Bounds();
-                if (!(System.Math.Abs(bounds.Min.X) <= limits.MaxReach && System.Math.Abs(bounds.Max.X) <= limits.MaxReach &&
-                      System.Math.Abs(bounds.Min.Y) <= limits.MaxReach && System.Math.Abs(bounds.Max.Y) <= limits.MaxReach &&
-                      System.Math.Abs(bounds.Min.Z) <= limits.MaxReach && System.Math.Abs(bounds.Max.Z) <= limits.MaxReach))
+                // Where it reaches, read through Swarf's box seam (C32): a box that holds it, perhaps larger, is enough to tell it
+                // lies within reach. One Kerf can't bound at all (no finite box holds it) comes in, said: where it lies isn't
+                // known, never taken as a figure.
+                if (Boxes.Enclosure(solid).TryGet(out var bounds))
                 {
-                    tooFar.Add(said);
-                    continue;
+                    if (!(System.Math.Abs(bounds.Min.X) <= limits.MaxReach && System.Math.Abs(bounds.Max.X) <= limits.MaxReach &&
+                          System.Math.Abs(bounds.Min.Y) <= limits.MaxReach && System.Math.Abs(bounds.Max.Y) <= limits.MaxReach &&
+                          System.Math.Abs(bounds.Min.Z) <= limits.MaxReach && System.Math.Abs(bounds.Max.Z) <= limits.MaxReach))
+                    {
+                        tooFar.Add(said);
+                        continue;
+                    }
+                }
+                else
+                {
+                    unbounded.Add(said);
                 }
 
                 kept.Add((o, solid, i + 1, solids.Count > 1));
@@ -3238,6 +2085,13 @@ public static class FreeCadDocument
             notes.Add(new FreeCadNote("swarf.import-freecad-invalid-solid",
                 $"{Listed(invalidSolids)} in {fileName} {(invalidSolids.Count == 1 ? "isn't a valid solid" : "aren't valid solids")} as read: a cut, a fillet or a hole on {(invalidSolids.Count == 1 ? "it" : "them")} may fail, and {(invalidSolids.Count == 1 ? "its" : "their")} volume may be wrong.",
                 "Check it in FreeCAD (Part, Check geometry), repair it, and save again."));
+        }
+
+        if (unbounded.Count > 0)
+        {
+            notes.Add(new FreeCadNote(Boxes.Code,
+                $"{Listed(unbounded)} in {fileName} {(unbounded.Count == 1 ? "comes" : "come")} in, but Kerf can't bound {(unbounded.Count == 1 ? "it" : "them")} (no finite box is known to hold {(unbounded.Count == 1 ? "it" : "them")}), so {(unbounded.Count == 1 ? "its size and where it lies aren't" : "their sizes and where they lie aren't")} known.",
+                Boxes.TryThis));
         }
 
         if (coloured.Count > 0)

@@ -1159,31 +1159,39 @@ public sealed class FreeCadImportTests
     [Fact]
     public void A_table_of_placements_making_millions_of_items_is_refused_within_a_second_holding_little()
     {
-        // Review 6's 116 KB document: 50 million items, refused as the count passes 1,000,000, before Kerf reads the shape.
+        // Review 6's 116 KB document: 50 million items. Kerf counts them as its reading makes them, and refuses past the
+        // document's 2,000,000 before making more (from Kerf 0.10.0-offline.22). Measured by Kerf's own limit, doubled from
+        // 10, so the readings refused on the way allocate about as much again as the last (about 180 MB at 2,000,000 items):
+        // about 630 MB in all, nearly all of it gone at once (a peak heap of about 100 MB), in under half a second.
         var doc = Fcstd([new Fc("C", "Part::Feature") { Label = "Placed", ShapeBytes = ManyPlacements(50_000) }], gui: false);
         Assert.True(doc.Length < 130_000, $"{doc.Length} bytes");
-        var refused = RefusedBounded(doc, 250, TimeSpan.FromSeconds(1));
+        var refused = RefusedBounded(doc, 1_000, TimeSpan.FromSeconds(2));
         Assert.Equal("swarf.import-too-large", refused.Code);
-        Assert.Equal("The shape of \"Placed\" (C) in b.FCStd holds more placements than Swarf reads: its table of placements makes more than the 1,000,000 items Swarf reads in a FreeCAD document, with every shape's before it. FreeCAD writes a placement or two for each placed part of a shape, so this was made by hand or damaged.", refused.Said);
-        Assert.StartsWith("Open the document in FreeCAD, recompute it (Ctrl+R) and save it again", refused.Try, StringComparison.Ordinal);
+        Assert.Equal("The shape of \"Placed\" (C) in b.FCStd holds more placements than Swarf reads: Kerf's reading of its table of placements, with every shape's before it, makes more than the 2,000,000 items Swarf reads in a FreeCAD document (as several hundred thousand holes or other features patterned into one part would; 20,000 placed copies make about 130,000).", refused.Said);
+        Assert.StartsWith("Split the document in FreeCAD", refused.Try, StringComparison.Ordinal);
+        Assert.Contains("A document that holds few shapes may be damaged: open it in FreeCAD, recompute it (Ctrl+R) and save it again.", refused.Try, StringComparison.Ordinal);
+        // Kerf's code and its figures, never its words (D17).
+        Assert.Matches(@"^Kerf: exchange\.limit-exceeded \(count \d+, limit 2000000\)$", refused.Detail);
 
         // Its larger neighbour (446 KB, 200 million items), the same in binary, and the same with no table of shapes, whose
-        // placements Kerf would still read.
-        Assert.Equal("swarf.import-too-large", RefusedBounded(Fcstd([new Fc("C", "Part::Feature") { ShapeBytes = ManyPlacements(200_000) }], gui: false), 250, TimeSpan.FromSeconds(1)).Code);
+        // placements Kerf still reads.
+        Assert.Equal("swarf.import-too-large", RefusedBounded(Fcstd([new Fc("C", "Part::Feature") { ShapeBytes = ManyPlacements(200_000) }], gui: false), 1_200, TimeSpan.FromSeconds(2)).Code);
         var binary = ManyPlacementsBinary(50_000);
-        Assert.Equal("swarf.import-too-large", RefusedBounded(Fcstd([new Fc("C", "Part::Feature") { ShapeBytes = binary, ShapeFile = "PartShapeC.bin" }], gui: false, more: [("PartShapeC.bin", binary)]), 250, TimeSpan.FromSeconds(1)).Code);
-        Assert.Equal("swarf.import-too-large", RefusedBounded(Fcstd([new Fc("C", "Part::Feature") { ShapeBytes = ManyPlacements(50_000, shapes: false) }], gui: false), 250, TimeSpan.FromSeconds(1)).Code);
+        Assert.Equal("swarf.import-too-large", RefusedBounded(Fcstd([new Fc("C", "Part::Feature") { ShapeBytes = binary, ShapeFile = "PartShapeC.bin" }], gui: false, more: [("PartShapeC.bin", binary)]), 1_000, TimeSpan.FromSeconds(2)).Code);
+        Assert.Equal("swarf.import-too-large", RefusedBounded(Fcstd([new Fc("C", "Part::Feature") { ShapeBytes = ManyPlacements(50_000, shapes: false) }], gui: false), 1_000, TimeSpan.FromSeconds(2)).Code);
     }
 
     [Fact]
     public void The_placements_bound_is_the_documents_over_every_shape_read()
     {
-        // Two shapes of 1,200 moves each, each move counted as made and as hashed to number it (2,400 a shape): within 4,800,
-        // both come in; within 4,000, the second is refused. The tests' bound is smaller; the rule is the same.
+        // Two shapes of 1,200 moves each, each move counted by Kerf as made and as hashed to number it (2,400 a shape). Each
+        // shape is charged the limit Kerf read it within, doubled from 10: 2,560. So within 5,120 both come in; within 4,000,
+        // the second, read within the 1,440 left, is refused. The tests' bound is smaller; the rule is the same.
         var moves = RootPlaced([.. Enumerable.Range(0, 1200).Select(i => PlaceText([1, 0, 0, i, 0, 1, 0, 0, 0, 0, 1, 0], "R"))], 1);
         var doc = Fcstd([new Fc("A", "Part::Feature") { ShapeBytes = moves }, new Fc("B", "Part::Feature") { ShapeBytes = moves }], gui: false);
-        Assert.Equal(2, FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxPlacementItems = 4_800 }).Bodies.Count);
+        Assert.Equal(2, FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxPlacementItems = 5_120 }).Bodies.Count);
         var refused = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxPlacementItems = 4_000 }));
+        Assert.Matches(@"^Kerf: exchange\.limit-exceeded \(count \d+, limit 1440\)$", refused.Detail);
         Assert.StartsWith("The shape of \"B\" in two.FCStd holds more placements than Swarf reads", refused.Said, StringComparison.Ordinal);
         Assert.Contains("more than the 4,000 items", refused.Said, StringComparison.Ordinal);
     }
@@ -1205,6 +1213,199 @@ public sealed class FreeCadImportTests
         var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { Label = "Copies", Shape = copies }], gui: false), "copies.FCStd", Token);
         Assert.Equal(20_000, read.Bodies.Count);
         Assert.DoesNotContain(read.Notes, n => n.Code == "swarf.import-freecad-mirrored");
+    }
+
+    // Review 7's walk: n copies of a box whose every sub-shape (shell, faces, wires, edges, vertices) is placed by one chain of
+    // k moves, a millimetre each, written by hand onto Kerf's BREP of the copies.
+    private static byte[] Walked(int n, int k)
+    {
+        var box = Box(1, 1, 1);
+        var text = Encoding.Latin1.GetString(Brep(Compound.Make(Enumerable.Range(0, n).Select(i => box.Moved(new Location(new Vector3D(2 * i, 0, 0))))))).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var places = System.Text.RegularExpressions.Regex.Match(text, "Locations (\\d+)\n");
+        var count = int.Parse(places.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        var geometry = text.IndexOf("Curve2ds", StringComparison.Ordinal);
+        var extra = new StringBuilder();
+        for (var i = 0; i < k; i++)
+        {
+            extra.Append(PlaceText([1, 0, 0, 0.001 * (i + 1), 0, 1, 0, 0, 0, 0, 1, 0], "R")).Append('\n');
+        }
+
+        extra.Append("2 ").Append(string.Concat(Enumerable.Range(count + 1, k).Select(i => $"{i} 1 "))).Append("0\n");
+        var chain = count + k + 1;
+        var head = text[..places.Index] + $"Locations {chain}\n" + text[(places.Index + places.Length)..geometry] + extra + text[geometry..];
+        var at = head.IndexOf("TShapes", StringComparison.Ordinal);
+        var lines = head[at..].Split('\n');
+        for (var i = 0; i < lines.Length - 1; i++)
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(lines[i].Trim(), @"^([+-]\d+ \d+ )*\*$"))
+            {
+                lines[i] = System.Text.RegularExpressions.Regex.Replace(lines[i], @"([+-]\d+) 0(?= )", x => $"{x.Groups[1].Value} {chain}");
+            }
+        }
+
+        return Encoding.Latin1.GetBytes(head[..at] + string.Join('\n', lines));
+    }
+
+    [Fact]
+    public void Kerfs_own_walks_too_long_for_its_limits_are_refused_before_they_are_walked_hearing_Cancel()
+    {
+        // Review 7's M1: 20,000 copies of a box whose every sub-shape is placed by a chain of 700 moves (109 KB), within every
+        // bound Swarf's counter had, held Cancel for 84 s inside Kerf's reading. Kerf now counts its walks' steps before it
+        // takes them (0.10.0-offline.22, its decision 5101), and this one is 1.8 billion, past its 200 million: refused in a
+        // fraction of a second.
+        var walked = Fcstd([new Fc("C", "Part::Compound") { Label = "Walked", ShapeBytes = Walked(20_000, 700) }], gui: false);
+        Assert.True(walked.Length < 120_000, $"{walked.Length} bytes");
+        var refused = RefusedBounded(walked, 1_000, TimeSpan.FromSeconds(2));
+        Assert.Equal("swarf.import-too-large", refused.Code);
+        Assert.StartsWith("The shape of \"Walked\" (C) in b.FCStd lists its parts, or its edges' curves, so many times over", refused.Said, StringComparison.Ordinal);
+        Assert.Matches(@"^Kerf: exchange\.limit-exceeded \(count \d+, limit 200000000\)$", refused.Detail);
+
+        // Round 8's version-1 face that the root doesn't use, its wire listing one edge 20,000 times and it listing the wire
+        // 20,000 times (2 KB): Kerf finished every version-1 face it read, deaf to Cancel for 12 s. Refused at once.
+        var box = Encoding.Latin1.GetString(Brep(Box(10, 10, 10))).Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace("CASCADE Topology V3, (c) Open Cascade", "CASCADE Topology V1, (c) Matra-Datavision", StringComparison.Ordinal);
+        var shapes = box.IndexOf("TShapes ", StringComparison.Ordinal);
+        var eol = box.IndexOf('\n', shapes);
+        var listed = box[(eol + 1)..].TrimEnd('\n').Split('\n');
+        for (var i = 0; i < listed.Length; i++)
+        {
+            if (System.Text.RegularExpressions.Regex.IsMatch(listed[i].Trim(), @"^([+-]\d+ \d+ )*\*$") || (i == listed.Length - 1 && System.Text.RegularExpressions.Regex.IsMatch(listed[i].Trim(), @"^[+-]\d+ \d+$")))
+            {
+                listed[i] = System.Text.RegularExpressions.Regex.Replace(listed[i], @"([+-])(\d+) (\d+)", x => $"{x.Groups[1].Value}{int.Parse(x.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) + 2} {x.Groups[3].Value}");
+            }
+        }
+
+        var orphan = box[..shapes] + $"TShapes {int.Parse(box[(shapes + 8)..eol], System.Globalization.CultureInfo.InvariantCulture) + 2}\n" + string.Join('\n', listed[..^1]) + "\n" +
+                     "Wi\n\n0101100\n" + string.Concat(Enumerable.Repeat("+34 0 ", 20_000)) + "*\n" +
+                     "Fa\n0  1e-07 1 0\n\n0111000\n" + string.Concat(Enumerable.Repeat("+2 0 ", 20_000)) + "*\n\n" + listed[^1] + "\n";
+        var face = Fcstd([new Fc("C", "Part::Feature") { Label = "Faced", ShapeBytes = Encoding.Latin1.GetBytes(orphan) }], gui: false);
+        Assert.True(face.Length < 4_000, $"{face.Length} bytes");
+        Assert.StartsWith("The shape of \"Faced\" (C) in b.FCStd lists its parts", RefusedBounded(face, 200, TimeSpan.FromSeconds(1)).Said, StringComparison.Ordinal);
+
+        // Round 8's edge of 30,000 curves on as many surfaces (82 KB): each curve added compared with every one before it,
+        // 450 million comparisons. Refused as Kerf's count passes its limit, in under a second, Cancel heard.
+        var text = Encoding.Latin1.GetString(Brep(Box(10, 10, 10))).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var s = text.IndexOf("Surfaces 6\n", StringComparison.Ordinal);
+        text = text[..s] + "Surfaces 30006\n" + text[(s + 11)..];
+        var t = text.IndexOf("\nTriangulations", StringComparison.Ordinal) + 1;
+        text = text[..t] + string.Concat(Enumerable.Repeat("1 0 0 0 1 0 -0 0 0 1 0 -1 0 \n", 30_000)) + text[t..];
+        var e = text.IndexOf("1  1 0 0 10\n", StringComparison.Ordinal) + 12;
+        text = text[..e] + string.Concat(Enumerable.Range(7, 30_000).Select(k => $"2  1 {k} 0 0 10\n")) + text[e..];
+        var curves = Fcstd([new Fc("C", "Part::Feature") { Label = "Curved", ShapeBytes = Encoding.Latin1.GetBytes(text) }], gui: false);
+        Assert.StartsWith("The shape of \"Curved\" (C) in b.FCStd lists its parts, or its edges' curves", RefusedBounded(curves, 400, TimeSpan.FromSeconds(2)).Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_solid_kept_holds_one_placement_whatever_chain_placed_it()
+    {
+        // 50 distinct boxes, each placed by one of five chains of 700 moves taken in turn, in a compound itself moved: each
+        // solid found composes the compound's move with its chain, copying the chain (Kerf keeps the last four products a
+        // thread, and five in turn find none). Kept as found, 5,000 such solids held 620 MB, 20,000 about 2.5 GB, from a table
+        // Kerf counts as small. Each is kept at one placement holding the same transformation: so moving a body copies one
+        // item, not 701 (about 120 KB as found).
+        var chain = new Location(new Vector3D(0, 0, 0));
+        for (var i = 0; i < 700; i++)
+        {
+            chain *= new Location(new Vector3D(0.001, 0, 0));
+        }
+
+        var ways = Enumerable.Range(0, 5).Select(j => chain * new Location(new Vector3D(0, 0, 2 * j))).ToArray();
+        var boxes = Compound.Make(Enumerable.Range(0, 50).Select(i => Solid.MakeBox(1, 1, 1).Moved(ways[i % 5]))).Moved(new Location(new Vector3D(0, 5, 0)));
+        var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { Label = "Chained", ShapeBytes = Brep(boxes) }], gui: false), "c.FCStd", Token);
+        Assert.Equal(50, read.Bodies.Count);
+        var solid = read.Bodies[7].Solid;
+        Assert.Equal(new Point3D(0.7, 5, 4), solid.Bounds().Min, new PointEqual());
+        var allocated = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < 100; i++)
+        {
+            _ = solid.Moved(new Location(new Vector3D(i, 0, 0)));
+        }
+
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 2_000_000, $"{GC.GetAllocatedBytesForCurrentThread() - allocated} bytes");
+
+        // The same solid listed twice at one place is one body, as Kerf's own list of solids gives it.
+        var twice = Compound.Make([Box(1, 1, 1).Moved(chain), Box(1, 1, 1).Moved(chain)]);
+        Assert.Equal(2, FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { ShapeBytes = Brep(twice) }], gui: false), "t.FCStd", Token).Bodies.Count);
+        var one = Box(1, 1, 1);
+        Assert.Single(FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { ShapeBytes = Brep(Compound.Make([one.Moved(chain), one.Moved(chain)])) }], gui: false), "o.FCStd", Token).Bodies);
+    }
+
+    private sealed class PointEqual : IEqualityComparer<Point3D>
+    {
+        public bool Equals(Point3D a, Point3D b) => Math.Abs(a.X - b.X) < 1e-6 && Math.Abs(a.Y - b.Y) < 1e-6 && Math.Abs(a.Z - b.Z) < 1e-6;
+
+        public int GetHashCode(Point3D p) => 0;
+    }
+
+    [Fact]
+    public async Task A_fault_of_Kerfs_reader_is_said_as_a_bug_in_Kerf_with_Report_never_as_the_file()
+    {
+        // Kerf gives a fault of its BREP reader's own as its failure (engine.fault, 0.10.0-offline.22, its decision 5104), where
+        // a root scaled by 1e100 threw out of it. No small file is known to make the reader fault, so it is planted where
+        // Swarf reads Kerf's answer: the reading ends there as Kerf's bug (C10), with Report a problem… offered.
+        using (KerfSeam.Faults((site, _) => site == "brep-read"
+                   ? [Kerf.Diagnostic.Error(new Kerf.DiagnosticCode(KerfFaults.Fault), "The BREP data couldn't be read: Kerf's reader met a fault of its own (a NullReferenceException), which is a bug in Kerf.")]
+                   : null))
+        {
+            var doc = Fcstd([new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) }]);
+            var faulted = Assert.Throws<KerfFaulted>(() => FreeCadDocument.OpenFreeCad(doc, "f.FCStd", Token));
+            Assert.Contains("f.FCStd", faulted.Message, StringComparison.Ordinal);
+            var error = await Error(doc);
+            Assert.Equal(KerfFaults.Fault, error.Code);
+            Assert.True(FaultCodes.Of(error));
+        }
+
+        // Kerf's limit planted, its code and figures said as the detail, never its words.
+        // (Planted on the second shape's read alone: the first, a box with no placements, is read once.)
+        using (KerfSeam.Faults((site, n) => site == "brep-read" && n == 2
+                   ? [Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("exchange.malformed"), "Words of Kerf's own.").WithValue("placement", 3)]
+                   : null))
+        {
+            var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1) }]), "m.FCStd", Token);
+            Assert.Single(read.Bodies);
+            var note = Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-shape-unreadable");
+            Assert.Equal("Kerf: exchange.malformed (placement 3)", note.Detail);
+            Assert.DoesNotContain("Words of Kerf's own", note.Detail, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("refusal")]
+    [InlineData("bug")]
+    [InlineData("bug-unmarked")]
+    [InlineData("refusal-unmarked")]
+    [InlineData("swarf-other")]
+    public async Task What_the_reading_throws_is_said_as_whose_it_is(string kind)
+    {
+        // Thrown where the reader reads a solid's box (its reach, through the box seam, C32), as no file is known to make
+        // Kerf throw there. Kerf's refusal it marks is the box's: unknown, said, the solid coming in. A bug in Kerf, marked or
+        // told by where it was thrown, ends the reading as Kerf's, with Report a problem… offered. Kerf's refusal it doesn't
+        // mark, or Swarf's own, goes on as thrown, to be said as a fault in Swarf or Kerf, never as the file damaged (C10).
+        var doc = Fcstd([new Fc("Box", "Part::Box") { Label = "Box", Shape = Box(1, 1, 1) }]);
+        using var thrown = KerfSeam.Throwing("box", kind switch
+        {
+            "refusal" => () => _ = new Direction3D(0, 0, 0),
+            "bug" => () => _ = new Kerf.Color(2, 0, 0),
+            "bug-unmarked" => Kerf.Testing.Inside.Thrower.Null,
+            "refusal-unmarked" => Kerf.Testing.Inside.Thrower.Refusal,
+            _ => () => throw new KeyNotFoundException("Swarf's own."),
+        });
+        switch (kind)
+        {
+            case "refusal":
+                var value = await Part(doc);
+                Assert.Equal(["Box"], value.BodyNames);
+                Assert.Equal("\"Box\" in part.FCStd comes in, but Kerf can't bound it (no finite box is known to hold it), so its size and where it lies aren't known.", Warned(value, Boxes.Code).Message);
+                break;
+            case "bug" or "bug-unmarked":
+                Assert.Throws<KerfFaulted>(() => FreeCadDocument.OpenFreeCad(doc, "f.FCStd", Token));
+                Assert.True(FaultCodes.Of(await Error(doc)));
+                break;
+            default:
+                var e = Assert.ThrowsAny<Exception>(() => FreeCadDocument.OpenFreeCad(doc, "f.FCStd", Token));
+                Assert.False(e is Refused or KerfFaulted, e.GetType().Name);
+                break;
+        }
     }
 
     // ----- What is left out, said (review 1, S1, S2 and N3)
@@ -1727,25 +1928,32 @@ public sealed class FreeCadImportTests
     {
         // Review 4, M1 (probes 230 and 231): 1 KB documents nesting placed copies. 4 deep (10,000 boxes) is an ordinary array
         // of arrays, and comes in; 5 deep took 19.7 s and 17.5 GB; 6 deep ran 43 s past Cancel; 7 deep never heard Cancel and
-        // ran out of memory, said as damaged. Each is counted from its BREP's table first, linearly, and refused at once.
+        // ran out of memory, said as damaged. Kerf reads each within its own limits, hearing Cancel (from 0.10.0-offline.22):
+        // 5 and 6 deep within its walks' limit, then counted, each distinct part once, and refused as holding too many solids
+        // (0.5 s, and 5 s for 6 deep, Kerf's walk of 140 million steps); 7 deep past that limit, refused before Kerf walks it.
         var three = ReadBounded(Holding(Brep(Shared(10, 10, 10))), 600, TimeSpan.FromSeconds(5));
         Assert.Equal(1_000, three.Bodies.Count);
         var four = Brep(Shared(10, 10, 10, 10));
         Assert.True(four.Length < 16_000);
         // Its Cancel is asked at three points by the 3-deep document's (the same work, a tenth of it), so not again here.
         Assert.Equal(10_000, ReadBounded(Holding(four), 4_000, TimeSpan.FromSeconds(15), cancels: false).Bodies.Count);
-        foreach (var (levels, solids) in new[] { (1, "100,000"), (2, "1,000,000"), (3, "10,000,000") })
+        foreach (var (levels, solids, megabytes, seconds) in new[] { (1, "100,000", 300, 3), (2, "1,000,000", 2_000, 20) })
         {
             var deeper = Holding(Deeper(four, levels));
             Assert.True(deeper.Length < 8_000, $"{deeper.Length} bytes");
-            var refused = RefusedBounded(deeper, 64, TimeSpan.FromSeconds(1));
+            var refused = RefusedBounded(deeper, megabytes, TimeSpan.FromSeconds(seconds));
             Assert.Equal("swarf.import-too-large", refused.Code);
             Assert.Equal($"b.FCStd's shapes hold at least {solids} solids, more than the 20,000 Swarf reads in a FreeCAD document (counted as far as \"Array\" (C)).", refused.Said);
         }
 
+        var deepest = RefusedBounded(Holding(Deeper(four, 3)), 64, TimeSpan.FromSeconds(1));
+        Assert.Equal("swarf.import-too-large", deepest.Code);
+        Assert.Equal("The shape of \"Array\" (C) in b.FCStd lists its parts, or its edges' curves, so many times over that Kerf would take too long to read it, so the document isn't read.", deepest.Said);
+        Assert.Matches(@"^Kerf: exchange\.limit-exceeded \(count \d+, limit 200000000\)$", deepest.Detail);
+
         // The same, written as binary BREP.
         Assert.Equal(1_000, ReadBounded(Holding(Brep(Shared(10, 10, 10), binary: true)), 600, TimeSpan.FromSeconds(5)).Bodies.Count);
-        Assert.Contains("at least 100,000 solids", RefusedBounded(Holding(Brep(Shared(10, 10, 10, 10, 10), binary: true)), 64, TimeSpan.FromSeconds(1)).Said, StringComparison.Ordinal);
+        Assert.Contains("at least 100,000 solids", RefusedBounded(Holding(Brep(Shared(10, 10, 10, 10, 10), binary: true)), 300, TimeSpan.FromSeconds(3)).Said, StringComparison.Ordinal);
     }
 
     // A box's BREP with the list of each of its shapes of `type` (its shell, "Sh", or its wires, "Wi") made its first entry
@@ -1773,11 +1981,13 @@ public sealed class FreeCadImportTests
     [Fact]
     public void A_solid_listing_one_face_millions_of_times_is_refused_and_Cancel_is_heard_as_it_is_counted()
     {
-        // Within one solid too: its shell names one face 4,000,000 times (24 MB of BREP, kilobytes zipped), 56 million parts.
+        // Within one solid too: its shell names one face 4,000,000 times (24 MB of BREP, 140 KB zipped), 56 million parts.
+        // Kerf reads its 24 MB and walks it within its limits, hearing Cancel (about 4 s, 3.8 GB allocated, nearly all of it
+        // gone at once); then it is counted and refused, before Swarf walks it.
         var wide = Holding(Repeated(Brep(Box(1, 1, 1)), "Sh", 4_000_000));
         Assert.True(wide.Length < 200_000, $"{wide.Length} bytes");
         Assert.Contains("faces, edges and other parts (each counted every place it is used), more than the 5,000,000",
-            RefusedBounded(wide, 600, TimeSpan.FromSeconds(4)).Said, StringComparison.Ordinal);
+            RefusedBounded(wide, 6_000, TimeSpan.FromSeconds(15)).Said, StringComparison.Ordinal);
 
         // Each wire naming one edge 2,000 times, in a shell naming one face 1,000 times: six million edges and vertices.
         Assert.Equal("swarf.import-too-large", RefusedBounded(Holding(Repeated(Repeated(Brep(Box(1, 1, 1)), "Wi", 2_000), "Sh", 1_000)), 64, TimeSpan.FromSeconds(1)).Code);
@@ -1812,17 +2022,21 @@ public sealed class FreeCadImportTests
     }
 
     [Fact]
-    public void A_BREP_whose_table_cant_be_counted_is_said_unreadable_and_never_handed_to_Kerf()
+    public void A_BREP_Kerf_refuses_is_said_unreadable_with_Kerfs_code_never_its_words()
     {
-        // OCCT writes one table of shapes, found by its word: a BREP holding the word twice isn't counted, so not read.
+        // Swarf no longer reads the BREP's tables itself (from Kerf 0.10.0-offline.22, whose reading is bounded by what the
+        // data makes it do): what Kerf can't read is said with Kerf's code and figures as the detail (D17), the rest coming
+        // in. Truncated in its table of shapes:
         var box = Encoding.Latin1.GetString(Brep(Box(1, 1, 1)));
-        var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("Good", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("Two", "Part::Box") { ShapeBytes = Encoding.Latin1.GetBytes(box + "\nTShapes 0\n") }]), "t.FCStd", Token);
+        var cut = Encoding.Latin1.GetBytes(box[..box.IndexOf("TShapes", StringComparison.Ordinal)] + "TShapes 40\nSo\n");
+        var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("Good", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("Cut", "Part::Box") { ShapeBytes = cut }]), "t.FCStd", Token);
+        Assert.Single(read.Bodies);
         var unreadable = Assert.Single(read.Notes, n => n.Code == "swarf.import-freecad-shape-unreadable");
-        Assert.Contains("\"Two\"", unreadable.Words, StringComparison.Ordinal);
-        Assert.Equal("It holds two tables of shapes, which OCCT never writes.", unreadable.Detail);
+        Assert.Contains("\"Cut\"", unreadable.Words, StringComparison.Ordinal);
+        Assert.Equal("Kerf: exchange.malformed", unreadable.Detail);
 
-        // Kerf compares the table's word as a C string, to a NUL: the count does too, so it reads what Kerf reads.
-        Assert.Single(FreeCadDocument.OpenFreeCad(Holding(Encoding.Latin1.GetBytes(box.Replace("TShapes ", "TShapes\0junk ", StringComparison.Ordinal))), "n.FCStd", Token).Bodies);
+        // OCCT writes one table of shapes; what follows the root, which Kerf doesn't read, is never read as a second.
+        Assert.Single(FreeCadDocument.OpenFreeCad(Holding(Encoding.Latin1.GetBytes(box + "\nTShapes 0\n")), "n.FCStd", Token).Bodies);
     }
 
     [Fact]

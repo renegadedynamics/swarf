@@ -20,7 +20,8 @@ public static class FreeCadImport
         }
         catch (Refused refused)
         {
-            return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length == 0 ? null : refused.Try };
+            // Its code, words, what to try and the detail (Kerf's code and figures where Kerf refused it), as every refusal is.
+            return ErrorValue.Of(refused);
         }
 
         var warnings = read.Notes.Select(n => new Notice(n.Code, n.Words)
