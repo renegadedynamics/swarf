@@ -10,6 +10,11 @@ internal static class Thrower
 
     public static void Refusal() => throw new InvalidOperationException("Refused inside Kerf.");
 
+    // Argument exceptions Kerf doesn't mark, of no bug's kind: refusals by their frames alone.
+    public static void Argument() => throw new ArgumentException("Refused inside Kerf.", "value");
+
+    public static void ArgumentNull() => throw new ArgumentNullException("value", "Refused inside Kerf.");
+
     // The other bug kinds Kerf's own verdict names (Diagnostic.IsKernelBug), thrown as a fault inside Kerf would throw them.
     public static void Cast() => _ = (string)Boxed();
 

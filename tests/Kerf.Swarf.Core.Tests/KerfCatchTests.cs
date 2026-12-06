@@ -276,8 +276,10 @@ public sealed class KerfCatchTests
                     Assert.True(box.IsRefused);
                     Assert.Null(box.Known);
                     Assert.Equal(Boxes.RefusedWords, box.Words);
-                    // Kerf's own words after Swarf's, as for a box that fell back.
-                    Assert.StartsWith(Boxes.RefusedWords + ". Kerf: ", box.Said, StringComparison.Ordinal);
+                    // Kerf's code after Swarf's words, never its words, which may be an exception's own text (D17); those
+                    // stay in Fallback, for a detail.
+                    Assert.Equal($"{Boxes.RefusedWords}. (Kerf: {box.Fallback!.Code.Value})", box.Said);
+                    Assert.NotEmpty(box.Fallback.Message);
                     Assert.Equal(Boxes.Code, Assert.Throws<Refused>(() => box.Box).Code);
                     Assert.False(Boxes.Enclosure(new Box(1, 2, 3)).IsKnown);
                     if (kind == "unwatched")
@@ -320,6 +322,7 @@ public sealed class KerfCatchTests
     [InlineData("bug")]
     [InlineData("bug-unmarked")]
     [InlineData("refusal-unmarked")]
+    [InlineData("argument-unmarked")]
     [InlineData("swarf")]
     [InlineData("swarf-other")]
     public async Task Every_closed_path_says_only_Kerfs_refusal_as_Kerf_failing_a_bug_as_Kerfs_and_Swarfs_own_as_thrown(string kind)
@@ -331,10 +334,15 @@ public sealed class KerfCatchTests
         var curves = sketch.Faces().SelectMany(f => ((Kerf.Topology.Shape)f).Edges()).Select((e, i) => ($"e{i}", (Kerf.Topology.IShape)e)).ToList();
         Assert.Single(SketchFaces.Nested(sketch, curves).Faces());
 
-        using (KerfSeam.Throwing("box", Thrower(kind)))
+        using (KerfSeam.Throwing("box", kind == "argument-unmarked" ? Kerf.Testing.Inside.Thrower.OutOfRange : Thrower(kind)))
         {
             switch (kind)
             {
+                case "argument-unmarked":
+                    // An argument exception Kerf doesn't mark: a refusal or a bug, which can't be told, so never said as Kerf
+                    // failing there nor as Kerf's bug: on as thrown, to the evaluator's "Swarf or Kerf" (the third review, N1).
+                    Assert.Throws<ArgumentOutOfRangeException>(() => SketchFaces.Nested(sketch, curves));
+                    break;
                 case "refusal":
                     // Kerf refused a box it read: the box is unknown, said in Swarf's words of an unknown box (C32).
                     var unknown = Assert.Throws<Refused>(() => SketchFaces.Nested(sketch, curves));

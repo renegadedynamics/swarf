@@ -1256,6 +1256,23 @@ public sealed class ChoosingUiTests
         Assert.Contains("kept by number", refused, StringComparison.Ordinal);
         Assert.False(Find<Button>(refusing, "ChoosingFaultReport").IsEffectivelyVisible);
         Assert.DoesNotContain(refusing.GetVisualDescendants().OfType<Button>(), b => b.Name == "ToldReport" && b.IsEffectivelyVisible);
+
+        // Thrown inside Kerf but not marked by it (the third review, S1): Kerf's or Swarf's, to report, never "Kerf refused"
+        // with Kerf's diagnostic of it (engine.fault) as the detail.
+        var (_, unmarked, _, part3, _, top3, _) = await Fillet(search: (_, _, _) =>
+        {
+            Kerf.Testing.Inside.Thrower.Refusal();
+            return [];
+        });
+        ClickEdge(unmarked, part3, top3[0]);
+        await Settle(unmarked);
+        Assert.Equal(Core.FaultOf.Unknown, unmarked.Store.State.Choosing!.FaultWhose);
+        var either = Find<TextBlock>(unmarked, "ChoosingFaultText").Text!;
+        Assert.Contains("which is a fault in Swarf or in Kerf (Swarf can't tell which here); please report it", either, StringComparison.Ordinal);
+        Assert.DoesNotContain("refused", either, StringComparison.Ordinal);
+        Assert.DoesNotContain("engine.fault", either, StringComparison.Ordinal);
+        Assert.True(Find<Button>(unmarked, "ChoosingFaultReport").IsEffectivelyVisible);
+        Assert.True(Find<Button>(unmarked, "ToldReport").IsEffectivelyVisible);
     }
 
     [AvaloniaFact]

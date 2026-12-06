@@ -612,16 +612,23 @@ public static class Choose
     }
 
     /// <summary>
-    /// Whose a failure of the search for a rule is (C10): Kerf's bug or Kerf's refusal by Kerf's marks
-    /// (<see cref="Core.KerfFaults.Threw(Exception, bool)"/>, at a catch that took everything), else Swarf's, or one whose
-    /// fault this build can't tell.
+    /// Whose a failure of the search for a rule is (C10): Kerf's bug by Kerf's marks or its kind
+    /// (<see cref="Core.KerfFaults.Threw(Exception, bool)"/>, at a catch that took everything); Kerf's refusal only where
+    /// Kerf marked it so; one thrown inside Kerf that Kerf doesn't mark (a plain <c>InvalidOperationException</c> or
+    /// argument exception, which may be a refusal or a bug) whose fault can't be told, to be reported, as the evaluator
+    /// says it (<c>Evaluator.Failure</c>); else Swarf's, or one this build can't place.
     /// </summary>
     public static Core.FaultOf Whose(Exception e) => Core.KerfFaults.Threw(e, asWas: true) switch
     {
         Core.KerfThrew.Bug => Core.FaultOf.KerfBug,
-        Core.KerfThrew.Refusal => Core.FaultOf.KerfRefused,
+        Core.KerfThrew.Refusal => MarkedRefusal(e) ? Core.FaultOf.KerfRefused : Core.FaultOf.Unknown,
         _ => Core.KerfFaults.Whose(e) == Core.FaultOf.Unknown ? Core.FaultOf.Unknown : Core.FaultOf.Swarf,
     };
+
+    // Whether Kerf marked a refusal as its own: Kerf.Modeling's failure, or the kernel's failure or argument error. Kerf's
+    // diagnostic of one it doesn't mark would call it a fault (engine.fault), so it is never said as Kerf refusing.
+    private static bool MarkedRefusal(Exception e) =>
+        e is ModelingException || Kerf.Diagnostic.IsKernelFailure(e) || Kerf.Diagnostic.IsKernelArgumentError(e);
 
     /// <summary>What the bar and the step's message say of a failed search, after "Swarf couldn't find the rule …": whose
     /// it is, and whether to report it (<see cref="Reported"/>).</summary>

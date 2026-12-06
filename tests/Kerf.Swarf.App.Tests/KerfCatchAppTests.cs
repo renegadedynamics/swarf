@@ -78,7 +78,7 @@ public sealed class KerfCatchAppTests
             if (kind == "refusal")
             {
                 // Kerf refused the box: an unknown box (C32), said as such, with Kerf's words as the row's help.
-                Assert.Equal("not measured: Kerf can't bound this face", words);
+                Assert.Equal("not measured: Kerf refused to work out this face's box", words);
                 Assert.NotNull(Measuring.ElementWhyNot(block, ElementKind.Face, 0, Settings.Default));
             }
             else
@@ -88,6 +88,35 @@ public sealed class KerfCatchAppTests
                 Assert.Equal($"not measured: Kerf met a fault of its own measuring this face, a bug in Kerf ({KerfFaults.Fault})", words);
             }
         }
+    }
+
+    [Theory]
+    [InlineData("refusal-unmarked")]
+    [InlineData("argument-unmarked")]
+    [InlineData("argument")]
+    [InlineData("argument-null")]
+    public void A_search_for_a_rule_says_what_Kerf_doesnt_mark_as_Swarfs_or_Kerfs_to_report_never_as_Kerf_refusing(string kind)
+    {
+        // The third review (S1): thrown inside Kerf but not marked by it, it may be a refusal or a bug; Kerf's diagnostic of
+        // it would say engine.fault. So never "Kerf refused" with no report: "Swarf or Kerf", reported, as the evaluator.
+        Action throws = kind switch
+        {
+            "refusal-unmarked" => Kerf.Testing.Inside.Thrower.Refusal,
+            "argument-unmarked" => Kerf.Testing.Inside.Thrower.OutOfRange,
+            "argument" => Kerf.Testing.Inside.Thrower.Argument,
+            _ => Kerf.Testing.Inside.Thrower.ArgumentNull,
+        };
+        var e = Assert.ThrowsAny<Exception>(throws);
+        Assert.Equal(FaultOf.Unknown, Choose.Whose(e));
+        Assert.True(Choose.Reported(Choose.Whose(e)));
+        Assert.Contains("a fault in Swarf or in Kerf", Choose.FaultSaid(Choose.Whose(e)), StringComparison.Ordinal);
+
+        // Kerf's marked refusal stays one, not reported; Kerf's bug and Swarf's own as before.
+        Assert.Equal(FaultOf.KerfRefused, Choose.Whose(Assert.ThrowsAny<Exception>(Thrower("refusal"))));
+        Assert.False(Choose.Reported(FaultOf.KerfRefused));
+        Assert.Equal(FaultOf.KerfBug, Choose.Whose(Assert.ThrowsAny<Exception>(Thrower("bug"))));
+        Assert.Equal(FaultOf.KerfBug, Choose.Whose(Assert.ThrowsAny<Exception>(Thrower("null"))));
+        Assert.Equal(FaultOf.Swarf, Choose.Whose(Assert.ThrowsAny<Exception>(Thrower("swarf"))));
     }
 
     [Fact]
