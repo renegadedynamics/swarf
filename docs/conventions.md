@@ -13,6 +13,18 @@ number, so code, commits and later documents can cite it (for example "C7"), and
 *15 November 2026, roadmap step 3: every* proposed *item settled, after the two spikes. Still open: loop semantics
 (C8) until step 9, and the constraint solver (C20) until step 10.*
 
+*6 December 2026, the conventions triage (owner): the 151 *proposed* markers that were built, in use and in conflict
+with nothing are **settled by use**, marked "*settled* by use, owner, 6 December 2026" beside their old dates. Nine
+markers, and four clauses inside others, that a later ruling or change replaced are marked "*superseded by* …",
+naming what replaced each, their text kept. Ten open choices are ruled where each stands: the made-by step settled as
+built, its freeze waiting for S-3 and S-20 (C13, C14); a new document's export tolerance, a body's name in a 3MF and
+Open in slicer's file (C27); with nothing selected, export and `check` take the model's end (C17, not yet built); an
+STL's facet normals that aren't numbers ignored (C28); a hidden body left out of an export (C27, reversing C17); the
+least shoulder under a screw's head, 1 mm (C22); a fixed axis off a sketch's plane warning (C22); a path sketch
+that crosses itself or nearly closes warning (C22, and decision 2 of [sketch-nodes.md](sketch-nodes.md)); a missing
+string, and the language Swarf and Kerf run in (C31, not yet built); and the logo, for now (C16). Markers written
+after the triage (Kerf 0.10.0-offline.21 and the FreeCAD documents, 6 December 2026) stay *proposed*.*
+
 *17 November 2026, for 0.2.0 (owner): the **sheet** is now the **graph**, and a **row** is now a **node**, in the code,
 the file format and everything a maker reads (C7's structured program is a graph of nodes, shown as a list). "Sheet"
 suggested a spreadsheet, which Swarf isn't, and with nesting the steps are nodes of a graph. The text below was written
@@ -76,34 +88,34 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | A sketch's **model edge** (`geometry.model-edge`, shown Model edge; `model-edge edge1` in its drawing; the **Model edge** tool, N): an edge of the model, by a selector of one edge, seen on the sketch's plane and held there. *Not* "reference", which means only one node's use of another by id (`NodeReference`, a reference in the file and in messages). **The model behind the sketch**: the solids shown in sketch mode, drawn under it | C14, C20 (F11b) |
 | (new) | **The rest of the model**: the result of the model's **end** (the last node that gives a part; in a function's body, the body's), ghosted behind the selected node's own shape when that isn't it (`Shown.Context`; **Model** in the view's bar; G). Not "context" or "ghost" where a maker reads it; **ghosted** is how it's drawn. *Changed* (*settled*, owner, 1 December 2026, E3 as amended): it is **Ghosted** or **Hidden** (Shift+G toggles in every mode, G too outside sketch mode), behind the selected nodes and behind a sketch; **Ghost opacity**, **Keep colours** (grey by default) and **Ghost tint** (off by default) are the machine's preferences | C12, C17 |
 | (new) | **Suppress**: switch a step of the model off without deleting it (the node's `Suppressed`, `"suppressed": true` in the file; Suppressed in the inspector; "Suppress the node", "Unsuppress the node" in the palette; the tool `suppress`). A **suppressed** node is left out as a delete would leave it; a node **off with** one is left out because what it needs is (`OffValue`, its root the suppressed node); **off** says either. Not "disabled", "inactive", "hidden" (a body's eye hides only in the view) or "excluded" | C7, C12 (F15) |
-| "The selected node", with several selected | **The selection** (`AppState.Selection`, a `NodeSelection`): the nodes **selected**, siblings in one block; its **primary** (`AppState.Selected`), the one the view shows and the inspector edits, the last clicked; its **anchor**, where Shift extends from. "Several selected" in words a maker reads, "3 nodes selected"; not "multi-select" there (*proposed*, 22 November 2026) | C15, C26 |
-| (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
-| A Hole's **Ends** (`ends`) | the Hole's **Extent** (`extent`), as an Extrude's: how far a feature goes. Its options keep their keys, **Through** (`through`, the Extrude's own) and **To a depth** (`to-depth`, with its **Depth**, which isn't the Extrude's Distance: it is measured into the material and never negative) (fix/one-word-for-extent, draft 19, 22 November 2026, *proposed*) | C11, C22 |
-| (new) | A Chamfer's **Kind** (`kind`): **Equal lengths** (`equal`, as every Chamfer was), **Two lengths** (`two-lengths`, with its **Second length**, `second`) or **Length and angle** (`angle`, with its **Angle**); and its **First face** (`face`), the face its Length lies on. Lengths, not "distances": the Chamfer's one figure was always its Length (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
-| (new) | **Scale** (`op.scale`): a solid or a sketch made larger or smaller by a **Factor** (`factor`) about a point, **About** (`about`), the same in every direction; found by "resize", "enlarge", "shrink" (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C22 |
-| (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*) | C11, C16 |
+| "The selected node", with several selected | **The selection** (`AppState.Selection`, a `NodeSelection`): the nodes **selected**, siblings in one block; its **primary** (`AppState.Selected`), the one the view shows and the inspector edits, the last clicked; its **anchor**, where Shift extends from. "Several selected" in words a maker reads, "3 nodes selected"; not "multi-select" there (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026) | C15, C26 |
+| (new) | An Extrude's **Extent** gains **Up to a face** (`up-to-face`), with the **Face** it goes up to (`face`), and **Through** (`through`), right through the target, as a Hole's Through goes; its **Taper** (`taper`) is how far its sides lean as they go, positive in. Not "draft", which is the Draft operation's tilt of faces a solid has (phase 3's feature depth, 21 November 2026, *proposed*; *settled* by use, owner, 6 December 2026) | C11, C22 |
+| A Hole's **Ends** (`ends`) | the Hole's **Extent** (`extent`), as an Extrude's: how far a feature goes. Its options keep their keys, **Through** (`through`, the Extrude's own) and **To a depth** (`to-depth`, with its **Depth**, which isn't the Extrude's Distance: it is measured into the material and never negative) (fix/one-word-for-extent, draft 19, 22 November 2026, *proposed*; *settled* by use, owner, 6 December 2026) | C11, C22 |
+| (new) | A Chamfer's **Kind** (`kind`): **Equal lengths** (`equal`, as every Chamfer was), **Two lengths** (`two-lengths`, with its **Second length**, `second`) or **Length and angle** (`angle`, with its **Angle**); and its **First face** (`face`), the face its Length lies on. Lengths, not "distances": the Chamfer's one figure was always its Length (phase 3's feature depth, 21 November 2026, *proposed*; *settled* by use, owner, 6 December 2026) | C11, C22 |
+| (new) | **Scale** (`op.scale`): a solid or a sketch made larger or smaller by a **Factor** (`factor`) about a point, **About** (`about`), the same in every direction; found by "resize", "enlarge", "shrink" (phase 3's feature depth, 21 November 2026, *proposed*; *settled* by use, owner, 6 December 2026) | C11, C22 |
+| (new) | **More options**: where the inspector keeps an option most nodes never change (an Extrude's Taper; `Parameter.Tucked`) while it holds its default (phase 3's feature depth, 21 November 2026, *proposed*; *settled* by use, owner, 6 December 2026) | C11, C16 |
 | (new) | A **body**: one solid of what the view draws solid (a part may have several), with its own colour and an eye; hidden only in the view, and known again by what it is (`Body`, `HiddenBody`, `BodyPrint`, `ViewOptions.HiddenBodies`) | C17 |
-| Sketch on it (beside a flat face picked) | **Sketch here**, beside **Hole here**: a sketch on the face, and a hole at the click on it, snapped to a centre on the face and held there by rule, or fixed where clicked (*proposed*, 22 November 2026) | C15 |
-| (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*proposed*, 22 November 2026; the keys and the presets *settled*, owner, 1 December 2026, with the row below) | C15, C17, C26 |
+| Sketch on it (beside a flat face picked) | **Sketch here**, beside **Hole here**: a sketch on the face, and a hole at the click on it, snapped to a centre on the face and held there by rule, or fixed where clicked (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026) | C15 |
+| (new) | **The menu**: what a right-click (Ctrl+click on a Mac), the Menu key or Shift+F10 opens on what's pointed at, every entry a palette command or a pick's action (`MenuEntry`). **Your own keys**, on the keys page (**Keys and navigation…**), over **Swarf's own** (`KeyTable`); a **fixed** key can't be given. A **navigation preset**: which button orbits and which pans (`Navigation`). Not "context menu", "keymap" or "shortcut scheme" where a maker reads it (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026; the keys and the presets *settled*, owner, 1 December 2026, with the row below) | C15, C17, C26 |
 | (new) | **Keys as in…** a program (**Keys as in Fusion**): a **key set**, the keys where that program differs from **Swarf's own**, laid between Swarf's own and **your own keys**. **Navigation as in…** a program (**Navigation as in SOLIDWORKS**): a navigation preset, named for the program whose mouse it follows, in place of a bare preset name; **Swarf's own** is the default of each. A key's **source** on the keys page: Swarf's own, the set or your own. Other programs' names are plain text, never a logo, under one **trademark line** on the keys page and in the guide: "Fusion, Onshape, SOLIDWORKS, FreeCAD and the other programs named here are trademarks of their owners; Swarf isn't connected with them." **Single-letter keys**: the setting that turns every one-character key off. **Repeat <command>** ("Repeat Fillet"; Enter in the view, the view's menu's first entry, "Repeated: Fillet" on the status line): the last command that made or edited, started again on the selection now; not the **Repeat** node (`flow.repeat`), which is a loop. Not "keymap", "scheme", "profile" or "compatible with" where a maker reads it (*settled*, owner, 1 December 2026, D2 and D7) | C15, C17 |
 | (new) | **Report a problem…**: the one way to report, a zip of the document, the fault log and the versions, shown to the maker, then a mail to swarf@renegadedynamics.co.uk they send themselves, the zip attached by hand. **Machine-translated**: a language translated by AI and not yet reviewed by a native speaker, said in that language. **Coming from…** a program: the guide's pages on what is the same and what differs, in ideas and in keys. **What Swarf isn't (yet)**: the website's page on what Swarf doesn't do, why, and when it might. **The tour**: the optional walk through Swarf's main features on a real part, offered after the guided first project. A FreeCAD document is **imported as its final shapes**, never "converted" (*settled*, owner, 1 December 2026) | C23, C28, C31 |
 | (new) | **Roll**: the view turned about the line of sight, the camera's third angle (Alt+Left, Alt+Right; "Rolled 30°" on the status line). **Level the view** (Alt+Up, the view's menu, the level button beside the view cube): the roll taken away, nothing else changed. Not "twist", "spin" or "bank" where a maker reads it (*settled*, owner, 1 December 2026) | C15, C17 |
-| (new) | **Keep mine**, **Use the set's**, **Choose one by one** (D8's), **Leave the keys as they were**, **Reset to the set (as in Onshape)** and **Reset to Swarf's own** (was "Put back every key"), a key that **can't act here** with what to use **instead**; a set's **file** (not "keymap file" or "profile") (*proposed*, keys step 4, 2 December 2026) | C15 |
-| (new) | **Which CAD program are you used to?** (the first run's question), **None, or I'm new**, **Ask me later**, **Trackpad or mouse?**; a key **kept over the set's** (a clash answered Keep mine, remembered); **Navigation and the mouse** (the guide's page of the presets). Not "onboarding", "profile" or "keymap" where a maker reads it (*proposed*, keys step 5, 2 December 2026) | C15 |
-| (new) | **A trackpad** (the keys page's setting: two fingers orbit, with Shift pan, a pinch zooms; never guessed), **Left drag orbits** (the setting over every preset), **Roll the view left by 15°** (and right, and by 90°), the **level button** ("Level the view", under the view cube while rolled), **As in Fusion** and the other presets' names, a box that **replaces**, **adds to** or **toggles** the picks. Not "touchpad mode", "turntable roll" or "window selection" where a maker reads it (*proposed*, keys step 3, 2 December 2026) | C15 |
-| (new) | The **standard views** (**Front view**, **Back view**, **Left view**, **Right view**, **Top view**, **Bottom view**, **Isometric view**; Front looks along +Y, as Swarf is Z up), **Look square at the picked face** (again: from the other side), **Fit the selection in the view**, **Choose a view…**, **Hide or show what's picked** (the bodies the picks are on), **Orbit the view left by 15°** (titled so, as "turn" finds Rotate), **Pan the view left**. Not "normal to", "zoom to selection", "orientation dialog", "visibility" or "rotate the model" where a maker reads it (*proposed*, keys step 2, 2 December 2026) | C15 |
-| (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*proposed*, 22 November 2026) | C11, C22 |
-| (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*proposed*, 22 November 2026) | C11, C22 |
-| (new) | A **nut trap**: a Hole whose Kind is **Nut trap** (`nut`), a hexagonal **pocket** for a hex nut with the bolt's clearance hole through it, its **Nut** (`nut`) a row of the document's **nut table** (`nuts`: `flats`, `thickness`, `thin`, `clearance`); **Nut kind** (`nut-kind`: **Regular**, **Thin**); the **Allowance**, a thread's word and figure, how much larger than the nut the pocket is; **Nut goes in** (`entry`: **From the face**, **From the far side**, **From the side**, by a **slot** with its **Slot direction** and **Slot length**, and the **Depth to nut**); **Pocket depth** (`pocket`, with its **Depth of pocket**); **Turn**; **Bridging** (`bridging`: **None**, **Sacrificial layer**, **Stepped layers**) of a **Layer height**. "Nut trap" and "pocket", not "captive nut slot" or "hex hole"; "allowance", never "clearance", for the fit (*proposed*, 23 November 2026) | C11, C22 |
-| (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*proposed*, 22 November 2026) | C11 |
-| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.freecad` **Import FreeCAD**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles; where it is given to an input that **takes it as its solid** (a Cut's tool, a Result's target), it is the solid it bounds, made by Kerf (*settled*, owner, 4 December 2026); **Mesh to solid** (`mesh.solid`) makes that solid a node of its own (22 November 2026, *proposed*). An STL's **Unit** (`unit`: **Millimetres**, **Centimetres**, **Metres**, **Inches**) is **given** (the maker's answer to "What unit is … in?", or the caller's) or **not given** ("Not given" in the inspector, read as millimetres, warned); where no one can be asked it is the argument **`units`**, never "scale" or "unit system" (*settled*, owner, 2 December 2026) | C10, C13, C28 |
-| (new) | A Sketch's **Faces from** (`faces`): **Every region** (`regions`, the default) or **Every closed path** (`paths`, the import's word and key: a closed curve inside another is a hole, by the even-odd rule) (draft 32, 23 November 2026, *proposed*) | C20, C28 |
-| (new) | **Make editable** (`Editable.Command`): an imported drawing turned into an ordinary sketch of its own geometry, in its place; it then **no longer follows its file**. Not "explode", "convert" or "unlink" where a maker reads it (the palette finds it by those) (23 November 2026, *proposed*) | C20, C28 |
-| (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*). Its **Transparent colour** (with **Tolerance** and a soft edge), **Invert colours**, **Invert lightness**, **Greyscale** and **Contrast** (*settled*, owner, 1 December 2026, E1) | C28 |
-| (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**: the **face on the bed** (`settings.print`), chosen with **Put on the bed** on a flat face, the way **down** worked out from it; **in doubt** where it can't be found as it was; **as drawn** is its own Z up. A **sharp edge** is an edge sharper than a nozzle line, never a wall. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*proposed*, 22 November 2026) | C27, C29 |
-| (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*proposed*, 22 November 2026) | C11, C15, C22 |
-| (new) | **The triad**: what **Move in the view** shows on a solid or a mesh: three **arrows** (along X, Y, Z), three **squares** (in XY, YZ, ZX: two figures of a Move's By at once) and three **rings** (about X, Y, Z through the middle of the part's box), which edit a Move's By or a Rotate's Angle where the node is one, and else add one after it. Not "gizmo" or "manipulator" where a maker reads it (*proposed*, 23 November 2026) | C15, C17 |
-| (new) | **Group these** (Ctrl+G; `Grouping.These`): the selection, siblings side by side, wrapped in a new **group** in its place, named `group1`; **Ungroup** (Ctrl+Shift+G; `Grouping.Ungroup`): a group's nodes **let out** into its place and the group taken away. A value several selected nodes **share** (`Sharing`): a figure or a choice of one name and kind on each, shown once, **mixed** where they differ. Not "wrap", "nest", "flatten" or "explode" where a maker reads it (*proposed*, 23 November 2026) | C7, C15 |
+| (new) | **Keep mine**, **Use the set's**, **Choose one by one** (D8's), **Leave the keys as they were**, **Reset to the set (as in Onshape)** and **Reset to Swarf's own** (was "Put back every key"), a key that **can't act here** with what to use **instead**; a set's **file** (not "keymap file" or "profile") (*settled* by use, owner, 6 December 2026; *proposed*, keys step 4, 2 December 2026) | C15 |
+| (new) | **Which CAD program are you used to?** (the first run's question), **None, or I'm new**, **Ask me later**, **Trackpad or mouse?**; a key **kept over the set's** (a clash answered Keep mine, remembered); **Navigation and the mouse** (the guide's page of the presets). Not "onboarding", "profile" or "keymap" where a maker reads it (*settled* by use, owner, 6 December 2026; *proposed*, keys step 5, 2 December 2026) | C15 |
+| (new) | **A trackpad** (the keys page's setting: two fingers orbit, with Shift pan, a pinch zooms; never guessed), **Left drag orbits** (the setting over every preset), **Roll the view left by 15°** (and right, and by 90°), the **level button** ("Level the view", under the view cube while rolled), **As in Fusion** and the other presets' names, a box that **replaces**, **adds to** or **toggles** the picks. Not "touchpad mode", "turntable roll" or "window selection" where a maker reads it (*settled* by use, owner, 6 December 2026; *proposed*, keys step 3, 2 December 2026) | C15 |
+| (new) | The **standard views** (**Front view**, **Back view**, **Left view**, **Right view**, **Top view**, **Bottom view**, **Isometric view**; Front looks along +Y, as Swarf is Z up), **Look square at the picked face** (again: from the other side), **Fit the selection in the view**, **Choose a view…**, **Hide or show what's picked** (the bodies the picks are on), **Orbit the view left by 15°** (titled so, as "turn" finds Rotate), **Pan the view left**. Not "normal to", "zoom to selection", "orientation dialog", "visibility" or "rotate the model" where a maker reads it (*settled* by use, owner, 6 December 2026; *proposed*, keys step 2, 2 December 2026) | C15 |
+| (new) | A **threaded hole**: a Hole whose **Kind** is **Threaded** (`threaded`), its **Thread** (`thread`) a row of the document's **thread table** (`threads`: `major`, `pitch`) or Custom (`major`, `pitch` typed); a **Thread** (`op.thread`) is the same thread cut on a cylinder's round **Face** (`face`), a bolt's. Its **Allowance** (`allowance`) is how much larger (in a hole) or smaller (on a bolt) than the standard a thread is cut, on its diameter, so a printed one fits: ISO 965's word. **Not "clearance"**, which stays a screw table's size class, the hole a screw passes through. **Thread extent** (`thread-extent`: **Whole hole** or **To a depth**, with its **Thread depth**), the Hole's **Extent** being how far the hole goes; Thread's own **Extent** is **Whole face** or **To a length** (`to-length`, with its **Length**). **Hand** (`hand`: Right, Left); **Lead-in chamfer** (`lead-in`), a hole's; **Chamfered start** (`chamfer`), a bolt's (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026) | C11, C22 |
+| (new) | A **pocket for a heat-set insert**: a Hole whose Kind is **Heat-set insert** (`insert`), its **Insert** (`insert`) a row of the document's **insert table** (`inserts`: `diameter`, `depth`, `wall`). "Pocket", not "boss" or "hole for an insert" (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026) | C11, C22 |
+| (new) | A **nut trap**: a Hole whose Kind is **Nut trap** (`nut`), a hexagonal **pocket** for a hex nut with the bolt's clearance hole through it, its **Nut** (`nut`) a row of the document's **nut table** (`nuts`: `flats`, `thickness`, `thin`, `clearance`); **Nut kind** (`nut-kind`: **Regular**, **Thin**); the **Allowance**, a thread's word and figure, how much larger than the nut the pocket is; **Nut goes in** (`entry`: **From the face**, **From the far side**, **From the side**, by a **slot** with its **Slot direction** and **Slot length**, and the **Depth to nut**); **Pocket depth** (`pocket`, with its **Depth of pocket**); **Turn**; **Bridging** (`bridging`: **None**, **Sacrificial layer**, **Stepped layers**) of a **Layer height**. "Nut trap" and "pocket", not "captive nut slot" or "hex hole"; "allowance", never "clearance", for the fit (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026) | C11, C22 |
+| (new) | **A choice not used decides nothing** (`Operation.Uses`, transitive): a parameter is used only where the choice it depends on is used too, so a threaded Hole uses neither the screw's Size nor its Fit (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026) | C11 |
+| (new) | An **import**: a node that brings a file in (`import.step` **Import STEP**, `import.freecad` **Import FreeCAD**, `import.mesh` **Import mesh**, `import.drawing` **Import drawing**), its **File** (`file`) **kept in the document** (`"text"` or `"base64"`) or **kept by path** (`"path"`, beside the document). A file that has **changed** since it was **brought in** warns until the maker **takes the new file**. A **mesh** (`ValueKind.Mesh`) is triangles; where it is given to an input that **takes it as its solid** (a Cut's tool, a Result's target), it is the solid it bounds, made by Kerf (*settled*, owner, 4 December 2026); **Mesh to solid** (`mesh.solid`) makes that solid a node of its own (22 November 2026, *proposed*; *superseded by* the owner's ruling of 4 December 2026, that Mesh to solid stays for a maker who wants a B-rep node explicitly, C28). An STL's **Unit** (`unit`: **Millimetres**, **Centimetres**, **Metres**, **Inches**) is **given** (the maker's answer to "What unit is … in?", or the caller's) or **not given** ("Not given" in the inspector, read as millimetres, warned); where no one can be asked it is the argument **`units`**, never "scale" or "unit system" (*settled*, owner, 2 December 2026) | C10, C13, C28 |
+| (new) | A Sketch's **Faces from** (`faces`): **Every region** (`regions`, the default) or **Every closed path** (`paths`, the import's word and key: a closed curve inside another is a hole, by the even-odd rule) (draft 32, 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026) | C20, C28 |
+| (new) | **Make editable** (`Editable.Command`): an imported drawing turned into an ordinary sketch of its own geometry, in its place; it then **no longer follows its file**. Not "explode", "convert" or "unlink" where a maker reads it (the palette finds it by those) (23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026) | C20, C28 |
+| (new) | A **reference image** (`import.image` **Reference image**; **Reference image…** in the palette): a picture (PNG, JPEG) on a plane to draw over, never part of the model; its **Scale** (`scale`): **Not yet scaled** (`unscaled`, shown 100 mm wide and said), **By two points** (`points`: **First point X/Y**, **Second point X/Y** in the picture's own **pixels** from its top left, and the true **Distance**) or **By its width** (`width`); **Centre X/Y** (`x`, `y`), **Turn** (`turn`), **Opacity** (`opacity`). **Scale reference image by two points** picks the points in the view; **Hide the reference image** is the view's alone. A 3MF's **bodies** are the meshes its build places (`MeshBody`), each named from the file (23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026). Its **Transparent colour** (with **Tolerance** and a soft edge), **Invert colours**, **Invert lightness**, **Greyscale** and **Contrast** (*settled*, owner, 1 December 2026, E1; not yet built) | C28 |
+| (new) | The **print checks** (**Print checks: will it print?**; `print-check`, `print_check`): the bed's fit, **overhangs** (faces facing down past the **overhang limit**, degrees from vertical), **bridges** (a flat ceiling held at both sides, no wider than the **longest bridge**) and **thin walls** (thinner than the **thinnest wall**, two of the **nozzle**'s lines to start). **Which way up** a part prints is its **print orientation**: the **face on the bed** (`settings.print`), chosen with **Put on the bed** on a flat face, the way **down** worked out from it; **in doubt** where it can't be found as it was; **as drawn** is its own Z up. A **sharp edge** is an edge sharper than a nozzle line, never a wall. **Findings**, never "problems" or "errors": advice from the geometry. The **printer's figures** are the bed, nozzle, wall, overhang and bridge (`Printer`) (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026) | C27, C29 |
+| (new) | **Place against** (`op.place-against`, Placing): a solid placed against another by a **Face** of its own (`face`) and the face it goes **Against** (`against`), **How** (`how`): **On it** (`on`), **Flush with it** (`flush`), **Axes in line** (`axes`); adjusted by **Turn**, **Slide X**, **Slide Y**, **Along**, **Gap** and **Flip**. Reached by the picks' **Put on that face**, **Make flush** and **Align axes** (two faces on two parts, the part to move first): a move in the model, never **Put on the bed**, which is the way up a part prints. Not "mate", "joint" or "constraint", which assemblies keep (assemblies.md). A handle's **named position** (`GripSnap`: "centred", "edges in line", "touching") (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026) | C11, C15, C22 |
+| (new) | **The triad**: what **Move in the view** shows on a solid or a mesh: three **arrows** (along X, Y, Z), three **squares** (in XY, YZ, ZX: two figures of a Move's By at once) and three **rings** (about X, Y, Z through the middle of the part's box), which edit a Move's By or a Rotate's Angle where the node is one, and else add one after it. Not "gizmo" or "manipulator" where a maker reads it (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026) | C15, C17 |
+| (new) | **Group these** (Ctrl+G; `Grouping.These`): the selection, siblings side by side, wrapped in a new **group** in its place, named `group1`; **Ungroup** (Ctrl+Shift+G; `Grouping.Ungroup`): a group's nodes **let out** into its place and the group taken away. A value several selected nodes **share** (`Sharing`): a figure or a choice of one name and kind on each, shown once, **mixed** where they differ. Not "wrap", "nest", "flatten" or "explode" where a maker reads it (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026) | C7, C15 |
 | (new) | **Check fit** (**Check fit: do the parts overlap or touch?**; `fit-check`, `fit_check`): whether the **bodies** of a design **overlap** (share volume, said with the **volume shared**), **touch** (meet with nothing shared, **face to face** with the area **in contact**, or along an edge or at a point), or come closer than the **least gap** (`fit.gap`, 0.2 mm, a preference beside the printer's figures): the **gap** between two bodies is the least distance between them, as Place against's Gap is the distance between its faces. A thread in a tapped hole and a nut in its trap are their own **fit**, from their **allowance**. **Clear**: farther apart than the least gap by their boxes. Not "interference", "clearance" (a screw table's size class), "collision" or "clash" where a maker reads it; the palette finds those words (*settled*, owner, 1 December 2026; *proposed* 23 November 2026) | C15, C30 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 | (new) | A pattern's **Meant to overlap** (`overlap`, off by default, under More options): its copies are meant to **overlap** each other, so `swarf.copies-overlap` says nothing; the warning's button, **They're meant to overlap**, switches it on. "Overlap", the fit check's word for bodies that share volume; not "intersect" or "cross" (the owner's ruling, 24 November 2026, draft 33) | C22 |
@@ -160,7 +172,7 @@ about 2.
 start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
 reserved). The app is just "Swarf". Documents use British English, as Kerf's do.
 
-*For the offline period* (*proposed*, 23 November 2026): Kerf's unreleased packages come from a local folder (C5), and
+*For the offline period* (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026): Kerf's unreleased packages come from a local folder (C5), and
 `nuget.config` maps only Kerf's own six names to it, never the whole `Kerf.*` prefix, which Swarf's `Kerf.Swarf.*`
 packages share. What must be undone when GitHub is back is listed under C5.
 
@@ -217,7 +229,7 @@ build is 8.8 MB compressed with no trim warnings; AOT doesn't run yet (it does s
 settings (TieredPGO off, CallCountingDelayMs 0) and, where the machine is the app's own, the server collector took two
 Booleans at once from 114 ms to 47 ms.
 
-*Found by the nut traps' second review* (*proposed*, 23 November 2026): **every program compiles methods with loops
+*Found by the nut traps' second review* (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026): **every program compiles methods with loops
 optimised from their first call** (`TieredCompilationQuickJitForLoops` false, once, in `Directory.Build.props`, so the
 `runtimeconfig.json` of the desktop app, the command line and its MCP server, the docs tool and every test project has
 `System.Runtime.TieredCompilation.QuickJitForLoops` false). The reason is a fault in .NET 10's JIT (10.0.11, arm64), not
@@ -255,7 +267,7 @@ window while no test is running. Work that ends on the thread pool posts to a di
 control's own, never `Dispatcher.UIThread` looked up there (in the shared app code and in the tests; the desktop head and the fault net, which run only once `Dispatcher.UIThread` is bound at start-up, may still look it up; `OnUi.Post()` for a test's
 store): the headless tests make a new application and dispatcher for each test, and a pool thread that looks the UI
 thread's dispatcher up between two tests makes the next test's its own, so that test fails before it starts ("The
-calling thread cannot access this object", a Test Case Cleanup Failure). *Proposed* (25 November 2026): `UiThreadPostTests` reads the source (all but the desktop head) and fails on a post that looks the dispatcher up as it runs (`a => Dispatcher.UIThread.Post(a)`), as three test files written beside the fix brought it back and a guide-picture test then failed so after 25 ms; and `DocScenes.Run` returns a scene's failure, so a test of a scene fails with its reason.
+calling thread cannot access this object", a Test Case Cleanup Failure). *Settled* by use (owner, 6 December 2026; *proposed* 25 November 2026): `UiThreadPostTests` reads the source (all but the desktop head) and fails on a post that looks the dispatcher up as it runs (`a => Dispatcher.UIThread.Post(a)`), as three test files written beside the fix brought it back and a guide-picture test then failed so after 25 ms; and `DocScenes.Run` returns a scene's failure, so a test of a scene fails with its reason.
 
 How the warning works (24 November 2026): `SlowClasses`, in every test project, adds each case's time to its class's and
 puts a warning, `SWARF-SLOW`, on the case that takes a class not marked `[RunsLong]` past a minute; xUnit prints a case's
@@ -265,7 +277,7 @@ beside it don't count, and a filtered run only measures less. The first full run
 over the minute (FocusKeysUiTests, LegibleFailureUiTests, MeasureUiTests, WhoseKeysUiTests, and SketchSolveTests, 37 s
 on a quiet machine and 65 s on a loaded one), now marked.
 
-Where the App tests' time goes, and the slow suite (*proposed*, 25 November 2026). The headless UI tests share one
+Where the App tests' time goes, and the slow suite (*settled* by use, owner, 6 December 2026; *proposed*, 25 November 2026). The headless UI tests share one
 dispatcher, so they run one at a time whatever the run's threads: in a full run of 15 minutes they were 13½ of the wall
 clock, one after another, and the rest (2,700 cases, 33 minutes summed) ran beside them on the other threads. Most of the
 UI time was `DocScenes.Settled` waiting 200 ms three times after each step of a scene, which every test opened from a
@@ -293,7 +305,7 @@ build.
   and with every check green, which the session directing the work may merge. Kerf's tags and releases stay the
   owner's. Swarf still builds only on a published version of Kerf, never on unreleased Kerf, and never depends on
   Bento (C1). *Settled.*
-- *Changed for the offline period only* (*proposed*, 23 November 2026, the directing session, while the owner's GitHub
+- *Changed for the offline period only* (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026, the directing session, while the owner's GitHub
   account is suspended; `chore/kerf-0.10-offline`): **Swarf builds on Kerf 0.10.0-offline.N, unreleased Kerf packed into
   a folder on the owner's Mac.** Kerf's `main` holds pull requests #93 to #97 beyond 0.9.0 (request 15), which can't be
   released while GitHub is unavailable. Kerf's `integration/offline` stands in for its `main`; after each Kerf merge the
@@ -459,11 +471,11 @@ build.
   with Avalonia 12 and keeps the page responsive while Kerf works in `Task.Run`; a VS Code webview needs the
   single-threaded build, where the page freezes while an operation runs. The web-worker alternative wasn't needed.
 - **Viewer and Scene are the parts other hosts reuse** (Bento, VS Code). They must not depend on Core.
-- *Added* (*proposed*, 3 December 2026, `kerf/offline-18`, with C32): one source file may be compiled into both Scene and
+- *Added* (*proposed*, 3 December 2026, `kerf/offline-18`, with C32; *superseded by* the owner's rulings of 5 December 2026: *settled* as written, for now, and the box seam moves into Kerf before 1.0, when the linked file and this exception go): one source file may be compiled into both Scene and
   Core where both need the same code and neither may reference the other: the box seam, `Kerf.Swarf.Scene/Boxes.cs`,
   internal in Scene and public in Core, linked by Core's project.
 
-**C32. A box is read through one seam, and an unknown box is never a figure.** *Proposed* (3 December 2026,
+**C32. A box is read through one seam, and an unknown box is never a figure.** *Proposed* (3 December 2026; *superseded by* the owner's rulings of 5 December 2026: *settled* as written, for now, and the box seam moves into Kerf before 1.0, when C32 keeps only Swarf's own rules;
 `kerf/offline-18`, the coordinator's review of Kerf 0.10.0-offline.18's taking). Kerf gives a face it can't bound (a
 damaged face, with an edge it can't read; Kerf's decision 12602) the whole space (±1e100) or an open box, an enclosure but
 no size, and says nothing (Swarf's request 66).
@@ -484,7 +496,7 @@ no size, and says nothing (Swarf's request 66).
   two such bodies are told apart by the rest of their prints, never by equal boxes.
 - **A node whose result is such a part says so on its value** (`swarf.box-unknown`, a warning), so every head shows it.
   It gives way to Kerf's own warning when request 66 is answered.
-- *Amended* (*proposed*, 4 December 2026, `kerf/offline-19`): **Kerf now says where it fell back, and the seam reads
+- *Amended* (*proposed*, 4 December 2026, `kerf/offline-19`; *superseded by* the owner's rulings of 5 December 2026, as C32's head says): **Kerf now says where it fell back, and the seam reads
   that.** Kerf 0.10.0-offline.19 (its decision 12701, answering request 66's first half) says
   `measurement.box-fallback` wherever it held a face only by a coarser enclosure than asked: the whole space (a damaged
   face, a spline continued through a zero of its weight), or, for the tight box, the face's loose one (an offset whose
@@ -583,7 +595,7 @@ working on the row above, names for reuse, export to C#, control flow later). Th
   - ~~**Known, older than this:** a sketch's entity removed in sketch mode or by the tools (`sketch_remove`), then
     another added (`sketch_add`), leaves a path from outside that named the first (`outline.upper`) dangling, with
     nothing said, and the node fails with the misleading `swarf.bad-path` ("Can't take .upper of an empty sketch…"): a
-    sketch's entity removed that way doesn't leave a missing input as a delete does.~~ *Fixed, proposed* (21 November
+    sketch's entity removed that way doesn't leave a missing input as a delete does.~~ *Fixed*, *settled* by use (owner, 6 December 2026; *proposed* 21 November
     2026, `view/into-a-sketch-and-small-faults`): **a path into a sketch from outside reaches its geometry and named
     dimensions by name** for a delete (`Deleting.Plan`): `outline.top.length` and `outline.size` use `top` and `size`,
     so however one goes (its node deleted in the graph, a delete in sketch mode, which now asks about it, or the
@@ -593,7 +605,7 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     path meant. The tools' reply says what was left missing, as their `delete` does, since an assistant can't be asked
     first ("Left missing (1 input): 3 (span)'s value was outline.top.length."). For moving and renaming, a path into a
     sketch is still a use of the sketch.
-  - *Proposed* (21 November 2026, the same branch): **a graph holding one id twice is refused, never edited.** No file
+  - *Settled* by use (owner, 6 December 2026; *proposed* 21 November 2026, the same branch): **a graph holding one id twice is refused, never edited.** No file
     can hold one (reading refuses it), but code can build one and a fault could, and then `Graph.Find` answers with one
     of the two: a move stepped for ever (`Moves.To` waited for the node to reach its place) and an edit threw from a
     table keyed by id. `Graph.HeldTwice` finds the first such id once for each graph; every edit (`Commands.Edit`,
@@ -722,7 +734,7 @@ working on the row above, names for reuse, export to C#, control flow later). Th
       (both are in what it gives); a **loop**'s result, its last pass's, and its **running result followed back**: inside a
       pass, the loop itself (as a Push onto it, an off node handing it on, or a block that gives what it works on refers
       to it) is the pass before's result, and before the first, its From, so a loop that pushes each pass onto its running
-      list shows every pass, and its From (proposed, 25 November 2026, `fix/review-follow-ups`; one rule, after a review
+      list shows every pass, and its From (*settled* by use, owner, 6 December 2026; proposed, 25 November 2026, `fix/review-follow-ups`; one rule, after a review
       found a Push-only rule missed a running result handed on); a function's body's result where a call of it is one. The
       end is found by **one rule, `ModelEnd`, which the view reads too**
       (`Shown.End`): the last node that gave a part, or a List or a Group holding one (`ModelEnd.HoldsPart`; one off
@@ -734,7 +746,7 @@ working on the row above, names for reuse, export to C#, control flow later). Th
       told counting as no part, so it stays on the List: a mistake there is a false alarm, never silence. A List given to an
       operation (a Loft's sections, a Cut's or a Join's tools, a Hole's points) is **data**: its items are the
       operation's to use, never bodies of the model, and never warned of. A Push is not such an operation: the list it is
-      given, with its item after, is what it gives, so where that is shown, both are (proposed, 25 November 2026; before,
+      given, with its item after, is what it gives, so where that is shown, both are (*settled* by use, owner, 6 December 2026; proposed, 25 November 2026; before,
       a `push` was listed here as data).
     - **The same part again** is an item whose result **carries an earlier item's shape on**, as a delete and a suppress
       judge it (D1, `HandingOn.BaseOf`): a built-in step whose base is a plain reference to that item (a Move, a Rotate, a
@@ -762,7 +774,7 @@ working on the row above, names for reuse, export to C#, control flow later). Th
       a call whose if took the branch giving the List warns and one whose if took the other doesn't, whatever their order.
       A call in a loop is walked for **each pass the loop shows**, each pass by what ran in it: its last alone for a loop
       whose result leads nowhere back, as its result is the one given on; and each pass its running result leads back to
-      (proposed, 25 November 2026), so an earlier pass whose call gave the List twice is said on the call. Where what shows
+      (*settled* by use, owner, 6 December 2026; proposed, 25 November 2026), so an earlier pass whose call gave the List twice is said on the call. Where what shows
       it in an earlier pass (the item of a List of the graph's own, or the call) has the last pass's result "not taken",
       it is said **on the loop**, "In an earlier pass of again: …", and answered where it would have been. Where a call's
       or a pass's run isn't known (none of its nodes ran, or the loop failed), it is walked from the graph, every block,
@@ -818,7 +830,7 @@ working on the row above, names for reuse, export to C#, control flow later). Th
     - This settles the owner's question left open by "in an item's place" (below, 22 November 2026): a step added to an
       item by the triad or Place against still takes its place, as built; any other step added to an item is an item of
       its own, warned of where it is the part again.
-  - **Suppress** (*proposed*, 22 November 2026, `format-4/suppress-a-node`; `Commands.Suppress`, the inspector's
+  - **Suppress** (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, `format-4/suppress-a-node`; `Commands.Suppress`, the inspector's
     Suppressed, Ctrl+E): a step of the model switched off without being deleted, every value kept, and switched back
     on as it was. It is left out by the delete's own rule (`HandingOn`, which `Deleting.Plan` asks too): its base is
     handed to every whole use; where a delete would leave an input missing, the node using it is **off with** it, and
@@ -1082,7 +1094,7 @@ One row is one statement (`var topEdges = …;`), one block is one C# block, one
 identifiers. It must compile, and must give the same result as the sheet; tests check both. Importing C# into a sheet
 isn't a goal.
 
-*Changed* (*proposed*, 23 November 2026, `graph/group-these`, at the directing session's word): **a graph whose result
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026, `graph/group-these`, at the directing session's word): **a graph whose result
 is a group gives the group's shape**, as the view, every shape export and the graph's result (`GraphResult`, D20)
 already take it: Build returns the group's shape (`Flow.ShapeOf`), not its named nodes, which it returns only for a group
 with nothing in it that makes a shape. With it, three places the code took a group other than the graph does: a path
@@ -1204,7 +1216,7 @@ the same day (by the session directing "Closing the gap", and reported to the ow
 plane, it refuses, saying so, never writing another axis. That is a function's input or result, a loop's pass, a branch,
 or a Join of a list of sketches; the graph gives all of these.
 
-*Changed* (*proposed*, 22 November 2026, the lane "the exported code refuses where the app does"): **the promise is
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, the lane "the exported code refuses where the app does"): **the promise is
 checked over every kept file, and exported code refuses and warns where the app does, by the app's own code.**
 
 - **One sweep** (`ExportSweepTests`) exports every kept file under `tests/files/4`, compiles all the programs at once,
@@ -1230,7 +1242,7 @@ checked over every kept file, and exported code refuses and warns where the app 
   Everything of Swarf's written into a program throws it: feature depth, a sketch's following, patterns and offsets, a
   model edge (judged by one piece of code the app runs too, `SketchFollow.Seen`), Swarf's selector steps, a hole's
   points, a face as a plane or an axis, a case, a loop's limit, a driven choice, and a draft of no angle
-  (`Checks.Draft(plate, sides, Plane.XY, 2.0)`). *Changed* (*proposed*, 23 November 2026, `chore/kerf-0.10-offline`):
+  (`Checks.Draft(plate, sides, Plane.XY, 2.0)`). *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026, `chore/kerf-0.10-offline`):
   a sphere drafted and sections that can't be lofted were refused here too, as Kerf threw with no code; from Kerf 0.10.0
   they are Kerf's failures (`modeling.draft-failed`, `construction.loft-sections-differ`), in the graph and the code
   alike, and a loft is written as Kerf's `Loft(…).Value`.
@@ -1258,7 +1270,7 @@ checked over every kept file, and exported code refuses and warns where the app 
   results; a bare `CSharpExport.Export` lists none). The sweep checks that every warning the graph gives is in the
   header and that the code keeps none Swarf didn't give. The one exception stays C9's decided rule for a sketch's model
   edges: following that changes a side or turns a part over throws, as the code can't show the warning beside a result.
-- **A maker's program** (*proposed*, 22 November 2026, after the review of this lane): three rules. (1) **It carries
+- **A maker's program** (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, after the review of this lane): three rules. (1) **It carries
   only what it uses**: each of Swarf's helpers only where the program, or a helper it carries, calls it, and of Swarf's
   own source (`ExportedSource`) only the members used, and those they use (a member is kept where its name is a word of
   the code; overloads go together). A centred box carries nothing. (2) **The model first, Swarf's checks after it**,
@@ -1290,7 +1302,7 @@ checked over every kept file, and exported code refuses and warns where the app 
   the export has checked it. A pattern's count is `Checks.PatternCount(count)` (1 to 1000, whole: `swarf.whole-number`, never
   rounded), a Repeat's `Checks.Passes(count)` (`swarf.bad-count`), an Extrude's distance `Checks.NotZero(distance)` (`swarf.zero-distance`); a pattern's own warnings (`swarf.pattern-one`,
   `swarf.pattern-same`) are kept by `Checks.Pattern`, as the node gives them.
-- **The sweep tells apart what measures the same** (*proposed*, the same review): a solid is also measured solid by
+- **The sweep tells apart what measures the same** (*settled* by use, owner, 6 December 2026; *proposed*, the same review): a solid is also measured solid by
   solid (each one's volume and the middle of its box) and face by face (each face's area and the middle of its box),
   sorted; a sketch face by face. A part moved within its box, or mirrored in it, moves some face's box (a hole's, a
   step's), while a symmetric part mirrored onto itself is the same part; that is why these suffice where centres of mass
@@ -1323,7 +1335,7 @@ checked over every kept file, and exported code refuses and warns where the app 
   shape (a node below, a function's preview, a version, too deep), which the export refuses or C# can't reach. Each is
   said in the roadmap's known faults.
 
-*Changed* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **the exported code checks a selection
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **the exported code checks a selection
 against what its selector remembered, by the app's own comparison.** Every selector that remembers what it selected (its
 `expect`, D6) is written as Kerf's call wrapped in `Selections.Expectation.Checked(plate.Edges().GroupBy(Axis.Z).Last(), plate,
 Remembered.Selection1, "edges")`, which works out what the selection is now and compares it, element by element in every
@@ -1337,7 +1349,7 @@ ways: the code keeps the warning only where the graph gives it, and where the gr
 selections keeps it too (`ExportSelectionCheckTests`; the sweep's row "Swarf says a selection changed, and the code …
 doesn't"). A program that selects now carries the comparison, about 1,300 lines after the model.
 
-*Changed* (*proposed*, 3 December 2026, `feat/export-checks-each-call`): **the exported code checks each call and each
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 3 December 2026, `feat/export-checks-each-call`): **the exported code checks each call and each
 pass against its own case, as the app does (C14).** The program keeps which instance it is in, by the very ways Swarf
 keys a selector's cases by: a call of a function whose body checks selections is written
 `Part big = Instance.Call("czfyvgxhxp", "big", () => Round(plate, 3));`, whose function's body begins
@@ -1799,7 +1811,7 @@ never throws, so the maker never loses a correct result to it; the case is told 
 strict store passes on to the test that caused it, and is recorded, so the run fails at its end even where a catch hid it. Nothing else of the flow is set aside, as
 a node needs the test seams and Kerf's other flowing settings, so a bare capture of Kerf's open where the work began
 likewise stays the parent of the node's and hears what Kerf raises in it too. Kerf will one day carry a shape's warnings on the shape (its A5); then `Taken` alone changes.
-*Changed* (*proposed*, 1 December 2026, `fix/a-volume-kerf-cannot-confirm`; the rest stands as settled): **a figure Kerf
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, `fix/a-volume-kerf-cannot-confirm`; the rest stands as settled): **a figure Kerf
 can't confirm is shown unconfirmed, with Kerf's words, never thrown, never quiet.** Where Kerf can't confirm even its
 usual figure of a solid's volume or area (`measurement.unconfirmed`: a face whose figures finer integrations don't agree
 with, or whose boundary can't be read; NIST's CTC-02 in its AP203 file with PMI, face 369), the figure is Kerf.Modeling's
@@ -1851,7 +1863,7 @@ first, `sketching.degenerate`), for a sketch or an import as "A curve of the ske
 curve too short …", and for any other operation as an edge it made, "Change a size … a little", never "draw a line"
 (`ImportTests`).
 
-*Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, Kerf 0.10.0-offline.14, its decisions 12301 to 12304):
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, `kerf/offline-14`, Kerf 0.10.0-offline.14, its decisions 12301 to 12304):
 **a bug in Kerf is said as one, never as the maker's size, by one rule for every search and judgement Swarf makes over
 Kerf's results.** Kerf sorts a 2D fillet's or chamfer's failure into OCCT's own and a bug in its port (`engine.fault`),
 and where a step after the size asked (a larger size tried, a corner built alone, a face read for a sliver) meets a bug,
@@ -1863,7 +1875,7 @@ that doesn't fit: a 20 × 10 rectangle 10 mm long at 5°, its taper faulting in 
 the fault's words dropped (the review of `kerf/offline-14`).
 
 **The rule** (`KerfFaults`, in the code the exported program shares, read by code, never by words):
-- **Whose fault it is: one answer for all of Swarf** (`KerfFaults.Whose`; *Changed*, *proposed*, 1 December 2026,
+- **Whose fault it is: one answer for all of Swarf** (`KerfFaults.Whose`; *Changed*, *settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026,
   `fix/a-volume-kerf-cannot-confirm`). An exception is a **bug in Kerf** where it is a fault already met (`KerfFaulted`),
   Kerf's failure holding `engine.fault`, or of a kind Kerf calls a bug (`Diagnostic.IsKernelBug`: a null reference, a bad
   cast, an index or argument out of range, a division by zero) **thrown inside Kerf**; **Kerf's refusal** where it is
@@ -1877,7 +1889,7 @@ the fault's words dropped (the review of `kerf/offline-14`).
   bug of Kerf's kind a bug in Kerf wherever it was thrown, so an index out of range in Swarf's own code there was said as
   Kerf's bug; now it goes to the safety net, never said as Kerf's, nor as a size or a shape. The volumes' and areas'
   failures off the app's thread (C10's volumes, above) are sorted by the same answer.
-- **Where the frames can't say, whose fault it is can't be told** (*Changed*, *proposed*, 4 December 2026,
+- **Where the frames can't say, whose fault it is can't be told** (*Changed*, *settled* by use for now, owner, 6 December 2026, until Kerf marks its own bugs and `KerfFaults` reads its marks with no frames, by the owner's ruling of 5 December 2026, before 1.0; *proposed*, 4 December 2026,
   `fix/trimmed-browser-publish`). The frames were read with `StackFrame.GetMethod`, which trimming may break: the
   trimmed web app's publish refused it (IL2026), and a method it couldn't name was passed over, so an exception with
   none left was Swarf's. Worse, the web app as it ships (compiled ahead of time) keeps no frame of the method that threw,
@@ -1954,7 +1966,7 @@ naming a radius shown to build, where it failed `construction.disconnected-wire`
 it) reach a maker through Round corners as "Kerf couldn't build this rounding." with Kerf's words beneath; Swarf meets the
 kernel's 2D codes (`fillet.too-small`, `fillet.leaves-sliver`) only through a 2D chamfer, which it doesn't offer.
 
-*Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, the owner's ruling of 1 December 2026): **a check made after a
+*Changed* (*proposed*, 1 December 2026, `kerf/offline-14`, the owner's ruling of 1 December 2026; *superseded by* that ruling, option (b), which settled it): **a check made after a
 node has built that meets a bug in Kerf keeps the node's result, with a warning as serious as an error.** The fault rule
 above ends Swarf's own work at a fault; where that work is a check of a result already made, failing the node would take
 the part away for a question about it, where a doubt only warned. So the part is kept, and what the check left open is said as unknown, what was
@@ -2279,7 +2291,7 @@ key may be**, a Choice node's options and a table's row keys alike (`TableKind.K
 spaces round it, no control character, at most 40 characters; stored and compared exactly. A choice that reaches a
 table through a function's input is followed to it (`Rows.Reached`), so a call's size copies its row in.
 
-*Proposed* (phase 3's feature depth, 21 November 2026; `docs/format-4.md`, D13's as built): **an option most nodes never
+*Settled* by use (owner, 6 December 2026; *proposed* in phase 3's feature depth, 21 November 2026; `docs/format-4.md`, D13's as built): **an option most nodes never
 change is tucked** (`Parameter.Tucked`, which must have a default: the registry checks), so the simple case stays simple.
 A new node leaves it out, so it means its default and the file doesn't hold it; the inspector shows it under **More
 options**, a closed expander, while it holds its default (`Parameter.IsDefault`: left out, or written in as it), and in
@@ -2324,7 +2336,7 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   with the run that shows results. It is cancelled when no graph the state holds needs it, or another document is
   opened; and once the shown graph has settled it is waited for ten seconds at most (`AppStore.Patience`), then set
   aside, running on, so that nothing (a fill, a warning, `Idle`, an assistant's call) waits on it for ever.
-- **A sketch's solve is cached like an operation** (*proposed*, 21 November 2026, fixing every node after a sketch
+- **A sketch's solve is cached like an operation** (*settled* by use, owner, 6 December 2026; *proposed*, 21 November 2026, fixing every node after a sketch
   being worked out again at every edit anywhere): it was run afresh at every run, giving a new Kerf sketch each time, so
   everything that took it missed the cache. Its key is everything the solve reads: the sketch's node whole (its
   geometry, constraints and dimensions as written, its model edges with where they were stored, its plane as written,
@@ -2332,7 +2344,7 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   it says, the names of the nodes its dimensions refer to, and the plane it is put on. The plane's warnings are added
   after the cache, as nothing in the solve reads them. A selector remembered anew in the sketch changes its node, so
   that one edit solves it once more.
-- **A key holds everything the work reads, and warnings are read** (*proposed*, 21 November 2026, after the branch's
+- **A key holds everything the work reads, and warnings are read** (*settled* by use, owner, 6 December 2026; *proposed*, 21 November 2026, after the branch's
   review): every value in a key is compared by its equality (a shape by its Kerf object) and, besides, its warnings in
   order with where each was raised (`RaisedAt`), a sketch's plane (`Frame`, which a Revolve checks its axis against) and
   named values, and a list's items and a group's values each so, whatever the kind. An operation is given its inputs
@@ -2352,11 +2364,11 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   nothing (before, all three did). A travelling warning still reaches them (`CacheReuseTests`). *Changed* (*Settled* (owner, 3 December 2026); *proposed*
   2 December 2026, `fix/a-changed-selection-travels`): a step's changed selection is raised to travel (C14, C24), and a
   selection carries what its shape carries, so what reaches a Fillet or a Chamfer through its edges isn't lost.
-- **A fault in a solve is a fault** (*proposed*, the same day; C23): an exception in Swarf's own code in a sketch's
+- **A fault in a solve is a fault** (*settled* by use, owner, 6 December 2026; *proposed*, the same day; C23): an exception in Swarf's own code in a sketch's
   solve isn't made an error value or cached; it reaches the store, every node says Swarf couldn't work it out, and it is
   raised through `Faulted`, where it is logged with its stack. The next run tries again. A snapshot a sketch owes is told
   once a run, not again for each loop pass the cache serves alike.
-- **Off is a third outcome** (*proposed*, 22 November 2026, with suppress: C7, D2 of `docs/format-4.md`): beside a
+- **Off is a third outcome** (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, with suppress: C7, D2 of `docs/format-4.md`): beside a
   result and an error, a node may give `OffValue`, being suppressed or off with a suppressed node by the one rule
   (`HandingOn.Offs`, read from the graph before anything runs). It isn't run and isn't an error; it hands on its base's
   value, the very cached object, or nothing. An input given an off node takes what it hands on and checks it as it
@@ -2641,7 +2653,7 @@ draft 14, F9b's draft (the file is now at draft 15, with F14). No kept file's re
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's made-by step, pull request F14, 21 November 2026;
 *proposed*, for the directing session to settle, and *settled* the same day, by the session directing "Closing the gap",
 and reported to the owner, as the file's form; what the step means and its limit to the selector's own shape stay
-*proposed* in C14): **draft 15**, after F9b's 14 (merged first). A selector's step may be
+*proposed* in C14; *settled* as built by the owner, 6 December 2026, but its freeze waits for S-3 and S-20, C14): **draft 15**, after F9b's 14 (merged first). A selector's step may be
 `{"step": "made-by", "node": {"node": "…"}}`: the node is the selector's own shape in whatever form a shape takes, a
 reference by id, a path into a group or a list, a function's input, or a missing input once it was deleted
 (`{"missing": …}`), accepted and refused exactly where a selector's shape is (`GraphCheck`; *decided* with the re-check,
@@ -2651,7 +2663,7 @@ new, `selectors/made-by` (a drilled plate's two rims rounded by what the cut mad
 `problems/` `made-by-a-step-before`, `made-by-a-move`, `made-by-a-shell` and `made-by-nothing`, one for each way the
 step says it can't answer.
 
-*Changed* (21 November 2026, after the branch's review; *proposed*): **two limits on nesting, and one count of it.**
+*Changed* (21 November 2026, after the branch's review; *proposed*; *settled* by use, owner, 6 December 2026): **two limits on nesting, and one count of it.**
 Blocks (groups, lists, loops, ifs, switches, sketches) nest at most as deep as the evaluator works them out
 (`Evaluator.MaxBlocks`, 32; a function's body one fewer, as its call is one), and a file's JSON at most 256 levels
 (`GraphFile.MaxDepth`), which long expressions meet. Both are counted by the walk that writes the file, run with
@@ -3065,7 +3077,7 @@ written inline in an argument.
 
 - *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D5's made-by step and its "as built in F14", pull
   request F14, 21 November 2026, revised after its review the same day; *proposed*, for the directing session to
-  settle): **made by.** An eighth step, `MadeByStep`, Swarf's own (applied over Kerf's record, `SwarfSteps.MadeBy`),
+  settle; *settled* as built, owner, 6 December 2026, the conventions triage's choice 1 (c), **but not frozen**: the file's freeze waits until S-3, made-by followed through later steps (lifting `swarf.made-by-elsewhere`), and S-20, the steps "derived from", "parent of" and "where … meets", are built, before 1.0, in case they change the step's form; neither is built yet): **made by.** An eighth step, `MadeByStep`, Swarf's own (applied over Kerf's record, `SwarfSteps.MadeBy`),
   keeps, of the edges or faces so far, those the named node's operation made (`SwarfSteps.Made`): Kerf's `Select.Last`
   of the node's result, what the operation brought in or created, not what descends only from what was there; and
   everything, where what it was given held no solid (an extrusion of a sketch made a new solid). D5 has the table of
@@ -3092,7 +3104,7 @@ written inline in an argument.
   loop or a call, and a Boolean whose tool is a list (C9). The tools read and write `.MadeBy(@drilled)`, the maker in
   whatever form the selector's shape takes (`.MadeBy(@feature.drilled)`, `.MadeBy(input(shape))`), never a value (C21).
   A step made nothing by what happened (none of what its record calls made is its own), never by a warning's code.
-  *Changed* (*proposed*, 28 November 2026, `kerf/offline-10`, Kerf 0.10.0-offline.10, its decision 32715): **an outward
+  *Changed* (*proposed*, 28 November 2026; *superseded by* the owner's ruling of 27 November 2026 on the outward rim, his exception to rule B, which settled it; `kerf/offline-10`, Kerf 0.10.0-offline.10, its decision 32715): **an outward
   Shell made the rim round each opening too**, which Kerf now records as generated from the opening (it lies beside it,
   the owner's exception to rule B), so `.MadeBy(@hollow)` of an outward shell's faces gives the rim as well: one face more
   for each opening (a 60 × 40 × 10 plate shelled 2 mm out, its top open: 18 faces where offline.9 gave 17; with two
@@ -3250,7 +3262,7 @@ written inline in an argument.
   and it acts where the focus is about the node. E for "enable"; free in the app on every platform, and in the
   browsers a page may take it (as Ctrl+K already is). Ctrl+/ (a code editor's "comment out") was considered and left:
   on many keyboards / needs Shift, so the chord isn't one key. Not in sketch mode, where the node is the sketch.
-- *Changed* (*proposed*, 22 November 2026, `graph/several-nodes-selected`; the roadmap's phase 3): **several nodes can
+- *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, `graph/several-nodes-selected`; the roadmap's phase 3): **several nodes can
   be selected at once.** The state holds a selection (`AppState.Selection`, a `NodeSelection`): a set of nodes, a
   **primary** in it and an **anchor**, compared by what it holds, made only by `NodeSelection.Of` and changed only by
   `Selecting` and the commands. `AppState.Selected` is the primary: reading it is "the selected node" as it always was,
@@ -3306,7 +3318,7 @@ written inline in an argument.
     | Ungroup (Ctrl+Shift+G) | **One group**: with several selected, unavailable, saying to select just the group |
     | A value in the inspector | **All**, for a figure or a choice they share (shown once, *mixed* where they differ); every other value **the primary's** (23 November 2026, below) |
     | Undo, redo, save, open, the view's keys and options, Accept the assistant's changes, Expand / collapse every node, Ask again | Not about the selection: **as with one** |
-- *Proposed* (23 November 2026, `graph/group-these`; the roadmap's phase 3, "Group these" and a value the selected nodes
+- *Settled* by use (owner, 6 December 2026; *proposed* 23 November 2026, `graph/group-these`; the roadmap's phase 3, "Group these" and a value the selected nodes
   share): **Group these and Ungroup, which never change the model; and a value several nodes share, edited once.** No
   change to the file: a group is the group it always was (C8), made by a command.
   - **Planned from this graph's own results** (the review's B1, at the directing session's word): what Group these may
@@ -3583,7 +3595,7 @@ written inline in an argument.
   other letters (`MainView`'s key table). G was free in the view; in sketch mode it is the Polygon tool's, as every
   letter there is a tool's first. **A** (Show all) now shows hidden bodies again too.
   *Changed* (*settled*, owner, 1 December 2026, E3 as amended the same day, C17): **Shift+G** toggles the rest of the model between Ghosted and Hidden in every mode, and **G** does too outside sketch mode (in sketch mode G is the Polygon tool; owner, 1 December 2026).
-- *Proposed* (21 November 2026, the roadmap's phase 2, "double-click to enter"; `view/into-a-sketch-and-small-faults`):
+- *Settled* by use (owner, 6 December 2026; *proposed* 21 November 2026, the roadmap's phase 2, "double-click to enter"; `view/into-a-sketch-and-small-faults`):
   **what a double-click does, everywhere,** one meaning to each place, none taken from what had one:
 
   | Where | What a double-click does |
@@ -3611,7 +3623,7 @@ written inline in an argument.
   toolbar presses it at once (`ViewerSession.SecondOfDouble`). Judging the press first was chosen over a toolbar that
   waits (which would feel dead to a deliberate click) and over placing it away from the click (a picked face's centre
   can be anywhere).
-- *Proposed* (22 November 2026, the roadmap's phase 3, "reaching things from where you are";
+- *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, the roadmap's phase 3, "reaching things from where you are";
   `view/reaching-things-from-where-you-are`); **its keys and navigation presets *settled*** (owner, 1 December 2026, D1,
   with the changes the keys and navigation entry after this one makes): **one command, many ways in; a menu where a
   maker points; the maker's own keys; navigation presets.** No change to the file: keys, presets and menus are the
@@ -3729,11 +3741,11 @@ written inline in an argument.
     however long it was held, it opens the menu; moved past the slop at any point, it is a drag (a pan, or an orbit in a
     preset that orbits with the right button) and never opens the menu. Time doesn't count, as a slow, still click is a
     click for the left button too, and a long press there is the list of what's under the pointer.
-  - *Changed* (the review's follow-ups, 22 November 2026, *proposed*): **a reason is the command's own, and every way in
+  - *Changed* (the review's follow-ups, 22 November 2026, *proposed*; *settled* by use, owner, 6 December 2026): **a reason is the command's own, and every way in
     says it.** A command's `Unavailable` asks the command itself what it would refuse for the selection now (`Asks`: the
     suppress's "Only a whole step of the model can be suppressed…" for a sketch's own line, the duplicate's "not side by
     side", a move's "already at the top"), never a restatement. **The built-in keys go through the palette's item too**
-    (`MainView.Through`): F2, Delete (and a Mac's Backspace), Ctrl+D, Ctrl+E, Ctrl+C and Ctrl+X, and the move keys with
+    (since keys step 1, the key table's dispatch in `MainView.Keys.cs`, which asks the command's `Unavailable`; `MainView.Through` before): F2, Delete (and a Mac's Backspace), Ctrl+D, Ctrl+E, Ctrl+C and Ctrl+X, and the move keys with
     nothing selected, say the item's reason once, as a notice, the focus left where it is, where they did nothing in
     silence; with a node selected the move keys still say a move's own refusal as they did (the same words, as a warning).
     In sketch mode Ctrl+C, Ctrl+X, Ctrl+D, Ctrl+E and F2 stay off as the keys page says, so no existing key test changed.
@@ -3915,7 +3927,7 @@ written inline in an argument.
     *Done by the keys step 1* (1 December 2026): Space fixed only outside the view; fixed keys by head and context;
     sketch mode's letters in the table; several keys per command; every command kept by an id. *Done by the keys step 2*
     (2 December 2026): the common core's keys, the view's commands the sets need, Repeat (below the sets).
-  - *Proposed* (keys step 1, `keys/one-table`, 1 December 2026), **how the one table is built**, for the owner:
+  - *Settled* by use (owner, 6 December 2026; *proposed* in keys step 1, `keys/one-table`, 1 December 2026), **how the one table is built**, for the owner:
     - **Rows and contexts.** A row is a key, a context and a command's id (`KeyRow`); Swarf's own rows are `SwarfKeys.Rows`,
       today's keys unchanged, each with why. A press is looked up in **sketching** (sketch mode is on), then **the view**,
       then **everywhere**, the first row found winning, so a narrower context shadows a wider one (G is the Polygon tool in
@@ -3976,13 +3988,13 @@ written inline in an argument.
       its own.
     - **Every word that names a key reads the table as it is now** (round 3): the toolbar's, the problems' buttons and
       count, the measure panel's, the status line's, the view's notes, the inspector's and the graph's tooltips, the
-      palette's words for Focus (`KeyNames`, one for each window, named again when a key or a label changes). *Proposed*
-      (round 4): **a text the state makes names a key by a placeholder** (`KeyText`: `{hint:sketch.line}` for " (L)",
+      palette's words for Focus (`KeyNames`, one for each window, named again when a key or a label changes). *Settled* by use
+      (owner, 6 December 2026; *proposed* in round 4): **a text the state makes names a key by a placeholder** (`KeyText`: `{hint:sketch.line}` for " (L)",
       `{press:view.focus}` for "press Q", `{key:node.suppress-toggle}` for the key), as the state can't read the
       window's table; the app fills it from its keys as they are now, a US label marked, and again when they change (the
       sketch bar, the status line, the banner); a head with no key table (the command line, the assistants, the guide)
       fills it with the command's words, or leaves a hint out. No placeholder is ever shown as it is: a test walks every
-      view for one. *Proposed* (round 5): **words that may name a key are a type, not a string** (`Words`: what sketch
+      view for one. *Settled* by use (owner, 6 December 2026; *proposed* in round 5): **words that may name a key are a type, not a string** (`Words`: what sketch
       mode says, a shown shape's note, a measurement's note, why handles can't be had, the banner's message), made from a
       string where written and never turned back into one but by filling it, so the compiler finds every place that shows
       them; one that forgot would show the command's words (its `ToString`), never a placeholder. What sketch mode says is
@@ -4048,7 +4060,7 @@ written inline in an argument.
   | Turn the view 90° | Shift+arrows | SOLIDWORKS, Onshape; FreeCAD's Shift+Left and Shift+Right | — |
   | Roll 15°, 90° | Alt+Left, Alt+Right; Alt+Shift+Left, Alt+Shift+Right (Ctrl+Alt+Left, Right where a head can't hold Alt+Left) | SOLIDWORKS: Alt+Left and Right; the roll ruling below | — |
   | Level the view | Alt+Up | The roll ruling below | — |
-  | Pan by keys | Ctrl+arrows (Windows, Linux); Ctrl+Shift+arrows (every platform, once tried on macOS and Windows; where it clashes, the pan is the mouse's only: point 8). *Built* (keys step 5): Ctrl+Shift+arrows with the 3D view itself focused, every head and platform, the graph keeping them for moving the node alone (*proposed*, below) | SOLIDWORKS: Ctrl+arrows; Onshape: Ctrl+Shift+arrows, which gives a Mac a way where D6 refuses Ctrl+arrows | — |
+  | Pan by keys | Ctrl+arrows (Windows, Linux); Ctrl+Shift+arrows (every platform, once tried on macOS and Windows; where it clashes, the pan is the mouse's only: point 8). *Built* (keys step 5): Ctrl+Shift+arrows with the 3D view itself focused, every head and platform, the graph keeping them for moving the node alone (*proposed*, below; *superseded by* the owner's ruling 6 of 3 December 2026, focus decides: *settled*, below) | SOLIDWORKS: Ctrl+arrows; Onshape: Ctrl+Shift+arrows, which gives a Mac a way where D6 refuses Ctrl+arrows | — |
 
   *Selection*
 
@@ -4155,7 +4167,7 @@ written inline in an argument.
   | Measure | [ | I; Previous view has only the mouse's back button |
   | The palette | Alt+C | Ctrl+K, Space, S |
   | List what's under the pointer | ` | L |
-  | Turn the view 5° | Ctrl+arrows (Windows, Linux) | Pan keeps Ctrl+Shift+arrows, Onshape's own (*built*, keys step 5: with the 3D view itself focused, the graph keeping them for moving the node alone; *proposed*, below) |
+  | Turn the view 5° | Ctrl+arrows (Windows, Linux) | Pan keeps Ctrl+Shift+arrows, Onshape's own (*built*, keys step 5: with the 3D view itself focused, the graph keeping them for moving the node alone; *proposed*, below; *superseded by* the owner's ruling 6 of 3 December 2026, focus decides: *settled* at the Mac's pan by keys) |
   | Rectangle by its corners, centre rectangle (sketching) | G, R | R, Shift+R; Polygon has no key |
   | Trim (sketching) | M | T; Mirror has no key |
   | Tangent (sketching) | T | Shift+T |
@@ -4186,7 +4198,7 @@ written inline in an argument.
   *Done* (keys step 4, `keys/key-sets`, 2 December 2026): the four sets above, each a data file of only its keys that
   differ (`src/Kerf.Swarf.App/KeySets/*.json`), chosen on the keys page, every row of each pressed headlessly and seen to
   reach its command. Nothing was tried on a real keyboard or in a real browser. *Not built*: Onshape's pan on
-  Ctrl+Shift+arrows (its table, above); *built* by keys step 5. *Proposed* (keys step 4, the lane's own choices and words, for the owner):
+  Ctrl+Shift+arrows (its table, above); *built* by keys step 5. *Settled* by use (owner, 6 December 2026; *proposed* in keys step 4, the lane's own choices and words, for the owner):
   - **A set's file** has the shape of the maker's own keys in the preferences (`{"format":1,"set":"fusion","program":
     "Fusion","keys":[{"command":"op.fillet","context":"view","keys":[["F"]],"why":"…"}]}`), a key a list of chords so a
     two-key entry can come later (D4), each with why in Swarf's own words. It is embedded in Swarf, so a fix to a set
@@ -4244,8 +4256,8 @@ written inline in an argument.
   *Done* (keys step 5, `keys/first-run-and-guide`, 2 December 2026): the first-run question, the guide's pages of the sets
   and the presets, the accessibility checks, the Mac's pan by keys, the browsers' keys, the VS Code viewer's keys, the
   physical keys with three layouts, and Keys 4's review nits. Nothing was tried on a real keyboard, trackpad, browser or
-  VS Code: every press is headless. *Proposed* (keys step 5, the lane's own choices and words, and the directing session's
-  rulings, for the owner):
+  VS Code: every press is headless. *Settled* by use (owner, 6 December 2026; *proposed* in keys step 5, the lane's own choices and words, and the directing session's
+  rulings, for the owner; the browsers' two tiers, the fixed keys and the figures, with the first run, the Mac's pan and the VS Code viewer's keys, *superseded by* the owner's ruling 8 of 3 December 2026, which settled them):
   - **The first run** (D10; *Settled* (owner, 3 December 2026)). **The head asks, never the window**: the
     desktop and the browser heads call `MainView.AskFirstRun` once the window is up, so the VS Code viewer, the command
     line and the tests never ask, by construction. It is an unprompted banner question (C26's banner), so it waits its
@@ -4257,7 +4269,7 @@ written inline in an argument.
     a browser, so once in each browser and each address). **A maker who chose already isn't asked**: one with
     `view.navigation`, `keys.set` or keys of their own kept. A set or a preset chosen on the keys page while it waits
     answers it, and it is withdrawn; the Mac's question then waits until the next start. **Two starts at once** (two tabs,
-    two desktop windows; *proposed*, the Keys 5 follow-ups, 2 December 2026) share the answer: `later` is written only where
+    two desktop windows; *settled* by use, owner, 6 December 2026; *proposed*, the Keys 5 follow-ups, 2 December 2026) share the answer: `later` is written only where
     what's kept, read afresh at that moment (`IPreferences.SetUnless`, the desktop's file read again under its lock), isn't
     `answered` already, both when the question is shown (not shown then) and on Ask me later or Esc (which then says it was
     answered in another window, and that this one keeps the keys and mouse it started with until the next start). **Shown is put off**: the answer
@@ -4293,12 +4305,12 @@ written inline in an argument.
     everywhere's keys, where the graph's node moves are (`KeyTable.Find`); one the view has no row for (Alt+Down,
     Ctrl+Alt+Shift with any arrow, Cmd with the arrows on the desktop on a Mac) leaves the model alone and says on the
     status line what the arrows do in the view, as Alt+Down did. In the graph every one is the graph's, as before. **A chord
-    the head keeps is left to it** (*proposed*, the Keys 5 follow-ups, 2 December 2026): one the browser or VS Code keeps
+    the head keeps is left to it** (*settled* by use, owner, 6 December 2026; *proposed*, the Keys 5 follow-ups, 2 December 2026): one the browser or VS Code keeps
     where the desktop on the same platform wouldn't, of either tier below (Cmd+Left and Right, Back and Forward in a browser
     on a Mac; Cmd+Option+Left and Right, its tabs), is no key of Swarf's at all there, as it can't be given, so the window
     doesn't handle it (`KeyTable.HeadKeeps`). Avalonia's browser head stops it all the same (below), so in a browser today
     this keeps the rule true rather than giving Back back.
-  - **The browsers' keys, in two tiers.** **The first tier never reaches a page**, so it is refused, and Swarf's own key of
+  - **The browsers' keys, in two tiers** (*Settled* (owner, 3 December 2026)). **The first tier never reaches a page**, so it is refused, and Swarf's own key of
     it is **no key at all** on that head, nor its quiet variants (Ctrl+Alt+N), and the keys page says why under the command
     ("No key here: Ctrl+N is the browser's…"), as the guide does (`KeyTable.Unreachable`, checked before every other
     reason; New's Ctrl+N is the palette's in a browser): a new,
@@ -4353,7 +4365,7 @@ written inline in an argument.
       and the guide says so.
     - **One session each with NVDA and VoiceOver before 1.0**, from a short script of what to try (piece C writes it).
 
-    The directing session's rulings (4 December 2026), *proposed* for the owner:
+    The directing session's rulings (4 December 2026), *proposed* for the owner, and *settled* by use (owner, 6 December 2026):
     - **B** (a box by keys) and **J** (jump to the next thing nearest) can be changed on the keys page; the arrows,
       Enter and Esc the pointer takes are fixed, as D6 fixes them in a list.
     - **The pointer's keys are rows of the one table** (D1; the review of piece A, 4 December 2026), in a context of their
@@ -4374,7 +4386,7 @@ written inline in an argument.
       the arrows do. **While the list under the pointer is open**, its own keys (Up, Down, Home, End, Enter) are its, so
       Home (Isometric view) waits until it closes; End is no key of the view's.
     - **Enter, while the pointer is out** (*proposed* by the builder, the review of piece A, 4 December 2026; approved
-      by the directing session the same day, *proposed* for the owner, with the reasons below). Enter clicks at the pointer, and every other meaning Enter has
+      by the directing session the same day, *proposed* for the owner, with the reasons below; *settled* by use, owner, 6 December 2026). Enter clicks at the pointer, and every other meaning Enter has
       stays a key away: **Esc, then Enter**. Esc puts the pointer away first (its place in Esc's order is before
       choosing), and Enter then keeps choosing's rule, finishes a spline, opens the one dimension selected, repeats the
       last command or names the node, exactly as now; the status line says so whenever Enter would have meant one of
@@ -4390,7 +4402,7 @@ written inline in an argument.
       1.0"): the browser head builds no accessibility tree (C26), and the only way is a hidden mirror of the list in the
       page; the guide's accessibility page and **What Swarf isn't (yet)** say so.
 
-    *Proposed* (the design, 4 December 2026), what the pieces build:
+    *Settled* by use (owner, 6 December 2026; *proposed* in the design, 4 December 2026), what the pieces build:
     - **One pointer, two ways to move it** (C17). The keyboard pointer is the pointer the mouse moves, its crosshair drawn
       while it's out (`ViewerSession.KeyPointer`, `PointerAt`): hover, the list under it, a click's point and a box read one
       place. It comes out where the mouse is over the view, else at the middle of the picks as seen, else at the view's
@@ -4440,7 +4452,7 @@ written inline in an argument.
       grid whose step (1, 2 or 5 times a power of ten, at least a key step) follows the zoom; Enter places the exact point
       through `SketchCommands.Click` with the mouse's tolerance, so the same snaps and constraints follow; a figure typed
       while a tool waits for its first point opens **X** and **Y** (Tab between, as FreeCAD's on-view parameters); a
-      line's **Angle** after its Length. *Built* (piece D, 4 December 2026), *proposed* where it differs: **the grid is in
+      line's **Angle** after its Length. *Built* (piece D, 4 December 2026), *proposed* where it differs, and *settled* by use (owner, 6 December 2026): **the grid is in
       the document's unit** (1, 2 or 5 of a power of ten of it, so tenths of an inch in an inch document) and its step **at
       least a key step** (8 device-independent pixels, the pointer's own step, not 12); an arrow goes to **the next line of
       the grid that way**, along the sketch's axis that looks most that way as it's seen, and from where the mouse left the
@@ -4457,7 +4469,7 @@ written inline in an argument.
       reads it); **the list of faces, edges and vertices** (never "topology browser" or "selection view"); a pointer's
       **step**; **jump**.
 
-    *Changed* (the review of piece A, 4 December 2026, *proposed*):
+    *Changed* (the review of piece A, 4 December 2026, *proposed*; *settled* by use, owner, 6 December 2026):
     - **A mouse's press under way** is the mouse's: the pointer won't come out, and none of its keys acts, until it is let
       go. **The mouse ends a box by keys**, taking nothing: a move of the mouse or a press.
     - **One rule says what a left press takes** (`LeftPressTakes`: the box of text, the level button, a section's handle,
@@ -4487,7 +4499,7 @@ written inline in an argument.
     between); Enter with Shift, Alt, Ctrl or Cmd as a click with them; the list under the pointer's Up, Down, Home, End and
     Enter, for the mouse's maker too, with the 3D view focused. Esc's order as above. The status line's words, and the
     hover moved by a key heard once where it lands (`ModelView.PointerSaid`, through the announcer), a jump never heard for
-    the places it passed over. *Changed* (piece B's review, 4 December 2026, *proposed*): the pointer's keys act only with
+    the places it passed over. *Changed* (piece B's review, 4 December 2026, *proposed*; *settled* by use, owner, 6 December 2026): the pointer's keys act only with
     the view's **surface** focused (`ModelView.IsSurface`); **while the list under the pointer is open, Enter is the
     list's**, picking the entry stepped to or nothing, never repeating; Enter's keys are a click's on the desktop's own
     terms, so **on a Mac Cmd+Enter toggles a box's catch and Ctrl+Enter opens the menu**, as Cmd+click and Ctrl+click do
@@ -4500,7 +4512,7 @@ written inline in an argument.
     (`KeyPointerKeysTests`) over every set, head and platform, and the pointer's rows pressed on the UK, German and French
     layouts. Elements are said by kind and number ("face 3") until piece C's measured words.
 
-    *Done* (piece C, `feat/pick-by-keys-c`, 4 December 2026, *proposed* where the design left it open): **Shift+K**
+    *Done* (piece C, `feat/pick-by-keys-c`, 4 December 2026, *proposed* where the design left it open; *settled* by use, owner, 6 December 2026): **Shift+K**
     (`view.elements`, "List the faces, edges and vertices") opens **the list of faces, edges and vertices** under the view,
     the focus in it (`ElementsPanel`): by shape where several are shown, by **body** where a part has several (each named
     as the bodies list names it, those hidden in the view left out), then **Faces**, **Edges** and **Vertices**, each
@@ -4523,7 +4535,7 @@ written inline in an argument.
     table of whose keys are whose is the problems list's (`AboutTheNode`, keeping the arrows, Enter, Space and Esc). The
     script for the NVDA and VoiceOver sessions is `docs/accessibility-trial.md`. *Not done*: F and N acting on the row with
     the focus (one-character keys act only with the view or the graph focused).
-    *Changed* (piece C's review, 4 December 2026, *proposed*): **a pick from the list is no click**: it records no click
+    *Changed* (piece C's review, 4 December 2026, *proposed*; *settled* by use, owner, 6 December 2026): **a pick from the list is no click**: it records no click
     point and leaves the last real one be, which Hole here uses only where the one face picked is the face clicked; a face
     picked from the list alone goes to its centre (or asks for a click where the centre isn't on the face), as after a
     box; the keyboard pointer's click keeps its real point. Where the filter takes away the row with the focus, the first
@@ -4560,7 +4572,7 @@ written inline in an argument.
   Shift+A; T trims), Shift+A (three-point arc, which has no key now), O (slot, which has no key now; O offsets), E
   (fillet, now Shift+F; E is Equal), I (mirror, now M; I pins), X (trim, now T; X extends) and D (extend, now X; D
   dimensions). New keys: E, Shift+W and S in the view; Q, D, H, V, E, Shift+T, Shift+P, Shift+N and Shift+O in sketch
-  mode; and the views' (below). *Proposed* (keys step 2, the lane's own choices, for the owner):
+  mode; and the views' (below). *Settled* by use (owner, 6 December 2026; *proposed* in keys step 2, the lane's own choices, for the owner):
   - **The view's commands the key sets need**, each a palette command with its reason why not and a place in the view's
     menu (its submenus **Views** and **Move the view**): **Front view** to **Isometric view** (`view.look-front` …
     `view.look-isometric`; `view.back` was already Previous view), **Look square at the picked face** (`view.face-on`),
@@ -4636,8 +4648,8 @@ written inline in an argument.
   words.
   *Done* (keys step 3, `keys/navigation-table`, 2 December 2026), with the navigation table: each of the roll ruling's
   points but the browsers' rotate gesture (later) and the VS Code viewer's keys (it has none yet: keys step 5, *done*). Nothing was
-  tried on a real mouse, trackpad, browser or keyboard; every press, drag and gesture is raised headlessly. *Proposed*
-  (keys step 3, the lane's own choices and words, for the owner):
+  tried on a real mouse, trackpad, browser or keyboard; every press, drag and gesture is raised headlessly. *Settled* by use
+  (owner, 6 December 2026; *proposed* in keys step 3, the lane's own choices and words, for the owner):
   - **The rows** (`Navigation`, `DragRow`): a drag with these buttons and exactly these keys (Shift, Ctrl, Alt) does
     this; with no row for the keys held, the buttons' row with none (Alt with a right drag still orbits in Swarf's own);
     with no row for the buttons, nothing (a right drag in Fusion, SOLIDWORKS and Blender; a still right click is the menu
@@ -4724,7 +4736,7 @@ written inline in an argument.
   - *Later* (the roadmap's keys entries): the 3D mouse on Linux (libspnav) as a lane of its own; the first-run trackpad
     question with keys step 5's (*done*); the browsers' rotate gesture (Safari's gesture events; Chrome and Firefox give none); the
     roll's and level's keys in the VS Code viewer, which has no keys yet (keys step 5, *done*).
-- *Proposed* (22 November 2026, the roadmap's phase 3, "handles and placement"; `view/handles-and-placement`): **the
+- *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, the roadmap's phase 3, "handles and placement"; `view/handles-and-placement`): **the
   selected node's handles, on one pattern for every tool.** No change to the file: handles are never saved or undone.
   - **Declared by the parameter** (`Parameter.Grips`, C11): from the node's inputs as the evaluator gave them, where the
     value is nought, which way it grows and how much per millimetre (`Grip`, three kinds: **along** a direction, an
@@ -4785,7 +4797,7 @@ written inline in an argument.
     undo), another node selected, sketch mode or choosing ends the drag, said ("The drag on Distance ended: …").
   - **Seen and heard** (C26): the view's description says what its handles change and what can't be, with why; the
     typing box is named ("The value of extrusion1's Distance"); what letting go did is said once, never as it moves.
-- *Proposed* (23 November 2026, the roadmap's phase 3, "handles and placement"; `view/triad-rings-and-squares`): **the
+- *Settled* by use (owner, 6 December 2026; *proposed* 23 November 2026, the roadmap's phase 3, "handles and placement"; `view/triad-rings-and-squares`): **the
   triad, and a Box's sizes and a Hole's Depth by handle.** No change to the file.
   - **The triad** is **Move in the view**'s, on any solid or mesh, asked for as before: three arrows along X, Y and Z,
     three **squares** between them in XY, YZ and ZX (each writing two figures of a Move's By at once, its first along
@@ -4863,7 +4875,7 @@ written inline in an argument.
     **named position** is written exactly (`Handles.Dragged`), so it is still that position when read back (edges in
     line at 4.938272 mm, not 4.9383); only a free drag is rounded. A ring's Rotate **says its pivot** ("turning plate 37.3°
     about Z through (0 mm, 0 mm, 5 mm)"). A shape's box is worked out once for a value and kept (`GripsOf`).
-- *Proposed* (22 November 2026, the roadmap's phase 3, "put this on that face" and align; `view/placement-and-align`,
+- *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, the roadmap's phase 3, "put this on that face" and align; `view/placement-and-align`,
   draft 26): **a part placed against another, on the handle pattern.**
   - **One node, Place against** (`op.place-against`; there was no `op.place`: `sketch.place` puts a sketch on a plane and
     is unchanged). Its **Face** is the lead and the base, as a Fillet's edges are: its selection's `of` is the solid
@@ -4889,7 +4901,7 @@ written inline in an argument.
     when the other part turns about that face's normal (no steady direction in a face is read: its edges aren't steady,
     and a principal direction of its shape is none for a square or a disc); **Turn** sets it, a turn about the other
     face's normal (the axis), anticlockwise seen from outside it.
-  - **In an item's place** (*proposed*, 22 November 2026, after the review): a step added to an item of a List or a
+  - **In an item's place** (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, after the review): a step added to an item of a List or a
     Group (a Place against, a Move dragged in the view: `Commands.InItsPlace`) takes the item's slot and name, so the List
     shows and exports the part once, as it now is, and `parts[1]` or `parts.lid` reaches it; the item as drawn moves to
     just before the outermost List or Group, named `lid_drawn`. The rule for what follows is D2's for any step added: a
@@ -4942,7 +4954,7 @@ written inline in an argument.
   *Check in spike A:* it trims and runs under WebAssembly (it targets netstandard2.0 and net8.0). *Checked:* it trims
   without warnings and works in WebAssembly, at about half its desktop speed (spike A).
 
-*Added* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **a pick is used where it can be reached,
+*Added* (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **a pick is used where it can be reached,
 and said where it can't.** **Use for …'s …** gives the selected node a selector of the solid picked on, by reference where
 the node can see it, and else by a path through the groups and lists that hold it (`parts.plate`, `kit[2]`;
 `Commands.Reach`), naming in the same edit any node the path steps to by name that has none (as Group these does). Where
@@ -4975,7 +4987,7 @@ prefers another.
   in hue and lightness, and away from the accent (what's picked), the hover's peach, a Boolean's tool's red, green and
   blue and the ghosts' grey. Each body is named beside its swatch, so its colour is never all that tells it. Lucide's
   `eye` and `eye-off` were added for its eyes.
-- *The logo* (proposed by Claude, 15 November 2026, for the owner to approve or change): a white shaving of swarf,
+- *The logo* (proposed by Claude, 15 November 2026, for the owner to approve or change; *settled* for now, owner, 6 December 2026, the conventions triage's choice 10 (a), and may be looked at again in the user-acceptance testing): a white shaving of swarf,
   a ribbon curled both ways into an S and thinning into its curls, on the accent orange in a rounded square. It is
   the program's icon, the window's, the browser's favicon and splash, and, on a page with a folded corner, the icon of
   .swarf files. Everything is made from one geometry by `tools/logo.py` into `assets/logo`.
@@ -5031,7 +5043,7 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
   question is answered. Only what Swarf raises by itself waits its turn: the update offer, the applications-menu
   questions, reload-from-disk. So a failed update's report is no longer wiped by the offer of the same
   update a second later; that report is said in the offer instead ("The last try didn't finish: …"), and forgotten only
-  once dismissed. *Added* (fix/follow-ups-after-the-phase-3-reviews, 22 November 2026; *proposed*): **the outcome of an
+  once dismissed. *Added* (fix/follow-ups-after-the-phase-3-reviews, 22 November 2026; *proposed*; *settled* by use, owner, 6 December 2026): **the outcome of an
   action just taken is shown at once too**, where the maker must see it while it is news: an export's Cancel while it
   runs (its progress, body by body, taking its own place), and what it wrote, with its warnings, or why it wasn't
   written (shape and C# exports alike). What it displaces waits at the front, as for a question, and comes back when it
@@ -5080,7 +5092,7 @@ the day before). What a maker would be upset to lose is kept, in both heads, and
     so forgetting to listen is loud. Two such stores are made outside the tests: the app's (`MainView` says each fault
     in the banner and the log) and a workspace on a file (`FileWorkspace`, for the command line and `swarf mcp` without
     the app), which keeps each fault and throws it to the tool, from opening the graph, from each command and from
-    settling, and once it has met one is never saved (C21). *Changed* (21 November 2026, *proposed*): the store now
+    settling, and once it has met one is never saved (C21). *Changed* (21 November 2026, *proposed*; *settled* by use, owner, 6 December 2026): the store now
     raises any failure of the evaluator through `Faulted` too (a fault in a sketch's solve, say, where before only the
     nodes said it), so on a file such a failure is now the reply, and the file isn't saved. A workspace on a file lives
     for one command or tool call: the next opens the file afresh, as it was, so a session on a file recovers by itself at
@@ -5161,8 +5173,8 @@ says the same.
   new issue in the browser with the versions and the log as text, and the email route stays for a document the maker
   would rather not make public.
 
-*Built* (4 December 2026, `feat/report-a-problem`; the choices below the rulings are *proposed*, 4 December 2026, and
-changed after the review the same day):
+*Built* (4 December 2026, `feat/report-a-problem`; the choices below the rulings were *proposed*, 4 December 2026, and
+changed after the review the same day, and are *settled* by use, owner, 6 December 2026, but for the Help menu, below):
 
 - **One report, gathered and shown first** (`ProblemReport`, in the app, pure). The document is written afresh from the
   graph as it stands (`GraphFile.Write`) into the zip, never read from or written to the maker's file; one never saved
@@ -5211,7 +5223,7 @@ changed after the review the same day):
   editable met an exception, before said under `swarf.editable-differs`), `swarf.unsaveable-change`,
   `swarf.unsaveable-graph`, `swarf.move-stuck`, `swarf.held-twice`, `swarf.rule-not-found`, `swarf.mesh-inverted` and
   `swarf.export-curve-unknown`. Neither Swarf's nor Kerf's, and offered too, in case: `swarf.measure-fault-unknown`, a
-  measure that failed where Swarf can't tell whose fault it is, or whether it is one (C10; 4 December 2026, *proposed*). **A fault said as words** (a refusal of the store's, a move's, a save's, an export's,
+  measure that failed where Swarf can't tell whose fault it is, or whether it is one (C10; 4 December 2026, *proposed*; *settled* by use, owner, 6 December 2026). **A fault said as words** (a refusal of the store's, a move's, a save's, an export's,
   Measure's) carries its code in brackets, and the banner offers the entry under any message whose bracketed code is a
   fault (`FaultCodes.In`), read by the code, never the words. It is offered in the inspector beside **Copy** under each
   such error or warning and beside a figure not measured for one, on the problems list's fault rows (`Problem.Fault`),
@@ -5219,7 +5231,7 @@ changed after the review the same day):
   is, `Measuring.CouldntMeasure`, where it put a fault in Swarf on Kerf before), under a fault Print or Check fit met,
   under the choosing bar's and the edit's account of a rule not found, under the
   banner's fault, and under the start-up notice of a run that ended because of one.
-- **The Help menu** is the palette's Help group, where it is listed (`help.report`): Swarf has no menu bar. About keeps a
+- **The Help menu** is the palette's Help group, where it is listed (`help.report`): Swarf has no menu bar (*superseded by* the owner's ruling of 5 December 2026, Help = (c): a visible Help button ("?") in the window opening a small menu, Read the guide, Welcome, About Swarf and Report a problem…, and a native Help menu in macOS's menu bar with the same four, the palette's Help group staying; not yet built). About keeps a
   button for it. **The GitHub route** has its place in `ProblemReport`'s remarks: a second way out of the same report,
   chosen in the preview, built when GitHub is back.
 
@@ -5280,7 +5292,7 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   raised, with the nodes carrying it folded under it ("2 nodes made with it carry this"), as a failure is with what
   waits on it; `check` names them ("Carried by what is made with it: …"). Where the node it was raised at doesn't say
   it, each that carries it does, never hidden.
-- *Added* (*proposed*, 1 December 2026, `kerf/offline-14`): **a grave warning travels too, and nothing that holds a value
+- *Added* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, `kerf/offline-14`): **a grave warning travels too, and nothing that holds a value
   stops one.** A warning as serious as an error (C10: a check that met a bug in Kerf) is raised to travel at its node. The
   evaluator gathers a value's travelling warnings from a list's items and a group's values at any depth, as a list or group
   keeps what it holds on its items, so a Join whose tool is a List of a Move of the warned node carries it (it was lost
@@ -5364,12 +5376,12 @@ reported to him; proposed by Claude).
   measurement is always within one shape. Exploding moves a shape whole, so distances within it don't change: the
   numbers are the model's, the marks are drawn on the shape where it's drawn, and the readout says so.
 
-*Changed* (*proposed*, 1 December 2026, warnings PR B; C10): **what Kerf warns in measuring is said with the
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, warnings PR B; C10): **what Kerf warns in measuring is said with the
 measurement.** Measure is taken outside any node (`KerfWarnings.Taken`): a box's, an area's or a volume's warning (the
 volume's kept with its figure) is among the measurement's warnings, each once, counted (`KerfWarnings.Said`), "Kerf
 warns about this measurement. Kerf: … (code)", and a warned volume reads "(Kerf warned)".
 
-**C26. Every control has a true name for assistive technology.** *Proposed* (21 November 2026, fixing the known fault
+**C26. Every control has a true name for assistive technology.** *Settled* by use (owner, 6 December 2026; *proposed* 21 November 2026, fixing the known fault
 "Controls have no names for assistive technology"; *changed* the same day after its review, below). A maker using a
 screen reader, voice control or a switch hears what each control is, in the words the screen shows, never "button",
 "button", "edit". On Avalonia 12.1.6's automation peers (`AutomationProperties`), which the desktop heads hand to UI
@@ -5398,9 +5410,9 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   purpose, only what the tooltip says beyond the name (`Ui.Tip`, `Ui.Explained`). A control that can't be used says
   why, where the app knows, as its help ("Nothing to undo"; the Selection filter while choosing).
   A node's being suppressed, or off with another, is not a state the platform has a word for, so it is in the row's
-  words ("suppressed", "off with sketch1"), as an assistant's mark is (*proposed*, 22 November 2026, with suppress),
+  words ("suppressed", "off with sketch1"), as an assistant's mark is (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, with suppress),
   once, then what it hands on ("suppressed, handing on solid, …"): never "off" as a word of its own, which reads as a
-  toggle's state (*proposed*, 2 December 2026);
+  toggle's state (*settled* by use, owner, 6 December 2026; *proposed*, 2 December 2026);
   the view's bar's count of them is a button named for what it does ("2 nodes suppressed: select the next suppressed
   node"), and the change is announced once, with the edit's result (`Announcements`).
 - **What is said about a control is its help.** A refusal under a box ("\"abc mm\" can't be read: …", `Editors.Say` on
@@ -5409,7 +5421,7 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   sum comes to; `Ui.Note`) are the help of the control labelled. A value several selected nodes share (C15) that
   differs among them has no value of its own: its box is empty, *mixed* its placeholder, and what each holds ("Mixed:
   the 3 selected hold 5 mm and 8 mm.") its help, so it is heard, never a value shown that only one of them holds
-  (*proposed*, 23 November 2026).
+  (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026).
 - **What is only drawn is hidden** (`Ui.Decorative`): every icon (`Icons.Create`), whose meaning the control or row it
   is on says in words; and the toolkit's scroll bars. A number box's own text is labelled by the box, and its step
   buttons are called by its name, however it is named, and which way they step (`Ui.NameStyles`).
@@ -5420,7 +5432,7 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   waits on …") where the description doesn't already say it, whose block it is in ("in drilled's body"), and whether it
   is a parameter, an assistant's, changed by the last edit, used by several, and how many inside it failed or warned
   (`GraphPanel.RowWords`). The graph is "The graph", a list whose selection is the selected node's row (`ListPeer`).
-  *Changed* (*proposed*, 22 November 2026, with several nodes selected at once, C15): it is a list of **several
+  *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, with several nodes selected at once, C15): it is a list of **several
   choices** (`CanSelectMultiple`), its selection every selected node's row, each row's selected state true to it, and a
   row added to or taken out of it through assistive technology as Ctrl+click does (`ListRow.Add`, `Remove`). A change
   to or among several is told as one change of the list's selection, the rows' own told quietly, and said once, in words
@@ -5472,7 +5484,7 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   vertices one by one, so picking, choosing in the view and drawing a sketch need a pointer. Making them navigable would
   take a peer of the view's own with a child for each element of the shown shape (Kerf's numbering, C17), kept in step
   with the scene, keys to move among them and pick, and words for each from the measuring (C25).
-  *Changed* (pick by keys, 4 December 2026, *proposed*): **a hover moved by a key is said**, politely, once each move, as
+  *Changed* (pick by keys, 4 December 2026, *proposed*; *settled* by use, owner, 6 December 2026): **a hover moved by a key is said**, politely, once each move, as
   the palette's highlighted result is (a hover moved by the mouse is still never said), and the view's description
   gains the keyboard pointer's state and what's under it. The elements are reached by **the list of faces, edges and
   vertices** (real list rows, which a screen reader reads on every desktop platform, Linux included) rather than by
@@ -5495,7 +5507,7 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   that order (a grid, where a dock laid out the bottom bar first): the bar of the mode the maker is in (sketch mode's
   tools and Finish, or choosing's Done and Cancel), then the view, the problems list, and the status line's bar with the
   view's standing options.
-- **Menus** (*proposed*, 22 November 2026, with C15's menu): a real `ContextMenu`, named for what it is about; each item a
+- **Menus** (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, with C15's menu): a real `ContextMenu`, named for what it is about; each item a
   `MenuItem` named in the palette's words, its key its accelerator key, a disabled one's help why; its opening and closing
   are the platform's menu events, so nothing is said by the announcer; closing gives the focus back where it was. A
   question still takes Esc first and its first Tab is unaffected (a menu open is closed by the edit a question's answer
@@ -5515,8 +5527,8 @@ Automation on Windows (`Avalonia.Win32.Automation`), NSAccessibility on a Mac (`
   giving back the focus, a tooltip that adds nothing to the name, a number box's parts, and Tab's and the tree's order in
   the plain view, sketch mode and choosing.
 
-**C27. What an export writes, and how it is said.** *Proposed* (22 November 2026, the roadmap's "Export and the
-slicer", for the owner): one rule for every way Swarf exports, so the simple case is one action that asks nothing and
+**C27. What an export writes, and how it is said.** *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, the roadmap's "Export and the
+slicer", for the owner; its tolerance, a body's name and Open in slicer's file *settled* by the conventions triage's choice 2 (a), and what is shown is what is exported by its choice 5 (a), the same day): one rule for every way Swarf exports, so the simple case is one action that asks nothing and
 the choices are there for those who want them.
 
 - **One place decides what is exported** (`Exports` in `Kerf.Swarf.State`): the app, `swarf export` and the
@@ -5524,12 +5536,12 @@ the choices are there for those who want them.
   compares the three on the bracket in STL, 3MF and STEP). The input is the graph, and in the app the view: what is
   selected, picked and hidden. The command line and the assistants export the graph alone, never what the maker has
   selected or hidden, even on the graph open in Swarf.
-- **What is shown is what is exported.** A body hidden in the view (C17's eye off) is left out of a mesh or a STEP,
+- **What is shown is what is exported** (*settled*, owner, 6 December 2026, the conventions triage's choice 5 (a)). A body hidden in the view (C17's eye off) is left out of a mesh or a STEP,
   said with the file (`swarf.export-hidden-left-out`), with a button in the banner to export again with it. Hiding is
   still the view's alone: no result and no file changes. (This changes C17, which said a hidden body was still
   exported.) Reasoning: a maker hides a body to print the others, or to see inside; either way the file should be
   what they are looking at, and a body left out is never left out unsaid. Every body hidden is refused,
-  `swarf.export-all-hidden`. *Changed* (22 November 2026, the print checks, C29, *proposed*): a document turned for
+  `swarf.export-all-hidden`. *Changed* (22 November 2026, the print checks, C29, *proposed*; *settled* by use, owner, 6 December 2026): a document turned for
   printing (`settings.print`) has its STL, 3MF and STEP turned the way up it prints, said
   (`swarf.export-turned-for-print`) and set down on Z = 0, unless its Turn exports is off, or written as drawn, said
   (`swarf.export-not-turned`), where the face chosen for the bed is in doubt; and an STL or 3MF of a part the print
@@ -5537,7 +5549,7 @@ the choices are there for those who want them.
 - **The tolerance is a distance** (D18 of docs/format-4.md, its meaning made true): no facet anywhere on the model
   stands further off the true surface than the document's tolerance, in millimetres, whatever the model's size. Swarf
   meshes each body with Kerf's mesher at the distance (`BodyMeshes`), checks the mesh, and gives it to Kerf's writers,
-  which write it as it is. *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3, requests 16 and 47): Swarf
+  which write it as it is. *Changed* (*settled*, owner, 6 December 2026, the conventions triage's choice 2 (a), with a body's name in a 3MF and Open in slicer's file, below; *proposed*, 24 November 2026, Kerf 0.10.0-offline.3, requests 16 and 47): Swarf
   wrote STL and 3MF itself (`MeshFiles`), as Kerf 0.9.0's exporters took a deflection only relative to each edge's size
   and made a 3MF one object; Kerf's writers now take a distance and write a 3MF of an object a body, so `MeshFiles` is
   gone. The STL's header and the 3MF's `Application` are Swarf's mark as before. **New documents start at 0.01 mm and 15°**
@@ -5560,7 +5572,7 @@ the choices are there for those who want them.
   the solid's (the difference can't pass the tolerance times the area if the tolerance is kept), is said
   (`swarf.mesh-off-tolerance`); a tolerance that would pass ten million triangles is refused (`swarf.export-too-fine`),
   and one finer than a single-precision number can hold at the model's distance from the origin is said
-  (`swarf.export-tolerance-unkept`). *Changed* (*proposed*, 26 November 2026, `fix/small-follow-ups`): **an STL of bodies
+  (`swarf.export-tolerance-unkept`). *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 26 November 2026, `fix/small-follow-ups`): **an STL of bodies
   that meet says so** (`swarf.export-stl-bodies-meet`), naming up to three pairs: an STL is one list of triangles, so
   two bodies sharing an edge give edges of four triangles, and touching or overlapping ones a mesh that runs into itself,
   which some slicers mishandle; what to try is 3MF (each body an object of its own, so a 3MF says nothing), a Join, or
@@ -5574,17 +5586,17 @@ the choices are there for those who want them.
   *largest*" only where Kerf says the point is proven (a value asked of Kerf, `proven`: a point measured from its foot
   only is past the tolerance and not proven), and otherwise "may be meshed further … Kerf couldn't confirm they're
   within it", with both figures; "at least" figures are cut down and bounds up, to four significant figures. With no
-  numbers (offline.5) the words are as before. *Changed* (*proposed*, 26 November 2026, `kerf/offline-6`): on Kerf
+  numbers (offline.5) the words are as before. *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 26 November 2026, `kerf/offline-6`): on Kerf
   0.10.0-offline.6, which carries no `proven` yet (a queued request), every such warning is said "may be", which is
   true whether or not Kerf proved the point; and **the print checks' and the fit check's meshes say it too**, in the
-  same words, among what wasn't checked (`Unchecked`), as the checks measure that mesh. *Changed* (*proposed*, 27
+  same words, among what wasn't checked (`Unchecked`), as the checks measure that mesh. *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 27
   November 2026, `kerf/offline-8`): Kerf 0.10.0-offline.8 carries `proven` (its decision 11301), so a mesh Kerf proves
   past the tolerance is said "are meshed further … at least *measured*, none more than *largest*" (the bump extruded at
   0.001 mm, the duct's check mesh at 0.01 mm), and one it only can't confirm "may be"; a node's mesh warning is said the
   same way (C10). An STL's or a 3MF's writer's warnings are kept on the export. Kerf's `largest` is said as "Kerf bounds it
   at about …", never as a most no point passes, as it is sampled on some surfaces (an offset's; request 54 asks Kerf to
   say which), and every other warning of a check's mesh is said beside the checks (C10's entry point).
-- **A solid's mesh is its as-drawn mesh, moved.** *Changed* (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3,
+- **A solid's mesh is its as-drawn mesh, moved.** *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 24 November 2026, Kerf 0.10.0-offline.3,
   request 47): **Kerf does this now, and Swarf's weld is gone.** Kerf meshes a solid as drawn, applies its own placement
   last, once, in double precision, and shares each vertex's and edge's points between the faces meeting there by the
   shape's topology (its decision 4701); `SolidMesh` reads those points and the triangles on them (`ShapeMesh.Points`,
@@ -5594,7 +5606,7 @@ the choices are there for those who want them.
   meshes again, the same triangles moved, so the mesh rests on the bed as before (within a nanometre is on it: the turn's
   arithmetic leaves some 1e-15 mm, which no printer sees). The kept files' meshes are what they were (the guard sweep holds them to the
   single-precision weld wherever that was closed). What follows is the history.
-  *Proposed* (23 November 2026, Kerf request 47, changed twice the
+  *Proposed* (23 November 2026, Kerf request 47; *superseded by* "a solid's mesh is its as-drawn mesh, moved", 24 November 2026, above; changed twice the
   same day in review): every mesh Swarf welds of a solid (an STL's or a 3MF's body, the print checks') is made one way,
   in one place (`SolidMesh`): Kerf's mesh of the solid without its own placement; each node moved once by the
   placement, in double precision (the normals turned with them, the triangles wound the other way where it reflects);
@@ -5654,7 +5666,7 @@ the choices are there for those who want them.
   strokes of 0.0254 mm, no fill) writes them as points within the export tolerance, said (`swarf.curve-approximated`).
   **Each kind of curve has one place** (`Outlines.Segment`): a new kind of sketch geometry is added there, and a kind it
   doesn't know is refused (`swarf.export-curve-unknown`), never written as something else. **A sketch is written as its
-  curves, as drawn, not as its faces** (*added* 22 November 2026, *proposed*): a sketch's faces are the regions of its
+  curves, as drawn, not as its faces** (*added* 22 November 2026, *proposed*; *settled* by use, owner, 6 December 2026): a sketch's faces are the regions of its
   curves, so where they cross (a pattern's copies overlapping, said by `swarf.sketch-curves-cross`; a line drawn
   across) Kerf splits each curve at every crossing; the pieces of one circle, arc or straight line that meet where more
   than two ends meet are joined again into the curve (each copy whole), and a piece lying along another (the edge
@@ -5718,14 +5730,14 @@ the choices are there for those who want them.
 - **No new keys.** The palette holds the exports, the tolerance's two choices (**Export tolerance: fine, 0.01 mm** and
   **coarse, 0.05 mm, for a large model**), **How large an export would be**, **Open in slicer** and **Slicer: use …**.
 
-*Changed* (*proposed*, 1 December 2026, warnings PR B; C10): **an export says every warning Kerf gave in making it.**
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, warnings PR B; C10): **an export says every warning Kerf gave in making it.**
 `Exports.Write` is taken outside any node: what Kerf raised in it (the way up's boxes, a body's box, a Boolean's clean)
 and the warnings of the volumes it read are among the file's warnings, after the writers' and the meshes', each once
 (none whose Kerf words are said already); the check of a body's mesh against its volume says the volume's own by the
 body's name ("Kerf warns about this lid's volume."). The app, the command line and the assistants show them as every
 warning of the file.
 
-**C28. What an import reads, and what it gives.** *Proposed* (22 November 2026, the roadmap's "Import", for the owner;
+**C28. What an import reads, and what it gives.** *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, the roadmap's "Import", for the owner;
 *changed* the same day by the review, below): the mirror of C27. The simple case is one action that asks nothing but an
 STL's unit (below):
 **Import…** in the palette, or a file dropped on the window, brings a STEP, FreeCAD, STL, 3MF, SVG or DXF file (or a picture to draw over) in at true size, as one
@@ -5803,7 +5815,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   shapes united only as far as their uniting is estimated to take about two and a half seconds (*changed by the third
   review*, which found the count of shapes refusing ordinary files: the bound is on a piece's size and the work, and a
   piece is united in pairs, then pairs of those, so each union stays small; *changed again*, 22 November 2026,
-  *proposed*: it was 2,000 shapes in one piece and 4,000 in the drawing, and two chains of 2,000 overlapping circles
+  *proposed*, and *settled* by use (owner, 6 December 2026): it was 2,000 shapes in one piece and 4,000 in the drawing, and two chains of 2,000 overlapping circles
   took 7.5 s or more; **the bound is now the work, not the count**, each shape's cost estimated from its pieces, by
   weights measured and fixed as constants (`DrawingSketch.UnitingLine` and the rest: a line along X or Y 0.12 ms, one at
   a slant 0.5, a circle or arc 1.9, any other curve 2.2), every piece's together at most 2.5 s (`MaxUnitingCost`).
@@ -5843,7 +5855,7 @@ node after the selected one, named after the file, one undo step. Every head imp
 - **STEP** gives a solid, each of the file's solids a body (C17), named "node, name" from the file where it names them;
   Kerf converts its unit, and Swarf reads the unit the file's representation context assigns (what Kerf applies) to say
   which it was (`… in inches, converted to mm`), warning where there is none (`swarf.import-step-no-unit`). *Changed*
-  (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3): Kerf names the units (`ModelNode.FileUnits`) and warns of a part
+  (*settled* by use, owner, 6 December 2026; *proposed*, 24 November 2026, Kerf 0.10.0-offline.3): Kerf names the units (`ModelNode.FileUnits`) and warns of a part
   that declares none and of several (`exchange.unit-missing`, `exchange.units-mixed`, its decision 4704), every
   representation checked, as Swarf's own reading did; Swarf's reading is gone and Kerf's warnings are said in Swarf's
   words, the parts Kerf names in its own as the detail. **New:** where only some parts declare none,
@@ -5859,7 +5871,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   unit is the unnamed one, warns `swarf.import-step-unit-unnamed` alone, never "read as millimetres" nor to scale it by
   25.4, which would make the part 25.4 times too large. Where some context has no length unit at all, its parts are read
   as millimetres, so `swarf.import-step-no-unit` is given as well, naming them (the review's third round: a part with no
-  unit beside unnamed inches came in 25.4 times too small, said only as converted). *Changed* (*proposed*, 25 November
+  unit beside unnamed inches came in 25.4 times too small, said only as converted). *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 25 November
   2026, Kerf 0.10.0-offline.4, request 51): Kerf keeps such a unit (`""` among the units it names) and warns of it itself
   (`exchange.unit-unnamed`, never a unit missing), so Swarf's reading of the file's unit contexts is gone: Kerf's warning
   is said as `swarf.import-step-unit-unnamed`, once however many sizes Kerf warns of, and a part with no unit at all is
@@ -5893,7 +5905,7 @@ node after the selected one, named after the file, one undo step. Every head imp
     in the inspector is the node's edit, not an answer. An STL chosen again (Choose file…) is asked too, the node's own
     unit offered first, its answer and the file one edit. A document replaced while its file is read or the question
     waits is never given the import: the question is withdrawn, said.
-  - **The guess** (`MeshImport.Guess`, *proposed*): the part's largest side with its numbers read as millimetres; the
+  - **The guess** (`MeshImport.Guess`, *proposed*; *settled* by use, owner, 6 December 2026): the part's largest side with its numbers read as millimetres; the
     last answer where the part is a likely size in it (3 mm to a metre across), else the first of millimetres, inches
     and centimetres that makes it one, else the last answer, said as no unit making it a usual size. Only an offer.
   - **The node's Unit** (`unit`, mm, cm, m or in) has no default: given is the maker's answer, Millimetres included,
@@ -5915,7 +5927,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   space before `solid` is text; one that ends before `endsolid` is said. Every number, text or binary, vertex or
   normal, is checked before the mesh is used, and one that isn't a finite number is refused: a text file's naming its
   line (a word, `1,5`, `1e999`, NaN), a binary file's naming its triangle (`swarf.import-stl-not-finite`). *Changed*
-  (*proposed*, 24 November 2026, Kerf 0.10.0-offline.3, request 39): Kerf reads a binary STL by its length and refuses a
+  (*settled*, owner, 6 December 2026, the conventions triage's choice 4 (a): a facet's normal that isn't a number is ignored, and said nowhere; *proposed*, 24 November 2026, Kerf 0.10.0-offline.3, request 39): Kerf reads a binary STL by its length and refuses a
   corner that isn't finite itself (`exchange.not-finite`), and one further than a billion of the file's unit from the
   origin (`exchange.out-of-range`, said with the same code, the limit in that unit and in kilometres); a binary file's
   normals aren't read (Kerf works them out from the corners), so one that isn't finite is no longer refused. Swarf's
@@ -5923,7 +5935,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   every number itself, for now** (review of 24 November 2026): Kerf's text reader stops at a vertex line it can't read
   and keeps the triangles before it, reporting success, so two cubes with a word in the second's first vertex came in as
   the first alone, and `1,5` as a wrong corner; the check goes when Kerf refuses such a line itself (C5's rule: a
-  workaround for Kerf is Swarf's only until Kerf is fixed). *Changed* (*proposed*, 25 November 2026, Kerf
+  workaround for Kerf is Swarf's only until Kerf is fixed). *Changed* (*settled*, owner, 6 December 2026, the conventions triage's choice 4 (a); *proposed*, 25 November 2026, Kerf
   0.10.0-offline.4, request 50): **Kerf refuses such a line itself**, so Swarf's own reading of a text file's numbers is
   gone. A vertex line that isn't `vertex` and three numbers (a word, `1,5`, `10 20`), a facet without its `outer loop`,
   `endloop` or `endfacet` (a polygon's fourth corner, which was dropped without a word), or text that ends inside a facet
@@ -5935,7 +5947,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   (`swarf.import-stl-dropped`, Kerf's `exchange.triangles-dropped`); data past the limits is `swarf.import-too-large`.
   *Changed* (*settled*, owner, 4 December 2026, Kerf request 38, Kerf 0.10.0-offline.19): **a sound closed mesh takes
   part in Booleans directly, as a solid**, and Mesh to solid stays, for when a maker wants a B-rep node explicitly. Built
-  4 December 2026 (`feat/meshes-in-booleans`), with these choices, each *proposed*:
+  4 December 2026 (`feat/meshes-in-booleans`), with these choices, each *proposed*, and each *settled* by use (owner, 6 December 2026):
   - **The value doesn't change kind; the input converts.** A mesh stays a mesh (shown as triangles, moved, turned,
     written to STL and 3MF as imported). An input marked `Parameter.MeshAsSolid` takes a mesh as the solid it bounds,
     converted where it is given, as a face given for a plane is its frame (D10): a Join's, a Cut's and an Intersect's
@@ -6003,7 +6015,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   - **The cost:** the conversion and the Boolean run in the node's evaluation, off the app's thread and stopped by the
     next edit, as every node's work is; measured figures are in the pull request (`MeshesInBooleansAppTests`,
     `SWARF_MESH_COST=1`).
-  - **A mesh in a list beside solids** (*proposed*, 24 November 2026; it was dropped from the view and every export
+  - **A mesh in a list beside solids** (*settled* by use, owner, 6 December 2026; *proposed*, 24 November 2026; it was dropped from the view and every export
     without a word) is one of the list's shapes: drawn as its triangles, a body in the view's list with its own eye, and
     counted in the bed's fit. The shapes together are then an assembly, never a part, so nothing reads the triangles as
     a solid's faces; their **Size** is each shape's own box together (Kerf's box of the assembly passes over a mesh's
@@ -6065,7 +6077,7 @@ node after the selected one, named after the file, one undo step. Every head imp
     crossing squares in a plate is their union); a loop that crosses itself is split where it crosses, each part a face,
     said. A hole that touches its outline or another hole is made by Kerf's regions too, kept even-odd. Two squares
     side by side are two faces that touch.
-  - **Open curves that branch** (*added by the second review of Make editable*, 23 November 2026, *proposed*): where a
+  - **Open curves that branch** (*added by the second review of Make editable*, 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026): where a
     DXF's or SVG's open curves meet more than two at a point, chaining them closes no path of their own (two squares
     drawn as seven LINEs, the middle once; a common-line nest of parts), and the import's rule gave no face though a
     cutter reads parts. Of each cluster of open curves joined end to end where one branches, the curves on some closed
@@ -6097,7 +6109,7 @@ node after the selected one, named after the file, one undo step. Every head imp
     their areas, and an overlap is said with its area (`swarf.import-drawing-faces-overlap`), never given quietly as
     faces stacked. How paths stand is worked out by points of each tested against the other with that tolerance, so a
     side running along another's or a corner on it is touching, never inside or crossing.
-  - **Every face faces up**, as a sketch's do (*changed* 23 November 2026, *proposed*, found by Make editable, below): a
+  - **Every face faces up**, as a sketch's do (*changed* 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026; found by Make editable, below): a
     face's outer loop is run counter-clockwise and its holes clockwise before Kerf makes it, so a path drawn clockwise in
     the file no longer makes a face facing down, which an Extrude took below the plane. The C# export makes the faces
     from the same plan, so it agrees; no kept file changed.
@@ -6117,7 +6129,7 @@ node after the selected one, named after the file, one undo step. Every head imp
     images, `use`, hatches, dimensions, inserted blocks, points, hidden shapes, layers switched off or frozen, circles and
     ellipses of no size, splines whose knots go back; strokes' widths over a tenth of a millimetre said. A path of an
     outline whose ends nearly meet (within 0.05 mm) is left open, said with the gap.
-- **Make editable** (*added* 23 November 2026, *proposed*; the roadmap's "a drawing made editable as sketch geometry"):
+- **Make editable** (*added* 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026; the roadmap's "a drawing made editable as sketch geometry"):
   one command, **Make editable**, in the palette, on the node's menu and under the file in the inspector of an Import
   drawing, of the one shape (`Editable.Unavailable`: nothing selected, several, not an imported drawing, suppressed, its
   file not read, its sketch not worked out or failed, a sketch open), turns the drawing into an ordinary **Sketch**
@@ -6191,7 +6203,7 @@ node after the selected one, named after the file, one undo step. Every head imp
     reads it, and the file on the disk is left. An outline with no fill that was a construction line stays one, which a
     sketch leaves out of its result, so an SVG or DXF export of it no longer draws it: said. What the import left out of
     the file (text, images) is said not to be in the sketch either.
-- **3MF** (*added* 23 November 2026, *proposed*; the import lane had left it out, as Kerf reads none, request 37;
+- **3MF** (*added* 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026; the import lane had left it out, as Kerf reads none, request 37;
   *changed by its review* the same day) gives a **mesh**, on the path an STL takes, read by Swarf's own reader
   (`ThreeMfReader`). **Behind one boundary:** whatever a damaged file makes .NET throw (a zip directory whose count lies,
   a part that ends early, relationships that aren't XML, a mesh inside a mesh) is the reader's own refusal, "damaged",
@@ -6586,7 +6598,7 @@ node after the selected one, named after the file, one undo step. Every head imp
     built: the tests' documents are zips written by hand in FreeCAD's documented layout, their shapes Kerf's BREP. They
     test Swarf's reading of that layout, not that the layout is FreeCAD's in every detail. **The first real document
     opened is the real test**, and one that reads wrongly is to be reported with the file.
-- **A reference image** (*added* 23 November 2026, *proposed*; the roadmap's "a reference image scaled by two points";
+- **A reference image** (*added* 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026; the roadmap's "a reference image scaled by two points";
   *changed by its review* the same day): a node of its own kind (`import.image`, **Reference image**) whose result is a
   **picture** (`PictureValue`, `ValueKind.Picture`), never part of the model. Its **file** is kept and read by the rules
   above (in the document or beside it, read without asking only inside the document's folder by real path, a missing one
@@ -6641,7 +6653,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   draft 34, unless another lane takes it first), and they must land **before the format freeze (F13)**; a file without
   them means each off, and contrast unchanged. **Worked out once for each change**, on the decoded picture, off the UI
   thread, and kept (cached) until the picture or one of them changes, so a drag in the view never redoes it.
-- **A document's text in the exported C# is never code** (*added* by the review, 23 November 2026, *proposed*; C9): a
+- **A document's text in the exported C# is never code** (*added* by the review, 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026; C9): a
   picture's file name holding U+2028 had ended its comment. There are two ways in (`CodeText`): `Comment` (every line
   ending C# knows, CR, LF, U+0085, U+2028 and U+2029, and every control character a space, and `*/` broken) and
   `Literal` (each escaped). Every place the export writes a document's text goes through one: node names in the
@@ -6653,7 +6665,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   a file on the window, and the inspector's **Read it**, **Take the new file**, **Keep it in the document**, **Make
   editable** and **Choose file…**.
 
-**C29. What the print checks say, and which way up a part prints.** *Proposed* (22 November 2026, the roadmap's
+**C29. What the print checks say, and which way up a part prints.** *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, the roadmap's
 "Print checks", for the owner): three questions decide whether a first print works (does it fit the bed; what will
 droop or need supports; what is too thin), and a maker new to printing doesn't know to ask them. The simple case is one
 command on a finished part that asks nothing and shows the answers on it; the figures are there to change for those who
@@ -6718,7 +6730,7 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   bed under the lowest point of all of them. **One bed in the view:** while the part is turned, the view's own bed on Z
   = 0 isn't drawn; the bed it prints on is drawn by the print checks, a plane against the face chosen, under the part
   shown as modelled.
-- **What is checked is what is exported** (`Exports.Items`): the selected part, else the model's result; a body hidden in
+- **What is checked is what is exported** (`Exports.Items`): the selected part, else the model's result (the model's end once the conventions triage's choice 3 (b) is built, C17); a body hidden in
   the view left out, said. An imported mesh (C28) is said and not checked (`swarf.print-mesh`), with Mesh to solid as
   the way: Swarf checks what it measures from a true surface. One beside solids in a list is said not checked by name,
   the bed's fit included, and the solids are checked.
@@ -6731,7 +6743,7 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   above the bed** (the printer's figure, 0.2 mm unless given, so 0.1 mm): a slicer cuts each layer at its middle, so such
   a face is printed in the first layer and is no ceiling or overhang; counted and said with what was left out ("lower
   than half the first layer (0.1 mm of 0.2 mm) above the bed … a slicer cuts each layer at its middle"). A face between
-  half the first layer and the whole is printed by the second layer over air, and is judged as any face (*proposed*,
+  half the first layer and the whole is printed by the second layer over air, and is judged as any face (*settled* by use, owner, 6 December 2026; *proposed*,
   rounds 5 and 6 of the threads review, 23 November 2026: a through thread's mouth, P/16 above the bed, was said as "A flat
   ceiling 10.2 mm across … likely to sag"; then the whole layer hid a ceiling on a 0.15 mm foot. A mouth P/16 deep at
   half a layer or more, a pitch of 1.6 mm or more, is said); and small round holes up to Ø6 mm at any tilt (`PrintLimits.SmallHole`):
@@ -6744,7 +6756,7 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   plain bore; C22 has what is said of one). A flat ceiling held at
   both sides (the faces across its outline go down from it on both sides of one of its widths) no wider than the bridge
   limit is a **bridge**, a quiet note; wider, a long bridge, said; held on one side, a ledge, an overhang. *Added* (nut
-  traps, 23 November 2026, *proposed*), measured on a nut trap's pocket printed upside down, where the rules alone
+  traps, 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026), measured on a nut trap's pocket printed upside down, where the rules alone
   misled: **a ceiling is held at both sides too where, in some direction (every 5°), every line a slicer could lay
   across it (24, evenly) ends on a held edge at both ends**, its span the longest such line where that is shortest (a
   stepped bridging layer's piece, held on the hexagon's two sides that meet, read as an overhang needing supports; it is
@@ -6807,7 +6819,7 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   a cylinder's or cone's sliver triangles are measured along their length; a thin place bounded by faces of its own is
   measured on every triangle, and a slope is found to within half the limit. Said under the limit by more than 0.02 mm
   (the mesh's two sides' tolerance): plates of 0.5 and 0.77 mm are walls, 0.79 and 0.8 aren't. *Added* (nut traps, 23
-  November 2026, *proposed*): **a flat skin** (a thin place measured up and down everywhere, within 15° of the way up) is
+  November 2026, *proposed*; *settled* by use, owner, 6 December 2026): **a flat skin** (a thin place measured up and down everywhere, within 15° of the way up) is
   no wall: it prints as layers, not nozzle lines across, so it is said as a skin (`swarf.print-flat-skin`), quietly
   where it is at least one layer thick and with "a slicer may leave it out" where it is thinner. A sacrificial layer of
   0.2 mm read as "a wall 0.2 mm thick … may not print with a 0.4 mm nozzle". *Changed* (the first review): judged by
@@ -6849,7 +6861,7 @@ drawn by hand too), was in doubt (`swarf.export-not-turned`, `swarf.print-way-up
 the other way up. The face's node is the node its Of reaches, a group by its shape's node, and a group on the way hands
 its shape on unchanged. Kept files with a face on the bed (`print/`) are in the sweeps.
 
-*Changed* (*proposed*, 1 December 2026, warnings PR B; C10): **the print checks, and the way up alone, say what Kerf
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, warnings PR B; C10): **the print checks, and the way up alone, say what Kerf
 warned in them.** The checks are taken outside any node: what Kerf raised in them that no mesh carries is said apart
 (`PrintReport.KerfWarned`), as "Kerf warned in the checks", each once, counted, with Kerf's code, never among what they
 couldn't cover, and the summary adds "Kerf warned in the checks (n)"; the way up (`PrintWayUp.Warnings`) says
@@ -7163,7 +7175,7 @@ splines, say) is no longer boxed by its edges alone (12405), but its optimal box
 (Kerf's own case is still 0.167 short). Kerf's two open gaps (12403, a trimmed face's optimal box cut back to its edges;
 12406, extreme weights) are left to K-40b.
 
-*Changed* (*proposed*, 1 December 2026, warnings PR B; C10; the rest of C30 stands as settled): **Kerf's other warnings
+*Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, warnings PR B; C10; the rest of C30 stands as settled): **Kerf's other warnings
 in a check are said.** Each step of a run is taken outside any node (the items, each item's bodies and boxes, each pair):
 what Kerf raised in it that no distance or intersection carried (a box, a Boolean's clean) and the warnings of the
 volumes it read (an overlap's) are said apart (`FitReport.KerfWarned`), as "Kerf warned in the check", each once,
@@ -7193,7 +7205,7 @@ translation of it.
   Chinese and Korean (Dutch and Korean added by the owner, 2 December 2026). They are translated by AI, and **marked so in the app** (**Machine-translated**, in that language, where the
   language is chosen and in About Swarf) until a native speaker has reviewed that language, when the mark comes off.
 - *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
-  blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own.
+  blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own. *Changed* (*settled*, owner, 6 December 2026, the conventions triage's choice 9 (b), with his note on languages the same day; not yet built, and done last before 1.0 as above): **a string missing from a language is shown in English, never blank, and a release build fails on any string missing**, where a list would let one ship. **The language follows the system's**, and can be changed on its own. **Kerf's messages are in the language Swarf runs in:** Swarf hands its language to Kerf, so Kerf never takes one from the machine (Kerf's own rule, 24 November 2026), and Swarf's English is British, so Kerf's messages in Swarf are in British English too. **Kerf and Swarf support the same languages**, English and the ten above: a release check fails where either supports a language the other doesn't, or Kerf lacks a string Swarf can show. Kerf's half is done last before 1.0, beside Swarf's.
 
 ## The viewer
 
@@ -7247,7 +7259,7 @@ translation of it.
   orbit), so the host can put its caret there and keep the box open; a mouse can't drag a selection within it. It's drawn by the viewer as an Avalonia box over the view would be under the browser's canvas. **A mark's weight
   and dashes** are the host's (`Mark.Width`, `Dash`, `Along`), drawn in a run for each, so a host never has to tell its
   marks apart by colour alone; **a legend line's swatch** can be drawn as such a line (`LegendLine.Width`, `Dash`,
-  `Ends` for grips). *Proposed* (21 November 2026): **a double-click on the model is the host's first** (a host
+  `Ends` for grips). *Settled* by use (owner, 6 December 2026; *proposed* 21 November 2026): **a double-click on the model is the host's first** (a host
   command, `DoubleClickTaken`, given everything under the pointer of every kind): where the host takes it (Swarf enters
   sketch mode on a sketch's lines, C15), the view doesn't face the surface; where it doesn't, or nothing is set, the
   view faces it, as it always has. **A double-click on the drawing plane** is said after its second click (`PlaneDoubleClicked`),
@@ -7265,10 +7277,10 @@ translation of it.
   rest (the sketch's faces, the marks, the notes) is always drawn over them and never shares a depth with them. With no
   underlay a frame is drawn exactly as before.
 - *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner, but for the
-  model's end and the drawing order of every frame, below, which stay *proposed* for the owner; *proposed* the same day,
+  model's end and the drawing order of every frame, below, which stayed *proposed* for the owner (the model's end *settled*, and the drawing order *settled* by use, owner, 6 December 2026, below); *proposed* the same day,
   the roadmap's "Measure and context", for the owner to confirm; revised the same day after its review): **the rest of
   the model behind the selected node, and a colour and an eye for each body.**
-  - **The model's end** (*proposed*, for the owner; `Shown.End`) is the last node of the graph (of the function's body,
+  - **The model's end** (*proposed*, for the owner; *settled*, owner, 6 December 2026, the conventions triage's choice 3 (b), below; `Shown.End`) is the last node of the graph (of the function's body,
     while one is edited) that gives a part, or a list or a group with a part in it: found going back from the last node
     past every node that gives something else (a sketch begun for the next feature, a number, a plane). A node still
     being worked out, or failed, counts as the end if what it gives can't be told to be something else (`Chains.Gives`:
@@ -7276,12 +7288,12 @@ translation of it.
     out. A function's body is the same rule on the body, as previewed, since the body's steps aren't where the graph
     puts them. The status line names it ("the rest of the model (bracket) ghosted behind it"). **This differs from what
     exporting takes:** export writes the graph's last node (`ShapeExport.Write`), so where the graph ends in a sketch or
-    a number, the view ghosts the last part while export says the last node isn't a solid. Put to the owner.
-    *With suppress* (*proposed*, 22 November 2026): a node that is off and hands a part on counts as that part, so the
+    a number, the view ghosts the last part while export says the last node isn't a solid. Put to the owner. *Settled* (owner, 6 December 2026, the conventions triage's choice 3 (b); not yet built): **with nothing selected, export and `check` take the model's end**, as the view shows, and say which node they took where it isn't the last; a selected node is exported as now; the app, the command line and the assistants alike (`Exports.Items`). Until it is built they take the graph's result, as below.
+    *With suppress* (*proposed*, 22 November 2026; *settled* with the model's end, owner, 6 December 2026): a node that is off and hands a part on counts as that part, so the
     model whose last Cut is suppressed is the plate, not the tool; one off with nothing is passed over, as a delete
     takes it away. Export and `check` don't follow this: they take the graph's result (`GraphResult`, D20's last
     top-level node, stepping back only over one off with nothing), and the two differ, as before suppress; the
-    owner's question whether export should take the model's end stands. Selected, a node that is off shows what it hands on,
+    owner's question whether export should take the model's end stood until his ruling above. Selected, a node that is off shows what it hands on,
     the note saying "fillet1 is suppressed; showing the model without it."
   - **What's shown.** Whenever the selected node isn't the end: the selected node's own shape solid, picked and
     measured as before, and the end's result behind it, each shape an item whose id ends `/model`
@@ -7306,7 +7318,7 @@ translation of it.
     what is drawn** (so a hidden rest is left out, a change from "the ghost included" above); the command is
     **disabled, saying why, when the selection is the whole model** (the end selected, or nothing). **Colour is never
     the only cue**: the state's name is always said in words.
-  - *Built* (3 December 2026, `feat/ghosted-or-hidden`, *proposed* where it goes beyond the ruling): one command,
+  - *Built* (3 December 2026, `feat/ghosted-or-hidden`, *proposed* where it goes beyond the ruling; *settled* by use, owner, 6 December 2026): one command,
     `view.model-behind`, toggles the state that applies where the maker is: the sketch's own (`ModelBehindSketch`) in
     sketch mode, else the rest of the model's (`ModelBehind`), so Shift+G in sketch mode never changes a state sketch
     mode doesn't show (`RestOfTheModel.Toggle`). `Shown.Rest` and `Shown.BehindSketch` say the state where one applies,
@@ -7347,7 +7359,7 @@ translation of it.
     solid edge, the solid edge is drawn over it in its own colour. No headless pixel check exists (the viewer draws
     only through a GPU), so the order of the calls is what the tests check (`GhostOrderTests`); the pixels are the
     browser's, in the guide's pictures.
-  - *Proposed* as a decision of its own (21 November 2026, after the second review): **the surroundings are drawn after
+  - *Settled* by use (owner, 6 December 2026), *proposed* as a decision of its own (21 November 2026, after the second review): **the surroundings are drawn after
     the model and before every mark, in every frame**, ghost or none. The see-through ground (the grid, the bed, the
     origin's axes) tints all of the model below it alike: its faces, its picked and hovered faces (drawn again before
     the ground, so a picked face below it is tinted as the rest of the model is, never half and half) and its edges.
@@ -7408,18 +7420,18 @@ translation of it.
     (above); otherwise it is shown again. Selecting a node that doesn't draw it lets go of it, and so does a result that
     fails and is mended (while it failed, nothing of it was drawn), or one that changes it beyond knowing (said). While a body is hidden, the list and the
     status line say it is still part of the model: measured in the selection's size and checked against
-    the bed. *Changed* (C27, proposed, 22 November 2026): **a hidden body is left out of an export**, said with the
-    file, with a button to export again with it; it was exported before. Hiding a body lets go of the picks on it, and pinned measurements on it are hidden with it (said).
+    the bed. *Changed* (C27, proposed, 22 November 2026; *settled*, owner, 6 December 2026, the conventions triage's choice 5 (a)): **a hidden body is left out of an export**, said with the
+    file, with a button to export again with it; it was exported before (C17's settled text, *superseded by* C27 and that ruling). Hiding a body lets go of the picks on it, and pinned measurements on it are hidden with it (said).
     **Show all** (A) shows every body again, and is offered only while something drawn now is hidden.
 - **The viewer draws its own overlays** (view cube, pivot marker, highlights, the toolbar near the selection), in both
   heads. *Settled* (owner, 14 November 2026, with C19); proposed after spike B because in the browser the viewer's
   canvas covers anything Avalonia draws on top of it, and the two heads should behave the same.
 
-- *Proposed* (22 November 2026, `view/reaching-things-from-where-you-are`; C15's menu and navigation presets): **the
+- *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, `view/reaching-things-from-where-you-are`; C15's menu and navigation presets): **the
   menu's click, the presets and the pinch are the viewer's.** `MenuRequested` (a right-click, or a left click with
   `Modifiers.Menu`, Ctrl on a Mac, let go within the click's slop, with everything under it of every kind; never on the
   press, after a drag, on the view cube, or while the list under the pointer is open); `Navigation` (`NavigationSettings`:
-  the preset deciding what a drag with each button does, by the keys held as it went down, a left drag always orbiting;
+  the preset deciding what a drag with each button does, by the keys held as it went down, a left drag always orbiting (*superseded by* D5, 1 December 2026, and keys step 3, below: a left drag boxes in Swarf's own, and orbiting by it is a setting, **Left drag orbits**);
   the wheel reversed; zooming to the pointer or the middle; a scroll that pans by `ScrollStep` pixels a step, Ctrl with it
   zooming); `Magnify` (a pinch, zooming about a point by how much larger, one step back a run, as the wheel's). The
   desktop's viewer turns a Mac's `PointerTouchPadGestureMagnify` and a touch screen's `Pinch` into `Magnify`, and gives the
@@ -7436,7 +7448,7 @@ translation of it.
   right, so a mouse's back and forward buttons may pan or open the menu there, where the desktop steps through the
   camera's history.
 
-- *Proposed* (22 November 2026, `view/handles-and-placement`; C15's handles): **handles are a host command**
+- *Settled* by use (owner, 6 December 2026; *proposed* 22 November 2026, `view/handles-and-placement`; C15's handles): **handles are a host command**
   (`ViewerSession.Grips`, each a `GripMark`: an arrow or a ring, its value's words and whether it is refused or has the
   keys), drawn over everything with the host's marks in the accent colour (the error colour where refused), a fixed size
   on screen; hit by their own segments within `GripReach` (8 pixels); a drag said as millimetres along the handle's line
@@ -7444,14 +7456,14 @@ translation of it.
   `LetGoOfGrip` for the host's Esc. Never picked, fitted to, boxed or exported. Only a legible handle is drawn or hit
   (`GripLegible`: 20° from end on or edge on, a ring 24 pixels across its narrower half; C15's handles), and none within
   `GripGap` (16 pixels on screen) of an arrow's tip or a ring's knob or centre.
-  *Proposed* (23 November 2026, `view/triad-rings-and-squares`; C15's triad): a third shape, **a square**
+  *Settled* by use (owner, 6 December 2026; *proposed* 23 November 2026, `view/triad-rings-and-squares`; C15's triad): a third shape, **a square**
   (`GripShape.Square`: its plane's normal, its first way, and its two values, `Along` and `Across`), drawn a fixed size
   on screen and taken anywhere inside it as drawn, a drag said as millimetres along both ways where the ray meets its
   plane (`GripDraggedInPlane`, `GripPlaceInPlane`); legible 20° from edge on, as a ring. A ring may ask to be drawn only
   where its radius on screen is at least so many pixels (`GripMark.LeastRadius`, `GripArrowsReach`), and an arrow only
   where its head, as seen, stands clear of a box in the scene (`GripMark.ClearOf`), except while it is held. (Both
-  replaced the same day, below.)
-  *Proposed* (23 November 2026, after the triad's second review; **in place of** the hitting both lanes wrote above):
+  replaced the same day, below: *superseded by* "one rule for taking a handle"; `GripMark.ClearOf` is gone, and `LeastRadius` stays.)
+  *Settled* by use (owner, 6 December 2026; *proposed* 23 November 2026, after the triad's second review; **in place of** the hitting both lanes wrote above):
   **one rule for taking a handle.** Every handle is drawn whole while legible (20° from end on or edge on; a ring's least
   radius), and a press takes the nearest within `GripReach` (8 pixels) of its drawn lines, an arrow before any other,
   none within `GripGap` of an arrow's tip or a ring's knob or centre, as before. **A handle shown without being asked
@@ -7590,7 +7602,7 @@ sketch's starters and drawing replace them, docs/sketch-nodes.md part 3. Helix a
   solving the drawing again with the dimension rows' results, which gives the row's own solution bit for bit. The
   viewer knows nothing of sketches (C17): it draws the app's marks (coloured lines) and notes (labels pinned to points).
 - **Sketch mode** (part 3): in from the inspector's **Draw in the view** or the palette (the selected sketch, a
-  dimension row's sketch, or the nearest above); *proposed* (21 November 2026), also by a double-click on the sketch's
+  dimension row's sketch, or the nearest above); *proposed* (21 November 2026; *settled* by use, owner, 6 December 2026), also by a double-click on the sketch's
   lines in the view, what was double-clicked selected, or on its row or one of its nodes' rows (C15's table); the camera turns to look straight down; a bar above the view (not over
   it, for the browser) has the tools (Select S, Line L, Rectangle R, Circle C, Arc A, Tangent arc T, Point P), Construction, a hint
   and Finish. The viewer has a drawing plane: clicks on it are points, not picks, and the pointer's point is reported
@@ -7887,7 +7899,7 @@ from the lines it would add (`SketchCommands.Outline`), and says in the bar what
   arc's end left free as Mirror's half circle is), its count fixed once made. Ellipses and splines need new kinds of
   entity, so new nodes and a new form in the file. *(Built: the next entry; patterns and offsets the one after it.)*
 
-*As built (ellipses and splines, the roadmap's phase 2, 22 November 2026; proposed, for the directing session to settle;
+*As built (ellipses and splines, the roadmap's phase 2, 22 November 2026; proposed, for the directing session to settle, and *settled* by use, owner, 6 December 2026;
 the file's form in `docs/format-4.md`, D11's "as built (ellipses and splines)", draft 17, draft 20 once merged):*
 
 - **Two kinds of geometry and two dimensions:** `geometry.ellipse` (`ellipse ID (centre) (major) MINOR`: its centre,
@@ -7940,7 +7952,7 @@ the file's form in `docs/format-4.md`, D11's "as built (ellipses and splines)", 
   point, Symmetric each, and an ellipse by its centre and its axis's end, its minor radius drawn the same and left free,
   said (Kerf has no Equal for ellipses). Fillet rounds a corner of two lines, and names what else ends there ("a line and
   a spline end here").
-- *After the review* (22 November 2026, *proposed*): **a tool's helpers go with their curve.** A construction line a
+- *After the review* (22 November 2026, *proposed*; *settled* by use, owner, 6 December 2026): **a tool's helpers go with their curve.** A construction line a
   tool made for a curve and named for it (`ID_major_axis`, `ID_minor_axis`, `ID_closing`) is the curve's helper while
   every constraint and dimension on it names the curve too; deleting the curve deletes it in the same step, said in the
   bar ("with its helpers …"). One that something else has come to hold (a dimension of an axis, a point joined to its
@@ -7960,7 +7972,7 @@ the file's form in `docs/format-4.md`, D11's "as built (ellipses and splines)", 
   stored form for its place.
 
 *As built (pattern and offset within a sketch, live, the roadmap's phase 2, 22 November 2026; proposed, for the directing
-session to settle; the file's form in `docs/format-4.md`, D11's "as built (patterns and offsets)", draft 22):*
+session to settle, and *settled* by use, owner, 6 December 2026; the file's form in `docs/format-4.md`, D11's "as built (patterns and offsets)", draft 22):*
 
 - **Three nodes of geometry that make geometry**: `geometry.pattern-line` (**Pattern in a line**; text `pattern-line row of
   hole slot count 5 spacing 10 mm [whole] [along bottom] [angle 30°]`), `geometry.pattern-circle` (**Pattern round a
@@ -8032,7 +8044,7 @@ session to settle; the file's form in `docs/format-4.md`, D11's "as built (patte
 - **Not built**: a pattern's or an offset's sizes shown as dimensions in the view and typed over there (they are changed in
   the inspector); an offset of an ellipse or a spline. *(Copies taking part in the solve: built, the next entry.)*
 
-*As built (copies in the solve, Kerf request 36, 4 December 2026; proposed, for the directing session to settle; the
+*As built (copies in the solve, Kerf request 36, 4 December 2026; proposed, for the directing session to settle, and *settled* by use, owner, 6 December 2026; the
 design approved by the directing session the same day, with its three rulings; draft 38, `docs/format-4.md` D11's "as
 built (copies in the solve)"):*
 
@@ -8096,7 +8108,7 @@ built (copies in the solve)"):*
   solve, a press on a copy redirected to its original (`SketchDerived.Original`), and the kept file
   `problems/copy-held-to-its-own-source` (now `forms/sketch-with-a-copy-held-to-its-source`, as it solves).
 
-*As built (another answer near, Kerf request 24, 4 December 2026; proposed; the owner's ruling of the same day: only for
+*As built (another answer near, Kerf request 24, 4 December 2026; proposed, and *settled* by use, owner, 6 December 2026; the owner's ruling of the same day: only for
 sketches that follow model edges):* a sketch that follows its model edges is asked, on the answer following ends on (the
 last step, or the one solve where no edge moved; never a step on the way, a drag frame or a tool's preview), whether
 another answer lies within **0.01 mm** (`SketchFollow.Nearness`, `OtherAnswerWithin = SketchFollow.Distinct`, the
@@ -8119,7 +8131,7 @@ it names), with what Kerf can prove (fewer copies, a spacing and way given). A t
 is *requested* of Kerf, request 69 (option (b)). Holding a line pattern's step by fixed points where its spacing and
 angle are given, rather than by a length and an angle, is what keeps the everyday row silent.
 
-*As built (a sketch's Faces from, 23 November 2026, *proposed*; draft 32, `docs/format-4.md` D11's "as built (a
+*As built (a sketch's Faces from, 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026; draft 32, `docs/format-4.md` D11's "as built (a
 sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand alike):*
 
 - **One word:** a Sketch's **Faces from** (`faces`, under More options) is the import's (C28): **Every region**
@@ -8148,7 +8160,7 @@ sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand al
   differs from the import's Every closed path:* the import cuts outlines that cross each other into pieces and makes
   each a face, warning (`swarf.import-drawing-loops-cross`); here their overlap, inside two loops, is a hole. Make
   editable takes Every region for such a drawing (C28).
-- **The rule, as the second review left it** (*changed*, 23 November 2026, *proposed*; it found a plate lost without a
+- **The rule, as the second review left it** (*changed*, 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026; it found a plate lost without a
   word where its outline was open by a thousandth, a corner open by 5·10⁻⁷ mm and a bow tie that threw Kerf's and .NET's
   exceptions out of the evaluation, and a plate of 1,600 holes taking 12.5 s against Every region's 0.9 s):
   - **One tolerance for ends that meet: 10⁻⁶ mm** (`SketchFaces.Meets`, the importer's own `DrawingSketch.Closes`, and
@@ -8205,7 +8217,7 @@ sketch's Faces from)"; for Make editable, C28, and for a sketch drawn by hand al
 - **Exported C#** writes a constraint's own words by their place (symmetric's `about`, fix's `at`, on's `within`), never
   by their spelling (*changed by the second review*: `on o.end at`, a point held on a line named `at`, was exported as
   `On("…", "o.end")` with no curve, which doesn't compile).
-- **A large sketch drags its curves alone** (*added by the review*, 23 November 2026, *proposed*): past 150 curves
+- **A large sketch drags its curves alone** (*added by the review*, 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026): past 150 curves
   (`ModelView.LargeSketch`) a drag shows the curves following the pointer and works the faces out when let go, said in
   the view's status line ("This sketch has 1,800 curves: its faces are worked out when you let go"). **A large sketch
   opens without blocking** (*changed by the second review*, which found a 2,000-curve sketch holding the UI thread for
@@ -8369,7 +8381,7 @@ it needs.**
   a list's or a group's node pass it on. Only sketches on different planes combined (or regions of curves that are no
   sketch) have none. A Revolve of one about the sketch's vertical is its error, `swarf.no-sketch-plane`, in true words
   for the case, its advice naming the fixed axes that work where the faces lie in one plane, and otherwise saying to
-  combine sketches on one plane or revolve each on its own (D10's as built). *Proposed* (the same review): **a fixed
+  combine sketches on one plane or revolve each on its own (D10's as built). *Settled* (owner, 6 December 2026, the conventions triage's choice 7 (a); *proposed* in the same review): **a fixed
   axis that doesn't lie in the sketch's plane warns,** `swarf.axis-off-plane`, whether it is at a slant to the plane
   or parallel but off it. It says the sketch is swept round a line outside its plane, and to choose the sketch's
   vertical or horizontal if that isn't meant. The sketch's own axes and a fixed axis in the plane say nothing.
@@ -8761,7 +8773,7 @@ Swarf's table was checked figure by figure against published tables of what each
 figure and source.
 
 *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner, but for the least
-shoulder of 1 mm, which stays *proposed* for the owner; *proposed* the same day, fix/operations-after-the-soak, from the
+shoulder of 1 mm, which stayed *proposed* for the owner (*settled*, owner, 6 December 2026, below); *proposed* the same day, fix/operations-after-the-soak, from the
 soak of the shipped models): **what was quiet and wrong after a change of size is loud.**
 
 - **A counterbore or a countersink leaves a shoulder for the head.** The seat ends at the counterbore's depth, or where
@@ -8770,7 +8782,7 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   another hole than the one asked for are ("The counterbore is 5.4 mm deep, and reaches the far side of the target at
   holes 1 and 2, so it leaves no shoulder for the screw's head to sit on: each would be a plain hole as wide as the
   head, not the one asked for."), with what works: a thicker target (by how much), a shallower Custom counterbore for a
-  screw with a lower head, a smaller Size, or Plain for Kind. Less than **1 mm** under the head (*proposed*, for the
+  screw with a lower head, a smaller Size, or Plain for Kind. Less than **1 mm** under the head (*settled*, owner, 6 December 2026, the conventions triage's choice 6 (a), fixed; *proposed*, for the
   owner; `BuiltIn.LeastShoulder`), anywhere round it, warns, `swarf.hole-shoulder`, as the hole is the one asked for but
   may not hold: a millimetre is four or five layers of a print, and about the least a plastic shoulder takes tightening
   on. Told by probing the target at sixteen points round each hole, half way between the hole and the head, just under
@@ -8857,7 +8869,7 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
 
   *Known, and left as they are:* a pattern joined to its own solid whose copies are apart from each other gives several
   solids and says nothing; pins that no longer go through a plate made thicker cut blind holes from below, and say
-  nothing, as they still cut. *Changed* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): both are said.
+  nothing, as they still cut. *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): both are said.
   **Copies joined to their own solid that stand apart** are `swarf.join-apart`, naming them as the maker counts them
   ("2 of the pattern's 3 don't touch the solid itself or a copy joined to it …: the last 2, numbers 2 and 3, so the result
   is 3 separate solids"), found only where the result has more solids than the solid copied (each piece found in the
@@ -8950,7 +8962,7 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
 
 *Settled* (21 November 2026, by the session directing "Closing the gap", and reported to the owner, but for the
 exception it makes to decision 2 of docs/sketch-nodes.md, a path sketch that crosses itself or looks meant to close now
-warning, which stays *proposed* for the owner; *proposed* the same day, fix/sketch-loud-fixes, for the directing session
+warning, which stayed *proposed* for the owner (*settled*, owner, 6 December 2026, the conventions triage's choice 8 (a)); *proposed* the same day, fix/sketch-loud-fixes, for the directing session
 to settle; changed after its review the same day): **quiet faults around sketches made loud.**
 
 - **Every id in a sketch means one thing** (C7, C20). A constraint, a dimension, a removal, the assistants' tools and a
@@ -9006,7 +9018,7 @@ to settle; changed after its review the same day): **quiet faults around sketche
   end too, as a Sweep refuses pieces that don't. Beside crossings, ends that nearly meet aren't listed (a grid's tails a
   millimetre apart would be noise). A path whose ends are far apart and that crosses and rests on nothing says nothing,
   as decision 2 of docs/sketch-nodes.md has it; this changes decision 2's "a path sketch: no warning" for a sketch that
-  looks meant to close (proposed there, for the owner).
+  looks meant to close (proposed there, for the owner; *settled*, owner, 6 December 2026, the conventions triage's choice 8 (a): decision 2 holds for a path that is genuinely open).
 - **Lengths and places in these messages are in millimetres**, as every message of Swarf's and Kerf's puts a length into
   words (the document's unit is the inspector's and the graph's, not the messages').
 - **Cost:** for 200 lines in 50 joined rectangles, 0.6 ms a solve beside 300 ms for the whole sketch (curves passed over
@@ -9034,7 +9046,7 @@ to settle; changed after its review the same day): **quiet faults around sketche
   re-review, 21 November 2026): to the hundredth, every figure of the message to the same places, by the one helper
   every hole message uses (above, under "what was quiet and wrong after a change of size").
 
-*Proposed* (phase 3's feature depth, 21 November 2026; `docs/format-4.md`, D13's as built): **how far an Extrude goes,
+*Settled* by use (owner, 6 December 2026; *proposed* in phase 3's feature depth, 21 November 2026; `docs/format-4.md`, D13's as built): **how far an Extrude goes,
 its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exactly, and what it can't do refused:
 
 - **Extent** gains **Up to a face** and **Through**; Distance is used only for One way and Symmetric. *Up to a face* is
@@ -9083,12 +9095,12 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   accepted, and beyond it accepted with the warning `swarf.taper-unchecked`, saying the taper couldn't be checked
   closely enough, never refused in untrue words and never silent. It applies where Kerf drafts the sides (lines and
   arcs); a side of any other curve Kerf lofts to the offset copy, whose volume isn't that integral. *Changed*
-  (fix/taper-words-and-chosen-by-words, 22 November 2026; *proposed*): where the outline can't be offset there is
+  (fix/taper-words-and-chosen-by-words, 22 November 2026; *proposed*; *settled* by use, owner, 6 December 2026): where the outline can't be offset there is
   nothing to integrate, and the taper Kerf built is accepted with `swarf.taper-unchecked`, saying the profile can't be
   offset so there is nothing to compare its volume with, where before it was accepted saying nothing (the letters X and
   x of Liberation Sans, lines only, tapered 1° over 1 mm: Kerf drafts them, and its planar offset of them fails); the
   same where a lofted profile can be offset at the far end but not part of the way along. *Changed again*
-  (fix/follow-ups-after-the-phase-3-reviews, 22 November 2026; *proposed*): **a profile of straight sides is offset by
+  (fix/follow-ups-after-the-phase-3-reviews, 22 November 2026; *proposed*; *settled* by use, owner, 6 December 2026): **a profile of straight sides is offset by
   Swarf itself** where Kerf can't offset it even a hair (`FeatureDepth.Straight`): each corner's mitred point moves
   straight, so each side's length is linear in how far the sides have moved (none may reach nothing) and the area is
   A + P·d + K·d², K the sum of the tangent of half the turn at each corner (less than nothing where it turns away);
@@ -9098,7 +9110,7 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   over 1 mm is refused as part of the profile closing 0.58 mm along, advising 18.63°, where it was refused as Kerf
   couldn't build it with nothing to advise. `swarf.taper-unchecked` stays only where neither Kerf's offset nor this
   can be made. *Changed* (ellipses and
-  splines, after their review, 22 November 2026; *proposed*): **the guard applies to lofted sides too**, wherever the
+  splines, after their review, 22 November 2026; *proposed*; *settled* by use, owner, 6 December 2026): **the guard applies to lofted sides too**, wherever the
   outline can be offset all the way along, by the adaptive rule above (its own error known, `swarf.taper-unchecked`
   past it): the loft of a free-form side is inexact where it meets another side at a corner (a spline arch over its
   floor: Kerf's 1421.579 mm³ against 1422.513 at 20° over 4 mm; the letter C), which is refused, saying the loft is
@@ -9129,7 +9141,7 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   lofts): Kerf 0.9.0 drafts sides that are lines and arcs, and lofts any other to a mitred offset copy, which fails for many of a font's letters (A, B, G, M, N, Q, R, S and
   W of Liberation Sans leaning in; docs/kerf-requests.md, 31). With Up to a face a taper is `swarf.taper-up-to-face`, as
   Kerf extrudes up to a face only straight. Kerf records nothing for a tapered extrusion, so the made-by step says it
-  can't name what one made as a new solid. *Changed* (*proposed*, 26 November 2026, `kerf/offline-6`, Kerf
+  can't name what one made as a new solid. *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 26 November 2026, `kerf/offline-6`, Kerf
   0.10.0-offline.6, its decisions 3208 to 3215): **Kerf rules a taper's sides exactly** where it used to loft them (an
   arc's side a cone, a free-form edge's a ruled surface to its own offset), and lofts only where it can't rule a wire,
   saying why; so the arch, the ellipse, closed splines and the letters O, o, 0, C, D, t and P, warned or refused before,
@@ -9142,7 +9154,7 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   told apart by tapering each face in its own call. Where Kerf's own offset of the outline is only near its distance
   (`offset.approximate`), the guard has no exact area to integrate and says the taper was unchecked
   (`swarf.taper-unchecked`), and Kerf's warning that its taper was checked against such an offset is said in Swarf's
-  words. *Changed* (*proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8, its decisions 3216 to 3218):
+  words. *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 27 November 2026, `kerf/offline-8`, Kerf 0.10.0-offline.8, its decisions 3216 to 3218):
   **Kerf follows a taper's outline exactly**, carrying a side past a sharp corner along its end's circle of curvature
   (rule C), so most of a font's letters build (the capitals at 1° over 1 mm, the A among them, refused before as
   `swarf.taper-not-built`; Swarf's guard can't offset a letter in the plane, so it says `swarf.taper-unchecked`, a
@@ -9177,7 +9189,7 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   round hole would be round to no selector, and a thread no longer a thread. Kerf records nothing for a scale, so the
   made-by step says it can't name what one made.
 
-*Proposed* (fix/one-word-for-extent, 22 November 2026; `docs/format-4.md`, D13 and D14, draft 19): **how far a feature
+*Settled* by use (owner, 6 December 2026; *proposed* in fix/one-word-for-extent, 22 November 2026; `docs/format-4.md`, D13 and D14, draft 19): **how far a feature
 goes is its Extent, in every operation.** The Hole's choice of how far it goes was **Ends** (`ends`) beside the
 Extrude's **Extent** (`extent`), one idea under two words; it is now the Hole's **Extent** (`extent`), in the file, the
 inspector, its messages ("or choose Through for Extent"), the C# export, the assistants' texts and the guide, and
@@ -9195,7 +9207,7 @@ later as a further key with its `face`, as the Extrude's is, changing no file: i
 each point up to the chosen face, which Kerf 0.9.0's hole calls (a depth, or none for through) don't take, so the
 Extrude's split by a face, applied to each hole's tool.
 
-*Proposed* (feature/patterns-and-mirrors-about-anything, 22 November 2026; `docs/format-4.md`, D10's and D13's as
+*Settled* by use (owner, 6 December 2026; *proposed* in feature/patterns-and-mirrors-about-anything, 22 November 2026; `docs/format-4.md`, D10's and D13's as
 built, draft 24): **patterns and mirrors about any plane or axis, and along a path.**
 
 - **One value per idea, used by every operation.** A plane is the `Plane` kind and an axis the `Axis` kind wherever an
@@ -9238,7 +9250,7 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   and saying what settles it (move the solid nearer the place to start; Run the other way turns a loop's run, not its
   start), in the app and the exported code alike: near meaning the two nearest places' distances differ by less than a
   hundredth of the path's length, unless the farther is half as far again as the nearer (a solid plainly nearer one
-  place), and never by less than a micron (*proposed*, 22 November 2026: it reached only a micron, so a solid 0.5 mm off
+  place), and never by less than a micron (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026: it reached only a micron, so a solid 0.5 mm off
   a 40 by 20 plate's middle line said nothing, and moved across swung every copy round). **Run the other way** (`reverse`, tucked, off) runs a loop
   clockwise and an open path from its other end. For an open path no continuous rule both covers the whole path, as The
   whole path promises, and starts at the solid; so its start stays an end, and its tie is loud. Three or more ends at one point is a branch, refused naming it.
@@ -9275,7 +9287,7 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   by "Use for …". A new Mirror or pattern doesn't go straight to picking: its standard plane or axis is the simple case,
   which stays a one-step add.
 
-*Proposed* (threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
+*Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**
 
 - **Where they live.** A threaded hole is a Hole (Kind **Threaded**); a pocket for a heat-set insert is a Hole (Kind
@@ -9317,7 +9329,7 @@ real geometry, sized so the printed part works.**
   solid with threads, which turns their hand (`swarf.mirror-thread`: said, not mended, as re-making the thread would
   make the mirror something other than a mirror, and a left-hand copy may be meant). A threaded hole's tool reaches two
   and a half pitches above its start, and what it cuts there is `swarf.hole-cuts-behind`, as a plain hole's.
-- **What it costs** (*proposed*, after the review, 22 November 2026): a hole's thread is cut **once into a sleeve**, a
+- **What it costs** (*settled* by use, owner, 6 December 2026; *proposed*, after the review, 22 November 2026; Kerf's K-13, threaded sleeves with no Boolean, before 1.0, will take this over, and must keep the results promised here or say what changes): a hole's thread is cut **once into a sleeve**, a
   plain cylinder half a pitch wider than its major diameter (`Threads.Sleeve`), kept by what defines it (size, pitch,
   allowance, hand, length, lead-in) and shared by every hole of that kind; each hole is then the part bored to the
   sleeve's size and the sleeve, turned to its phase, sewn in face to face (the bore's wall and the sleeve's outside lie one
@@ -9351,7 +9363,7 @@ real geometry, sized so the printed part works.**
   appended**: a result's own threads are those its operation made less those it was handed, so a step that gives back
   what it was given (a Scale of 1, a Move by nothing, a pattern of one, a suppressed step, a function returning its
   argument) holds each thread once.
-- **A record holds its thread's place** (`ThreadPlace`, round 5 of the review, 23 November 2026, *proposed*): the axis (a
+- **A record holds its thread's place** (`ThreadPlace`, round 5 of the review, 23 November 2026, *proposed*; *settled* by use, owner, 6 December 2026): the axis (a
   point on it where the form's crest lies at a given angle, and its direction, out of the solid at the end the thread
   starts), the span of its whole form along it, the pitch, the radii as cut and whether it is a hole's or a bolt's, with
   the size, the hand and the node. A rigid step (C29's `Operation.Rigid`: Move, Rotate, Place against, a Mirror or a
@@ -9400,7 +9412,7 @@ real geometry, sized so the printed part works.**
   exported; only the test hooks aren't): one threaded M5 hole's program, compiled and run, about 3 s, its step in the app
   0.6 to 4 s. The test of every kept file with Booleans appended builds a program for each step appended, each threaded
   program cutting its thread again, so it is a case for each threaded file and each kind of step (9 to 32 s each).
-- *Changed* (*proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **a thread is one print finding, in its
+- *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026, `tidy/quiet-cases-and-documents`): **a thread is one print finding, in its
   own words** (`swarf.print-thread`), in place of what the next paragraph describes, which told a tapped hole lying flat
   of overhangs "up to 89° from vertical" and every tapped hole of "a wall 0.09 mm thick". Its flanks are found by its
   place (`ThreadPlace`): faces, not flat, wholly in its band (between its minor and major radii, a hair either way, along
@@ -9425,7 +9437,7 @@ real geometry, sized so the printed part works.**
   than half the first layer for every pitch under 1.6 mm (P/16 under 0.1 mm: an M10's 0.094 mm), so prints in it (C29);
   a coarser one's (an M12's 0.11 mm) is printed over air by the second layer, and is said.
 
-*Proposed* (nut traps, 23 November 2026; `docs/format-4.md`, D18's addition, draft 31): **a nut trap is a Hole, its
+*Settled* by use (owner, 6 December 2026; *proposed* in nut traps, 23 November 2026; `docs/format-4.md`, D18's addition, draft 31): **a nut trap is a Hole, its
 nut a row of the document's nut table, and it prints.**
 
 - **Where it lives.** A Hole of Kind **Nut trap**, reached as every Kind is (Hole here, then Nut trap; the simple case
@@ -9562,7 +9574,7 @@ Claude comes to them through an app the maker already has:
   where the solve put it, every constraint and dimension with its id, its dimension rows and its drawing.
   `sketch_add` adds lines to the drawing, checked first (a line that can't be read is refused by its number in what
   was given, and nothing changes); `sketch_remove` removes an entity with what refers to it, or one constraint, by
-  id (*proposed*, 21 November 2026: what used anything it removes from outside, by a path, is left missing as a
+  id (*settled* by use, owner, 6 December 2026; *proposed*, 21 November 2026: what used anything it removes from outside, by a path, is left missing as a
   delete leaves it, and the reply says so, C7); `sketch_dimension` adds a dimension row (its value may refer to a row, @inputs.width) and the line that uses it,
   one undo step. Each sketch edit reports the sketch's state in a line. The instructions and the skill teach the text
   form and the habit: the drawing given whole, roughly to size, then constrained until `sketch` says fully

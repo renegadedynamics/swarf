@@ -2884,7 +2884,8 @@ rest the lanes of phases 2 and 3 the roadmap's "Where it stands" lists); the pri
 the soak, F9b and F14 are merged only on `integration/offline` (GitHub being unavailable since 20 November), and go up
 as pull requests, in the order merged, when it is back (the roadmap's "Where it stands"). F13 is not to be done while
 GitHub is unavailable, as the freeze fixes the kept files, which must first pass on every platform; before it, the
-owner's answers to the questions that would change the file: whether D5's made-by step as built, of the selector's own node only, is what should be frozen. At
+owner's answers to the questions that would change the file: whether D5's made-by step as built, of the selector's own node only, is what should be frozen (*answered*, owner, 6
+December 2026, conventions.md's triage, choice 1 (c): as built, but the freeze waits until S-3 and S-20 are built, C14). At
 most three are open at once, and the Core lane (F1, F2, F3a, F3b, F9, F5, F10) was the critical path. Nothing waits on
 Kerf now: K1 is in Kerf 0.9.0. Lanes not named in a row are free for work outside this document (the desktop's safety
 nets, the palette, the view's grid and origin), which after P0 touches none of the files owned above except

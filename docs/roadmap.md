@@ -577,32 +577,44 @@ key and Shift+F10 do everywhere. Still for the owner:
   mouse as Onshape's, six presets and four key sets, Enter to repeat and a first-run question.
 - ~~Swarf's own keys, the common core, and the Fusion, Onshape, SOLIDWORKS and FreeCAD sets (C15, *proposed* 1 December
   2026).~~ *Settled* (owner's keys batch, 1 December 2026), with the view's roll before 1.0 (C15).
-- What a double-click does, one meaning in each place (C15's table), and a double-click on the model the host's first (C17).
+- ~~What a double-click does, one meaning in each place (C15's table), and a double-click on the model the host's first (C17).~~
+  *Settled* by use (owner, 6 December 2026, conventions.md's triage).
 - A question moves no focus, and only the first Tab after one goes to its answers.
-- An export's Cancel, result and warnings shown at once, before a message waiting to be dismissed, never over a question.
+- ~~An export's Cancel, result and warnings shown at once, before a message waiting to be dismissed, never over a question.~~
+  *Settled* by use (owner, 6 December 2026, conventions.md's triage, C23).
 
 *Decisions reversed or open:*
 
-- A hidden body is left out of an export, said, with a button to export it too (C27, reversing C17's "exported").
+- ~~A hidden body is left out of an export, said, with a button to export it too (C27, reversing C17's "exported").~~
+  *Settled* (owner, 6 December 2026, conventions.md's triage, choice 5 (a)), as built.
 - Whether export should take, as the view's ghost does, the last node that gives a part where a graph ends in a sketch
   or a number, and whether a helper solid left at the end counts as the model (C17, D20); the model's end, and the
-  surroundings drawn after the model in every frame, are C17's proposals beside it.
+  surroundings drawn after the model in every frame, are C17's proposals beside it. *Settled* (owner, 6 December 2026, conventions.md's triage, choice 3
+  (b)): with nothing selected, export and `check` take the model's end and say which node they took where it isn't the
+  last; a selected node is exported as now. Not yet built: a small lane (`Exports.Items`, the command line and the
+  assistants). The model's end and the surroundings' order *settled* by use.
 - Whether a Pattern in a line or round a circle should warn when its copies overlap, as along a path they do (one
   argument, `overlaps:`, in `Patterned`): today four 10 mm cubes 5 mm apart become one 2,500 mm³ lump, unwarned, as the nodes' own words say.
 - A selector in a loop: remember every pass, or its first, so changing a count never leaves it unchecked (D6's open
   point, C14; it changes the file).
 - The made-by step as built, of the selector's own node only, as what is frozen (D5, C14; its form leaves room to follow
-  a maker further), with what Kerf counts as "made" (D5's table).
-- The exception to his settled decision 2 in [sketch-nodes.md](sketch-nodes.md): a path sketch that crosses itself or
-  looks meant to close warns (C20).
-- The least shoulder of 1 mm under a screw's head (`swarf.hole-shoulder`), and a fixed axis off a sketch's plane warning
-  (`swarf.axis-off-plane`) (C22's notes).
-- What an export writes besides (C27): a new document's tolerance 0.01 mm, a body named by its node's name in a 3MF,
-  Open in slicer's file written over each time in Swarf's temporary folder.
-- The logo (C16).
+  a maker further), with what Kerf counts as "made" (D5's table). *Settled* (owner, 6 December 2026, conventions.md's triage, choice 1 (c)): as
+  built, but **the freeze waits** until S-3 (made-by followed through later steps, lifting `swarf.made-by-elsewhere`) and
+  S-20 (the steps "derived from", "parent of" and "where … meets") are built, before 1.0, in case they change its form.
+- ~~The exception to his settled decision 2 in [sketch-nodes.md](sketch-nodes.md): a path sketch that crosses itself or
+  looks meant to close warns (C20).~~ *Settled* (owner, 6 December 2026, conventions.md's triage, choice 8 (a)); decision 2 holds for a path that is
+  genuinely open.
+- ~~The least shoulder of 1 mm under a screw's head (`swarf.hole-shoulder`), and a fixed axis off a sketch's plane warning
+  (`swarf.axis-off-plane`) (C22's notes).~~ *Settled* (owner, 6 December 2026, conventions.md's triage, choices 6 (a) and 7 (a)), as built.
+- ~~What an export writes besides (C27): a new document's tolerance 0.01 mm, a body named by its node's name in a 3MF,
+  Open in slicer's file written over each time in Swarf's temporary folder.~~ *Settled* (owner, 6 December 2026, conventions.md's triage, choice 2
+  (a)), as built, with 15°.
+- ~~The logo (C16).~~ *Settled* for now (owner, 6 December 2026, conventions.md's triage, choice 10 (a)); it may be looked at again in the
+  user-acceptance testing.
 - What Kerf should do with a tangent join: refuse it, or give mitres and say so (Kerf's decision 1960).
 
-*Rules proposed as built, for the owner to confirm:*
+*Rules proposed as built, for the owner to confirm:* *Settled* by use (owner, 6 December 2026, conventions.md's triage), each that conventions.md
+still had *proposed*.
 
 - C15: Group these and Ungroup never change the model (a reference to the group's shape node becomes the group, any
   other a path into it by name, a node named on demand where a path needs it; what would change the model refused,
@@ -1118,7 +1130,10 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   word a maker reads in resource files, a glossary for each language keeping the vocabulary rules, codes and the file
   staying English; the app, Kerf's messages and the website before 1.0, the guide after. The first languages: German,
   French, Spanish, Brazilian Portuguese, Italian, Polish, Dutch, Japanese, Simplified Chinese and Korean, translated by AI and marked
-  Machine-translated in the app until a native speaker has reviewed each. Kerf's half is a request to Kerf.
+  Machine-translated in the app until a native speaker has reviewed each. Kerf's half is a request to Kerf. *Settled*
+  (owner, 6 December 2026, conventions.md's triage, choice 9 (b), and his note on languages): a missing string shown in English, and a release
+  build failing on one; the language the system's, changeable on its own, and handed to Kerf; Kerf supporting exactly
+  Swarf's languages, a release check failing where they differ (C31).
 - **The tour**, growing out of phase 4's guided first project: offered at its end and from Help, optional, short, about
   eight stops (the graph, sketching, the main features, handles, Measure, Check fit, the print checks, export), each on
   a real part, skippable, never on by default. A Tinkercad-like start that drops shapes and drags them isn't chosen.

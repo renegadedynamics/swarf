@@ -162,7 +162,8 @@ Four pull requests, each after the one before is merged, each leaving `main` wor
    sketch's open curves (not construction, enclosing nothing) stay in its result as edges, beside its faces, as its
    points already do. Sweep's path then takes a sketch, its open curves joined end to end.
    - A sketch whose curves enclose nothing at all is a path sketch: no warning, and its output says "path, 3 curves".
-     *Changed, proposed* (fix/sketch-loud-fixes, 21 November 2026, for the owner's eye; C20): unless it looks meant to
+     *Changed, proposed* (fix/sketch-loud-fixes, 21 November 2026, for the owner's eye; C20; *settled*, owner, 6 December
+     2026, conventions.md's triage, choice 8 (a), decision 2 holding for a path that is genuinely open): unless it looks meant to
      close and doesn't: curves that cross where neither ends, ends that nearly meet, or an end lying on another curve,
      which warn `swarf.sketch-no-face`, naming each. A path whose ends are far apart and that crosses and rests on
      nothing still says nothing.
@@ -264,7 +265,7 @@ document of its own, after the Sketch work).
 - **Paths** (decision 2): `Drawing.Loose` finds the lines and arcs that enclose nothing, from the drawing alone (ends
   joined by coincident, on, or drawn in the same place; then those with an end joined to nothing taken away, again and
   again), so the C# export makes the same sketch. They stay in the result as edges; a sketch of nothing else is a path
-  (its summary says *path, 3 curves*, with no warning, unless it looks meant to close: decision 2's proposed change),
+  (its summary says *path, 3 curves*, with no warning, unless it looks meant to close: decision 2's change, settled 6 December 2026),
   beside faces they're kept and Kerf's warning stands. Sweep's
   path takes a sketch, following its open curves (`Paths.LooseOf`); sketch Booleans and rounded corners refuse open
   curves, saying so, and extruding a path says it has no faces.
