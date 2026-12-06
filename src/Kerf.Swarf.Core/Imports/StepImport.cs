@@ -104,9 +104,15 @@ public static class StepImport
                 {
                     Detail = ErrorValue.Words(d.Message),
                 },
-                var c when c == Kerf.Exchange.Step.EntitySkipped => new Notice("swarf.import-step-skipped", $"Kerf left part of {file.Name} out as it read it: what it couldn't read, and what refers to it.")
+                // From Kerf 0.10.0-offline.21 (its decision 7005) a damaged colour, name or layer is skipped too, under the same
+                // code with no value to tell it from a shape: Kerf's words, the detail, list what was skipped and why. So the words
+                // say both, and that a colour, name or layer skipped loses no geometry.
+                var c when c == Kerf.Exchange.Step.EntitySkipped => new Notice("swarf.import-step-skipped",
+                    $"Kerf left part of {file.Name} out as it read it: what it couldn't read, and what refers to it. That may be a shape, or only a colour, " +
+                    "name or layer, which loses no geometry; Kerf's words below list what it left out.")
                 {
-                    Try = "Compare the solids with the file in the program that made it; saving it again as AP214 or AP242 may help.",
+                    Try = "Where Kerf's words name only a colour, a name or a layer, the solids are whole. Otherwise compare the solids with the file in the " +
+                          "program that made it; saving it again as AP214 or AP242 may help.",
                     Detail = ErrorValue.Words(d.Message),
                 },
                 var c when c == Kerf.Exchange.Step.InvalidFace => new Notice("swarf.import-step-invalid-face", $"Some faces of {file.Name} are invalid as read: a cut, a fillet or a hole on them may fail.")

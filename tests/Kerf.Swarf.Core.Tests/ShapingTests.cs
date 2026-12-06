@@ -124,7 +124,14 @@ public sealed class ShapingTests
         var past = Assert.IsType<ErrorValue>(await Last(cone, ThickenNode(side, 12, "in")));
         Assert.Contains("offset.too-large", past.KerfCodes);
         Assert.Equal("The face couldn't be thickened by 12 mm: face 0 can't be thickened towards the centre it curves about by 11.181 mm or more.", past.Message);
-        Assert.Equal("Thicken by 11.1 mm or less, or the other way.", past.Try);
+        const string Sampled = " If a free-form face still fails, thicken by less again: Kerf finds its bound from points it samples, and it may bend more sharply between them.";
+        Assert.Equal("Thicken by 11.1 mm or less, or the other way." + Sampled, past.Try);
+
+        // Each side (the review of kerf/offline-21, N1), there is no other way to thicken: it says one way only, away from the
+        // centre. Kerf's bound is the same, as the inward half is the one that can't fit.
+        var each = Assert.IsType<ErrorValue>(await Last(cone, ThickenNode(side, 12, BuiltIn.EachSide)));
+        Assert.Contains("offset.too-large", each.KerfCodes);
+        Assert.Equal("Thicken by 11.1 mm or less on each side, or thicken it one way only, away from the centre it curves about." + Sampled, each.Try);
     }
 
     [Fact]
