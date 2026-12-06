@@ -301,8 +301,13 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.21`** (6 December 2026,
-  `kerf/offline-21`), Kerf's `integration/offline` at 5a157665d, which adds to offline.19 offsets and thickenings of
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.22`** (6 December 2026,
+  taken by `feat/freecad-documents`), Kerf's `integration/offline` at 3085c3edf, which adds to offline.21 BREP reads
+  bounded by what the data makes them do, hearing Cancel throughout (Swarf's request 70; the FreeCAD reader reads each
+  shape within those limits, C28), boxes known or not (`ShapeBox`, read by the box seam, C32) and faces that mesh to
+  nothing said (`meshing.failed`, `meshing.faces-not-meshed`); its Swarf adoption beyond the box seam's reading is listed
+  in `docs/kerf-requests.md`. offline.21 (6 December 2026,
+  `kerf/offline-21`), Kerf's `integration/offline` at 5a157665d, added to offline.19 offsets and thickenings of
   moved, turned and mirrored cones and spheres built exactly, a pointed cone's side thickened either way built (Swarf's
   request 68), and a point that isn't provably round refused (`offset.cone-apex`); a STEP read bounded by the nodes and
   copies its data makes it build (`exchange.limit-exceeded`), with shared parts one node and a fault of the reader's own

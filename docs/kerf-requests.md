@@ -101,6 +101,36 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.22
+
+*6 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 3085c3edf, which adds to offline.21
+BREP reads bounded by what the data makes them do (Swarf's request 70, its BREP part; Kerf's decisions 5100 to 5106),
+boxes known or not (decision 5051, `ShapeBox`; Swarf's request 66, its second half) and faces that mesh to nothing said
+(decisions 5201 to 5203). Taken by `feat/freecad-documents` as it unparked. What changed in Swarf:*
+
+- *Request 70's BREP part is answered: `Brep.Read` counts the items its table of placements makes
+  (`ReadLimits.MaxPlacementItems`), the steps of its walks where the data's listings set their length (`MaxWalkSteps`:
+  its check for a scale, an edge's curves, version-1 faces), and the copy a scaled root needs (`MaxExpandedShapes`),
+  each before the work, refuses past them with `exchange.limit-exceeded` and its `count` and `limit`, hears Cancel
+  throughout, refuses a placement that isn't rigid (`exchange.malformed`, `placement`, `departure`) and gives every fault
+  as its failure (`engine.fault`). The FreeCAD reader's own reading of each BREP's tables (reviews 4 to 7) is gone; it
+  reads each shape within Kerf's limits (C28).*
+- *Two things Kerf's read doesn't give, which Swarf works round (C28), each a request below if the owner wants it
+  cleaner:*
+  - *Kerf doesn't say how many items a read counted, so a document's placements, which Kerf can't see across its shapes,
+    are measured by Kerf's own limit, doubled from 10 until it reads (each shape charged at most twice Kerf's count).*
+  - *Kerf makes a scaled root part of the geometry without a word, so Swarf gives it no room for that copy
+    (`MaxExpandedShapes` 0) and tells the refusal by its limit, 0.*
+- *`CheckedBoundingBox` returns a `ShapeBox` (known, an enclosure or unknown, with its reason): the box seam (C32) reads
+  it in place of the result, with Swarf's own words and rules as they were. `Renderer.DefaultMeshOptions` is a result.
+  Request 66 (b) is answered (Kerf's mesh defaults cope with a box that isn't known); the seam's own fineness rule stays
+  until the seam moves into Kerf, as the owner ruled on 5 December 2026, which is a lane of its own.*
+- *Not taken up here, for that lane: the empty-faces adoption list (Kerf's `fix/empty-faces-said`, its review 1): a part
+  none of whose faces meshes now throws `meshing.failed` from `Triangulate()`, where it gave an empty mesh; that review
+  found the view's `Load` then failing for the scene rather than the item, `ModelView.DragFaces` and
+  `SketchFaces.WellInside` letting it out, and `exchange.part-not-written` with no words of Swarf's in `Explain` (not
+  checked again here). Each is loud, none silent; no kept file holds such a part.*
+
 ## Taking Kerf 0.10.0-offline.21
 
 *6 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 5a157665d, which adds to offline.19
