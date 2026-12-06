@@ -48,16 +48,19 @@ public sealed class TravelFileTests
     // and hole-plate carry neither and are as they were. The files are as they were. Text only: the exported programs'
     // sweep builds and runs every kept file's program against the graph's result. Worked out on LF text two ways (this
     // test's own method, and an outside SHA-256 of the dumped code with every "\r" taken out), which agreed; Windows' line
-    // endings had hidden the move (the second review, M1).
+    // endings had hidden the move (the second review, M1). The same five moved again that day, in that review's answer:
+    // the box seam they carry reads Kerf's marked refusal as an unknown box (Boxes.Refuses, C32's *Amended*), and
+    // KerfFaults.Threw keeps only an argument exception Kerf doesn't mark as a refusal (C10). Text only, and worked out the
+    // same two ways, which agreed.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("A3A49B98D7794223", "15B838DD9995947D"),
+        ["bracket"] = ("A3A49B98D7794223", "E9D65796C8BF7231"),
         ["constrained-link"] = ("5DA2FE92269E115D", "6D91571227FF63A6"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "7551906FC5BA07D7"),
-        ["flange, the bolt holes suppressed"] = ("", "323FB6A0B3563C4F"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "84F5FFB8E2EE4ACB"),
+        ["flange, the bolt holes suppressed"] = ("", "754247F382E9D452"),
         ["hole-plate"] = ("D73213CA742CAA32", "FFDDF1FEB57D9726"),
-        ["sketched-link"] = ("D3937B4EF70F8760", "7AB9947AE948A9B0"),
-        ["spacer"] = ("B54A31BB2B5FC7A3", "84853DC562718850"),
+        ["sketched-link"] = ("D3937B4EF70F8760", "4B2FF77AC4BD921F"),
+        ["spacer"] = ("B54A31BB2B5FC7A3", "EF8F93A56AAD0572"),
     };
 
     [Fact]
@@ -210,11 +213,12 @@ public sealed class TravelFileTests
     // Bracket, sketched-link and spacer moved again on 4 December 2026 (kerf/offline-19): the box seam their programs
     // carry reads Kerf's box as a result and says what is known (C32, amended). Text only. The same three moved again on
     // 6 December 2026 (kerf/offline-21): their programs carry KerfFaults (Expectation's catches call KerfFaults.Catches,
-    // and Refused.cs gained Threw, Catches and Caught). Text only.
+    // and Refused.cs gained Threw, Catches and Caught). Text only. And again that day, in the second review's answer: the
+    // box seam reads Kerf's marked refusal as an unknown box, and Threw's narrowing is to argument exceptions. Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "924C9B2F241B783D", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
-        ["sketched-link"] = "42AAD230602A47BD", ["spacer"] = "64741057D35AFC06",
+        ["bracket"] = "594F59298C2D8C4F", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
+        ["sketched-link"] = "CF334AF7AF34D4B2", ["spacer"] = "519D94BE7AB25382",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it
