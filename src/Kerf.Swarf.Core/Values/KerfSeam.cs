@@ -82,7 +82,7 @@ internal static class KerfSeam
     /// Plants Kerf's failure where a test needs one, no input being known to make Kerf fault: each Kerf result a search or
     /// judgement of Swarf's reads, at its site ("taper" the build of a taper, "taper-face" a face of it tapered alone,
     /// "question" an offset or other question asked, "boolean" a Boolean asked, "chamfer" a chamfer of two figures and its
-    /// trials, "thread-cut", "thread-chamfer" and "nut-cut" those cuts, "selector" a selector's steps applied), is given to <paramref name="which"/> with how many that site has seen (from 1); the diagnostics it gives
+    /// trials, "thread-cut", "thread-chamfer" and "nut-cut" those cuts, "selector" a selector's steps applied, "step-read" a STEP file read), is given to <paramref name="which"/> with how many that site has seen (from 1); the diagnostics it gives
     /// (Kerf's fault among them, as Kerf gives it) replace the result as a failure, null leaving it. Until disposed.
     /// </summary>
     internal static IDisposable Faults(Func<string, int, IReadOnlyList<Diagnostic>?> which)

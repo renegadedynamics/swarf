@@ -301,8 +301,19 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.18`** (3 December 2026,
-  `kerf/offline-18`), Kerf's `integration/offline` at 562561a56, which adds to offline.17 boxes for a face with an edge it
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.21`** (6 December 2026,
+  `kerf/offline-21`), Kerf's `integration/offline` at 5a157665d, which adds to offline.19 offsets and thickenings of
+  moved, turned and mirrored cones and spheres built exactly, a pointed cone's side thickened either way built (Swarf's
+  request 68), and a point that isn't provably round refused (`offset.cone-apex`); a STEP read bounded by the nodes and
+  copies its data makes it build (`exchange.limit-exceeded`), with shared parts one node and a fault of the reader's own
+  a failure (`engine.fault`), not an exception; the `SelectFrom` race fixed; a mirror-matched loft refused
+  (`construction.loft-folds`); and an approximation kept past its tolerance with nothing watching thrown as an
+  `ArithmeticException` Kerf marks as its own (`geometry.conversion-inexact`), where it was an `InvalidOperationException`.
+  Swarf compiled unchanged; it says the new refusals in its own words, sorts what Kerf throws at every catch around Kerf
+  by Kerf's own marks, not its type (C10), and no kept result moved past its last digits (`docs/kerf-requests.md`). offline.19 (4 December 2026,
+  `kerf/offline-19`), Kerf's `integration/offline` at 78d15941a, added valid faces' boxes, said where they fall back
+  (C32), copies and the nearest other answer in a sketch's solve, and Booleans and measuring with a mesh. offline.18
+  (3 December 2026, `kerf/offline-18`), Kerf's `integration/offline` at 562561a56, added to offline.17 boxes for a face with an edge it
   can't read, as only a damaged shape has (decision 12602): bounded by its edges, its surface's whole range, or a projection of
   the edge, else the whole space, where they were up to 19 short; and a turned face past its meridian's trim boxed there. No
   public API or diagnostic changed, and Swarf compiled unchanged. Probed against offline.17, no STEP file Swarf imports (72
@@ -489,6 +500,15 @@ no size, and says nothing (Swarf's request 66).
   trust:** its volume and area are never confirmed, said "not confirmed: Kerf can't bound this part"
   (`Volumes.Figure.Unbounded`), wherever they are shown or decided by. Request 66's second half (Kerf's own meshing
   defaults from such a box) is unanswered: the seam's own stay.
+- *Amended* (*proposed*, 6 December 2026, `kerf/offline-21`, its second review): **a box Kerf refuses is unknown.** Where
+  Kerf throws its own marked refusal at the box (its failure, from 0.10.0-offline.21 an approximation it wouldn't keep
+  unwatched among them, or one of its argument errors, and not of a bug's kind by Kerf's verdict: `Boxes.Refuses`), the
+  seam gives an unknown box with Kerf's words as its reason, said "Kerf refused to work out this part's box, so its size
+  and where it lies aren't known" (`Boxes.RefusedWords`), on the node's warning too. So every reader, the many with no
+  catch of their own among them (the inspector's Size, the face on the bed, placing, the assistant's places,
+  `Expectation`'s sizes), says it as unknown in its own words, never as a fault in Swarf. A bug in Kerf there, or
+  anything Kerf doesn't mark, goes on as thrown, to be said as whose it is (C10). The exported code reads boxes the same
+  way.
 
 ## The sheet
 
@@ -1955,6 +1975,57 @@ treats the result as checked: no overlap, step or cut behind is said of it. A fa
 a search for the figure asked, still fails the node, as above. Tested at each kind of site with `KerfSeam.Faults`: the part
 kept, the warning grave with the fault's words, in words (`GraveWarningTests`) and in the app's colours
 (`GraveWarningUiTests`).
+
+*Changed* (*proposed*, 6 December 2026, `kerf/offline-21`, Kerf 0.10.0-offline.21, its decision 5002, and the review's
+M1): **a catch around a call into Kerf sorts what it caught by Kerf's own marks, never by its .NET type.** Kerf now marks
+an approximation it kept past its tolerance with nothing watching (`geometry.conversion-inexact`) as its own failure, and
+throws it as an `ArithmeticException`, where it was an unmarked `InvalidOperationException`: so `Whose` gives Kerf's
+refusal for it in every build, the web app compiled ahead of time included, where the old one, told only by its frames,
+couldn't be told. But some forty catches round Kerf's calls named the types Kerf threw (`InvalidOperationException`,
+`ArgumentException`, `NotSupportedException`), and the new type passed them: a box read straight from the kernel
+(`Boxes`, which Kerf.Modeling doesn't wrap) for the view's handles or the selector search's nearest rule reached the
+app's net and was said as a fault in Swarf. So one rule serves them all (`KerfFaults.Threw`, `Catches` and `Caught`, in
+the code the exported program shares): what was caught is **Kerf's refusal** or **Kerf's bug** by `Whose` (Kerf's marks
+first, then where it was thrown), or **not Kerf's** (Swarf's own, or whose can't be told; and cancellation and running
+out of memory, never Kerf's to sort). The catch takes Kerf's two whatever their type, and what isn't Kerf's only where
+its old filter by type did, so that is caught or let go as before; and an exception Kerf doesn't mark, which only its
+frames would call a bug, stays the refusal a catch took it as where its old filter took its type (Kerf.Sketching refuses
+a negative length with a plain `ArgumentOutOfRangeException`, thrown inside Kerf: the exported programs' sweep found it
+said as a bug). The filter hands its verdict to the body (`Catches(e, asWas, out threw)`). Kerf's refusal is said in the catch's own words (no
+handle, no nearest rule, a step that can't be applied, "not measured: Kerf couldn't measure this"); Kerf's bug ends the
+work as Kerf's (`KerfFaulted`, or, applying a selector's steps, the selector's own words of a bug in Kerf; a measure
+says it, and a place named in an error says Kerf met a bug measuring it). Where a bug in Kerf reaches the app's net or
+the store's boundary (from the handles, the guides, the search for selectors, a sketch's solve), it is said as Kerf's:
+"Swarf ran into a fault in Kerf, the modelling library it is built on (a bug in Kerf)", Report a problem… offered as
+for any fault (`SwarfFault.InKerf`), and to an assistant "because of a fault in Kerf … not in the request". **Inside a
+node,** Kerf's failure thrown bare past Kerf.Modeling and reaching the evaluator's last catch is no longer "failed in a
+way Swarf doesn't expect": a bug Kerf marks as one is the node's error as Kerf's (`engine.fault`), and a refusal Kerf marks with
+its failure the node's error with Kerf's code, which `Explain` says in Swarf's words (an approximation Kerf wouldn't keep:
+"Kerf couldn't make the … within its tolerance"); one Kerf doesn't mark is said as before. Tested by throwing each kind
+(Kerf's marked refusal, the unwatched fit, a bug Kerf marks and one told by its frames, Swarf's own of a type caught
+before and of one not) where Swarf reads a box (`KerfSeam.Throwing("box", …)`, kept out of the exported code) through
+the handles and the selector search, and inside a node (`KerfCatchTests`).
+
+*Changed* (*proposed*, 6 December 2026, `kerf/offline-21`, its second review): **only an argument exception Kerf doesn't
+mark stays the refusal a catch took it as.** Kerf refuses with argument exceptions, never with a null reference, a bad
+cast, an index or a division, so those thrown inside Kerf are Kerf's bug at every catch, whatever its old filter took (the
+import check said one as "couldn't be read as a solid", and the handles a bad cast as no handle). **Kerf's marked refusal
+of a box is an unknown box** (C32's *Amended* of this date), so the reads with no catch of their own say "unknown" in
+their own words. **Every other catch said in the review is under the rule:** the search for a pick's rule (`Choose`)
+says a bug in Kerf as Kerf's ("because of a fault in Kerf, the modelling library Swarf is built on (a bug in Kerf), not in
+your picks"), Kerf's refusal in Swarf's words with no report offered, and Swarf's own as before, with Kerf's codes as the
+detail where it is Kerf's; Every closed path (`SketchFaces`) says only Kerf's refusal as Kerf failing there; a call in an
+argument (`Literals`) has the evaluator's catches; Measure's row reads its box inside its catch. **The net and an
+assistant say a bug in Kerf as Kerf's however it reaches them:** a `KerfFaulted`, a bug no catch converted (by Kerf's
+marks or where it was thrown), or either inside a task's `AggregateException` (`SwarfFault.IsKerfs`).
+*Changed* (*proposed*, 6 December 2026, its third review): **Kerf's refusal is said as Kerf refusing only where Kerf
+marked it so.** An exception thrown inside Kerf that Kerf doesn't mark (a plain `InvalidOperationException` or argument
+exception, told only by its frames) may be a refusal or a bug, and Kerf's own diagnostic of it would call it a fault: where
+it ends the search for a pick's rule, it is said as a fault in Swarf or in Kerf, to report (Report a problem… offered), as
+the evaluator says it; and Every closed path lets an unmarked argument exception go on to the evaluator, so the two
+catches that took everything agree. A box Kerf refused is said with Kerf's code after Swarf's words, never Kerf's words,
+which may be an exception's own text (C32, `Boxed.Said`); Measure's row says it in the seam's words ("Kerf refused to work
+out this face's box").
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
@@ -5756,6 +5827,14 @@ node after the selected one, named after the file, one undo step. Every head imp
   request is made. Counts are bounded with a refusal (`swarf.import-too-large`): ten million triangles (a binary STL's
   claimed count checked against its length first, and a file shorter than it claims refused as cut short), 500,000 SVG
   elements, 500,000 DXF entities, 200,000 curves a drawing; a NaN, an infinity or a point a kilometre away is refused.
+  *Changed* (*proposed*, 6 December 2026, `kerf/offline-21`, Kerf 0.10.0-offline.21, its decisions 7001 to 7008, Swarf's
+  request 70): **a STEP file is bounded by Kerf's own node and copy limits** before any of it is built (a million nodes,
+  each shared part counted at every place it is placed; two million copies made to scale), refused past either as
+  `swarf.import-too-large`, with what to try and Kerf's count and limit as the detail. **A fault of Kerf's STEP reader is
+  said as Kerf's bug** (`engine.fault`: "Kerf couldn't read … : its reader met a fault of its own, a bug in Kerf. The file
+  may be damaged too.", Report a problem… offered), where it was said as a file Swarf can't read. A part shared by two
+  assemblies comes in at each place, named. And a colour, name or layer Kerf couldn't read is skipped under the same
+  warning as a shape (`swarf.import-step-skipped`), whose words now say it may be only those, which lose no geometry.
 - **STEP** gives a solid, each of the file's solids a body (C17), named "node, name" from the file where it names them;
   Kerf converts its unit, and Swarf reads the unit the file's representation context assigns (what Kerf applies) to say
   which it was (`… in inches, converted to mm`), warning where there is none (`swarf.import-step-no-unit`). *Changed*

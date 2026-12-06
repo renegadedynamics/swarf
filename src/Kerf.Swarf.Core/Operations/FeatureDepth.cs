@@ -1445,9 +1445,9 @@ public static class FeatureDepth
         {
             return System.Math.Abs(Face.Make(wire).Area);
         }
-        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
-            // A bug in Kerf (an argument out of range among them) is no outline it can't make a face of (KerfFaults). A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
+            // A bug in Kerf (an argument out of range among them) is no outline it can't make a face of (KerfFaults). A fault in Swarf's own code, or one whose fault can't be told, isn't caught (KerfFaults.Catches): it goes on to the safety net.
             KerfFaults.Sort(e, "a face of one of the profile's outlines, to judge the taper by its area");
 
             var box = Boxes.Of(wire).Box;
@@ -1463,9 +1463,9 @@ public static class FeatureDepth
             return Asked(Offset(Face.Make(wire), by, mitred)).TryGetValue(out var grown) && grown.Faces().Count > 0
                 ? System.Math.Abs(grown.Faces().Sum(f => f.Area)) : null;
         }
-        catch (System.Exception e) when (e is System.InvalidOperationException or System.ArgumentException)
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
-            // A bug in Kerf is no outline it can't offset (KerfFaults). A fault in Swarf's own code goes on to the safety net (KerfFaults.Sort).
+            // A bug in Kerf is no outline it can't offset (KerfFaults). A fault in Swarf's own code, or one whose fault can't be told, isn't caught (KerfFaults.Catches): it goes on to the safety net.
             KerfFaults.Sort(e, $"an offset of one of the profile's outlines by {F(by)} mm, to judge the taper by its area");
 
             return null;

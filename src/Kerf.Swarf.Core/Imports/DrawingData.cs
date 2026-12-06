@@ -1456,8 +1456,10 @@ public static partial class DrawingSketch
             {
                 made.Add([.. Made(recipe, plan, WireOf, kerf, cancellationToken)]);
             }
-            catch (Exception e) when (e is ArgumentException or InvalidOperationException or ModelingException)
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is ArgumentException or InvalidOperationException or ModelingException, out var threw))
             {
+                // A face Kerf refuses to make is counted and said; a bug in Kerf ends the import, as Kerf's (C10).
+                KerfFaults.Caught(e, threw, "a face of the drawing");
                 failed++;
                 made.Add([]);
             }

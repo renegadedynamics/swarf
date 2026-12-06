@@ -51,7 +51,7 @@ public sealed partial class MainView
         // Already written (met first as a task's exception nothing looked at): said now, and not written again.
         var logged = InLog(fault.Exception) || Logged(entry, fault.Exception);
         // Past the limit the log still has the earlier ones, so it's still where the maker is pointed.
-        var words = FaultWords.Said(fault.During, logged || _faultsWritten > FaultsLogged ? FaultLog.Where : null, kept);
+        var words = FaultWords.Said(fault.During, logged || _faultsWritten > FaultsLogged ? FaultLog.Where : null, kept, fault.InKerf);
         var text = Ui.Text(words, colour: Tokens.Error);
         text.TextWrapping = TextWrapping.Wrap;
         text.Name = "BannerText";

@@ -416,10 +416,15 @@ public static class McpTools
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            // Not a mistake in the request but Swarf failing: loud, with what failed, never a bare "an error occurred".
-            return Error($"Swarf failed: {e.GetType().Name}: {e.Message}");
+            return Error(Failed(e));
         }
     }
+
+    // Not a mistake in the request but Swarf failing: loud, with what failed, never a bare "an error occurred". A bug in Kerf
+    // is said as Kerf's, as the store's boundary says it (SwarfFault.IsKerfs, C10).
+    internal static string Failed(Exception e) => SwarfFault.IsKerfs(e)
+        ? $"Swarf failed because of a fault in Kerf, the modelling library Swarf is built on (a bug in Kerf), not in the request: {e.GetType().Name}: {e.Message}"
+        : $"Swarf failed: {e.GetType().Name}: {e.Message}";
 
     private static async Task<CallToolResult> NewGraph(string file)
     {
@@ -458,8 +463,7 @@ public static class McpTools
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            // Not a mistake in the request but Swarf failing: loud, with what failed, never a bare "an error occurred".
-            return Error($"Swarf failed: {e.GetType().Name}: {e.Message}");
+            return Error(Failed(e));
         }
     }
 

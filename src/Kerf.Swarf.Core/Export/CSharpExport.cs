@@ -387,8 +387,9 @@ public static class CSharpExport
             Add(Environment.NewLine + ExportedSource.Members("Kerf.Swarf.Core.Values.Boxes.cs", 4, Uses()) + Environment.NewLine);
         }
 
-        // Swarf's refusal and warnings (C9), where anything above refuses or warns: only what is used of them.
-        if (Calls("Refused", "Warned."))
+        // Swarf's refusal and warnings (C9), where anything above refuses or warns, or sorts what Kerf threw (KerfFaults,
+        // C10): only what is used of them.
+        if (Calls("Refused", "Warned.", "KerfFaults."))
         {
             Add(Environment.NewLine + ExportedSource.Members("Kerf.Swarf.Core.Refused.cs", 4, Uses()) + Environment.NewLine);
         }

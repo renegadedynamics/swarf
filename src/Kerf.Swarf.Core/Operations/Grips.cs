@@ -169,16 +169,18 @@ public static class GripsOf
 
     private static double SizeOf(Value? shape) => BoundsOf(shape) is { } box ? Diagonal(box) : 0;
 
-    // A grip worked out where every input it reads is known, and none where Kerf can't answer (a face with no normal):
-    // a picture of an input, which the node itself judges.
+    // A grip worked out where every input it reads is known, and none where Kerf refuses an answer (a face with no normal,
+    // a box it won't give): a picture of an input, which the node itself judges. A bug in Kerf is said as Kerf's, never
+    // passed over as no grip (KerfFaults.Caught, C10).
     private static IReadOnlyList<Grip> Safely(Func<IReadOnlyList<Grip>> make)
     {
         try
         {
             return make();
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or InvalidCastException or Refused)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or InvalidCastException or Refused, out var threw))
         {
+            KerfFaults.Caught(e, threw, "the shape's box and normals, to place its handles");
             return [];
         }
     }

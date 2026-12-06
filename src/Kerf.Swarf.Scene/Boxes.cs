@@ -61,6 +61,10 @@ static partial class Boxes
     /// one): it lies within that box, but how far within isn't known.</summary>
     public const string CoarseWords = "Kerf can bound this part only by a box larger than it by an amount it doesn't know, so its size and where it lies aren't known";
 
+    /// <summary>What is wrong, of a part whose box Kerf refused to work out (a failure Kerf marks as its own refusal, thrown
+    /// where it was asked for the box): nothing of where it reaches is known.</summary>
+    public const string RefusedWords = "Kerf refused to work out this part's box, so its size and where it lies aren't known";
+
     /// <summary>Why a figure of a part Kerf can't bound (a volume, an area) isn't confirmed.</summary>
     public const string Unconfirmed = "Kerf can't bound this part";
 
@@ -102,9 +106,30 @@ static partial class Boxes
             return new Boxed(Kerf.Geometry.BoundingBox.Empty);
         }
 
-        var (box, fallback) = Kerfs(shape, optimal);
+        Kerf.Geometry.BoundingBox box;
+        Kerf.Diagnostic? fallback;
+        try
+        {
+            (box, fallback) = Kerfs(shape, optimal);
+        }
+        catch (System.Exception e) when (Refuses(e))
+        {
+            // Kerf refused the box, and marked the refusal as its own: an unknown box, which every reader already says in
+            // its own words (C32), never a fault in Swarf at whichever reader asked first. A bug in Kerf, or anything Kerf
+            // doesn't mark, goes on as thrown, to be said as whose it is.
+            return Boxed.Refusal(Kerf.Diagnostic.FromException(e));
+        }
+
         return fallback is null ? Boxed.From(box) : Boxed.Fallen(fallback, coarse: IsBounded(box));
     }
+
+    /// <summary>Whether an exception from Kerf's box is Kerf's own refusal by Kerf's marks: its failure
+    /// (<c>Diagnostic.IsKernelFailure</c>: from Kerf 0.10.0-offline.21 an approximation it wouldn't keep unwatched among
+    /// them) or one of its argument errors, and not of a bug's kind by Kerf's own verdict (<c>IsKernelBug</c>). Told by the
+    /// exception alone, so the same in every build.</summary>
+    public static bool Refuses(System.Exception e) =>
+        e is not System.OperationCanceledException && (Kerf.Diagnostic.IsKernelFailure(e) || Kerf.Diagnostic.IsKernelArgumentError(e)) &&
+        !Kerf.Diagnostic.IsKernelBug(e);
 
     /// <summary>
     /// Kerf's box of a shape, and Kerf's warning where it held a face only by a coarser enclosure than asked
@@ -115,6 +140,13 @@ static partial class Boxes
     public static (Kerf.Geometry.BoundingBox Box, Kerf.Diagnostic? Fallback) Kerfs(Shape shape, bool optimal)
     {
         var read = Kerf.Measurement.MeasureOperations.CheckedBoundingBox(shape, optimal);
+        // <not-exported>
+#if !SWARF_SCENE
+        // A test's throw at the box read (KerfSeam.Throwing("box", …)), as Kerf would throw it here: so each catch that reads
+        // a box is shown to say Kerf's refusal, Kerf's bug and Swarf's own each as what it is.
+        read = KerfSeam.Planted("box", read);
+#endif
+        // </not-exported>
         return (read.Value, read.Diagnostics.FirstOrDefault(d => d.Code == Kerf.Measurement.MeasureOperations.BoxFallback));
     }
 }
@@ -128,27 +160,39 @@ readonly partial struct Boxed
     // Whether an unknown box is only coarser than asked (finite, holding the shape), not the whole space or open.
     private readonly bool _coarse;
 
-    public Boxed(Kerf.Geometry.BoundingBox box) => (_box, IsKnown, Fallback, _coarse) = (box, true, null, false);
+    public Boxed(Kerf.Geometry.BoundingBox box) => (_box, IsKnown, Fallback, _coarse, IsRefused) = (box, true, null, false, false);
 
-    private Boxed(Kerf.Diagnostic fallback, bool coarse) => (_box, IsKnown, Fallback, _coarse) = (default, false, fallback, coarse);
+    private Boxed(Kerf.Diagnostic fallback, bool coarse, bool refused) =>
+        (_box, IsKnown, Fallback, _coarse, IsRefused) = (default, false, fallback, coarse, refused);
 
     /// <summary>A box that isn't known: not finite.</summary>
     public static Boxed Unknown => default;
 
     /// <summary>A box that isn't known because Kerf said it held a face only by a coarser enclosure than asked:
     /// <paramref name="coarse"/> where that is finite (the face's loose box), else the whole space.</summary>
-    public static Boxed Fallen(Kerf.Diagnostic fallback, bool coarse) => new(fallback, coarse);
+    public static Boxed Fallen(Kerf.Diagnostic fallback, bool coarse) => new(fallback, coarse, refused: false);
 
-    /// <summary>Where it is unknown, what is wrong in Swarf's words, saying what is known (<see cref="Boxes.Words"/>, or
-    /// <see cref="Boxes.CoarseWords"/> where Kerf bounds it only coarsely); empty where it is known.</summary>
-    public string Words => IsKnown ? "" : _coarse ? Boxes.CoarseWords : Boxes.Words;
+    /// <summary>A box that isn't known because Kerf refused to work it out (<see cref="Boxes.Refuses"/>):
+    /// <paramref name="refusal"/>, Kerf's own words of it.</summary>
+    public static Boxed Refusal(Kerf.Diagnostic refusal) => new(refusal, coarse: false, refused: true);
 
-    /// <summary>Where it is unknown, <see cref="Words"/> as a sentence, and Kerf's own reason where it gave one; empty where
-    /// it is known.</summary>
-    public string Said => IsKnown ? "" : Words + "." + (Fallback is { } kerf ? " Kerf: " + kerf.Message : "");
+    /// <summary>Whether it is unknown because Kerf refused to work it out, rather than giving a box that isn't one.</summary>
+    public bool IsRefused { get; }
 
-    /// <summary>Kerf's own warning where it said why the box isn't known (<c>measurement.box-fallback</c>, naming the faces),
-    /// else null: Kerf says nothing where a face reaches the whole space by its geometry.</summary>
+    /// <summary>Where it is unknown, what is wrong in Swarf's words, saying what is known (<see cref="Boxes.Words"/>,
+    /// <see cref="Boxes.CoarseWords"/> where Kerf bounds it only coarsely, or <see cref="Boxes.RefusedWords"/> where Kerf
+    /// refused it); empty where it is known.</summary>
+    public string Words => IsKnown ? "" : IsRefused ? Boxes.RefusedWords : _coarse ? Boxes.CoarseWords : Boxes.Words;
+
+    /// <summary>Where it is unknown, <see cref="Words"/> as a sentence, and Kerf's own reason where it gave one: its warning's
+    /// words where its box fell back, and only its code where it refused, as a refusal's words may be an exception's own
+    /// text, which is never a message (D17; Kerf's words stay in <see cref="Fallback"/> for a detail). Empty where it is
+    /// known.</summary>
+    public string Said => IsKnown ? "" : Words + "." + (Fallback is { } kerf ? IsRefused ? $" (Kerf: {kerf.Code.Value})" : " Kerf: " + kerf.Message : "");
+
+    /// <summary>Kerf's own words where it said why the box isn't known (its warning <c>measurement.box-fallback</c>, naming
+    /// the faces, or its refusal, <see cref="IsRefused"/>), else null: Kerf says nothing where a face reaches the whole space
+    /// by its geometry.</summary>
     public Kerf.Diagnostic? Fallback { get; }
 
     public static Boxed From(Kerf.Geometry.BoundingBox box) => Boxes.IsBounded(box) ? new Boxed(box) : Unknown;
@@ -206,8 +250,22 @@ static partial class Boxes
             return (Fineness(enclosure.Diagonal), false);
         }
 
-        var edges = s.AllEdges().Aggregate(BoundingBox.Empty, (b, e) => b.Union(Kerfs((Shape)e, optimal: true).Box));
-        if (edges.IsEmpty || !IsBounded(edges) || edges.Diagonal <= Constants.Tolerance)
+        // An edge whose box Kerf refused (Refuses) leaves the extent unknown, as an edge reaching the whole space does.
+        var edges = BoundingBox.Empty;
+        var refused = false;
+        foreach (var e in s.AllEdges())
+        {
+            try
+            {
+                edges = edges.Union(Kerfs((Shape)e, optimal: true).Box);
+            }
+            catch (Exception x) when (Refuses(x))
+            {
+                refused = true;
+            }
+        }
+
+        if (refused || edges.IsEmpty || !IsBounded(edges) || edges.Diagonal <= Constants.Tolerance)
         {
             throw new InvalidOperationException("Kerf can't bound the shape (a damaged face) or say how far its edges reach, so it can't be meshed to be drawn.");
         }

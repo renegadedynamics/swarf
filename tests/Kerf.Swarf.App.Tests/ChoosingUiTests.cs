@@ -1217,6 +1217,65 @@ public sealed class ChoosingUiTests
     }
 
     [AvaloniaFact]
+    public async Task A_search_that_meets_a_bug_in_Kerf_says_it_as_Kerfs_and_Kerfs_refusal_in_Swarfs_words()
+    {
+        // The second review of kerf/offline-21 (S1): the search for a pick's rule reads boxes from Kerf, and a bug in Kerf
+        // there ended the search as KerfFaulted, which the bar said as "a fault in Swarf", quoting the exception.
+        var fault = Kerf.Diagnostic.Error(new Kerf.DiagnosticCode(Core.KerfFaults.Fault), "A planted fault.");
+        var (_, view, _, part, _, top, _) = await Fillet(search: (_, _, _) => throw new Core.KerfFaulted("a pick's box, to find the nearest", [fault], asked: false));
+        ClickEdge(view, part, top[0]);
+        await Settle(view);
+
+        var s = view.Store.State;
+        Assert.Equal(Core.FaultOf.KerfBug, s.Choosing!.FaultWhose);
+        var said = Find<TextBlock>(view, "ChoosingFaultText").Text!;
+        Assert.Contains("because of a fault in Kerf, the modelling library Swarf is built on (a bug in Kerf), not in your picks; please report it", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("fault in Swarf", said, StringComparison.Ordinal);
+        // Kerf's own code is the detail, never the exception's type and text, nor Kerf's words (D17).
+        Assert.Contains("(engine.fault)", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("A planted fault", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("KerfFaulted", said, StringComparison.Ordinal);
+        Assert.Contains("kept by number", said, StringComparison.Ordinal);
+        Assert.True(Find<Button>(view, "ChoosingFaultReport").IsEffectivelyVisible);
+        Assert.Contains("Swarf couldn't find the rule for the edge you picked for node 2, because of a fault in Kerf", Message(view), StringComparison.Ordinal);
+        Assert.DoesNotContain("fault in Swarf", Message(view), StringComparison.Ordinal);
+        Assert.True(Find<Button>(view, "ToldReport").IsEffectivelyVisible);
+
+        // Kerf's refusal, as Kerf marks it (a direction of no length): Kerf refused, not a fault to report.
+        var (_, refusing, _, part2, _, top2, _) = await Fillet(search: (_, _, _) =>
+        {
+            _ = new Kerf.Geometry.Direction3D(0, 0, 0);
+            return [];
+        });
+        ClickEdge(refusing, part2, top2[0]);
+        await Settle(refusing);
+        Assert.Equal(Core.FaultOf.KerfRefused, refusing.Store.State.Choosing!.FaultWhose);
+        var refused = Find<TextBlock>(refusing, "ChoosingFaultText").Text!;
+        Assert.Contains("as Kerf refused something the search asked of it, so whether a rule selects exactly these isn't known", refused, StringComparison.Ordinal);
+        Assert.DoesNotContain("fault in", refused, StringComparison.Ordinal);
+        Assert.Contains("kept by number", refused, StringComparison.Ordinal);
+        Assert.False(Find<Button>(refusing, "ChoosingFaultReport").IsEffectivelyVisible);
+        Assert.DoesNotContain(refusing.GetVisualDescendants().OfType<Button>(), b => b.Name == "ToldReport" && b.IsEffectivelyVisible);
+
+        // Thrown inside Kerf but not marked by it (the third review, S1): Kerf's or Swarf's, to report, never "Kerf refused"
+        // with Kerf's diagnostic of it (engine.fault) as the detail.
+        var (_, unmarked, _, part3, _, top3, _) = await Fillet(search: (_, _, _) =>
+        {
+            Kerf.Testing.Inside.Thrower.Refusal();
+            return [];
+        });
+        ClickEdge(unmarked, part3, top3[0]);
+        await Settle(unmarked);
+        Assert.Equal(Core.FaultOf.Unknown, unmarked.Store.State.Choosing!.FaultWhose);
+        var either = Find<TextBlock>(unmarked, "ChoosingFaultText").Text!;
+        Assert.Contains("which is a fault in Swarf or in Kerf (Swarf can't tell which here); please report it", either, StringComparison.Ordinal);
+        Assert.DoesNotContain("refused", either, StringComparison.Ordinal);
+        Assert.DoesNotContain("engine.fault", either, StringComparison.Ordinal);
+        Assert.True(Find<Button>(unmarked, "ChoosingFaultReport").IsEffectivelyVisible);
+        Assert.True(Find<Button>(unmarked, "ToldReport").IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
     public async Task The_unsaved_mark_is_on_after_a_pick_that_changes_the_graph_and_off_when_the_graph_is_the_saved_one_again()
     {
         var (window, view, _, part, _, top, _) = await Fillet();

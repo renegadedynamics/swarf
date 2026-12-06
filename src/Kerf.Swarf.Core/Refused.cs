@@ -89,7 +89,10 @@ public static class KerfFaults
     /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>), a refusal Kerf marks as
     /// its own (<c>Diagnostic.IsKernelFailure</c>, <c>IsKernelArgumentError</c>) and not of a bug's kind by Kerf's own
     /// verdict, or any other exception thrown inside Kerf: a refusal of what it was asked, which a search may read as a
-    /// size or a shape.</item>
+    /// size or a shape. Among those Kerf marks are three <c>ArithmeticException</c>s: a measure it couldn't confirm, a
+    /// point it couldn't place, and, from Kerf 0.10.0-offline.21 (its decision 5002), an approximation kept past its
+    /// tolerance where nothing watched for it (<c>geometry.conversion-inexact</c>), which was an unmarked
+    /// <c>InvalidOperationException</c> told only by its frames.</item>
     /// <item><see cref="FaultOf.Swarf"/>: anything thrown in Swarf's own code, a null reference among them, which is
     /// never put on Kerf nor read as a size or a shape.</item>
     /// <item><see cref="FaultOf.Unknown"/>: thrown where this build can't read the frames that would say whose it is: a
@@ -148,6 +151,79 @@ public static class KerfFaults
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
                 break;
         }
+    }
+
+    /// <summary>
+    /// What a catch around a call into Kerf (the kernel or Kerf.Modeling) has caught, by Kerf's own marks and
+    /// <see cref="Whose"/>, never by its .NET type: Kerf throws the same refusal as one type in one release and another in
+    /// the next (an approximation it wouldn't keep unwatched was an <c>InvalidOperationException</c> until Kerf
+    /// 0.10.0-offline.21, then an <c>ArithmeticException</c>), so a catch that names types loses Kerf's refusals quietly when
+    /// Kerf changes them. Cancellation and running out of memory are never Kerf's to sort: they pass, as everywhere.
+    /// </summary>
+    public static KerfThrew Threw(System.Exception e) =>
+        e is System.OperationCanceledException or System.OutOfMemoryException ? KerfThrew.NotKerfs
+        : Whose(e) switch
+        {
+            FaultOf.KerfRefused => KerfThrew.Refusal,
+            FaultOf.KerfBug => KerfThrew.Bug,
+            _ => KerfThrew.NotKerfs,
+        };
+
+    /// <summary>
+    /// <see cref="Threw(System.Exception)"/> at a catch that took <paramref name="e"/>'s type before (<paramref name="asWas"/>):
+    /// there an argument exception Kerf doesn't mark, which only its frames would call a bug, stays the refusal the catch
+    /// took it as. Kerf.Sketching and Kerf.Modeling refuse sizes with plain argument exceptions (a negative length is an
+    /// <c>ArgumentOutOfRangeException</c> thrown inside Kerf.Sketching), so the frames alone are no evidence of a bug where
+    /// the catch was written for Kerf's refusals of that type. Only argument exceptions: Kerf refuses nothing with a null
+    /// reference, a bad cast, an index or a division, so those thrown inside Kerf are Kerf's bug at every catch. What Kerf
+    /// marks is told by its marks alone.
+    /// </summary>
+    public static KerfThrew Threw(System.Exception e, bool asWas)
+    {
+        var threw = Threw(e);
+        return threw == KerfThrew.Bug && asWas && e is System.ArgumentException && !Marked(e) ? KerfThrew.Refusal : threw;
+    }
+
+    // Whether Kerf marked it as its own: a fault already met, Kerf.Modeling's failure, or the kernel's failure or argument
+    // error (Whose reads these before any frame).
+    private static bool Marked(System.Exception e) =>
+        e is KerfFaulted or global::Kerf.Modeling.ModelingException || global::Kerf.Diagnostic.IsKernelFailure(e) || global::Kerf.Diagnostic.IsKernelArgumentError(e);
+
+    /// <summary>
+    /// The filter of a catch around a call into Kerf (C10): Kerf's refusal and Kerf's bug, whatever type Kerf throws them
+    /// as, and anything else only where the catch caught it before (<paramref name="asWas"/>, its old filter by type), so
+    /// what isn't Kerf's is caught or let go as it always was. What was caught (<paramref name="threw"/>,
+    /// <see cref="Threw(System.Exception, bool)"/>) goes to <see cref="Caught"/> in the catch.
+    /// </summary>
+    public static bool Catches(System.Exception e, bool asWas, out KerfThrew threw)
+    {
+        threw = Threw(e, asWas);
+        return asWas || threw != KerfThrew.NotKerfs;
+    }
+
+    /// <summary>The filter alone, for a catch that sorts what it caught itself (<see cref="Catches(System.Exception, bool, out KerfThrew)"/>).</summary>
+    public static bool Catches(System.Exception e, bool asWas) => Catches(e, asWas, out _);
+
+    /// <summary>
+    /// In a catch around a call into Kerf, given what its filter found (<see cref="Catches(System.Exception, bool, out KerfThrew)"/>):
+    /// a bug in Kerf ends the work, thrown as the fault it is (<see cref="KerfFaulted"/>, <paramref name="tried"/> what was
+    /// being done), so it is said as Kerf's and never read as a shape or a size; otherwise <paramref name="threw"/>, for the
+    /// catch to say Kerf's refusal in Swarf's words, and to do with anything else what it always did.
+    /// </summary>
+    public static KerfThrew Caught(System.Exception e, KerfThrew threw, string tried, bool asked = false)
+    {
+        if (threw == KerfThrew.Bug)
+        {
+            if (e is KerfFaulted)
+            {
+                // A fault already met further in: on as it was, with where it was met.
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
+            }
+
+            throw Of(e, tried, asked);
+        }
+
+        return threw;
     }
 
     // Whose code threw it, by the innermost frame of Kerf's or Swarf's code: FaultOf.Swarf, FaultOf.KerfRefused for Kerf's
@@ -299,6 +375,19 @@ public enum FaultOf
     /// that kept no name for a frame's method; or no frames at all). It may be a fault in Swarf or in Kerf, or Kerf
     /// refusing what it was asked: never guessed as any, and never read as a size or a shape.</summary>
     Unknown,
+}
+
+/// <summary>What a catch around a call into Kerf has caught (<see cref="KerfFaults.Threw"/>).</summary>
+public enum KerfThrew
+{
+    /// <summary>Kerf's refusal of what it was asked: said in Swarf's words.</summary>
+    Refusal,
+
+    /// <summary>A bug in Kerf: said as Kerf's.</summary>
+    Bug,
+
+    /// <summary>Not Kerf's (Swarf's own, or whose can't be told): the catch does what it always did.</summary>
+    NotKerfs,
 }
 
 /// <summary>

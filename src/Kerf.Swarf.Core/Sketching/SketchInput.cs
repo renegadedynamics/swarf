@@ -623,10 +623,11 @@ public sealed partial class SketchInput
 
                 sketch = added!;
             }
-            catch (ArgumentException e)
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is ArgumentException, out var threw))
             {
                 // Kerf's word for misuse (an id it doesn't know, the wrong kind of entity, a negative length): the node
-                // named in Swarf's words, Kerf's kept as the detail (D17).
+                // named in Swarf's words, Kerf's kept as the detail (D17). A bug in Kerf is said as Kerf's (C10).
+                KerfFaults.Caught(e, threw, $"the sketch's {SketchNodes.Words(item)}, added to Kerf's sketch");
                 return (null, new Refusal(item.Node, "Kerf can't add this to the sketch.", SketchNodes.Words(item), e.Message));
             }
         }

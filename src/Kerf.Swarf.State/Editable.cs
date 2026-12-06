@@ -80,8 +80,15 @@ public static class Editable
         {
             return EditableDrawing.Of(node, cancellationToken);
         }
-        catch (Exception e) when (e is ArgumentException or InvalidOperationException or ArithmeticException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is ArgumentException or InvalidOperationException or ArithmeticException, out var threw))
         {
+            // A bug in Kerf is said as Kerf's (C10); Kerf refusing what Swarf asked of it is Swarf's fault, as Swarf made
+            // what it asked from the drawing.
+            if (threw == Core.KerfThrew.Bug)
+            {
+                return (null, ErrorValue.Of(Core.KerfFaults.Of(e, "the drawing made editable", asked: true)));
+            }
+
             return (null, new ErrorValue(Core.Values.FaultCodes.EditableFailed,
                 "The drawing couldn't be made editable: Kerf failed on the way. This is a fault in Swarf, not in the file; please report it.")
             {

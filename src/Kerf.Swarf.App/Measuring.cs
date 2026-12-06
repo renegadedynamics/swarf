@@ -323,7 +323,7 @@ public static partial class Measuring
                 _ => Several(shapes, settings, of),
             };
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException))
         {
             // Kerf couldn't measure it: said, rather than a number that might be wrong.
             return Measurement.Cannot(Title(picks, of), CouldntMeasure(e, "this"));
@@ -992,7 +992,7 @@ public static partial class Measuring
                         $"{Number(settings, size.Z)}{settings.Length.Written}";
             return new Measurement($"Size of {of}", readings, sized);
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException))
         {
             return Measurement.Cannot($"Size of {of}", CouldntMeasure(e, of));
         }

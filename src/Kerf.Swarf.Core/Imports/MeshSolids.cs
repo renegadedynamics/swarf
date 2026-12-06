@@ -47,8 +47,10 @@ public static class MeshSolids
         {
             return global::Kerf.Modeling.Operations.MakeMeshSolids(mesh, new global::Kerf.Meshing.MeshSolidOptions { MergeWarningThreshold = MergeWarning });
         }
-        catch (System.ArgumentException)
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: e is System.ArgumentException, out var threw))
         {
+            // Kerf refusing the shape as a mesh is no mesh, said by the caller; a bug in Kerf is said as Kerf's (C10).
+            KerfFaults.Caught(e, threw, "a mesh's solids");
             return null;
         }
     }

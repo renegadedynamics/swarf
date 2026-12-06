@@ -146,6 +146,41 @@ public sealed class ErrorsAsDataTests
         Assert.Equal("Kerf's words.", said.Detail);
     }
 
+    [Theory]
+    [InlineData("op.thicken", "The face couldn't be thickened by 2 mm: a face comes to a point that Kerf can't offset across and be sure it is right, so it refused it rather than give a solid of the wrong size. Kerf's words below give the point.",
+                "Round off or cut off the point first, or make the thick shape as one solid less another (Cut a smaller copy from a larger one).")]
+    [InlineData("op.shell", "The shell couldn't be made with walls 2 mm thick: a face comes to a point that Kerf can't offset across and be sure it is right, so it refused it rather than give a solid of the wrong size. Kerf's words below give the point.",
+                "Round off or cut off the point first, or make the hollow part as one solid less another (Cut a smaller copy from a larger one).")]
+    public void A_point_Kerf_cant_offset_across_is_said_so_not_as_a_thickness_too_large(string operation, string message, string tryThis)
+    {
+        // Kerf 0.10.0-offline.21 (its decisions 6801 and 6805) refuses an offset or thickening across a point that isn't
+        // round enough (an elliptic cone's, a crater's whose profile rises and falls) or across a cone's apex where even its
+        // halves fail, with offset.cone-apex, where it gave a solid of the wrong size: said as that, before the general
+        // words, which blame the thickness. Kerf.Modeling's thickening gives its own failure first.
+        var box = new Box(1, 1, 1);
+        var inputs = new Operations.Inputs(new Dictionary<string, Value> { ["thickness"] = new NumberValue(2, Dimension.Length), ["faces"] = new FacesValue([box.Faces()[0]], box) });
+        var codes = operation == "op.thicken" ? new[] { "modeling.thicken-failed", "offset.cone-apex" } : ["offset.cone-apex"];
+        var said = Explain.Error(operation, null, inputs, ErrorValue.From([.. codes.Select(c => Diagnostic.Error(new DiagnosticCode(c), "Kerf's words."))]));
+        Assert.Equal(message, said.Message);
+        Assert.Equal(tryThis, said.Try);
+        Assert.Equal("Kerf's words.", said.Detail);
+    }
+
+    [Fact]
+    public void An_approximation_Kerf_refuses_to_keep_past_its_tolerance_is_said_as_refused_with_how_far()
+    {
+        // Kerf 0.10.0-offline.21 (its decision 5002): an approximation kept past its tolerance where no operation watched for
+        // it is an error, where it was an unexpected exception. Said as Kerf's refusal, with its figures where it carries them.
+        var off = Explain.Error("op.sweep", null, null, ErrorValue.From(Diagnostic.Error(new DiagnosticCode("geometry.conversion-inexact"), "Kerf's words.")
+            .WithValue("largest", 0.0021).WithValue("tolerance", 1e-4)));
+        Assert.Equal("Kerf couldn't make the sweep within its tolerance of 0.0001: an approximation it needed was off by up to 0.0021 " +
+                     "(by its own measure, which may not be in millimetres), with no exact form to fall back on, so it refused it rather than keep it.", off.Message);
+        Assert.StartsWith("Change a size a little", off.Try, StringComparison.Ordinal);
+        var unbounded = Explain.Error("op.loft", null, null, ErrorValue.From(Diagnostic.Error(new DiagnosticCode("geometry.conversion-inexact"), "Kerf's words.")));
+        Assert.Equal("Kerf couldn't make the loft within the tolerance asked: it couldn't prove how far an approximation it needed strays from the true shape, " +
+                     "so it refused it rather than keep it.", unbounded.Message);
+    }
+
     // Every limit message is literally true at a rounding boundary. A limit is said as what fits under a figure cut down
     // from it less a margin (a millionth of it or 0.00001 mm, clear of the band within which Kerf takes a size as the
     // limit and may refuse it), so every size under the figure fits; a bound (or a limit said as "no more than") as a
