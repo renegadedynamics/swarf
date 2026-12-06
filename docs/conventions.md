@@ -6376,8 +6376,18 @@ node after the selected one, named after the file, one undo step. Every head imp
     (`swarf.import-too-large`, "The shape of … lists its parts, or its edges' curves, so many times over that Kerf would
     take too long to read it, so the document isn't read."), with Kerf's code, count and limit as the detail, never its
     words (D17): review 7's 109 KB document of 20,000 copies under 700-item chains is refused in about 0.3 s, where Kerf
-    held Cancel for 84 s. Once Kerf has read a shape, **what it holds is counted** before Swarf walks it: each distinct
-    sub-shape once, from its own sub-shapes', hearing Cancel. **Bounds, for the document** (every shape read):
+    held Cancel for 84 s. **Before Kerf reads a shape, the sub-shapes its table names are counted**: Kerf builds each one
+    named as it reads the table, about 200 bytes apiece, bounded only by the data's bytes (a shell naming one face
+    20,000,000 times, 683 KB zipped, held 4 GB in Kerf's reading before Kerf refused its walk). Each name is a part at a
+    place, so a shape naming more than what is left of `MaxShapeParts` is refused before Kerf reads it
+    (`swarf.import-too-large`, "The shape of … names 20,000,000 sub-shapes in its table of shapes, more than the 5,000,000
+    faces, edges and other parts Swarf reads in a FreeCAD document, so it isn't read.", or "… more than the … left of the
+    5,000,000 …" after other shapes). In text the names
+    are counted, the pairs listed after each shape's flags; in binary each takes nine bytes at least, so the table's bytes
+    bound them. So Kerf's reading of one shape holds about a gigabyte at most: a shell naming one face 4,000,000 times
+    peaked at 971 MB, its Cancel heard within a second (Kerf reads one entry of its table whole, and hears Cancel between
+    entries). Once Kerf has read a shape, **what it holds is counted** before Swarf walks it: each distinct sub-shape once,
+    from its own sub-shapes', hearing Cancel. **Bounds, for the document** (every shape read):
     `MaxSolids` 20,000 (as many as `MaxObjects`), and `MaxShapeParts` 5,000,000 (every solid, shell, face, wire, edge
     and vertex, and compounds, each counted every place it is used: a box is 86, a part of 300 faces about 5,000, a 20 by
     20 array of that part about 2 million, 20,000 boxes 1.7 million), each refused past (`swarf.import-too-large`, "…

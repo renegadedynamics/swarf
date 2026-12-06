@@ -393,6 +393,72 @@ public static class FreeCadDocument
         return held[root];
     }
 
+    // How many sub-shapes a BREP's table of shapes names, at most, before Kerf reads it. Kerf builds each as it reads the table,
+    // about 200 bytes apiece, and bounds that only by the data's bytes: a shell naming one face 20,000,000 times (683 KB
+    // zipped) held 4 GB in Kerf's reading before Kerf refused its walk. Each name is a sub-shape at a place, so never more
+    // than the shape holds once read: past what is left of MaxShapeParts it is refused before Kerf reads it. In text, the
+    // names are the "+N L" pairs listed after each shape's flags (seven digits of 0 and 1) up to "*", counted (Exact); in
+    // binary, each takes nine bytes at least, so the table's bytes over nine bound them. Hears Cancel.
+    private static (long Named, bool Exact) FreeCadNamed(byte[] data, System.Threading.CancellationToken token)
+    {
+        var table = System.MemoryExtensions.IndexOf(new System.ReadOnlySpan<byte>(data), "TShapes"u8);
+        if (table < 0)
+        {
+            return (0, true);
+        }
+
+        var start = 0;
+        while (start < data.Length && data[start] is (byte)'\r' or (byte)'\n')
+        {
+            start++;
+        }
+
+        if (new System.ReadOnlySpan<byte>(data, start, data.Length - start).StartsWith("Open CASCADE Topology V"u8))
+        {
+            return ((data.Length - table) / 9, false);
+        }
+
+        long named = 0;
+        var listing = false;
+        var steps = 0;
+        for (var at = table; at < data.Length;)
+        {
+            if (++steps % 65536 == 0)
+            {
+                token.ThrowIfCancellationRequested();
+            }
+
+            var end = System.Array.IndexOf(data, (byte)'\n', at);
+            if (end < 0)
+            {
+                end = data.Length;
+            }
+
+            var line = System.MemoryExtensions.Trim(new System.ReadOnlySpan<byte>(data, at, end - at), " \t\r"u8);
+            at = end + 1;
+            if (!listing)
+            {
+                listing = line.Length == 7 && System.MemoryExtensions.IndexOfAnyExcept(line, "01"u8) < 0;
+                continue;
+            }
+
+            foreach (var c in line)
+            {
+                if (c is (byte)'+' or (byte)'-')
+                {
+                    named++;
+                }
+                else if (c == '*')
+                {
+                    listing = false;
+                    break;
+                }
+            }
+        }
+
+        return (named, true);
+    }
+
     // Kerf's code for data past one of its read limits, and for data it can't read as BREP.
     private const string FreeCadLimitExceeded = "exchange.limit-exceeded";
     private const string FreeCadMalformed = "exchange.malformed";
@@ -1567,6 +1633,16 @@ public static class FreeCadDocument
 
             where[0] = $"the shape of {o.Said}, {Cut(shapeFile)}";
             var brep = Bytes(shapeEntry, limits.MaxShapeBytes);
+
+            // The sub-shapes its table names, before Kerf builds them (FreeCadNamed): never more than it holds, so past what is
+            // left of the parts' bound it is refused before Kerf reads it.
+            var (named, exact) = FreeCadNamed(brep, token);
+            if (named > limits.MaxShapeParts - partsHeld)
+            {
+                throw new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The shape of {o.Said} in {fileName} names {(exact ? "" : "up to ")}{named:N0} sub-shapes in its table of shapes, more than the {(partsHeld == 0 ? "" : $"{System.Math.Max(0, limits.MaxShapeParts - partsHeld):N0} left of the ")}{limits.MaxShapeParts:N0} faces, edges and other parts Swarf reads in a FreeCAD document, so it isn't read."),
+                    "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.");
+            }
 
             // Read by Kerf within its limits and what is left of the document's placements (FreeCadReadShape), which keeps what
             // Kerf warns of.

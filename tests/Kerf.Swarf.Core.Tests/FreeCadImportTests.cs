@@ -1994,6 +1994,20 @@ public sealed class FreeCadImportTests
         Assert.Contains("faces, edges and other parts (each counted every place it is used), more than the 5,000,000",
             RefusedBounded(wide, 6_000, TimeSpan.FromSeconds(15), heard: TimeSpan.FromSeconds(2)).Said, StringComparison.Ordinal);
 
+        // What its table names is counted before Kerf reads it, as Kerf builds each sub-shape named (about 200 bytes each)
+        // and bounds that only by the bytes: a shell naming one face 20,000,000 times (683 KB zipped) held 4 GB in Kerf's
+        // reading. Here with the tests' smaller bound: 200,000 names, past 100,000, refused before Kerf reads it.
+        var named = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(Holding(Repeated(Brep(Box(1, 1, 1)), "Sh", 200_000)), "n.FCStd", Token,
+            new FreeCadDocument.FreeCadLimits { MaxShapeParts = 100_000 }));
+        Assert.Equal("swarf.import-too-large", named.Code);
+        Assert.StartsWith("The shape of \"Array\" (C) in n.FCStd names 200,", named.Said, StringComparison.Ordinal);
+        Assert.EndsWith("sub-shapes in its table of shapes, more than the 100,000 faces, edges and other parts Swarf reads in a FreeCAD document, so it isn't read.", named.Said, StringComparison.Ordinal);
+        // With shapes read before it, what is left.
+        var second = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(
+            Fcstd([new Fc("A", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("C", "Part::Compound") { Label = "Array", ShapeBytes = Repeated(Brep(Box(1, 1, 1)), "Sh", 99_980) }], gui: false),
+            "s.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxShapeParts = 100_000 }));
+        Assert.Contains("more than the 99,914 left of the 100,000 faces, edges and other parts", second.Said, StringComparison.Ordinal);
+
         // Each wire naming one edge 2,000 times, in a shell naming one face 1,000 times: six million edges and vertices.
         Assert.Equal("swarf.import-too-large", RefusedBounded(Holding(Repeated(Repeated(Brep(Box(1, 1, 1)), "Wi", 2_000), "Sh", 1_000)), 64, TimeSpan.FromSeconds(1)).Code);
 
