@@ -517,15 +517,18 @@ public static class FitChecks
         _ => 7,
     };
 
+    // What Check fit needs of a node selected, said where it is refused (Exports.NodeFor).
+    private const string Needs = "Check fit needs a solid or an imported mesh";
+
     // The node checked, how it is named, and its items: as an export takes them, or a mesh node's alone.
     private static (NodeId Id, string What, IReadOnlyList<ShownItem> Items) ItemsOf(AppState s, NodeId? node)
     {
-        if (Exports.NodeFor(s, ShapeFormat.ThreeMf, node) is { } at && OffValue.Shown(s.ResultOf(at)) is MeshValue mesh)
+        if (Exports.NodeFor(s, ShapeFormat.ThreeMf, node, Needs) is { } at && OffValue.Shown(s.ResultOf(at)) is MeshValue mesh)
         {
             return (at, ShapeExport.What(s.Graph, at, s.Results), [new ShownItem(at.Value, at, mesh.Shown)]);
         }
 
-        var (id, what, _, items) = Exports.Items(s, ShapeFormat.ThreeMf, node);
+        var (id, what, _, items) = Exports.Items(s, ShapeFormat.ThreeMf, node, Needs);
         return (id, what, items);
     }
 

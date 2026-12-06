@@ -87,7 +87,7 @@ public static class Gives
     /// <summary>
     /// Whether a node gives a part, as far as the graph says without running it: the model's end before a result is in,
     /// for the view (Shown.End, <see cref="ModelEnd"/>) and for the warning of a part twice in a List
-    /// (<see cref="PartAgain"/>). A node that gives a part; a List one of whose items does, and so on in; a Group whose
+    /// (<see cref="PartAgain"/>). A node that gives a part, or an imported mesh (the owner's ruling of 6 December 2026); a List one of whose items does, and so on in; a Group whose
     /// shape does (its suppressed nodes passed over); a call whose body's result does; a Push onto a list that does, or of
     /// an item that does; an if, a switch or a loop every one of whose blocks that gives anything gives one, its From
     /// standing for an empty block (and, for a loop, which may run no passes, for itself). Not a sketch, a number, a plane,
@@ -140,7 +140,8 @@ public static class Gives
 
         return Of(graph, registry, node, depth + 1) switch
         {
-            ValueKind.Part => true,
+            // An imported mesh is a part of the model, as the view shows it (the owner's ruling of 6 December 2026).
+            ValueKind.Part or ValueKind.Mesh => true,
             ValueKind.Any => unsure,
             _ => false,
         };
@@ -151,7 +152,7 @@ public static class Gives
     {
         NodeReference r when graph.Find(r.Node) is { } place => Part(graph, registry, place.Node, unsure, depth),
         PathReference p when HandingOn.Resolve(graph, p) is { Left.Count: 0 } reached && graph.Find(reached.Target) is { } target => Part(graph, registry, target.Node, unsure, depth),
-        NodeReference or PathReference or Input => Of(graph, registry, at, reference, depth) switch { ValueKind.Part => true, ValueKind.Any => unsure, _ => false },
+        NodeReference or PathReference or Input => Of(graph, registry, at, reference, depth) switch { ValueKind.Part or ValueKind.Mesh => true, ValueKind.Any => unsure, _ => false },
         _ => false,
     };
 

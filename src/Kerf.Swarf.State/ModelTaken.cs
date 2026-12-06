@@ -10,10 +10,11 @@ namespace Kerf.Swarf.State;
 /// it** (<see cref="Shown.End"/>, by the one rule <see cref="ModelEnd"/>), the last node that gives a part, or a List or
 /// a Group holding one. So a graph that ends in a sketch begun for the next feature, a plane or a number exports the part
 /// the view shows, where it was refused before as "not a solid". Where no node gives a part (a graph of sketches alone),
-/// the graph's result (<see cref="GraphResult"/>), as it always was; and where an imported mesh comes after the end, which
-/// the view's rule doesn't count as a part but an export writes, the graph's result too, as before. One place, so the
-/// app, the command line and the assistants take the same node, and say it in the same words (<see cref="Said"/>) where
-/// it isn't the graph's last.
+/// the graph's result (<see cref="GraphResult"/>), as it always was. An imported mesh counts as a part (the owner's ruling
+/// of 6 December 2026): the view shows a mesh last as the model, and an export writes it. One place, so the app, the
+/// command line and the assistants take the same node, and say it in the same words (<see cref="Said"/>) where it isn't
+/// the graph's last. Taken only with nothing selected: a node selected that a format can't take is refused
+/// (<see cref="Exports.NodeFor"/>).
 /// </summary>
 public static class ModelTaken
 {
@@ -22,28 +23,7 @@ public static class ModelTaken
 
     /// <summary>The model: its end, as the view shows it, among the graph's own nodes; else, where none gives a part, the
     /// graph's result. Null for an empty graph.</summary>
-    public static Node? Of(AppState s)
-    {
-        if (Shown.End(s, s.Graph.Nodes) is not { } end)
-        {
-            return GraphResult.Of(s);
-        }
-
-        // An imported mesh after the end (D19, C28) is no part to the view's rule (ModelEnd.HoldsPart), but it is a body an
-        // STL or a 3MF writes: the graph's result then, as before, never an earlier part written in its place unsaid.
-        var at = s.Graph.IndexOf(end.Id);
-        return s.Graph.Nodes.Skip(at + 1).Any(n => HoldsMesh(OffValue.Shown(s.ResultOf(n.Id)))) ? GraphResult.Of(s) : end;
-    }
-
-    // Whether a value holds an imported mesh, as ModelEnd.HoldsPart holds a part: a mesh; a List one of whose items does; a
-    // Group whose shape does.
-    private static bool HoldsMesh(Value? value) => value switch
-    {
-        MeshValue => true,
-        ListValue list => list.Items.Any(i => HoldsMesh(OffValue.Shown(i))),
-        GroupValue group => HoldsMesh(OffValue.Shown(group.Shape)),
-        _ => false,
-    };
+    public static Node? Of(AppState s) => Shown.End(s, s.Graph.Nodes) ?? GraphResult.Of(s);
 
     /// <summary>
     /// The model a format's export takes (<see cref="Of"/>), but for an outline: SVG and DXF are written from a sketch, so
@@ -72,11 +52,11 @@ public static class ModelTaken
             : $"the {after.Count} nodes after it ({string.Join(", ", after)}) give no part, so aren't part of the model";
         return new Notice(Code, $"Took {Named(s, taken)}, the model's end, as the view shows it: {rest}.")
         {
-            Try = "To take another node, select it first (on the command line, --node; for an assistant, node).",
+            Try = "To export another node, select it (on the command line, name it with --node; for an assistant, with node).",
         };
     }
 
     // A node as these words name it: "node 3 (plate)", "node 4".
-    private static string Named(AppState s, NodeId id) =>
+    internal static string Named(AppState s, NodeId id) =>
         $"{Tree.Label(s.Graph, id)}{(s.Graph.Find(id)?.Node.Name is { } name && !string.IsNullOrWhiteSpace(name) ? $" ({name})" : "")}";
 }

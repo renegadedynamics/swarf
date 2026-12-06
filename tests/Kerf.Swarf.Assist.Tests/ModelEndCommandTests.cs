@@ -61,7 +61,9 @@ public sealed class ModelEndCommandTests : IDisposable
         {
             var said = await Program.Run(["export", path, format, "--out", File($"cli.{format}")], Data);
             Assert.Contains("Wrote node 1's result", said, StringComparison.Ordinal);
-            Assert.Contains($"WARNING Took node 1 (plate), the model's end, as the view shows it: node 2 (next), after it, gives no part, so isn't part of the model. {Code}", said, StringComparison.Ordinal);
+            // A note, never a warning, the same level as the checks say it.
+            Assert.Contains($"NOTE Took node 1 (plate), the model's end, as the view shows it: node 2 (next), after it, gives no part, so isn't part of the model. {Code}", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("WARNING Took", said, StringComparison.Ordinal);
             var tool = File($"tool.{format}");
             var replied = await new AssistantTools(new FileWorkspace(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)))).Export(format, tool, cancellationToken: Token);
             Assert.Equal(said.Replace(File($"cli.{format}"), tool, StringComparison.Ordinal), replied);
@@ -135,5 +137,74 @@ public sealed class ModelEndCommandTests : IDisposable
         var named = await tools.Export("3mf", File("first.3mf"), node: "plate", cancellationToken: Token);
         Assert.Contains("Wrote node 1's result", named, StringComparison.Ordinal);
         Assert.DoesNotContain(Code, named, StringComparison.Ordinal);
+    }
+
+    // A closed tetrahedron, 10 mm along each axis, as a binary STL file.
+    private string Tetrahedron(string name)
+    {
+        float[][] corners = [[0, 0, 0], [10, 0, 0], [0, 10, 0], [0, 0, 10]];
+        int[][] faces = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+        var data = new byte[84 + 50 * 4];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), 4);
+        for (var f = 0; f < 4; f++)
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                for (var c = 0; c < 3; c++)
+                {
+                    System.Buffers.Binary.BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(84 + 50 * f + 12 + 12 * k + 4 * c), corners[faces[f][k]][c]);
+                }
+            }
+        }
+
+        var path = File(name);
+        System.IO.File.WriteAllBytes(path, data);
+        return path;
+    }
+
+    [Fact]
+    public async Task An_imported_mesh_is_a_part_of_the_model_a_mesh_last_written_and_a_sketch_after_it_said()
+    {
+        // The owner's ruling of 6 December 2026: an imported mesh counts as a part, as the view shows it.
+        var path = await Made("mesh", Plate);
+        await Program.Run(["import", path, Tetrahedron("tet.stl"), "--name", "tet"], Data);
+        var last = await Program.Run(["export", path, "stl", "--out", File("last.stl")], Data);
+        Assert.Contains("Wrote node 2's result", last, StringComparison.Ordinal);
+        Assert.DoesNotContain(Code, last, StringComparison.Ordinal);
+
+        // A sketch after it: the mesh, said; never "needs a solid".
+        await Program.Run(["add", path, .. Next], Data);
+        var said = await Program.Run(["export", path, "stl", "--out", File("tet.stl.out.stl")], Data);
+        Assert.Contains("Wrote node 2's result", said, StringComparison.Ordinal);
+        Assert.Contains($"NOTE Took node 2 (tet), the model's end, as the view shows it: node 3 (next), after it, gives no part, so isn't part of the model. {Code}", said, StringComparison.Ordinal);
+        var tool = await new AssistantTools(new FileWorkspace(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)))).Export("stl", File("tool.stl"), cancellationToken: Token);
+        Assert.Equal(said.Replace(File("tet.stl.out.stl"), File("tool.stl"), StringComparison.Ordinal), tool);
+        Assert.Equal((await AppExport(path, Core.Export.ShapeFormat.Stl)).Data, await System.IO.File.ReadAllBytesAsync(File("tool.stl"), Token));
+    }
+
+    [Fact]
+    public async Task A_graph_of_sketches_alone_is_exported_as_its_last_node_as_before()
+    {
+        var path = await Made("sketches", ["Rectangle", "--name", "a"], Next);
+        var step = await Program.Run(["export", path, "step", "--out", File("sketches.step")], Data);
+        Assert.Contains("Wrote node 2's result", step, StringComparison.Ordinal);
+        Assert.DoesNotContain(Code, step, StringComparison.Ordinal);
+        var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["export", path, "stl", "--out", File("sketches.stl")], Data));
+        Assert.Contains("(swarf.export-not-a-solid)", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_tool_says_a_body_the_maker_hid_on_the_end_though_the_view_shows_the_sketch_after_it()
+    {
+        // Review 1's finding 5: the hidden bodies are of the node written (Exports.Hidden), not of what the view shows.
+        var path = await Made("hid", Plate, Next);
+        var workspace = new FileWorkspace(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)));
+        await workspace.Settle(Token);
+        var s = workspace.State;
+        var plate = s.Graph.Nodes.Single(n => n.Name == "plate").Id;
+        var body = Assert.Single(Bodies.Of(s with { Selected = plate }, Shown.For(s with { Selected = plate })).Bodies);
+        workspace.Apply(st => Bodies.Show(st with { Selected = plate }, body, shown: false) with { Selected = null });
+        var said = await new AssistantTools(workspace).Export("stl", File("hid.stl"), cancellationToken: Token);
+        Assert.Contains("the body the maker has hidden in Swarf's view included (plate)", said, StringComparison.Ordinal);
     }
 }

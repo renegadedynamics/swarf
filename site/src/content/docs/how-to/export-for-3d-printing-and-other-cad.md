@@ -12,9 +12,10 @@ nothing but where to save: the choices below are there if you want them.
 ## Which result is exported
 
 The **selected node's** result, when it's a solid (or, for STEP, a sketch too): select a part on the way to the graph's
-result, or one of several parts the graph makes, and export it. Otherwise, with no node selected or a node selected that
-isn't a shape, **the model**, as the view shows it: the last node of the graph, at the top level, that makes a part
-(or a list or group with a part in it). Where the graph ends in a sketch begun for the next feature, a plane or a
+result, or one of several parts the graph makes, and export it. A selected node the format can't take (a sketch, for an
+STL) is refused, saying why; press **Esc** to clear the selection and export the model. With no node selected, **the
+model**, as the view shows it: the last node of the graph, at the top level, that makes a part, an imported mesh
+included (or a list or group with one in it). Where the graph ends in a sketch begun for the next feature, a plane or a
 number, that's the part before them, the one the view shows behind the sketch, and the banner says so: "Took node 10
 (bracket), the model's end, as the view shows it: node 11 (circle1), after it, gives no part, so isn't part of the
 model." An SVG or DXF still takes a sketch drawn last. A selected list or group writes what the view shows for it: a
@@ -156,8 +157,10 @@ Every refusal and every note has a code in brackets, as in `(swarf.export-not-a-
 
 - **"The graph's result, node 5, failed: …":** the last node has an error, and no solid node is selected. Fix it first;
   the message repeats the node's error.
-- **"The graph's result, node 4, is 10 mm; STL mesh needs a solid":** no node of the graph makes a part. STEP takes a
-  sketch too, and SVG and DXF take a sketch or a flat face.
+- **"The selected node, node 11 (circle1), is a sketch; STL mesh needs a solid":** the node selected isn't one the
+  format takes. Select a part, or press **Esc** to clear the selection and export the model.
+- **"The graph's result, node 4, is 10 mm; STL mesh needs a solid":** with nothing selected, no node of the graph makes
+  a part or holds an imported mesh. STEP takes a sketch too, and SVG and DXF take a sketch or a flat face.
 - **"… is still being worked out; try again when it's done":** a node is still running. Wait for it, then export again.
 - **"Every body of … is hidden in the view":** show one (its eye, or **Show all**) first.
 - **"… couldn't be started"**, after **Open in slicer**: the file was written, and the message says where; open it from

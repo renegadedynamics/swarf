@@ -155,8 +155,11 @@ public sealed class SuppressKeptFileTests
         foreach (var node in graph.EveryNode().Where(n => HandingOn.CanSuppress(graph, n.Id)).ToList())
         {
             var off = graph.Replace(node with { Suppressed = !node.Suppressed });
-            var s = Commands.WithResults(Commands.Opened(off, file), off, await evaluator.Evaluate(off, Token), evaluating: false);
-            var shown = GraphResult.Of(s) is { } model ? Core.Values.OffValue.Shown(s.ResultOf(model.Id)) : null;
+            // With nothing selected, so what is exported is the model (ModelTaken): Opened selects the last node, and a node
+            // selected that the format can't take is refused (the owner's ruling of 6 December 2026, C27).
+            var s = Commands.WithResults(Commands.Opened(off, file), off, await evaluator.Evaluate(off, Token), evaluating: false) with { Selected = null };
+            var model = ModelTaken.Of(s);
+            var shown = model is null ? null : Core.Values.OffValue.Shown(s.ResultOf(model.Id));
             Core.Export.ShapeFile written;
             try
             {
@@ -165,12 +168,13 @@ public sealed class SuppressKeptFileTests
             catch (Core.Export.ShapeExportException)
             {
                 // Refused, saying why: right where the model shown is no solid, or every body of it is.
-                Assert.False(shown is PartValue { Part.IsEmpty: false } && Exports.NodeFor(s, Core.Export.ShapeFormat.Stl) == GraphResult.Of(s)?.Id && Shown.WholeOf(s, GraphResult.Of(s)!.Id) is null,
+                Assert.False(shown is PartValue { Part.IsEmpty: false } && Shown.WholeOf(s, model!.Id) is null,
                     $"{file}, {Name(graph, node)} {(node.Suppressed ? "on" : "off")}: the STL export refused a model that is a solid.");
                 continue;
             }
 
-            if (shown is PartValue part && written.Node == GraphResult.Of(s)!.Id)
+            Assert.Equal(model!.Id, written.Node);
+            if (shown is PartValue part)
             {
                 var volume = StlVolume(written.Data);
                 Assert.True(Math.Abs(volume - part.Part.Volume) <= 0.02 * Math.Max(1, part.Part.Volume),

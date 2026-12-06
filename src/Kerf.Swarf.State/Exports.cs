@@ -17,28 +17,36 @@ public static class Exports
 {
     /// <summary>
     /// The node a format's export takes: the one given; else the selected node, where its result is one the format takes
-    /// (release-0.1.0.md, B7), what a node that is off hands on counting as its own; else the model, by the one rule
-    /// (<see cref="ModelTaken.For"/>: the model's end, as the view shows it; the graph's result where no node gives a
-    /// part, or for an outline where it is a sketch). Null for an empty graph.
+    /// (release-0.1.0.md, B7), what a node that is off hands on counting as its own, and **refused where it isn't**, saying
+    /// why and how to export the model, never another node's in its place (the owner's ruling of 6 December 2026, C27);
+    /// else, with nothing selected, the model, by the one rule (<see cref="ModelTaken.For"/>: the model's end, as the view
+    /// shows it; the graph's result where no node gives a part, or for an outline where it is a sketch). Null for an empty
+    /// graph. <paramref name="needs"/> says what a check needs where a check takes it ("the print checks need a solid"),
+    /// in place of the format's needs.
     /// </summary>
-    public static NodeId? NodeFor(AppState s, ShapeFormat format, NodeId? given = null) => Chosen(s, format, given).Id;
+    public static NodeId? NodeFor(AppState s, ShapeFormat format, NodeId? given = null, string? needs = null) => Chosen(s, format, given, needs).Id;
 
     /// <summary>
-    /// What is said where a format's export (or a check of what it takes) took the model with no node given and none
-    /// selected that it takes, and the model isn't the graph's last node (<see cref="ModelTaken.Said"/>); null otherwise.
+    /// What is said where a format's export (or a check of what it takes) took the model, with no node given and none
+    /// selected, and the model isn't the graph's last node (<see cref="ModelTaken.Said"/>); null otherwise.
     /// </summary>
     public static Notice? Taken(AppState s, ShapeFormat format, NodeId? given = null) =>
-        Chosen(s, format, given) is { Model: true, Id: { } id } ? ModelTaken.Said(s, id) : null;
+        Chosen(s, format, given, null) is { Model: true, Id: { } id } ? ModelTaken.Said(s, id) : null;
 
-    // The node taken (NodeFor), and whether it is the model, taken for want of a node given or selected.
-    private static (NodeId? Id, bool Model) Chosen(AppState s, ShapeFormat format, NodeId? given)
+    // The node taken (NodeFor), and whether it is the model, taken with no node given or selected.
+    private static (NodeId? Id, bool Model) Chosen(AppState s, ShapeFormat format, NodeId? given, string? needs)
     {
         if (given is not null)
         {
             return (given, false);
         }
 
-        if (s.SelectedNode is { } selected && OffValue.Shown(s.ResultOf(selected.Id)) switch
+        if (s.SelectedNode is not { } selected)
+        {
+            return (ModelTaken.For(s, format)?.Id, true);
+        }
+
+        if (OffValue.Shown(s.ResultOf(selected.Id)) switch
             {
                 PartValue => !ShapeExport.IsOutline(format),
                 SketchValue => format is ShapeFormat.Step or ShapeFormat.Svg or ShapeFormat.Dxf,
@@ -53,13 +61,54 @@ public static class Exports
 
         // A sketch selected that is off with nothing to hand on is the one an outline is of: refused, saying so, never
         // another node's outline in its place.
-        if (ShapeExport.IsOutline(format) && s.SelectedNode is { Operation: Flow.Sketch } off && s.ResultOf(off.Id) is OffValue { Passed: null })
+        if (ShapeExport.IsOutline(format) && selected is { Operation: Flow.Sketch } && s.ResultOf(selected.Id) is OffValue { Passed: null })
         {
-            return (off.Id, false);
+            return (selected.Id, false);
         }
 
-        return (ModelTaken.For(s, format)?.Id, true);
+        throw NotTaken(s, format, selected, needs);
     }
+
+    // A node selected that the format (or the check) can't take: refused, naming it, saying what it is and how to export
+    // the model, never another node's written in its place (the owner's ruling of 6 December 2026, C27).
+    private static ShapeExportException NotTaken(AppState s, ShapeFormat format, Node selected, string? needs)
+    {
+        var name = ModelTaken.Named(s, selected.Id);
+        var outline = ShapeExport.IsOutline(format);
+        var result = s.ResultOf(selected.Id);
+        var model = outline ? "Select a sketch, or pick one flat face, and export again; to export the model, clear the selection (Esc)."
+            : "Select a part, or clear the selection (Esc) to export the model.";
+        if (s.Graph.Find(selected.Id) is { Function: not null })
+        {
+            return new ShapeExportException($"The selected node, {name}, is in a function's body, which has no result of its own to export.",
+                                            "swarf.export-nothing") { Try = model };
+        }
+
+        var needed = needs ?? (outline ? $"an {ShapeExport.TypeName(format)} is written from a sketch or a flat face"
+                                   : $"{ShapeExport.TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}");
+        var (said, code) = OffValue.Shown(result) switch
+        {
+            null when result is OffValue => ("is off and hands nothing on, so there's nothing of it to export", "swarf.export-nothing"),
+            null => ("is still being worked out; try again when it's done", "swarf.export-not-ready"),
+            ErrorValue e => ($"failed: {e.Message}", "swarf.export-node-failed"),
+            var v => ($"is {Kind(v)}; {needed}", outline ? "swarf.export-not-a-sketch" : "swarf.export-not-a-solid"),
+        };
+        return new ShapeExportException($"The selected node, {name}, {said}.", code) { Try = model };
+    }
+
+    // What a value is, as a refusal says it: "a sketch", "a solid", "10 mm".
+    private static string Kind(Value value) => value switch
+    {
+        SketchValue => "a sketch",
+        PartValue => "a solid",
+        MeshValue => "an imported mesh",
+        CurveValue => "a curve",
+        PlaneValue => "a plane",
+        AxisValue => "an axis",
+        ListValue => "a list with nothing in it to export",
+        GroupValue => "a group with nothing in it to export",
+        _ => value.Summary,
+    };
 
     // The node whose body a node's result is: itself; or, for a node that is off handing a part on (D2, "Suppress"), the
     // node it hands on, and so on up, so a body is named for what made it, never for a step that is switched off.
@@ -84,30 +133,26 @@ public static class Exports
         HandingOn.Said(s.Graph, id => Telling.Name(s.Graph, id)) is { } off ? [off] : [];
 
     /// <summary>
-    /// The bodies hidden in the view of what a format's export takes: of what the view draws solid; but where that is the
-    /// model's end, taken behind a node drawn after it (a sketch begun for the next feature, the end ghosted behind it,
-    /// every body of it, as the ghost never hides one), as the view draws the end selected, so a body the maker hid is left
-    /// out, said, whichever node the view shows (<see cref="ModelTaken"/>).
+    /// The bodies hidden in the view of what a format's export takes, as the view draws that node selected: the node
+    /// given, selected, or the model's end, whichever node the view shows now (the end may be ghosted behind a sketch
+    /// begun after it, every body of it drawn, as the ghost never hides one). So a body the maker hid is never written
+    /// unsaid (<see cref="ModelTaken"/>).
     /// </summary>
-    internal static IEnumerable<Body> Hidden(AppState s, ShapeFormat format, NodeId? node)
+    public static IEnumerable<Body> Hidden(AppState s, ShapeFormat format, NodeId? node = null)
     {
-        var seen = Chosen(s, format, node) is { Model: true, Id: { } id } && ModelTaken.Said(s, id) is not null ? s with { Selected = id } : s;
+        var seen = Chosen(s, format, node, null).Id is { } id ? s with { Selected = id } : s;
         return Bodies.Of(seen, Shown.For(seen)).Bodies.Where(b => b.Hidden);
     }
-
-    // What is said first with an export: what is suppressed, then which node was taken where it is the model's end and
-    // that isn't the graph's last node (ModelTaken.Said), so the file is never taken for the last node's.
-    private static IReadOnlyList<Notice> Said(AppState s, ShapeFormat format, NodeId? node) =>
-        Taken(s, format, node) is { } taken ? [.. Suppressed(s), taken] : Suppressed(s);
 
     /// <summary>
     /// The node a format's export (and the print checks, which check what is exported) takes, how messages name it, its
     /// whole shape, and the items it is drawn as: a list's or a group's shapes each with its own node, or the node's result
     /// alone, named for what made it. Throws <see cref="ShapeExportException"/>, saying why, where there's none.
     /// </summary>
-    public static (NodeId Id, string What, ModelShape Shape, IReadOnlyList<ShownItem> Items) Items(AppState s, ShapeFormat format, NodeId? node = null)
+    public static (NodeId Id, string What, ModelShape Shape, IReadOnlyList<ShownItem> Items) Items(AppState s, ShapeFormat format, NodeId? node = null,
+                                                                                                   string? needs = null)
     {
-        if (NodeFor(s, format, node) is not { } id)
+        if (NodeFor(s, format, node, needs) is not { } id)
         {
             throw new ShapeExportException("The graph has no nodes, so there's nothing to export.", "swarf.export-nothing");
         }
@@ -171,7 +216,7 @@ public static class Exports
         var meshItems = items.Where(i => MeshValue.Of(i.Shape) is not null).ToList();
         if (shape is not Part && meshItems.Count == 0)
         {
-            return new ExportTarget(id, what, shape, []) { Notes = Said(s, format, node) };
+            return new ExportTarget(id, what, shape, []) { Notes = Suppressed(s) };
         }
 
         // The bodies hidden in the view, by the solids themselves: the view's own list, for the same results.
@@ -240,7 +285,7 @@ public static class Exports
             };
         }
 
-        var notes = new List<Notice>(Said(s, format, node));
+        var notes = new List<Notice>(Suppressed(s));
         if (left.Count > 0)
         {
             notes.Add(new Notice("swarf.export-hidden-left-out",
@@ -342,10 +387,13 @@ public static class Exports
     private static ShapeFile Writing(AppState s, ShapeFormat format, NodeId? node, bool withHidden, int? face, IProgress<ExportProgress>? progress,
                                      CancellationToken cancellationToken, PrintReport? checkedReport, bool asDrawn)
     {
+        // Which node was taken, where it is the model's end and that isn't the graph's last node: said with the file, as a
+        // note, never a warning (ModelTaken.Said), so the file is never taken for the last node's.
+        IReadOnlyList<Notice> taken = (face is null && node is null && PickedFace(s) is not null) || Taken(s, format, node) is not { } said ? [] : [said];
         if (ShapeExport.IsOutline(format))
         {
             var (outline, of) = Outline(s, node, face);
-            return Outlines.Write(outline with { Notes = [.. Grave(s, of), .. outline.Notes] }, of, format, s.Graph.Settings.Export, cancellationToken);
+            return Outlines.Write(outline with { Notes = [.. Grave(s, of), .. outline.Notes] }, of, format, s.Graph.Settings.Export, cancellationToken) with { Noted = taken };
         }
 
         var target = Target(s, format, node, withHidden, asDrawn);
@@ -367,7 +415,7 @@ public static class Exports
             }
         }
 
-        var file = ShapeExport.Write(target, format, s.Graph.Settings.Export, progress, cancellationToken);
+        var file = ShapeExport.Write(target, format, s.Graph.Settings.Export, progress, cancellationToken) with { Noted = taken };
         return remark is null ? file : file with { Remarks = [.. file.Remarks, remark] };
     }
 
@@ -412,7 +460,7 @@ public static class Exports
             }
 
             var numbered = Flat(faces[number], $"face {number} of {name}", settings);
-            return (numbered with { Notes = [.. Said(s, ShapeFormat.Svg, node), .. numbered.Notes] }, id);
+            return (numbered with { Notes = [.. Suppressed(s), .. numbered.Notes] }, id);
         }
 
         if (value is not SketchValue sketch)
@@ -426,7 +474,7 @@ public static class Exports
         }
 
         var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, $"The sketch {name}", settings);
-        var notes = new List<Notice>([.. Said(s, ShapeFormat.Svg, node), .. outline.Notes]);
+        var notes = new List<Notice>([.. Suppressed(s), .. outline.Notes]);
         if (s.Graph.Find(id)?.Node is { Operation: Flow.Sketch } sketchNode)
         {
             var construction = Core.Sketching.SketchNodes.NodesOf(sketchNode)

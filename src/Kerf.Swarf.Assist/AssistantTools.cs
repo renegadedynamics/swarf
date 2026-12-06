@@ -536,7 +536,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             await Settled(cancellationToken).ConfigureAwait(false);
         }
 
-        var s = workspace.State;
+        var s = OfTheGraph(workspace.State);
         try
         {
             var report = PrintChecks.Run(s, Printer.Load(workspace.Makers), cancellationToken: cancellationToken);
@@ -581,7 +581,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var only = bodies?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         try
         {
-            var report = FitChecks.Run(workspace.State, least, only: only, cancellationToken: cancellationToken, gapChosen: chosen);
+            var report = FitChecks.Run(OfTheGraph(workspace.State), least, only: only, cancellationToken: cancellationToken, gapChosen: chosen);
             var text = FitChecks.Text(report, id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
             return printer.Problem is { } problem ? $"WARNING {problem} (swarf.print-preferences){Environment.NewLine}{text}" : text;
         }
@@ -594,6 +594,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException($"{e.Said} ({e.Code})");
         }
     }
+
+    /// <summary>
+    /// A state as the assistants' checks take it: of the graph alone, nothing selected or picked, as an export of theirs is
+    /// (C27), so the print checks and Check fit take the model, its end as the view shows it, never the maker's selection
+    /// (which, where the format can't take it, an export refuses: the owner's ruling of 6 December 2026). What the maker hid
+    /// is kept: what is checked is what Swarf's own export would write.
+    /// </summary>
+    private static AppState OfTheGraph(AppState s) => s with { Selected = null, Picked = new HashSet<Scene.ElementRef>() };
 
     /// <summary>How many errors and warnings, counted as the problems list and check count them; the graph's result; and
     /// the nodes marked as an assistant's.</summary>
@@ -2070,11 +2078,13 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             ? $"{(file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ")}{file.Triangles.ToString("N0", culture)} triangles, {file.Data.Length.ToString("N0", culture)} bytes, to {BodyMeshes.Tolerance(s.Graph.Settings.Export)}"
             : $"{file.Data.Length.ToString("N0", culture)} bytes";
         var bodies = file.BodyNames.Count == 0 ? "" : $"\nBodies written: {string.Join(", ", file.BodyNames.Select(n => n ?? "one with no name of its own"))}.";
-        // What the maker hid in Swarf's view isn't the graph's: written all the same, and said, as the app would leave it out.
-        var hidden = Bodies.Of(maker, Shown.For(maker)).Bodies.Where(b => b.Hidden).Select(b => b.Name).ToList();
+        // What the maker hid in Swarf's view isn't the graph's: written all the same, and said, as the app would leave it out
+        // (Exports.Hidden: the bodies hidden of the node written, as the view draws it selected).
+        var hidden = Exports.Hidden(maker with { Selected = null }, kind, file.Node).Select(b => b.Name).ToList();
         var hiddenNote = hidden.Count == 0 || ShapeExport.IsOutline(kind) ? ""
             : $"\nIt holds every body of the graph, the {(hidden.Count == 1 ? "body" : $"{hidden.Count} bodies")} the maker has hidden in Swarf's view included ({string.Join(", ", hidden)}): Swarf's own export would leave {(hidden.Count == 1 ? "it" : "them")} out.";
         return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size}).{bodies}{hiddenNote}" +
+               string.Concat(file.Noted.Select(n => $"\nNOTE {n.Message} ({n.Code}){(n.Try is { } t ? $"\n  Try: {t}" : "")}")) +
                string.Concat(file.Warnings.Select(w => $"\n{(w.Grave ? "WARNING, AS SERIOUS AS AN ERROR:" : "WARNING")} {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}")) +
                string.Concat(file.Remarks.Select(r => $"\nNOTE {r}"));
     }

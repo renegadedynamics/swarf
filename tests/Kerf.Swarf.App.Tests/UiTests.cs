@@ -442,7 +442,7 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
-    public async Task Exporting_writes_the_result_as_STEP_and_with_a_sketch_after_it_the_model_as_STL_saying_which()
+    public async Task Exporting_writes_the_result_as_STEP_and_a_sketch_selected_as_STL_is_refused_and_with_nothing_selected_the_model_said()
     {
         var (_, view) = Open();
         await OpenBracket(view);
@@ -450,9 +450,16 @@ public sealed class UiTests
         Assert.StartsWith("ISO-10303-21;", Encoding.ASCII.GetString(_files.Exported!, 0, 13));
         Assert.StartsWith("Exported node 10's result as Model.step: ", Find<TextBlock>(view, "BannerText").Text);
 
-        // A sketch begun after it, selected: an STL can't take a sketch, so it takes the model, the bracket the view ghosts
-        // behind the sketch, and says which (the owner's ruling of 6 December 2026, C17); it said "needs a solid" before.
+        // A sketch begun after it, selected: an STL can't take a sketch, so it is refused, naming it and saying how to export
+        // the model, never another node written in its place (the owner's ruling of 6 December 2026, C27).
         view.Store.Dispatch(s => Commands.AddStarter(s, view.Store.Registry, "Circle"));
+        await Settle(view);
+        await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
+        Assert.Equal("The selected node, node 11 (circle1), is a sketch; STL mesh needs a solid. Select a part, or clear the selection (Esc) to export the model. (swarf.export-not-a-solid)",
+                     Find<TextBlock>(view, "BannerText").Text);
+
+        // With nothing selected: the model, the bracket the view ghosts behind the sketch, and which node, said (C17).
+        view.Store.Dispatch(s => s with { Selected = null });
         await Settle(view);
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
         var banner = Find<TextBlock>(view, "BannerText").Text;

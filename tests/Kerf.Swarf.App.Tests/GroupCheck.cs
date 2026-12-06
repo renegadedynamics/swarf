@@ -71,7 +71,10 @@ internal static class GroupCheck
     {
         try
         {
-            var file = Exports.Write(s, f);
+            // The model each graph exports, with nothing selected: Opened selects the last node, and a node selected that the
+            // format can't take is refused (the owner's ruling of 6 December 2026, C27), which is the selection's, not the
+            // graph's (ModelEndExportTests).
+            var file = Exports.Write(s with { Selected = null }, f);
             var data = file.Data;
             // A 3MF names its bodies (an unnamed node's by its place) and STEP its products: their text, the labels
             // normalised, the STEP's date line dropped.
@@ -113,7 +116,7 @@ internal static class GroupCheck
     {
         try
         {
-            var report = PrintChecks.Run(s, State.Printer.Default);
+            var report = PrintChecks.Run(s with { Selected = null }, State.Printer.Default); // the model, as Export
             return words(PrintChecks.Text(report, id => Telling.Name(s.Graph, id)) + " | " + report.Orientation.Said + " " + report.Orientation.Doubt);
         }
         catch (Exception e) when (e is ShapeExportException or PrintCheckException)
