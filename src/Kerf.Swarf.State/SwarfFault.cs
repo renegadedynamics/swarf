@@ -29,9 +29,25 @@ public sealed record SwarfFault(Exception Exception, FaultDuring During, DateTim
     /// and any inner exception's). Never the words a maker reads as the message itself.</summary>
     public string Detail => Exception.ToString();
 
-    /// <summary>Whether it is a bug in Kerf that Swarf's own work met and ended at (<see cref="Core.KerfFaulted"/>, C10): said
-    /// as Kerf's, never as a fault in Swarf's own code, and reported all the same.</summary>
-    public bool InKerf => Exception is Core.KerfFaulted;
+    /// <summary>Whether it is a bug in Kerf (C10): said as Kerf's, never as a fault in Swarf's own code, and reported all the
+    /// same (<see cref="IsKerfs"/>).</summary>
+    public bool InKerf => IsKerfs(Exception);
+
+    /// <summary>
+    /// Whether an exception that reached a boundary is a bug in Kerf: one Swarf's own work met and ended at
+    /// (<see cref="Core.KerfFaulted"/>), or one no catch converted, by Kerf's marks or where it was thrown
+    /// (<see cref="Core.KerfFaults.Threw(Exception)"/>: a box read with no catch of its own, say). An
+    /// <see cref="AggregateException"/> holding one exception (a task's) is read by what it holds.
+    /// </summary>
+    public static bool IsKerfs(Exception exception)
+    {
+        while (exception is AggregateException { InnerExceptions.Count: 1 } one)
+        {
+            exception = one.InnerExceptions[0];
+        }
+
+        return exception is Core.KerfFaulted || Core.KerfFaults.Threw(exception) == Core.KerfThrew.Bug;
+    }
 
     /// <summary>What may never be caught and carried on from: out of memory leaves nothing sound to carry on with.</summary>
     public static bool Fatal(Exception exception) => exception is OutOfMemoryException;

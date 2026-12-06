@@ -48,9 +48,13 @@ public sealed record Choosing(NodeId Node, string? Parameter, Selects Selects)
     /// (<see cref="Choose.Part"/>). Null only where the view had no shape to show either.</summary>
     public ModelShape? On { get; init; }
 
-    /// <summary>Finding the rule failed, unexpectedly (a fault in Swarf): what went wrong, for the bar to say; the picks
-    /// are then kept by number, which warns. Null if it didn't.</summary>
+    /// <summary>Finding the rule failed, unexpectedly: what went wrong, for the bar to say (whose it is,
+    /// <see cref="FaultWhose"/>); the picks are then kept by number, which warns. Null if it didn't.</summary>
     public string? Fault { get; init; }
+
+    /// <summary>Whose failure <see cref="Fault"/> is, by Kerf's marks (C10, <see cref="Choose.Whose"/>): Swarf's (or one
+    /// whose fault can't be told), a bug in Kerf, or Kerf's refusal.</summary>
+    public Core.FaultOf FaultWhose { get; init; } = Core.FaultOf.Swarf;
 }
 
 /// <summary>
@@ -394,7 +398,7 @@ public static class Choose
             picked.Add(e);
         }
 
-        var clicked = s with { Picked = picked, Choosing = shown with { Said = null, Fault = null } };
+        var clicked = s with { Picked = picked, Choosing = shown with { Said = null, Fault = null, FaultWhose = Core.FaultOf.Swarf } };
         return Found(clicked, picked, search);
     }
 
@@ -431,7 +435,7 @@ public static class Choose
         }
 
         var picked = (combine?.Invoke(s.Picked, fits) ?? s.Picked.Concat(fits)).ToHashSet();
-        return Found(s with { Picked = picked, Choosing = shown with { Said = null, Fault = null } }, picked, search);
+        return Found(s with { Picked = picked, Choosing = shown with { Said = null, Fault = null, FaultWhose = Core.FaultOf.Swarf } }, picked, search);
     }
 
     /// <summary>The search for the rule a set of picks makes: every rule that selects exactly them on the shape, simplest
@@ -480,9 +484,12 @@ public static class Choose
         }
         catch (Exception e) when (e is not OutOfMemoryException)
         {
-            // The search failing, however it fails, is a fault in Swarf with a place to be said: beside the picks, which
-            // are kept by number so the maker can still finish or cancel.
-            return Failed(s, picked, $"{e.GetType().Name}: {e.Message}");
+            // The search failing, however it fails, has a place to be said: beside the picks, which are kept by number so
+            // the maker can still finish or cancel. Whose failure it is goes by Kerf's marks (C10): a bug in Kerf met by
+            // the search (a box it read) is said as Kerf's, Kerf's refusal in Swarf's words, and anything else as a fault
+            // in Swarf, as before.
+            var whose = Whose(e);
+            return Failed(s, picked, Detail(e, whose), whose);
         }
 
         // Picks that are exactly what the shape's own operation made are offered that rule first (F14): it names no place
@@ -589,7 +596,7 @@ public static class Choose
     /// with what went wrong, and the message of that step says it once (<see cref="Told.Kept"/>), beside what the step
     /// said besides: no later step inherits it, and a later pick whose rule is found takes it away.
     /// </summary>
-    private static AppState Failed(AppState s, IReadOnlySet<ElementRef> picks, string fault)
+    private static AppState Failed(AppState s, IReadOnlySet<ElementRef> picks, string fault, Core.FaultOf whose = Core.FaultOf.Swarf)
     {
         if (s.Choosing is not { } c)
         {
@@ -600,8 +607,52 @@ public static class Choose
         var kept = Rule(s, picks, numbered, null, [numbered]);
         // Added to what the step says besides (what the add before the choice said, which the choice's step carries): a
         // failed search is news of its own, never in place of the step's other news.
-        var told = (kept.Told ?? new Told()) with { Kept = new ChoiceKept(c.Node, Telling.Name(s.Graph, c.Node), c.Selects, picks.Count, fault) };
-        return kept.Choosing is { } now ? kept with { Choosing = now with { Fault = fault }, Told = told } : kept;
+        var told = (kept.Told ?? new Told()) with { Kept = new ChoiceKept(c.Node, Telling.Name(s.Graph, c.Node), c.Selects, picks.Count, fault, whose) };
+        return kept.Choosing is { } now ? kept with { Choosing = now with { Fault = fault, FaultWhose = whose }, Told = told } : kept;
+    }
+
+    /// <summary>
+    /// Whose a failure of the search for a rule is (C10): Kerf's bug or Kerf's refusal by Kerf's marks
+    /// (<see cref="Core.KerfFaults.Threw(Exception, bool)"/>, at a catch that took everything), else Swarf's, or one whose
+    /// fault this build can't tell.
+    /// </summary>
+    public static Core.FaultOf Whose(Exception e) => Core.KerfFaults.Threw(e, asWas: true) switch
+    {
+        Core.KerfThrew.Bug => Core.FaultOf.KerfBug,
+        Core.KerfThrew.Refusal => Core.FaultOf.KerfRefused,
+        _ => Core.KerfFaults.Whose(e) == Core.FaultOf.Unknown ? Core.FaultOf.Unknown : Core.FaultOf.Swarf,
+    };
+
+    /// <summary>What the bar and the step's message say of a failed search, after "Swarf couldn't find the rule …": whose
+    /// it is, and whether to report it (<see cref="Reported"/>).</summary>
+    public static string FaultSaid(Core.FaultOf whose) => whose switch
+    {
+        Core.FaultOf.KerfBug => "because of a fault in Kerf, the modelling library Swarf is built on (a bug in Kerf), not in your picks; please report it",
+        Core.FaultOf.KerfRefused => "as Kerf refused something the search asked of it, so whether a rule selects exactly these isn't known",
+        Core.FaultOf.Unknown => "which is a fault in Swarf or in Kerf (Swarf can't tell which here); please report it",
+        _ => "which is a fault in Swarf; please report it",
+    };
+
+    /// <summary>Whether a failed search is a fault to report (Report a problem… offered where it is said): all but Kerf's
+    /// refusal.</summary>
+    public static bool Reported(Core.FaultOf whose) => whose != Core.FaultOf.KerfRefused;
+
+    // The failure's detail, in brackets after the words: Kerf's own codes where it is Kerf's (its words are never a message,
+    // D17), else the exception's type and words, as before.
+    private static string Detail(Exception e, Core.FaultOf whose)
+    {
+        if (whose is not (Core.FaultOf.KerfBug or Core.FaultOf.KerfRefused))
+        {
+            return $"{e.GetType().Name}: {e.Message}";
+        }
+
+        IReadOnlyList<Kerf.Diagnostic> said = e switch
+        {
+            Core.KerfFaulted f => f.Faults.Count > 0 ? f.Faults : f.Diagnostics,
+            ModelingException m => [.. m.Diagnostics.Where(d => d.IsError)],
+            _ => [Kerf.Diagnostic.FromException(e)],
+        };
+        return string.Join(", ", said.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal));
     }
 
     /// <summary>Enter, or Done: the rule shown is kept, and the view shows the node's result again.</summary>

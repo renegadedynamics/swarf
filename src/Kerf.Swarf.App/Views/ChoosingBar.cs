@@ -30,7 +30,7 @@ public sealed class ChoosingBar : UserControl
     private readonly StackPanel _rules = new() { Spacing = 2, Name = "ChoosingRules" };
     private readonly StackPanel _warning, _said, _fault, _failing;
     private readonly TextBlock _warningText, _saidText, _faultText, _failingText, _remembered, _waiting;
-    private readonly Button _done;
+    private readonly Button _done, _faultReport;
 
     private Choosing? _shownFor;
     private IReadOnlySet<ElementRef>? _shownPicks;
@@ -57,11 +57,11 @@ public sealed class ChoosingBar : UserControl
         (_warning, _warningText) = Note(Icons.CircleAlert, Tokens.Warning, "ChoosingNumbered");
         (_said, _saidText) = Note(Icons.CircleAlert, Tokens.Error, "ChoosingSaid");
         (_fault, _faultText) = Note(Icons.CircleAlert, Tokens.Error, "ChoosingFault");
-        // Finding the rule failed: a fault in Swarf, reported from where it is said (C23).
-        var report = Ui.Button("Report a problem…", () => ReportProblem?.Invoke());
-        report.Name = "ChoosingFaultReport";
+        // Finding the rule failed: a fault in Swarf or in Kerf, reported from where it is said (C23); Kerf's refusal isn't one.
+        _faultReport = Ui.Button("Report a problem…", () => ReportProblem?.Invoke());
+        _faultReport.Name = "ChoosingFaultReport";
         _faultText.MaxWidth = 520;
-        _fault.Children.Add(report);
+        _fault.Children.Add(_faultReport);
         (_failing, _failingText) = Note(Icons.CircleAlert, Tokens.Error, "ChoosingFails");
         _remembered = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         _remembered.Name = "ChoosingRemembered";
@@ -235,11 +235,13 @@ public sealed class ChoosingBar : UserControl
         _failing.IsVisible = fails is not null;
         _failingText.Text = fails is null ? "" : $"{Capital(Telling.Name(graph, c.Node))} fails with these {what}: {fails.Message}{(fails.Try is { } t ? $" {t}" : "")}";
 
-        // Finding the rule failed (a fault in Swarf): said in plain words, with what went wrong; the picks are kept by
-        // number, so Done keeps them (with the warning that carries) and Cancel leaves them.
+        // Finding the rule failed: said in plain words, as whose it is (a fault in Swarf, a bug in Kerf, or Kerf's refusal,
+        // by Kerf's marks), with what went wrong; the picks are kept by number, so Done keeps them (with the warning that
+        // carries) and Cancel leaves them.
         _fault.IsVisible = c.Fault is not null;
+        _faultReport.IsVisible = Choose.Reported(c.FaultWhose);
         _faultText.Text = c.Fault is { } fault
-            ? $"Swarf couldn't find the rule these {what} make, which is a fault in Swarf; please report it. They are kept by number until you change them, so the node warns (after a change above, the numbers can mean other {what}): Done keeps them so, Cancel leaves them. ({fault})"
+            ? $"Swarf couldn't find the rule these {what} make, {Choose.FaultSaid(c.FaultWhose)}. They are kept by number until you change them, so the node warns (after a change above, the numbers can mean other {what}): Done keeps them so, Cancel leaves them. ({fault})"
             : "";
     }
 
