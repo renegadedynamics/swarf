@@ -301,7 +301,8 @@ public sealed partial class MainView
 
     /// <summary>
     /// Exports the model as STL, 3MF, STEP, SVG or DXF, to a file the maker chooses: the selected node's result where the
-    /// format takes it, else the graph's result (<see cref="Exports"/>, as the command line and the assistants do). One
+    /// format takes it, else the model's end, as the view shows it, said where it isn't the last node (<see cref="Exports"/>,
+    /// as the command line and the assistants do). One
     /// action, no questions: the document's own export settings, every body shown, each named as the list of bodies names
     /// it. What was left out or approximated is said with the file; a body hidden in the view is left out, with a button to
     /// export again with it.

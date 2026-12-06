@@ -322,6 +322,13 @@ public sealed class ProblemsPanel : UserControl
         {
             lines.Add($"The graph's result ({Tree.Label(_store.State.Graph, last.Id)}) is {result}.");
         }
+
+        // The model an export takes with nothing selected, where it isn't the graph's result (the owner's ruling of 6
+        // December 2026, C17): which node, said as check says it.
+        if (p.Model is { } end && p.Taken is { } taken)
+        {
+            lines.Add($"The model ({Tree.Label(_store.State.Graph, end)}) is {p.ModelResult ?? "being worked out"}. {taken.Message} ({taken.Code})");
+        }
         else if (last is null)
         {
             lines.Add("The graph has no nodes yet.");

@@ -442,7 +442,7 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
-    public async Task Exporting_writes_the_result_as_STEP_and_a_sketch_as_STL_says_why_not()
+    public async Task Exporting_writes_the_result_as_STEP_and_with_a_sketch_after_it_the_model_as_STL_saying_which()
     {
         var (_, view) = Open();
         await OpenBracket(view);
@@ -450,10 +450,14 @@ public sealed class UiTests
         Assert.StartsWith("ISO-10303-21;", Encoding.ASCII.GetString(_files.Exported!, 0, 13));
         Assert.StartsWith("Exported node 10's result as Model.step: ", Find<TextBlock>(view, "BannerText").Text);
 
+        // A sketch begun after it, selected: an STL can't take a sketch, so it takes the model, the bracket the view ghosts
+        // behind the sketch, and says which (the owner's ruling of 6 December 2026, C17); it said "needs a solid" before.
         view.Store.Dispatch(s => Commands.AddStarter(s, view.Store.Registry, "Circle"));
         await Settle(view);
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
-        Assert.Contains("needs a solid", Find<TextBlock>(view, "BannerText").Text);
+        var banner = Find<TextBlock>(view, "BannerText").Text;
+        Assert.StartsWith("Exported node 10's result as Model.stl: ", banner);
+        Assert.Contains("Took node 10 (bracket), the model's end, as the view shows it: node 11 (circle1), after it, gives no part, so isn't part of the model. (swarf.model-end-taken)", banner);
     }
 
     [AvaloniaFact]

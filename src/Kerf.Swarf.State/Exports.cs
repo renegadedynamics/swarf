@@ -18,13 +18,24 @@ public static class Exports
     /// <summary>
     /// The node a format's export takes: the one given; else the selected node, where its result is one the format takes
     /// (release-0.1.0.md, B7), what a node that is off hands on counting as its own; else the model, by the one rule
-    /// (<see cref="GraphResult"/>: its last node, passing over what is off with nothing to hand on). Null for an empty graph.
+    /// (<see cref="ModelTaken.For"/>: the model's end, as the view shows it; the graph's result where no node gives a
+    /// part, or for an outline where it is a sketch). Null for an empty graph.
     /// </summary>
-    public static NodeId? NodeFor(AppState s, ShapeFormat format, NodeId? given = null)
+    public static NodeId? NodeFor(AppState s, ShapeFormat format, NodeId? given = null) => Chosen(s, format, given).Id;
+
+    /// <summary>
+    /// What is said where a format's export (or a check of what it takes) took the model with no node given and none
+    /// selected that it takes, and the model isn't the graph's last node (<see cref="ModelTaken.Said"/>); null otherwise.
+    /// </summary>
+    public static Notice? Taken(AppState s, ShapeFormat format, NodeId? given = null) =>
+        Chosen(s, format, given) is { Model: true, Id: { } id } ? ModelTaken.Said(s, id) : null;
+
+    // The node taken (NodeFor), and whether it is the model, taken for want of a node given or selected.
+    private static (NodeId? Id, bool Model) Chosen(AppState s, ShapeFormat format, NodeId? given)
     {
         if (given is not null)
         {
-            return given;
+            return (given, false);
         }
 
         if (s.SelectedNode is { } selected && OffValue.Shown(s.ResultOf(selected.Id)) switch
@@ -37,17 +48,17 @@ public static class Exports
                 _ => false,
             })
         {
-            return selected.Id;
+            return (selected.Id, false);
         }
 
         // A sketch selected that is off with nothing to hand on is the one an outline is of: refused, saying so, never
         // another node's outline in its place.
         if (ShapeExport.IsOutline(format) && s.SelectedNode is { Operation: Flow.Sketch } off && s.ResultOf(off.Id) is OffValue { Passed: null })
         {
-            return off.Id;
+            return (off.Id, false);
         }
 
-        return GraphResult.Of(s)?.Id;
+        return (ModelTaken.For(s, format)?.Id, true);
     }
 
     // The node whose body a node's result is: itself; or, for a node that is off handing a part on (D2, "Suppress"), the
@@ -71,6 +82,23 @@ public static class Exports
     // What is suppressed, said first with every export (D2, "Suppress"): a model with steps off is never taken for the whole.
     private static IReadOnlyList<Notice> Suppressed(AppState s) =>
         HandingOn.Said(s.Graph, id => Telling.Name(s.Graph, id)) is { } off ? [off] : [];
+
+    /// <summary>
+    /// The bodies hidden in the view of what a format's export takes: of what the view draws solid; but where that is the
+    /// model's end, taken behind a node drawn after it (a sketch begun for the next feature, the end ghosted behind it,
+    /// every body of it, as the ghost never hides one), as the view draws the end selected, so a body the maker hid is left
+    /// out, said, whichever node the view shows (<see cref="ModelTaken"/>).
+    /// </summary>
+    internal static IEnumerable<Body> Hidden(AppState s, ShapeFormat format, NodeId? node)
+    {
+        var seen = Chosen(s, format, node) is { Model: true, Id: { } id } && ModelTaken.Said(s, id) is not null ? s with { Selected = id } : s;
+        return Bodies.Of(seen, Shown.For(seen)).Bodies.Where(b => b.Hidden);
+    }
+
+    // What is said first with an export: what is suppressed, then which node was taken where it is the model's end and
+    // that isn't the graph's last node (ModelTaken.Said), so the file is never taken for the last node's.
+    private static IReadOnlyList<Notice> Said(AppState s, ShapeFormat format, NodeId? node) =>
+        Taken(s, format, node) is { } taken ? [.. Suppressed(s), taken] : Suppressed(s);
 
     /// <summary>
     /// The node a format's export (and the print checks, which check what is exported) takes, how messages name it, its
@@ -143,11 +171,11 @@ public static class Exports
         var meshItems = items.Where(i => MeshValue.Of(i.Shape) is not null).ToList();
         if (shape is not Part && meshItems.Count == 0)
         {
-            return new ExportTarget(id, what, shape, []) { Notes = Suppressed(s) };
+            return new ExportTarget(id, what, shape, []) { Notes = Said(s, format, node) };
         }
 
         // The bodies hidden in the view, by the solids themselves: the view's own list, for the same results.
-        var hidden = withHidden ? [] : Bodies.Of(s, Shown.For(s)).Bodies.Where(b => b.Hidden).Select(b => b.Solid).ToList();
+        var hidden = withHidden ? [] : Hidden(s, format, node).Select(b => b.Solid).ToList();
         var bodies = new List<ExportBody>();
         var meshes = new List<ExportMesh>();
         var left = new List<string>();
@@ -212,7 +240,7 @@ public static class Exports
             };
         }
 
-        var notes = new List<Notice>(Suppressed(s));
+        var notes = new List<Notice>(Said(s, format, node));
         if (left.Count > 0)
         {
             notes.Add(new Notice("swarf.export-hidden-left-out",
@@ -384,7 +412,7 @@ public static class Exports
             }
 
             var numbered = Flat(faces[number], $"face {number} of {name}", settings);
-            return (numbered with { Notes = [.. Suppressed(s), .. numbered.Notes] }, id);
+            return (numbered with { Notes = [.. Said(s, ShapeFormat.Svg, node), .. numbered.Notes] }, id);
         }
 
         if (value is not SketchValue sketch)
@@ -398,7 +426,7 @@ public static class Exports
         }
 
         var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, $"The sketch {name}", settings);
-        var notes = new List<Notice>([.. Suppressed(s), .. outline.Notes]);
+        var notes = new List<Notice>([.. Said(s, ShapeFormat.Svg, node), .. outline.Notes]);
         if (s.Graph.Find(id)?.Node is { Operation: Flow.Sketch } sketchNode)
         {
             var construction = Core.Sketching.SketchNodes.NodesOf(sketchNode)

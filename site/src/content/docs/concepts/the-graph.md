@@ -375,8 +375,9 @@ area, a number with its unit. The inspector gives the result's properties in ful
 area, size, how many separate solids it is (a part that looks like one but is several pieces that don't touch prints
 as loose pieces), and its faces, edges and vertices.
 
-The graph's result is its **last node's**: that's what you export for printing, unless you select another solid node
-to export that instead.
+The graph's result is its **last node's**. What you export for printing is **the model**: the last node that makes a
+part, which is the last node unless the graph ends in a sketch begun for the next feature, a plane or a number. Select
+another solid node to export that instead.
 
 ## Errors and warnings on nodes
 

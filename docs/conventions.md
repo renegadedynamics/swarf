@@ -18,7 +18,7 @@ with nothing are **settled by use**, marked "*settled* by use, owner, 6 December
 markers, and four clauses inside others, that a later ruling or change replaced are marked "*superseded by* …",
 naming what replaced each, their text kept. Ten open choices are ruled where each stands: the made-by step settled as
 built, its freeze waiting for S-3 and S-20 (C13, C14); a new document's export tolerance, a body's name in a 3MF and
-Open in slicer's file (C27); with nothing selected, export and `check` take the model's end (C17, not yet built); an
+Open in slicer's file (C27); with nothing selected, export and `check` take the model's end (C17, built the same day, `ModelTaken`); an
 STL's facet normals that aren't numbers ignored (C28); a hidden body left out of an export (C27, reversing C17); the
 least shoulder under a screw's head, 1 mm (C22); a fixed axis off a sketch's plane warning (C22); a path sketch
 that crosses itself or nearly closes warning (C22, and decision 2 of [sketch-nodes.md](sketch-nodes.md)); a missing
@@ -5535,7 +5535,13 @@ the choices are there for those who want them.
   assistants' `export` tool all call it, so for the same input they write the same bytes and say the same notes (a test
   compares the three on the bracket in STL, 3MF and STEP). The input is the graph, and in the app the view: what is
   selected, picked and hidden. The command line and the assistants export the graph alone, never what the maker has
-  selected or hidden, even on the graph open in Swarf.
+  selected or hidden, even on the graph open in Swarf. **With nothing selected, the model's end** (*settled*, owner, 6
+  December 2026, the conventions triage's choice 3 (b); built the same day, C17's `ModelTaken`): what is exported with no
+  node given or selected is the model as the view shows it, the last node that gives a part, never the graph's last
+  node where that is a sketch, a plane or a number after it; said with the file where it isn't the last
+  (`swarf.model-end-taken`, "Took node 1 (plate), the model's end, as the view shows it: …"), after what is suppressed.
+  A node selected is exported as before. The same node and the same words from the app, `swarf export` and the
+  assistants (a test compares them on a plate with a sketch after it, in STL, 3MF and STEP).
 - **What is shown is what is exported** (*settled*, owner, 6 December 2026, the conventions triage's choice 5 (a)). A body hidden in the view (C17's eye off) is left out of a mesh or a STEP,
   said with the file (`swarf.export-hidden-left-out`), with a button in the banner to export again with it. Hiding is
   still the view's alone: no result and no file changes. (This changes C17, which said a hidden body was still
@@ -5661,7 +5667,8 @@ the choices are there for those who want them.
   each in German and in French).
 - **An outline** (SVG, DXF) is of the selected sketch, in its own plane, or of the one flat face picked, in its plane as
   seen from outside the part, with its holes; `--face N` on the command line and `face` for the assistants take a face
-  by number. A line, an arc or a circle is written as one, never as points; DXF (2013, by Kerf's writer, `$INSUNITS`
+  by number. With nothing selected, a sketch drawn last is the one written, as before; otherwise the model's end (C17),
+  whose face a number picks, said where it isn't the last node. A line, an arc or a circle is written as one, never as points; DXF (2013, by Kerf's writer, `$INSUNITS`
   millimetres, layer `outline`) holds ellipses and splines exactly; SVG (millimetres, a view box that fits, hairline
   strokes of 0.0254 mm, no fill) writes them as points within the export tolerance, said (`swarf.curve-approximated`).
   **Each kind of curve has one place** (`Outlines.Segment`): a new kind of sketch geometry is added there, and a kind it
@@ -6730,7 +6737,7 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   bed under the lowest point of all of them. **One bed in the view:** while the part is turned, the view's own bed on Z
   = 0 isn't drawn; the bed it prints on is drawn by the print checks, a plane against the face chosen, under the part
   shown as modelled.
-- **What is checked is what is exported** (`Exports.Items`): the selected part, else the model's result (the model's end once the conventions triage's choice 3 (b) is built, C17); a body hidden in
+- **What is checked is what is exported** (`Exports.Items`): the selected part, else the model's end, as the view shows it (the conventions triage's choice 3 (b), built 6 December 2026, C17), said where it isn't the last node (`swarf.model-end-taken`, beside what was checked; Check fit alike); a body hidden in
   the view left out, said. An imported mesh (C28) is said and not checked (`swarf.print-mesh`), with Mesh to solid as
   the way: Swarf checks what it measures from a true surface. One beside solids in a list is said not checked by name,
   the bed's fit included, and the solids are checked.
@@ -7288,12 +7295,34 @@ translation of it.
     out. A function's body is the same rule on the body, as previewed, since the body's steps aren't where the graph
     puts them. The status line names it ("the rest of the model (bracket) ghosted behind it"). **This differs from what
     exporting takes:** export writes the graph's last node (`ShapeExport.Write`), so where the graph ends in a sketch or
-    a number, the view ghosts the last part while export says the last node isn't a solid. Put to the owner. *Settled* (owner, 6 December 2026, the conventions triage's choice 3 (b); not yet built): **with nothing selected, export and `check` take the model's end**, as the view shows, and say which node they took where it isn't the last; a selected node is exported as now; the app, the command line and the assistants alike (`Exports.Items`). Until it is built they take the graph's result, as below.
+    a number, the view ghosts the last part while export says the last node isn't a solid. Put to the owner. (*Superseded by* the owner's ruling, the conventions triage's choice 3 (b), as built below: export takes the end the view ghosts.) *Settled* (owner, 6 December 2026, the conventions triage's choice 3 (b); built the same day, `feat/export-models-end`): **with nothing selected, export and `check` take the model's end**, as the view shows, and say which node they took where it isn't the last; a selected node is exported as now; the app, the command line and the assistants alike (`Exports.Items`).
+    *As built:* **one place says what the model is** (`ModelTaken`): the view's own end (`Shown.End`, by `ModelEnd`) over the
+    graph's own nodes, else, where no node gives a part (a graph of sketches), the graph's result (`GraphResult`), as
+    before; and the graph's result too where an imported mesh (C28) comes after the end, since the view's rule
+    (`ModelEnd.HoldsPart`) counts no mesh as a part though an STL or a 3MF writes one, so a mesh last is never left out
+    for an earlier part (whether the view's end should count a mesh is left for the owner). `Exports.NodeFor` falls back to it where no node is given and none is selected that the format takes (a
+    sketch selected for an STL included, which took the graph's result before), so an export in the app, `swarf export`,
+    the assistants' `export`, the print checks, Check fit (all through `Exports.Items`), the face on the bed
+    (`PrintFace.Printed`), and `check`'s and the problems list's model take the same node. **Said where it isn't
+    the graph's result** (`ModelTaken.Said`, `swarf.model-end-taken`), in the same words everywhere: "Took node 1
+    (plate), the model's end, as the view shows it: node 2 (next), after it, gives no part, so isn't part of the model."
+    (several after it are each named, "the 2 nodes after it (…) give no part"), with what to try: select another node,
+    or name it (`--node`, `node`). An export says it with the file, after what is suppressed (C27); the print checks
+    and Check fit beside what they checked (`NOTE` on the command line); `check`, and the problems list's Checked line,
+    after the graph's result, said as before: "The model (1) is solid, …", then these words, and `check` measures the
+    model's volume. Where the end is the last node nothing more is said. **An outline** (SVG, DXF) is written from a sketch, so one drawn
+    last is still what it takes, as before (`ModelTaken.For`); otherwise the model, whose faces a number given picks
+    from. **A body hidden** of the end, where the view shows a node after it (the end ghosted, every body of it, as
+    the ghost never hides one), is found as the view draws the end selected (`Exports.Hidden`), so a body the maker
+    hid is left out, said (C27), whichever node the view shows. A picture with no node still draws the graph's result,
+    as the view with nothing selected shows the last node.
     *With suppress* (*proposed*, 22 November 2026; *settled* with the model's end, owner, 6 December 2026): a node that is off and hands a part on counts as that part, so the
     model whose last Cut is suppressed is the plate, not the tool; one off with nothing is passed over, as a delete
     takes it away. Export and `check` don't follow this: they take the graph's result (`GraphResult`, D20's last
     top-level node, stepping back only over one off with nothing), and the two differ, as before suppress; the
-    owner's question whether export should take the model's end stood until his ruling above. Selected, a node that is off shows what it hands on,
+    owner's question whether export should take the model's end stood until his ruling above. (*Superseded by* that
+    ruling, as built: export and `check` take the model's end, so follow this too; the graph's result is still what
+    they name as the last node, and what they take where no node gives a part.) Selected, a node that is off shows what it hands on,
     the note saying "fillet1 is suppressed; showing the model without it."
   - **What's shown.** Whenever the selected node isn't the end: the selected node's own shape solid, picked and
     measured as before, and the end's result behind it, each shape an item whose id ends `/model`

@@ -227,6 +227,12 @@ public sealed class PrintPanel : UserControl
         var turned = report.Orientation.Turned ? report.Orientation.Said : "as drawn, its Z up, resting on its lowest point";
         _body.Children.Add(Wrapped($"Checked: {Lower(report.What)}, {turned}, {PrintChecks.Mm(report.Size.X)} × {PrintChecks.Mm(report.Size.Y)} × {PrintChecks.Mm(report.Size.Z)} mm on the bed.", Tokens.Text));
         _body.Children.Add(Wrapped($"Against {report.Printer.Describe()}. {(report.Printer.Chosen ? "Your printer's figures, kept on this machine." : "Swarf's figures: choose your printer with Bed on the view's bar, and change the figures below.")}", Tokens.Muted));
+        if (report.Taken is { } taken)
+        {
+            // Which node was checked, where the model's end isn't the graph's last node: said, as an export says it.
+            _body.Children.Add(Wrapped($"{taken.Message} ({taken.Code})", Tokens.Muted).Named("PrintChecksTaken"));
+        }
+
         if (report.Printer.Problem is { } problem)
         {
             _body.Children.Add(Wrapped(problem, Tokens.Warning));

@@ -473,13 +473,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         text.Append(Summary());
-        // The graph's result's volume, as the summary gives it, with what Kerf warned in measuring it (kept with the figure,
-        // though no node need have said it: a Move after a shell): taken here, outside any node, and said after it.
-        if (GraphResult.Of(s) is { } last && OffValue.Shown(s.ResultOf(last.Id)) is PartValue result)
+        // The model's volume, as the summary gives it (its end, as the view shows it and an export takes it), with what Kerf
+        // warned in measuring it (kept with the figure, though no node need have said it: a Move after a shell): taken here,
+        // outside any node, and said after it.
+        if (ModelTaken.Of(s) is { } last && OffValue.Shown(s.ResultOf(last.Id)) is PartValue result)
         {
             using (Kerf.Cancellation.Use(cancellationToken))
             {
-                Measured(text, KerfWarnings.Taken(() => Volumes.Of(result.Part)).Warnings, result, "volume of the graph's result");
+                Measured(text, KerfWarnings.Taken(() => Volumes.Of(result.Part)).Warnings, result,
+                         ModelTaken.Said(s, last.Id) is null ? "volume of the graph's result" : "volume of the model");
             }
         }
 
@@ -490,7 +492,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// The print checks (PrintChecks): whether what an export would write fits the printer's bed, its overhangs and its
     /// thin walls, the way up the document says it prints, against the maker's printer's figures (their preferences, as
     /// the app has them; Swarf's where there are none, said). Each finding with its code, figures and faces, what was left
-    /// out and why, and what the checks don't cover. Given <paramref name="face"/> (a face of the graph's result by number,
+    /// out and why, and what the checks don't cover. Given <paramref name="face"/> (a face of the model by number,
     /// from 0, as export's <c>--face</c> takes one; or <c>as-drawn</c>) or <paramref name="turnExports"/>, the document's
     /// print orientation is set first: one edit, undoable. The face is kept as a selector of the part, as a pick's is.
     /// </summary>
@@ -516,7 +518,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
             else
             {
-                throw new AssistException($"face is a face of the graph's result by number, from 0, or as-drawn, not \"{face}\".");
+                throw new AssistException($"face is a face of the model by number, from 0, or as-drawn, not \"{face}\".");
             }
 
             await Settled(cancellationToken).ConfigureAwait(false);
@@ -600,9 +602,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var problems = Problems.Of(workspace.State);
         var (errors, warnings) = (problems.Errors, problems.Warnings);
         var marked = Marks.Marked(Graph).Count;
-        // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress").
-        var last = GraphResult.Of(workspace.State); // the graph's result, as everything names it
-        var result = last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.";
+        // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress"). The model, as an export
+        // takes it with nothing selected, is its end, as the view shows it: where that isn't the graph's result, it is said
+        // too, which node it is, with its code (the owner's ruling of 6 December 2026, C17).
+        var last = GraphResult.Of(workspace.State);
+        var model = ModelTaken.Of(workspace.State);
+        var taken = model is null ? null : ModelTaken.Said(workspace.State, model.Id);
+        var result = (last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.") +
+                     (model is null || taken is null ? "" : $" The model ({Addresses.Of(Graph, model.Id)}) is {Result(workspace.State.ResultOf(model.Id))}. {taken.Message} ({taken.Code})");
         var grave = problems.Grave;
         var status = errors == 0 && warnings == 0 ? "No errors or warnings."
             : $"{errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}" +
@@ -1992,9 +1999,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     };
 
     /// <summary>
-    /// Writes a node's result (the graph's result if none is named) as STL, 3MF, STEP, SVG or DXF to a path, by the same
-    /// rules as the app's export (<see cref="Exports"/>): the document's export settings, each body named, every note said
-    /// with its code. Of the graph alone, never of the maker's view (what is selected, picked or hidden there), so the
+    /// Writes a node's result (the model if none is named: its end, as the view shows it, <see cref="ModelTaken"/>, said
+    /// where it isn't the last node) as STL, 3MF, STEP, SVG or DXF to a path, by the same rules as the app's export
+    /// (<see cref="Exports"/>): the document's export settings, each body named, every note said with its code. Of the
+    /// graph alone, never of the maker's view (what is selected, picked or hidden there), so the
     /// command line and an assistant write the same bytes for the same file; the reply names every body written, and says
     /// so where the maker has hidden some of them in Swarf's view. <paramref name="face"/> is a face of the node's result,
     /// by number, for SVG and DXF; without it they take a sketch. The path must end with the format's extension, and a

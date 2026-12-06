@@ -71,13 +71,13 @@ public sealed record PrintWayUp(Vector3 Down)
 /// </summary>
 public static class PrintFace
 {
-    /// <summary>The printed part: what an export of the graph writes (the graph's result, or a list's or a group's shapes
-    /// together), and its node; null where it is no solid.</summary>
+    /// <summary>The printed part: what an export of the graph writes (the model, its end as the view shows it,
+    /// <see cref="ModelTaken"/>; or a list's or a group's shapes together), and its node; null where it is no solid.</summary>
     public static (NodeId Node, ModelShape Shape)? Printed(AppState s, NodeId? node = null)
     {
         try
         {
-            var (id, _, shape, _) = Exports.Items(s, ShapeFormat.ThreeMf, node ?? GraphResult.Of(s)?.Id);
+            var (id, _, shape, _) = Exports.Items(s, ShapeFormat.ThreeMf, node ?? ModelTaken.For(s, ShapeFormat.ThreeMf)?.Id);
             return shape is Part ? (id, shape) : null;
         }
         catch (ShapeExportException)

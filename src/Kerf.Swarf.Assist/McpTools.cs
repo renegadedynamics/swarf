@@ -248,7 +248,7 @@ public static class McpTools
             ([Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Check()));
         Add("print_check", PrintCheckWords,
-            ([Description("The face of the graph's result to put on the bed first (an edit), by number from 0, or as-drawn; leave out to keep it.")] string? face = null,
+            ([Description("The face of the model (its end, as the view shows it) to put on the bed first (an edit), by number from 0, or as-drawn; leave out to keep it.")] string? face = null,
              [Description("yes or no: whether STL, 3MF and STEP exports turn the part the way up it prints; leave out to keep it.")] string? turn_exports = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.PrintCheck(face, turn_exports)));
@@ -364,10 +364,10 @@ public static class McpTools
              [Description("iso, top, front or right.")] string? view = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Picture(live, file, node, view ?? "iso"));
-        Add("export", "Writes a node's result, or the graph's result, to a file: stl or 3mf (a mesh for 3D printing, made to the document's export tolerance; a 3MF has each body as its own object, named by its node's name), step (exact, for other CAD programs), or svg or dxf (a sketch's outline, or a flat face's by its number, at true size in millimetres, construction left out). Of the graph alone, as the command line's export: never of what the maker has selected or hidden in the view. The reply gives the size and every note with its code (a body unnamed, a curve written as points, a mesh not closed).",
+        Add("export", "Writes a node's result, or the model (its end, as the view shows it: the last node that gives a part, said where that isn't the last node), to a file: stl or 3mf (a mesh for 3D printing, made to the document's export tolerance; a 3MF has each body as its own object, named by its node's name), step (exact, for other CAD programs), or svg or dxf (a sketch's outline, or a flat face's by its number, at true size in millimetres, construction left out). Of the graph alone, as the command line's export: never of what the maker has selected or hidden in the view. The reply gives the size and every note with its code (a body unnamed, a curve written as points, a mesh not closed).",
             ([Description("stl, 3mf, step, svg or dxf.")] string format,
              [Description("The file to write, with its extension.")] string path,
-             [Description("The node (name or place); leave out for the graph's result.")] string? node = null,
+             [Description("The node (name or place); leave out for the model.")] string? node = null,
              [Description("For svg or dxf: a face of the node's result, by its number (as check and describe number faces), to write that flat face's outline in place of a sketch.")] int? face = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Export(format, path, node, face)));
