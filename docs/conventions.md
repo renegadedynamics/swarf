@@ -500,6 +500,15 @@ no size, and says nothing (Swarf's request 66).
   trust:** its volume and area are never confirmed, said "not confirmed: Kerf can't bound this part"
   (`Volumes.Figure.Unbounded`), wherever they are shown or decided by. Request 66's second half (Kerf's own meshing
   defaults from such a box) is unanswered: the seam's own stay.
+- *Amended* (*proposed*, 6 December 2026, `kerf/offline-21`, its second review): **a box Kerf refuses is unknown.** Where
+  Kerf throws its own marked refusal at the box (its failure, from 0.10.0-offline.21 an approximation it wouldn't keep
+  unwatched among them, or one of its argument errors, and not of a bug's kind by Kerf's verdict: `Boxes.Refuses`), the
+  seam gives an unknown box with Kerf's words as its reason, said "Kerf refused to work out this part's box, so its size
+  and where it lies aren't known" (`Boxes.RefusedWords`), on the node's warning too. So every reader, the many with no
+  catch of their own among them (the inspector's Size, the face on the bed, placing, the assistant's places,
+  `Expectation`'s sizes), says it as unknown in its own words, never as a fault in Swarf. A bug in Kerf there, or
+  anything Kerf doesn't mark, goes on as thrown, to be said as whose it is (C10). The exported code reads boxes the same
+  way.
 
 ## The sheet
 
@@ -1987,15 +1996,28 @@ handle, no nearest rule, a step that can't be applied, "not measured: Kerf could
 work as Kerf's (`KerfFaulted`, or, applying a selector's steps, the selector's own words of a bug in Kerf; a measure
 says it, and a place named in an error says Kerf met a bug measuring it). Where a bug in Kerf reaches the app's net or
 the store's boundary (from the handles, the guides, the search for selectors, a sketch's solve), it is said as Kerf's:
-"Swarf ran into a fault in Kerf, the modelling library it is built on (a bug in Kerf)", Report a problemâ€¦ offered as
-for any fault (`SwarfFault.InKerf`), and to an assistant "because of a fault in Kerf â€¦ not in the request". **Inside a
+"Swarf ran into a fault in Kerf, the modelling library it is built on (a bug in Kerf)", Report a problem… offered as
+for any fault (`SwarfFault.InKerf`), and to an assistant "because of a fault in Kerf … not in the request". **Inside a
 node,** Kerf's failure thrown bare past Kerf.Modeling and reaching the evaluator's last catch is no longer "failed in a
 way Swarf doesn't expect": a bug Kerf marks as one is the node's error as Kerf's (`engine.fault`), and a refusal Kerf marks with
 its failure the node's error with Kerf's code, which `Explain` says in Swarf's words (an approximation Kerf wouldn't keep:
-"Kerf couldn't make the â€¦ within its tolerance"); one Kerf doesn't mark is said as before. Tested by throwing each kind
+"Kerf couldn't make the … within its tolerance"); one Kerf doesn't mark is said as before. Tested by throwing each kind
 (Kerf's marked refusal, the unwatched fit, a bug Kerf marks and one told by its frames, Swarf's own of a type caught
-before and of one not) where Swarf reads a box (`KerfSeam.Throwing("box", â€¦)`, kept out of the exported code) through
+before and of one not) where Swarf reads a box (`KerfSeam.Throwing("box", …)`, kept out of the exported code) through
 the handles and the selector search, and inside a node (`KerfCatchTests`).
+
+*Changed* (*proposed*, 6 December 2026, `kerf/offline-21`, its second review): **only an argument exception Kerf doesn't
+mark stays the refusal a catch took it as.** Kerf refuses with argument exceptions, never with a null reference, a bad
+cast, an index or a division, so those thrown inside Kerf are Kerf's bug at every catch, whatever its old filter took (the
+import check said one as "couldn't be read as a solid", and the handles a bad cast as no handle). **Kerf's marked refusal
+of a box is an unknown box** (C32's *Amended* of this date), so the reads with no catch of their own say "unknown" in
+their own words. **Every other catch said in the review is under the rule:** the search for a pick's rule (`Choose`)
+says a bug in Kerf as Kerf's ("because of a fault in Kerf, the modelling library Swarf is built on (a bug in Kerf), not in
+your picks"), Kerf's refusal in Swarf's words with no report offered, and Swarf's own as before, with Kerf's codes as the
+detail where it is Kerf's; Every closed path (`SketchFaces`) says only Kerf's refusal as Kerf failing there; a call in an
+argument (`Literals`) has the evaluator's catches; Measure's row reads its box inside its catch. **The net and an
+assistant say a bug in Kerf as Kerf's however it reaches them:** a `KerfFaulted`, a bug no catch converted (by Kerf's
+marks or where it was thrown), or either inside a task's `AggregateException` (`SwarfFault.IsKerfs`).
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**
@@ -5801,8 +5823,8 @@ node after the selected one, named after the file, one undo step. Every head imp
   request 70): **a STEP file is bounded by Kerf's own node and copy limits** before any of it is built (a million nodes,
   each shared part counted at every place it is placed; two million copies made to scale), refused past either as
   `swarf.import-too-large`, with what to try and Kerf's count and limit as the detail. **A fault of Kerf's STEP reader is
-  said as Kerf's bug** (`engine.fault`: "Kerf couldn't read â€¦ : its reader met a fault of its own, a bug in Kerf. The file
-  may be damaged too.", Report a problemâ€¦ offered), where it was said as a file Swarf can't read. A part shared by two
+  said as Kerf's bug** (`engine.fault`: "Kerf couldn't read … : its reader met a fault of its own, a bug in Kerf. The file
+  may be damaged too.", Report a problem… offered), where it was said as a file Swarf can't read. A part shared by two
   assemblies comes in at each place, named. And a colour, name or layer Kerf couldn't read is skipped under the same
   warning as a shape (`swarf.import-step-skipped`), whose words now say it may be only those, which lose no geometry.
 - **STEP** gives a solid, each of the file's solids a body (C17), named "node, name" from the file where it names them;
