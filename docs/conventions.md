@@ -6291,6 +6291,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     shapes hold at least 100,000 solids, more than the 20,000 Swarf reads in a FreeCAD document (counted as far as
     “Array”)", with the advice to split the document or import its parts separately, and to bring one copy of a pattern
     in and repeat it in Swarf, never to export it as STEP, which holds the same faces; *changed* by review 5, N3). The
+    refusal comes as soon as the count passes a bound, not at once: every shape before that point has been read, so with
+    heavy geometry before it the refusal can wait as long as that geometry takes (*corrected* by review 6, N2). The
     parts' bound was chosen so ordinary arrays of arrays come in: a face of a real part costs 14 to 22 parts (a box 14.3,
     a plate with 100 holes 21.6), and a triangle of a mesh made a shape about 11, so the bound is **about 230,000 to
     350,000 faces of real parts**, or about 450,000 triangles of a converted mesh (review 5's measure). A 20 by 20 array
@@ -6305,12 +6307,32 @@ node after the selected one, named after the file, one undo step. Every head imp
     check costs what the spline holds, however small the file: with a spline of 10,000 points about 110 ms a solid, so
     1,000 copies (524 KB) take 110 s and 19,000 copies (618 KB) about 35 minutes; with 50,000 points, 19,000 copies (2.6
     MB) about 2.7 hours. An honest neighbour, a Draft array of 1,000 copies of a part with an imported logo outline of
-    thousands of poles, takes about a minute and a half. Such a document is slow, not refused: how far the importer must
-    go against such files is the owner's decision (review 5, M1), and until then nothing bounds it. **Cancel is heard
-    throughout**, between solids too, except inside Kerf's own work on one solid (its volume, its bounds and its
+    thousands of poles, takes about a minute and a half. Such a document is slow, not refused, and nothing bounds it yet.
+    *Ruled* by the owner (5 December 2026, on review 5's M1): against hostile files the importers have **limits, and a
+    Cancel that is always heard, now**; a **work budget shared by the FreeCAD, STEP and 3MF importers** comes later,
+    before 1.0, in a lane of its own. So geometry shared across copies being slow, with Cancel heard, waits for that
+    budget; anything a small file can make **hold** gigabytes needs a limit now (the placements' bound, below).
+    **Cancel is heard throughout**, between solids too, except inside Kerf's own work on one solid (its volume, its bounds and its
     validity), which lasts as long as that solid's geometry takes: a solid of a 200,000-point spline (a 24 MB BREP, 9.5
     MB zipped) held Cancel for 1.06 s, and the 256 MB bound on a shape allows about ten times that (a Kerf request to hear
-    Cancel there would end it). **Each stored shape is read once**, for the first
+    Cancel there would end it). **The table of placements is counted with the shapes** (*changed* by review 6, M1). A
+    BREP's placement is a chain of items (each an elementary placement to a power), and a product of earlier placements
+    copies its right-hand chain, up to Kerf's 1,000 items for one placement, which Kerf keeps: Kerf bounds the items of
+    one placement, not how many there are, so a 116 KB document of 50,000 products held 8 GB, and a few megabytes would
+    hold hundreds. So the counter follows the table as Kerf reads it and counts **every item Kerf's reading makes or
+    walks** (made, joined in a product, counted to check Kerf's bound, hashed to number it), a repeated product's again,
+    so the count is Kerf's cost or a little more, in memory and in time. **Bound, for the document:**
+    `MaxPlacementItems` 1,000,000, refused past (`swarf.import-too-large`, "The shape of … holds more placements than
+    Swarf reads: its table of placements makes more than the 1,000,000 items Swarf reads in a FreeCAD document, with
+    every shape's before it. FreeCAD writes a placement or two for each placed part of a shape, so this was made by hand
+    or damaged.", with the advice to recompute and save in FreeCAD, which writes the placements anew), before Kerf reads
+    the shape. The counting stops at the bound, so it never holds more than the bound's items itself (about 50 MB), and
+    each chain keeps its length and hash, so it never walks one to measure it. FreeCAD writes a placement or two for each
+    placed part of a shape, of one to three items: 20,000 placed copies of a box, moved once to three times, count about
+    160,000; Kerf's reading at the bound takes a second or two. Review 6's 116 KB document is refused in about 60 ms,
+    having allocated 50 MB. A single placement of several hundred items, built from pairs (which FreeCAD never writes),
+    costs Kerf's reading the square of its length and is refused by the count alone. A Kerf request (queued) bounds the
+    placements' total items inside `Brep.Read`; with it this count could go. **Each stored shape is read once**, for the first
     object naming it: a second object naming it, which FreeCAD never writes, is left out and said
     (`swarf.import-freecad-same-shape`; a 93 KB document whose 2,000 objects named one compound took 8.4 minutes). What
     isn't a solid and what lies beside a shape's solids are counted from the table too, and the solids found and a
@@ -6330,7 +6352,8 @@ node after the selected one, named after the file, one undo step. Every head imp
     said as lying farther than Swarf imports (a site's survey coordinates aren't a part Swarf models; *reworded* by
     review 2). A solid stored mirrored
     or scaled (a negative volume, or a location that isn't rigid, which FreeCAD never writes) is left out, said
-    (`swarf.import-freecad-mirrored`), never brought in inside out or the wrong size. That includes a **shape placed as
+    (`swarf.import-freecad-mirrored`, "… stored mirrored or scaled, or placed sheared or scaled unevenly (inside out, the
+    wrong size, or at a turn the file doesn't give) …"), never brought in inside out or the wrong size. That includes a **shape placed as
     a whole** with a scale or a mirror (*changed* by review 5, S1): Kerf's `Brep.Read` makes a scale on the root's own
     placement part of the geometry without a word (it refuses one only below the root), so a box placed with a scale of 2
     came in at twice its size, said nothing. So the BREP's own table of placements is read, as Kerf reads it, before Kerf
@@ -6338,7 +6361,13 @@ node after the selected one, named after the file, one undo step. Every head imp
     as Kerf numbers them (a placement that is nothing, or the same chain as one before it, takes no number), and a scale
     other than 1 by more than a part in a billion, or a negative one, leaves the shape out, said, without Kerf reading
     it. Checked against Kerf on 10,000 random tables, text and binary: no shape of the wrong size read, no right one left
-    out.
+    out. **A placement that isn't rigid** (*changed* by review 6, S1): Kerf (as OCCT's `gp_Trsf::SetValues`) takes the cube
+    root of a matrix's determinant as its scale and squares the rest up without a word, so a shear `y += x` came in turned
+    45°, and a scale of 2, 1 and 0.5 at the box's stored size, at the root or below it (where Kerf's own check, and Swarf's
+    of the faces' placements, see a scale of 1). So every item of the table is judged as it is read: its matrix divided
+    by its scale must have orthonormal columns, to a part in a billion. FreeCAD and Kerf write only rigid placements, so a
+    shape whose table holds any other item, used by its root, below it or not at all, is left out, said, under the same
+    code, before Kerf reads it.
   - **Stale shapes** (*changed* by review 1; *redesigned* by review 2, *proposed*): **one state, "may be stale"**,
     with four causes, each an object's own: `Touched` (changed and not recomputed, `swarf.import-freecad-not-recomputed`),
     `Invalid` or an `Error` written (its last recompute failed, `swarf.import-freecad-failed`, FreeCAD's errors the
