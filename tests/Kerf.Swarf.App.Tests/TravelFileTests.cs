@@ -51,16 +51,18 @@ public sealed class TravelFileTests
     // endings had hidden the move (the second review, M1). The same five moved again that day, in that review's answer:
     // the box seam they carry reads Kerf's marked refusal as an unknown box (Boxes.Refuses, C32's *Amended*), and
     // KerfFaults.Threw keeps only an argument exception Kerf doesn't mark as a refusal (C10). Text only, and worked out the
-    // same two ways, which agreed.
+    // same two ways, which agreed. And once more in the third review's answer: a box Kerf refused gives Kerf's code after
+    // Swarf's words, never Kerf's words (Boxed.Said, D17), and Every closed path lets an argument exception Kerf doesn't
+    // mark go on. Text only; the same two ways agreed.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("A3A49B98D7794223", "E9D65796C8BF7231"),
+        ["bracket"] = ("A3A49B98D7794223", "DB0B728DD719E96C"),
         ["constrained-link"] = ("5DA2FE92269E115D", "6D91571227FF63A6"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "84F5FFB8E2EE4ACB"),
-        ["flange, the bolt holes suppressed"] = ("", "754247F382E9D452"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "9A54D3DD618FE9B2"),
+        ["flange, the bolt holes suppressed"] = ("", "3209069C1E0461DE"),
         ["hole-plate"] = ("D73213CA742CAA32", "FFDDF1FEB57D9726"),
-        ["sketched-link"] = ("D3937B4EF70F8760", "4B2FF77AC4BD921F"),
-        ["spacer"] = ("B54A31BB2B5FC7A3", "EF8F93A56AAD0572"),
+        ["sketched-link"] = ("D3937B4EF70F8760", "B8421D75F67B99BE"),
+        ["spacer"] = ("B54A31BB2B5FC7A3", "A150EB97D2DEE6E8"),
     };
 
     [Fact]
@@ -215,10 +217,11 @@ public sealed class TravelFileTests
     // 6 December 2026 (kerf/offline-21): their programs carry KerfFaults (Expectation's catches call KerfFaults.Catches,
     // and Refused.cs gained Threw, Catches and Caught). Text only. And again that day, in the second review's answer: the
     // box seam reads Kerf's marked refusal as an unknown box, and Threw's narrowing is to argument exceptions. Text only.
+    // And in the third review's answer (Boxed.Said gives a refused box's code, not Kerf's words). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "594F59298C2D8C4F", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
-        ["sketched-link"] = "CF334AF7AF34D4B2", ["spacer"] = "519D94BE7AB25382",
+        ["bracket"] = "51C72C4E9963E7EC", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
+        ["sketched-link"] = "D408784690DA37FB", ["spacer"] = "701E66A0FBE8A75C",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

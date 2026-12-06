@@ -2018,6 +2018,14 @@ detail where it is Kerf's; Every closed path (`SketchFaces`) says only Kerf's re
 argument (`Literals`) has the evaluator's catches; Measure's row reads its box inside its catch. **The net and an
 assistant say a bug in Kerf as Kerf's however it reaches them:** a `KerfFaulted`, a bug no catch converted (by Kerf's
 marks or where it was thrown), or either inside a task's `AggregateException` (`SwarfFault.IsKerfs`).
+*Changed* (*proposed*, 6 December 2026, its third review): **Kerf's refusal is said as Kerf refusing only where Kerf
+marked it so.** An exception thrown inside Kerf that Kerf doesn't mark (a plain `InvalidOperationException` or argument
+exception, told only by its frames) may be a refusal or a bug, and Kerf's own diagnostic of it would call it a fault: where
+it ends the search for a pick's rule, it is said as a fault in Swarf or in Kerf, to report (Report a problem… offered), as
+the evaluator says it; and Every closed path lets an unmarked argument exception go on to the evaluator, so the two
+catches that took everything agree. A box Kerf refused is said with Kerf's code after Swarf's words, never Kerf's words,
+which may be an exception's own text (C32, `Boxed.Said`); Measure's row says it in the seam's words ("Kerf refused to work
+out this face's box").
 
 *Changed* (owner's terms of 19 November 2026; `docs/format-4.md`, D8 and D9, pull request F6): **numbers keep their
 units, and a vector is three expressions.**

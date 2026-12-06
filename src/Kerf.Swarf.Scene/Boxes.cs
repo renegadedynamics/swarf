@@ -184,9 +184,11 @@ readonly partial struct Boxed
     /// refused it); empty where it is known.</summary>
     public string Words => IsKnown ? "" : IsRefused ? Boxes.RefusedWords : _coarse ? Boxes.CoarseWords : Boxes.Words;
 
-    /// <summary>Where it is unknown, <see cref="Words"/> as a sentence, and Kerf's own reason where it gave one; empty where
-    /// it is known.</summary>
-    public string Said => IsKnown ? "" : Words + "." + (Fallback is { } kerf ? " Kerf: " + kerf.Message : "");
+    /// <summary>Where it is unknown, <see cref="Words"/> as a sentence, and Kerf's own reason where it gave one: its warning's
+    /// words where its box fell back, and only its code where it refused, as a refusal's words may be an exception's own
+    /// text, which is never a message (D17; Kerf's words stay in <see cref="Fallback"/> for a detail). Empty where it is
+    /// known.</summary>
+    public string Said => IsKnown ? "" : Words + "." + (Fallback is { } kerf ? IsRefused ? $" (Kerf: {kerf.Code.Value})" : " Kerf: " + kerf.Message : "");
 
     /// <summary>Kerf's own words where it said why the box isn't known (its warning <c>measurement.box-fallback</c>, naming
     /// the faces, or its refusal, <see cref="IsRefused"/>), else null: Kerf says nothing where a face reaches the whole space

@@ -110,7 +110,9 @@ public static partial class Measuring
             // one. Read inside the catch, so a bug in Kerf at the box is said in the row as Kerf's, as below.
             if (Boxes.Enclosure(all[index]) is { IsKnown: false } unknown)
             {
-                return ($"not measured: Kerf can't bound this {KindName(kind)}", unknown.Fallback?.Message);
+                // In the seam's words: a box Kerf refused isn't one it can't bound (C32).
+                return (unknown.IsRefused ? $"not measured: Kerf refused to work out this {KindName(kind)}'s box" : $"not measured: Kerf can't bound this {KindName(kind)}",
+                    unknown.Fallback?.Message);
             }
 
             switch (Classify(all[index], kind, index))
