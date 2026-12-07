@@ -736,7 +736,9 @@ public sealed partial class MainView
         $"In sketch mode {what} works on the graph's nodes, not the sketch: finish or leave the sketch first (Finish, or Esc until out).";
 
     // Esc's owners after the modal ones and the focused control (C15's Esc): the list of what's under the pointer, then
-    // choosing, then sketch mode, then a handle taken, then the picks, then several selected, then focus.
+    // choosing, then sketch mode, then a handle taken, then the picks, then several selected, then focus, then the one
+    // node selected (the owner's ruling of 7 December 2026): nothing selected, the view shows the last node and an
+    // export takes the model.
     private bool StepBack()
     {
         if (Model.Session.KeyBoxing && Model.PointerStepBack())
@@ -766,7 +768,10 @@ public sealed partial class MainView
         }
         else
         {
-            Store.Dispatch(s => s.Picked.Count > 0 ? Commands.Pick(s, new HashSet<Scene.ElementRef>()) : s.Selection.Several ? Selecting.One(s) : Commands.Unfocus(s));
+            Store.Dispatch(s => s.Picked.Count > 0 ? Commands.Pick(s, new HashSet<Scene.ElementRef>())
+                : s.Selection.Several ? Selecting.One(s)
+                : s.View.Focus is not null ? Commands.Unfocus(s)
+                : Commands.Select(s, null));
         }
 
         return true;

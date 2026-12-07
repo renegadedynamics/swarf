@@ -157,7 +157,7 @@ public sealed class ModelEndExportTests
                 var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(sketch, format, cancellationToken: Token));
                 Assert.Equal("swarf.export-not-a-solid", refused.Code);
                 Assert.Equal($"The selected node, {place} (next), is a sketch; {ShapeExport.TypeName(format)} needs a solid.", refused.Message);
-                Assert.Equal("Select a part, or clear the selection (Esc) to export the model.", refused.Try);
+                Assert.Equal("Clear the selection (Esc) to export the model, or select a part.", refused.Try);
             }
 
             // The checks of what is exported refuse it too, in their own words.

@@ -155,9 +155,8 @@ public sealed class SuppressKeptFileTests
         foreach (var node in graph.EveryNode().Where(n => HandingOn.CanSuppress(graph, n.Id)).ToList())
         {
             var off = graph.Replace(node with { Suppressed = !node.Suppressed });
-            // With nothing selected, so what is exported is the model (ModelTaken): Opened selects the last node, and a node
-            // selected that the format can't take is refused (the owner's ruling of 6 December 2026, C27).
-            var s = Commands.WithResults(Commands.Opened(off, file), off, await evaluator.Evaluate(off, Token), evaluating: false) with { Selected = null };
+            // Opened with nothing selected, so what is exported is the model (ModelTaken).
+            var s = Commands.WithResults(Commands.Opened(off, file), off, await evaluator.Evaluate(off, Token), evaluating: false);
             var model = ModelTaken.Of(s);
             var shown = model is null ? null : Core.Values.OffValue.Shown(s.ResultOf(model.Id));
             Core.Export.ShapeFile written;
@@ -218,7 +217,7 @@ public sealed class SuppressKeptFileTests
             return;
         }
 
-        var s = Commands.WithResults(Commands.Opened(graph, file) with { Selected = null }, graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
+        var s = Commands.WithResults(Commands.Opened(graph, file), graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
         var last = graph.Nodes[^1].Id;
         Assert.Equal(last, GraphResult.Of(s)!.Id);
         var model = Shown.End(s, s.Graph.Nodes)?.Id ?? last;

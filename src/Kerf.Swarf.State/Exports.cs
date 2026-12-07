@@ -77,7 +77,7 @@ public static class Exports
         var outline = ShapeExport.IsOutline(format);
         var result = s.ResultOf(selected.Id);
         var model = outline ? "Select a sketch, or pick one flat face, and export again; to export the model, clear the selection (Esc)."
-            : "Select a part, or clear the selection (Esc) to export the model.";
+            : "Clear the selection (Esc) to export the model, or select a part.";
         if (s.Graph.Find(selected.Id) is { Function: not null })
         {
             return new ShapeExportException($"The selected node, {name}, is in a function's body, which has no result of its own to export.",

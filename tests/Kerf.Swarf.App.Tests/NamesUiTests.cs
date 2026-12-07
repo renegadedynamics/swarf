@@ -314,7 +314,10 @@ public sealed class NamesUiTests
         start.Focus();
         var ordinary = await TabOn(window, view);
 
-        // A question asked afresh: its first Tab goes to its first answer, then Tab walks on in the ordinary order.
+        // A question asked afresh: its first Tab goes to its first answer, then Tab walks on in the ordinary order. The
+        // first is answered by Esc in its banner: Esc elsewhere goes on past it to Esc's last step, which now lets go of
+        // the node selected (the owner's ruling of 7 December 2026, C15), and the inspector's stops with it.
+        Find<Button>(view, "BannerYes").Focus();
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         await Settle(window, view);
         _ = view.AskAsync("A second question, as a test asks?", "Yes");
@@ -338,6 +341,7 @@ public sealed class NamesUiTests
         Assert.Contains(ModelView.ViewName, after);
 
         // Shift+Tab is never redirected.
+        Find<Button>(view, "BannerYes").Focus();
         window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         await Settle(window, view);
         _ = view.AskAsync("A third question, as a test asks?", "Yes");

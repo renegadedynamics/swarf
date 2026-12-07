@@ -131,6 +131,10 @@ public sealed class ImportUiTests
             await view.OpenAsync();
             await Settle(view);
             var id = view.Store.State.Graph.Nodes[0].Id;
+            // A file opens with nothing selected (the owner's ruling of 7 December 2026): the node selected, as a maker
+            // clicks it, so the inspector shows it.
+            view.Store.Dispatch(s => Commands.Select(s, id));
+            await Settle(view);
             Assert.Equal("swarf.import-file-outside", Assert.IsType<ErrorValue>(view.Store.State.ResultOf(id)).Code);
             Assert.False(view.Store.State.Dirty);
 
@@ -194,6 +198,10 @@ public sealed class ImportUiTests
             await view.OpenAsync();
             await Settle(view);
             var id = view.Store.State.Graph.Nodes[0].Id;
+            // A file opens with nothing selected (the owner's ruling of 7 December 2026): the node selected, as a maker
+            // clicks it, so the inspector shows it.
+            view.Store.Dispatch(s => Commands.Select(s, id));
+            await Settle(view);
 
             // Read it, and at once, before the read is back, an edit: a sketch added.
             Find<Button>(view, "ReadOutsideFile").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -240,6 +248,10 @@ public sealed class ImportUiTests
             await view.OpenAsync();
             await Settle(view);
             var id = view.Store.State.Graph.Nodes[0].Id;
+            // A file opens with nothing selected (the owner's ruling of 7 December 2026): the node selected, as a maker
+            // clicks it, so the inspector shows it.
+            view.Store.Dispatch(s => Commands.Select(s, id));
+            await Settle(view);
             var value = view.Store.State.ResultOf(id)!;
             Assert.IsType<MeshValue>(value);
             Assert.Equal("swarf.import-file-changed", value.Warnings[0].Code);

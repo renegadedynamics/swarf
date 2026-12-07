@@ -3557,6 +3557,14 @@ written inline in an argument.
     focused control; the list under the pointer; choosing; sketch mode; the picks, then focus. A question about the
     document's graph is answered so wherever the focus is; any other question (an offer, a missing recent file) only
     with the focus in the banner.
+  - *Changed* (owner, 7 December 2026, with the model's end, C17 and C27): **Esc's last step clears the one node
+    selected**, after the picks, several selected (all but one let go) and focus, so the order ends: the picks; several
+    selected; focus; the selection. With nothing selected the view shows the last node, and an export, the print checks
+    and Check fit take the model's end; a node selected that the format can't take is refused, saying "Clear the
+    selection (Esc) to export the model, or select a part.", which this makes true. Before, nothing but entering or
+    leaving a function's body cleared the selection. **A file opens with nothing selected** (`Commands.Opened`), where
+    it selected the last node: the view shows the same, and the inspector the document's settings until a node is
+    selected. Adding a node still selects it.
   - **A question about the document waiting is kept true** (the second review, 21 November 2026, decided by the
     session directing it; it replaces a hold, proposed and withdrawn the same day, under which the store refused every
     edit while a question waited: actions that do part of their work outside the store, an open, a new document, a
@@ -5543,11 +5551,13 @@ the choices are there for those who want them.
   The same node and the same words from the app, `swarf export` and the assistants (a test compares them on a plate with
   a sketch after it, in STL, 3MF and STEP). **A node selected that the format can't take is refused** (*settled*, owner,
   6 December 2026, on review 1 of the lane that built it): named, with what it is and what the format needs, and how to
-  export the model ("The selected node, node 11 (circle1), is a sketch; STL mesh needs a solid. Select a part, or clear
-  the selection (Esc) to export the model.", `swarf.export-not-a-solid`); nothing is written, never another node's in
-  its place, as a mesh selected for a STEP and a sketch switched off for an outline already were. Before, it took the
-  graph's result, unsaid where that wasn't the last node. A file opened selects its last node (`Commands.Opened`), so
-  a file that ends in a sketch refuses an STL until the selection is cleared, and the refusal says so.
+  export the model ("The selected node, node 11 (circle1), is a sketch; STL mesh needs a solid. Clear the selection
+  (Esc) to export the model, or select a part.", `swarf.export-not-a-solid`); nothing is written, never another node's
+  in its place, as a mesh selected for a STEP and a sketch switched off for an outline already were. Before, it took
+  the graph's result, unsaid where that wasn't the last node. *Changed* (owner, 7 December 2026, on review 2 of the
+  lane that built it): **a file opens with nothing selected** (`Commands.Opened`; it selected the last node), so an
+  opened file that ends in a sketch shows what it did (the sketch, the model's end ghosted behind it) and exports the
+  model, said; and **Esc's last step clears the one node selected** (C15), so the refusal's way out is true.
 - **What is shown is what is exported** (*settled*, owner, 6 December 2026, the conventions triage's choice 5 (a)). A body hidden in the view (C17's eye off) is left out of a mesh or a STEP,
   said with the file (`swarf.export-hidden-left-out`), with a button in the banner to export again with it. Hiding is
   still the view's alone: no result and no file changes. (This changes C17, which said a hidden body was still
