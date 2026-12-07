@@ -107,11 +107,15 @@ public static partial class BuiltIn
     private static bool? OntoItself(Part shape, Part mirrored)
     {
         static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-6 * Math.Max(1, Math.Abs(b));
-        // A copy that fills the same space has the same box: one that doesn't is told without a Boolean.
-        var (a, b) = (Boxes.Of(shape).Box, Boxes.Of(mirrored).Box);
+        // A copy that fills the same space has the same box: one that doesn't is told without a Boolean. A box Kerf measured
+        // from a mesh (C32) may lie outside its solid by its tolerance, so two such boxes may differ by both tolerances and
+        // still be one space's: within that, the Boolean below decides, never the boxes.
+        var (boxedA, boxedB) = (Boxes.Of(shape), Boxes.Of(mirrored));
+        var (a, b) = (boxedA.Box, boxedB.Box);
         var size = Math.Max(1, a.Diagonal);
-        static bool Near(Point3D p, Point3D q, double size) => (p - q).Magnitude <= 1e-5 * size;
-        if (!Same(mirrored.Volume, shape.Volume) || !Near(a.Min, b.Min, size) || !Near(a.Max, b.Max, size))
+        var slack = (1e-5 * size) + (Math.Sqrt(3) * (boxedA.Tolerance + boxedB.Tolerance)); // a corner, off on each of its three sides
+        bool Near(Point3D p, Point3D q) => (p - q).Magnitude <= slack;
+        if (!Same(mirrored.Volume, shape.Volume) || !Near(a.Min, b.Min) || !Near(a.Max, b.Max))
         {
             return false;
         }

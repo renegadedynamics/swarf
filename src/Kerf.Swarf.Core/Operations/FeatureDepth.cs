@@ -71,11 +71,13 @@ public static class FeatureDepth
     }
 
     // How far a shape reaches from the profile's plane, along a direction (and against it, as a negative least): its
-    // tight box in the plane's own coordinates.
-    private static (double Least, double Most) Along(Shape shape, Point3D from, Vector3D direction)
+    // tight box in the plane's own coordinates, and how far that box may lie outside the shape on each side (0 where Kerf
+    // knows it exactly; a measured box's tolerance, from Kerf 0.10.0-offline.24, C32).
+    private static (double Least, double Most, double Within) Along(Shape shape, Point3D from, Vector3D direction)
     {
-        var box = Boxes.Of(new Plane(from, zDir: direction).ToLocalCoords(shape)).Box;
-        return (box.Min.Z, box.Max.Z);
+        var boxed = Boxes.Of(new Plane(from, zDir: direction).ToLocalCoords(shape));
+        var box = boxed.Box;
+        return (box.Min.Z, box.Max.Z, boxed.Tolerance);
     }
 
     /// <summary>
@@ -133,7 +135,7 @@ public static class FeatureDepth
         }
 
         // Far enough to pass every point of the face either way, and 1 mm more.
-        var (least, most) = Along(face, starts[0], normal);
+        var (least, most, _) = Along(face, starts[0], normal);
         var reach = System.Math.Max(System.Math.Abs(least), System.Math.Abs(most)) + starts.Max(p => System.Math.Abs((p - starts[0]).Dot(normal))) + 1;
         var area = faces.Sum(f => f.Area);
         var touched = false;
@@ -235,7 +237,7 @@ public static class FeatureDepth
             return null;
         }
 
-        var (least, most) = Along(inLine.Shape, start, normal);
+        var (least, most, _) = Along(inLine.Shape, start, normal);
         var (ahead, back) = (most, -least);
         if (ahead > Tolerance && back > Tolerance)
         {
@@ -1232,12 +1234,20 @@ public static class FeatureDepth
         }
 
         var start = faces[0].Center();
-        var (least, most) = Along(made.Shape, start, normal);
+        var (least, most, within) = Along(made.Shape, start, normal);
         var (wantLeast, wantMost) = both ? (-System.Math.Abs(distance), System.Math.Abs(distance)) : distance > 0 ? (0.0, distance) : (distance, 0.0);
-        if (!made.IsValid || System.Math.Abs(least - wantLeast) > 1e-4 || System.Math.Abs(most - wantMost) > 1e-4)
+        var reachOff = System.Math.Max(System.Math.Abs(least - wantLeast), System.Math.Abs(most - wantMost));
+        // A box Kerf measured from a mesh (C32) may lie outside the solid by its tolerance: off by more than that and the
+        // check's own 1e-4 is wrong; off by less, but more than 1e-4, it can't be told from right, and is said so, never
+        // refused as wrong nor taken as checked.
+        if (!made.IsValid || reachOff > 1e-4 + within)
         {
             return BuiltWrongly("the sides cross each other");
         }
+
+        var reachDoubt = reachOff > 1e-4
+            ? $"Swarf couldn't check how far this taper reaches closely: Kerf measured the solid's box from a fine mesh, sure only to within {Checks.Fine(within)} mm, so a length off the distance by up to that can't be told from right."
+            : null;
 
         // Its solids, one a face: none may meet another, touching included, but where their faces already touch in the
         // profile (a plate drawn round an island): leaning in, those part as they go, and meet only along the edge they
@@ -1317,6 +1327,7 @@ public static class FeatureDepth
             doubt = uncertain;
         }
 
+        doubt = doubt is null ? reachDoubt : reachDoubt is null ? doubt : doubt + " " + reachDoubt;
         return null;
     }
 

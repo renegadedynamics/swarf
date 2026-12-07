@@ -158,6 +158,9 @@ public sealed class BoxSeamReadersTests
         Assert.All(taken.Warnings, w => Assert.Same(boxed.Note, w));
         Assert.Equal("measurement.box-measured", Assert.Single(KerfWarnings.Said(taken.Warnings, "measure", "part")).Code);
         Assert.Empty(KerfWarnings.Taken(() => boxed.TryGetQuietly(out _)).Warnings);
+        // Nor read only as how far is far enough (a through hole's reach): what is made doesn't depend on how closely.
+        Assert.Empty(KerfWarnings.Taken(() => boxed.Holding).Warnings);
+        Assert.Empty(KerfWarnings.Taken(() => Holes.ThroughDepth(new Part(face))).Warnings);
         Assert.Empty(KerfWarnings.Taken(() => Boxes.ViewTolerances(face)).Warnings);
 
         // In Swarf's words, with how closely and that Kerf's mesh is sampled, not proven, on an offset.

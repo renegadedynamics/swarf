@@ -268,6 +268,11 @@ readonly partial struct Boxed
     /// and its note carried.</summary>
     public Kerf.Geometry.BoundingBox Box => IsKnown ? Carried() : throw new Refused(Boxes.Code, Said, Boxes.TryThis);
 
+    /// <summary>The box as a box that holds the shape, for a reader that needs only how far is far enough (a through hole's
+    /// reach, a cutter's length), never a size or a place: a measured box's note isn't carried, as what is made doesn't
+    /// depend on how closely it was measured. Where it is unknown, a refusal in Swarf's words, as <see cref="Box"/>.</summary>
+    public Kerf.Geometry.BoundingBox Holding => IsKnown ? _box : throw new Refused(Boxes.Code, Said, Boxes.TryThis);
+
     /// <summary>The box where it is known, else null: for a reader that holds an unknown box as none, saying so. A measured
     /// box is given, and its note carried.</summary>
     public Kerf.Geometry.BoundingBox? Known => IsKnown ? Carried() : null;

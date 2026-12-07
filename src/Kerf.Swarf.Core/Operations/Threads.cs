@@ -604,7 +604,7 @@ public static class Threads
     {
         var thin = new System.Collections.Generic.List<int>();
         var may = new System.Collections.Generic.List<(int Hole, Checks.Apart Wall)>();
-        var far = Boxes.Enclosure(target).Box.Diagonal + 1;
+        var far = Boxes.Enclosure(target).Holding.Diagonal + 1;
         var reach = majorRadius + LeastWall;
         for (var n = 0; n < at.Count; n++)
         {
@@ -877,7 +877,7 @@ public static class Threads
     public static double? SleeveFits(Part target, Location place, double radius, double depth, bool through, double pitch)
     {
         var frame = new Plane(place);
-        var far = Boxes.Enclosure(target).Box.Diagonal + 1;
+        var far = Boxes.Enclosure(target).Holding.Diagonal + 1;
         var line = (Shape)Edge.MakeLine(At(frame, 0, 0, far), At(frame, 0, 0, -far));
         var reach = radius + 0.01;
         var ends = new System.Collections.Generic.List<double>();
@@ -1036,7 +1036,7 @@ public static class Threads
 
         // How deep the part is at each hole, along its axis: through, the screw passes the deepest; and the wall is judged
         // along each hole's own thread.
-        var most = Boxes.Enclosure(target).Box.Diagonal + 1;
+        var most = Boxes.Enclosure(target).Holding.Diagonal + 1;
         var deep = through ? at.Select(l => DepthAlong(target, l, pitch, most)).ToList() : at.Select(_ => depth).ToList();
         if (threadDepth is { } given)
         {
