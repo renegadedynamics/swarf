@@ -124,8 +124,9 @@ Swarf:*
   carried on straight exactly (`offset.mitre-not-straight`: Kerf.Modeling thickens with mitred corners, so Kerf's remedy,
   round joins, isn't Swarf's to offer), a size Kerf can't measure (`modeling.box-not-known`) and a length past a curve's
   end (`measurement.length-past-end`); and its new warnings: a Boolean's grown tolerance (`boolean.tolerance-grown`),
-  a measured box (`measurement.box-measured`). A pattern along a path takes a curve's end where its length runs past it
-  by the last digits only.*
+  a measured box (`measurement.box-measured`). A pattern along a path takes a curve's end only for a length asked at
+  the path's end, to its last digits, where Kerf's search ran past it; a point within the path that Kerf couldn't find
+  is its refusal, said by the node.*
 - *The empty-faces list left by offline.22's taking: a shape drawn beside the one shown (a tool's ghost, another shown
   with it, one of several shown together) that can't be meshed is left out and said, the rest shown; a sketch's faces
   that can't be meshed while dragging are the drag's problem, not an escape from its loop; a face Every closed path can't

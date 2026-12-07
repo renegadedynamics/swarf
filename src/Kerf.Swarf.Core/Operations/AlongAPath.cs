@@ -106,6 +106,9 @@ public static class AlongAPath
         public Vector3D WayAt(double s) => Sample([s]).Ways[0];
     }
 
+    // How near the wire's end, relative to its length, a length is at the end: its measure's last digits.
+    private const double AtTheEnd = 1e-9;
+
     /// <summary>
     /// Points and ways (of length one, the wire's own way) at lengths along a wire, worked out in one pass along its curve:
     /// the lengths in order, each point's parameter found from the last one's, so a path of many points costs once for all
@@ -136,15 +139,19 @@ public static class AlongAPath
             var target = System.Math.Clamp(lengths[k], 0, total);
             if (target > at)
             {
-                // From Kerf 0.10.0-offline.24 (its decision 5411) a length past the curve's end is refused where a spline's
-                // run past it turns back (measurement.length-past-end), where it gave a point short of the length asked.
-                // The lengths here are held to the wire's own, so past the curve's end only by the last digits of its
-                // measure: there, its end. Told by Kerf's code alone, as any other failure goes on as thrown.
+                // From Kerf 0.10.0-offline.24 (its decision 5411) Kerf refuses a length it can't place on the curve
+                // (measurement.length-past-end) in two cases: a length past the curve's end whose search along the run past
+                // it came back within the curve, and a length within the curve whose search ran past its end. The lengths
+                // here are held to the wire's own, so only a length asked at the wire's end, to the last digits of its
+                // measure, can be the first: there the end is the point asked, and is taken. Any other such refusal is the
+                // second, a point somewhere short of the end that Kerf couldn't find: it goes on as thrown, for the node to
+                // say, never a copy put at the end unsaid. Told by Kerf's code alone, as any other failure goes on too.
                 try
                 {
                     u = System.Math.Min(curve.ParameterAtLength(target - at, u), curve.Range.Max);
                 }
-                catch (System.Exception e) when (Kerf.Diagnostic.IsKernelFailure(e) && Kerf.Diagnostic.FromException(e).Code == Kerf.Measurement.MeasureOperations.LengthPastEnd)
+                catch (System.Exception e) when (total - target <= AtTheEnd * System.Math.Max(1, total) && Kerf.Diagnostic.IsKernelFailure(e) &&
+                                                 Kerf.Diagnostic.FromException(e).Code == Kerf.Measurement.MeasureOperations.LengthPastEnd)
                 {
                     u = curve.Range.Max;
                 }
