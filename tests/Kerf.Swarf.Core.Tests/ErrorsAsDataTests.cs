@@ -166,6 +166,71 @@ public sealed class ErrorsAsDataTests
         Assert.Equal("Kerf's words.", said.Detail);
     }
 
+    // Kerf 0.10.0-offline.24's new refusals, each said for what it is, before the general words, which blame the size.
+    [Theory]
+    // An edge with a face on one side only, which a fillet would leave as it was (its decision 5802).
+    [InlineData("op.fillet", new[] { "modeling.fillet-failed", "fillet.not-rounded" }, "edges",
+                "The fillet can't round its edge (edge 0): it has a face on one side only (the border of a sheet or an open shell), so there is nothing to round between two faces, and Kerf refused it rather than leave it sharp unsaid.",
+                "Leave that edge out of the fillet; to round it, make the shape a solid first (Thicken or Extrude it).")]
+    [InlineData("op.chamfer", new[] { "modeling.chamfer-failed", "fillet.not-rounded" }, "edges",
+                "The chamfer can't round its edge (edge 0): it has a face on one side only (the border of a sheet or an open shell), so there is nothing to bevel between two faces, and Kerf refused it rather than leave it sharp unsaid.",
+                "Leave that edge out of the chamfer; to bevel it, make the shape a solid first (Thicken or Extrude it).")]
+    // A shell whose walls, glued together, leave a gap (its decision 6008).
+    [InlineData("op.shell", new[] { "offset.shell-open" }, "faces",
+                "The shell couldn't be made with walls 2 mm thick: its walls, joined together, leave a gap along 3 edges, so they don't close round a solid, and Kerf refused it. Kerf's words below say near where.",
+                "Make the walls thinner, or shell it the other way; where a feature (a fillet, a taper, a small step) meets the opening, shell before adding it.")]
+    // A sharp corner Kerf can't carry on straight exactly (its decision 5303).
+    [InlineData("op.thicken", new[] { "modeling.thicken-failed", "offset.mitre-not-straight" }, "faces",
+                "The face couldn't be thickened by 2 mm: face 0 curves across an edge where its sharp corner must carry on straight, and Kerf can't build that exactly, so it refused it rather than build it approximately.",
+                "Thicken the faces one at a time, or make the thick shape as one solid less another (Shell it, or Cut a smaller copy from a larger one), whose corners are rounded.")]
+    public void Kerfs_new_refusals_are_said_for_what_they_are(string operation, string[] codes, string picked, string message, string tryThis)
+    {
+        var box = new Box(1, 1, 1);
+        var inputs = new Operations.Inputs(new Dictionary<string, Value>
+        {
+            ["thickness"] = new NumberValue(2, Dimension.Length),
+            ["radius"] = new NumberValue(2, Dimension.Length),
+            ["length"] = new NumberValue(2, Dimension.Length),
+            [picked] = picked == "edges" ? new EdgesValue([box.Edges()[0]], box) : new FacesValue([box.Faces()[0]], box),
+        });
+        var said = Explain.Error(operation, null, inputs, ErrorValue.From([.. codes.Select(c =>
+        {
+            var d = Diagnostic.Error(new DiagnosticCode(c), "Kerf's words.");
+            d = c == "offset.shell-open" ? d.WithValue("edges", 3) : d;
+            return c is "fillet.not-rounded" ? d.WithShapes([(Kerf.Topology.Shape)box.Edges()[0]])
+                : c is "offset.mitre-not-straight" ? d.WithShapes([(Kerf.Topology.Shape)box.Faces()[0]]) : d;
+        })]));
+        Assert.Equal(message, said.Message);
+        Assert.Equal(tryThis, said.Try);
+        Assert.Equal("Kerf's words.", said.Detail);
+    }
+
+    [Theory]
+    // A box Kerf can't measure to a usable size (its decision 5503), and a length past a curve's end (5411), wherever
+    // Kerf's own operation meets them.
+    [InlineData("modeling.box-not-known", "Kerf couldn't work out the size of a part the pattern reads: it can bound it only by a box larger than it by an amount it doesn't know, so its size and where it lies aren't known.")]
+    [InlineData("measurement.length-past-end", "The pattern asked for a point further along a curve than the curve reaches, so Kerf refused it rather than stop short at its end. Kerf's words below give both lengths.")]
+    public void Kerfs_new_refusals_of_a_size_are_said_in_Swarfs_words(string code, string message)
+    {
+        var said = Explain.Error("op.pattern-path", null, null, ErrorValue.From(Diagnostic.Error(new DiagnosticCode(code), "Kerf's words.")));
+        Assert.Equal(message, said.Message);
+        Assert.False(string.IsNullOrWhiteSpace(said.Try));
+        Assert.Equal("Kerf's words.", said.Detail);
+    }
+
+    [Fact]
+    public void Kerfs_new_warnings_are_said_in_Swarfs_words()
+    {
+        // A Boolean whose tolerance grew far past its inputs' (Kerf 0.10.0-offline.24, its decision 5605), and a part left
+        // out of a mesh file (from 0.10.0-offline.22, its decision 5202).
+        var grown = Assert.Single(KerfWarnings.Said([Diagnostic.Warning(new DiagnosticCode("boolean.tolerance-grown"), "Kerf's words.")], "op.cut"));
+        Assert.Equal("The cut's solids nearly coincide, so Kerf had to loosen the tolerance its faces meet to, far past theirs: its faces meet, and its volume and area are sure, only to within that. Kerf's words below give the figures.", grown.Message);
+        Assert.Equal("Kerf's words.", grown.Detail);
+        var unwritten = Assert.Single(KerfWarnings.Said([Diagnostic.Warning(new DiagnosticCode("exchange.part-not-written"), "Kerf's words.")], "export"));
+        Assert.StartsWith("Part of the export wasn't written to the file: a mesh file holds only solids' and faces' triangles", unwritten.Message, StringComparison.Ordinal);
+        Assert.Equal("Kerf's words.", unwritten.Detail);
+    }
+
     [Fact]
     public void An_approximation_Kerf_refuses_to_keep_past_its_tolerance_is_said_as_refused_with_how_far()
     {

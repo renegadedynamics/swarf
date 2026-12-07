@@ -136,7 +136,19 @@ public static class AlongAPath
             var target = System.Math.Clamp(lengths[k], 0, total);
             if (target > at)
             {
-                u = System.Math.Min(curve.ParameterAtLength(target - at, u), curve.Range.Max);
+                // From Kerf 0.10.0-offline.24 (its decision 5411) a length past the curve's end is refused where a spline's
+                // run past it turns back (measurement.length-past-end), where it gave a point short of the length asked.
+                // The lengths here are held to the wire's own, so past the curve's end only by the last digits of its
+                // measure: there, its end. Told by Kerf's code alone, as any other failure goes on as thrown.
+                try
+                {
+                    u = System.Math.Min(curve.ParameterAtLength(target - at, u), curve.Range.Max);
+                }
+                catch (System.Exception e) when (Kerf.Diagnostic.IsKernelFailure(e) && Kerf.Diagnostic.FromException(e).Code == Kerf.Measurement.MeasureOperations.LengthPastEnd)
+                {
+                    u = curve.Range.Max;
+                }
+
                 at = target;
             }
 
