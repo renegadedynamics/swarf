@@ -236,6 +236,55 @@ public sealed class ModelBehindUiTests
         Assert.Equal(together, view.Model.ViewerControl.Bounds.Height + bar.Bounds.Height, 3);
     }
 
+    // From Kerf 0.10.0-offline.22 (its decisions 5201 to 5203) a part none of whose faces meshes fails, where it gave an
+    // empty mesh: one such shape drawn beside the one shown (here the join's tool, ghosted) is left out, and said, never
+    // taking the view with it; what was thrown is said as whose it is (C10), in the line's tip.
+    [AvaloniaTheory]
+    [InlineData("refusal", "Kerf: ")]
+    [InlineData("bug", "Kerf met a fault of its own meshing it, a bug in Kerf, not a problem with the model; please report it (engine.fault).")]
+    [InlineData("cant-tell", "A fault in Swarf or in Kerf (Swarf can't tell which here), not in the model; please report it: NullReferenceException")]
+    [InlineData("swarf", "A fault in Swarf's own code, not in Kerf or the model; please report it: InvalidOperationException")]
+    public async Task A_shape_drawn_beside_the_one_shown_that_cant_be_meshed_is_left_out_and_said_as_whose_it_is(string kind, string tip)
+    {
+        var (_, view) = Open();
+        var block = Box("block", 10);
+        var plate = Box("plate", 60);
+        var end = N("op.join", ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(block.Id))).WithName("model");
+        Action thrower = kind switch
+        {
+            // Kerf's refusal it marks (a direction of no length); a bug in Kerf it marks (a colour out of range); a bug it
+            // doesn't mark, where this build can't read the frames that would say whose (as the web app compiled ahead of
+            // time); Swarf's own.
+            "refusal" => () => _ = new Kerf.Geometry.Direction3D(0, 0, 0),
+            "bug" => () => _ = new Kerf.Color(2, 0, 0),
+            "cant-tell" => Kerf.Testing.Inside.Thrower.Null,
+            _ => () => throw new InvalidOperationException("Swarf's own."),
+        };
+        ModelView.BesideThrows = shape => view.Store.State.ResultOf(block.Id) is PartValue p && ReferenceEquals(p.Part, shape) ? thrower : null;
+        using var frames = kind == "cant-tell" ? Core.KerfFaults.DroppingFrames() : null;
+        try
+        {
+            view.Store.Dispatch(_ => Commands.Opened(Graph.Of(block, plate, end), "model.swarf") with { Selected = end.Id });
+            await Settle(view);
+            Assert.Contains(end.Id.Value, view.Model.Session.Scene.Items.Select(i => i.Id)); // the join, shown
+            Assert.Null(view.Model.LoadFailure);
+            var status = Find<TextBlock>(view, "ViewStatus");
+            Assert.Contains("A shape drawn with it " + ModelView.BesideMeshFailed, status.Text);
+            // Kerf's words, and whose it is, in the tip, never on the line.
+            Assert.DoesNotContain("Kerf:", status.Text);
+            var said = ToolTip.GetTip(status) as string ?? "";
+            Assert.Contains(tip, said, StringComparison.Ordinal);
+            if (kind != "bug")
+            {
+                Assert.DoesNotContain("engine.fault", said, StringComparison.Ordinal);
+            }
+        }
+        finally
+        {
+            ModelView.BesideThrows = null;
+        }
+    }
+
     [AvaloniaFact]
     public async Task A_model_that_cant_be_meshed_leaves_the_step_shown_says_so_and_is_tried_afresh_when_it_changes()
     {

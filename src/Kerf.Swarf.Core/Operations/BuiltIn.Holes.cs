@@ -698,7 +698,7 @@ public static partial class BuiltIn
         // The mouth: the tool's widest radius, a little more, and long enough to reach through anything the face does
         // inside it; and how far down a patch of the start face is swept to reach its tangent plane.
         var radius = Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y) / 2;
-        var tb = Boxes.Enclosure(target).Box; // how far is far enough: any box holding it
+        var tb = Boxes.Enclosure(target).Holding; // how far is far enough: any box holding it
         var length = Math.Sqrt(Math.Pow(tb.Max.X - tb.Min.X, 2) + Math.Pow(tb.Max.Y - tb.Min.Y, 2) + Math.Pow(tb.Max.Z - tb.Min.Z, 2)) + box.Max.Z - box.Min.Z + 1;
         var faces = target.Faces();
         var holes = new List<int>();

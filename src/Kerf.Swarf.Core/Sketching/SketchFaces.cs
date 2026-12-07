@@ -505,7 +505,22 @@ public static class SketchFaces
             }
         }
 
-        var mesh = shape.Triangulate();
+        // A face Kerf can't mesh fails (meshing.failed, from Kerf 0.10.0-offline.22) where it gave no triangles: no point
+        // well inside it is had from its mesh either, so it is said as one too thin to tell, by the one rule for what Kerf
+        // throws (C10): a bug in Kerf ends the work as Kerf's.
+        Kerf.Modeling.ShapeMesh mesh;
+        try
+        {
+            mesh = shape.Triangulate();
+        }
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false, out var threw))
+        {
+            KerfFaults.Caught(e, threw, "a face's mesh, for a point well inside it");
+            throw new Refused(TooThin,
+                $"A face near {Middle(face)} couldn't be meshed by Kerf, so Swarf can't tell surely which closed paths it is inside, and Every closed path can't say whether it is a face.",
+                "Make it wider, or choose Every region.");
+        }
+
         var triangles = new System.Collections.Generic.List<(double Area, double X, double Y)>();
         foreach (var f in mesh.Faces)
         {

@@ -829,7 +829,7 @@ public sealed partial class Inspector : UserControl
                 // An empty sketch (D11) has no size to give: nothing is drawn in it yet.
                 // Its faces are flat, which Kerf always bounds; were one not (C32), the size is said unknown.
                 _properties.Children.Add(Property("Size", Boxes.Of(k) is var boxed && boxed.Known is not { } b ? $"unknown: {boxed.Said}"
-                                                      : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
+                                                      : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z) + Measured(boxed)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
                 break;
@@ -1137,8 +1137,9 @@ public sealed partial class Inspector : UserControl
 
         // A box Kerf can't bound (the whole space, or a tight box that fell back to a coarser one) is no size: said, with
         // Kerf's reason where it gave one, never shown as a figure. The node's warning reads the loose box alone, so a part
-        // whose tight box alone fell back is said here.
-        _properties.Children.Add(Property("Size", b.Known is { } size ? S.Graph.Settings.Size(size.Max.X - size.Min.X, size.Max.Y - size.Min.Y, size.Max.Z - size.Min.Z)
+        // whose tight box alone fell back is said here. One Kerf measured from a fine mesh (from Kerf 0.10.0-offline.24) is a
+        // size, said with how closely.
+        _properties.Children.Add(Property("Size", b.Known is { } size ? S.Graph.Settings.Size(size.Max.X - size.Min.X, size.Max.Y - size.Min.Y, size.Max.Z - size.Min.Z) + Measured(b)
                                                   : $"unknown: {b.Said}"));
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.
@@ -1151,6 +1152,9 @@ public sealed partial class Inspector : UserControl
         }));
         _properties.Children.Add(Property("Faces, edges, vertices", $"{part.Faces().Count}, {part.Edges().Count}, {part.Vertices().Count}"));
     }
+
+    // After a size Kerf measured from a fine mesh (C32): how closely, in Swarf's words; nothing after one known exactly.
+    private static string Measured(Boxed boxed) => boxed.IsMeasured ? $" ({boxed.Noted})" : "";
 
     private static Control Property(string name, string value)
     {

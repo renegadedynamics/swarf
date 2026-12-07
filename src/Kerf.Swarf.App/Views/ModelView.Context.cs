@@ -39,6 +39,10 @@ public sealed partial class ModelView
     /// <summary>For tests: whether meshing a shape for the rest of the model fails, as Kerf's triangulation might.</summary>
     internal static Func<ModelShape, bool>? FailMeshing { get; set; }
 
+    /// <summary>For tests: what meshing a shape drawn beside the one shown throws, where it throws (<see cref="Beside"/>):
+    /// as Kerf refuses, as Kerf faults, or as Swarf would.</summary>
+    internal static Func<ModelShape, Action?>? BesideThrows { get; set; }
+
     private ToggleButton _modelBehindView = null!;
     private GhostLook _ghostLook = new();
     private Border _ghostPanel = null!;

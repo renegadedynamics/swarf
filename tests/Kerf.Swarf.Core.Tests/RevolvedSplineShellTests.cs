@@ -159,8 +159,12 @@ public sealed class RevolvedSplineShellTests
         // Within 5e-6: Kerf's extension is its own approximation of the tangent carried on (2 mm: 4.2e-6 under).
         Assert.InRange(finer, expected * (1 - 5e-6), expected * (1 + 5e-6));
 
-        // Kerf's usual measure is further out than that, so Swarf shows the finer figure (Volumes), never the usual one.
-        Assert.True(Math.Abs(made.Part.Volume - finer) > 1e-6 * finer);
+        // Kerf's usual measure was further out than that (0.15% low at 0.5 mm) until Kerf 0.10.0-offline.24 (its decisions
+        // 5401 to 5405, answering Swarf's request 60 (a)): it is now right to its own tolerance (7126.212768 against
+        // 7126.212692 to 1e-10). Swarf still shows the finer figure (Volumes), never the usual one.
+        // On Windows this is checked at 0.5 mm only: at 2 mm the shell is refused first there (the known Windows failure,
+        // its IsType above), so the 2 mm figure rests on the other platforms' runs.
+        Assert.InRange(made.Part.Volume, finer * (1 - 1e-6), finer * (1 + 1e-6));
         var shown = Operations.Volumes.Of(made.Part);
         Assert.True(shown.Confirmed);
         Assert.Equal(finer, shown.Value);
@@ -204,11 +208,12 @@ public sealed class RevolvedSplineShellTests
         Assert.Equal($"solid, {inches.Volume(shown.Value)}", inches.Show(made));
         if (then != "fillet")
         {
-            // Moved, or joined to a box well apart, it holds what the shell holds by Pappus (and the box), never the 0.15% less
-            // Kerf's usual measure gives.
+            // Moved, or joined to a box well apart, it holds what the shell holds by Pappus (and the box). Kerf's usual measure
+            // gave 0.15% less until Kerf 0.10.0-offline.24 (its decisions 5401 to 5405, Swarf's request 60 (a)), and is now
+            // right to its own tolerance too.
             var expected = Outside(new Meridian(Leaning), 0.5) + (then == "join" ? 1000 : 0);
             Assert.InRange(Operations.Volumes.Of(made.Part).Value, expected * (1 - 5e-6), expected * (1 + 5e-6));
-            Assert.True(Math.Abs(made.Part.Volume - expected) > 1e-3 * expected);
+            Assert.InRange(made.Part.Volume, expected * (1 - 1e-6), expected * (1 + 1e-6));
         }
     }
 
@@ -234,7 +239,11 @@ public sealed class RevolvedSplineShellTests
         var finer = ((Kerf.Topology.Shape)shared).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
         static string F(double x) => Math.Round(x, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         TestContext.Current.TestOutputHelper?.WriteLine($"overlap: to 1e-10 {finer}, Kerf's usual {shared.Volume}");
-        Assert.NotEqual(F(shared.Volume), F(finer)); // so the test tells the two apart
+        // Kerf's usual figure was off on the shell's offset faces until Kerf 0.10.0-offline.24 (its decisions 5401 to 5405,
+        // Swarf's request 60 (a)); now the two agree to the three places the message gives (7054.8505 and 7054.8506), so
+        // this test can no longer tell which figure the message took: it holds the usual figure right, and the message's
+        // figure the fine one's at those places, and no more.
+        Assert.InRange(shared.Volume, finer * (1 - 1e-6), finer * (1 + 1e-6));
         Assert.Contains($"overlaps the part it is placed against by {F(finer)} mm³", overlap.Message, StringComparison.Ordinal);
     }
 

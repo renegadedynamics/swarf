@@ -176,7 +176,7 @@ public static class NutTraps
     public static double Thickness(Part target, Location start)
     {
         var frame = new Plane(start);
-        var most = Boxes.Enclosure(target).Box.Diagonal + 1;
+        var most = Boxes.Enclosure(target).Holding.Diagonal + 1;
         var stretches = Stretches(target, At(frame, 0, 0, Past), -frame.ZDir.ToVector(), most + Past);
         return stretches.Count > 0 && stretches[0].From <= Past + 1e-4 ? stretches[0].To - Past : 0;
     }
@@ -328,7 +328,7 @@ public static class NutTraps
                 "Choose Through for Extent, or From the face for Nut goes in.");
         }
 
-        var most = Boxes.Enclosure(target).Box.Diagonal + 1;
+        var most = Boxes.Enclosure(target).Holding.Diagonal + 1;
         var thick = at.Select(l => Thickness(target, l)).ToList();
         var ways = new WayIn(target);
         var bridgingDepth = layers * layer;
@@ -853,7 +853,7 @@ public static class NutTraps
                     foreach (var z in new[] { top - 0.02, middle, bottom + 0.02 })
                     {
                         var from = At(frame, 0, 0, z) + square * off;
-                        var stretches = Stretches(target, from, direction, System.Math.Max(slotLength, Boxes.Enclosure(target).Box.Diagonal) + 1);
+                        var stretches = Stretches(target, from, direction, System.Math.Max(slotLength, Boxes.Enclosure(target).Holding.Diagonal) + 1);
                         if (stretches.Count == 0 || stretches[0].From > 1e-4)
                         {
                             exits.Add(0);

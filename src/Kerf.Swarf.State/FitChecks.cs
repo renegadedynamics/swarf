@@ -355,9 +355,9 @@ public static class FitChecks
                 // Kept in double precision: far from the origin a float's box loses the hundredths the least gap is about.
                 // Read through the box seam (C32). A body Kerf can't bound (a damaged face) reaches everywhere as far as its box
                 // says: no pair with it is cleared by boxes, each is measured, and every thread and trap of its part is taken
-                // for its own.
-                var boxed = Take(label, () => Boxes.Loose(solid));
-                var known = boxed.TryGet(out var box);
+                // for its own. A box Kerf measured from a fine mesh (from Kerf 0.10.0-offline.24) holds the body, so it clears
+                // pairs as a known one does; read within the taking, so its note is said with the check, naming the body.
+                var (known, box) = Take(label, () => (Boxes.Loose(solid).TryGet(out var read), read));
                 var (min, max) = known ? (new D3(box.Min.X, box.Min.Y, box.Min.Z), new D3(box.Max.X, box.Max.Y, box.Max.Z))
                     : (new D3(double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity), new D3(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity));
                 var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);

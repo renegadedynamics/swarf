@@ -313,8 +313,18 @@ build.
   committed) into `/Users/jon/source/kerf-local-feed`, and Swarf moves to it. `nuget.config` adds that folder as a source,
   with package source mapping so that only Kerf's six packages come from it (`Kerf.Modeling`, `Kerf.Sketching`,
   `Kerf.Kernel.*`) and everything else, Swarf's own `Kerf.Swarf.*` too (C3), from nuget.org; `Directory.Packages.props`
-  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.22`** (6 December 2026,
-  taken by `feat/freecad-documents`), Kerf's `integration/offline` at 3085c3edf, which adds to offline.21 BREP reads
+  names `0.10.0-offline.N` for `Kerf.Modeling` and `Kerf.Sketching`: **now `0.10.0-offline.24`** (7 December 2026,
+  `kerf/offline-24`), Kerf's `integration/offline` at 5d968d011, which adds to offline.22 (offline.23 was never taken)
+  boxes that fall back measured from a fine mesh (`ShapeBox` kind `Measured`, read by the box seam as a size with a note,
+  C32), measures right or refused on splines with short spans or extreme weights (`measurement.unconfirmed`) and lengths
+  past a curve's end refused (`measurement.length-past-end`), mitred offsets carried on straight or refused
+  (`offset.mitre-not-straight`), a Boolean checked where its result says one input lies inside the other and its grown
+  tolerance said (`boolean.tolerance-grown`), STEP B-splines whose data can't be a spline's refused and every external
+  reference read, fillets past a convex arc beside their contour refused and an edge a fillet would leave as it is refused
+  (`fillet.too-large`, `fillet.not-rounded`), a thick solid whose shell is open refused (`offset.shell-open`), weights
+  not finite refused, and `Edge.TrimToLength` past the end refused; Swarf says each in its own words, and its adoption is
+  listed in `docs/kerf-requests.md`. offline.22 (6 December 2026,
+  taken by `feat/freecad-documents`), Kerf's `integration/offline` at 3085c3edf, added to offline.21 BREP reads
   bounded by what the data makes them do, hearing Cancel throughout (Swarf's request 70; the FreeCAD reader reads each
   shape within those limits, C28), boxes known or not (`ShapeBox`, read by the box seam, C32) and faces that mesh to
   nothing said (`meshing.failed`, `meshing.faces-not-meshed`); its Swarf adoption beyond the box seam's reading is listed
@@ -526,6 +536,32 @@ no size, and says nothing (Swarf's request 66).
   `Expectation`'s sizes), says it as unknown in its own words, never as a fault in Swarf. A bug in Kerf there, or
   anything Kerf doesn't mark, goes on as thrown, to be said as whose it is (C10). The exported code reads boxes the same
   way.
+- *Amended* (*proposed*, 7 December 2026, `kerf/offline-24`, Kerf 0.10.0-offline.24, its decisions 5501 to 5503, the
+  owner's ruling of 6 December 2026 that the box seam moves into Kerf before 1.0): **a box Kerf measured is a size, with
+  a note.** Where a box asked falls back, Kerf now measures it from a fine mesh of the faces that fell back, where it can
+  keep that mesh to a hundredth of the face's size (its 1% rule), and gives a box of the kind `Measured`: a size to within
+  its stated tolerance on each side, holding the shape, with the note `measurement.box-measured`. The seam reads it as a
+  size (`Boxed.IsMeasured`, known), never as unknown: placing, setting down on the bed, spacing a pattern and Check fit
+  use it, and **every read of it as a figure carries Kerf's note** (`Boxed.Box`, `Known`, `TryGet` keep it as Kerf's
+  warnings on a result are kept, `Warned.KeepOnce`), so the node or the surface that read it (Check fit naming the body,
+  the print face, an export, Measure) says it in Swarf's words ("Kerf couldn't work out a part's box exactly, so it
+  measured it from a fine mesh: its size and where it lies are sure to within … mm on each side"), and the exported
+  program keeps it in `Warned.Said`. A read for a fineness to draw at alone carries nothing (`TryGetQuietly`), nor one
+  for how far is far enough (`Holding`: a through hole's, a nut trap's or a thread's reach). A reader that compares a
+  box to a tolerance allows the box's own (`Boxed.Tolerance`) beside it where a box larger than the shape could make it
+  refuse a sound result or miss what it looks for, and where that leaves the answer open says so or asks Kerf's exact
+  check (a taper's reach, a mirror onto itself), never guessing by the box; where a larger box can only make it refuse,
+  loudly (Up to's piece seeming to reach the prism's far end), it takes the box as it is. The
+  inspector's Size gives the figure and how closely. What Kerf still can't measure (its mesh fails, misses its deflection,
+  or can't be kept to that hundredth) stays an enclosure or unknown, as before, and Kerf.Modeling's `BoundingBox` refuses
+  it (`modeling.box-not-known`), which `Explain` says as a size not known. **The seam is reduced to what Kerf now does:**
+  a known box is Kerf's to the bit, with no size check of Swarf's of its own; the view's fineness where the size isn't
+  known is Kerf's estimate (`Mesher.EstimatedDeflection`: a thousandth of the enclosure, else of the edges' extent, read
+  as a result, so nothing is raised), and a picture's options are Kerf's renderer's in every case. **What remains
+  Swarf's** until the seam moves wholly into Kerf: the one place a box is read, kept once a part (so its note is carried
+  by each reader, not raised once by whoever asked first); Swarf's words and its rule that an enclosure or no box is
+  unknown and never a figure (`swarf.box-unknown`, `Boxed.Box` refusing); a box Kerf refuses read as unknown; a part
+  whose loose box isn't known said on its node; and the source test that finds any other read (`BoxSeamTests`).
 
 ## The sheet
 

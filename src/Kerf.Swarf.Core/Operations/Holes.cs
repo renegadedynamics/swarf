@@ -152,7 +152,7 @@ public static class Holes
     }
 
     /// <summary>A depth that goes right through the solid from any point on it: more than its bounding box's diagonal.</summary>
-    public static double ThroughDepth(Part shape) => Boxes.Enclosure(shape).Box.Diagonal + 1;
+    public static double ThroughDepth(Part shape) => Boxes.Enclosure(shape).Holding.Diagonal + 1;
 
     private static string Describe(Point3D p) =>
         $"({Values.NumberValue.Format(p.X)}, {Values.NumberValue.Format(p.Y)}, {Values.NumberValue.Format(p.Z)})";
@@ -206,7 +206,7 @@ public static class Holes
             }
 
             /// <summary>A depth that goes right through the solid from any point on it: more than its bounding box's diagonal.</summary>
-            private static double ThroughDepth(Part shape) => Boxes.Enclosure(shape).Box.Diagonal + 1;
+            private static double ThroughDepth(Part shape) => Boxes.Enclosure(shape).Holding.Diagonal + 1;
 
         """;
 }

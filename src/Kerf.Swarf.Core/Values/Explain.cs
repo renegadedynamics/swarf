@@ -150,6 +150,12 @@ public static class Explain
                "Make the lengths smaller: each must fit on the face it is measured along. Kerf's words below say which is too large.")
             : TooLarge(c)),
         new(["op.fillet"], ["fillet.too-large"], TooLarge),
+        // An edge the fillet or chamfer would leave as it is (Kerf 0.10.0-offline.24, its decision 5802): one with a face on
+        // one side only (a sheet's border, an open shell's rim), which a fillet makes nothing of. Kerf refuses it rather
+        // than give the shape back with that edge still sharp; its words, the detail, give where.
+        new(["op.fillet", "op.chamfer"], ["fillet.not-rounded"], c =>
+            ($"The {c.Noun} can't {(c.Operation == "op.fillet" ? "round" : "bevel")} {Of(c.Where, c.Count("edges"), "edge")}{Unnamed(c.Where)}: {(c.Where.Count == 1 ? "it has" : "an edge picked has")} a face on one side only (the border of a sheet or an open shell), so there is nothing to {(c.Operation == "op.fillet" ? "round" : "bevel")} between two faces. Kerf refused it, where it once left such an edge sharp without a word.",
+             $"Leave that edge out of the {c.Noun}; to {(c.Operation == "op.fillet" ? "round" : "bevel")} it, make the shape a solid first (Thicken or Extrude it).")),
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
             ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : Figures(c) ?? $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
              "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
@@ -202,6 +208,28 @@ public static class Explain
         // point that isn't round enough (an elliptic cone's, a crater's whose profile rises and falls), or a cone's apex
         // where even its two halves fail. Kerf refuses it rather than give a solid of the wrong size, as it once did; its
         // words, the detail, give the point. Before the general words, which blame the thickness.
+        // A shell whose walls, glued together, leave a gap (Kerf 0.10.0-offline.24, its decision 6008; upstream's
+        // 88cc61507b): its walls don't close into a solid along `edges` edges, near where Kerf's words say. OCCT made a
+        // "solid" of it that wasn't closed. Before the general words, which blame the thickness alone.
+        new(["op.shell"], ["offset.shell-open"], c =>
+            ($"The shell couldn't be made with walls {c.Mm("thickness")} thick: its walls, joined together, leave a gap " +
+             (c.Value("offset.shell-open", "edges") is { } open ? $"along {open:0} edge{(open == 1 ? "" : "s")}" : "") +
+             ", so they don't close round a solid, and Kerf refused it. Kerf's words below say near where.",
+             "Make the walls thinner, or shell it the other way; where a feature (a fillet, a taper, a small step) meets the opening, shell before adding it.")),
+        // A thickening whose sharp (mitred) corner Kerf can't carry on straight exactly (Kerf 0.10.0-offline.24, its decision
+        // 5303): a face curved across an edge that isn't one of its own lines (a sphere cut by a slanted plane, a free-form
+        // face cut by a Boolean). Swarf's Thicken asks Kerf's mitred corners (Kerf.Modeling's own, each face thickened alone
+        // and the solids fused), so Kerf's remedy, round corners, isn't Swarf's to choose, and thickening the faces one at a
+        // time is what Kerf.Modeling does already. What does differ: another thickness, the thickening made before the cut
+        // that made the slanted edge, or the wall made another way (a Shell, whose corners are rounded; one solid less
+        // another), where the corner comes out rounded or stepped. No case of Swarf's is known to meet it: a face thickened
+        // alone has no neighbour to carry on to (a sphere cut by a slanted plane, thickened either way, builds).
+        new(["op.shell", "op.thicken"], ["offset.mitre-not-straight"], c =>
+            ((c.Operation == "op.shell" ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: " : $"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {c.Mm("thickness")}: ") +
+             $"{Faces(c.Where, "a face")} curves across an edge where its sharp corner must carry on straight, and Kerf can't build that exactly, so it refused it rather than build it approximately.",
+             c.Operation == "op.shell"
+                 ? "Make the walls a different thickness, or shell the solid before the cut that made that edge."
+                 : "Thicken by a different amount, or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")),
         new(["op.shell", "op.thicken"], ["offset.cone-apex"], c =>
             ((c.Operation == "op.shell" ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: " : $"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {c.Mm("thickness")}: ") +
              $"{Faces(c.Where, "a face")} comes to a point that Kerf can't offset across and be sure it is right, so it refused it rather than give a solid of the wrong size. Kerf's words below give the point.",
@@ -367,6 +395,19 @@ public static class Explain
         new(["sketch.text"], ["text.empty"], _ => ("The text has nothing to draw.", "Give it some letters.")),
         new(["sketch.text"], ["font.*"], _ => ("The font can't be read.", "Choose another font.")),
 
+        // A box Kerf couldn't measure to a usable size (Kerf 0.10.0-offline.24, its decision 5503, the owner's 1% rule):
+        // only an enclosure, larger than the part by an amount nobody knows, which Kerf refuses to give as a box. Swarf reads
+        // boxes through its seam (C32), which says such a box unknown under swarf.box-unknown; this is for where Kerf's own
+        // operation asks it.
+        new([], ["modeling.box-not-known", "modeling.box-not-finite"], c =>
+            ($"Kerf couldn't work out the size of a part the {c.Noun} reads: it can bound it only by a box larger than it by an amount it doesn't know, so its size and where it lies aren't known.",
+             "Repair the part in the program it came from and bring it in again, or rebuild the step that damaged it.")),
+        // A length along a curve past its end (Kerf 0.10.0-offline.24, its decision 5411): Kerf refuses to say where a
+        // point that far along would be, rather than give the end, shorter than asked. Kerf's words give both lengths.
+        new([], ["measurement.length-past-end"], c =>
+            ($"The {c.Noun} asked for a point further along a curve than the curve reaches, so Kerf refused it rather than stop short at its end. Kerf's words below give both lengths.",
+             "Ask a shorter length: no more than the curve's own.")),
+
         // An approximation Kerf would have kept further from the true shape than its tolerance, where nothing could warn of
         // it (Kerf 0.10.0-offline.21, its decision 5002): refused as an error, where it was an unexpected exception. Its
         // values are as the warning's below: `largest` a proved bound on how far, in Kerf's own measure, and `tolerance`.
@@ -501,6 +542,23 @@ public static class Explain
              (c.Value("measurement.box-fallback", "faces") is { } faces && faces > 1 ? $"{faces:0} faces" : "a face") +
              $" of the {c.Noun} closely: it holds them in a larger box than asked (perhaps the whole space), so the {c.Noun}'s size and where it lies aren't known from it.",
              "Repair the part in the program it came from and bring it in again, or rebuild the step that damaged it.")),
+        // A box Kerf measured from a fine mesh where the box asked fell back (Kerf 0.10.0-offline.24, its decision 5501, the
+        // owner's ruling of 6 December 2026): a size to within `tolerance` on each side, holding the part, which the box
+        // seam takes as a size and carries this note from wherever a step or a check reads it as one (C32): placing,
+        // setting down on the bed, spacing a pattern, Check fit. `proven` 0 where the mesh's distance from a face is bounded
+        // by points sampled rather than proven (an offset's).
+        new([], ["measurement.box-measured"], c =>
+            ("Kerf couldn't work out a part's box exactly, so it measured it from a fine mesh: its size and where it lies are sure " +
+             (c.Value("measurement.box-measured", "tolerance") is { } within ? $"to within {Plain(within)} mm on each side" : "only to within Kerf's tolerance, given below") +
+             (c.Value("measurement.box-measured", "proven") is 0.0 ? ", by points sampled on its faces rather than proven" : "") +
+             $", and that measured box is what the {c.Noun} went by.",
+             "Where that much matters, give the sizes and places yourself rather than taking them from the part's box.")),
+        // A Boolean whose result's tolerance grew far past its inputs' (Kerf 0.10.0-offline.24, its decision 5605): solids
+        // that nearly coincide, whose faces meet, and whose volume and area are sure, only to within it. Kerf carries no
+        // figure by name (its words, the detail, give both tolerances).
+        new([], ["boolean.tolerance-grown"], c =>
+            ($"The {c.Noun}'s solids nearly coincide, so Kerf had to loosen the tolerance its faces meet to, far past theirs: its faces meet, and its volume and area are sure, only to within that. Kerf's words below give the figures.",
+             "Move the solids apart, or together, by more than a hair (0.01 mm will do), so no faces nearly coincide.")),
         // A distance Kerf measured but couldn't prove the least (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): the
         // figure is how far apart two real points are, and the least may be as low as `lower`. Swarf's own checks that turn
         // on a distance ask Kerf's proof (Checks.Within, Checks.Near); what is left chooses by Kerf's figure (a selector's
@@ -570,6 +628,12 @@ public static class Explain
             (Export.BodyMeshes.OffTolerance(name => c.Value("meshing.deflection-exceeded", name), $"the {c.Noun}", Tolerance(c, "meshing.deflection-exceeded")),
              "Check the result in a slicer before printing; a slightly different tolerance may mesh it within.")),
         new([], ["meshing.*"], _ => ("Some faces are coarser than asked, or couldn't be meshed.", "Check the exported file in a slicer before printing.")),
+        // A part of an assembly that Kerf's writer can't write (from Kerf 0.10.0-offline.22, its decisions 5201 to 5203): a
+        // sketch, a curve or a point, which a mesh file has no place for, or a part none of whose faces meshes; Kerf leaves
+        // it out of the file and names it in its words, the detail.
+        new([], ["exchange.part-not-written"], c =>
+            ($"Part of the {c.Noun} wasn't written to the file: a mesh file holds only solids' and faces' triangles, so a sketch, a curve or a point, or a part none of whose faces could be meshed, is left out. Kerf's words below name it.",
+             "Export the sketches and curves as a drawing (SVG or DXF), or as STEP, which keeps them; check the file holds every solid you meant before printing.")),
         new([], ["exchange.*"], _ => ("Part of the file couldn't be written or read.", null)),
     ];
 

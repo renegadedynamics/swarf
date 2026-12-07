@@ -27,6 +27,15 @@ internal sealed class Refused(string code, string said, string tryThis = "") : E
 
     public string Try { get; } = tryThis;
 }
+
+// Scene's stand-in for Core's Warned (C6): Scene runs no node and no surface's capture, so a measured box's note read here
+// has nowhere to be kept, and Scene's own readers say it themselves (ViewTolerances).
+internal static class Warned
+{
+    public static void KeepOnce(System.Collections.Generic.IEnumerable<Kerf.Diagnostic> diagnostics)
+    {
+    }
+}
 #else
 namespace Kerf.Swarf.Core.Values;
 
@@ -46,7 +55,11 @@ public readonly partial struct Boxed;
 /// Swarf's request 66) Kerf says where it held a face only by a coarser enclosure than asked, the whole space or, for the
 /// tight box, the face's loose one (<c>measurement.box-fallback</c>): such a box is unknown too, as a box larger than the
 /// shape by an amount nobody knows is no size either. Every reader decides what unknown means for it (refuse, say so,
-/// measure instead), never a figure; a box's figure read where it is unknown refuses (<see cref="Boxed.Box"/>).
+/// measure instead), never a figure; a box's figure read where it is unknown refuses (<see cref="Boxed.Box"/>). From Kerf
+/// 0.10.0-offline.24 (its decision 5501, the owner's ruling of 6 December 2026) Kerf measures a box that fell back from a
+/// fine mesh where it can keep that mesh to a hundredth of the face's size (<c>ShapeBoxKind.Measured</c>): a size to within
+/// its tolerance, with Kerf's note (<c>measurement.box-measured</c>), which every reader that takes the box as a figure
+/// carries (<see cref="Boxed.Box"/>), so the node or surface that read it says it.
 /// </summary>
 static partial class Boxes
 {
@@ -64,6 +77,10 @@ static partial class Boxes
     /// <summary>What is wrong, of a part whose box Kerf refused to work out (a failure Kerf marks as its own refusal, thrown
     /// where it was asked for the box): nothing of where it reaches is known.</summary>
     public const string RefusedWords = "Kerf refused to work out this part's box, so its size and where it lies aren't known";
+
+    /// <summary>What is said of a part whose box Kerf measured from a fine mesh (<see cref="Boxed.IsMeasured"/>), before how
+    /// closely: its size is known, to within that.</summary>
+    public const string MeasuredWords = "Kerf couldn't work out this part's box exactly, so it measured it from a fine mesh: its size and where it lies are sure to within";
 
     /// <summary>Why a figure of a part Kerf can't bound (a volume, an area) isn't confirmed.</summary>
     public const string Unconfirmed = "Kerf can't bound this part";
@@ -119,10 +136,16 @@ static partial class Boxes
             return Boxed.Refusal(Kerf.Diagnostic.FromException(e));
         }
 
-        // From Kerf 0.10.0-offline.22 (its decision 5051) Kerf says itself whether the box is known: an enclosure is a finite box
-        // that holds the shape but may be larger (Swarf's coarse box), and an unknown one has no finite box; either has its
-        // reason (measurement.box-fallback).
-        return box.Kind == Kerf.Geometry.ShapeBoxKind.Known ? Boxed.From(box.Box) : Boxed.Fallen(box.Reason!, coarse: box.Kind == Kerf.Geometry.ShapeBoxKind.Enclosure);
+        // Kerf says itself whether the box is known (from Kerf 0.10.0-offline.22, its decision 5051), and so whether it is
+        // finite: a known box is the shape's; a measured one (from 0.10.0-offline.24, its decision 5501) a size to within its
+        // tolerance, with Kerf's note; an enclosure a finite box that holds the shape but may be larger (Swarf's coarse box),
+        // and an unknown one no finite box, each with its reason (measurement.box-fallback).
+        return box.Kind switch
+        {
+            Kerf.Geometry.ShapeBoxKind.Known => new Boxed(box.Box),
+            Kerf.Geometry.ShapeBoxKind.Measured => Boxed.Measured(box.Box, box.Reason!, box.Tolerance),
+            _ => Boxed.Fallen(box.Reason!, coarse: box.Kind == Kerf.Geometry.ShapeBoxKind.Enclosure),
+        };
     }
 
     /// <summary>Whether an exception from Kerf's box is Kerf's own refusal by Kerf's marks: its failure
@@ -134,8 +157,9 @@ static partial class Boxes
         !Kerf.Diagnostic.IsKernelBug(e);
 
     /// <summary>
-    /// Kerf's box of a shape as Kerf knows it (from Kerf 0.10.0-offline.22, its decision 5051): known, an enclosure where it
-    /// held a face only by a coarser box than asked, or unknown, with the reason (<c>measurement.box-fallback</c>). Read as a
+    /// Kerf's box of a shape as Kerf knows it (from Kerf 0.10.0-offline.22, its decision 5051): known; measured from a fine
+    /// mesh where it fell back (from 0.10.0-offline.24), with Kerf's note; an enclosure where it held a face only by a coarser
+    /// box than asked; or unknown, with the reason (<c>measurement.box-fallback</c>). Read as a
     /// value, not by <c>Bounds()</c>, which raises that warning into whatever capture is open: a part's box is worked out once
     /// and kept, so it would land on whichever node or surface asked first, and nowhere after. A mesh's face is boxed by its
     /// triangles (from Kerf 0.10.0-offline.19).
@@ -154,8 +178,8 @@ static partial class Boxes
     }
 }
 
-/// <summary>A box Swarf read (<see cref="Boxes"/>): bounded, or unknown. Its <see cref="Box"/> refuses where it is unknown,
-/// so a reader that takes it as a figure refuses too.</summary>
+/// <summary>A box Swarf read (<see cref="Boxes"/>): bounded (exactly, or measured to a tolerance), or unknown. Its
+/// <see cref="Box"/> refuses where it is unknown, so a reader that takes it as a figure refuses too.</summary>
 readonly partial struct Boxed
 {
     private readonly Kerf.Geometry.BoundingBox _box;
@@ -163,10 +187,47 @@ readonly partial struct Boxed
     // Whether an unknown box is only coarser than asked (finite, holding the shape), not the whole space or open.
     private readonly bool _coarse;
 
-    public Boxed(Kerf.Geometry.BoundingBox box) => (_box, IsKnown, Fallback, _coarse, IsRefused) = (box, true, null, false, false);
+    public Boxed(Kerf.Geometry.BoundingBox box) => (_box, IsKnown, Fallback, _coarse, IsRefused, Note, Tolerance) = (box, true, null, false, false, null, 0);
 
     private Boxed(Kerf.Diagnostic fallback, bool coarse, bool refused) =>
-        (_box, IsKnown, Fallback, _coarse, IsRefused) = (default, false, fallback, coarse, refused);
+        (_box, IsKnown, Fallback, _coarse, IsRefused, Note, Tolerance) = (default, false, fallback, coarse, refused, null, double.PositiveInfinity);
+
+    private Boxed(Kerf.Geometry.BoundingBox box, Kerf.Diagnostic note, double tolerance) =>
+        (_box, IsKnown, Fallback, _coarse, IsRefused, Note, Tolerance) = (box, true, null, false, false, note, tolerance);
+
+    /// <summary>A box Kerf measured from a fine mesh where the box asked fell back (from Kerf 0.10.0-offline.24, its
+    /// decision 5501): a size, to within <paramref name="tolerance"/> on each side, with Kerf's note
+    /// (<c>measurement.box-measured</c>).</summary>
+    public static Boxed Measured(Kerf.Geometry.BoundingBox box, Kerf.Diagnostic note, double tolerance) => new(box, note, tolerance);
+
+    /// <summary>Whether the box is a size Kerf measured from a fine mesh, to within <see cref="Tolerance"/>, rather than
+    /// worked out exactly: known all the same, its note carried by every reader that takes it as a figure.</summary>
+    public bool IsMeasured => Note is not null;
+
+    /// <summary>Kerf's note on a measured box (<c>measurement.box-measured</c>: how closely, the faces measured, whether the
+    /// mesh's distance from them is proven, and why the box asked fell back), else null.</summary>
+    public Kerf.Diagnostic? Note { get; }
+
+    /// <summary>How far the box may be from the shape's own on each side: 0 where it is known exactly, the measured box's
+    /// tolerance, and infinite where it is unknown (Kerf's <c>ShapeBox.Tolerance</c>).</summary>
+    public double Tolerance { get; }
+
+    /// <summary>Where the box was measured, that in Swarf's words, saying how closely (<see cref="Boxes.MeasuredWords"/>);
+    /// empty otherwise.</summary>
+    public string Noted => IsMeasured ? $"{Boxes.MeasuredWords} {Tolerance.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)} mm on each side" : "";
+
+    // The box as a figure: a measured one's note carried to whatever node or surface reads it, through the same keeping as
+    // Kerf's warnings on a result (Warned.KeepOnce: the node's value, or the surface's taking, says it once in Swarf's
+    // words; the exported program keeps it in its Warned.Said).
+    private Kerf.Geometry.BoundingBox Carried()
+    {
+        if (Note is { } note)
+        {
+            Warned.KeepOnce([note]);
+        }
+
+        return _box;
+    }
 
     /// <summary>A box that isn't known: not finite.</summary>
     public static Boxed Unknown => default;
@@ -203,14 +264,29 @@ readonly partial struct Boxed
     /// <summary>Whether the box is known: false where Kerf can't bound the shape.</summary>
     public bool IsKnown { get; }
 
-    /// <summary>The box; where it is unknown, a refusal in Swarf's words (<see cref="Boxes.Code"/>).</summary>
-    public Kerf.Geometry.BoundingBox Box => IsKnown ? _box : throw new Refused(Boxes.Code, Said, Boxes.TryThis);
+    /// <summary>The box; where it is unknown, a refusal in Swarf's words (<see cref="Boxes.Code"/>). A measured box is given,
+    /// and its note carried.</summary>
+    public Kerf.Geometry.BoundingBox Box => IsKnown ? Carried() : throw new Refused(Boxes.Code, Said, Boxes.TryThis);
 
-    /// <summary>The box where it is known, else null: for a reader that holds an unknown box as none, saying so.</summary>
-    public Kerf.Geometry.BoundingBox? Known => IsKnown ? _box : null;
+    /// <summary>The box as a box that holds the shape, for a reader that needs only how far is far enough (a through hole's
+    /// reach, a cutter's length), never a size or a place: a measured box's note isn't carried, as what is made doesn't
+    /// depend on how closely it was measured. Where it is unknown, a refusal in Swarf's words, as <see cref="Box"/>.</summary>
+    public Kerf.Geometry.BoundingBox Holding => IsKnown ? _box : throw new Refused(Boxes.Code, Said, Boxes.TryThis);
 
-    /// <summary>The box, where it is known.</summary>
+    /// <summary>The box where it is known, else null: for a reader that holds an unknown box as none, saying so. A measured
+    /// box is given, and its note carried.</summary>
+    public Kerf.Geometry.BoundingBox? Known => IsKnown ? Carried() : null;
+
+    /// <summary>The box, where it is known; a measured box's note carried.</summary>
     public bool TryGet(out Kerf.Geometry.BoundingBox box)
+    {
+        box = IsKnown ? Carried() : _box;
+        return IsKnown;
+    }
+
+    /// <summary>The box where it is known, its note not carried: for a reader that takes it only as a fineness to draw at,
+    /// never as a size or a place.</summary>
+    public bool TryGetQuietly(out Kerf.Geometry.BoundingBox box)
     {
         box = _box;
         return IsKnown;
@@ -226,11 +302,15 @@ static partial class Boxes
     private const double Sizeless = 1e-3;
 
     /// <summary>
-    /// The tolerances to mesh a shape at for viewing (the view, Show, the pictures' fineness), and whether its tight box is
-    /// known (false, to be said, wherever its size isn't, even where it is meshed by a coarser box). Kerf's own (<see cref="MeshTolerances.For"/>), to the bit, wherever the tight box is; where only a coarser
-    /// one is (<see cref="Enclosure"/>), a thousandth of that; where neither is, a thousandth of its edges' extent, which bounds where its faces meet but not the faces themselves (a face may bulge past it): a fineness
-    /// for drawing, never a size. Throws where the edges' extent is unknown or has no size, as no fineness would then be
-    /// sensible, and a mesh at a guessed one (a micron on a face of unknown size) could run for ever.
+    /// The tolerances to mesh a shape at for viewing (the view, Show, the pictures' fineness), and whether its size is
+    /// known (false, to be said, wherever it isn't, even where it is meshed by a coarser box). Kerf's own
+    /// (<see cref="MeshTolerances.For"/>), to the bit, wherever the tight box is known or measured; where it isn't, Kerf's
+    /// estimate from a box that falls back (from Kerf 0.10.0-offline.22, its decision 5052, Swarf's request 66 (b)): a
+    /// thousandth of the enclosure Kerf holds it by, else of its edges' extent, which bounds where its faces meet but not
+    /// the faces themselves (a face may bulge past it), a fineness for drawing, never a size. Read as a result, as the seam
+    /// reads Kerf's box, so nothing is raised into whatever capture is open. Throws where Kerf has no fineness to give (no
+    /// finite box, and no edge with an extent), as no fineness would then be sensible, and a mesh at a guessed one (a
+    /// micron on a face of unknown size) could run for ever, and where Kerf refused to work out the box.
     /// </summary>
     public static (MeshTolerances Tolerances, bool Known) ViewTolerances(IShape shape)
     {
@@ -240,68 +320,49 @@ static partial class Boxes
             return (new MeshTolerances(Sizeless, Angular), true);
         }
 
-        if (Of(shape).TryGet(out var box))
+        // A fineness only: a measured box's note isn't carried, as nothing is sized or placed by it.
+        if (Of(shape).TryGetQuietly(out var box))
         {
             return (Fineness(box.Diagonal), true);
         }
 
-        // A tight box that fell back to a coarser one: a thousandth of that enclosure is a fineness to draw at, as any box
-        // that holds the shape is (Kerf's own is a thousandth of its tight box). Not known all the same: its size isn't, so
-        // the view and Show still mark it (ViewTolerances.Said).
-        if (Enclosure(shape).TryGet(out var enclosure))
+        Kerf.Geometry.ShapeBox kerfs;
+        try
         {
-            return (Fineness(enclosure.Diagonal), false);
+            kerfs = Kerfs(s, optimal: true);
+        }
+        catch (Exception x) when (Refuses(x))
+        {
+            throw new InvalidOperationException("Kerf refused to work out the shape's box, so it can't be meshed to be drawn.", x);
         }
 
-        // An edge whose box Kerf refused (Refuses) leaves the extent unknown, as an edge reaching the whole space does.
-        var edges = BoundingBox.Empty;
-        var refused = false;
-        foreach (var e in s.AllEdges())
-        {
-            try
-            {
-                // An edge Kerf holds only by a coarser box still bounds where the faces meet, as its box did before
-                // Kerf 0.10.0-offline.22 said so; one with no finite box leaves the extent unknown.
-                if (Kerfs((Shape)e, optimal: true).TryGetEnclosure(out var held))
-                {
-                    edges = edges.Union(held);
-                }
-                else
-                {
-                    refused = true;
-                }
-            }
-            catch (Exception x) when (Refuses(x))
-            {
-                refused = true;
-            }
-        }
-
-        if (refused || edges.IsEmpty || !IsBounded(edges) || edges.Diagonal <= Constants.Tolerance)
+        // Kerf's own estimate (Kerf.Meshing.Mesher.EstimatedDeflection), its warning left unraised: the view and Show say
+        // the shape isn't bounded themselves (ViewTolerances.Said).
+        if (!Kerf.Meshing.Mesher.EstimatedDeflection(s, kerfs, Deviation / 100).TryGetValue(out double estimated))
         {
             throw new InvalidOperationException("Kerf can't bound the shape (a damaged face) or say how far its edges reach, so it can't be meshed to be drawn.");
         }
 
-        return (Fineness(edges.Diagonal), false);
+        return (new MeshTolerances(estimated, Angular), false);
     }
 
     /// <summary>The shape's mesh for viewing, at <see cref="ViewTolerances"/>.</summary>
     public static Kerf.Modeling.ShapeMesh Triangulated(IShape shape) => shape.Triangulate(ViewTolerances(shape).Tolerances);
 
     /// <summary>
-    /// The mesh options for a picture of a shape (Kerf's renderer's own, a thousandth of its loose box's size), and whether
-    /// its box is known; where it isn't, as fine as the view would mesh it (<see cref="ViewTolerances"/>), to be said.
+    /// The mesh options for a picture of a shape (Kerf's renderer's own: a thousandth of its loose box's size, or where
+    /// that isn't known, from Kerf 0.10.0-offline.22, Kerf's estimate from the enclosure or the edges' extent), and whether
+    /// its size is known (its loose box known or measured); where it isn't, to be said. Throws where Kerf has no fineness
+    /// to give.
     /// </summary>
     public static (MeshOptions Options, bool Known) PictureOptions(IShape shape)
     {
-        if (Loose(shape).IsKnown)
+        if (!Renderer.DefaultMeshOptions(shape.AsShape()).TryGetValue(out var options))
         {
-            // Kerf's own, which from Kerf 0.10.0-offline.22 is a result: a known box always gives the options.
-            return (Renderer.DefaultMeshOptions(shape.AsShape()).Value, true);
+            throw new InvalidOperationException("Kerf can't bound the shape (a damaged face) or say how far its edges reach, so it can't be meshed to be drawn.");
         }
 
-        var (view, _) = ViewTolerances(shape);
-        return (new MeshOptions { LinearDeflection = view.Linear, AngularDeflection = 0.3 }, false);
+        return (options, Loose(shape).IsKnown);
     }
 
     private static MeshTolerances Fineness(double diagonal) => new(diagonal > Constants.Tolerance ? diagonal * Deviation / 100 : Sizeless, Angular);

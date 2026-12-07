@@ -101,6 +101,44 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.24
+
+*7 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 5d968d011, which adds to offline.22
+(offline.23 was never taken) measures right on splines with short spans or extreme weights (decisions 5401 to 5411),
+mitred offsets carried on straight (5301 to 5308), measured boxes (5501 to 5503), and upstream OCCT's fixes taken in four
+parts (5601 to 5605, 5701 to 5706, 5801 to 5806, 6001 to 6009). Taken by `kerf/offline-24`. Swarf compiled unchanged,
+with no warnings: nothing of Swarf's calls `TrimToLength`, switches on `ShapeBoxKind`, or passes weights. What changed in
+Swarf:*
+
+- *Request 66 is answered whole, and the box seam is reduced to what Kerf now does (C32, amended): a box Kerf measured
+  from a fine mesh is a size with Kerf's note, carried by every reader that takes it as a figure (placing, the bed, a
+  pattern's spacing, Check fit, Measure, an export) and said in Swarf's words; the inspector gives the size and how
+  closely. The view's and the pictures' fineness where a size isn't known is Kerf's own estimate. A box still only an
+  enclosure stays unknown, and `modeling.box-not-known` is said as a size not known.*
+- *Request 60 (a) is answered: Kerf's usual volume of a solid with faces offset from a turned spline is right to its
+  tolerance (the leaning bowl shelled outside 0.5 mm, 7126.212768 against 7126.212692 to 1e-10, where it read 7115.37).
+  Swarf still measures such a volume to 1e-10 itself (`Volumes`), which could now go; left to a lane of its own. (b), the
+  outward wall's rim, is untested here and still warned (`swarf.shell-rim-approximate`).*
+- *Kerf's new refusals are said in Swarf's words (`Explain`): an edge a fillet or chamfer would leave as it is
+  (`fillet.not-rounded`), a shell whose walls leave a gap (`offset.shell-open`), a thickening whose sharp corner can't be
+  carried on straight exactly (`offset.mitre-not-straight`: Kerf.Modeling thickens with mitred corners, so Kerf's remedy,
+  round joins, isn't Swarf's to offer), a size Kerf can't measure (`modeling.box-not-known`) and a length past a curve's
+  end (`measurement.length-past-end`); and its new warnings: a Boolean's grown tolerance (`boolean.tolerance-grown`),
+  a measured box (`measurement.box-measured`). A pattern along a path takes a curve's end only for a length asked at
+  the path's end, to its last digits, where Kerf's search ran past it; a point within the path that Kerf couldn't find
+  is its refusal, said by the node.*
+- *The empty-faces list left by offline.22's taking: a shape drawn beside the one shown (a tool's ghost, another shown
+  with it, one of several shown together) that can't be meshed is left out and said, the rest shown; a sketch's faces
+  that can't be meshed while dragging are the drag's problem, not an escape from its loop; a face Every closed path can't
+  mesh is refused in Swarf's words (`swarf.sketch-face-too-thin`'s); and `exchange.part-not-written` has Swarf's words.
+  Not done: the view saying `meshing.faces-not-meshed` on a shape drawn with faces missing, and the assistant's picture
+  noting it (that review's items 2 and 5).*
+- *A STEP file's external references are refused, as Swarf reads one file's bytes; the words now say "other files", as
+  Kerf now reads a reference whatever format it names.*
+- *The kept files, written again on Windows from this build: one figure moved, `forms/sketch-with-a-spline-extruded`, its
+  volume 1300.00078 to 1300 exactly and its area by 4e-8 (a spline's short span, decision 5401); the rest moved only in
+  their last digits, or a box side near nought, and were left as they were. No kept file or example now fails.*
+
 ## Taking Kerf 0.10.0-offline.22
 
 *6 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 3085c3edf, which adds to offline.21
@@ -525,6 +563,15 @@ S-19's). What changed in Swarf:*
   which. Where a face's geometry itself reaches the whole space Kerf says nothing (request 68 found one); the seam still
   recognises that by its size. *(b) is open:* `MeshTolerances.For` and `Renderer.DefaultMeshOptions` still take a
   deflection from such a box; Swarf's seam keeps its own.
+- *(b) answered, unreleased: 0.10.0-offline.22 (decision 5052), taken by `kerf/offline-24`.* `MeshTolerances.For`,
+  `Renderer.DefaultMeshOptions` and `Mesher.EstimatedDeflection` take a deflection from the enclosure, else the edges'
+  extent, saying so, or refuse (`meshing.deflection-unknown`); never from the whole space. The seam's own fineness rule
+  is gone: the view and the pictures take Kerf's estimate, read as a result.
+- *Beyond it, 0.10.0-offline.24 (decisions 5501 to 5503, the owner's ruling of 6 December 2026, the box seam moving into
+  Kerf):* a box that falls back is measured from a fine mesh where Kerf can keep it to a hundredth of the face's size
+  (`ShapeBox` kind `Measured`, `ShapeBox.Tolerance`, the note `measurement.box-measured`), and `BoundingBox` refuses a
+  box only an enclosure (`modeling.box-not-known`). Swarf reads a measured box as a size and carries the note (C32,
+  amended). Both halves are answered; what of the seam remains Swarf's is in C32.
 
 ### 68. A cone's side thickened outwards across its tip is a solid reaching the whole space, unsaid (a bug)
 
@@ -649,6 +696,9 @@ S-19's). What changed in Swarf:*
   z = 60 is a B-spline whose radius runs 42.233084 to 42.236068 (the tangent's 42.236068), where the bowl's own rim is a
   circle; a spline Loft shelled *inwards* reads 1867.2848 at 1e-6 and 1867.2997 at 1e-10 too.
 - *Raised 30 November 2026 (`kerf/offline-13`, round 2).*
+- *(a) answered, unreleased: 0.10.0-offline.24 (decisions 5401 to 5405).* `Volume` of the leaning bowl shelled outside
+  0.5 mm is 7126.212768, 1.1e-8 from the figure to 1e-10 (7126.212692), where it read 7115.37; Swarf's tests that held
+  the usual figure off now hold it right (`RevolvedSplineShellTests`). Swarf's own measure to 1e-10 stays, unneeded now.
 
 ### 59. A warning Kerf.Modeling gives under its own code keeps the kernel's code
 
