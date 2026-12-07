@@ -57,16 +57,18 @@ public sealed class TravelFileTests
     // (feat/freecad-documents, Import FreeCAD): no example imports a FreeCAD document. The five programs carrying the box
     // seam moved with it on Kerf 0.10.0-offline.22 (that branch): the seam reads Kerf's ShapeBox, which says itself whether a
     // box is known (Kerf's decision 5051), where it read a result; what each builds is as it was. Text only, worked out on
-    // LF text.
+    // LF text. The same five moved again on 7 December 2026 (kerf/offline-24): the box seam they carry reads a box Kerf
+    // measured from a fine mesh as a size, carrying Kerf's note (Boxed.Measured, Warned.KeepOnce, C32's *Amended*); what
+    // each builds is as it was. Text only, worked out on LF text.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("2E19878A856A0BB7", "390E7B0D59520962"),
+        ["bracket"] = ("2E19878A856A0BB7", "C34723FD1F113DE4"),
         ["constrained-link"] = ("4868D5322838EC2D", "6D91571227FF63A6"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "F8A8AEFA2B355416"),
-        ["flange, the bolt holes suppressed"] = ("", "C653EBC97250CE45"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "C7287A325CC207E3"),
+        ["flange, the bolt holes suppressed"] = ("", "06A4761C07109C1E"),
         ["hole-plate"] = ("271681622E0CE613", "FFDDF1FEB57D9726"),
-        ["sketched-link"] = ("D594243C5B0E3BD1", "087A16159DC8D155"),
-        ["spacer"] = ("1318EA51B1C2CAD3", "28D0FCC285CEDD57"),
+        ["sketched-link"] = ("D594243C5B0E3BD1", "A044778677E65664"),
+        ["spacer"] = ("1318EA51B1C2CAD3", "812737AE07C85658"),
     };
 
     [Fact]
@@ -224,10 +226,11 @@ public sealed class TravelFileTests
     // And in the third review's answer (Boxed.Said gives a refused box's code, not Kerf's words). Text only. The same three
     // moved again on 6 December 2026 (feat/freecad-documents, on Kerf 0.10.0-offline.22): the box seam they carry reads
     // Kerf's ShapeBox, which says itself whether a box is known (Kerf's decision 5051), where it read a result. Text only.
+    // And again on 7 December 2026 (kerf/offline-24): the seam reads a box Kerf measured as a size with its note. Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "CE8AA46F418190A6", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
-        ["sketched-link"] = "11D5C6A3A0D07043", ["spacer"] = "116B606F99FA1291",
+        ["bracket"] = "B7C32EF15AA8BFF0", ["constrained-link"] = "6D91571227FF63A6", ["hole-plate"] = "FFDDF1FEB57D9726",
+        ["sketched-link"] = "0E476A467828E717", ["spacer"] = "ECF1FB9F059884D0",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

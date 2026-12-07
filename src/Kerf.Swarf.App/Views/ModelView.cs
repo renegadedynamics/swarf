@@ -201,10 +201,24 @@ public sealed partial class ModelView : UserControl
                         return ((SceneItem?)null, (string?)refused.Said);
                     }
 
-                    // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11).
-                    return faces.TryGetValue(out var sketch)
-                        ? (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch)), (string?)null)
-                        : ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
+                    if (!faces.TryGetValue(out var sketch))
+                    {
+                        return ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
+                    }
+
+                    // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11). Faces none of which
+                    // Kerf can mesh fail (meshing.failed, from Kerf 0.10.0-offline.22), where they gave an empty mesh: said
+                    // as this step's problem, by the one rule for what Kerf throws (C10), never leaving the drag's loop.
+                    try
+                    {
+                        return (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch)), (string?)null);
+                    }
+                    catch (Exception x) when (Core.KerfFaults.Catches(x, asWas: false, out var threw))
+                    {
+                        return ((SceneItem?)null, threw == Core.KerfThrew.Bug
+                            ? $"Kerf met a fault of its own meshing them, a bug in Kerf ({Core.KerfFaults.Fault})."
+                            : $"Kerf couldn't mesh them to draw ({(x is Kerf.Modeling.ModelingException m ? m.Error.Code.Value : Kerf.Diagnostic.FromException(x).Code.Value)}).");
+                    }
                 });
                 if (version != _version || _store.State.Sketching?.Node != grab.Node)
                 {
@@ -2257,16 +2271,18 @@ public sealed partial class ModelView : UserControl
             var mesh = await MeshOf(shown.Shape);
             var item = await Task.Run(() => SceneItem.FromMesh(shown.Node.Value, mesh));
             var ghosted = new List<SceneItem>();
-            if (tool is { } t)
+            var besideFailed = new List<string>();
+            if (tool is { } t && await Beside(t.Id, t.Part, besideFailed) is { } toolItem)
             {
-                var toolMesh = await MeshOf(t.Part);
-                ghosted.Add(await Task.Run(() => SceneItem.FromMesh(t.Id, toolMesh)));
+                ghosted.Add(toolItem);
             }
 
             foreach (var other in shown.Others)
             {
-                var otherMesh = await MeshOf(other.Shape);
-                ghosted.Add(await Task.Run(() => SceneItem.FromMesh(other.Id, otherMesh)));
+                if (await Beside(other.Id, other.Shape, besideFailed) is { } otherItem)
+                {
+                    ghosted.Add(otherItem);
+                }
             }
 
             var (context, contextProblem) = await ContextScene(shown);
@@ -2279,6 +2295,7 @@ public sealed partial class ModelView : UserControl
 
             _item = item;
             _itemShape = shown.Shape;
+            _besideFailed = besideFailed;
             _unboundedShown = AnyUnbounded([shown.Shape, .. tool is { } solid ? [solid.Part] : Array.Empty<ModelShape>(),
                                             .. shown.Others.Select(o => o.Shape), .. shown.Context.Select(c => c.Shape)]);
             // A sketch isn't a print; a mesh is, as an STL or 3MF writes it, so the bed's fit counts it.
@@ -2320,6 +2337,7 @@ public sealed partial class ModelView : UserControl
             {
                 _item = null;
                 _unboundedShown = false;
+                _besideFailed = [];
                 Session.Scene = SceneModel.Empty;
                 // Swarf's words on the status line; Kerf's, never a message of their own, in its tip and the error log, and
                 // in LoadFailure for the start-up check's report.
@@ -2336,6 +2354,42 @@ public sealed partial class ModelView : UserControl
 
     private (string Message, string Detail)? _meshFailure;
 
+    // Kerf's words for each shape drawn beside the one shown (a tool's ghost, another shown with it, one of several shown
+    // together) that couldn't be meshed for the view, and was left out; said on the status line while the view shows the rest.
+    private List<string> _besideFailed = [];
+
+    /// <summary>What the status line says where shapes drawn beside the one shown couldn't be meshed for the view and are
+    /// left out, the rest shown, before how many.</summary>
+    public const string BesideMeshFailed = "couldn't be meshed for the view, so not shown; the rest is (Kerf's words are in this line's tip)";
+
+    /// <summary>
+    /// A shape drawn beside the one shown, meshed for the scene, or null where it can't be meshed, its failure kept in
+    /// <paramref name="failed"/> to be said: one such shape is left out, never taking the rest of the view with it. From Kerf
+    /// 0.10.0-offline.22 (its decisions 5201 to 5203) a shape none of whose faces meshes fails (<c>meshing.failed</c>) where
+    /// it gave an empty mesh. Caught whatever was thrown, as the view's load catches what any mesh throws, and its mesh
+    /// forgotten, so the next result is tried afresh.
+    /// </summary>
+    private static async Task<SceneItem?> Beside(string id, ModelShape shape, List<string> failed)
+    {
+        try
+        {
+            if (FailMeshing?.Invoke(shape) == true)
+            {
+                throw new InvalidOperationException("meshing failed, as a test asked");
+            }
+
+            var mesh = await MeshOf(shape);
+            return await Task.Run(() => SceneItem.FromMesh(id, mesh));
+        }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
+        {
+            Meshes.Remove(shape);
+            Console.Error.WriteLine($"Swarf view: a shape beside the one shown couldn't be meshed. {e}");
+            failed.Add($"Kerf: {e.Message}");
+            return null;
+        }
+    }
+
     /// <summary>What the status line says when the selected node's shape can't be meshed for the view.</summary>
     public const string MeshFailed = "The solid couldn't be meshed for the view, so it isn't shown. Kerf's words are in this line's tip.";
 
@@ -2347,10 +2401,19 @@ public sealed partial class ModelView : UserControl
     private async Task LoadWhole(Shown shown, int version)
     {
         var items = new List<SceneItem>();
+        var failed = new List<string>();
         foreach (var shownItem in shown.Items)
         {
-            var mesh = await MeshOf(shownItem.Shape);
-            items.Add(await Task.Run(() => SceneItem.FromMesh(shownItem.Id, mesh)));
+            if (await Beside(shownItem.Id, shownItem.Shape, failed) is { } made)
+            {
+                items.Add(made);
+            }
+        }
+
+        // Every one failed: said as the view's failure, as one shape alone would be.
+        if (items.Count == 0 && failed.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(" ", failed.Select(f => f.StartsWith("Kerf: ", StringComparison.Ordinal) ? f[6..] : f)));
         }
 
         var (context, contextProblem) = await ContextScene(shown);
@@ -2361,6 +2424,7 @@ public sealed partial class ModelView : UserControl
         }
 
         _item = null;
+        _besideFailed = failed;
         _unboundedShown = AnyUnbounded([.. shown.Items.Select(i => i.Shape), .. shown.Context.Select(c => c.Shape)]);
         // A mesh beside the solids is printed with them (an export writes it beside them), so the bed's fit counts it.
         Session.Printed = shown.Items.Where(i => i.Shape is Part || Core.Values.MeshValue.IsMesh(i.Shape)).Select(i => i.Id).ToHashSet();
@@ -2450,6 +2514,12 @@ public sealed partial class ModelView : UserControl
             parts.Add(m.Message);
             details.Add(m.Detail);
             _meshFailure = null;
+        }
+
+        if (_besideFailed.Count > 0)
+        {
+            parts.Add($"{(_besideFailed.Count == 1 ? "A shape" : $"{_besideFailed.Count} shapes")} drawn with it {BesideMeshFailed}");
+            details.AddRange(_besideFailed);
         }
 
         var s = _store.State;

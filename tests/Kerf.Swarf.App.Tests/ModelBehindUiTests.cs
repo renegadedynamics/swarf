@@ -237,6 +237,34 @@ public sealed class ModelBehindUiTests
     }
 
     [AvaloniaFact]
+    public async Task A_shape_drawn_beside_the_one_shown_that_cant_be_meshed_is_left_out_and_said_and_the_rest_shown()
+    {
+        // From Kerf 0.10.0-offline.22 (its decisions 5201 to 5203) a part none of whose faces meshes fails, where it gave an
+        // empty mesh: one such shape drawn beside the one shown (here the join's tool, ghosted) is left out, and said, never
+        // taking the view with it.
+        var (_, view) = Open();
+        var block = Box("block", 10);
+        var plate = Box("plate", 60);
+        var end = N("op.join", ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(block.Id))).WithName("model");
+        ModelView.FailMeshing = shape => view.Store.State.ResultOf(block.Id) is PartValue p && ReferenceEquals(p.Part, shape);
+        try
+        {
+            view.Store.Dispatch(_ => Commands.Opened(Graph.Of(block, plate, end), "model.swarf") with { Selected = end.Id });
+            await Settle(view);
+            Assert.Contains(end.Id.Value, view.Model.Session.Scene.Items.Select(i => i.Id)); // the join, shown
+            Assert.Null(view.Model.LoadFailure);
+            var status = Find<TextBlock>(view, "ViewStatus");
+            Assert.Contains("A shape drawn with it " + ModelView.BesideMeshFailed, status.Text);
+            Assert.DoesNotContain("as a test asked", status.Text);
+            Assert.Contains("Kerf: meshing failed, as a test asked", ToolTip.GetTip(status) as string ?? "", StringComparison.Ordinal);
+        }
+        finally
+        {
+            ModelView.FailMeshing = null;
+        }
+    }
+
+    [AvaloniaFact]
     public async Task A_model_that_cant_be_meshed_leaves_the_step_shown_says_so_and_is_tried_afresh_when_it_changes()
     {
         var (_, view) = Open();
