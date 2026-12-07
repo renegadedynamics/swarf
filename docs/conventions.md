@@ -6453,6 +6453,13 @@ node after the selected one, named after the file, one undo step. Every head imp
     Kerf's own rule for its limits asks; a shape made to be slow within it (17 KB, boxes whose every sub-shape is placed by
     a chain of 700 moves) takes Swarf about half the 6.5 minutes it took at Kerf's 200,000,000, Cancel heard throughout. Reading each shape once (offline.25) didn't shorten it: 1,100 such boxes (11 KB) read in 175 s on offline.24's
     readings and 179 s on one, as the time is Swarf's checks of each solid, composing the chains, not Kerf's reading.
+    **The walks are bounded for the document too** (*changed* by ko25's review 1, 7 December 2026: Kerf's `BrepBudget`
+    shares `MaxWalkSteps` between every shape read), so many shapes each made slow within a shape's limit can't add up to
+    hours: past it the document is refused (`swarf.import-too-large`, "The shape of … in …, with every shape's before
+    it, lists its parts, or its edges' curves, so many times over that Kerf would take too long to read them: Kerf's
+    walks over them take more than the 100,000,000 steps Swarf allows a FreeCAD document, so the document isn't
+    read."), told by `BrepBudget.Exceeded`. Real documents take at most about 10 steps a part, so about 50 million at
+    the parts' bound, and read.
     Swarf's reading of each BREP's table of placements, which stood in for Kerf's limits from review 5 to review 7, is
     gone, and so is its reading of the table of shapes (below). A shape Kerf refuses past its
     walks' limit, or past its own guards on a shape (compounds nested past 64), refuses the document as too large
@@ -6472,9 +6479,10 @@ node after the selected one, named after the file, one undo step. Every head imp
     placements' items at `MaxPlacementItems` (below). Past what is left, Kerf refuses the shape before building more and
     says the budget refused it (`BrepBudget.Exceeded`), a typed value by which Swarf tells the document's bounds from a
     shape's own, never by Kerf's words or a limit compared with a figure: `swarf.import-too-large`, "The shape of … names
-    more sub-shapes in its table of shapes than the 5,000,000 faces, edges and other parts Swarf reads in a FreeCAD
-    document, so it isn't read.", or "… than the … left of the 5,000,000 …" after other shapes, with Kerf's code, count
-    and limit as the detail. A shape refused by its own limits charges the document only the work Kerf did before the
+    more sub-shapes in its table of shapes than the 5,000,000 Swarf reads in a FreeCAD document (each a face, edge or
+    other part), so it isn't read.", or "… than the … left of the 5,000,000 Swarf reads in a FreeCAD document (the
+    shapes before it named the rest) …" after other shapes, what is left being of the names, not the parts (*corrected*
+    by ko25's review 1, N1), with Kerf's code, count and limit as the detail. A shape refused by its own limits charges the document only the work Kerf did before the
     refusal. That shell of 20,000,000 names, in every spelling Kerf reads (`+`, `i`, `e`, or on the flags' own line), is
     refused in about 0.8 s at a peak heap of about 1.1 GB, the 117 MB of BREP and Kerf's decoding of it counting in it
     (Swarf's counter refused it in 0.4 s at 550 MB); 40,000,000 names in about 0.9 s at 1.8 GB (0.7 s, 1.1 GB); Cancel
@@ -6487,7 +6495,16 @@ node after the selected one, named after the file, one undo step. Every head imp
     Swarf's counter refused it unread: a shell naming one face 4,000,000 times (137 KB zipped; 56 million parts) is
     refused in about 2.3 s at a peak heap of about 710 MB (0.2 s and 126 MB before), Cancel heard within milliseconds;
     an array of arrays 5 deep (1 KB, 100,000 boxes) in about 0.3 s, and 6 or 7 deep by Kerf's walk, counted before it is
-    walked, in under 0.1 s. **Bounds, for the document** (every shape read):
+    walked, in under 0.1 s. **What one shape's reading can hold** (*corrected* by ko25's review 1, S1: the figures
+    above are single cases, not the bound): at the `MaxShapeBytes` a shape may hold, 256 MB of BREP, Kerf's reading of
+    one shape can hold **about 3 GB at once**, from a file of one or two megabytes zipped: names within the document's
+    budget (a shell naming one face 4,999,900 times, padded to 250 MB, 3.0 GB before Kerf's walk refused it in 1.9 s),
+    or tables of entries and geometry that nothing uses, which Kerf builds and bounds only by the bytes (7,500,000
+    unused vertices, 3.3 GB, read in 11 s; 20,000,000 unused 2D lines, 3.3 GB, read in 17 s; neither is new with
+    offline.25, and Swarf's counter didn't count them either). Every such reading is refused or read within seconds, and
+    Cancel is heard throughout (within 0 to 26 ms there). The bound follows `MaxShapeBytes`: lowering it lowers the
+    bound. The owner's bar for hostile files is that they never hang Swarf; their peaks matter less.
+    **Bounds, for the document** (every shape read):
     `MaxSolids` 20,000 (as many as `MaxObjects`), and `MaxShapeParts` 5,000,000 (every solid, shell, face, wire, edge
     and vertex, and compounds, each counted every place it is used: a box is 86, a part of 300 faces about 5,000, a 20 by
     20 array of that part about 2 million, 20,000 boxes 1.7 million), each refused past (`swarf.import-too-large`, "…
@@ -6587,8 +6604,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     geometry (`ReadLimits.MaxExpandedShapes` 0) and told the refusal by its limit of 0; *changed* on Kerf
     0.10.0-offline.25 (its decision 6205): Kerf says a scaled root, reading it with the warning `exchange.root-scaled`
     and its `scale`, and refusing its copy past the room given with the `scale` too, so Swarf tells either by Kerf's
-    code and that value and leaves the shape out, said (Kerf's warning isn't kept, as Swarf says it). The copy's room
-    is what is left of the document's parts, at most Kerf's own 2,000,000. Kerf takes a
+    code and that value and leaves the shape out, said (Kerf's warning isn't kept, as Swarf says it). The copy is given
+    no room (`MaxExpandedShapes` 0, *changed* by ko25's review 1, N2, where it was what was left of the parts), so a
+    scaled root is refused unbuilt, told by the `scale` Kerf gives, never by the limit. Kerf takes a
     scale within a part in a billion of one as a turn written short (its decision 5105), as Swarf did. A mirror at the
     root is read, and found by the solid's volume and its faces' placements. **A placement that isn't rigid** (*changed*
     by review 6, S1; *changed* on Kerf 0.10.0-offline.22): OCCT's `gp_Trsf::SetValues` takes the cube root of a matrix's

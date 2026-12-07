@@ -94,8 +94,10 @@ public static class FreeCadDocument
         /// Half Kerf's own 200,000,000 (the coordinator's ruling on review 8, S2): real shapes cost Kerf 1.6 to 5 steps a part,
         /// and up to 9.7 as version-1 data, so at the parts' bound about 50 million at most, and OCCT's own data 18.8 million;
         /// a shape made to be slow within it (boxes whose every sub-shape is placed by a chain of 700 moves) takes Swarf about
-        /// half the 6.5 minutes it took at Kerf's figure, Cancel heard throughout. A shape's, not the document's: the
-        /// document's budget only reports the steps.</summary>
+        /// half the 6.5 minutes it took at Kerf's figure, Cancel heard throughout. The document's too, over every shape read
+        /// (Kerf's <c>BrepBudget.WalkSteps</c>, ko25's review 1): real documents take at most about 10 steps a part, so
+        /// about 50 million at the parts' bound, and many shapes each made slow within a shape's limit can't add up to
+        /// hours.</summary>
         public long MaxWalkSteps { get; init; } = 100_000_000;
 
         /// <summary>The farthest from the origin, in millimetres, a container may be placed or a solid may reach (10 km): what
@@ -404,17 +406,20 @@ public static class FreeCadDocument
     // One stored shape read by Kerf (Kerf.Exchange.Brep.Read), once, within Kerf's own limits on it and what is left of the
     // document's budget (from Kerf 0.10.0-offline.25, its decisions 6201 to 6206, Swarf's requests). Each count is Kerf's,
     // made before the work and refused past it, Cancel heard throughout, inside an entry of the table too:
-    // - its own: its bytes (FreeCadLimits.MaxShapeBytes), the steps of its walks (FreeCadLimits.MaxWalkSteps, a shape's), the
-    //   copy a scaled root needs (within what is left of the parts, as nothing more could be held) and Kerf's own guards;
+    // - its own: its bytes (FreeCadLimits.MaxShapeBytes), the steps of its walks (FreeCadLimits.MaxWalkSteps), no room for
+    //   the copy a scaled root needs (MaxExpandedShapes 0: Swarf leaves such a shape out, so it is refused unbuilt, told by
+    //   the scale Kerf gives, FreeCadScaledRoot) and Kerf's own guards;
     // - the document's, shared by every shape read (the budget, FreeCadBudget): the items its table of placements makes
-    //   (FreeCadLimits.MaxPlacementItems, review 6, M1) and the sub-shapes its table of shapes names, each built as it is
-    //   read whether the root uses it or not (FreeCadLimits.MaxShapeParts, review 8, M1: a name is a part at a place). Each
-    //   read is charged what Kerf counted of the work it did, so a shape refused by its own limits charges the document only
-    //   that. The read's own limits on these are no bound (long.MaxValue), so the document's always refuses first, and Kerf
-    //   says which (BrepBudget.Exceeded), a typed value.
+    //   (FreeCadLimits.MaxPlacementItems, review 6, M1), the sub-shapes its table of shapes names, each built as it is read
+    //   whether the root uses it or not (FreeCadLimits.MaxShapeParts, review 8, M1: a name is a part at a place), and the
+    //   steps of its walks (FreeCadLimits.MaxWalkSteps, the document's too: ko25's review 1). Each read is charged what Kerf
+    //   counted of the work it did, so a shape refused by its own limits charges the document only that. The read's own
+    //   limits on the first two are no bound (long.MaxValue), so the document's always refuses first; its walk's own limit
+    //   is the document's whole allowance, so it refuses only the first shape read, and Kerf says which refused
+    //   (BrepBudget.Exceeded), a typed value.
     // What Kerf warns of is kept as every Kerf warning is, but its scaled root (exchange.root-scaled), which Swarf says itself
     // as the shape left out.
-    private static global::Kerf.Result<global::Kerf.Topology.Shape> FreeCadReadShape(byte[] brep, FreeCadLimits limits, global::Kerf.Exchange.BrepBudget budget, long partsLeft, System.Threading.CancellationToken token)
+    private static global::Kerf.Result<global::Kerf.Topology.Shape> FreeCadReadShape(byte[] brep, FreeCadLimits limits, global::Kerf.Exchange.BrepBudget budget, System.Threading.CancellationToken token)
     {
         using var stream = new System.IO.MemoryStream(brep, writable: false);
         var read = global::Kerf.Exchange.Brep.Read(stream, new global::Kerf.Exchange.ReadLimits
@@ -423,7 +428,7 @@ public static class FreeCadDocument
             MaxWalkSteps = limits.MaxWalkSteps,
             MaxPlacementItems = long.MaxValue,
             MaxSubShapes = long.MaxValue,
-            MaxExpandedShapes = System.Math.Max(0, System.Math.Min(partsLeft, new global::Kerf.Exchange.ReadLimits().MaxExpandedShapes)),
+            MaxExpandedShapes = 0,
         }, budget, token);
         // <not-exported>
         // Through the seam, so a test can plant a failure of Kerf's reader that no file is known to make (KerfSeam.Faults).
@@ -433,14 +438,14 @@ public static class FreeCadDocument
         return read;
     }
 
-    // The document's budget for Kerf's readings of its shapes (FreeCadReadShape): its placements' items and the sub-shapes
-    // its tables name, each at the document's bound; the walks' steps bound each shape (FreeCadLimits.MaxWalkSteps), so the
-    // budget only reports theirs.
+    // The document's budget for Kerf's readings of its shapes (FreeCadReadShape): its placements' items, the steps of its
+    // walks and the sub-shapes its tables name, each at the document's bound.
     private static global::Kerf.Exchange.BrepBudget FreeCadBudget(FreeCadLimits limits) =>
-        new(System.Math.Max(0, limits.MaxPlacementItems), long.MaxValue, System.Math.Max(0, limits.MaxShapeParts));
+        new(System.Math.Max(0, limits.MaxPlacementItems), System.Math.Max(0, limits.MaxWalkSteps), System.Math.Max(0, limits.MaxShapeParts));
 
     // Whether Kerf said the shape's root is placed with a scale, which Kerf makes part of the geometry (its decision 6205):
-    // read with the warning exchange.root-scaled, or refused as its copy is past the room given, each giving the scale. A
+    // refused as its copy is past the room given (none, FreeCadReadShape), or read with the warning exchange.root-scaled
+    // (a copy of nothing), each giving the scale. A
     // shape FreeCAD places is rigid, so the shape is left out, said. Told by Kerf's code and its value, never its words.
     private static bool FreeCadScaledRoot(global::Kerf.Diagnostic e) =>
         (e.Code.Value == global::Kerf.Exchange.Brep.RootScaled.Value || e.Code.Value == FreeCadLimitExceeded) && e.TryGetValue("scale", out _);
@@ -1562,7 +1567,7 @@ public static class FreeCadDocument
 
             // Read once by Kerf within its limits and what is left of the document's budget (FreeCadReadShape), which keeps what
             // Kerf warns of.
-            var read = FreeCadReadShape(brep, limits, budget, limits.MaxShapeParts - partsHeld, token);
+            var read = FreeCadReadShape(brep, limits, budget, token);
 
             // A fault of Kerf's reader's own (engine.fault, its decision 5104) is a bug in Kerf, never the file alone: it ends
             // the reading, said as Kerf's, with Report a problem… offered (C10).
@@ -1571,27 +1576,38 @@ public static class FreeCadDocument
             {
                 // Past the document's budget, which Kerf names (BrepBudget.Exceeded), a typed value, never a limit compared with
                 // a figure or Kerf's words: the document is refused as too large, before anything more is read.
-                if (failed.Code.Value == FreeCadLimitExceeded && budget.Exceeded is global::Kerf.Exchange.BrepCount.PlacementItems or global::Kerf.Exchange.BrepCount.SubShapes)
+                if (failed.Code.Value == FreeCadLimitExceeded && budget.Exceeded is { } exceeded)
                 {
                     // Kerf's limit is what was left of the budget when the shape was read.
                     var left = failed.TryGetValue("limit", out var leftOf) ? (long)leftOf : 0;
-                    throw budget.Exceeded == global::Kerf.Exchange.BrepCount.PlacementItems
+                    throw exceeded switch
+                    {
                         // Its placements, with every shape's before it, make more items than the document's bound (review 6, M1).
-                        ? new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        global::Kerf.Exchange.BrepCount.PlacementItems => new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
                                 $"The shape of {o.Said} in {fileName} holds more placements than Swarf reads: Kerf's reading of its table of placements, with every shape's before it, makes more than the {limits.MaxPlacementItems:N0} items Swarf reads in a FreeCAD document (as several hundred thousand holes or other features patterned into one part would; 20,000 placed copies make about 130,000)."),
                             "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many features or copies is better imported once and repeated in Swarf. A document that holds few shapes may be damaged: open it in FreeCAD, recompute it (Ctrl+R) and save it again.")
                         {
                             Detail = FreeCadKerfSaid(failed),
-                        }
-                        // Its table of shapes names more sub-shapes than are left of the parts' bound (review 8, M1): Kerf builds
-                        // each name as it reads it, whether the root uses it or not, and a name is a part at a place, so Kerf
-                        // stops at what is left, before building more.
-                        : new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                                $"The shape of {o.Said} in {fileName} names more sub-shapes in its table of shapes than the {(left < limits.MaxShapeParts ? $"{left:N0} left of the " : "")}{limits.MaxShapeParts:N0} faces, edges and other parts Swarf reads in a FreeCAD document, so it isn't read."),
+                        },
+                        // Kerf's walks over its shapes, with every shape's before it, take more steps than the document's bound
+                        // (ko25's review 1): many shapes each within a shape's limit would otherwise take hours together.
+                        global::Kerf.Exchange.BrepCount.WalkSteps => new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                                $"The shape of {o.Said} in {fileName}, with every shape's before it, lists its parts, or its edges' curves, so many times over that Kerf would take too long to read them: Kerf's walks over them take more than the {limits.MaxWalkSteps:N0} steps Swarf allows a FreeCAD document, so the document isn't read."),
                             "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.")
                         {
                             Detail = FreeCadKerfSaid(failed),
-                        };
+                        },
+                        // Its table of shapes names more sub-shapes than are left of the document's (review 8, M1): Kerf builds
+                        // each name as it reads it, whether the root uses it or not, and a name is a part at a place, so Kerf
+                        // stops at what is left, before building more. What is left is of the names (ko25's review 1, N1).
+                        _ => new Refused("swarf.import-too-large", left < limits.MaxShapeParts
+                                ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The shape of {o.Said} in {fileName} names more sub-shapes in its table of shapes than the {left:N0} left of the {limits.MaxShapeParts:N0} Swarf reads in a FreeCAD document (the shapes before it named the rest), so it isn't read.")
+                                : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"The shape of {o.Said} in {fileName} names more sub-shapes in its table of shapes than the {limits.MaxShapeParts:N0} Swarf reads in a FreeCAD document (each a face, edge or other part), so it isn't read."),
+                            "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.")
+                        {
+                            Detail = FreeCadKerfSaid(failed),
+                        },
+                    };
                 }
 
                 // Placed with a scale as a whole (review 5, S1; its copy past the room given), or holding a placement that isn't

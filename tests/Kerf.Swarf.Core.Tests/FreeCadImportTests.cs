@@ -1199,6 +1199,31 @@ public sealed class FreeCadImportTests
     }
 
     [Fact]
+    public void The_walks_bound_is_the_documents_over_every_shape_read()
+    {
+        // Kerf's walks over each shape are bounded for the document too (ko25's review 1), so many shapes each made slow
+        // within a shape's limit (each of review 8's 1,100 boxes under chains took three minutes) can't add up to hours.
+        // Two shapes of 100 boxes: within twice one shape's steps both come in; one step fewer, the second is refused,
+        // and Kerf says the budget refused it. The tests' bound is smaller; the rule is the same.
+        var shape = Brep(Shared(10, 10));
+        var counted = new Kerf.Exchange.BrepBudget(long.MaxValue, long.MaxValue, long.MaxValue);
+        using (var stream = new MemoryStream(shape))
+        {
+            Assert.True(Kerf.Exchange.Brep.Read(stream, null, counted, Token).IsSuccess);
+        }
+
+        var steps = counted.WalkStepsUsed;
+        Assert.True(steps > 0);
+        var doc = Fcstd([new Fc("A", "Part::Compound") { ShapeBytes = shape }, new Fc("B", "Part::Compound") { ShapeBytes = shape }], gui: false);
+        Assert.Equal(200, FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxWalkSteps = 2 * steps }).Bodies.Count);
+        var refused = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxWalkSteps = (2 * steps) - 1 }));
+        Assert.Equal("swarf.import-too-large", refused.Code);
+        Assert.Equal(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"The shape of \"B\" in two.FCStd, with every shape's before it, lists its parts, or its edges' curves, so many times over that Kerf would take too long to read them: Kerf's walks over them take more than the {(2 * steps) - 1:N0} steps Swarf allows a FreeCAD document, so the document isn't read."), refused.Said);
+        Assert.Matches($@"^Kerf: exchange\.limit-exceeded \(count \d+, limit {steps - 1}\)$", refused.Detail);
+    }
+
+    [Fact]
     public void Twenty_thousand_placed_copies_moved_once_twice_or_three_times_still_come_in()
     {
         // FreeCAD writes a placement or two for each placed part of a shape: a compound of 20,000 copies of a box, each moved
@@ -2041,13 +2066,13 @@ public sealed class FreeCadImportTests
         var named = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(Holding(Repeated(Brep(Box(1, 1, 1)), "Sh", 200_000)), "n.FCStd", Token,
             new FreeCadDocument.FreeCadLimits { MaxShapeParts = 100_000 }));
         Assert.Equal("swarf.import-too-large", named.Code);
-        Assert.Equal("The shape of \"Array\" (C) in n.FCStd names more sub-shapes in its table of shapes than the 100,000 faces, edges and other parts Swarf reads in a FreeCAD document, so it isn't read.", named.Said);
+        Assert.Equal("The shape of \"Array\" (C) in n.FCStd names more sub-shapes in its table of shapes than the 100,000 Swarf reads in a FreeCAD document (each a face, edge or other part), so it isn't read.", named.Said);
         Assert.Matches(@"^Kerf: exchange\.limit-exceeded \(count 100001, limit 100000\)$", named.Detail);
-        // With shapes read before it, what is left: the box before it named 61.
+        // With shapes read before it, what is left of the names: the box before it named 61 (its parts are 86).
         var second = Assert.Throws<Refused>(() => FreeCadDocument.OpenFreeCad(
             Fcstd([new Fc("A", "Part::Box") { Shape = Box(1, 1, 1) }, new Fc("C", "Part::Compound") { Label = "Array", ShapeBytes = Repeated(Brep(Box(1, 1, 1)), "Sh", 99_980) }], gui: false),
             "s.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxShapeParts = 100_000 }));
-        Assert.Contains("than the 99,939 left of the 100,000 faces, edges and other parts", second.Said, StringComparison.Ordinal);
+        Assert.Contains("than the 99,939 left of the 100,000 Swarf reads in a FreeCAD document (the shapes before it named the rest)", second.Said, StringComparison.Ordinal);
 
         // Kerf reads the table as a stream of words, whatever its line breaks (review 8, M1), and counts every name as it reads
         // it: INTERNAL and EXTERNAL, which OCCT writes, and the names on the flags' own line, each refused as Kerf counts

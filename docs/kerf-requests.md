@@ -128,6 +128,12 @@ character; the reader's workarounds are gone (C28):*
   failure.*
 - *Answered: **an orientation OCCT doesn't write is refused** (decision 6206): `x25 0` is `exchange.malformed`, where it
   read as a forward name; such a shape is said unreadable.*
+- *Open, if the owner wants the bound lower (ko25's review 1, S1): Kerf builds every entry of a BREP's tables, and
+  geometry nothing uses, bounded only by the bytes, so one shape at the FreeCAD reader's 256 MB can hold about 3 GB
+  (7,500,000 unused vertices, or 20,000,000 unused 2D lines, each from about a megabyte zipped). Read or refused within
+  seconds, Cancel heard, so not a hang. A request would be a budget of entries and geometry, as of names; and, to
+  refuse the shell of 4,000,000 names unbuilt, a count of parts at every place (`1 + Σ children` an entry) as the
+  table is read.*
 
 ## Taking Kerf 0.10.0-offline.24
 
