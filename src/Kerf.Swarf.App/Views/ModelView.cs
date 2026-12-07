@@ -215,9 +215,13 @@ public sealed partial class ModelView : UserControl
                     }
                     catch (Exception x) when (Core.KerfFaults.Catches(x, asWas: false, out var threw))
                     {
+                        // Kerf's code only where Kerf marked the refusal as its own: one told by its frames alone would read
+                        // as engine.fault, a bug, beside words that say Kerf refused (as Choose.Whose sorts it).
                         return ((SceneItem?)null, threw == Core.KerfThrew.Bug
-                            ? $"Kerf met a fault of its own meshing them, a bug in Kerf ({Core.KerfFaults.Fault})."
-                            : $"Kerf couldn't mesh them to draw ({(x is Kerf.Modeling.ModelingException m ? m.Error.Code.Value : Kerf.Diagnostic.FromException(x).Code.Value)}).");
+                            ? $"Kerf met a fault of its own meshing them, a bug in Kerf, not a problem with the sketch; please report it ({Core.KerfFaults.Fault})."
+                            : x is Kerf.Modeling.ModelingException m ? $"Kerf couldn't mesh them to draw ({m.Error.Code.Value})."
+                            : Kerf.Diagnostic.IsKernelFailure(x) || Kerf.Diagnostic.IsKernelArgumentError(x) ? $"Kerf couldn't mesh them to draw ({Kerf.Diagnostic.FromException(x).Code.Value})."
+                            : "Kerf couldn't mesh them to draw.");
                     }
                 });
                 if (version != _version || _store.State.Sketching?.Node != grab.Node)
@@ -2360,14 +2364,17 @@ public sealed partial class ModelView : UserControl
 
     /// <summary>What the status line says where shapes drawn beside the one shown couldn't be meshed for the view and are
     /// left out, the rest shown, before how many.</summary>
-    public const string BesideMeshFailed = "couldn't be meshed for the view, so not shown; the rest is (Kerf's words are in this line's tip)";
+    public const string BesideMeshFailed = "couldn't be meshed for the view, so not shown; the rest is (why is in this line's tip)";
 
     /// <summary>
-    /// A shape drawn beside the one shown, meshed for the scene, or null where it can't be meshed, its failure kept in
+    /// A shape drawn beside the one shown, meshed for the scene, or null where Kerf can't mesh it, what was wrong kept in
     /// <paramref name="failed"/> to be said: one such shape is left out, never taking the rest of the view with it. From Kerf
     /// 0.10.0-offline.22 (its decisions 5201 to 5203) a shape none of whose faces meshes fails (<c>meshing.failed</c>) where
-    /// it gave an empty mesh. Caught whatever was thrown, as the view's load catches what any mesh throws, and its mesh
-    /// forgotten, so the next result is tried afresh.
+    /// it gave an empty mesh. Sorted by the one rule for what Kerf throws (C10, <see cref="Core.KerfFaults.Catches(Exception, bool, out Core.KerfThrew)"/>):
+    /// Kerf's refusal is said with Kerf's words in the tip; a bug in Kerf as Kerf's (<c>engine.fault</c>), to be reported;
+    /// anything else as a fault of Swarf's own (or one this build can't place), to be reported, never under Kerf's name. All
+    /// three leave that shape out rather than go on: the view's load runs in a task nothing awaits, whose fault would reach
+    /// no one. The mesh is forgotten, so the next result is tried afresh.
     /// </summary>
     private static async Task<SceneItem?> Beside(string id, ModelShape shape, List<string> failed)
     {
@@ -2375,7 +2382,8 @@ public sealed partial class ModelView : UserControl
         {
             if (FailMeshing?.Invoke(shape) == true)
             {
-                throw new InvalidOperationException("meshing failed, as a test asked");
+                // As Kerf refuses: its own argument error, which it marks (a direction of no length).
+                _ = new Kerf.Geometry.Direction3D(0, 0, 0);
             }
 
             var mesh = await MeshOf(shape);
@@ -2385,7 +2393,12 @@ public sealed partial class ModelView : UserControl
         {
             Meshes.Remove(shape);
             Console.Error.WriteLine($"Swarf view: a shape beside the one shown couldn't be meshed. {e}");
-            failed.Add($"Kerf: {e.Message}");
+            failed.Add(Core.KerfFaults.Threw(e) switch
+            {
+                Core.KerfThrew.Refusal => $"Kerf: {e.Message}",
+                Core.KerfThrew.Bug => $"Kerf met a fault of its own meshing it, a bug in Kerf, not a problem with the model; please report it ({Core.KerfFaults.Fault}). Kerf: {e.Message}",
+                _ => $"A fault in Swarf's own code (or one this build can't place), not in Kerf or the model; please report it: {e.GetType().Name}: {e.Message}",
+            });
             return null;
         }
     }

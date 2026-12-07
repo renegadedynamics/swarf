@@ -255,8 +255,10 @@ public sealed class ModelBehindUiTests
             Assert.Null(view.Model.LoadFailure);
             var status = Find<TextBlock>(view, "ViewStatus");
             Assert.Contains("A shape drawn with it " + ModelView.BesideMeshFailed, status.Text);
-            Assert.DoesNotContain("as a test asked", status.Text);
-            Assert.Contains("Kerf: meshing failed, as a test asked", ToolTip.GetTip(status) as string ?? "", StringComparison.Ordinal);
+            // Kerf's refusal (here its marked argument error, as a test asks): Kerf's words in the tip, never on the line.
+            Assert.DoesNotContain("Kerf:", status.Text);
+            Assert.Contains("Kerf: ", ToolTip.GetTip(status) as string ?? "", StringComparison.Ordinal);
+            Assert.DoesNotContain("engine.fault", ToolTip.GetTip(status) as string ?? "", StringComparison.Ordinal);
         }
         finally
         {
