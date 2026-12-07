@@ -170,7 +170,7 @@ public static class DocScenes
         // Tutorial 5, patterns and programs (Examples.HolePlate).
         ["hole-plate"] = v => Example(v, Examples.HolePlate(), nodes: 6, select: 6),
 
-        // The examples page's sample models, each opened as the palette opens it, its last node selected.
+        // The examples page's sample models, each opened as the palette opens it, then its last node selected.
         ["gridfinity-bin"] = v => Sample(v, Examples.GridfinityBin()),
         ["insert-mount"] = v => Sample(v, Examples.InsertMount()),
         ["lidded-box"] = v => Sample(v, Examples.LiddedBox()),
@@ -814,8 +814,8 @@ public static class DocScenes
         await Settled(view);
     }
 
-    /// <summary>A sample model opened as the palette opens it (collapsed, as an opened graph starts), its last node, the
-    /// part, selected so the view shows it whole and the inspector its result.</summary>
+    /// <summary>A sample model opened as the palette opens it (collapsed, and nothing selected, as an opened graph starts),
+    /// then its last node, the part, selected so the view shows it whole and the inspector its result.</summary>
     private static async Task Sample(MainView view, Graph sample)
     {
         await view.OpenExampleAsync(sample, "Example");

@@ -591,8 +591,9 @@ key and Shift+F10 do everywhere. Still for the owner:
   or a number, and whether a helper solid left at the end counts as the model (C17, D20); the model's end, and the
   surroundings drawn after the model in every frame, are C17's proposals beside it. *Settled* (owner, 6 December 2026, conventions.md's triage, choice 3
   (b)): with nothing selected, export and `check` take the model's end and say which node they took where it isn't the
-  last; a selected node is exported as now. Not yet built: a small lane (`Exports.Items`, the command line and the
-  assistants). The model's end and the surroundings' order *settled* by use.
+  last; a selected node is exported as now. Built the same day (`ModelTaken`, through `Exports.Items`, the command line
+  and the assistants; C17), with the owner's two rulings on its review: a selected node the format can't take is
+  refused, and an imported mesh counts as a part. The model's end and the surroundings' order *settled* by use.
 - Whether a Pattern in a line or round a circle should warn when its copies overlap, as along a path they do (one
   argument, `overlaps:`, in `Patterned`): today four 10 mm cubes 5 mm apart become one 2,500 mm³ lump, unwarned, as the nodes' own words say.
 - A selector in a loop: remember every pass, or its first, so changing a count never leaves it unchecked (D6's open

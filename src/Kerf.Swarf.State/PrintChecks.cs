@@ -62,6 +62,10 @@ public sealed record PrintReport(NodeId Node, string What, PrintWayUp Orientatio
     /// shapes it was made of.</summary>
     public IReadOnlyList<ShownItem> Items { get; init; } = [];
 
+    /// <summary>Which node was taken, where it was the model's end and that isn't the graph's last node
+    /// (<see cref="ModelTaken.Said"/>): said with the findings, as an export says it with the file.</summary>
+    public Notice? Taken { get; init; }
+
     /// <summary>Whether every check ran to its end.</summary>
     public bool Finished { get; init; } = true;
 
@@ -156,17 +160,20 @@ public static class PrintChecks
         return more.Count == 0 ? report : report with { KerfWarned = [.. report.KerfWarned, .. more] };
     }
 
+    // What the print checks need of a node selected, said where it is refused (Exports.NodeFor).
+    private const string Needs = "the print checks need a solid";
+
     private static PrintReport Checking(AppState s, Printer printer, NodeId? node, bool withHidden, IProgress<double>? progress, CancellationToken cancellationToken)
     {
         // An imported mesh is triangles, a solid only where a node takes it as one (C28): its slopes could be read from them, but not its inside from
         // its outside where it isn't sound, and Swarf checks what it can measure truly. Said, with the way to a solid.
-        if ((node ?? Exports.NodeFor(s, ShapeFormat.ThreeMf)) is { } at && OffValue.Shown(s.ResultOf(at)) is MeshValue)
+        if ((node ?? Exports.NodeFor(s, ShapeFormat.ThreeMf, needs: Needs)) is { } at && OffValue.Shown(s.ResultOf(at)) is MeshValue)
         {
             throw new PrintCheckException($"{Tree.Label(s.Graph, at)} is an imported mesh, and Swarf checks overhangs and walls on solids: they are measured from the true surface. " +
                                           "Mesh to solid makes a closed mesh one; or check it in the slicer.", "swarf.print-mesh");
         }
 
-        var (id, what, whole, all) = Exports.Items(s, ShapeFormat.ThreeMf, node);
+        var (id, what, whole, all) = Exports.Items(s, ShapeFormat.ThreeMf, node, Needs);
         // An imported mesh beside the solids (a list's STL) is exported with them, but checked as a mesh is alone: not
         // at all, said by name, with the bed's fit, which is measured on what is checked. Only meshes: refused, as one is.
         var meshItems = all.Where(i => MeshValue.IsMesh(i.Shape)).ToList();
@@ -181,7 +188,11 @@ public static class PrintChecks
         // Which way up, from the face chosen for the bed found on the part now: as drawn while it is in doubt, said.
         var orientation = PrintFace.Of(s, id, whole);
         // The way up's own warnings: none within this taking, which says them, but said as the checks' should it have any.
-        var report = new PrintReport(id, what, orientation, printer, []) { Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies, KerfWarned = orientation.Warnings };
+        var report = new PrintReport(id, what, orientation, printer, [])
+        {
+            Graph = s.Graph, Items = items, Hidden = withHidden ? [] : s.View.HiddenBodies, KerfWarned = orientation.Warnings,
+            Taken = Exports.Taken(s, ShapeFormat.ThreeMf, node),
+        };
 
         if (items.Any(i => i.Shape is not Part))
         {
@@ -190,7 +201,7 @@ public static class PrintChecks
         }
 
         // The bodies the view shows, by the solids themselves, as an export leaves the hidden ones out.
-        var hidden = withHidden ? [] : Bodies.Of(s, Shown.For(s)).Bodies.Where(b => b.Hidden).Select(b => b.Solid).ToList();
+        var hidden = withHidden ? [] : Exports.Hidden(s, ShapeFormat.ThreeMf, node).Select(b => b.Solid).ToList();
         var checkedItems = new List<PrintItem>();
         var names = new List<IReadOnlyList<string>>();
         var left = 0;
@@ -661,6 +672,11 @@ public static class PrintChecks
         if (report.Printer.Problem is { } problem)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {problem} (swarf.print-preferences)");
+        }
+
+        if (report.Taken is { } taken)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"NOTE {taken.Message} ({taken.Code})");
         }
 
         foreach (var f in report.Findings)

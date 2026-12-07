@@ -239,6 +239,15 @@ how to use it all.
   mesh from the app, the command line and Claude. The Kerf Swarf is built on can't take a tolerance in millimetres, so
   small holes on a large part are meshed much finer than they need, and the file can be five to ten times larger: the
   guide's export page says so, and raising the tolerance makes it smaller.
+- **With nothing selected, exporting writes the model you see.** Where the graph ends in a sketch begun for the next
+  feature, a plane or a number, an export, the print checks, Check fit and `check` take the last node that makes a part,
+  the one the view shows as the model, where an export used to refuse the last node as not a solid; and they say which
+  node they took (`swarf.model-end-taken`). The same from the command line and Claude. An imported mesh counts as a
+  part of the model. A selected node is exported as before, and one the format can't take (a sketch, for an STL) is
+  refused, saying so, where it used to export the last node instead: **Esc** clears the selection to export the model.
+  An SVG or DXF still takes a sketch drawn last.
+- **A file opens with nothing selected,** where it selected its last node: the view shows what it did, and exporting
+  takes the model. **Esc** now ends by clearing the selection, after the picks, several selected and focus.
 - **For assistants:** `settings` and `table` tools (and `swarf settings`, `swarf table`, with `mine=keep|forget`);
   `parameter` takes a Choice.
 

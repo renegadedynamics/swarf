@@ -330,6 +330,10 @@ public sealed class StlUnitsUiTests
             await view.OpenAsync();
             await Settle(window, view);
             var id = view.Store.State.Graph.Nodes[0].Id;
+            // A file opens with nothing selected (the owner's ruling of 7 December 2026): the node selected, as a maker
+            // clicks it, so the inspector shows it.
+            view.Store.Dispatch(s => Commands.Select(s, id));
+            await Settle(window, view);
             var value = Assert.IsType<MeshValue>(view.Store.State.ResultOf(id));
             Assert.Equal(8 * 25.4, value.Health.Size.X, 1e-4); // held in single precision, as every mesh shown is
             Assert.Equal(["swarf.import-file-changed"], value.Warnings.Select(w => w.Code));

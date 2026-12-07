@@ -13,8 +13,10 @@ namespace Kerf.Swarf.State;
 /// </summary>
 /// <remarks>
 /// This is not the model the view ghosts behind the selected node (<see cref="Shown.End"/>, the last node that gives a
-/// part): whether an export should take that instead is the owner's question, still open (the roadmap, "For the
-/// owner"), and isn't decided here.
+/// part), which is what an export, the print checks, Check fit and <c>check</c> take with nothing selected
+/// (<see cref="ModelTaken"/>; the owner's ruling of 6 December 2026, the conventions triage's choice 3 (b)). They take
+/// this only where no node gives a part, and say which node they took where it isn't this one; a picture with no node
+/// draws this, as the view with nothing selected shows the last node.
 /// </remarks>
 public static class GraphResult
 {

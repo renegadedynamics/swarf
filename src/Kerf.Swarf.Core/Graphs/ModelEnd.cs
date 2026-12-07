@@ -12,11 +12,12 @@ namespace Kerf.Swarf.Core.Graphs;
 /// </summary>
 public static class ModelEnd
 {
-    /// <summary>Whether a value holds a part, as the view shows it: a part; a List one of whose items does; a Group whose
+    /// <summary>Whether a value holds a part, as the view shows it: a part, or an imported mesh (D19; the owner's ruling of
+    /// 6 December 2026: what an STL or a 3MF writes, so the model it ends); a List one of whose items does; a Group whose
     /// shape does; a node that is off, what it hands on.</summary>
     public static bool HoldsPart(Value? value) => value switch
     {
-        PartValue => true,
+        PartValue or MeshValue => true,
         OffValue { Passed: { } passed } => HoldsPart(passed),
         ListValue list => list.Items.Any(HoldsPart),
         GroupValue group => HoldsPart(group.Shape),

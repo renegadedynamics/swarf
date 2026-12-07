@@ -149,6 +149,9 @@ public sealed class VolumeOffTheUiThreadUiTests
         var window = new Window { Width = 1440, Height = 1200, Content = view };
         window.Show();
         view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, slot), "measure.swarf"));
+        // The slot selected before its result is the bowl, as opening selected it before a file opened with nothing selected
+        // (the owner's ruling of 7 December 2026).
+        view.Store.Dispatch(s => Commands.Select(s, slot.Id));
         await Settle(view);
         view.Store.Dispatch(s => Commands.WithResults(s, s.Graph, new Dictionary<NodeId, Value>(s.Results) { [slot.Id] = new PartValue(bowl) }, evaluating: false));
         view.Store.Dispatch(s => Commands.Select(s, slot.Id));

@@ -25,7 +25,7 @@ public static class ChatTools
             [("node", "string", "The node: its name, or its place (3, 6.body.2, hole:1).", true)]),
         new("check", "Every error and warning, with each node's place, each failure once at its root with what waits on it, and the graph's result.", []),
         new("print_check", McpTools.PrintCheckWords,
-            [("face", "string", "The face of the graph's result to put on the bed first (an edit), by number from 0, or as-drawn; leave out to keep it.", false),
+            [("face", "string", "The face of the model (its end, as the view shows it) to put on the bed first (an edit), by number from 0, or as-drawn; leave out to keep it.", false),
              ("turn_exports", "string", "yes or no: whether STL, 3MF and STEP exports turn the part the way up it prints; leave out to keep it.", false)]),
         new("fit_check", McpTools.FitCheckWords,
             [("bodies", "string", "The bodies to check, by name or number from 1, comma between: two or more, the pairs among them; one, it with every other. Leave out for every pair.", false),

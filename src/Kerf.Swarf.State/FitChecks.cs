@@ -127,6 +127,10 @@ public sealed record FitReport(NodeId Node, string What, double Gap, IReadOnlyLi
     /// check that met a bug in Kerf, <see cref="GraveWarnings"/>): said first, as nothing here makes up for them.</summary>
     public IReadOnlyList<Notice> Grave { get; init; } = [];
 
+    /// <summary>Which node was taken, where it was the model's end and that isn't the graph's last node
+    /// (<see cref="ModelTaken.Said"/>): said with the pairs, as an export says it with the file.</summary>
+    public Notice? Taken { get; init; }
+
     /// <summary>What Kerf warned in the check that no distance or intersection carried (a box, a Boolean's clean, an
     /// overlap's volume), each once, counted, naming the bodies or pairs it arose in: said apart, as "Kerf warned in the
     /// check", never among what wasn't checked, and never under a summary that sounds sure.</summary>
@@ -298,7 +302,7 @@ public static class FitChecks
         var (id, what, items) = Take(null, () => ItemsOf(s, node));
         // The bodies hidden in the view, each known within its own item as the view's list knows it (Bodies.Of): two
         // identical copies in one place are two bodies, and hiding one leaves the other.
-        var hidden = withHidden ? new HashSet<(string, int)>() : Take(null, () => Bodies.Of(s, Shown.For(s)).Bodies.Where(b => b.Hidden).Select(b => (b.Item, b.Index)).ToHashSet());
+        var hidden = withHidden ? new HashSet<(string, int)>() : Take(null, () => Exports.Hidden(s, ShapeFormat.ThreeMf, node).Select(b => (b.Item, b.Index)).ToHashSet());
         var bodies = new List<Checked>();
         var missed = new List<FitLine>();
         var left = 0;
@@ -385,6 +389,7 @@ public static class FitChecks
         var report = new FitReport(id, what, gap, [.. bodies.Select(b => b.Body)], [])
         {
             Graph = s.Graph, Hidden = withHidden ? [] : s.View.HiddenBodies, GapChosen = gapChosen, Grave = GraveWarnings.On(s, id),
+            Taken = Exports.Taken(s, ShapeFormat.ThreeMf, node),
         };
 
         // Which pairs: all, or those among the bodies asked for (one: it with every other).
@@ -512,15 +517,18 @@ public static class FitChecks
         _ => 7,
     };
 
+    // What Check fit needs of a node selected, said where it is refused (Exports.NodeFor).
+    private const string Needs = "Check fit needs a solid or an imported mesh";
+
     // The node checked, how it is named, and its items: as an export takes them, or a mesh node's alone.
     private static (NodeId Id, string What, IReadOnlyList<ShownItem> Items) ItemsOf(AppState s, NodeId? node)
     {
-        if (Exports.NodeFor(s, ShapeFormat.ThreeMf, node) is { } at && OffValue.Shown(s.ResultOf(at)) is MeshValue mesh)
+        if (Exports.NodeFor(s, ShapeFormat.ThreeMf, node, Needs) is { } at && OffValue.Shown(s.ResultOf(at)) is MeshValue mesh)
         {
             return (at, ShapeExport.What(s.Graph, at, s.Results), [new ShownItem(at.Value, at, mesh.Shown)]);
         }
 
-        var (id, what, _, items) = Exports.Items(s, ShapeFormat.ThreeMf, node);
+        var (id, what, _, items) = Exports.Items(s, ShapeFormat.ThreeMf, node, Needs);
         return (id, what, items);
     }
 
@@ -1709,6 +1717,11 @@ public static class FitChecks
         foreach (var grave in report.Grave)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"WARNING, AS SERIOUS AS AN ERROR: {grave.Message} ({grave.Code}){(grave.Detail is { } d ? $"\n  Kerf: {d}" : "")}");
+        }
+
+        if (report.Taken is { } taken)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"NOTE {taken.Message} ({taken.Code})");
         }
 
         foreach (var p in report.Pairs)

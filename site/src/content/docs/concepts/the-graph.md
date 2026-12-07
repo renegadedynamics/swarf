@@ -322,7 +322,8 @@ reference is refused on opening.
 To tidy a model, select several steps and act on them together. **Ctrl+click** (**Cmd+click** on a Mac) a row to add
 it to the selection, or to take it out; **Shift+click** selects every row from the one you clicked first to this one;
 **Shift+Up** and **Shift+Down** do the same from the keyboard; and **Ctrl+A** (**Cmd+A**) selects every node in the
-block, or every top node. **Esc** keeps only one again, as does a plain click on any row.
+block, or every top node. **Esc** keeps only one again, as does a plain click on any row; a further **Esc** lets go of
+that one too, leaving nothing selected (the view then shows the last node, and an export takes the model).
 
 Nodes selected together are side by side in one block, or all at the top, as everything below works on neighbours: a
 Ctrl+click or Shift+click on a node inside another block starts a new selection there, and Swarf says so. One of them,
@@ -375,8 +376,9 @@ area, a number with its unit. The inspector gives the result's properties in ful
 area, size, how many separate solids it is (a part that looks like one but is several pieces that don't touch prints
 as loose pieces), and its faces, edges and vertices.
 
-The graph's result is its **last node's**: that's what you export for printing, unless you select another solid node
-to export that instead.
+The graph's result is its **last node's**. What you export for printing is **the model**: the last node that makes a
+part (an imported mesh counts), which is the last node unless the graph ends in a sketch begun for the next feature, a
+plane or a number. Select another solid node to export that instead.
 
 ## Errors and warnings on nodes
 

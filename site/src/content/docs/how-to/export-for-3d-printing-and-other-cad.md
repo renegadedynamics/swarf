@@ -12,11 +12,17 @@ nothing but where to save: the choices below are there if you want them.
 ## Which result is exported
 
 The **selected node's** result, when it's a solid (or, for STEP, a sketch too): select a part on the way to the graph's
-result, or one of several parts the graph makes, and export it. Otherwise, with no node selected or a node selected that
-isn't a shape, the graph's result: the **last node** of the graph, at the top level. A selected list or group writes
-what the view shows for it: a list's shapes together, a group's shape. The banner names the node it wrote and what the
-file holds, as in "Exported node 10's result as Bracket.3mf: 5,142 triangles, 56 KB, to 0.01 mm.", so you can tell
-which one it was and what it cost.
+result, or one of several parts the graph makes, and export it. A selected node the format can't take (a sketch, for an
+STL) is refused, saying why: press **Esc** to clear the selection and export the model, or select a part. A file opens
+with nothing selected. With no node selected, **the
+model**, as the view shows it: the last node of the graph, at the top level, that makes a part, an imported mesh
+included (or a list or group with one in it). Where the graph ends in a sketch begun for the next feature, a plane or a
+number, that's the part before them, the one the view shows behind the sketch, and the banner says so: "Took node 10
+(bracket), the model's end, as the view shows it: node 11 (circle1), after it, gives no part, so isn't part of the
+model." An SVG or DXF still takes a sketch drawn last. A selected list or group writes what the view shows for it: a
+list's shapes together, a group's shape. The banner names the node it wrote and what the file holds, as in "Exported
+node 10's result as Bracket.3mf: 5,142 triangles, 56 KB, to 0.01 mm.", so you can tell which one it was and what it
+cost.
 
 **What is shown is what is exported.** A body you have hidden in the view (its eye off, in the list of bodies) is left
 out of the file, and the banner says so, with a button, **Export again with the hidden bodies**, for when you meant it
@@ -140,7 +146,7 @@ say so.
 ## From the command line, or an assistant
 
 `swarf export FILE 3mf --out PATH` (or `stl`, `step`, `svg`, `dxf`, `csharp`) does the same without opening Swarf;
-`--node NODE` exports a node other than the graph's result, and `--face N` a flat face of it as SVG or DXF. An
+`--node NODE` exports a node other than the model, and `--face N` a flat face of it as SVG or DXF. An
 assistant's `export` tool takes the same choices. Both write the same file, byte for byte, as the app does with nothing
 hidden, and say the same notes and every body written by name. They export the whole graph: a body you've hidden in
 the view is in their file, and an assistant's reply says so. The path must end with the format's extension, and a file
@@ -152,8 +158,10 @@ Every refusal and every note has a code in brackets, as in `(swarf.export-not-a-
 
 - **"The graph's result, node 5, failed: …":** the last node has an error, and no solid node is selected. Fix it first;
   the message repeats the node's error.
-- **"The graph's result, node 4, is 10 mm; STL mesh needs a solid":** the last node isn't a solid. STEP takes a sketch
-  too, and SVG and DXF take a sketch or a flat face.
+- **"The selected node, node 11 (circle1), is a sketch; STL mesh needs a solid":** the node selected isn't one the
+  format takes. Press **Esc** to clear the selection and export the model, or select a part.
+- **"The graph's result, node 4, is 10 mm; STL mesh needs a solid":** with nothing selected, no node of the graph makes
+  a part or holds an imported mesh. STEP takes a sketch too, and SVG and DXF take a sketch or a flat face.
 - **"… is still being worked out; try again when it's done":** a node is still running. Wait for it, then export again.
 - **"Every body of … is hidden in the view":** show one (its eye, or **Show all**) first.
 - **"… couldn't be started"**, after **Open in slicer**: the file was written, and the message says where; open it from

@@ -256,6 +256,12 @@ public sealed class FitPanel : UserControl
 
         var asked = _only is { Count: > 0 } only ? $", the pairs among {string.Join(", ", only)}" : "";
         _body.Children.Add(Wrapped($"Checked: {Lower(report.What)}, {(report.Bodies.Count == 1 ? "1 body" : $"{report.Bodies.Count} bodies")}{asked}.", Tokens.Text));
+        if (report.Taken is { } taken)
+        {
+            // Which node was checked, where the model's end isn't the graph's last node: said, as an export says it.
+            _body.Children.Add(Wrapped($"{taken.Message} ({taken.Code})", Tokens.Muted).Named("FitTaken"));
+        }
+
         _body.Children.Add(Gap(report));
         var list = new StackPanel { Spacing = 2, Name = "FitPairs" }.ListOf("Check fit's pairs");
         for (var i = 0; i < report.Pairs.Count; i++)

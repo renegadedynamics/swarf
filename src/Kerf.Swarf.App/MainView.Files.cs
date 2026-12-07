@@ -301,7 +301,8 @@ public sealed partial class MainView
 
     /// <summary>
     /// Exports the model as STL, 3MF, STEP, SVG or DXF, to a file the maker chooses: the selected node's result where the
-    /// format takes it, else the graph's result (<see cref="Exports"/>, as the command line and the assistants do). One
+    /// format takes it, else the model's end, as the view shows it, said where it isn't the last node (<see cref="Exports"/>,
+    /// as the command line and the assistants do). One
     /// action, no questions: the document's own export settings, every body shown, each named as the list of bodies names
     /// it. What was left out or approximated is said with the file; a body hidden in the view is left out, with a button to
     /// export again with it.
@@ -428,6 +429,8 @@ public sealed partial class MainView
     {
         var label = Tree.Label(s.Graph, file.Node);
         var message = $"Exported {label}'s result {where}: {Size(file, format, s.Graph.Settings.Export)}.";
+        // Which node was taken as the model, where it isn't the last node: a note, said first, never a warning.
+        var noted = string.Concat(file.Noted.Select(n => $" {n.Message} ({n.Code})"));
         var said = string.Concat(file.Warnings.Select(w => $" {(w.Grave ? NodeText.GraveLabel + ". " : "")}{w.Message}{(w.Detail is { } d ? $" Kerf: {d}" : "")} ({w.Code})"));
         var beside = more is { Count: > 0 } ? string.Concat(more.Select(m => $" {m}.")) : "";
         // What is neither a warning nor a refusal (the print checks not run on it): said, quietly, after.
@@ -438,7 +441,7 @@ public sealed partial class MainView
             : file.Turned && asDrawn is not null ? ("Export again as drawn", "ExportAsDrawn", asDrawn) : null;
         // A grave warning on what was exported (a check that met a bug in Kerf, on it or on what it was made from) is said as
         // seriously as an error.
-        ShowMessage(message + said + beside + remarks, error: file.Warnings.Any(w => w.Grave), warning: file.Warnings.Count > 0, waits: file.Warnings.Count > 0 ? true : null,
+        ShowMessage(message + noted + said + beside + remarks, error: file.Warnings.Any(w => w.Grave), warning: file.Warnings.Count > 0, waits: file.Warnings.Count > 0 ? true : null,
                     action: action, now: true);
     }
 

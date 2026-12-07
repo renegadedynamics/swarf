@@ -155,8 +155,10 @@ public sealed class SuppressKeptFileTests
         foreach (var node in graph.EveryNode().Where(n => HandingOn.CanSuppress(graph, n.Id)).ToList())
         {
             var off = graph.Replace(node with { Suppressed = !node.Suppressed });
+            // Opened with nothing selected, so what is exported is the model (ModelTaken).
             var s = Commands.WithResults(Commands.Opened(off, file), off, await evaluator.Evaluate(off, Token), evaluating: false);
-            var shown = GraphResult.Of(s) is { } model ? Core.Values.OffValue.Shown(s.ResultOf(model.Id)) : null;
+            var model = ModelTaken.Of(s);
+            var shown = model is null ? null : Core.Values.OffValue.Shown(s.ResultOf(model.Id));
             Core.Export.ShapeFile written;
             try
             {
@@ -165,12 +167,13 @@ public sealed class SuppressKeptFileTests
             catch (Core.Export.ShapeExportException)
             {
                 // Refused, saying why: right where the model shown is no solid, or every body of it is.
-                Assert.False(shown is PartValue { Part.IsEmpty: false } && Exports.NodeFor(s, Core.Export.ShapeFormat.Stl) == GraphResult.Of(s)?.Id && Shown.WholeOf(s, GraphResult.Of(s)!.Id) is null,
+                Assert.False(shown is PartValue { Part.IsEmpty: false } && Shown.WholeOf(s, model!.Id) is null,
                     $"{file}, {Name(graph, node)} {(node.Suppressed ? "on" : "off")}: the STL export refused a model that is a solid.");
                 continue;
             }
 
-            if (shown is PartValue part && written.Node == GraphResult.Of(s)!.Id)
+            Assert.Equal(model!.Id, written.Node);
+            if (shown is PartValue part)
             {
                 var volume = StlVolume(written.Data);
                 Assert.True(Math.Abs(volume - part.Part.Volume) <= 0.02 * Math.Max(1, part.Part.Volume),
@@ -205,20 +208,28 @@ public sealed class SuppressKeptFileTests
     public async Task With_nothing_suppressed_the_graphs_result_is_its_last_node_as_it_always_was(string file)
     {
         // D20: the graph's result is its last top-level node, whatever it is (a sketch, a selection, a failure); suppress
-        // changes nothing of that where nothing is suppressed. Check's result, the export's node and a picture's agree.
+        // changes nothing of that where nothing is suppressed. The export's node is the model, its end as the view shows it
+        // (the owner's ruling of 6 December 2026, C17): the last node where it gives a part, or where none does; and the
+        // model's end, said (check says it after the graph's result), where the last node gives none.
         var graph = Open(file);
         if (HandingOn.Suppressed(graph).Count > 0)
         {
             return;
         }
 
-        var s = Commands.WithResults(Commands.Opened(graph, file) with { Selected = null }, graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
+        var s = Commands.WithResults(Commands.Opened(graph, file), graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
         var last = graph.Nodes[^1].Id;
         Assert.Equal(last, GraphResult.Of(s)!.Id);
+        var model = Shown.End(s, s.Graph.Nodes)?.Id ?? last;
         Assert.Equal(last, Problems.Of(s).ResultNode);
+        Assert.Equal(model == last ? null : model, Problems.Of(s).Model);
+        Assert.Equal(model == last, Problems.Of(s).Taken is null);
         foreach (var format in new[] { Core.Export.ShapeFormat.Stl, Core.Export.ShapeFormat.Step, Core.Export.ShapeFormat.Svg })
         {
-            Assert.Equal(last, Exports.NodeFor(s, format));
+            // An outline takes a sketch drawn last, as before.
+            var taken = format == Core.Export.ShapeFormat.Svg && OffValue.Shown(s.ResultOf(last)) is SketchValue ? last : model;
+            Assert.Equal(taken, Exports.NodeFor(s, format));
+            Assert.Equal(taken == last, Exports.Taken(s, format) is null);
         }
     }
 

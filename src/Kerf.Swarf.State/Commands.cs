@@ -2389,7 +2389,9 @@ public static partial class Commands
     public static AppState New(TableLibrary? library = null) => AppState.Empty with { Document = new object(), Library = library ?? TableLibrary.Swarf };
 
     /// <summary>A graph opened, with its nodes expanded as they were when it was last looked at (<see cref="Folding"/>);
-    /// collapsed otherwise. The app's tables (<paramref name="library"/>) are kept.</summary>
+    /// collapsed otherwise. The app's tables (<paramref name="library"/>) are kept. **Nothing is selected** (the owner's
+    /// ruling of 7 December 2026, C15): the view shows the last node, as it did with the last node selected, the model's
+    /// end ghosted behind a sketch drawn last; and an export takes the model (C27), where a sketch selected last refused.</summary>
     public static AppState Opened(Graph graph, string fileName, IReadOnlySet<NodeId>? expanded = null, TableLibrary? library = null) => AppState.Empty with
     {
         Library = library ?? TableLibrary.Swarf,
@@ -2397,7 +2399,6 @@ public static partial class Commands
         Graph = graph,
         Saved = graph,
         FileName = fileName,
-        Selected = graph.Nodes.Count > 0 ? graph.Nodes[^1].Id : null,
         Expanded = expanded ?? new HashSet<NodeId>(),
     };
 

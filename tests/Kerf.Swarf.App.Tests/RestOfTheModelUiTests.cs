@@ -400,7 +400,7 @@ public sealed class RestOfTheModelUiTests
         var block = Box("block", 10);
         var end = N("op.join", ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(block.Id))).WithName("model");
         var holes = SketchNodes.Create(Core.Sketching.Drawing.Rectangle).WithName("holes");
-        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, block, end, holes), "holes.swarf") with { Selected = null });
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(plate, block, end, holes), "holes.swarf")); // opens with nothing selected
         await Settle(view);
         Assert.Null(view.Store.State.Selected);
         Assert.Contains(end.Id.Value + Shown.ContextSuffix, view.Model.Session.Ghosts.Keys);

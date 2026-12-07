@@ -87,6 +87,17 @@ public sealed record ProblemList(IReadOnlyList<Problem> Items, bool Working, str
     /// <summary>The node whose result <see cref="Result"/> is: the graph's result (<see cref="GraphResult"/>).</summary>
     public NodeId? ResultNode { get; init; }
 
+    /// <summary>The model, as an export takes it with nothing selected (<see cref="ModelTaken"/>: its end, as the view shows
+    /// it), where it isn't the graph's result; null where it is.</summary>
+    public NodeId? Model { get; init; }
+
+    /// <summary>What <see cref="Model"/> is, as <see cref="Result"/> says the graph's result; null where there is none.</summary>
+    public string? ModelResult { get; init; }
+
+    /// <summary>Which node was taken as the model, where it isn't the graph's result (<see cref="ModelTaken.Said"/>): said
+    /// after the graph's result, as <c>check</c> says it.</summary>
+    public Notice? Taken { get; init; }
+
     /// <summary>The nodes suppressed (D2, "Suppress"), in the graph's order: never a problem, but always said, beside
     /// the problems, so a model with steps off is never taken for the whole of it.</summary>
     public IReadOnlyList<NodeId> Suppressed { get; init; } = [];
@@ -199,17 +210,21 @@ public static class Problems
         // As check says it: the last node's value, or that it failed or didn't run; passing over the nodes that are off,
         // as the model does (D2, "Suppress").
         var last = GraphResult.Of(s);
-        var result = last is null ? null : OffValue.Shown(s.ResultOf(last.Id)) switch
+        string? Said(Node node) => OffValue.Shown(s.ResultOf(node.Id)) switch
         {
-            null when s.ResultOf(last.Id) is OffValue => "nothing: every node is off",
+            null when s.ResultOf(node.Id) is OffValue => "nothing: every node is off",
             null => null,
             ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
             ErrorValue e => $"a failure: {e.Message}",
             var v => s.Graph.Settings.Show(v),
         };
-        return new ProblemList(items, working, result, Marks.Marked(s.Graph).Count)
+        // The model an export takes with nothing selected, its end as the view shows it, where that isn't the last: said too.
+        var model = ModelTaken.Of(s);
+        var taken = model is null ? null : ModelTaken.Said(s, model.Id);
+        return new ProblemList(items, working, last is null ? null : Said(last), Marks.Marked(s.Graph).Count)
         {
             ResultNode = last?.Id,
+            Model = taken is null ? null : model?.Id, ModelResult = taken is null || model is null ? null : Said(model), Taken = taken,
             Suppressed = Suppressing.Suppressed(s.Graph), OffWith = Suppressing.OffWith(s.Graph),
         };
     }

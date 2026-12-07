@@ -44,6 +44,10 @@ public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<Notice> W
     /// checks haven't been run on what was exported.</summary>
     public IReadOnlyList<string> Remarks { get; init; } = [];
 
+    /// <summary>Notes said with the file, each with its code, quieter than a warning and never counted as one: which node
+    /// was taken as the model where it isn't the graph's last node (<c>swarf.model-end-taken</c>).</summary>
+    public IReadOnlyList<Notice> Noted { get; init; } = [];
+
     /// <summary>Whether the bodies were turned the way up they print.</summary>
     public bool Turned { get; init; }
 }
