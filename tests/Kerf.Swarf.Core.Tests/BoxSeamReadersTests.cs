@@ -118,6 +118,64 @@ public sealed class BoxSeamReadersTests
         Assert.Equal("", Boxes.Of(new Box(10, 20, 30)).Said);
     }
 
+    // Kerf's own measured case (its MeasuredBoundsTests): an offset by 1 of a cone, a whole turn from its apex (a thickened
+    // cone's tip). Its box can't prove the apex off the face, so the box asked falls back, and from Kerf 0.10.0-offline.24
+    // (its decision 5501) is measured from a fine mesh: 1.414 by 1.414 by 0.2915 to within its tolerance, where the
+    // enclosure was 2.58 by 2.58 by 2.29.
+    private static Shape ApexOnItsEdge() =>
+        (Shape)Kerf.Construction.ShapeFactory.FromSurface(
+            new OffsetSurface(new RevolutionSurface(new LineCurve3D(new Point3D(0, 0, 0), new Direction3D(1, 0, -1)),
+                                                    new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))), 1),
+            (new Interval(0, 2 * Math.PI), new Interval(0, 0.4123)), checkResult: false).Value;
+
+    [Fact]
+    public void A_box_Kerf_measured_from_a_mesh_is_a_size_and_its_note_is_carried_by_whatever_reads_it_as_one()
+    {
+        var face = ApexOnItsEdge();
+        var kerfs = Boxes.Kerfs(face, optimal: true);
+        Assert.Equal(ShapeBoxKind.Measured, kerfs.Kind);
+        var boxed = Boxes.Of(face);
+        Assert.True(boxed.IsKnown);
+        Assert.True(boxed.IsMeasured);
+        Assert.Null(boxed.Fallback);
+        Assert.Equal("", boxed.Said);
+        Assert.Equal(Kerf.Measurement.MeasureOperations.BoxMeasured, boxed.Note?.Code);
+        Assert.Equal(kerfs.Tolerance, boxed.Tolerance);
+        Assert.InRange(boxed.Tolerance, 1e-6, 1e-3);
+        Assert.StartsWith(Boxes.MeasuredWords + " ", boxed.Noted, StringComparison.Ordinal);
+        Assert.EndsWith(" mm on each side", boxed.Noted, StringComparison.Ordinal);
+
+        // A size, and the face's own to within the tolerance: √2 across, and as tall as the offset reaches.
+        double sqrt2 = Math.Sqrt(2), height = ((1 + 0.4123) / Math.Sqrt(2)) - Math.Sqrt(0.5);
+        Assert.Equal(kerfs.Box, boxed.Box);
+        Assert.InRange(boxed.Box.Size.X, sqrt2, sqrt2 + (2.5 * boxed.Tolerance));
+        Assert.InRange(boxed.Box.Size.Z, height, height + (2.5 * boxed.Tolerance));
+
+        // Read as a figure within a surface's taking (Check fit, the print face, an export, Measure), its note is said there,
+        // once however often it is read; read only for a fineness to draw at, it isn't.
+        var taken = KerfWarnings.Taken(() => (boxed.Box, boxed.Known, boxed.TryGet(out _)));
+        Assert.NotEmpty(taken.Warnings);
+        Assert.All(taken.Warnings, w => Assert.Same(boxed.Note, w));
+        Assert.Equal("measurement.box-measured", Assert.Single(KerfWarnings.Said(taken.Warnings, "measure", "part")).Code);
+        Assert.Empty(KerfWarnings.Taken(() => boxed.TryGetQuietly(out _)).Warnings);
+        Assert.Empty(KerfWarnings.Taken(() => Boxes.ViewTolerances(face)).Warnings);
+
+        // In Swarf's words, with how closely and that Kerf's mesh is sampled, not proven, on an offset.
+        var said = Assert.Single(KerfWarnings.Said([boxed.Note!], "measure", "part"));
+        Assert.Equal("measurement.box-measured", said.Code);
+        Assert.StartsWith("Kerf couldn't work out a part's box exactly, so it measured it from a fine mesh: its size and where it lies are sure to within ",
+                          said.Message, StringComparison.Ordinal);
+        Assert.EndsWith(" mm on each side, by points sampled on its faces rather than proven, and that measured box is what the part went by.", said.Message, StringComparison.Ordinal);
+        Assert.Equal(boxed.Note!.Message, said.Detail);
+
+        // A size, so the view draws it at Kerf's own fineness for that box, unmarked.
+        var (view, known) = Boxes.ViewTolerances(face);
+        Assert.True(known);
+        Assert.Equal(boxed.Box.Diagonal * 0.1 / 100, view.Linear, 15);
+        // A hole through it reaches past it, by a box that holds it.
+        Assert.True(Holes.ThroughDepth(new Part(face)) > boxed.Box.Diagonal);
+    }
+
     [Fact]
     public void A_hole_through_a_part_Kerf_cant_bound_is_refused_never_3e100_long()
     {
