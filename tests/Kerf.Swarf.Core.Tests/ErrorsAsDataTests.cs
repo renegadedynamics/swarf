@@ -170,10 +170,10 @@ public sealed class ErrorsAsDataTests
     [Theory]
     // An edge with a face on one side only, which a fillet would leave as it was (its decision 5802).
     [InlineData("op.fillet", new[] { "modeling.fillet-failed", "fillet.not-rounded" }, "edges",
-                "The fillet can't round its edge (edge 0): it has a face on one side only (the border of a sheet or an open shell), so there is nothing to round between two faces, and Kerf refused it rather than leave it sharp unsaid.",
+                "The fillet can't round its edge (edge 0): it has a face on one side only (the border of a sheet or an open shell), so there is nothing to round between two faces. Kerf refused it, where it once left such an edge sharp without a word.",
                 "Leave that edge out of the fillet; to round it, make the shape a solid first (Thicken or Extrude it).")]
     [InlineData("op.chamfer", new[] { "modeling.chamfer-failed", "fillet.not-rounded" }, "edges",
-                "The chamfer can't round its edge (edge 0): it has a face on one side only (the border of a sheet or an open shell), so there is nothing to bevel between two faces, and Kerf refused it rather than leave it sharp unsaid.",
+                "The chamfer can't bevel its edge (edge 0): it has a face on one side only (the border of a sheet or an open shell), so there is nothing to bevel between two faces. Kerf refused it, where it once left such an edge sharp without a word.",
                 "Leave that edge out of the chamfer; to bevel it, make the shape a solid first (Thicken or Extrude it).")]
     // A shell whose walls, glued together, leave a gap (its decision 6008).
     [InlineData("op.shell", new[] { "offset.shell-open" }, "faces",
@@ -182,7 +182,7 @@ public sealed class ErrorsAsDataTests
     // A sharp corner Kerf can't carry on straight exactly (its decision 5303).
     [InlineData("op.thicken", new[] { "modeling.thicken-failed", "offset.mitre-not-straight" }, "faces",
                 "The face couldn't be thickened by 2 mm: face 0 curves across an edge where its sharp corner must carry on straight, and Kerf can't build that exactly, so it refused it rather than build it approximately.",
-                "Thicken the faces one at a time, or make the thick shape as one solid less another (Shell it, or Cut a smaller copy from a larger one), whose corners are rounded.")]
+                "Thicken by a different amount, or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")]
     public void Kerfs_new_refusals_are_said_for_what_they_are(string operation, string[] codes, string picked, string message, string tryThis)
     {
         var box = new Box(1, 1, 1);

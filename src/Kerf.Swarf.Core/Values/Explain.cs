@@ -154,7 +154,7 @@ public static class Explain
         // one side only (a sheet's border, an open shell's rim), which a fillet makes nothing of. Kerf refuses it rather
         // than give the shape back with that edge still sharp; its words, the detail, give where.
         new(["op.fillet", "op.chamfer"], ["fillet.not-rounded"], c =>
-            ($"The {c.Noun} can't round {Of(c.Where, c.Count("edges"), "edge")}{Unnamed(c.Where)}: {(c.Where.Count == 1 ? "it has" : "an edge picked has")} a face on one side only (the border of a sheet or an open shell), so there is nothing to {(c.Operation == "op.fillet" ? "round" : "bevel")} between two faces, and Kerf refused it rather than leave it sharp unsaid.",
+            ($"The {c.Noun} can't {(c.Operation == "op.fillet" ? "round" : "bevel")} {Of(c.Where, c.Count("edges"), "edge")}{Unnamed(c.Where)}: {(c.Where.Count == 1 ? "it has" : "an edge picked has")} a face on one side only (the border of a sheet or an open shell), so there is nothing to {(c.Operation == "op.fillet" ? "round" : "bevel")} between two faces. Kerf refused it, where it once left such an edge sharp without a word.",
              $"Leave that edge out of the {c.Noun}; to {(c.Operation == "op.fillet" ? "round" : "bevel")} it, make the shape a solid first (Thicken or Extrude it).")),
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
             ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : Figures(c) ?? $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
@@ -218,14 +218,18 @@ public static class Explain
              "Make the walls thinner, or shell it the other way; where a feature (a fillet, a taper, a small step) meets the opening, shell before adding it.")),
         // A thickening whose sharp (mitred) corner Kerf can't carry on straight exactly (Kerf 0.10.0-offline.24, its decision
         // 5303): a face curved across an edge that isn't one of its own lines (a sphere cut by a slanted plane, a free-form
-        // face cut by a Boolean). Swarf's Thicken asks Kerf's mitred corners (Kerf.Modeling's own), so Kerf's remedy, round
-        // corners, isn't Swarf's to choose; a shell's walls are rounded at their corners.
+        // face cut by a Boolean). Swarf's Thicken asks Kerf's mitred corners (Kerf.Modeling's own, each face thickened alone
+        // and the solids fused), so Kerf's remedy, round corners, isn't Swarf's to choose, and thickening the faces one at a
+        // time is what Kerf.Modeling does already. What does differ: another thickness, the thickening made before the cut
+        // that made the slanted edge, or the wall made another way (a Shell, whose corners are rounded; one solid less
+        // another), where the corner comes out rounded or stepped. No case of Swarf's is known to meet it: a face thickened
+        // alone has no neighbour to carry on to (a sphere cut by a slanted plane, thickened either way, builds).
         new(["op.shell", "op.thicken"], ["offset.mitre-not-straight"], c =>
             ((c.Operation == "op.shell" ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: " : $"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {c.Mm("thickness")}: ") +
              $"{Faces(c.Where, "a face")} curves across an edge where its sharp corner must carry on straight, and Kerf can't build that exactly, so it refused it rather than build it approximately.",
              c.Operation == "op.shell"
                  ? "Make the walls a different thickness, or shell the solid before the cut that made that edge."
-                 : "Thicken the faces one at a time, or make the thick shape as one solid less another (Shell it, or Cut a smaller copy from a larger one), whose corners are rounded.")),
+                 : "Thicken by a different amount, or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")),
         new(["op.shell", "op.thicken"], ["offset.cone-apex"], c =>
             ((c.Operation == "op.shell" ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: " : $"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {c.Mm("thickness")}: ") +
              $"{Faces(c.Where, "a face")} comes to a point that Kerf can't offset across and be sure it is right, so it refused it rather than give a solid of the wrong size. Kerf's words below give the point.",

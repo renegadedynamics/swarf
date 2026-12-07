@@ -162,6 +162,8 @@ public sealed class RevolvedSplineShellTests
         // Kerf's usual measure was further out than that (0.15% low at 0.5 mm) until Kerf 0.10.0-offline.24 (its decisions
         // 5401 to 5405, answering Swarf's request 60 (a)): it is now right to its own tolerance (7126.212768 against
         // 7126.212692 to 1e-10). Swarf still shows the finer figure (Volumes), never the usual one.
+        // On Windows this is checked at 0.5 mm only: at 2 mm the shell is refused first there (the known Windows failure,
+        // its IsType above), so the 2 mm figure rests on the other platforms' runs.
         Assert.InRange(made.Part.Volume, finer * (1 - 1e-6), finer * (1 + 1e-6));
         var shown = Operations.Volumes.Of(made.Part);
         Assert.True(shown.Confirmed);
@@ -238,8 +240,9 @@ public sealed class RevolvedSplineShellTests
         static string F(double x) => Math.Round(x, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         TestContext.Current.TestOutputHelper?.WriteLine($"overlap: to 1e-10 {finer}, Kerf's usual {shared.Volume}");
         // Kerf's usual figure was off on the shell's offset faces until Kerf 0.10.0-offline.24 (its decisions 5401 to 5405,
-        // Swarf's request 60 (a)); now the two agree to the places said (7054.8505 and 7054.8506), so the overlap is said
-        // by the fine figure, which is also Kerf's usual one to its tolerance.
+        // Swarf's request 60 (a)); now the two agree to the three places the message gives (7054.8505 and 7054.8506), so
+        // this test can no longer tell which figure the message took: it holds the usual figure right, and the message's
+        // figure the fine one's at those places, and no more.
         Assert.InRange(shared.Volume, finer * (1 - 1e-6), finer * (1 + 1e-6));
         Assert.Contains($"overlaps the part it is placed against by {F(finer)} mm³", overlap.Message, StringComparison.Ordinal);
     }
