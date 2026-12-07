@@ -74,8 +74,8 @@ features, constraints or expressions. To change the part, change it in FreeCAD, 
 A `.FCStd` is a zip, read with the same care as a 3MF: no more files, bytes or nesting than any real document needs, and
 nothing that would lead outside it. Each shape is read by Kerf within limits on what its data can make the reading do,
 and one that lists its parts, or its edges' curves, so many times over that reading it would take too long is refused.
-What each shape holds is counted before it is read, each part counted every place it is used, so an array of
-arrays comes in (a 20 by 20 array of a 300-face part, or 500 screws with modelled threads), while a document holding
+Kerf counts what each shape's table lists as it reads it, and what each shape holds is counted as soon as Kerf has read
+it, each part counted every place it is used, so an array of arrays comes in (a 20 by 20 array of a 300-face part, or 500 screws with modelled threads), while a document holding
 more than 20,000 solids, or more than about a quarter of a million faces of real parts (230,000 to 350,000, depending on
 the part; five million faces, edges and other parts, each counted every place it is used), is refused as soon as the
 count passes the bound rather than read for minutes; the shapes counted before that point have been read by then, so a

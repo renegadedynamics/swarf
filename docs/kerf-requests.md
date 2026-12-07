@@ -101,6 +101,34 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.10.0-offline.25
+
+*7 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 391fdafde, which adds to offline.24
+the BREP read's follow-ups for Swarf's FreeCAD reader (Kerf's `fix/brep-read-followups`, its decisions 6201 to 6206)
+and a regression test of Kerf's own. Taken by `kerf/offline-25-brep-budget`. Swarf compiled unchanged (`ImportLimits`
+gains a ninth parameter, `MaxSubShapes`, and Swarf calls it by name and never deconstructs it). The four requests the
+FreeCAD reader worked round (offline.22's taking, below) are answered, and so is the orientation Kerf took from any
+character; the reader's workarounds are gone (C28):*
+
+- *Answered: **the sub-shapes a BREP read builds, bounded as it reads them, with Cancel heard inside an entry**
+  (decisions 6201 and 6203: `ReadLimits.MaxSubShapes`, every name in every entry charged before it is built, text and
+  binary; Cancel every 4,096 names). Swarf's own reading of each BREP's table of shapes (`FreeCadCount` and
+  `FreeCadBrep`, reviews 4 to 9) is deleted: the document's parts allowance is Kerf's budget of sub-shapes, and Kerf
+  refuses a shape past what is left before building more.*
+- *Answered: **what a read counted, or a budget shared by reads** (decision 6202: `BrepBudget`, passed to
+  `Brep.Read(stream, limits, budget, token)`, charged what each read counted of the work it did, `Exceeded` naming the
+  allowance that refused it). Each shape is read once against one budget for the document, where the reader read it up
+  to 14 times, doubling a guessed limit from 10, and charged up to twice Kerf's count. A refusal by the document's
+  placements or names is told by `BrepBudget.Exceeded`, a typed value.*
+- *Answered: **a scaled root said** (decision 6205: the warning `exchange.root-scaled` with its `scale`; the copy's
+  refusal gives `scale` too). The reader no longer gives the copy no room (`MaxExpandedShapes` 0) and tells the refusal
+  by its limit, 0: it reads the shape and leaves it out where Kerf says it scaled the root, told by the code and its
+  value.*
+- *Answered: **no writes to standard output** (decision 6204): what OCCT's readers print is given in the read's
+  failure.*
+- *Answered: **an orientation OCCT doesn't write is refused** (decision 6206): `x25 0` is `exchange.malformed`, where it
+  read as a forward name; such a shape is said unreadable.*
+
 ## Taking Kerf 0.10.0-offline.24
 
 *7 December 2026, for the offline period only (C5): Kerf's `integration/offline` at 5d968d011, which adds to offline.22
@@ -153,7 +181,8 @@ boxes known or not (decision 5051, `ShapeBox`; Swarf's request 66, its second ha
   throughout, refuses a placement that isn't rigid (`exchange.malformed`, `placement`, `departure`) and gives every fault
   as its failure (`engine.fault`). The FreeCAD reader's own reading of each BREP's table of placements (reviews 5 to 7)
   is gone; it reads each shape within Kerf's limits (C28).*
-- *Three things Kerf's read doesn't give, which Swarf works round (C28), each a request if the owner wants it cleaner:*
+- *Three things Kerf's read doesn't give, which Swarf works round (C28), each a request if the owner wants it cleaner
+  (**all three answered by Kerf 0.10.0-offline.25**, above, and the workarounds gone):*
   - *Kerf builds every sub-shape its table of shapes names, about 200 bytes apiece, bounded only by the data's bytes,
     and hears Cancel only between the table's entries: a shell naming one face 20,000,000 times (683 KB zipped) held
     4 GB, and one of 4,000,000 held Cancel for up to 2.2 s. So Swarf still counts the table of shapes itself, as Kerf
@@ -167,7 +196,7 @@ boxes known or not (decision 5051, `ShapeBox`; Swarf's request 66, its second ha
 - *Kerf's `Brep.Read` writes to standard output as it reads (OCCT's console lines: "File was not written with this
   version of the topology", "Not a TShape table", "Interrupted by the user"), seen in the FreeCAD reader's probes
   (review 8, N5). A library a desktop app reads files through shouldn't write to the console: a request to say these as
-  diagnostics, or not at all.*
+  diagnostics, or not at all. **Answered by Kerf 0.10.0-offline.25** (its decision 6204).*
 - *`CheckedBoundingBox` returns a `ShapeBox` (known, an enclosure or unknown, with its reason): the box seam (C32) reads
   it in place of the result, with Swarf's own words and rules as they were. `Renderer.DefaultMeshOptions` is a result.
   Request 66 (b) is answered (Kerf's mesh defaults cope with a box that isn't known); the seam's own fineness rule stays
