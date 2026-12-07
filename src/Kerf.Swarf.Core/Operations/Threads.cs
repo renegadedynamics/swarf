@@ -1059,7 +1059,7 @@ public static class Threads
 
         // Through, the screw passes the farthest the part reaches below any hole's start (its box, in the hole's frame), so
         // a part the axis leaves and enters again is threaded right through, as a plain hole goes through.
-        var reach = through ? at.Max(l => -Boxes.Of(new Plane(l).ToLocalCoords(target.Shape)).Box.Min.Z) : depth;
+        var reach = through ? at.Max(l => -Boxes.Of(new Plane(l).ToLocalCoords(target.Shape)).Holding.Min.Z) : depth;
         var rMajor = (major + allowance) / 2;
         var rMinor = (MinorOf(major, pitch) + allowance) / 2;
 

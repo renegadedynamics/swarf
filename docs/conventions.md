@@ -548,8 +548,10 @@ no size, and says nothing (Swarf's request 66).
   measured it from a fine mesh: its size and where it lies are sure to within … mm on each side"), and the exported
   program keeps it in `Warned.Said`. A read for a fineness to draw at alone carries nothing (`TryGetQuietly`), nor one
   for how far is far enough (`Holding`: a through hole's, a nut trap's or a thread's reach). A reader that compares a
-  box to a tolerance allows the box's own (`Boxed.Tolerance`) beside it, and where that leaves the answer open says so
-  or asks Kerf's exact check (a taper's reach, a mirror onto itself), never guessing by the box. The
+  box to a tolerance allows the box's own (`Boxed.Tolerance`) beside it where a box larger than the shape could make it
+  refuse a sound result or miss what it looks for, and where that leaves the answer open says so or asks Kerf's exact
+  check (a taper's reach, a mirror onto itself), never guessing by the box; where a larger box can only make it refuse,
+  loudly (Up to's piece seeming to reach the prism's far end), it takes the box as it is. The
   inspector's Size gives the figure and how closely. What Kerf still can't measure (its mesh fails, misses its deflection,
   or can't be kept to that hundredth) stays an enclosure or unknown, as before, and Kerf.Modeling's `BoundingBox` refuses
   it (`modeling.box-not-known`), which `Explain` says as a size not known. **The seam is reduced to what Kerf now does:**

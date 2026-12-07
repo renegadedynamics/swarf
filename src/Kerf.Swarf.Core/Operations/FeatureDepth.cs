@@ -181,7 +181,10 @@ public static class FeatureDepth
 
                 kept.Add(piece);
                 held += foot.Sum(f => f.Area);
-                // Reaching the prism's far end, the face didn't close it off there.
+                // Reaching the prism's far end, the face didn't close it off there. A box Kerf measured from a mesh (C32)
+                // may lie past the piece by its tolerance, so it can only make a piece seem to reach the end, and the Up to
+                // be refused as not closed off, loudly, never accepted wrongly: so its tolerance isn't allowed here, as it
+                // is where a box that seemed short of its figure would refuse a sound result (a taper's reach, below).
                 var height = (foot[0].Center() - starts[0]).Dot(way);
                 if (Along(piece, starts[0], way).Most >= height + reach - 1e-4)
                 {
@@ -216,7 +219,8 @@ public static class FeatureDepth
     {
         var normal = OneWay(faces, "go through the target");
         var start = faces[0].Center();
-        var box = Boxes.Of(target).Box;
+        // How far is far enough only: a box that holds the target (Boxed.Holding), its note not carried.
+        var box = Boxes.Of(target).Holding;
         var reach = box.Diagonal + (box.Center() - start).Magnitude + 1;
         (both, behind) = (false, 0);
         // The prism in line with the profile, both ways, is part of the question too: its warnings kept once, and one leaves

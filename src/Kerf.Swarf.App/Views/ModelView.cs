@@ -207,8 +207,9 @@ public sealed partial class ModelView : UserControl
                     }
 
                     // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11). Faces none of which
-                    // Kerf can mesh fail (meshing.failed, from Kerf 0.10.0-offline.22), where they gave an empty mesh: said
-                    // as this step's problem, by the one rule for what Kerf throws (C10), never leaving the drag's loop.
+                    // Kerf can mesh fail (meshing.failed, from Kerf 0.10.0-offline.22), where they gave an empty mesh: what
+                    // Kerf throws, sorted by the one rule (C10), is said as this step's problem and never leaves the drag's
+                    // loop; anything else goes on as thrown, as before.
                     try
                     {
                         return (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch)), (string?)null);
@@ -2372,7 +2373,8 @@ public sealed partial class ModelView : UserControl
     /// 0.10.0-offline.22 (its decisions 5201 to 5203) a shape none of whose faces meshes fails (<c>meshing.failed</c>) where
     /// it gave an empty mesh. Sorted by the one rule for what Kerf throws (C10, <see cref="Core.KerfFaults.Catches(Exception, bool, out Core.KerfThrew)"/>):
     /// Kerf's refusal is said with Kerf's words in the tip; a bug in Kerf as Kerf's (<c>engine.fault</c>), to be reported;
-    /// anything else as a fault of Swarf's own (or one this build can't place), to be reported, never under Kerf's name. All
+    /// anything else as a fault of Swarf's own, or, where this build can't tell whose, of Swarf's or Kerf's, to be reported,
+    /// never as Kerf's refusal. All
     /// three leave that shape out rather than go on: the view's load runs in a task nothing awaits, whose fault would reach
     /// no one. The mesh is forgotten, so the next result is tried afresh.
     /// </summary>
@@ -2380,11 +2382,7 @@ public sealed partial class ModelView : UserControl
     {
         try
         {
-            if (FailMeshing?.Invoke(shape) == true)
-            {
-                // As Kerf refuses: its own argument error, which it marks (a direction of no length).
-                _ = new Kerf.Geometry.Direction3D(0, 0, 0);
-            }
+            BesideThrows?.Invoke(shape)?.Invoke();
 
             var mesh = await MeshOf(shape);
             return await Task.Run(() => SceneItem.FromMesh(id, mesh));
@@ -2397,7 +2395,11 @@ public sealed partial class ModelView : UserControl
             {
                 Core.KerfThrew.Refusal => $"Kerf: {e.Message}",
                 Core.KerfThrew.Bug => $"Kerf met a fault of its own meshing it, a bug in Kerf, not a problem with the model; please report it ({Core.KerfFaults.Fault}). Kerf: {e.Message}",
-                _ => $"A fault in Swarf's own code (or one this build can't place), not in Kerf or the model; please report it: {e.GetType().Name}: {e.Message}",
+                // Not Kerf's by its marks, and where this build can't read the frames that would say (the web app compiled
+                // ahead of time, where every bug in Kerf it doesn't mark lands here), Swarf's or Kerf's: said so (as
+                // Choose.FaultSaid says it), never put on Swarf alone.
+                _ when Core.KerfFaults.Whose(e) == Core.FaultOf.Unknown => $"A fault in Swarf or in Kerf (Swarf can't tell which here), not in the model; please report it: {e.GetType().Name}: {e.Message}",
+                _ => $"A fault in Swarf's own code, not in Kerf or the model; please report it: {e.GetType().Name}: {e.Message}",
             });
             return null;
         }
