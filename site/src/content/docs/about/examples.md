@@ -10,8 +10,8 @@ choose it. The first five are the finished parts of the [tutorials](/swarf/tutor
 compare with your own, or change its sizes and watch the rest follow. The last three are [sample models](#sample-models):
 real parts to print, each showing something Swarf does well. They're in the desktop app and the web app alike.
 
-Each picture below is Swarf with the example open as it opens, nothing selected and the view showing its last node, made
-by the site's build as the guide's other pictures are ([about these pictures](/swarf/#about-these-pictures)).
+Each picture below is Swarf with the example open and its last node selected, made by the site's build as the guide's
+other pictures are ([about these pictures](/swarf/#about-these-pictures)).
 
 ## A bracket
 
@@ -56,7 +56,7 @@ in [patterns and programs](/swarf/tutorials/patterns-and-programs/).
 ## Sample models
 
 Each of these is a part you can print as it is, or change to suit. Each picture is the sample as the palette opens it,
-nothing selected and the view showing its last node.
+its last node selected.
 
 ### A Gridfinity bin
 

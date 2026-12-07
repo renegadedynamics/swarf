@@ -696,7 +696,8 @@ public sealed partial class MainView
     internal IReadOnlyList<WindowCommand> WindowCommands() =>
     [
         new("app.step-back", "Step back", "Esc: closes the list of what's under the pointer; else cancels choosing edges or faces; else steps back in sketch mode; " +
-            "else lets go of a handle; else of the picks; else of all but one of several nodes selected; else stops focusing on a shape.", () => null, StepBack),
+            "else lets go of a handle; else of the picks; else of all but one of several nodes selected; else stops focusing on a shape; " +
+            "else lets go of the one node selected.", () => null, StepBack),
         new("app.enter", "Name the node, with Enter", "Enter, where nothing is pending (choosing, a spline, a dimension, which take Enter first): names the selected node.",
             () => null, Enter),
         new("app.palette", "Open the palette", "To add a node or run any command.", () => null, () =>

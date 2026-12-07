@@ -322,7 +322,8 @@ reference is refused on opening.
 To tidy a model, select several steps and act on them together. **Ctrl+click** (**Cmd+click** on a Mac) a row to add
 it to the selection, or to take it out; **Shift+click** selects every row from the one you clicked first to this one;
 **Shift+Up** and **Shift+Down** do the same from the keyboard; and **Ctrl+A** (**Cmd+A**) selects every node in the
-block, or every top node. **Esc** keeps only one again, as does a plain click on any row.
+block, or every top node. **Esc** keeps only one again, as does a plain click on any row; a further **Esc** lets go of
+that one too, leaving nothing selected (the view then shows the last node, and an export takes the model).
 
 Nodes selected together are side by side in one block, or all at the top, as everything below works on neighbours: a
 Ctrl+click or Shift+click on a node inside another block starts a new selection there, and Swarf says so. One of them,
