@@ -41,7 +41,7 @@ public sealed class ListingTests
     // A 10 mm box two of whose edges, two of whose faces and two of whose vertices share a hash.
     private static Part Collided()
     {
-        var box = Solid.MakeBox(10, 10, 10);
+        var box = global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape;
         var shape = (Shape)box;
         var edges = shape.AllEdges();
         SameHash(edges[0], edges[1]);

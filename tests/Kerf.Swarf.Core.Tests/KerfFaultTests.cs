@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -92,8 +93,8 @@ public sealed class KerfFaultTests
         // The kernel's 2D fillet and chamfer compose theirs alike, with fillet.interrupted; Swarf meets them only through
         // Kerf.Modeling's 2D chamfer, which it doesn't call, so this is any way in.
         var fault = Fault();
-        var corner = Kerf.Topology.Vertex.Make(0, 0, 0).AsShape();
-        var tried = Kerf.Topology.Vertex.Make(10, 0, 0).AsShape();
+        var corner = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0)).AsShape();
+        var tried = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(10, 0, 0)).AsShape();
         var own = "A fillet of radius 1E-09 couldn't be built at the corner at (0, 0, 0): the kernel's 2D fillet and chamfer builder failed there without saying why.";
         var kerf = ErrorValue.From([Error("fillet.failed", own).WithShapes([corner]),
                                     Error("fillet.interrupted", "While trying a larger size (a fillet of radius 1E-07) at the corner at (10, 0, 0), the kernel met a fault (a bug); its details follow.").WithShapes([tried]),

@@ -1600,7 +1600,7 @@ public static partial class DrawingSketch
         {
             case FaceOf f:
                 kerf.KerfCalls++;
-                return [Mended(Face.Make(wire(f.Outer), f.Holes.Select(wire)))];
+                return [Mended(global::Kerf.Construction.ShapeFactory.FromWires(wire(f.Outer), f.Holes.Select(wire), planarOnly: true, fix: true).Value)];
             case RegionsOf r:
                 kerf.KerfCalls++;
                 return Regions(r, plan, cancellationToken);
@@ -1614,7 +1614,7 @@ public static partial class DrawingSketch
     // The regions of some loops' curves, each kept where its rule keeps it.
     private static IEnumerable<Shape> Regions(RegionsOf r, Planned plan, CancellationToken cancellationToken)
     {
-        var made = Warned.Kept(Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf))));
+        var made = Warned.Kept(Kerf.Modeling.Operations.FindRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf))));
         if (!made.TryGetValue(out var sketch))
         {
             throw new InvalidOperationException("No regions.");
@@ -1677,10 +1677,10 @@ public static partial class DrawingSketch
     {
         if (pieces.All(p => p is LinePiece))
         {
-            return Wire.MakePolygon(pieces.Select(p => p.Start.To3D()));
+            return global::Kerf.Construction.ShapeFactory.Polygon([.. pieces.Select(p => p.Start.To3D())], closed: true).Value;
         }
 
-        var wire = Wire.Make(pieces.Select(EdgeOf));
+        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(pieces.Select(EdgeOf)).Value;
         return wire.IsClosed ? wire : throw new InvalidOperationException("Its pieces don't meet.");
     }
 
@@ -1729,7 +1729,7 @@ public static partial class DrawingSketch
     // drawing written with none of its regions.
     private static string RegionsCode(RegionsOf r, Planned plan)
     {
-        var made = Warned.Kept(Kerf.Modeling.Operations.MakeRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf))));
+        var made = Warned.Kept(Kerf.Modeling.Operations.FindRegions(r.Loops.SelectMany(i => plan.Loops[i].Select(EdgeOf))));
         var kept = made.TryGetValue(out var sketch) ? Kept(sketch, r, plan)
             : throw new Export.ExportException(Export.ExportException.Unwritten, "Kerf couldn't work out a drawing's regions again to write them, as the node did.");
         return $"DrawingRegions(new Edge[] {{ {string.Join(", ", r.Loops.SelectMany(i => plan.Loops[i]).Select(EdgeCode))} }}, new[] {{ {string.Join(", ", kept)} }})";
@@ -1921,10 +1921,10 @@ public static partial class DrawingSketch
     /// <summary>A piece as Kerf's edge, of the same kind (an arc too short for Kerf to resolve, as its chord).</summary>
     public static Edge EdgeOf(Piece piece) => Resolvable(piece) switch
     {
-        LinePiece l => Edge.MakeLine(l.From.To3D(), l.To.To3D()),
-        BezierPiece b => Edge.MakeBezier([.. b.Points.Select(p => p.To3D())]),
+        LinePiece l => global::Kerf.Construction.ShapeFactory.Line(l.From.To3D(), l.To.To3D()).Value,
+        BezierPiece b => new Bezier([.. b.Points.Select(p => p.To3D())]).Edge,
         ConicPiece c => Conic(c),
-        SplinePiece s => Edge.MakeBSpline(s.Control.Select(p => p.To3D()), s.Knots, s.Degree, s.Weights),
+        SplinePiece s => new BSpline(s.Control.Select(p => p.To3D()), s.Knots, s.Degree, s.Weights).Edge,
         _ => throw new ArgumentException("A piece of an unknown kind."),
     };
 
@@ -1937,7 +1937,7 @@ public static partial class DrawingSketch
     {
         var plane = Frame3D.At(c.Centre.To3D(), new Vector3D(c.Axis.X, c.Axis.Y, 0), new Vector3D(0, 0, 1));
         var (from, to) = ConicAngles(c);
-        return IsCircle(c) ? Edge.MakeCircle(c.Major, plane, Angle.FromDegrees(from), Angle.FromDegrees(to)) : Edge.MakeEllipse(c.Major, c.Minor, plane, Angle.FromDegrees(from), Angle.FromDegrees(to));
+        return IsCircle(c) ? global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(plane, c.Major), Angle.FromDegrees(from), Angle.FromDegrees(to)).Value).Value : Edge.MakeEllipse(c.Major, c.Minor, plane, Angle.FromDegrees(from), Angle.FromDegrees(to));
     }
 
     // Points this far from the origin (a kilometre) aren't a drawing of a part.

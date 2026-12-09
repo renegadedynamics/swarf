@@ -94,7 +94,7 @@ public static partial class BuiltIn
                 return new ErrorValue("swarf.sweep-path", "The path sketch has no open curves to follow: draw the path as lines, arcs and splines that enclose nothing.");
             }
 
-            var wires = Wire.Combine(PathOf(i["path"]));
+            var wires = global::Kerf.Modeling.Operations.ConnectEdges(PathOf(i["path"])).Value;
             if (wires.Count != 1)
             {
                 // Two pieces of path would sweep two solids, or one with a jump: say so rather than pick one.

@@ -189,7 +189,7 @@ public static class ConstrainedSketches
         // The points go in the sketch as vertices of their own, beside the faces: placing the sketch moves them with it,
         // extruding ignores them (Kerf extrudes faces), and a hole node finds them (Holes.PointsOf). The C# export makes the
         // same sketch (Drawing.CSharp).
-        var points = SketchInput.PointsWith(input.Points, followed.Derived).Select(p => (Shape)Vertex.Make(solution.GlobalPoint(p)));
+        var points = SketchInput.PointsWith(input.Points, followed.Derived).Select(p => (Shape)global::Kerf.Construction.ShapeFactory.VertexAt(solution.GlobalPoint(p)));
         return new(new SketchValue(new Sketch(faces.Concat(edges).Concat(points))) { Warnings = warnings }, solution);
     }
 
@@ -276,7 +276,7 @@ public static class ConstrainedSketches
         return everyClosedPath && regions.TryGetValue(out var made) ? Kerf.Result<Sketch>.Success(SketchFaces.Nested(made, curves.Select(e => (e.Id, (IShape)e.Edge))), regions.Diagnostics) : regions;
     }
 
-    private static Result<Sketch> Faces(IReadOnlyList<SketchEdge> curves) => Kerf.Modeling.Operations.MakeRegions(curves.Select(e => (IShape)e.Edge));
+    private static Result<Sketch> Faces(IReadOnlyList<SketchEdge> curves) => Kerf.Modeling.Operations.FindRegions(curves.Select(e => (IShape)e.Edge));
 
     /// <summary>The warning on a sketch with freedom left (C20).</summary>
     public const string NotFullyConstrained = "swarf.sketch-free";

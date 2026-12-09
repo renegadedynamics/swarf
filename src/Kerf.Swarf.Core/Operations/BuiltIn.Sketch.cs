@@ -122,7 +122,7 @@ public static partial class BuiltIn
         Chain = Chain.None,
         Evaluate = i =>
         {
-            var result = Kerf.Modeling.Operations.MakeText(i.Text("text"), i.Number("size"), i.Text("font"), fontStyle: StyleOf(i.Choice("style")),
+            var result = global::Kerf.Modeling.Text.Make(i.Text("text"), i.Number("size"), i.Text("font"), fontStyle: StyleOf(i.Choice("style")),
                 textAlign: (AlignOf(i.Choice("across")), AlignOf(i.Choice("down"))));
             if (!result.TryGetValue(out var sketch))
             {
@@ -263,7 +263,7 @@ public static partial class BuiltIn
                 return problem;
             }
 
-            var result = Kerf.Modeling.Operations.MakeRegions(curves);
+            var result = Kerf.Modeling.Operations.FindRegions(curves);
             if (!result.TryGetValue(out var sketch))
             {
                 return ErrorValue.From(result);

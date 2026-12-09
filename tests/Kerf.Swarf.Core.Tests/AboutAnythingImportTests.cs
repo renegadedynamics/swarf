@@ -43,7 +43,7 @@ public sealed class AboutAnythingImportTests
     {
         // Kerf's box 10 × 20 × 30 from the origin, through a STEP file: mirrored about YZ it runs −10 to 0; three in a
         // row 10 apart along X make one bar 30 long, 18,000 mm³.
-        var step = Imported(BuiltIn.ImportStepId, "box.step", Step(Solid.MakeBox(10, 20, 30)));
+        var step = Imported(BuiltIn.ImportStepId, "box.step", Step(global::Kerf.Construction.Primitives.Box(10, 20, 30).Value.Shape));
         var mirror = Graphs.Node.Create("op.mirror", 1, ("shape", Ref(step)), ("plane", PlaneOf("YZ")));
         var row = Graphs.Node.Create("op.pattern-line", 1, ("shape", Ref(step)), ("count", Plain(3)), ("spacing", Mm(10)));
         var results = await Run(step, mirror, row);

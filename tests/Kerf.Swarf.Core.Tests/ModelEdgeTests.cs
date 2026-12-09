@@ -590,7 +590,7 @@ public sealed class ModelEdgeTests
         // across. Its direction can't tell which end was the start, so the rule for a new model edge does (the end with the
         // smaller x, (−20, 0)), and the model edge says so, loud, naming itself.
         var stored = new ModelEdges.Projection("line", [new Kerf.Geometry.Point2D(0, -20), new Kerf.Geometry.Point2D(0, 20)]);
-        var edge = Kerf.Topology.Edge.MakeLine(new Kerf.Geometry.Point3D(20, 0, 0), new Kerf.Geometry.Point3D(-20, 0, 0));
+        var edge = global::Kerf.Construction.ShapeFactory.Line(new Kerf.Geometry.Point3D(20, 0, 0), new Kerf.Geometry.Point3D(-20, 0, 0)).Value;
         var value = ModelEdges.Project(new EdgesValue(new Kerf.Modeling.ShapeList<Kerf.Topology.Edge>([edge]), edge), PlaneValue.Named("XY")!, stored, "side");
         Assert.Equal((-20, 0, 20, 0), Ends(ModelEdges.Projection.From(value)!));
         var said = Assert.Single(value.Warnings);

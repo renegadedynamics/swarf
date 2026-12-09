@@ -357,11 +357,11 @@ public sealed class EllipseSplineTaperTests
         List<Point3D> poles = [middle, .. points.Select(p => new Point3D(p.X + dx, p.Y, 0)), middle];
         var spans = poles.Count - 3;
         List<double> knots = [0, 0, 0, .. Enumerable.Range(0, spans + 1).Select(i => (double)i), spans, spans, spans];
-        return Kerf.Topology.Face.Make(Kerf.Topology.Wire.Make([Kerf.Topology.Edge.MakeBSpline(poles, knots, 3)]));
+        return global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline(poles, knots, 3).Edge]).Value, planarOnly: true, fix: true).Value;
     }
 
     // A 20 × 30 rectangle to the blob's left.
-    private static Kerf.Topology.Face LeftOfBlob() => Kerf.Topology.Face.Make(Kerf.Topology.Wire.MakePolygon([new(-40, -30, 0), new(-20, -30, 0), new(-20, 0, 0), new(-40, 0, 0)], true));
+    private static Kerf.Topology.Face LeftOfBlob() => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([new(-40, -30, 0), new(-20, -30, 0), new(-20, 0, 0), new(-40, 0, 0)], closed: true).Value, planarOnly: true, fix: true).Value;
 
     [Theory]
     [InlineData(false)]

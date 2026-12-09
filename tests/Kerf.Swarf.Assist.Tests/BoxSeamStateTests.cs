@@ -102,7 +102,7 @@ public sealed class BoxSeamStateTests
     public void A_shape_neither_it_nor_its_edges_bounded_isnt_drawn_and_the_assistant_is_told_why()
     {
         // A face on an unbounded plane with no edges at all: Kerf's box is open, and there is no edge to take a fineness by.
-        var plane = new Part(new Shape[] { (Shape)Kerf.Topology.Face.FromPlane(Frame3D.XY) });
+        var plane = new Part(new Shape[] { (Shape)global::Kerf.Construction.ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY))).Value });
         var refused = Assert.Throws<AssistException>(() => Pictures.Draw(plane));
         Assert.StartsWith("Swarf can't draw the result: Kerf can't bound the shape", refused.Message, StringComparison.Ordinal);
     }

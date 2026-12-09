@@ -63,7 +63,7 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         // A plate's side 3.6 from an axis (a least wall of 1 mm beyond M5's 2.6), a boss's cylinder of radius 3.6 round it, and
         // two cubes 0.2 apart (the least gap): each proved to 1e-7, inside Checks.AtTheLine, so a check at the line is
         // settled by Kerf's proof, never sent to a check of its own.
-        var axis = (Kerf.Topology.Shape)Kerf.Topology.Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10));
+        var axis = (Kerf.Topology.Shape)global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value;
         var side = new Box(7.2, 20, 10).Shape.Faces().Single(f => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().X - 3.6) < 1e-9);
         var round = new Cylinder(3.6, 10).Shape.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         foreach (var (a, b, line) in new[] { ((Kerf.Topology.Shape)side, axis, 3.6), (round, axis, 3.6), (A.Shape, B.Shape, 0.2) })

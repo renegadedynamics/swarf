@@ -45,7 +45,7 @@ public static class MeshSolids
     {
         try
         {
-            return global::Kerf.Modeling.Operations.MakeMeshSolids(mesh, new global::Kerf.Meshing.MeshSolidOptions { MergeWarningThreshold = MergeWarning });
+            return global::Kerf.Modeling.Operations.MeshToSolids(mesh, new global::Kerf.Meshing.MeshSolidOptions { MergeWarningThreshold = MergeWarning });
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: e is System.ArgumentException, out var threw))
         {

@@ -141,7 +141,7 @@ public static class NutTraps
     /// </summary>
     public static System.Collections.Generic.List<(double From, double To)> Stretches(Part target, Point3D from, Vector3D direction, double length)
     {
-        var line = (Shape)Edge.MakeLine(from, from + direction * length);
+        var line = (Shape)global::Kerf.Construction.ShapeFactory.Line(from, from + direction * length).Value;
         var found = new System.Collections.Generic.List<(double From, double To)>();
         foreach (var piece in target.Shape.Intersect(new[] { line }))
         {
@@ -184,8 +184,8 @@ public static class NutTraps
     // A prism of a polygon in a hole's frame (points as X and Y), from one height to another.
     private static Shape Prism(System.Collections.Generic.IReadOnlyList<(double X, double Y)> outline, double low, double high)
     {
-        var wire = Wire.MakePolygon(outline.Select(p => new Point3D(p.X, p.Y, low)), close: true);
-        return Kerf.Topology.Solid.Extrude(Kerf.Topology.Face.Make(wire), new Vector3D(0, 0, high - low));
+        var wire = global::Kerf.Construction.ShapeFactory.Polygon([.. outline.Select(p => new Point3D(p.X, p.Y, low))], closed: true).Value;
+        return (Solid)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true).Value, new Vector3D(0, 0, high - low)).Value.Shape;
     }
 
     // A cylinder on a hole's axis, from one height to another.

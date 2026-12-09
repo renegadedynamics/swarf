@@ -24,7 +24,7 @@ public sealed class FreeCadImportTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static Shape Box(double x, double y, double z, double at = 0) =>
-        at == 0 ? Solid.MakeBox(x, y, z) : (Solid)Solid.MakeBox(x, y, z).Moved(Placement.Translation(new Vector3D(at, 0, 0)));
+        at == 0 ? global::Kerf.Construction.Primitives.Box(x, y, z).Value.Shape : (Solid)global::Kerf.Construction.Primitives.Box(x, y, z).Value.Shape.Moved(Placement.Translation(new Vector3D(at, 0, 0)));
 
     private static async Task<Value> Imported(byte[] bytes, string name = "part.FCStd") =>
         await ImportTests.Imported(BuiltIn.ImportFreeCadId, name, bytes);
@@ -78,7 +78,7 @@ public sealed class FreeCadImportTests
                                 </Property>
 
                 """ },
-            new Fc("Sketch", "Sketcher::SketchObject") { Shape = Kerf.Topology.Wire.MakePolygon([new(0, 0, 0), new(10, 0, 0), new(10, 10, 0), new(0, 10, 0)], true), Shown = false },
+            new Fc("Sketch", "Sketcher::SketchObject") { Shape = global::Kerf.Construction.ShapeFactory.Polygon([new(0, 0, 0), new(10, 0, 0), new(10, 10, 0), new(0, 10, 0)], closed: true).Value, Shown = false },
             new Fc("Pad", "PartDesign::Pad") { Shape = Box(10, 10, 2), Shown = true, Extra = """
                                 <Property name="Profile" type="App::PropertyLinkSub">
                                     <LinkSub value="Sketch" count="0"/>
@@ -98,7 +98,7 @@ public sealed class FreeCadImportTests
         [
             new Fc("Body", "PartDesign::Body") { Label = "Base", Shape = Box(10, 10, 10) },
             new Fc("Body001", "PartDesign::Body") { Label = "Arm", Shape = Box(1, 1, 1, at: 20) },
-            new Fc("Cylinder", "Part::Cylinder") { Label = "Pin", Shape = (Solid)Solid.MakeCylinder(1, 2).Moved(Placement.Translation(new Vector3D(40, 0, 0))) },
+            new Fc("Cylinder", "Part::Cylinder") { Label = "Pin", Shape = (Solid)global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(40, 0, 0))) },
         ]));
         Assert.Equal(["Base", "Arm", "Pin"], value.BodyNames);
         Assert.Equal(1000 + 1 + (Math.PI * 2), value.Part.Volume, 4);
@@ -107,7 +107,7 @@ public sealed class FreeCadImportTests
     [Fact]
     public async Task A_shape_of_several_solids_is_a_body_each_numbered_after_its_label()
     {
-        var two = Compound.Make([Box(1, 1, 1), Box(1, 1, 1, at: 5)]);
+        var two = Compound.Create([Box(1, 1, 1), Box(1, 1, 1, at: 5)]);
         var value = await Part(Fcstd([new Fc("Compound", "Part::Compound") { Label = "Pair", Shape = two }]));
         Assert.Equal(["Pair 1", "Pair 2"], value.BodyNames);
     }
@@ -300,8 +300,8 @@ public sealed class FreeCadImportTests
         var value = await Part(Fcstd(
         [
             new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
-            new Fc("Face", "Part::Plane") { Label = "Sheet", Shape = Kerf.Topology.Face.Make(Kerf.Topology.Wire.MakePolygon([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0)], true)) },
-            new Fc("Sketch", "Sketcher::SketchObject") { Shape = Kerf.Topology.Wire.MakePolygon([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0)], true), Shown = false },
+            new Fc("Face", "Part::Plane") { Label = "Sheet", Shape = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0)], closed: true).Value, planarOnly: true, fix: true).Value },
+            new Fc("Sketch", "Sketcher::SketchObject") { Shape = global::Kerf.Construction.ShapeFactory.Polygon([new(0, 0, 0), new(1, 0, 0), new(1, 1, 0)], closed: true).Value, Shown = false },
             new Fc("Spreadsheet", "Spreadsheet::Sheet") { Label = "Sizes" },
             new Fc("Origin", "App::Origin"),
         ]));
@@ -364,7 +364,7 @@ public sealed class FreeCadImportTests
         var value = await Part(Fcstd(
         [
             new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
-            new Fc("Body", "PartDesign::Body") { Label = "Empty body", Shape = Compound.Make([]) },
+            new Fc("Body", "PartDesign::Body") { Label = "Empty body", Shape = Compound.Create([]) },
         ]));
         Assert.Contains("\"Empty body\" (Body)", Warned(value, "swarf.import-freecad-no-shape").Message, StringComparison.Ordinal);
     }
@@ -548,7 +548,7 @@ public sealed class FreeCadImportTests
         var value = await Part(Fcstd(
         [
             new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10), Shown = false, Touched = true },
-            new Fc("Cyl", "Part::Cylinder") { Shape = Solid.MakeCylinder(2, 10), Shown = false },
+            new Fc("Cyl", "Part::Cylinder") { Shape = global::Kerf.Construction.Primitives.Cylinder(2, 10).Value.Shape, Shown = false },
             new Fc("Cut", "Part::Cut") { Shape = Box(10, 10, 10), Extra = Link("Base", "Box") + Link("Tool", "Cyl") },
         ]));
         Assert.Contains("\"Cut\", through \"Box\"", Warned(value, "swarf.import-freecad-not-recomputed").Message, StringComparison.Ordinal);
@@ -649,7 +649,7 @@ public sealed class FreeCadImportTests
         var value = await Part(Fcstd(
         [
             new Fc("Link", "App::Link") { Shown = false, Extra = "<Property name=\"LinkedObject\" type=\"App::PropertyXLink\"><XLink file=\"other.FCStd\" stamp=\"\" name=\"Box\"/></Property>\n" },
-            new Fc("Cyl", "Part::Cylinder") { Shape = Solid.MakeCylinder(2, 10), Shown = false },
+            new Fc("Cyl", "Part::Cylinder") { Shape = global::Kerf.Construction.Primitives.Cylinder(2, 10).Value.Shape, Shown = false },
             new Fc("Cut", "Part::Cut") { Shape = Box(10, 10, 10), Extra = Link("Base", "Link") + Link("Tool", "Cyl") },
         ]));
         Assert.Equal(["Cut"], value.BodyNames);
@@ -1233,7 +1233,7 @@ public sealed class FreeCadImportTests
         var x = Placement.Translation(new Vector3D(0, 0, 1));
         var y = Placement.Translation(new Vector3D(0, 1, 0));
         var box = Box(1, 1, 1);
-        var copies = Compound.Make(Enumerable.Range(0, 20_000).Select(i =>
+        var copies = Compound.Create(Enumerable.Range(0, 20_000).Select(i =>
         {
             var copy = box.Moved(Placement.Translation(new Vector3D(2 * i, 0, 0)));
             return i % 3 == 0 ? copy : i % 3 == 1 ? copy.Moved(x) : copy.Moved(x).Moved(y);
@@ -1248,7 +1248,7 @@ public sealed class FreeCadImportTests
     private static byte[] Walked(int n, int k)
     {
         var box = Box(1, 1, 1);
-        var text = Encoding.Latin1.GetString(Brep(Compound.Make(Enumerable.Range(0, n).Select(i => box.Moved(Placement.Translation(new Vector3D(2 * i, 0, 0))))))).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var text = Encoding.Latin1.GetString(Brep(Compound.Create(Enumerable.Range(0, n).Select(i => box.Moved(Placement.Translation(new Vector3D(2 * i, 0, 0))))))).Replace("\r\n", "\n", StringComparison.Ordinal);
         var places = System.Text.RegularExpressions.Regex.Match(text, "Locations (\\d+)\n");
         var count = int.Parse(places.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         var geometry = text.IndexOf("Curve2ds", StringComparison.Ordinal);
@@ -1338,7 +1338,7 @@ public sealed class FreeCadImportTests
         }
 
         var ways = Enumerable.Range(0, 5).Select(j => chain * Placement.Translation(new Vector3D(0, 0, 2 * j))).ToArray();
-        var boxes = (Compound)Compound.Make(Enumerable.Range(0, 50).Select(i => (Solid)Solid.MakeBox(1, 1, 1).Moved(ways[i % 5]))).Moved(Placement.Translation(new Vector3D(0, 5, 0)));
+        var boxes = (Compound)Compound.Create(Enumerable.Range(0, 50).Select(i => (Solid)global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Moved(ways[i % 5])).Select(shape => ((IShape)shape).AsShape())).Moved(Placement.Translation(new Vector3D(0, 5, 0)));
         var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { Label = "Chained", ShapeBytes = Brep(boxes) }], gui: false), "c.FCStd", Token);
         Assert.Equal(50, read.Bodies.Count);
         var solid = read.Bodies[7].Solid;
@@ -1352,10 +1352,10 @@ public sealed class FreeCadImportTests
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 2_000_000, $"{GC.GetAllocatedBytesForCurrentThread() - allocated} bytes");
 
         // The same solid listed twice at one place is one body, as Kerf's own list of solids gives it.
-        var twice = Compound.Make([Box(1, 1, 1).Moved(chain), Box(1, 1, 1).Moved(chain)]);
+        var twice = Compound.Create([Box(1, 1, 1).Moved(chain), Box(1, 1, 1).Moved(chain)]);
         Assert.Equal(2, FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { ShapeBytes = Brep(twice) }], gui: false), "t.FCStd", Token).Bodies.Count);
         var one = Box(1, 1, 1);
-        Assert.Single(FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { ShapeBytes = Brep(Compound.Make([one.Moved(chain), one.Moved(chain)])) }], gui: false), "o.FCStd", Token).Bodies);
+        Assert.Single(FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { ShapeBytes = Brep(Compound.Create([one.Moved(chain), one.Moved(chain)])) }], gui: false), "o.FCStd", Token).Bodies);
     }
 
     private sealed class PointEqual : IEqualityComparer<Point3D>
@@ -1444,7 +1444,7 @@ public sealed class FreeCadImportTests
         var value = await Part(Fcstd(
         [
             new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
-            new Fc("Sketch", "Sketcher::SketchObject") { Shape = (Shape)Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(5, 0, 0)) },
+            new Fc("Sketch", "Sketcher::SketchObject") { Shape = (Shape)global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(5, 0, 0)).Value },
         ]));
         Assert.Contains("\"Sketch\"", Warned(value, "swarf.import-freecad-not-solid").Message, StringComparison.Ordinal);
     }
@@ -1452,13 +1452,13 @@ public sealed class FreeCadImportTests
     [Fact]
     public async Task Loose_faces_beside_a_shapes_solids_are_said_as_left_out()
     {
-        var face = (Shape)(Face)Face.MakeRect(5, 5).Moved(Placement.Translation(new Vector3D(20, 0, 0)));
-        var value = await Part(Fcstd([new Fc("Compound", "Part::Compound") { Shape = Compound.Make([Box(1, 1, 1), face]) }]));
+        var face = (Shape)(Face)global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value.Moved(Placement.Translation(new Vector3D(20, 0, 0)));
+        var value = await Part(Fcstd([new Fc("Compound", "Part::Compound") { Shape = Compound.Create([Box(1, 1, 1), face]) }]));
         Assert.Equal(["Compound"], value.BodyNames);
         Assert.Contains("the faces, wires or points of \"Compound\"", Warned(value, "swarf.import-freecad-not-solid").Message, StringComparison.Ordinal);
 
         // Two solids sharing nothing loose: nothing said.
-        var two = await Part(Fcstd([new Fc("Pair", "Part::Compound") { Shape = Compound.Make([Box(1, 1, 1), Box(1, 1, 1, at: 1)]) }]));
+        var two = await Part(Fcstd([new Fc("Pair", "Part::Compound") { Shape = Compound.Create([Box(1, 1, 1), Box(1, 1, 1, at: 1)]) }]));
         Assert.Empty(two.Warnings);
     }
 
@@ -1502,7 +1502,7 @@ public sealed class FreeCadImportTests
     {
         // Review 2, M2 (probe 92): the label was kept whole for each of 800 solids and each compared with every earlier one,
         // 18.9 s and 1.86 GB. Cut before it is numbered, named once, and renamed labels kept in a set: linear.
-        var compound = Compound.Make(Enumerable.Range(0, 800).Select(i => Box(1, 1, 1, at: 2 * i)));
+        var compound = Compound.Create(Enumerable.Range(0, 800).Select(i => Box(1, 1, 1, at: 2 * i)));
         var bytes = Fcstd([new Fc("C", "Part::Compound") { Label = new string('x', 1_000_000), Shape = compound }], gui: false);
 
         // What it allocates is the measure that doesn't depend on the machine: the XML and 800 boxes' BREP, a few hundred
@@ -1872,7 +1872,7 @@ public sealed class FreeCadImportTests
         var beside = await Part(Fcstd(
         [
             new Fc("A", "Part::Box") { Label = "Plate 1", Shape = Box(1, 1, 1) },
-            new Fc("B", "Part::Compound") { Label = "Plate", Shape = Compound.Make([Box(1, 1, 1, at: 5), Box(1, 1, 1, at: 10)]) },
+            new Fc("B", "Part::Compound") { Label = "Plate", Shape = Compound.Create([Box(1, 1, 1, at: 5), Box(1, 1, 1, at: 10)]) },
         ]));
         Assert.Equal(["Plate 1", "Plate 2", "Plate 3"], beside.BodyNames);
 
@@ -1881,14 +1881,14 @@ public sealed class FreeCadImportTests
         [
             new Fc("A", "Part::Box") { Label = "Plate", Shape = Box(1, 1, 1) },
             new Fc("B", "Part::Box") { Label = "Plate", Shape = Box(1, 1, 1, at: 5) },
-            new Fc("C", "Part::Compound") { Label = "Plate", Shape = Compound.Make([Box(1, 1, 1, at: 10), Box(1, 1, 1, at: 15)]) },
+            new Fc("C", "Part::Compound") { Label = "Plate", Shape = Compound.Create([Box(1, 1, 1, at: 10), Box(1, 1, 1, at: 15)]) },
             new Fc("D", "Part::Box") { Label = "Lid", Shape = Box(1, 1, 1, at: 20) },
         ]));
         Assert.Equal(["Plate 1", "Plate 2", "Plate 3", "Plate 4", "Lid"], alike.BodyNames);
         Assert.DoesNotContain(alike.Warnings, w => w.Code == "swarf.import-name-changed");
 
         // 2,000 labels alike in their first 80 characters, each of two solids: 4,000 names, all distinct, each at most 80.
-        var two = Compound.Make([Box(1, 1, 1), Box(1, 1, 1, at: 5)]);
+        var two = Compound.Create([Box(1, 1, 1), Box(1, 1, 1, at: 5)]);
         var read = FreeCadDocument.OpenFreeCad(
             Fcstd([.. Enumerable.Range(0, 2_000).Select(i => new Fc($"B{i}", "Part::Compound") { Label = new string('p', 90) + i.ToString("D6", System.Globalization.CultureInfo.InvariantCulture), Shape = two })], gui: false),
             "alike.FCStd", Token);
@@ -1907,7 +1907,7 @@ public sealed class FreeCadImportTests
         {
             var below = s;
             var step = 2.0 * Math.Pow(10, level);
-            s = Compound.Make(Enumerable.Range(0, fans[level]).Select(i => below.Moved(Placement.Translation(new Vector3D(i * step, level * 0.1, 0)))));
+            s = Compound.Create(Enumerable.Range(0, fans[level]).Select(i => below.Moved(Placement.Translation(new Vector3D(i * step, level * 0.1, 0)))));
         }
 
         return s;
@@ -2130,7 +2130,7 @@ public sealed class FreeCadImportTests
         var same = Assert.Single(boxes.Notes, n => n.Code == "swarf.import-freecad-same-shape");
         Assert.StartsWith("\"B1\" (S.brp, as \"B0\"), \"B2\" (S.brp, as \"B0\")", same.Words, StringComparison.Ordinal);
         Assert.Contains("and 18989 more in b.FCStd name stored shapes other objects name, which FreeCAD never writes", same.Words, StringComparison.Ordinal);
-        Assert.Equal(200, ReadBounded(Naming(2_000, Brep(Compound.Make(Enumerable.Range(0, 200).Select(i => Box(1, 1, 1, i * 2))))), 400, TimeSpan.FromSeconds(4)).Bodies.Count);
+        Assert.Equal(200, ReadBounded(Naming(2_000, Brep(Compound.Create(Enumerable.Range(0, 200).Select(i => Box(1, 1, 1, i * 2))))), 400, TimeSpan.FromSeconds(4)).Bodies.Count);
     }
 
     [Fact]
@@ -2178,7 +2178,7 @@ public sealed class FreeCadImportTests
         var limits = new FreeCadDocument.FreeCadLimits { MaxShapeParts = 50_000 };
         byte[] Boxes(int n)
         {
-            var binary = Brep(Compound.Make(Enumerable.Range(0, n).Select(i => Box(1, 1, 1, 2 * i))), binary: true);
+            var binary = Brep(Compound.Create(Enumerable.Range(0, n).Select(i => Box(1, 1, 1, 2 * i))), binary: true);
             return Fcstd([new Fc("C", "Part::Compound") { Label = "Boxes", ShapeBytes = binary, ShapeFile = "PartShapeC.bin" }], gui: false, more: [("PartShapeC.bin", binary)]);
         }
 
@@ -2249,9 +2249,9 @@ public sealed class FreeCadImportTests
         var read = FreeCadDocument.OpenFreeCad(Fcstd(
         [
             new Fc("A", "Part::Box") { Label = "Plate", Shape = Box(1, 1, 1) },
-            new Fc("B", "Part::Compound") { Label = "Plate 2", Shape = Compound.Make([Box(1, 1, 1, 5), Box(1, 1, 1, 10)]) },
+            new Fc("B", "Part::Compound") { Label = "Plate 2", Shape = Compound.Create([Box(1, 1, 1, 5), Box(1, 1, 1, 10)]) },
             new Fc("C", "Part::Box") { Label = "Plate", Shape = Box(1, 1, 1, 15) },
-            new Fc("D", "Part::Compound") { Label = "Plate", Shape = Compound.Make([Box(1, 1, 1, 20), Box(1, 1, 1, 25)]) },
+            new Fc("D", "Part::Compound") { Label = "Plate", Shape = Compound.Create([Box(1, 1, 1, 20), Box(1, 1, 1, 25)]) },
             new Fc("E", "Part::Box") { Label = "Plate 3", Shape = Box(1, 1, 1, 30) },
             new Fc("F", "Part::Box") { Label = "Plate\u2028", Shape = Box(1, 1, 1, 35) },
         ]), "n.FCStd", Token);
@@ -2286,7 +2286,7 @@ public sealed class FreeCadImportTests
             new Fc("Tool", "Part::Box") { Shape = Box(1, 1, 1), Shown = false, Touched = true, Extra = XLinkSubList("Support", "frame.FCStd", "Body") },
             new Fc("Spare", "Part::Box") { Shape = Box(1, 1, 1, at: 50), Shown = false },
             new Fc("Part", "App::Part") { Group = ["Pin"], Placement = [0, 0, 20, 0, 0, 0, 1] },
-            new Fc("Pin", "Part::Cylinder") { Shape = Solid.MakeCylinder(1, 2) },
+            new Fc("Pin", "Part::Cylinder") { Shape = global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape },
             // Review 4: a second object naming the pin's stored shape, left out and said.
             new Fc("Copy", "Part::Feature") { ShapeFile = "PartShapePin.brp" },
             // Review 3: a Body with a feature left shown that isn't its Tip, and a label it shares with the pin.

@@ -226,7 +226,7 @@ public static class AlongAPath
             }
         }
 
-        var wires = Wire.Combine(curves);
+        var wires = global::Kerf.Modeling.Operations.ConnectEdges(curves).Value;
         if (wires.Count != 1)
         {
             throw new Refused("swarf.pattern-path", $"The path must join end to end into one; its {what} make {wires.Count} separate pieces.",

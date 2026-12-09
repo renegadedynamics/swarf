@@ -84,9 +84,9 @@ public sealed class ErrorsAsDataTests
         const double theta = 1e-3;
         static Kerf.Geometry.Point3D P(double x, double y) => new(x, y, 0);
         Kerf.Geometry.Point3D On(double a) => P(-10 * Math.Sin(theta) + 10 * Math.Sin(a + theta), 10 * Math.Cos(theta) - 10 * Math.Cos(a + theta));
-        var face = Kerf.Topology.Face.Make(Kerf.Topology.Wire.Make([
-            Kerf.Topology.Edge.MakeLine(P(-10, 0), P(0, 0)), Kerf.Topology.Edge.MakeThreePointArc(On(0), On(Math.PI / 4), On(Math.PI / 2)),
-            Kerf.Topology.Edge.MakeLine(On(Math.PI / 2), P(-10, On(Math.PI / 2).Y)), Kerf.Topology.Edge.MakeLine(P(-10, On(Math.PI / 2).Y), P(-10, 0))]));
+        var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([
+            global::Kerf.Construction.ShapeFactory.Line(P(-10, 0), P(0, 0)).Value, new ThreePointArc(On(0), On(Math.PI / 4), On(Math.PI / 2)).Edge,
+            global::Kerf.Construction.ShapeFactory.Line(On(Math.PI / 2), P(-10, On(Math.PI / 2).Y)).Value, global::Kerf.Construction.ShapeFactory.Line(P(-10, On(Math.PI / 2).Y), P(-10, 0)).Value]).Value, planarOnly: true, fix: true).Value;
         var tapered = Kerf.Modeling.Operations.Extrude([face], 4, new Kerf.Modeling.ModelExtrudeOptions { Taper = Angle.FromDegrees(5) });
         Assert.True(tapered.IsSuccess);
         Assert.DoesNotContain(tapered.Diagnostics, d => d.Severity == Kerf.Severity.Warning);

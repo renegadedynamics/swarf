@@ -165,10 +165,10 @@ public sealed class EditableUiTests
     // A 5 mm plate and holes, as Kerf makes them: what the extrusion should be.
     private static Kerf.Topology.Shape Plate(params (double X, double Y)[] holes)
     {
-        Kerf.Topology.Shape plate = Kerf.Topology.Solid.MakeBox(60, 40, 5);
+        Kerf.Topology.Shape plate = global::Kerf.Construction.Primitives.Box(60, 40, 5).Value.Shape;
         foreach (var (x, y) in holes)
         {
-            plate = plate - (Solid)Kerf.Topology.Solid.MakeCylinder(4, 5).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(x, y, 0)));
+            plate = plate - (Solid)global::Kerf.Construction.Primitives.Cylinder(4, 5).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(x, y, 0)));
         }
 
         return plate;

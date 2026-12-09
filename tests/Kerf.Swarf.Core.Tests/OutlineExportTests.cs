@@ -178,11 +178,11 @@ public sealed class OutlineExportTests
     public void An_arc_knows_which_way_it_turns()
     {
         // A quarter of a circle counter-clockwise from 0° to 90°, and three quarters from 90° round to 0°.
-        var quarter = Edge.MakeCircle(10, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var quarter = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value;
         var (q, kind, exact) = Outlines.Segment(quarter, 0.01);
         Assert.Equal(("arc", true), (kind, exact));
         Assert.Equal(Math.PI / 2, Assert.IsType<Arc2D>(q).Sweep, 9);
-        var most = Edge.MakeCircle(10, Frame3D.XY, Angle.FromDegrees(90), Angle.FromDegrees(360));
+        var most = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(90), Angle.FromDegrees(360)).Value).Value;
         Assert.Equal(3 * Math.PI / 2, Assert.IsType<Arc2D>(Outlines.Segment(most, 0.01).Segment).Sweep, 9);
     }
 

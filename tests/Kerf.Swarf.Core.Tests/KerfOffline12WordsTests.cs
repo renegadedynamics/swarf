@@ -85,7 +85,7 @@ public sealed class KerfOffline12WordsTests
             return ((Sketch)Kerf.Modeling.Operations.Fillet(rectangle, rectangle.Vertices(), 0.2).Value).Faces()[0].OuterWire().Value;
         }
 
-        var swept = Kerf.Construction.Sweeps.Sweep([.. Enumerable.Range(0, 5).Select(Section)], Wire.Make(line.Edges()),
+        var swept = Kerf.Construction.Sweeps.Sweep([.. Enumerable.Range(0, 5).Select(Section)], global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(line.Edges()).Value,
                                                    new Kerf.Construction.SweepOptions { Tolerance = 1e-8 }, cancellationToken: TestContext.Current.CancellationToken);
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         var said = Said("op.sweep", "Sweep", Assert.Single(swept.Diagnostics, d => d.Code == Kerf.Construction.ConstructionDiagnostics.SweepMissesSection));

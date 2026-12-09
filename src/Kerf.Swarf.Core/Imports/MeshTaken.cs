@@ -128,7 +128,7 @@ public static class MeshTaken
             faces.Add(triangles.ToFace());
         }
 
-        return new Gathered(!whole || faces.Count == 0 ? null : faces.Count == 1 ? faces[0] : Compound.Make(faces), starts, said);
+        return new Gathered(!whole || faces.Count == 0 ? null : faces.Count == 1 ? faces[0] : Compound.Create(faces), starts, said);
     }
 
     private static Kept KeptOf(MeshValue mesh)

@@ -74,7 +74,7 @@ public sealed class ViewTolerancesTests
     {
         // A face on the whole of a plane: Kerf's box is open, and it has no edge to take a fineness by, so no fineness is
         // sensible (a micron on a face of unknown size could mesh for ever): refused, saying why.
-        var plane = Face.FromPlane(Frame3D.XY);
+        var plane = global::Kerf.Construction.ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY))).Value;
         var refused = Assert.Throws<InvalidOperationException>(() => ViewTolerances.For(plane));
         Assert.StartsWith("Kerf can't bound the shape (a damaged face) or say how far its edges reach", refused.Message, StringComparison.Ordinal);
     }

@@ -251,7 +251,7 @@ public sealed class HoleHereTests
     {
         // Imported: a box written as STEP by Kerf and brought in, kept in the document.
         using var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(Solid.MakeBox(30, 20, 6), stream, StepWriteOptions.Default with { Timestamp = "2026-11-22T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(global::Kerf.Construction.Primitives.Box(30, 20, 6).Value.Shape, stream, StepWriteOptions.Default with { Timestamp = "2026-11-22T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
         var imported = Node.Create(BuiltIn.ImportStepId, 1, ("file", new Literal(Core.Imports.ImportFiles.Embedded("box.step", stream.ToArray()))));
         await DrilledAtCentre(Graph.Of(imported), imported.Id, Highest);
 

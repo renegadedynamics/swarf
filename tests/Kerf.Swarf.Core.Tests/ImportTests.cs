@@ -48,7 +48,7 @@ public sealed class ImportTests
     [Fact]
     public async Task A_STEP_of_a_box_written_by_Kerf_reads_back_with_the_same_volume_faces_and_box()
     {
-        var box = Solid.MakeBox(10, 20, 30);
+        var box = global::Kerf.Construction.Primitives.Box(10, 20, 30).Value.Shape;
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", Step(box)));
         Assert.Equal(6000, value.Part.Volume, 6);
         Assert.Equal(6, value.Part.Faces().Count);
@@ -67,7 +67,7 @@ public sealed class ImportTests
         // Kerf's writer converts a shape's millimetres to the unit it is told (from 0.10.0-offline.2, request 40; 0.9.0
         // labelled the millimetres as inches), so a 10 × 20 × 30 mm box written "in inches" holds inches, and read back
         // is 10 × 20 × 30 mm, never 25.4 times wrong either way.
-        var bytes = Step(Solid.MakeBox(10, 20, 30), LengthUnit.Inch);
+        var bytes = Step(global::Kerf.Construction.Primitives.Box(10, 20, 30).Value.Shape, LengthUnit.Inch);
         Assert.Contains("'INCH'", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal);
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", bytes));
         Assert.Equal(6000, value.Part.Volume, 3);
@@ -78,7 +78,7 @@ public sealed class ImportTests
     [Fact]
     public async Task A_STEP_that_declares_no_unit_is_read_as_millimetres_and_warns()
     {
-        var text = Encoding.ASCII.GetString(Step(Solid.MakeBox(1, 2, 3)));
+        var text = Encoding.ASCII.GetString(Step(global::Kerf.Construction.Primitives.Box(1, 2, 3).Value.Shape));
         var plain = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", Encoding.ASCII.GetBytes(text)));
         Assert.DoesNotContain(plain.Warnings, w => w.Code is "swarf.import-step-no-unit" or "swarf.import-step-units");
         Assert.Contains("box.step, in millimetres", plain.Summary, StringComparison.Ordinal);
@@ -98,7 +98,7 @@ public sealed class ImportTests
     {
         // CONVERSION_BASED_UNIT('', the inch's factor): Kerf converts by the factor, but warns of no unit (it drops an
         // empty name). "Scale it by 25.4" would make the part 25.4 times too large: it is said as converted, as it is.
-        var text = Encoding.ASCII.GetString(Step(Solid.MakeBox(10, 20, 30), LengthUnit.Inch));
+        var text = Encoding.ASCII.GetString(Step(global::Kerf.Construction.Primitives.Box(10, 20, 30).Value.Shape, LengthUnit.Inch));
         var unnamed = Regex.Replace(text, @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
         Assert.NotEqual(text, unnamed);
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", Encoding.ASCII.GetBytes(unnamed)));
@@ -116,7 +116,7 @@ public sealed class ImportTests
         // unnamed notice alone. Then, in turn, each context's length unit taken out as well: that context's part is read
         // as millimetres (25.4 times too small, beside the rest), so the no-unit warning is given, naming it, with the
         // unnamed notice beside it (the review's pair-in-strip-1-unnamed.step).
-        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part((Solid)Solid.MakeCylinder(1, 2).Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
+        var assembly = new Assembly([new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "left"), new Part((Solid)global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
         var text = Regex.Replace(Encoding.ASCII.GetString(Step(assembly, LengthUnit.Inch)), @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
         var all = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Encoding.ASCII.GetBytes(text)));
         Assert.Single(all.Warnings, w => w.Code == "swarf.import-step-unit-unnamed");
@@ -150,8 +150,8 @@ public sealed class ImportTests
         // inner box comes in at (11, 2, 8), as the exported program reads it (Kerf.Modeling's ImportStep, its solids
         // placed): Swarf read it at the origin before 0.10.0-offline.3, its assemblies' placements left out.
         Placement At(double x, double y, double z) => Placement.Translation(new Vector3D(x, y, z));
-        var inner = Kerf.Exchange.ModelNode.Assembly([Kerf.Exchange.ModelNode.Part(Solid.MakeBox(1, 1, 1), "deep")], "inner", At(10, 0, 5));
-        var outer = Kerf.Exchange.ModelNode.Assembly([inner, Kerf.Exchange.ModelNode.Part(Solid.MakeBox(2, 2, 2), "top")], "outer", At(1, 2, 3));
+        var inner = Kerf.Exchange.ModelNode.Assembly([Kerf.Exchange.ModelNode.Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "deep")], "inner", At(10, 0, 5));
+        var outer = Kerf.Exchange.ModelNode.Assembly([inner, Kerf.Exchange.ModelNode.Part(global::Kerf.Construction.Primitives.Box(2, 2, 2).Value.Shape, "top")], "outer", At(1, 2, 3));
         using var stream = new MemoryStream();
         Assert.True(Kerf.Exchange.Step.Write(outer, stream, cancellationToken: Token).IsSuccess);
         var bytes = stream.ToArray();
@@ -176,7 +176,7 @@ public sealed class ImportTests
         // shared part, in every place it is placed: one object, reached by two paths. Swarf's walk places it by each path,
         // so it comes in twice, once where each assembly puts it, each named.
         Placement At(double x, double y, double z) => Placement.Translation(new Vector3D(x, y, z));
-        var peg = Kerf.Exchange.ModelNode.Part(Solid.MakeBox(1, 1, 1), "peg");
+        var peg = Kerf.Exchange.ModelNode.Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "peg");
         var left = Kerf.Exchange.ModelNode.Assembly([peg], "left", At(0, 0, 0));
         var right = Kerf.Exchange.ModelNode.Assembly([peg], "right", At(10, 0, 0));
         var both = Kerf.Exchange.ModelNode.Assembly([left, right], "both", At(0, 0, 0));
@@ -200,7 +200,7 @@ public sealed class ImportTests
         // Kerf 0.10.0-offline.21 (its decisions 7001 to 7008) refuses a file past its read limits before building any of it,
         // and gives a fault of its reader's own as a failure (engine.fault) where it threw. No small file is known to make
         // the reader fault, so both are planted where Swarf reads Kerf's answer.
-        var box = Step(Solid.MakeBox(1, 1, 1));
+        var box = Step(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape);
         using (KerfSeam.Faults((site, _) => site == "step-read"
                    ? [Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("exchange.limit-exceeded"), "The STEP data's model has 1111111 nodes … (ReadLimits.MaxNodes).")
                        .WithValue("count", 1111111).WithValue(Kerf.DiagnosticValue.Limit, 1000000)]
@@ -240,7 +240,7 @@ public sealed class ImportTests
         // Kerf's reader checks every part's context (Kerf 0.10.0, its decision 4704), as Swarf's own reading of the units
         // did: each part's unit made metres in its turn gives two units, said; and each part's unit taken out is said too,
         // which Swarf's own reading missed where another part declared one.
-        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part((Solid)Solid.MakeCylinder(1, 2).Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
+        var assembly = new Assembly([new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "left"), new Part((Solid)global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
         var text = Encoding.ASCII.GetString(Step(assembly));
         var millimetres = Regex.Matches(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)[^;]*SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)").ToList();
         Assert.True(millimetres.Count >= 2, $"{millimetres.Count} length units");
@@ -272,7 +272,7 @@ public sealed class ImportTests
     [Fact]
     public async Task Several_solids_are_bodies_named_as_the_file_names_them()
     {
-        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part((Solid)Solid.MakeCylinder(1, 2).Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
+        var assembly = new Assembly([new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "left"), new Part((Solid)global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Step(assembly)));
         Assert.Equal(2, value.Part.Solids().Count);
         Assert.Equal(["left", "right"], value.BodyNames);
@@ -284,7 +284,7 @@ public sealed class ImportTests
     [Fact]
     public async Task A_STEP_of_a_surface_alone_is_an_error_saying_what_it_holds()
     {
-        var error = Assert.IsType<ErrorValue>(await Imported(BuiltIn.ImportStepId, "sheet.step", Step(Face.MakeRect(5, 5))));
+        var error = Assert.IsType<ErrorValue>(await Imported(BuiltIn.ImportStepId, "sheet.step", Step(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value)));
         Assert.Equal("swarf.import-step-no-solid", error.Code);
         Assert.Contains("1 face that is part of no solid", error.Message, StringComparison.Ordinal);
     }
@@ -317,7 +317,7 @@ public sealed class ImportTests
             "#100083=PRODUCT_DEFINITION_FORMATION('','',#100082);", "#100084=PRODUCT_DEFINITION_CONTEXT('part definition',#100080,'design');",
             "#100085=PRODUCT_DEFINITION('','',#100083,#100084);", "#100086=PRODUCT_DEFINITION_SHAPE('','',#100085);", "#100087=SHAPE_DEFINITION_REPRESENTATION(#100086,#100075);",
             "");
-        var box = Encoding.ASCII.GetString(Step(Solid.MakeBox(10, 10, 10)));
+        var box = Encoding.ASCII.GetString(Step(global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape));
         var end = box.LastIndexOf("ENDSEC;", StringComparison.Ordinal);
         byte[] With(double angle) => Encoding.ASCII.GetBytes(box.Insert(end, Sliver(angle)));
 
@@ -433,7 +433,7 @@ public sealed class ImportTests
     [Fact]
     public async Task An_imported_solid_is_a_solid_like_any_other_cut_and_exported()
     {
-        var file = new Literal(ImportFiles.Embedded("box.step", Step(Solid.MakeBox(10, 20, 30))));
+        var file = new Literal(ImportFiles.Embedded("box.step", Step(global::Kerf.Construction.Primitives.Box(10, 20, 30).Value.Shape)));
         var imported = Graphs.Node.Create(BuiltIn.ImportStepId, 1, ("file", file));
         var tool = Graphs.Node.Create("part.cylinder", 1, ("diameter", Mm(4)), ("height", Mm(100)));
         var cut = Graphs.Node.Create("op.cut", 1, ("target", Ref(imported)), ("tool", Ref(tool)));
@@ -949,7 +949,7 @@ public sealed class ImportTests
     [Fact]
     public async Task A_graph_with_imports_exports_C_sharp_that_compiles_and_builds_the_same_shapes()
     {
-        var step = Graphs.Node.Create(BuiltIn.ImportStepId, 1, ("file", new Literal(ImportFiles.Embedded("box.step", Step(Solid.MakeBox(10, 20, 30))))));
+        var step = Graphs.Node.Create(BuiltIn.ImportStepId, 1, ("file", new Literal(ImportFiles.Embedded("box.step", Step(global::Kerf.Construction.Primitives.Box(10, 20, 30).Value.Shape)))));
         var drawing = Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Literal(ImportFiles.Embedded("plate.dxf", Encoding.ASCII.GetBytes(Dxf(4, Square))))));
         var mesh = Graphs.Node.Create(BuiltIn.ImportMeshId, 1, ("file", new Literal(ImportFiles.Embedded("box.stl", BoxStl()))));
         var solid = Graphs.Node.Create(BuiltIn.MeshSolidId, 1, ("mesh", Ref(mesh)));

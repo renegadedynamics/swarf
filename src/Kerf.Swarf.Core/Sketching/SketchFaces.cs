@@ -85,7 +85,7 @@ public static class SketchFaces
             // joined ends Kerf's didn't, the regions are made again of the curves as joined, so a corner open by 5e-7 is
             // closed for both alike, never a loop that has no region (the review: a square open so by 5e-7 threw).
             var found = moved
-                ? Warned.Kept(Kerf.Modeling.Operations.MakeRegions(loops.SelectMany(l => l).Select(l => (IShape)l.Edge).Concat(open.SelectMany(o => o.Edges).Select(e => (IShape)e.Edge)))) is var again && again.TryGetValue(out var joined)
+                ? Warned.Kept(Kerf.Modeling.Operations.FindRegions(loops.SelectMany(l => l).Select(l => (IShape)l.Edge).Concat(open.SelectMany(o => o.Edges).Select(e => (IShape)e.Edge)))) is var again && again.TryGetValue(out var joined)
                     ? joined.Faces() : []
                 : regions.Faces();
             // An outline left open by a hair (its ends a hundredth of its size apart or less) is refused, saying so, whether or
@@ -115,7 +115,7 @@ public static class SketchFaces
                         "Move the curves apart where they cross, or choose Every region.");
                 }
 
-                var face = Face.Make(Wire.Make(loop.Select(l => l.Edge)));
+                var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(loop.Select(l => l.Edge)).Value, planarOnly: true, fix: true).Value;
                 var b = Boxes.Of((Shape)face).Box;
                 faces.Add((face, (b.Minimum.X, b.Minimum.Y, b.Maximum.X, b.Maximum.Y)));
             }
@@ -342,26 +342,26 @@ public static class SketchFaces
         var (first, last) = forward ? (start, end) : (end, start);
         if (curve.TryGetLine(out _))
         {
-            return Edge.MakeLine(first, last);
+            return global::Kerf.Construction.ShapeFactory.Line(first, last).Value;
         }
 
         if (curve.TryGetCircle(out _))
         {
-            return Edge.MakeThreePointArc(first, curve.Evaluate(0.5 * (u0 + u1)), last);
+            return new ThreePointArc(first, curve.Evaluate(0.5 * (u0 + u1)), last).Edge;
         }
 
         if (curve.TryGetBezier(out var bezier) && u0 <= bezier.FirstParameter && u1 >= bezier.LastParameter)
         {
             var poles = bezier.ControlPoints.ToArray();
             (poles[0], poles[^1]) = (first, last);
-            return Edge.MakeBezier(poles, bezier.IsRational ? [.. bezier.Weights] : null);
+            return new Bezier(poles, bezier.IsRational ? [.. bezier.Weights] : null).Edge;
         }
 
         if (curve.TryGetBSpline(out var spline) && !spline.IsPeriodic && u0 <= spline.FirstParameter && u1 >= spline.LastParameter)
         {
             var poles = spline.ControlPoints.ToArray();
             (poles[0], poles[^1]) = (first, last);
-            return Edge.MakeBSpline(poles, spline.KnotSequence, spline.Degree, spline.IsRational ? [.. spline.Weights] : null);
+            return new BSpline(poles, spline.KnotSequence, spline.Degree, spline.IsRational ? [.. spline.Weights] : null).Edge;
         }
 
         return edge;

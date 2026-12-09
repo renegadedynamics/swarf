@@ -310,7 +310,7 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
         }
 
         // An STL of two cubes face to face: one mesh, its corners shared, so edges of four triangles: not sound, and refused.
-        var twoCubes = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)(Solid)Kerf.Topology.Solid.MakeBox(10, 10, 10).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(10, 0, 0)))]);
+        var twoCubes = new Part([(Kerf.Topology.Shape)global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape, (Kerf.Topology.Shape)(Solid)global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(10, 0, 0)))]);
         await Add("an STL of two touching cubes", ShapeExport.Write(twoCubes, new NodeId("t"), "t", ShapeFormat.Stl, ExportSettings.Default, Token).Data, "two.stl");
         // A box with a top corner pushed through its bottom: closed, one piece, crossing itself. Before (the second review),
         // the code built a 500 mm³ solid of it where the graph refused.
@@ -318,7 +318,7 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
         await Add("a body crossing itself, a 3MF", ThreeMf(Model(crossing, "<item objectid=\"1\"/>")), "c.3mf");
         var box = ImportTests.BoxStl(10, 10, 10);
         await Add("a body crossing itself, an STL", Encoding.ASCII.GetBytes(Encoding.ASCII.GetString(box).Replace("vertex 10 10 10", "vertex 10 10 -5", StringComparison.Ordinal)), "c.stl");
-        var apart = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)(Solid)Kerf.Topology.Solid.MakeBox(10, 10, 10).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(20, 0, 0)))]);
+        var apart = new Part([(Kerf.Topology.Shape)global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape, (Kerf.Topology.Shape)(Solid)global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(20, 0, 0)))]);
         await Add("an STL of two cubes apart", ShapeExport.Write(apart, new NodeId("t"), "t", ShapeFormat.Stl, ExportSettings.Default, Token).Data, "apart.stl");
 
         var built = ExportSweep.Build([.. cases.Select(c => CSharpExport.Export(c.Graph))]);

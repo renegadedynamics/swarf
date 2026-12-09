@@ -361,9 +361,9 @@ public static partial class BuiltIn
         // The tool's own warnings are the node's, as the cut's are (C10): Kerf gives them on its result alone.
         var made = Warned.Kept(kind switch
         {
-            "counterbored" => Kerf.Modeling.Operations.MakeCounterBoreHole(size.Radius, size.HeadRadius, size.BoreDepth, depth),
-            "countersunk" => Kerf.Modeling.Operations.MakeCounterSinkHole(size.Radius, size.HeadRadius, depth, Angle.FromDegrees(size.Angle)),
-            _ => Kerf.Modeling.Operations.MakeHole(size.Radius, depth),
+            "counterbored" => CounterBoreHole.Make(size.Radius, size.HeadRadius, size.BoreDepth, depth),
+            "countersunk" => CounterSinkHole.Make(size.Radius, size.HeadRadius, depth, Angle.FromDegrees(size.Angle)),
+            _ => global::Kerf.Modeling.Hole.Make(size.Radius, depth),
         });
         if (!made.TryGetValue(out var hole))
         {
@@ -789,7 +789,7 @@ public static partial class BuiltIn
         {
             var mouth = (start * new Cylinder(radius * 1.01 + 1e-3, 2 * length)).Shape;
             var down = start.Frame.ZDirection * -length;
-            var under = starts.SelectMany(f => f.Intersect([mouth])).SelectMany(p => p.Faces()).Select(p => (Shape)Kerf.Topology.Solid.Extrude(p, down)).ToList();
+            var under = starts.SelectMany(f => f.Intersect([mouth])).SelectMany(p => p.Faces()).Select(p => (Shape)((Solid)global::Kerf.Construction.Sweeps.Extrude(p, down).Value.Shape)).ToList();
             // Where Kerf's answer is in doubt, the whole is counted, as where it can't be worked out. With no patch of the
             // start face inside the mouth, there is no sliver to take off, and what is behind is exact.
             if (under.Count == 0)

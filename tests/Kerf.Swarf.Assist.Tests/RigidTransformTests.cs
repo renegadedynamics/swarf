@@ -17,9 +17,9 @@ public sealed class RigidTransformTests
     // A chiral solid: a block with a bump at one corner of its top and a notch in one side, alike in no mirror.
     private static Part Chiral()
     {
-        Shape s = (Solid)Solid.MakeBox(40, 20, 10).Moved(Placement.Translation(new Vector3D(-20, -10, 0)));
-        s += (Solid)Solid.MakeBox(5, 5, 5).Moved(Placement.Translation(new Vector3D(12.5, -1, 10)));
-        s -= (Solid)Solid.MakeBox(4, 3, 4).Moved(Placement.Translation(new Vector3D(-15, -10, 2)));
+        Shape s = (Solid)global::Kerf.Construction.Primitives.Box(40, 20, 10).Value.Shape.Moved(Placement.Translation(new Vector3D(-20, -10, 0)));
+        s += (Solid)global::Kerf.Construction.Primitives.Box(5, 5, 5).Value.Shape.Moved(Placement.Translation(new Vector3D(12.5, -1, 10)));
+        s -= (Solid)global::Kerf.Construction.Primitives.Box(4, 3, 4).Value.Shape.Moved(Placement.Translation(new Vector3D(-15, -10, 2)));
         return new Part(s);
     }
 
@@ -66,13 +66,13 @@ public sealed class RigidTransformTests
 
     private static Face Round(Part p) => p.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
 
-    private static Part TiltedTop() => new(((Solid)Solid.MakeBox(60, 30, 8).Moved(Placement.Translation(new Vector3D(-30, -15, 0)))).Rotated(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), Angle.FromDegrees(12)));
+    private static Part TiltedTop() => new(((Solid)global::Kerf.Construction.Primitives.Box(60, 30, 8).Value.Shape.Moved(Placement.Translation(new Vector3D(-30, -15, 0)))).Rotated(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), Angle.FromDegrees(12)));
 
-    private static Part Bore() => new((Solid)Solid.MakeBox(30, 30, 10).Moved(Placement.Translation(new Vector3D(50, 0, 0))) -
-                                       (Solid)Solid.MakeCylinder(4, 30).Moved(Placement.Translation(new Vector3D(65, 15, -10))));
+    private static Part Bore() => new((Solid)global::Kerf.Construction.Primitives.Box(30, 30, 10).Value.Shape.Moved(Placement.Translation(new Vector3D(50, 0, 0))) -
+                                       (Solid)global::Kerf.Construction.Primitives.Cylinder(4, 30).Value.Shape.Moved(Placement.Translation(new Vector3D(65, 15, -10))));
 
     // The chiral solid with a boss on its top, for a round face of its own.
-    private static Part WithBoss() => new((Shape)Chiral().Shape + (Solid)Solid.MakeCylinder(3, 6).Moved(Placement.Translation(new Vector3D(-10, 0, 10))));
+    private static Part WithBoss() => new((Shape)Chiral().Shape + (Solid)global::Kerf.Construction.Primitives.Cylinder(3, 6).Value.Shape.Moved(Placement.Translation(new Vector3D(-10, 0, 10))));
 
     private static Dictionary<string, Value> Place(string how, Func<Part, Face> mine, Part theirs, params (string Name, Value Value)[] more)
     {

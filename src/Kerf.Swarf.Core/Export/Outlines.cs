@@ -337,7 +337,7 @@ public static class Outlines
         if (chain[0] is Line2D first)
         {
             var line = new Line2D(first.From, ((Line2D)chain[^1]).To);
-            return (line, Edge.MakeLine(new Point3D(line.From.X, line.From.Y, 0), new Point3D(line.To.X, line.To.Y, 0)), "line", true);
+            return (line, global::Kerf.Construction.ShapeFactory.Line(new Point3D(line.From.X, line.From.Y, 0), new Point3D(line.To.X, line.To.Y, 0)).Value, "line", true);
         }
 
         var arcs = chain.Cast<Arc2D>().ToList();
@@ -346,11 +346,11 @@ public static class Outlines
         var plane = Frame3D.At(new Point3D(centre.X, centre.Y, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         if (sweep > 2 * Math.PI - 1e-9 && Near(arcs[0].From, arcs[^1].To))
         {
-            return (new Circle2D(centre, radius), Edge.MakeCircle(radius, plane, Angle.FromDegrees(360.0), Angle.FromDegrees(360.0)), "circle", true);
+            return (new Circle2D(centre, radius), global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(plane, radius), Angle.FromDegrees(360.0), Angle.FromDegrees(360.0)).Value).Value, "circle", true);
         }
 
         var from = Math.Atan2(arcs[0].From.Y - centre.Y, arcs[0].From.X - centre.X) * 180 / Math.PI;
-        return (new Arc2D(centre, radius, arcs[0].From, arcs[^1].To, sweep), Edge.MakeCircle(radius, plane, Angle.FromDegrees(from), Angle.FromDegrees(from + sweep * 180 / Math.PI)), "arc", true);
+        return (new Arc2D(centre, radius, arcs[0].From, arcs[^1].To, sweep), global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(plane, radius), Angle.FromDegrees(from), Angle.FromDegrees(from + sweep * 180 / Math.PI)).Value).Value, "arc", true);
     }
 
     /// <summary>

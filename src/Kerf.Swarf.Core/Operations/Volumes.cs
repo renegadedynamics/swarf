@@ -223,7 +223,7 @@ public static class Volumes
         // From Kerf 0.11.0 (its unit A1b-K, decision 42001) Kerf's measures return a Result: a figure it can't confirm is the
         // result's error (measurement.accuracy-unconfirmed), read here, no longer an exception to catch.
         Func<MassOptions, Result<double>> at = dimension == 2 ? o => shape.IntegrateArea(o)
-            : shape.Type == ShapeKind.Shell ? o => shape.IsManifold ? ((Shape)Solid.Make(shape.As<Shell>())).IntegrateVolume(o) : 0
+            : shape.Type == ShapeKind.Shell ? o => shape.IsManifold ? ((Shape)global::Kerf.Healing.HealingOperations.MakeSolid(shape.As<Shell>()).Value.Shape).IntegrateVolume(o) : 0
             : o => shape.IntegrateVolume(o);
         foreach (var precision in CoarserPrecisions)
         {

@@ -284,8 +284,8 @@ public sealed class PlaneTests
     public void An_edge_and_the_same_edge_reversed_give_the_same_axis(double ax, double ay, double az, double bx, double by, double bz, double dx, double dy, double dz)
     {
         var (a, b) = (new Point3D(ax, ay, az), new Point3D(bx, by, bz));
-        var forward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([Edge.MakeLine(a, b)]), "Axis"));
-        var backward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([Edge.MakeLine(b, a)]), "Axis"));
+        var forward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([global::Kerf.Construction.ShapeFactory.Line(a, b).Value]), "Axis"));
+        var backward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([global::Kerf.Construction.ShapeFactory.Line(b, a).Value]), "Axis"));
         Near([dx, dy, dz], forward.Direction, "forward");
         Near([dx, dy, dz], backward.Direction, "backward");
         Assert.True(forward.IsCoaxial(backward, Constants.AngularTolerance, 1e-5), "the same line");
@@ -297,7 +297,7 @@ public sealed class PlaneTests
         // A level edge whose ends differ in z by rounding alone: towards +X either way, not up or down by the noise.
         foreach (var noise in new[] { 1e-13, -1e-13 })
         {
-            var axis = Given(Planes.AxisOfEdges(new ShapeList<Edge>([Edge.MakeLine(new Point3D(10, 0, 5), new Point3D(0, 0, 5 + noise))]), "Axis"));
+            var axis = Given(Planes.AxisOfEdges(new ShapeList<Edge>([global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, 0, 5), new Point3D(0, 0, 5 + noise)).Value]), "Axis"));
             Assert.True(axis.Direction.X > 0.999, $"noise {noise}: ({axis.Direction.X}, {axis.Direction.Y}, {axis.Direction.Z})");
         }
     }

@@ -785,8 +785,8 @@ public sealed class FileCompatibilityTests
             foreach (var (name, bytes) in new[]
                      {
                          ("Document.xml", System.Text.Encoding.UTF8.GetBytes(document)), ("GuiDocument.xml", System.Text.Encoding.UTF8.GetBytes(gui)),
-                         ("PartShape.brp", Brep(plate)), ("PartShape1.brp", Brep(Kerf.Topology.Solid.MakeCylinder(3, 12))),
-                         ("PartShape2.brp", Brep(Kerf.Topology.Solid.MakeBox(5, 5, 5))),
+                         ("PartShape.brp", Brep(plate)), ("PartShape1.brp", Brep(global::Kerf.Construction.Primitives.Cylinder(3, 12).Value.Shape)),
+                         ("PartShape2.brp", Brep(global::Kerf.Construction.Primitives.Box(5, 5, 5).Value.Shape)),
                      })
             {
                 var entry = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.Optimal);
@@ -841,9 +841,9 @@ public sealed class FileCompatibilityTests
         static Literal File(string name, byte[] bytes) => new(Core.Imports.ImportFiles.Embedded(name, bytes));
         var settings = ExportSettings.Default;
         // A 30 × 20 × 10 mm plate with a Ø6 hole through it, by Swarf's own STEP and STL export.
-        var plate = (Kerf.Topology.Shape)(Kerf.Topology.Solid.MakeBox(30, 20, 10) - (Solid)Kerf.Topology.Solid.MakeCylinder(3, 10).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(15, 10, 0))));
+        var plate = (Kerf.Topology.Shape)(global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape - (Solid)global::Kerf.Construction.Primitives.Cylinder(3, 10).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(15, 10, 0))));
         var step = Core.Export.ShapeExport.Write(new Part(plate), new NodeId("plate"), "plate", Core.Export.ShapeFormat.Step, settings).Data;
-        var stl = Core.Export.ShapeExport.Write(new Part(Kerf.Topology.Solid.MakeBox(30, 20, 10)), new NodeId("box"), "box", Core.Export.ShapeFormat.Stl, settings).Data;
+        var stl = Core.Export.ShapeExport.Write(new Part(global::Kerf.Construction.Primitives.Box(30, 20, 10).Value.Shape), new NodeId("box"), "box", Core.Export.ShapeFormat.Stl, settings).Data;
         // A slot with a hole, by Swarf's own SVG and DXF export.
         var slot = new SlotOverall(40, 10) - new Circle(2).Shape;
         var outline = Core.Export.Outlines.Of(slot, Frame3D.XY, "slot", settings);
@@ -874,7 +874,7 @@ public sealed class FileCompatibilityTests
         yield return ("freecad-body-and-placed-part", Graph.Of(N(BuiltIn.ImportFreeCadId, ("file", File("plate.FCStd", FreeCad(plate))))));
 
         // A 3MF of two named bodies by Swarf's own export, each made a solid: the mesh's bodies keep the file's names.
-        var pair = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)(Solid)Kerf.Topology.Solid.MakeBox(5, 5, 5).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(20, 0, 0)))]);
+        var pair = new Part([(Kerf.Topology.Shape)global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape, (Kerf.Topology.Shape)(Solid)global::Kerf.Construction.Primitives.Box(5, 5, 5).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(20, 0, 0)))]);
         var threeMf = Core.Export.ShapeExport.Write(new Core.Export.ExportTarget(new NodeId("pair"), "pair", pair, [new("base", pair.Solids()[0]), new("lid", pair.Solids()[1])]),
                                                      Core.Export.ShapeFormat.ThreeMf, settings).Data;
         var bodies = N(BuiltIn.ImportMeshId, ("file", File("pair.3mf", threeMf)));

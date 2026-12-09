@@ -619,7 +619,7 @@ public static class FeatureDepth
         var amount = taper > 0 ? -by : by;
         var holes = faces.Sum(f => f.InnerWires().Count);
         // Which goes, shrinking: where the profile with its holes filled would still be whole, a hole closed it.
-        bool Filled() => holes > 0 && Asked(Offset(faces.Select(f => Face.Make(f.OuterWire().Value)), amount, mitred)).TryGetValue(out var outline) &&
+        bool Filled() => holes > 0 && Asked(Offset(faces.Select(f => global::Kerf.Construction.ShapeFactory.FromWire(f.OuterWire().Value, planarOnly: true, fix: true).Value), amount, mitred)).TryGetValue(out var outline) &&
                          outline.Faces().Count >= faces.Count && outline.Faces().All(f => f.Area > Tolerance);
         // Its far area is the guard's only where Kerf's offset is exact (Approximate, read below): offset.approximate is read.
         var offsetAll = Asked(Offset(faces, amount, mitred), "offset.approximate");
@@ -1458,7 +1458,7 @@ public static class FeatureDepth
     {
         try
         {
-            return System.Math.Abs(Face.Make(wire).Area);
+            return System.Math.Abs(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true).Value.Area);
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
@@ -1475,7 +1475,7 @@ public static class FeatureDepth
     {
         try
         {
-            return Asked(Offset(Face.Make(wire), by, mitred)).TryGetValue(out var grown) && grown.Faces().Count > 0
+            return Asked(Offset(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true).Value, by, mitred)).TryGetValue(out var grown) && grown.Faces().Count > 0
                 ? System.Math.Abs(grown.Faces().Sum(f => f.Area)) : null;
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
