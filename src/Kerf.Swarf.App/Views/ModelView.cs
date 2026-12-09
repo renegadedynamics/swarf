@@ -14,6 +14,7 @@ using Kerf.Swarf.Theme;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Viewer;
 using Kerf.Swarf.Viewer.Drawing;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.App.Views;
 
@@ -212,7 +213,7 @@ public sealed partial class ModelView : UserControl
                     // loop; anything else goes on as thrown, as before.
                     try
                     {
-                        return (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch)), (string?)null);
+                        return (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : Placement.FromFrame(frame) * sketch)), (string?)null);
                     }
                     catch (Exception x) when (Core.KerfFaults.Catches(x, asWas: false, out var threw))
                     {
@@ -1927,7 +1928,7 @@ public sealed partial class ModelView : UserControl
     private (Core.Graphs.NodeId?, Core.Graphs.Graph, IReadOnlyDictionary<Core.Graphs.NodeId, Core.Values.Value>, ThemeVariant)? _sketchKey;
 
     // The plane sketch mode last turned the camera to: it turns again only when the plane does.
-    private Kerf.Modeling.Plane? _sketchFrame;
+    private global::Kerf.Geometry.Frame3D? _sketchFrame;
 
     // The view the maker had before sketch mode turned the camera, given back when it ends.
     private CameraPose? _viewBeforeSketch;

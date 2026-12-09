@@ -75,7 +75,7 @@ public sealed class KerfOffline12WordsTests
                               tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)], tangentScalars: [1.5, 1.5]);
         Shape Section(int i)
         {
-            var at = line.LocationAt(i / 4.0);
+            var at = line.PlacementAt(i / 4.0);
             if (i % 2 == 0)
             {
                 return (at * new Circle(1)).Faces()[0].OuterWire();

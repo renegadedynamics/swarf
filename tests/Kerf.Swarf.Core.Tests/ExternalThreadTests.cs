@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -52,7 +53,7 @@ public sealed class ExternalThreadTests
         var part = PartOf(result);
         Assert.DoesNotContain(result.Warnings, w => w.Code.StartsWith("swarf.thread", StringComparison.Ordinal));
         Assert.Single(part.Solids());
-        var section = Kerf.Modeling.Operations.Section(part.Shape, Plane.XZ).Value;
+        var section = Kerf.Modeling.Operations.Section(part.Shape, Frame3D.XZ).Value;
         var edges = section.Edges().Where(e => e.Center().X > 3 && e.Center().X < 6 && e.Center().Z > 10 && e.Center().Z < 20).ToList();
         var points = edges.SelectMany(e => Enumerable.Range(0, 21).Select(k => e.PositionAt(k / 20.0))).ToList();
         Assert.Equal(4.088101, points.Min(p => p.X), 4);
@@ -72,7 +73,7 @@ public sealed class ExternalThreadTests
 
     // What lies above a height: the part cut by a box from there up.
     private static double Volume(Part part, double above) =>
-        part.Intersect(new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, above)))).Value.Volume;
+        part.Intersect(new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, above)))).Value.Volume;
 
     [Fact]
     public async Task A_thread_to_a_length_stops_there()

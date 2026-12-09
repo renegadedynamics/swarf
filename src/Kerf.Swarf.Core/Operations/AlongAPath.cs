@@ -373,7 +373,7 @@ public static class AlongAPath
 
     /// <summary>The path given, and where each copy after the solid itself goes along it (<see cref="Distances"/>,
     /// <see cref="Places"/>): the whole rule, one call, for the node and the exported code alike.</summary>
-    public static (Run Path, System.Collections.Generic.IReadOnlyList<Location> Places) Pattern(object given, IShape near, int count, string spacingIs, double spacing,
+    public static (Run Path, System.Collections.Generic.IReadOnlyList<Placement> Places) Pattern(object given, IShape near, int count, string spacingIs, double spacing,
                                                                                                bool turn, bool reverse = false)
     {
         var path = PathOf(given, near, reverse);
@@ -471,13 +471,13 @@ public static class AlongAPath
     /// path with a corner has no one way it runs there, so turning with it is refused, naming the corner. Every point is
     /// read off the path in one pass, and the frame carried along once, each copy's read off as it is passed.
     /// </summary>
-    public static System.Collections.Generic.IReadOnlyList<Location> Places(Run path, double[] distances, bool turn)
+    public static System.Collections.Generic.IReadOnlyList<Placement> Places(Run path, double[] distances, bool turn)
     {
         if (!turn)
         {
             var (points, _) = path.Sample([0, .. distances.Skip(1)]);
             var start = points[0];
-            return [.. points.Skip(1).Select(p => new Location(new Vector3D(p.X - start.X, p.Y - start.Y, p.Z - start.Z)))];
+            return [.. points.Skip(1).Select(p => Placement.Translation(new Vector3D(p.X - start.X, p.Y - start.Y, p.Z - start.Z)))];
         }
 
         if (Corners(path) is { Count: > 0 } corners)
@@ -508,11 +508,11 @@ public static class AlongAPath
             index[at[k]] = k;
         }
 
-        var first = new Location(new Plane(x[0], r[0], t[0])).Inverted();
+        var first = Placement.FromFrame(Frame3D.At(x[0], r[0], t[0])).Inverted();
         return [.. distances.Skip(1).Select(s =>
         {
             var k = index[s];
-            return new Location(new Plane(x[k], r[k], t[k])) * first;
+            return Placement.FromFrame(Frame3D.At(x[k], r[k], t[k])) * first;
         })];
     }
 

@@ -167,10 +167,10 @@ public sealed record VectorValue(double X, double Y, double Z) : Value
 /// result, of <c>plane.offset</c>, <c>plane.of-face</c> or a face given where a plane goes. Kerf's normals stand: XY's is
 /// +Z, XZ's is −Y, YZ's is +X.
 /// </summary>
-public sealed record PlaneValue(Plane Plane) : Value
+public sealed record PlaneValue(Frame3D Plane) : Value
 {
     /// <summary>The standard planes, by their keys, as Kerf has them.</summary>
-    public static IReadOnlyList<(string Key, Plane Plane)> Standard { get; } = [("XY", Plane.XY), ("XZ", Plane.XZ), ("YZ", Plane.YZ)];
+    public static IReadOnlyList<(string Key, Frame3D Plane)> Standard { get; } = [("XY", Frame3D.XY), ("XZ", Frame3D.XZ), ("YZ", Frame3D.YZ)];
 
     /// <summary>The standard plane with this key (<c>XY</c>, <c>XZ</c>, <c>YZ</c>), as a literal holds it; null for
     /// any other key.</summary>
@@ -194,10 +194,10 @@ public sealed record PlaneValue(Plane Plane) : Value
 /// An axis (D10 of docs/format-4.md): Kerf's own, a point and a direction. Written in as a literal only when it is one of
 /// the standard axes through the origin, by its key (<c>{"axis": "Z"}</c>); any other is a result.
 /// </summary>
-public sealed record AxisValue(Axis Axis) : Value
+public sealed record AxisValue(Axis3D Axis) : Value
 {
     /// <summary>The standard axes, by their keys.</summary>
-    public static IReadOnlyList<(string Key, Axis Axis)> Standard { get; } = [("X", Axis.X), ("Y", Axis.Y), ("Z", Axis.Z)];
+    public static IReadOnlyList<(string Key, Axis3D Axis)> Standard { get; } = [("X", Axis3D.XAxis), ("Y", Axis3D.YAxis), ("Z", Axis3D.ZAxis)];
 
     /// <summary>The standard axis with this key (<c>X</c>, <c>Y</c>, <c>Z</c>); null for any other.</summary>
     public static AxisValue? Named(string key) =>
@@ -407,7 +407,7 @@ public sealed record SketchValue(Sketch Sketch) : Value
 
     /// <summary>The plane a Sketch or a Text was drawn on (D11 of docs/format-4.md), where its own XY is in the model: what
     /// sketch mode draws on and looks square at. Null for a sketch some other operation made.</summary>
-    public Plane? Frame { get; init; }
+    public Frame3D? Frame { get; init; }
 
     /// <summary>Why Kerf's record on this sketch doesn't say what its node made (<see cref="PartValue.Unrecorded"/>).</summary>
     public string? Unrecorded { get; init; }

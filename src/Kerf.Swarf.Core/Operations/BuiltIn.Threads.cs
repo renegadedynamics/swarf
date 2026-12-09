@@ -52,10 +52,10 @@ public static partial class BuiltIn
     /// axis and where the screw's form is anchored along it (the crest at the turn's angle half a pitch above the screw's
     /// bottom, as <see cref="Threads.Measure"/> finds it), and the span its whole form fills.
     /// </summary>
-    internal static ThreadPlace PlaceOf((Kerf.Modeling.Location Frame, double Phase, double Bottom, double From, double To, double Major, double Minor) w,
+    internal static ThreadPlace PlaceOf((global::Kerf.Topology.Placement Frame, double Phase, double Bottom, double From, double To, double Major, double Minor) w,
                                         double pitch, bool inside)
     {
-        var p = new Kerf.Modeling.Plane(w.Frame);
+        var p = w.Frame.Frame;
         var z0 = w.Bottom + pitch / 2;
         var o = p.Origin + p.ZDirection * z0;
         var across = p.XDirection * Math.Cos(w.Phase) + p.YDirection * Math.Sin(w.Phase);
@@ -130,7 +130,7 @@ public static partial class BuiltIn
             var (size, major, pitch) = ThreadOf(i);
             double? length = i.Choice("extent") == "to-length" ? i.Number("length") : null;
             var said = new List<Threads.Finding>();
-            var where = new List<(Kerf.Modeling.Location Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>();
+            var where = new List<(global::Kerf.Topology.Placement Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>();
             try
             {
                 var cut = Threads.Threaded(solid, i.Faces("face").Faces, size, major, pitch, i.Number("allowance"), length, i.Choice("hand") == "left",

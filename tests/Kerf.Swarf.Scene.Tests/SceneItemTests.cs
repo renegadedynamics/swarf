@@ -15,7 +15,7 @@ public sealed class SceneItemTests
     internal static Part Filleted()
     {
         Part box = new Box(30, 20, 10);
-        return Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+        return Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
     }
 
     private static void Near(Bounds actual, BoundingBox expected, double tolerance)

@@ -1,6 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -163,8 +164,8 @@ public static partial class BuiltIn
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i => i["shape"] is MeshValue mesh
-            ? MeshPlaced(mesh, s => new Location(i.Vector("by").ToVector()) * s, p => Imports.MeshCheck.Moved(p, i.Vector("by").X, i.Vector("by").Y, i.Vector("by").Z))
-            : SameKind(i["shape"], new Location(i.Vector("by").ToVector()) * i.Shape("shape"), Planes.Moving(i.Vector("by").ToVector())),
+            ? MeshPlaced(mesh, s => Placement.Translation(i.Vector("by").ToVector()) * s, p => Imports.MeshCheck.Moved(p, i.Vector("by").X, i.Vector("by").Y, i.Vector("by").Z))
+            : SameKind(i["shape"], Placement.Translation(i.Vector("by").ToVector()) * i.Shape("shape"), Planes.Moving(i.Vector("by").ToVector())),
         Export = e => $"new Location({e["by"]}) * {e["shape"]}",
         Rigid = ("shape", i => i.Vector("by") is var by ? RigidTransform.Translation(by.X, by.Y, by.Z) : null),
     };

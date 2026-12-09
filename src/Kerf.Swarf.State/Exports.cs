@@ -4,6 +4,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
+using Kerf.Geometry;
 using Face = Kerf.Topology.Face;
 
 namespace Kerf.Swarf.State;
@@ -473,7 +474,7 @@ public static class Exports
             };
         }
 
-        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, $"The sketch {name}", settings);
+        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Frame3D.XY, $"The sketch {name}", settings);
         var notes = new List<Notice>([.. Suppressed(s), .. outline.Notes]);
         if (s.Graph.Find(id)?.Node is { Operation: Flow.Sketch } sketchNode)
         {
@@ -527,7 +528,7 @@ public static class Exports
             };
         }
 
-        return Outlines.Of(face, new Plane(face), label, settings);
+        return Outlines.Of(face, Frame3D.Of(face), label, settings);
     }
 
     private static ShapeExportException NotOutline(string why) =>

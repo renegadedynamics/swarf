@@ -7,6 +7,8 @@ using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Modeling.Operations;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -74,7 +76,7 @@ public sealed class SelectionTests
     {
         // The bore and the boss's outer wall of a plate with a bored boss: the two cylinders.
         Part plate = new Box(80, 50, 8);
-        var body = plate.Add(new Location(new Kerf.Geometry.Point3D(0, 0, 7)) * new Cylinder(13, 14)).Value.Subtract(new Cylinder(7, 60)).Value;
+        var body = plate.Add(Placement.At(new Kerf.Geometry.Point3D(0, 0, 7)) * new Cylinder(13, 14)).Value.Subtract(new Cylinder(7, 60)).Value;
         var cylinders = Where(body, Selects.Faces, ".Where(GeomType.Cylinder)");
         Assert.Equal(2, cylinders.Length);
         var suggestions = SelectorSearch.Suggest(body, Selects.Faces, cylinders);
@@ -122,7 +124,7 @@ public sealed class SelectionTests
         Assert.Null(then.Differences(Expectation.Of(top.Edges(taller), taller), "edges"));
 
         // Filleted vertical edges: the top group now has arcs as well. A warning, saying what changed.
-        Part rounded = Fillet(Box, Box.Edges().ParallelTo(Axis.Z), 3).Value;
+        Part rounded = Fillet(Box, Box.Edges().ParallelTo(Axis3D.ZAxis), 3).Value;
         var difference = then.Differences(Expectation.Of(top.Edges(rounded), rounded), "edges");
         Assert.Contains("8 edges instead of 4", difference);
         Assert.Contains("circle and line instead of line", difference);

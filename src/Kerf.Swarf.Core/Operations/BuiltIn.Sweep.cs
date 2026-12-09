@@ -111,7 +111,7 @@ public static partial class BuiltIn
 
             if (i.Choice("profile") == "at-start")
             {
-                sketch = path.LocationAt(0, frameMode: frenet ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet) * sketch;
+                sketch = path.PlacementAt(0, frameMode: frenet ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet) * sketch;
             }
 
             var options = new Kerf.Modeling.ModelSweepOptions { IsFrenet = frenet, Transition = TransitionOf(i.Choice("corners")) };

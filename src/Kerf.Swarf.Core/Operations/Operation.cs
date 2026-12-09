@@ -2,6 +2,7 @@ using System.Globalization;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -556,8 +557,8 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
         var v => throw new InvalidCastException($"{name} is {v.Kind}, not a shape."),
     };
     public CurveValue CurveOf(string name) => (CurveValue)this[name];
-    public Plane Plane(string name) => ((PlaneValue)this[name]).Plane;
-    public Axis Axis(string name) => ((AxisValue)this[name]).Axis;
+    public Frame3D Plane(string name) => ((PlaneValue)this[name]).Plane;
+    public Axis3D Axis(string name) => ((AxisValue)this[name]).Axis;
     public VectorValue Vector(string name) => (VectorValue)this[name];
     public EdgesValue Edges(string name) => (EdgesValue)this[name];
     public FacesValue Faces(string name) => (FacesValue)this[name];

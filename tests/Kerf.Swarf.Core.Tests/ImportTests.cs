@@ -116,7 +116,7 @@ public sealed class ImportTests
         // unnamed notice alone. Then, in turn, each context's length unit taken out as well: that context's part is read
         // as millimetres (25.4 times too small, beside the rest), so the no-unit warning is given, naming it, with the
         // unnamed notice beside it (the review's pair-in-strip-1-unnamed.step).
-        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part(Solid.MakeCylinder(1, 2).Moved(new Location(new Vector3D(5, 0, 0))), "right")], "both");
+        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part((Solid)Solid.MakeCylinder(1, 2).Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
         var text = Regex.Replace(Encoding.ASCII.GetString(Step(assembly, LengthUnit.Inch)), @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
         var all = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Encoding.ASCII.GetBytes(text)));
         Assert.Single(all.Warnings, w => w.Code == "swarf.import-step-unit-unnamed");
@@ -149,7 +149,7 @@ public sealed class ImportTests
         // A box in an inner assembly moved (10, 0, 5), itself in one moved (1, 2, 3); and a box at the top, unmoved. The
         // inner box comes in at (11, 2, 8), as the exported program reads it (Kerf.Modeling's ImportStep, its solids
         // placed): Swarf read it at the origin before 0.10.0-offline.3, its assemblies' placements left out.
-        Placement At(double x, double y, double z) => new Location(new Vector3D(x, y, z)).ToPlacement();
+        Placement At(double x, double y, double z) => Placement.Translation(new Vector3D(x, y, z));
         var inner = Kerf.Exchange.ModelNode.Assembly([Kerf.Exchange.ModelNode.Part(Solid.MakeBox(1, 1, 1), "deep")], "inner", At(10, 0, 5));
         var outer = Kerf.Exchange.ModelNode.Assembly([inner, Kerf.Exchange.ModelNode.Part(Solid.MakeBox(2, 2, 2), "top")], "outer", At(1, 2, 3));
         using var stream = new MemoryStream();
@@ -175,7 +175,7 @@ public sealed class ImportTests
         // From Kerf 0.10.0-offline.21 (its decisions 7001 to 7008, Swarf's request 70) a STEP model holds one node for a
         // shared part, in every place it is placed: one object, reached by two paths. Swarf's walk places it by each path,
         // so it comes in twice, once where each assembly puts it, each named.
-        Placement At(double x, double y, double z) => new Location(new Vector3D(x, y, z)).ToPlacement();
+        Placement At(double x, double y, double z) => Placement.Translation(new Vector3D(x, y, z));
         var peg = Kerf.Exchange.ModelNode.Part(Solid.MakeBox(1, 1, 1), "peg");
         var left = Kerf.Exchange.ModelNode.Assembly([peg], "left", At(0, 0, 0));
         var right = Kerf.Exchange.ModelNode.Assembly([peg], "right", At(10, 0, 0));
@@ -240,7 +240,7 @@ public sealed class ImportTests
         // Kerf's reader checks every part's context (Kerf 0.10.0, its decision 4704), as Swarf's own reading of the units
         // did: each part's unit made metres in its turn gives two units, said; and each part's unit taken out is said too,
         // which Swarf's own reading missed where another part declared one.
-        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part(Solid.MakeCylinder(1, 2).Moved(new Location(new Vector3D(5, 0, 0))), "right")], "both");
+        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part((Solid)Solid.MakeCylinder(1, 2).Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
         var text = Encoding.ASCII.GetString(Step(assembly));
         var millimetres = Regex.Matches(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)[^;]*SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)").ToList();
         Assert.True(millimetres.Count >= 2, $"{millimetres.Count} length units");
@@ -272,7 +272,7 @@ public sealed class ImportTests
     [Fact]
     public async Task Several_solids_are_bodies_named_as_the_file_names_them()
     {
-        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part(Solid.MakeCylinder(1, 2).Moved(new Location(new Vector3D(5, 0, 0))), "right")], "both");
+        var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part((Solid)Solid.MakeCylinder(1, 2).Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Step(assembly)));
         Assert.Equal(2, value.Part.Solids().Count);
         Assert.Equal(["left", "right"], value.BodyNames);
@@ -748,8 +748,8 @@ public sealed class ImportTests
     [Fact]
     public async Task What_Swarfs_own_SVG_and_DXF_export_wrote_reads_back_as_the_same_sketch()
     {
-        var slot = new Location(new Point3D(7, -3, 0)) * (new SlotOverall(40, 10) - new Circle(2).Shape);
-        var outline = Outlines.Of(slot, Plane.XY, "The slot", ExportSettings.Default);
+        var slot = Placement.At(new Point3D(7, -3, 0)) * (new SlotOverall(40, 10) - new Circle(2).Shape);
+        var outline = Outlines.Of(slot, Frame3D.XY, "The slot", ExportSettings.Default);
         foreach (var (name, bytes) in new[] { ("slot.svg", Outlines.Svg(outline)), ("slot.dxf", Outlines.Dxf(outline, ExportSettings.Default, Token).Data) })
         {
             var back = Assert.IsType<SketchValue>(await Imported(BuiltIn.ImportDrawingId, name, bytes));

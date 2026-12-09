@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -28,7 +29,7 @@ public sealed class ThreadPhaseTests
     // The heights at which the hole's section, on the +X side of the XZ plane, reaches out to a radius.
     private static List<double> Reaching(Part part, double radius)
     {
-        var section = Kerf.Modeling.Operations.Section(part.Shape, Plane.XZ).Value;
+        var section = Kerf.Modeling.Operations.Section(part.Shape, Frame3D.XZ).Value;
         return [.. section.Edges().SelectMany(e => Enumerable.Range(0, 41).Select(k => e.PositionAt(k / 40.0)))
             .Where(p => p.X >= radius - 1e-4 && p.X <= radius + 1e-4).Select(p => p.Z)];
     }
@@ -98,15 +99,15 @@ public sealed class ThreadPhaseTests
     {
         // A hole drilled down from z = 5 and one drilled up from z = −5 on the same axis: the crest a right-hand thread has
         // at angle 0, height h, in one is where the other has it.
-        var down = new Location(new Plane(new Point3D(0, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
-        var up = new Location(new Plane(new Point3D(0, 0, -5), new Vector3D(1, 0, 0), new Vector3D(0, 0, -1)));
+        var down = Placement.FromFrame(Frame3D.At(new Point3D(0, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)));
+        var up = Placement.FromFrame(Frame3D.At(new Point3D(0, 0, -5), new Vector3D(1, 0, 0), new Vector3D(0, 0, -1)));
         // In each frame, the crest at local angle 0 is at local height bottom + P/2 turned by the phase; in the world, z.
-        static double CrestAtAngleZero(Location place, double pitch, bool left, double bottom, double sign)
+        static double CrestAtAngleZero(Placement place, double pitch, bool left, double bottom, double sign)
         {
             var phase = Threads.Phase(place, pitch, left, bottom);
             var hand = left ? -1 : 1;
             var local = bottom + pitch / 2 - hand * pitch * phase / (2 * Math.PI);
-            return new Plane(place).Origin.Z + sign * local;
+            return place.Frame.Origin.Z + sign * local;
         }
 
         foreach (var left in new[] { false, true })

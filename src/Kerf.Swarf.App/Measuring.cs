@@ -5,7 +5,7 @@ using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Viewer;
 using Kerf.Topology;
-using KAxis = Kerf.Modeling.Axis;
+using KAxis = global::Kerf.Geometry.Axis3D;
 
 namespace Kerf.Swarf.App;
 

@@ -113,16 +113,16 @@ public static class NutTraps
         numbers.Count == 1 ? $"hole {numbers[0]}" : $"holes {string.Join(", ", numbers.Take(numbers.Count - 1))} and {numbers[numbers.Count - 1]}";
 
     // A point in a hole's frame: a radius and an angle about its axis (radians), and a height along it (Z out of the part).
-    private static Point3D At(Plane frame, double r, double angle, double z) =>
+    private static Point3D At(Frame3D frame, double r, double angle, double z) =>
         frame.Origin + frame.XDirection * (r * System.Math.Cos(angle)) + frame.YDirection * (r * System.Math.Sin(angle)) + frame.ZDirection * z;
 
     /// <summary>
     /// The angle, in the hole's own frame (radians, about its Z), at which Turn 0 lays the flats: the model's X made square
     /// to the hole's axis, or its Y for a hole along X.
     /// </summary>
-    public static double Reference(Location place)
+    public static double Reference(Placement place)
     {
-        var frame = new Plane(place);
+        var frame = place.Frame;
         var z = frame.ZDirection.ToVector();
         var across = new Vector3D(1, 0, 0) - z * z.X;
         if (across.Magnitude < 1e-6)
@@ -173,9 +173,9 @@ public static class NutTraps
 
     /// <summary>How thick the part is under a hole's start, along its axis, to where it first leaves the part (0 where the
     /// axis doesn't go into it).</summary>
-    public static double Thickness(Part target, Location start)
+    public static double Thickness(Part target, Placement start)
     {
-        var frame = new Plane(start);
+        var frame = start.Frame;
         var most = Boxes.Enclosure(target).Holding.Diagonal + 1;
         var stretches = Stretches(target, At(frame, 0, 0, Past), -frame.ZDirection.ToVector(), most + Past);
         return stretches.Count > 0 && stretches[0].From <= Past + 1e-4 ? stretches[0].To - Past : 0;
@@ -190,7 +190,7 @@ public static class NutTraps
 
     // A cylinder on a hole's axis, from one height to another.
     private static Shape Bore(double radius, double low, double high) =>
-        new Cylinder(radius, high - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, low))).Shape;
+        new Cylinder(radius, high - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, low))).Shape;
 
     /// <summary>A regular hexagon with flats <paramref name="across"/> apart, two of them along the angle given (radians),
     /// its corners from that angle round.</summary>
@@ -255,7 +255,7 @@ public static class NutTraps
 
     /// <summary>Nut traps, as the other Trapped cuts them, what it warns of kept as the exported code keeps warnings
     /// (<c>Warned</c>).</summary>
-    public static Part Trapped(Part target, System.Collections.Generic.IReadOnlyList<Location> at, string nut, double flats, double thickness, double clearance,
+    public static Part Trapped(Part target, System.Collections.Generic.IReadOnlyList<Placement> at, string nut, double flats, double thickness, double clearance,
                                double allowance, string entry, bool through, double depth, double? pocketDepth, double turn, double slotDirection,
                                double slotLength, double nutDepth, string bridging, double layer)
     {
@@ -278,10 +278,10 @@ public static class NutTraps
     /// millimetres; the turn and the slot's direction in degrees. <paramref name="where"/>, where given, has each pocket's
     /// place added: its frame, the angle its corners lie at, its two ends and its bridging layers' (heights along the axis).
     /// </summary>
-    public static Part Trapped(Part target, System.Collections.Generic.IReadOnlyList<Location> at, string nut, double flats, double thickness, double clearance,
+    public static Part Trapped(Part target, System.Collections.Generic.IReadOnlyList<Placement> at, string nut, double flats, double thickness, double clearance,
                                double allowance, string entry, bool through, double depth, double? pocketDepth, double turn, double slotDirection,
                                double slotLength, double nutDepth, string bridging, double layer, System.Collections.Generic.List<Finding> said,
-                               System.Collections.Generic.List<(Location Frame, double Angle, double Top, double Bottom, double LayersFrom, double LayersTo)>? where = null)
+                               System.Collections.Generic.List<(Placement Frame, double Angle, double Top, double Bottom, double LayersFrom, double LayersTo)>? where = null)
     {
         // The words and the layer as the node's own parameters take them, in its words, so the exported code refuses what the
         // inspector would never have let through.
@@ -345,7 +345,7 @@ public static class NutTraps
             // out no nut can pass.
             if (entry == FromFar)
             {
-                var frame = new Plane(at[n]);
+                var frame = at[n].Frame;
                 var (way, widest) = ways.Past(At(frame, 0, 0, -thick[n]), -frame.ZDirection.ToVector(), 2 * corner, deep);
                 var which = at.Count == 1 ? "the hole" : $"hole {n + 1}";
                 if (way == WayIn.Closed)
@@ -577,7 +577,7 @@ public static class NutTraps
             if (_air is null && !_failed)
             {
                 var size = box.Maximum - box.Minimum;
-                var whole = new Location(box.Center - Point3D.Origin) *
+                var whole = Placement.Translation(box.Center - Point3D.Origin) *
                             new Part(new Box(size.X, size.Y, size.Z).Shape);
                 // A Boolean that only answers a question (Checks.Ask): where Kerf leaves the air in doubt, it is as if it
                 // had failed, and the way out is Unsure, said.
@@ -653,7 +653,7 @@ public static class NutTraps
     /// Where Kerf's Boolean leaves whether they meet in doubt (<see cref="Checks.Ask"/>), it is said that they may, as a
     /// finding: the trap is cut, never quietly taken as clear.
     /// </summary>
-    private static void Overlapping(System.Collections.Generic.IReadOnlyList<Location> at, string nut, double corner, string entry,
+    private static void Overlapping(System.Collections.Generic.IReadOnlyList<Placement> at, string nut, double corner, string entry,
                                     System.Collections.Generic.IReadOnlyList<(Shape Pocket, Shape? Slot)> pockets,
                                     System.Collections.Generic.List<Finding> said)
     {
@@ -737,11 +737,11 @@ public static class NutTraps
     /// <summary>How far a nut trap's tools reach above the face its hole starts on: <see cref="Past"/> where that face is flat
     /// and square to the hole; else past the pocket's corner, so a face curving up inside it is cut clean (and its face
     /// is warned of, where the nut goes in by it).</summary>
-    public static double Above(Part target, Location start, double corner) => Flat(target, start, 0) ? Past : corner + 1;
+    public static double Above(Part target, Placement start, double corner) => Flat(target, start, 0) ? Past : corner + 1;
 
-    private static bool Flat(Part target, Location start, double depth)
+    private static bool Flat(Part target, Placement start, double depth)
     {
-        var frame = new Plane(start);
+        var frame = start.Frame;
         var z = frame.ZDirection.ToVector();
         var point = At(frame, 0, 0, -depth);
         foreach (var face in target.Faces())
@@ -769,7 +769,7 @@ public static class NutTraps
     /// along the axis; a slot that ends in the part, or in a closed hollow inside it (refused); and a slot that runs on into
     /// the part again past a gap.
     /// </summary>
-    private static void WarnAbout(Part target, WayIn ways, System.Collections.Generic.IReadOnlyList<Location> at, string nut,
+    private static void WarnAbout(Part target, WayIn ways, System.Collections.Generic.IReadOnlyList<Placement> at, string nut,
                                   double across, double corner, string entry, double slotLength, System.Collections.Generic.IReadOnlyList<double> thick,
                                   System.Collections.Generic.IReadOnlyList<(double Top, double Bottom)> ends, System.Collections.Generic.IReadOnlyList<double> angles,
                                   System.Collections.Generic.List<Finding> said)
@@ -783,7 +783,7 @@ public static class NutTraps
         var unsure = new System.Collections.Generic.List<int>();
         for (var n = 0; n < at.Count; n++)
         {
-            var frame = new Plane(at[n]);
+            var frame = at[n].Frame;
             var (top, bottom) = ends[n];
             var flatStart = Flat(target, at[n], 0);
             var flatFar = Flat(target, at[n], thick[n]);
@@ -1006,10 +1006,10 @@ public static class NutTraps
     // (so its width across flats and its turn); at each closed end, a point between the hole and the flats on the surface (so
     // its depth); a sacrificial layer's middle in the part; and the bolt's hole open a little past the pocket and its
     // bridging, on the axis, wherever the hole goes there. Points the part didn't have before the cut aren't judged.
-    private static void Measure(Part before, Part after, Location at, string nut, double across, double angle, (double Top, double Bottom) ends, double radius,
+    private static void Measure(Part before, Part after, Placement at, string nut, double across, double angle, (double Top, double Bottom) ends, double radius,
                                 int layers, double layer, string entry, double reach, string other, int hole)
     {
-        var frame = new Plane(at);
+        var frame = at.Frame;
         var surface = (Shape)after.Shape;
         var corner = across / System.Math.Sqrt(3);
         var middle = (ends.Top + ends.Bottom) / 2;

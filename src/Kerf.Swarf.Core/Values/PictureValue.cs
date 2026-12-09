@@ -21,7 +21,7 @@ namespace Kerf.Swarf.Core.Values;
 /// <param name="PixelWidth">Its width in pixels, from its header.</param>
 /// <param name="PixelHeight">Its height in pixels.</param>
 /// <param name="Plane">The plane it lies on.</param>
-public sealed record PictureValue(string Name, ReadOnlyMemory<byte> Content, string Hash, int PixelWidth, int PixelHeight, Plane Plane) : Value
+public sealed record PictureValue(string Name, ReadOnlyMemory<byte> Content, string Hash, int PixelWidth, int PixelHeight, Frame3D Plane) : Value
 {
     public override ValueKind Kind => ValueKind.Picture;
 

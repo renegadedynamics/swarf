@@ -35,7 +35,7 @@ public static class Planes
     /// can only change rule where a face crosses 45°, and a face at 45° itself, within a <see cref="Hair"/>, is nearer
     /// flat, so a chamfer's frame never turns with its size. Null for a face that isn't flat.
     /// </summary>
-    public static Plane? FrameOf(Face face)
+    public static Frame3D? FrameOf(Face face)
     {
         if (!face.TryGetPlane(out _))
         {
@@ -49,7 +49,7 @@ public static class Planes
 
     /// <summary>The frame of the plane through a point with a normal, by <see cref="FrameOf"/>'s rule. The exported
     /// helper does the same sums in the same order, so the C# gives the same plane.</summary>
-    public static Plane Frame(double nx, double ny, double nz, double px, double py, double pz)
+    public static Frame3D Frame(double nx, double ny, double nz, double px, double py, double pz)
     {
         var length = Math.Sqrt(nx * nx + ny * ny + nz * nz);
         (nx, ny, nz) = (nx / length, ny / length, nz / length);
@@ -58,7 +58,7 @@ public static class Planes
         // The X by the one rule (a face nearer flat than upright takes the model's X dropped onto it, any other stands up),
         // which the exported check of a remembered face's frame runs too (Expectation, C9).
         var (xx, xy, xz) = Selection.Expectation.FrameXOf(nx, ny, nz);
-        return new Plane(new Point3D(nx * d, ny * d, nz * d), new Vector3D(xx, xy, xz), new Vector3D(nx, ny, nz));
+        return Frame3D.At(new Point3D(nx * d, ny * d, nz * d), new Vector3D(xx, xy, xz), new Vector3D(nx, ny, nz));
     }
 
     // ----- Conversions: where a plane goes, one flat face; where an axis goes, one straight edge or one face.
@@ -114,7 +114,7 @@ public static class Planes
         }
 
         return edges[0].GeomType == GeometryKind.Line
-            ? new AxisValue(Pointed(new Axis(edges[0])))
+            ? new AxisValue(Pointed(Axis3D.Of(edges[0])))
             : NotAnAxis(input, $"{Type(edges[0])} edge, which isn't straight");
     }
 
@@ -136,7 +136,7 @@ public static class Planes
         }
 
         return faces[0].TryGetPlane(out _)
-            ? new AxisValue(Pointed(new Axis(faces[0].Center(), faces[0].NormalAt())))
+            ? new AxisValue(Pointed(Axis3D.Through(faces[0].Center(), faces[0].NormalAt())))
             : NotAnAxis(input, $"{Type(faces[0])} face, which has no one axis");
     }
 
@@ -195,7 +195,7 @@ public static class Planes
     /// without this a turn about either would go whichever way the history chose, silently. A positive angle turns
     /// anticlockwise seen from the axis's tip, as about X, Y and Z.
     /// </summary>
-    public static Axis Pointed(Axis axis)
+    public static Axis3D Pointed(Axis3D axis)
     {
         var d = axis.Direction;
         var reversed = Math.Abs(d.Z) > Hair ? d.Z < 0 : Math.Abs(d.X) > Hair ? d.X < 0 : d.Y < 0;
@@ -204,7 +204,7 @@ public static class Planes
 
     /// <summary>Which way a derived axis points, in words, by <see cref="Pointed"/>'s rule: "pointing up (+Z)",
     /// "pointing along +X", or "pointing upward, along (0.6, 0, 0.8)".</summary>
-    public static string Pointing(Axis axis)
+    public static string Pointing(Axis3D axis)
     {
         var d = axis.Direction;
         static bool Is(Direction3D d, double x, double y, double z) => Math.Abs(d.X - x) < Hair && Math.Abs(d.Y - y) < Hair && Math.Abs(d.Z - z) < Hair;
@@ -223,13 +223,13 @@ public static class Planes
     /// The standard axes (X, Y, Z through the origin) that lie in a plane, the plane's own Y first, then its X: what a
     /// sketch on it can be turned about. None for a plane off the origin, or one at a slant.
     /// </summary>
-    public static IReadOnlyList<string> StandardAxesIn(Plane plane) =>
+    public static IReadOnlyList<string> StandardAxesIn(Frame3D plane) =>
         [.. AxisValue.Standard.Where(s => InPlane(s.Axis, plane))
                               .OrderByDescending(s => Math.Abs(Dot(s.Axis.Direction, plane.YDirection)))
                               .Select(s => s.Key)];
 
     /// <summary>Whether an axis lies in a plane: along it, and through it.</summary>
-    public static bool InPlane(Axis axis, Plane plane)
+    public static bool InPlane(Axis3D axis, Frame3D plane)
     {
         var (p, o, n) = (axis.Origin, plane.Origin, plane.ZDirection);
         return Math.Abs(Dot(axis.Direction, n)) < Hair && Math.Abs((p.X - o.X) * n.X + (p.Y - o.Y) * n.Y + (p.Z - o.Z) * n.Z) < 1e-6;
@@ -239,7 +239,7 @@ public static class Planes
     /// Whether an axis is square to a sketch's plane, so that turning the sketch about it only turns it within its plane
     /// and makes no solid (a circle on XY about Z). Unknown, where the sketch's plane isn't known: false.
     /// </summary>
-    public static bool SquareTo(Axis axis, SketchValue sketch) =>
+    public static bool SquareTo(Axis3D axis, SketchValue sketch) =>
         sketch.Frame is { ZDirection: var n } && Math.Abs(Math.Abs(Dot(axis.Direction, n)) - 1) < Hair;
 
     /// <summary>
@@ -248,24 +248,24 @@ public static class Planes
     /// open curve beside them is never turned), each by its extent across the axis in the plane; touching the axis is
     /// fine. False for an axis not in the plane, or a sketch whose plane isn't known.
     /// </summary>
-    public static bool Crosses(Axis axis, SketchValue sketch) => Across(axis, sketch).Any(x => x.Min < -Touching && x.Max > Touching);
+    public static bool Crosses(Axis3D axis, SketchValue sketch) => Across(axis, sketch).Any(x => x.Min < -Touching && x.Max > Touching);
 
     /// <summary>
     /// Whether a sketch has faces on both sides of an axis in its plane (each to one side, but not all the same side): turned
     /// more than half a turn, they sweep through each other. False for an axis not in the plane, or a plane not known.
     /// </summary>
-    public static bool BothSides(Axis axis, SketchValue sketch) =>
+    public static bool BothSides(Axis3D axis, SketchValue sketch) =>
         Across(axis, sketch) is var spans && spans.Any(x => x.Min < -Touching) && spans.Any(x => x.Max > Touching);
 
     /// <summary>Whether a sketch touches an axis in its plane: a face reaching to it, within <see cref="Touching"/>.</summary>
-    public static bool Touches(Axis axis, SketchValue sketch) => Across(axis, sketch).Any(x => Math.Abs(x.Min) <= Touching || Math.Abs(x.Max) <= Touching);
+    public static bool Touches(Axis3D axis, SketchValue sketch) => Across(axis, sketch).Any(x => Math.Abs(x.Min) <= Touching || Math.Abs(x.Max) <= Touching);
 
     // How near the axis a face may come and still be taken as touching it, in millimetres.
     private const double Touching = 1e-5;
 
     // Each face's extent across an axis in the sketch's plane: the sketch seen from a frame on the axis, its X across the
     // axis within the plane. None for an axis not in the plane, or a sketch whose plane isn't known.
-    private static IReadOnlyList<(double Min, double Max)> Across(Axis axis, SketchValue sketch)
+    private static IReadOnlyList<(double Min, double Max)> Across(Axis3D axis, SketchValue sketch)
     {
         if (sketch.Frame is not { } plane || !InPlane(axis, plane))
         {
@@ -275,7 +275,7 @@ public static class Planes
         var n = plane.ZDirection;
         var d = axis.Direction;
         var across = new Vector3D(d.Y * n.Z - d.Z * n.Y, d.Z * n.X - d.X * n.Z, d.X * n.Y - d.Y * n.X);
-        var onAxis = new Location(new Plane(axis.Origin, across, new Vector3D(n.X, n.Y, n.Z))).Inverted() * sketch.Sketch;
+        var onAxis = Placement.FromFrame(Frame3D.At(axis.Origin, across, new Vector3D(n.X, n.Y, n.Z))).Inverted() * sketch.Sketch;
         return [.. onAxis.Faces().Select(f => Boxes.Of((Shape)f).Box is var box ? (box.Minimum.X, box.Maximum.X) : default)];
     }
 
@@ -285,10 +285,10 @@ public static class Planes
     /// pointing the plane's own way. Y on XY, Z on XZ and YZ, Y through (0, 0, 10) on a box's top face, and on a plane at
     /// a slant the line up it: whatever plane the sketch is on, its vertical lies in it.
     /// </summary>
-    public static Axis OwnAxis(Plane plane, string part)
+    public static Axis3D OwnAxis(Frame3D plane, string part)
     {
         var d = part == Graphs.SketchFrame.HorizontalName ? plane.XDirection : plane.YDirection;
-        return new Axis(plane.Origin, new Vector3D(d.X, d.Y, d.Z));
+        return Axis3D.Through(plane.Origin, new Vector3D(d.X, d.Y, d.Z));
     }
 
     // ----- A sketch's own plane, carried as its geometry is (D10's as built, the review of F9b)
@@ -299,7 +299,7 @@ public static class Planes
     /// the frame stays exactly on the geometry, its X and Y where the sketch's own X and Y now point (a reflection's frame
     /// is the mirror image of the old, its normal X × Y). One way for every transform, so none composes in another order.
     /// </summary>
-    public static Plane Carried(Plane frame, Func<Point3D, Point3D> map)
+    public static Frame3D Carried(Frame3D frame, Func<Point3D, Point3D> map)
     {
         var (o, x, y) = (frame.Origin, frame.XDirection, frame.YDirection);
         var origin = map(o);
@@ -308,12 +308,12 @@ public static class Planes
         var (ax, ay, az) = (xTip.X - origin.X, xTip.Y - origin.Y, xTip.Z - origin.Z);
         var (bx, by, bz) = (yTip.X - origin.X, yTip.Y - origin.Y, yTip.Z - origin.Z);
         var normal = new Vector3D(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
-        return new Plane(origin, new Vector3D(ax, ay, az), normal);
+        return Frame3D.At(origin, new Vector3D(ax, ay, az), normal);
     }
 
     /// <summary>A point of a sketch drawn in XY as Place puts it on <paramref name="onto"/> (<c>new Location(onto) *
     /// sketch</c>): its x along the plane's X, its y along its Y, its z along its normal, from its origin.</summary>
-    public static Func<Point3D, Point3D> Placing(Plane onto) => p =>
+    public static Func<Point3D, Point3D> Placing(Frame3D onto) => p =>
         new Point3D(onto.Origin.X + p.X * onto.XDirection.X + p.Y * onto.YDirection.X + p.Z * onto.ZDirection.X,
                     onto.Origin.Y + p.X * onto.XDirection.Y + p.Y * onto.YDirection.Y + p.Z * onto.ZDirection.Y,
                     onto.Origin.Z + p.X * onto.XDirection.Z + p.Y * onto.YDirection.Z + p.Z * onto.ZDirection.Z);
@@ -323,7 +323,7 @@ public static class Planes
 
     /// <summary>A point turned about an axis by an angle in degrees, anticlockwise seen from the axis's tip, as Rotate
     /// turns a sketch (Rodrigues' rotation).</summary>
-    public static Func<Point3D, Point3D> Turning(Axis axis, double degrees)
+    public static Func<Point3D, Point3D> Turning(Axis3D axis, double degrees)
     {
         var (c, s) = (Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180));
         var (k, a) = (axis.Direction, axis.Origin);
@@ -340,14 +340,14 @@ public static class Planes
 
     /// <summary>Whether two frames are one plane: their normals along one line, and each origin on the other's plane, to
     /// a millionth of a millimetre. Sketches combined on one plane keep it; on two, the result has none.</summary>
-    public static bool OnePlane(Plane a, Plane b)
+    public static bool OnePlane(Frame3D a, Frame3D b)
     {
         var (n, o, p) = (a.ZDirection, a.Origin, b.Origin);
         return Math.Abs(Math.Abs(Dot(a.ZDirection, b.ZDirection)) - 1) < Hair && Math.Abs((p.X - o.X) * n.X + (p.Y - o.Y) * n.Y + (p.Z - o.Z) * n.Z) < 1e-6;
     }
 
     /// <summary>Whether two axes are one line, either way along it: an axis offered as another is no other.</summary>
-    public static bool SameLine(Axis a, Axis b)
+    public static bool SameLine(Axis3D a, Axis3D b)
     {
         if (Math.Abs(Math.Abs(Dot(a.Direction, b.Direction)) - 1) >= Hair)
         {
@@ -399,7 +399,7 @@ public static class Planes
     /// A plane as a maker reads it, its lengths in <paramref name="unit"/>: <c>XY</c>, <c>XY + 5 mm</c> (a standard plane
     /// moved along its normal, which is how a box's top face reads), or where it is and which way it faces.
     /// </summary>
-    public static string Describe(Plane plane, NumberUnit unit)
+    public static string Describe(Frame3D plane, NumberUnit unit)
     {
         var (o, n) = (plane.Origin, plane.ZDirection);
         var along = o.X * n.X + o.Y * n.Y + o.Z * n.Z;
@@ -419,7 +419,7 @@ public static class Planes
     /// <summary>An axis as a maker reads it: <c>Z</c>, <c>Z through (5, 0, 0) mm</c>, or through where along which way.
     /// Only a standard axis's own way is written by its key, so what is printed reads back as the same axis: one along a
     /// standard axis the other way (which no axis Swarf makes is: <see cref="Pointed"/>) is said in words.</summary>
-    public static string Describe(Axis axis, NumberUnit unit)
+    public static string Describe(Axis3D axis, NumberUnit unit)
     {
         var (p, d) = (axis.Origin, axis.Direction);
         // The point of the line nearest the origin, so the same line reads the same wherever its point was taken.

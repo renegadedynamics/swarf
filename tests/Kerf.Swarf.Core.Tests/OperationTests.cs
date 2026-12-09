@@ -191,7 +191,7 @@ public sealed class OperationTests
     {
         var box = Box(30, 20, 10);
         Part kBox = new Box(30, 20, 10);
-        var top = kBox.Edges().GroupBy(Axis.Z).Last();
+        var top = kBox.Edges().GroupBy(Axis3D.ZAxis).Last();
 
         var fillet = PartOf(await Last(box, Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)))));
         var chamfer = PartOf(await Last(box, Node("op.chamfer", ("edges", TopOf("select.edges", Up)), ("length", Mm(2)))));

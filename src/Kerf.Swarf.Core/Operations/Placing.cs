@@ -88,7 +88,7 @@ public static class Placing
     /// </summary>
     public sealed class Landing
     {
-        public Location Location { get; init; } = new Location();
+        public Placement Location { get; init; } = Placement.Identity;
 
         /// <summary>Where the placement takes a point of the part as given.</summary>
         public System.Func<Point3D, Point3D> Map { get; init; } = p => p;
@@ -364,8 +364,8 @@ public static class Placing
     private static System.Func<Point3D, Point3D> Mapping(Turned turned, V move) => p => (turned.Apply(V.Of(p)) + move).Point;
 
     // A turn and then a move as Kerf's Location: the standard frame carried to where the turn and the move put it.
-    private static Location Rigid(Turned turned, V move) =>
-        new Location(new Plane(move.Point, turned.Apply(new V(1, 0, 0)).Vector, turned.Apply(new V(0, 0, 1)).Vector));
+    private static Placement Rigid(Turned turned, V move) =>
+        Placement.FromFrame(Frame3D.At(move.Point, turned.Apply(new V(1, 0, 0)).Vector, turned.Apply(new V(0, 0, 1)).Vector));
 
     // A face's own X and Y by Swarf's rule for a face's frame (D10: X the model's X dropped onto a face nearer flat than
     // upright, else Y the model's Z dropped onto it), the same sums as the Frame the rest of Swarf uses.

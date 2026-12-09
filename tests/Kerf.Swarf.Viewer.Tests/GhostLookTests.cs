@@ -4,6 +4,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Viewer.Drawing;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Viewer.Tests;
 
@@ -19,7 +20,7 @@ public sealed class GhostLookTests
     private readonly RecordingGl _gl = new();
     private readonly ViewerSession _session;
     private readonly SceneItem _step = SceneItem.FromShape("step", new Box(10, 10, 10));
-    private readonly SceneItem _ghost = SceneItem.FromShape("rest", new Location(new Point3D(30, 0, 0)) * new Box(20, 20, 20));
+    private readonly SceneItem _ghost = SceneItem.FromShape("rest", Placement.At(new Point3D(30, 0, 0)) * new Box(20, 20, 20));
 
     public GhostLookTests()
     {
@@ -123,9 +124,9 @@ public sealed class GhostLookTests
     public void A_ghost_behind_a_solid_face_of_the_step_is_never_named_even_with_faces_filtered_out()
     {
         // The rest a slab well below the step: the step's own top face is in front of it along the line of sight.
-        var trial = SceneItem.FromShape("rest", new Location(new Point3D(0, 0, -40)) * new Box(100, 100, 5));
+        var trial = SceneItem.FromShape("rest", Placement.At(new Point3D(0, 0, -40)) * new Box(100, 100, 5));
         var (dx, dy) = (_step.Bounds.Centre.X - trial.Bounds.Centre.X, _step.Bounds.Centre.Y - trial.Bounds.Centre.Y);
-        var slab = SceneItem.FromShape("rest", new Location(new Point3D(dx, dy, -40)) * new Box(100, 100, 5));
+        var slab = SceneItem.FromShape("rest", Placement.At(new Point3D(dx, dy, -40)) * new Box(100, 100, 5));
         Assert.True(slab.Bounds.Min.X < _step.Bounds.Min.X && slab.Bounds.Max.X > _step.Bounds.Max.X); // right under the step
         _session.Scene = new SceneModel([_step, slab]);
         _session.Ghosts = new Dictionary<string, Ghost> { ["rest"] = new Vector3(0.5f) };

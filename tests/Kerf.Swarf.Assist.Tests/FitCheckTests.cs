@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Assist.Tests;
 
@@ -388,7 +389,7 @@ public sealed class FitCheckTests(ITestOutputHelper output)
     private static Graph Meshes(double at, double second = 10, double up = 0)
     {
         var a = new Kerf.Modeling.Box(10, 10, 10).Shape;
-        var b = (new Location(new Kerf.Geometry.Point3D(at, up, 0.7 * up)) * new Kerf.Modeling.Box(second, second, second)).Shape;
+        var b = (Placement.At(new Kerf.Geometry.Point3D(at, up, 0.7 * up)) * new Kerf.Modeling.Box(second, second, second)).Shape;
         var pair = new Part([a, b]);
         var threeMf = ShapeExport.Write(new ExportTarget(new("p"), "p", pair, [new("left", pair.Solids()[0]), new("right", pair.Solids()[1])]), ShapeFormat.ThreeMf,
                                         ExportSettings.Default, cancellationToken: Token).Data;

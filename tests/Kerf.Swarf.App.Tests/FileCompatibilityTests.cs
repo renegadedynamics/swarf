@@ -11,6 +11,8 @@ using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -839,12 +841,12 @@ public sealed class FileCompatibilityTests
         static Literal File(string name, byte[] bytes) => new(Core.Imports.ImportFiles.Embedded(name, bytes));
         var settings = ExportSettings.Default;
         // A 30 × 20 × 10 mm plate with a Ø6 hole through it, by Swarf's own STEP and STL export.
-        var plate = (Kerf.Topology.Shape)(Kerf.Topology.Solid.MakeBox(30, 20, 10) - Kerf.Topology.Solid.MakeCylinder(3, 10).Moved(new Location(new Kerf.Geometry.Vector3D(15, 10, 0))));
+        var plate = (Kerf.Topology.Shape)(Kerf.Topology.Solid.MakeBox(30, 20, 10) - (Solid)Kerf.Topology.Solid.MakeCylinder(3, 10).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(15, 10, 0))));
         var step = Core.Export.ShapeExport.Write(new Part(plate), new NodeId("plate"), "plate", Core.Export.ShapeFormat.Step, settings).Data;
         var stl = Core.Export.ShapeExport.Write(new Part(Kerf.Topology.Solid.MakeBox(30, 20, 10)), new NodeId("box"), "box", Core.Export.ShapeFormat.Stl, settings).Data;
         // A slot with a hole, by Swarf's own SVG and DXF export.
         var slot = new SlotOverall(40, 10) - new Circle(2).Shape;
-        var outline = Core.Export.Outlines.Of(slot, Plane.XY, "slot", settings);
+        var outline = Core.Export.Outlines.Of(slot, Frame3D.XY, "slot", settings);
         var svg = Core.Export.Outlines.Svg(outline);
         var dxf = Core.Export.Outlines.Dxf(outline, settings).Data;
 
@@ -872,7 +874,7 @@ public sealed class FileCompatibilityTests
         yield return ("freecad-body-and-placed-part", Graph.Of(N(BuiltIn.ImportFreeCadId, ("file", File("plate.FCStd", FreeCad(plate))))));
 
         // A 3MF of two named bodies by Swarf's own export, each made a solid: the mesh's bodies keep the file's names.
-        var pair = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(5, 5, 5).Moved(new Location(new Kerf.Geometry.Vector3D(20, 0, 0)))]);
+        var pair = new Part([(Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10), (Kerf.Topology.Shape)(Solid)Kerf.Topology.Solid.MakeBox(5, 5, 5).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(20, 0, 0)))]);
         var threeMf = Core.Export.ShapeExport.Write(new Core.Export.ExportTarget(new NodeId("pair"), "pair", pair, [new("base", pair.Solids()[0]), new("lid", pair.Solids()[1])]),
                                                      Core.Export.ShapeFormat.ThreeMf, settings).Data;
         var bodies = N(BuiltIn.ImportMeshId, ("file", File("pair.3mf", threeMf)));
@@ -1781,7 +1783,7 @@ public sealed class FileCompatibilityTests
             // now gives the four bottom ones. The same count and type, and a box round them the same size: only the
             // elements, the box's top edges still there and unselected, say so (swarf.selection-changed).
             var box = Box();
-            var top = Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20), Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
+            var top = Selectors.Picked(Placement.At(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20), Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
             var fillet = N("op.fillet", ("edges", Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).First()"),
                                                                  Ref(box), top)), ("radius", Mm(2)));
             yield return ("selection-elements-changed", Graph.Of(box, fillet));
@@ -1836,7 +1838,7 @@ public sealed class FileCompatibilityTests
         {
             // The plate's left top edge remembered, the selector's shape since deleted: a missing input, its steps and what
             // it remembers kept.
-            var remembered = Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20),
+            var remembered = Selectors.Picked(Placement.At(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20),
                 Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"));
             var sketch = Core.Sketching.ModelEdges.Add(N(Flow.Sketch).WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)),
                 Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"),
@@ -1847,7 +1849,7 @@ public sealed class FileCompatibilityTests
         {
             // It remembers the box's left top edge, and its rule now gives the left bottom one: another edge, said.
             var box = Box();
-            var left = Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20),
+            var left = Selectors.Picked(Placement.At(new Kerf.Geometry.Point3D(0, 0, 10)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(40, 30, 20),
                 Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"));
             var sketch = Core.Sketching.ModelEdges.Add(N(Flow.Sketch).WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)),
                 Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(".ParallelTo(Axis.Y).GroupBy(Axis.Z).First().GroupBy(Axis.X).First()"),

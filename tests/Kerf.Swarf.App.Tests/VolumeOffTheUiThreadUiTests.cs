@@ -230,7 +230,7 @@ public sealed class VolumeOffTheUiThreadUiTests
         static Kerf.Geometry.Point3D P(double x, double y) => new(x, y, 0);
         Kerf.Geometry.Point3D[] side = [P(20, 0), P(35, 10), P(30, 40), P(40, 60)];
         var outline = new Curve().Add([new Bezier(side), new Polyline(side[^1], P(0, 60), P(0, 0), side[0])]).Value;
-        var bowl = Kerf.Modeling.Operations.Revolve(Kerf.Modeling.Operations.MakeFace(outline).Value, Axis.Y, Angle.FromDegrees(360)).Value;
+        var bowl = Kerf.Modeling.Operations.Revolve(Kerf.Modeling.Operations.MakeFace(outline).Value, Axis3D.YAxis, Angle.FromDegrees(360)).Value;
         var top = bowl.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Y)!;
         return Kerf.Modeling.Operations.Offset(bowl, t, new Kerf.Modeling.ModelOffsetOptions { Openings = [top] }).Value;
     }

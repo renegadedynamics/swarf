@@ -691,7 +691,7 @@ public static class ShapeExport
     // A shape turned the way up the part prints and moved down by as much as the solids were set down.
     private static Shape Placed(Shape shape, (Kerf.Geometry.Vector3D Axis, double Degrees)? turn, double down)
     {
-        var turned = turn is var (axis, degrees) ? shape.Rotated(new Axis(Kerf.Geometry.Point3D.Origin, axis), Angle.FromDegrees(degrees)) : shape;
+        var turned = turn is var (axis, degrees) ? shape.Rotated(Axis3D.Through(Kerf.Geometry.Point3D.Origin, axis), Angle.FromDegrees(degrees)) : shape;
         return down != 0 ? turned.Translated(new Kerf.Geometry.Vector3D(0, 0, -down)) : turned;
     }
 
@@ -722,7 +722,7 @@ public static class ShapeExport
         var solids = target.Bodies.Select(b => b.Solid).ToList();
         if (target.Turn is var (axis, degrees))
         {
-            var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
+            var turn = Axis3D.Through(Kerf.Geometry.Point3D.Origin, axis);
             solids = [.. solids.Select(s => s.Rotated(turn, Angle.FromDegrees(degrees)))];
         }
 

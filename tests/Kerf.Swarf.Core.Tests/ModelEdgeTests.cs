@@ -6,6 +6,7 @@ using Kerf.Swarf.Core.Sketching;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -1110,7 +1111,7 @@ public sealed class ModelEdgeTests
     // The hole 10 mm right of an edge at x = −30 (stored so) that is now at x = 270, as the solve is given it: the edge a
     // line of reference geometry where it now is, the hole where it was drawn, held to the edge and level with the origin.
     private static (Kerf.Sketching.ConstrainedSketch Sketch, SketchFollow.Was[] Was) MovedFar() =>
-        (new Kerf.Sketching.ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        (new Kerf.Sketching.ConstrainedSketch(Frame3D.XY)
              .Point("origin", new(0, 0)).Reference("origin")
              .Line("left", new(270, -20), new(270, 20)).Reference("left")
              .Circle("hole", new(-20, 0), 3)

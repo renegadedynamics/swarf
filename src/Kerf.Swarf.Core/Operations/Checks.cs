@@ -5,6 +5,7 @@
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -160,13 +161,13 @@ public static class Checks
 
         /// <summary>A row's copies, <paramref name="step"/> millimetres apart along <paramref name="direction"/>. Two copies
         /// stand apart once the step is the solid's length along the direction: it lies between two planes square to it.</summary>
-        public static Spread Line(Axis direction, double step)
+        public static Spread Line(Axis3D direction, double step)
         {
             var d = direction.Direction;
             var (x, y, z) = (d.X, d.Y, d.Z);
             var length = System.Math.Sqrt(x * x + y * y + z * z);
             (x, y, z) = (x / length, y / length, z / length);
-            return new Spread((p, s) => new Location(new Kerf.Geometry.Vector3D(x * s, y * s, z * s)) * p, step, " mm", "along the Direction", p =>
+            return new Spread((p, s) => Placement.Translation(new Kerf.Geometry.Vector3D(x * s, y * s, z * s)) * p, step, " mm", "along the Direction", p =>
             {
                 var b = Boxes.Of(p).Box;
                 var along = (from cx in new[] { b.Minimum.X, b.Maximum.X } from cy in new[] { b.Minimum.Y, b.Maximum.Y } from cz in new[] { b.Minimum.Z, b.Maximum.Z }
@@ -179,12 +180,12 @@ public static class Checks
         /// where they go all the way round, <paramref name="count"/> of them. Two copies stand apart once they are the angle
         /// the solid's box spans seen down the axis apart, the shorter way round, where that is less than half a turn (the
         /// box clear of the axis): each then lies in a wedge of its own.</summary>
-        public static Spread Ring(Axis axis, double step, int count, bool whole) =>
+        public static Spread Ring(Axis3D axis, double step, int count, bool whole) =>
             new((p, s) => p.Rotated(axis, Angle.FromDegrees(s)), step, "°", "round the axis", p => Wedge(p, axis), true, whole ? count : 0);
 
         // The angle a solid's box spans about an axis, seen down it: its corners' angles about the axis, from the box's
         // middle's. A box on the axis spans all of it.
-        private static double Wedge(Part p, Axis axis)
+        private static double Wedge(Part p, Axis3D axis)
         {
             var (o, d) = (axis.Origin, axis.Direction);
             var (ax, ay, az) = (d.X, d.Y, d.Z);
@@ -519,7 +520,7 @@ public static class Checks
 
     /// <summary>Faces drafted, as the Draft node drafts them: no angle refused in the node's words. Faces Kerf can't draft
     /// (a sphere's, a spline's) are Kerf's failure, <c>modeling.draft-failed</c>, as in the graph.</summary>
-    public static Part Draft(Part solid, ShapeList<Kerf.Topology.Face> faces, Plane plane, double angle)
+    public static Part Draft(Part solid, ShapeList<Kerf.Topology.Face> faces, Frame3D plane, double angle)
     {
         if (angle == 0)
         {

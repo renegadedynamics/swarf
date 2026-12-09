@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Values;
 using Shape = Kerf.Topology.Shape;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -98,7 +99,7 @@ public sealed class MeshExportTests
     }
 
     private static Part TwoBodies() =>
-        new(new Shape[] { new Box(30, 20, 10).Shape, (new Location(new Kerf.Geometry.Point3D(50, 0, 0)) * new Cylinder(8, 12)).Shape });
+        new(new Shape[] { new Box(30, 20, 10).Shape, (Placement.At(new Kerf.Geometry.Point3D(50, 0, 0)) * new Cylinder(8, 12)).Shape });
 
     [Fact]
     public void Each_body_is_its_own_named_object_in_a_3MF_that_reads_back_to_the_specification()
@@ -145,7 +146,7 @@ public sealed class MeshExportTests
     {
         // A small hole on a large plate is meshed as a small hole on a small one: the distance, not a share of the size.
         var small = new Cylinder(1.5, 5);
-        var far = new Part(new Shape[] { small.Shape, (new Location(new Kerf.Geometry.Point3D(990, 0, 0)) * new Box(10, 10, 5)).Shape });
+        var far = new Part(new Shape[] { small.Shape, (Placement.At(new Kerf.Geometry.Point3D(990, 0, 0)) * new Box(10, 10, 5)).Shape });
         int Sides(Part p) => ShapeExport.Write(new ExportTarget(new("n"), "it", p, [new(null, p.Solids()[0])]), ShapeFormat.Stl, ExportSettings.Default, cancellationToken: Token).Triangles;
         Assert.Equal(Sides(new Part(small.Shape)), Sides(far));
 
@@ -200,7 +201,7 @@ public sealed class MeshExportTests
         // An STL is one list of triangles: two boxes sharing an edge give edges of four triangles; sharing a face, a surface
         // on itself; a small box standing on a large one's top, where no point of the meshes is shared, meets by Kerf's
         // distance. A 3MF writes each as an object of its own, so says nothing; bodies apart say nothing either.
-        static Shape Cube(double size, double x, double y, double z) => (new Location(new Kerf.Geometry.Point3D(x, y, z)) * new Box(size, size, size)).Shape;
+        static Shape Cube(double size, double x, double y, double z) => (Placement.At(new Kerf.Geometry.Point3D(x, y, z)) * new Box(size, size, size)).Shape;
         static IReadOnlyList<Notice> Written(ShapeFormat format, Shape a, Shape b) =>
             ShapeExport.Write(new ExportTarget(new("n"), "The parts", new Part(new[] { a, b }), [new("base", a), new("lid", b)]), format, ExportSettings.Default, cancellationToken: Token).Warnings;
 
@@ -226,7 +227,7 @@ public sealed class MeshExportTests
         // Two 1 mm cubes 1.05e-6 apart: over touching's 1e-6 by Kerf's figure, but Kerf proves a distance only to within its
         // deflection, 1e-7, so they may be 0.95e-6 apart, and touch. Their meshes share no point (single precision holds
         // 0.5 and 0.50000105 apart). Said as not checked, by name, with both figures; never as apart.
-        static Shape Cube(double x) => (new Location(new Kerf.Geometry.Point3D(x, 0, 0)) * new Box(1, 1, 1)).Shape;
+        static Shape Cube(double x) => (Placement.At(new Kerf.Geometry.Point3D(x, 0, 0)) * new Box(1, 1, 1)).Shape;
         var (a, b) = (Cube(0), Cube(1 + 1.05e-6));
         var warnings = ShapeExport.Write(new ExportTarget(new("n"), "The parts", new Part(new[] { a, b }), [new("base", a), new("lid", b)]), ShapeFormat.Stl,
                                          ExportSettings.Default, cancellationToken: Token).Warnings;

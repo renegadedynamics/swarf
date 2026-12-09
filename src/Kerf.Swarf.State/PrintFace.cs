@@ -216,7 +216,7 @@ public static class PrintFace
             return boxed.TryGet(out var part) ? (Boxes.Of((Kerf.Topology.Shape)face).Box.Minimum.Z - part.Minimum.Z, "") : (null, boxed.Said);
         }
 
-        var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
+        var turn = Axis3D.Through(Kerf.Geometry.Point3D.Origin, axis);
         var turnedBox = Boxes.Of(shape.Shape.Rotated(turn, Angle.FromDegrees(degrees)));
         return turnedBox.TryGet(out var turned)
             ? (Boxes.Of(((Kerf.Topology.Shape)face).Rotated(turn, Angle.FromDegrees(degrees))).Box.Minimum.Z - turned.Minimum.Z, "")

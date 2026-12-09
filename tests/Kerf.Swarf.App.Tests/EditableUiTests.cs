@@ -11,6 +11,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -167,7 +168,7 @@ public sealed class EditableUiTests
         Kerf.Topology.Shape plate = Kerf.Topology.Solid.MakeBox(60, 40, 5);
         foreach (var (x, y) in holes)
         {
-            plate = plate - Kerf.Topology.Solid.MakeCylinder(4, 5).Moved(new Kerf.Modeling.Location(new Kerf.Geometry.Vector3D(x, y, 0)));
+            plate = plate - (Solid)Kerf.Topology.Solid.MakeCylinder(4, 5).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(x, y, 0)));
         }
 
         return plate;

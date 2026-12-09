@@ -65,9 +65,9 @@ public sealed record RigidTransform(double[] M, double[] T)
     }
 
     /// <summary>Kerf's place as a transform: the standard frame carried to the place's own (a pattern's copy).</summary>
-    public static RigidTransform Of(Kerf.Modeling.Location location)
+    public static RigidTransform Of(global::Kerf.Topology.Placement location)
     {
-        var p = new Kerf.Modeling.Plane(location);
+        var p = location.Frame;
         var (x, y, z, o) = (p.XDirection, p.YDirection, p.ZDirection, p.Origin);
         return new([x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z], [o.X, o.Y, o.Z]);
     }

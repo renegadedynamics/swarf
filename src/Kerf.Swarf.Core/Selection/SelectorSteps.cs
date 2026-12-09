@@ -5,6 +5,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
+using Kerf.Geometry;
 using KerfSelector = Kerf.Modeling.Selector;
 
 namespace Kerf.Swarf.Core.Selection;
@@ -432,7 +433,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         return new(list, null);
     }
 
-    private static string? KeyOf(Axis axis) => AxisValue.Standard.FirstOrDefault(s => s.Axis.Equals(axis)).Key;
+    private static string? KeyOf(Axis3D axis) => AxisValue.Standard.FirstOrDefault(s => s.Axis.Equals(axis)).Key;
 
     public static SelectorSteps Numbered(IEnumerable<int> numbers)
     {
@@ -889,7 +890,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
 
     // A step's axis, by now worked out: a standard one written in, or one taken from a node (D5, D10), which the
     // evaluator has given its value here. Anything else is refused, and never read as some other axis.
-    private static Axis AxisOf(Argument argument, SelectorStep step) =>
+    private static Axis3D AxisOf(Argument argument, SelectorStep step) =>
         argument is Literal { Value: AxisValue axis }
             ? axis.Axis
             : throw new SelectorException($"The step .{step.Text} needs an axis: X, Y or Z, or one from a node, and this isn't one.");

@@ -8,6 +8,7 @@ using Edge = Kerf.Topology.Edge;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
 using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -130,8 +131,8 @@ public sealed class OutlineExportTests
     [Fact]
     public void A_plate_with_a_hole_is_written_at_true_size_as_lines_and_a_circle()
     {
-        var plate = new Rectangle(40, 20) - (new Location(new Kerf.Geometry.Point3D(10, 0, 0)) * new Circle(3)).Shape;
-        var outline = Outlines.Of(plate, Plane.XY, "The plate", ExportSettings.Default);
+        var plate = new Rectangle(40, 20) - (Placement.At(new Kerf.Geometry.Point3D(10, 0, 0)) * new Circle(3)).Shape;
+        var outline = Outlines.Of(plate, Frame3D.XY, "The plate", ExportSettings.Default);
         var svg = ReadSvgFile(Outlines.Svg(outline));
         Assert.Equal(120 + 6 * Math.PI, svg.Length, 6);
         Assert.Equal("40.0254mm", svg.Width);
@@ -161,7 +162,7 @@ public sealed class OutlineExportTests
     public void A_slots_arcs_are_written_as_arcs_turning_the_right_way()
     {
         var slot = new SlotOverall(40, 10);
-        var outline = Outlines.Of(slot, Plane.XY, "The slot", ExportSettings.Default);
+        var outline = Outlines.Of(slot, Frame3D.XY, "The slot", ExportSettings.Default);
         var svg = ReadSvgFile(Outlines.Svg(outline));
         Assert.Equal(60 + 10 * Math.PI, svg.Length, 6);
         // One path, joined end to end; its area is the slot's only if each arc bulges the right way.
@@ -177,11 +178,11 @@ public sealed class OutlineExportTests
     public void An_arc_knows_which_way_it_turns()
     {
         // A quarter of a circle counter-clockwise from 0° to 90°, and three quarters from 90° round to 0°.
-        var quarter = Edge.MakeCircle(10, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var quarter = Edge.MakeCircle(10, Frame3D.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
         var (q, kind, exact) = Outlines.Segment(quarter, 0.01);
         Assert.Equal(("arc", true), (kind, exact));
         Assert.Equal(Math.PI / 2, Assert.IsType<Arc2D>(q).Sweep, 9);
-        var most = Edge.MakeCircle(10, Plane.XY, Angle.FromDegrees(90), Angle.FromDegrees(360));
+        var most = Edge.MakeCircle(10, Frame3D.XY, Angle.FromDegrees(90), Angle.FromDegrees(360));
         Assert.Equal(3 * Math.PI / 2, Assert.IsType<Arc2D>(Outlines.Segment(most, 0.01).Segment).Sweep, 9);
     }
 
@@ -189,7 +190,7 @@ public sealed class OutlineExportTests
     public void An_ellipse_is_exact_in_DXF_and_points_in_SVG_said_with_the_tolerance()
     {
         var oval = new Ellipse(20, 10);
-        var outline = Outlines.Of(oval, Plane.XY, "The oval", ExportSettings.Default);
+        var outline = Outlines.Of(oval, Frame3D.XY, "The oval", ExportSettings.Default);
         var note = Assert.Single(outline.Notes);
         Assert.Equal("swarf.curve-approximated", note.Code);
         Assert.Contains("0.01 mm", note.Message);
@@ -209,14 +210,14 @@ public sealed class OutlineExportTests
     public void A_shape_not_in_its_plane_is_refused()
     {
         var box = new Box(10, 10, 10);
-        var refused = Assert.Throws<ShapeExportException>(() => Outlines.Of(box, Plane.XY, "The box", ExportSettings.Default));
+        var refused = Assert.Throws<ShapeExportException>(() => Outlines.Of(box, Frame3D.XY, "The box", ExportSettings.Default));
         Assert.Equal("swarf.export-not-flat", refused.Code);
     }
 
     [Fact]
     public void An_outline_is_the_same_byte_for_byte_in_any_culture()
     {
-        var outline = Outlines.Of(new SlotOverall(40.5, 10.25), Plane.XY, "The slot", ExportSettings.Default);
+        var outline = Outlines.Of(new SlotOverall(40.5, 10.25), Frame3D.XY, "The slot", ExportSettings.Default);
         var (svg, dxf) = (Outlines.Svg(outline), Outlines.Dxf(outline, ExportSettings.Default, Token).Data);
         var before = CultureInfo.CurrentCulture;
         try
@@ -237,8 +238,8 @@ public sealed class OutlineExportTests
     public void A_sketch_written_where_it_is_drawn_reads_in_its_own_plane()
     {
         // A sketch on a plane up and turned is written as it is drawn on that plane, not as seen from above.
-        var plane = new Plane(new Kerf.Geometry.Point3D(5, 5, 30), new Kerf.Geometry.Vector3D(0, 1, 0), new Kerf.Geometry.Vector3D(1, 0, 0));
-        var drawn = new Location(plane) * new Rectangle(40, 20);
+        var plane = Frame3D.At(new Kerf.Geometry.Point3D(5, 5, 30), new Kerf.Geometry.Vector3D(0, 1, 0), new Kerf.Geometry.Vector3D(1, 0, 0));
+        var drawn = Placement.FromFrame(plane) * new Rectangle(40, 20);
         var svg = ReadSvgFile(Outlines.Svg(Outlines.Of(drawn, plane, "The sketch", ExportSettings.Default)));
         Assert.Equal("40.0254mm", svg.Width);
         Assert.Equal(800, Assert.Single(svg.Areas), 6);
@@ -282,7 +283,7 @@ public sealed class OutlineExportTests
         var results = await new Evaluation.Evaluator().Evaluate(graph, Token);
         var sketch = Assert.IsType<SketchValue>(results[graph.Nodes[0].Id]);
         var settings = graph.Settings.Export;
-        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, "The sketch", settings);
+        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Frame3D.XY, "The sketch", settings);
         var edge = Assert.Single(sketch.Sketch.Edges());
 
         // DXF: the curve as one entity of its own kind, never as lines.

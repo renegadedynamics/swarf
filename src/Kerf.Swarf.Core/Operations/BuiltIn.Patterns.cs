@@ -169,7 +169,7 @@ public static partial class BuiltIn
             var whole = i.Choice("spacing-is") == "whole";
             var step = whole ? count > 1 ? spacing / (count - 1) : 0 : spacing;
             var shape = i.Part("shape");
-            var places = Enumerable.Range(1, count - 1).Select(n => new Location(new Vector3D(n * step * d.X, n * step * d.Y, n * step * d.Z))).ToList();
+            var places = Enumerable.Range(1, count - 1).Select(n => Placement.Translation(new Vector3D(n * step * d.X, n * step * d.Y, n * step * d.Z))).ToList();
             return Patterned(i, shape, places, [.. places.Select(p => (Shape)(p * shape).Shape)],
                 "Give a Spacing that moves each copy clear of the last: 0 mm leaves every copy where the solid is.",
                 "Check Count, Direction and Spacing against the target: the copies run from the solid itself, the Spacing apart, and each must meet " +
@@ -260,7 +260,7 @@ public static partial class BuiltIn
                 var other => other,
             };
             var shape = i.Part("shape");
-            IReadOnlyList<Location> places;
+            IReadOnlyList<Placement> places;
             AlongAPath.Run run;
             try
             {
@@ -501,7 +501,7 @@ public static partial class BuiltIn
             var axis = i.Axis("axis");
             // The copies as they always were; their places, the same turns, only to tell where each is (Missed).
             var copies = Enumerable.Range(1, count - 1).Select(n => (Shape)shape.Rotated(axis, Angle.FromDegrees(n * step)).Shape).ToList();
-            var places = Enumerable.Range(1, count - 1).Select(n => (Location)new Rotation(axis, n * step)).ToList();
+            var places = Enumerable.Range(1, count - 1).Select(n => (Placement)Placement.Rotation(axis, Angle.FromDegrees(n * step))).ToList();
             return Patterned(i, shape, places, copies,
                 "Turn it about an axis away from the solid's middle: a round part turned about its own axis stays where it is. " +
                 "Move the solid off the axis first, or choose another Axis.",
@@ -550,7 +550,7 @@ public static partial class BuiltIn
     // Copies that overlap each other are said unless Meant to overlap is on, in every Result (as a New solid too, the copies
     // are joined to each other where they meet, so one solid where separate ones may have been meant), with how far where
     // the spread is known (a row's, a ring's) and what stands them apart (apart, given a step that does, checked).
-    private static Value Patterned(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> list, string same, string fit,
+    private static Value Patterned(Inputs i, Part shape, IReadOnlyList<Placement> places, IReadOnlyList<Shape> list, string same, string fit,
                                    Checks.Spread? spread, Func<Checks.Overlapping, string> apart)
     {
         var joined = shape.Add(list); // adding nothing (a count of 1) gives the shape itself
@@ -645,7 +645,7 @@ public static partial class BuiltIn
     /// target is the solid copied, which the pattern's own checks cover.
     /// </para>
     /// </summary>
-    private static List<Notice> Missed(Inputs i, Part shape, IReadOnlyList<Location> places, IReadOnlyList<Shape> copies, PartValue result, string fit)
+    private static List<Notice> Missed(Inputs i, Part shape, IReadOnlyList<Placement> places, IReadOnlyList<Shape> copies, PartValue result, string fit)
     {
         var choice = i.Choice("result");
         if (choice == NewSolid)
@@ -665,7 +665,7 @@ public static partial class BuiltIn
         var each = solids.Count;
         var pieces = new Dictionary<int, IReadOnlyList<Shape>>();
         Shape Piece(int n, int s) => n == 0 ? solids[s] : (pieces.TryGetValue(n, out var got) ? got : pieces[n] = [.. copies[n - 1].Solids()])[s];
-        Point3D Moved(int n, Point3D p) => n == 0 ? p : new Plane(places[n - 1]) is var f ? f.Origin + f.XDirection * p.X + f.YDirection * p.Y + f.ZDirection * p.Z : p;
+        Point3D Moved(int n, Point3D p) => n == 0 ? p : places[n - 1].Frame is var f ? f.Origin + f.XDirection * p.X + f.YDirection * p.Y + f.ZDirection * p.Z : p;
         var boxes = solids.Select(s => Boxes.Of(s).Box).ToList();
         var box = Boxes.Of(target).Box;
         BoundingBox BoxOf(int n, int s)

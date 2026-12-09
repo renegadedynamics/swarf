@@ -3,6 +3,7 @@ using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Operations;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -75,9 +76,9 @@ public sealed class ThreadFormTests
         var side = major > 6 ? 30 : 20;
         var plate = new Box(side, side, 8, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         var said = new List<Threads.Finding>();
-        var tapped = Threads.Tapped(plate, [new Location()], "M", major, pitch, allowance, through: true, depth: 0, threadDepth: null, leftHanded: false, leadIn: true, said);
+        var tapped = Threads.Tapped(plate, [Placement.Identity], "M", major, pitch, allowance, through: true, depth: 0, threadDepth: null, leftHanded: false, leadIn: true, said);
         Assert.Empty(said);
-        var section = Kerf.Modeling.Operations.Section(tapped.Shape, Plane.XZ).Value;
+        var section = Kerf.Modeling.Operations.Section(tapped.Shape, Frame3D.XZ).Value;
         var edges = section.Edges().Where(e => e.Center().X > 0 && e.Center().X < major && e.Center().Z < -2 && e.Center().Z > -6).ToList();
         var points = edges.SelectMany(e => Enumerable.Range(0, 21).Select(k => e.PositionAt(k / 20.0))).ToList();
         Assert.Equal((Threads.MinorOf(major, pitch) + allowance) / 2, points.Min(p => p.X), 4);
@@ -104,7 +105,7 @@ public sealed class ThreadFormTests
     {
         // At a quarter turn round from +X, a right-hand thread's crest has risen a quarter pitch; a left hand's has fallen.
         var plate = new Box(20, 20, 8, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
-        Part Tapped(bool left) => Threads.Tapped(plate, [new Location()], "M5", 5, 0.8, 0.2, true, 0, null, left, false, []);
+        Part Tapped(bool left) => Threads.Tapped(plate, [Placement.Identity], "M5", 5, 0.8, 0.2, true, 0, null, left, false, []);
         var right = Tapped(false);
         var left = Tapped(true);
         // Somewhere round the quarter turn the two differ: the same point is in one and not the other.
@@ -121,17 +122,17 @@ public sealed class ThreadFormTests
     {
         // The thread cut with an allowance of 0.2, measured as if it had none: every diameter is 0.1 mm off on the radius.
         var plate = new Box(20, 20, 8, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
-        var tapped = Threads.Tapped(plate, [new Location()], "M5", 5, 0.8, 0.2, true, 0, null, false, false, []);
+        var tapped = Threads.Tapped(plate, [Placement.Identity], "M5", 5, 0.8, 0.2, true, 0, null, false, false, []);
         var bottom = Threads.ScrewBottom(8, true, null, 0.8);
-        var phase = Threads.Phase(new Location(), 0.8, false, bottom);
+        var phase = Threads.Phase(Placement.Identity, 0.8, false, bottom);
         // Measured as it was cut, it passes.
-        Threads.Measure(plate, tapped, new Location(), 2.6, (Threads.MinorOf(5, 0.8) + 0.2) / 2, 0.8, bottom, -4, leftHanded: false, inside: true, hole: 1, phase: phase);
-        var e = Assert.Throws<Refused>(() => Threads.Measure(plate, tapped, new Location(), 2.5, Threads.MinorOf(5, 0.8) / 2, 0.8,
+        Threads.Measure(plate, tapped, Placement.Identity, 2.6, (Threads.MinorOf(5, 0.8) + 0.2) / 2, 0.8, bottom, -4, leftHanded: false, inside: true, hole: 1, phase: phase);
+        var e = Assert.Throws<Refused>(() => Threads.Measure(plate, tapped, Placement.Identity, 2.5, Threads.MinorOf(5, 0.8) / 2, 0.8,
             bottom, -4, leftHanded: false, inside: true, hole: 1, phase: phase));
         Assert.Equal("swarf.thread-wrong", e.Code);
         // And the same, measured with the wrong hand.
-        e = Assert.Throws<Refused>(() => Threads.Measure(plate, tapped, new Location(), 2.6, (Threads.MinorOf(5, 0.8) + 0.2) / 2, 0.8,
-            bottom, -4, leftHanded: true, inside: true, hole: 1, phase: Threads.Phase(new Location(), 0.8, true, bottom)));
+        e = Assert.Throws<Refused>(() => Threads.Measure(plate, tapped, Placement.Identity, 2.6, (Threads.MinorOf(5, 0.8) + 0.2) / 2, 0.8,
+            bottom, -4, leftHanded: true, inside: true, hole: 1, phase: Threads.Phase(Placement.Identity, 0.8, true, bottom)));
         Assert.Equal("swarf.thread-wrong", e.Code);
     }
 }

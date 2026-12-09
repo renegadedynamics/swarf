@@ -6,6 +6,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -182,9 +183,9 @@ public sealed class ImportOverlapTests
     public void Faces_that_overlap_are_measured_by_the_check_behind_every_import()
     {
         var a = new Kerf.Modeling.Rectangle(10, 10).Shape;
-        var b = a.Moved(new Location(new Kerf.Geometry.Vector3D(5, 0, 0)));
+        var b = a.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(5, 0, 0)));
         Assert.Equal(50, DrawingSketch.Overlap([a, b], Token), 6);
-        Assert.Equal(0, DrawingSketch.Overlap([a, a.Moved(new Location(new Kerf.Geometry.Vector3D(10, 0, 0)))], Token), 6);
+        Assert.Equal(0, DrawingSketch.Overlap([a, a.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(10, 0, 0)))], Token), 6);
     }
 
     // ----- 2. Ordinary files are not refused

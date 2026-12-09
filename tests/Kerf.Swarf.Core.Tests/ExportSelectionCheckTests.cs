@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -53,7 +54,7 @@ public sealed class ExportSelectionCheckTests
     [Fact]
     public async Task A_selection_that_is_what_was_remembered_says_nothing_in_the_code()
     {
-        var (graph, fillet) = Rounded(part => part.Edges().GroupBy(Axis.Z).Last());
+        var (graph, fillet) = Rounded(part => part.Edges().GroupBy(Axis3D.ZAxis).Last());
         var results = await new Evaluator().Evaluate(graph, Token);
         Assert.DoesNotContain(results[fillet.Id].Warnings, w => w.Code == Operations.BuiltIn.SelectionChanged);
         var kept = new List<IReadOnlyList<string>>();

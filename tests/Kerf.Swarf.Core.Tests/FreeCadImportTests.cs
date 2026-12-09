@@ -24,7 +24,7 @@ public sealed class FreeCadImportTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static Shape Box(double x, double y, double z, double at = 0) =>
-        at == 0 ? Solid.MakeBox(x, y, z) : Solid.MakeBox(x, y, z).Moved(new Location(new Vector3D(at, 0, 0)));
+        at == 0 ? Solid.MakeBox(x, y, z) : (Solid)Solid.MakeBox(x, y, z).Moved(Placement.Translation(new Vector3D(at, 0, 0)));
 
     private static async Task<Value> Imported(byte[] bytes, string name = "part.FCStd") =>
         await ImportTests.Imported(BuiltIn.ImportFreeCadId, name, bytes);
@@ -98,7 +98,7 @@ public sealed class FreeCadImportTests
         [
             new Fc("Body", "PartDesign::Body") { Label = "Base", Shape = Box(10, 10, 10) },
             new Fc("Body001", "PartDesign::Body") { Label = "Arm", Shape = Box(1, 1, 1, at: 20) },
-            new Fc("Cylinder", "Part::Cylinder") { Label = "Pin", Shape = Solid.MakeCylinder(1, 2).Moved(new Location(new Vector3D(40, 0, 0))) },
+            new Fc("Cylinder", "Part::Cylinder") { Label = "Pin", Shape = (Solid)Solid.MakeCylinder(1, 2).Moved(Placement.Translation(new Vector3D(40, 0, 0))) },
         ]));
         Assert.Equal(["Base", "Arm", "Pin"], value.BodyNames);
         Assert.Equal(1000 + 1 + (Math.PI * 2), value.Part.Volume, 4);
@@ -915,7 +915,7 @@ public sealed class FreeCadImportTests
     [Fact]
     public async Task A_shape_stored_mirrored_is_left_out_said_never_imported_inside_out()
     {
-        var mirrored = Box(10, 10, 10).Moved(new Location(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)));
+        var mirrored = Box(10, 10, 10).Moved(Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)));
         var value = await Part(Fcstd(
         [
             new Fc("Mirror", "Part::Box") { Shape = mirrored },
@@ -1230,12 +1230,12 @@ public sealed class FreeCadImportTests
         // FreeCAD writes a placement or two for each placed part of a shape: a compound of 20,000 copies of a box, each moved
         // once, twice or three times (a chain of one to three items), counts about 160,000 items made or walked, far within
         // the bound.
-        var x = new Location(new Vector3D(0, 0, 1));
-        var y = new Location(new Vector3D(0, 1, 0));
+        var x = Placement.Translation(new Vector3D(0, 0, 1));
+        var y = Placement.Translation(new Vector3D(0, 1, 0));
         var box = Box(1, 1, 1);
         var copies = Compound.Make(Enumerable.Range(0, 20_000).Select(i =>
         {
-            var copy = box.Moved(new Location(new Vector3D(2 * i, 0, 0)));
+            var copy = box.Moved(Placement.Translation(new Vector3D(2 * i, 0, 0)));
             return i % 3 == 0 ? copy : i % 3 == 1 ? copy.Moved(x) : copy.Moved(x).Moved(y);
         }));
         var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { Label = "Copies", Shape = copies }], gui: false), "copies.FCStd", Token);
@@ -1248,7 +1248,7 @@ public sealed class FreeCadImportTests
     private static byte[] Walked(int n, int k)
     {
         var box = Box(1, 1, 1);
-        var text = Encoding.Latin1.GetString(Brep(Compound.Make(Enumerable.Range(0, n).Select(i => box.Moved(new Location(new Vector3D(2 * i, 0, 0))))))).Replace("\r\n", "\n", StringComparison.Ordinal);
+        var text = Encoding.Latin1.GetString(Brep(Compound.Make(Enumerable.Range(0, n).Select(i => box.Moved(Placement.Translation(new Vector3D(2 * i, 0, 0))))))).Replace("\r\n", "\n", StringComparison.Ordinal);
         var places = System.Text.RegularExpressions.Regex.Match(text, "Locations (\\d+)\n");
         var count = int.Parse(places.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         var geometry = text.IndexOf("Curve2ds", StringComparison.Ordinal);
@@ -1331,14 +1331,14 @@ public sealed class FreeCadImportTests
         // thread, and five in turn find none). Kept as found, 5,000 such solids held 620 MB, 20,000 about 2.5 GB, from a table
         // Kerf counts as small. Each is kept at one placement holding the same transformation: so moving a body copies one
         // item, not 701 (about 120 KB as found).
-        var chain = new Location(new Vector3D(0, 0, 0));
+        var chain = Placement.Translation(new Vector3D(0, 0, 0));
         for (var i = 0; i < 700; i++)
         {
-            chain *= new Location(new Vector3D(0.001, 0, 0));
+            chain *= Placement.Translation(new Vector3D(0.001, 0, 0));
         }
 
-        var ways = Enumerable.Range(0, 5).Select(j => chain * new Location(new Vector3D(0, 0, 2 * j))).ToArray();
-        var boxes = Compound.Make(Enumerable.Range(0, 50).Select(i => Solid.MakeBox(1, 1, 1).Moved(ways[i % 5]))).Moved(new Location(new Vector3D(0, 5, 0)));
+        var ways = Enumerable.Range(0, 5).Select(j => chain * Placement.Translation(new Vector3D(0, 0, 2 * j))).ToArray();
+        var boxes = (Compound)Compound.Make(Enumerable.Range(0, 50).Select(i => (Solid)Solid.MakeBox(1, 1, 1).Moved(ways[i % 5]))).Moved(Placement.Translation(new Vector3D(0, 5, 0)));
         var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { Label = "Chained", ShapeBytes = Brep(boxes) }], gui: false), "c.FCStd", Token);
         Assert.Equal(50, read.Bodies.Count);
         var solid = read.Bodies[7].Solid;
@@ -1346,7 +1346,7 @@ public sealed class FreeCadImportTests
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 100; i++)
         {
-            _ = solid.Moved(new Location(new Vector3D(i, 0, 0)));
+            _ = solid.Moved(Placement.Translation(new Vector3D(i, 0, 0)));
         }
 
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 2_000_000, $"{GC.GetAllocatedBytesForCurrentThread() - allocated} bytes");
@@ -1452,7 +1452,7 @@ public sealed class FreeCadImportTests
     [Fact]
     public async Task Loose_faces_beside_a_shapes_solids_are_said_as_left_out()
     {
-        var face = (Shape)Face.MakeRect(5, 5).Moved(new Location(new Vector3D(20, 0, 0)));
+        var face = (Shape)(Face)Face.MakeRect(5, 5).Moved(Placement.Translation(new Vector3D(20, 0, 0)));
         var value = await Part(Fcstd([new Fc("Compound", "Part::Compound") { Shape = Compound.Make([Box(1, 1, 1), face]) }]));
         Assert.Equal(["Compound"], value.BodyNames);
         Assert.Contains("the faces, wires or points of \"Compound\"", Warned(value, "swarf.import-freecad-not-solid").Message, StringComparison.Ordinal);
@@ -1907,7 +1907,7 @@ public sealed class FreeCadImportTests
         {
             var below = s;
             var step = 2.0 * Math.Pow(10, level);
-            s = Compound.Make(Enumerable.Range(0, fans[level]).Select(i => below.Moved(new Location(new Vector3D(i * step, level * 0.1, 0)))));
+            s = Compound.Make(Enumerable.Range(0, fans[level]).Select(i => below.Moved(Placement.Translation(new Vector3D(i * step, level * 0.1, 0)))));
         }
 
         return s;

@@ -5,6 +5,7 @@ using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Assist.Tests;
 
@@ -51,7 +52,7 @@ public sealed class ExportCommandTests : IDisposable
     {
         // Two named boxes by Swarf's own 3MF, imported and made solid in a node named "kept".
         var pair = new Kerf.Modeling.Part([new Kerf.Modeling.Box(10, 10, 10).Shape,
-                                           (new Location(new Kerf.Geometry.Point3D(20, 0, 0)) * new Kerf.Modeling.Box(5, 5, 5)).Shape]);
+                                           (Placement.At(new Kerf.Geometry.Point3D(20, 0, 0)) * new Kerf.Modeling.Box(5, 5, 5)).Shape]);
         var threeMf = ShapeExport.Write(new ExportTarget(new("p"), "p", pair, [new("lid", pair.Solids()[0]), new("base", pair.Solids()[1])]), ShapeFormat.ThreeMf, Core.Values.ExportSettings.Default, cancellationToken: Token).Data;
         var mesh = Core.Graphs.Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, [("file", new Core.Graphs.Literal(Core.Imports.ImportFiles.Embedded("pair.3mf", threeMf)))]);
         var solid = Core.Graphs.Node.Create(Core.Operations.BuiltIn.MeshSolidId, 1, [("mesh", new Core.Graphs.NodeReference(mesh.Id))]).WithName("kept");

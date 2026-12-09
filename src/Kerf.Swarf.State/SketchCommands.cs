@@ -154,7 +154,7 @@ public static partial class SketchCommands
     /// sketch (a solve in conflict); else as the sketch's last result put it. It never guesses: a plane taken to be XY
     /// that isn't would put every mark and every click in the wrong place without a word.
     /// </summary>
-    public static Kerf.Modeling.Plane? Frame(AppState s, NodeId sketch) =>
+    public static global::Kerf.Geometry.Frame3D? Frame(AppState s, NodeId sketch) =>
         Known(s, sketch)
         ?? (s.Sketching is { Frame: { } kept } m && m.Node == sketch ? kept : null)
         ?? (s.Results.GetValueOrDefault(sketch) is Core.Values.SketchValue { Frame: { } last } ? last : null);
@@ -165,7 +165,7 @@ public static partial class SketchCommands
 
     // The plane as the state shows it now: the sketch's own result, or its plane argument worked out from what is in; null
     // if neither can be yet.
-    private static Kerf.Modeling.Plane? Known(AppState s, NodeId sketch)
+    private static global::Kerf.Geometry.Frame3D? Known(AppState s, NodeId sketch)
     {
         if (s.ResultOf(sketch) is Core.Values.SketchValue { Frame: { } frame })
         {
@@ -174,7 +174,7 @@ public static partial class SketchCommands
 
         return s.Graph.Find(sketch)?.Node is { } node ? FrameOf(node.Arguments.GetValueOrDefault("plane")) : null;
 
-        Kerf.Modeling.Plane? FrameOf(Core.Graphs.Argument? argument)
+        global::Kerf.Geometry.Frame3D? FrameOf(Core.Graphs.Argument? argument)
         {
             Core.Values.Value? value = argument switch
             {
@@ -205,7 +205,7 @@ public static partial class SketchCommands
             : s;
 
     /// <summary>Whether two planes are the same, as far as drawing on them goes: their origins, X and normals.</summary>
-    public static bool SamePlane(Kerf.Modeling.Plane a, Kerf.Modeling.Plane b) =>
+    public static bool SamePlane(global::Kerf.Geometry.Frame3D a, global::Kerf.Geometry.Frame3D b) =>
         Math.Abs(a.Origin.X - b.Origin.X) + Math.Abs(a.Origin.Y - b.Origin.Y) + Math.Abs(a.Origin.Z - b.Origin.Z) < 1e-6 &&
         Math.Abs(a.XDirection.X - b.XDirection.X) + Math.Abs(a.XDirection.Y - b.XDirection.Y) + Math.Abs(a.XDirection.Z - b.XDirection.Z) < 1e-9 &&
         Math.Abs(a.ZDirection.X - b.ZDirection.X) + Math.Abs(a.ZDirection.Y - b.ZDirection.Y) + Math.Abs(a.ZDirection.Z - b.ZDirection.Z) < 1e-9;

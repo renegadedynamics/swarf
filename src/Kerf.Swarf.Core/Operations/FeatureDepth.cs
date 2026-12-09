@@ -60,8 +60,8 @@ public static class FeatureDepth
                 "Extrude a sketch, or flat faces of a solid.");
         }
 
-        var normal = new Plane(faces[0]).ZDirection.ToVector();
-        if (faces.Any(f => new Plane(f).ZDirection.ToVector().Dot(normal) < 1 - 1e-9))
+        var normal = Frame3D.Of(faces[0]).ZDirection.ToVector();
+        if (faces.Any(f => Frame3D.Of(f).ZDirection.ToVector().Dot(normal) < 1 - 1e-9))
         {
             throw new Refused("swarf.profile-faces-differ", $"The profile's faces don't all face the same way, so there is no one way to {doing}.",
                 "Extrude faces that lie side by side, facing the same way, or give each its own Extrude.");
@@ -75,7 +75,7 @@ public static class FeatureDepth
     // knows it exactly; a measured box's tolerance, from Kerf 0.10.0-offline.24, C32).
     private static (double Least, double Most, double Within) Along(Shape shape, Point3D from, Vector3D direction)
     {
-        var boxed = Boxes.Of(new Plane(from, zDirection: direction).ToLocalCoordinates(shape));
+        var boxed = Boxes.Of(Frame3D.At(from, zDirection: direction).ToLocalCoordinates(shape));
         var box = boxed.Box;
         return (box.Minimum.Z, box.Maximum.Z, boxed.Tolerance);
     }
@@ -122,7 +122,7 @@ public static class FeatureDepth
         var notInTheWay = "Pick a face that lies across the profile's path, or move the sketch so the face is in front of or behind it.";
         if (face.GeomType == GeometryKind.Plane)
         {
-            var across = new Plane(face).ZDirection.ToVector().Dot(normal);
+            var across = Frame3D.Of(face).ZDirection.ToVector().Dot(normal);
             if (System.Math.Abs(across) < 1e-9)
             {
                 throw new Refused("swarf.up-to-not-reached", "The face lies along the way the profile goes, not across it, so the profile never ends on it.", notInTheWay);
@@ -172,7 +172,7 @@ public static class FeatureDepth
             var closed = true;
             foreach (var piece in pieces)
             {
-                var foot = piece.Faces().Where(f => f.GeomType == GeometryKind.Plane && System.Math.Abs(new Plane(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
+                var foot = piece.Faces().Where(f => f.GeomType == GeometryKind.Plane && System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
                                                     starts.Any(p => System.Math.Abs((f.Center() - p).Dot(normal)) < Tolerance)).ToList();
                 if (foot.Count == 0)
                 {
@@ -901,7 +901,7 @@ public static class FeatureDepth
         }
 
         // Points in the plane, by two directions across the normal.
-        var normal = new Plane(faces[0]).ZDirection.ToVector();
+        var normal = Frame3D.Of(faces[0]).ZDirection.ToVector();
         var size = System.Math.Sqrt(normal.X * normal.X + normal.Y * normal.Y + normal.Z * normal.Z);
         var (nx, ny, nz) = (normal.X / size, normal.Y / size, normal.Z / size);
         var (ax, ay, az) = System.Math.Abs(nz) < 0.9 ? (0.0, 0.0, 1.0) : (1.0, 0.0, 0.0);
@@ -1276,7 +1276,7 @@ public static class FeatureDepth
         // share an end tried pairwise, boxes first.
         foreach (var off in both ? new[] { distance, -distance } : new[] { distance })
         {
-            foreach (var cap in made.Faces().Where(f => f.GeomType == GeometryKind.Plane && System.Math.Abs(new Plane(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
+            foreach (var cap in made.Faces().Where(f => f.GeomType == GeometryKind.Plane && System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
                                                          System.Math.Abs((f.Center() - start).Dot(normal) - off) < 1e-6))
             {
                 // Each edge's ends and box asked of Kerf once.

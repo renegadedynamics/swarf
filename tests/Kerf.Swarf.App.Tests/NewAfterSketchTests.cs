@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Sketching;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -131,7 +132,7 @@ public sealed class NewAfterSketchTests
         PlaneArguments.Text(s.Graph, Registry, s.Selected, s.Graph[s.Selected!.Value].Arguments["axis"], nameBefore: true)!;
 
     // The plane's own frame, as the sketch on it has it.
-    private static Plane FrameOf(AppState s, IReadOnlyDictionary<NodeId, Value> results) =>
+    private static Frame3D FrameOf(AppState s, IReadOnlyDictionary<NodeId, Value> results) =>
         Assert.IsType<SketchValue>(results[((NodeReference)s.Graph[s.Selected!.Value].Arguments["sketch"]).Node]).Frame!;
 
     [Theory]

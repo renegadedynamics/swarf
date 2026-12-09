@@ -115,10 +115,10 @@ public static class Holes
     /// <param name="points">Where the holes go.</param>
     /// <param name="at">What At was given, so the advice fits it: a sketch is put on the face, a point or a list's item
     /// moved.</param>
-    public static (IReadOnlyList<Location>? Locations, ErrorValue? Problem) Locations(Part shape, IReadOnlyList<Point3D> points, Value? at = null)
+    public static (IReadOnlyList<Placement>? Locations, ErrorValue? Problem) Locations(Part shape, IReadOnlyList<Point3D> points, Value? at = null)
     {
         var faces = shape.Faces();
-        var locations = new List<Location>();
+        var locations = new List<Placement>();
         for (var n = 0; n < points.Count; n++)
         {
             var point = points[n];
@@ -145,7 +145,7 @@ public static class Holes
                 });
             }
 
-            locations.Add(on[0].LocationAt(point));
+            locations.Add(on[0].PlacementAt(point));
         }
 
         return (locations, null);

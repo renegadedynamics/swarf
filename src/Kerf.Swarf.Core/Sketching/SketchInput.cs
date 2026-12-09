@@ -405,7 +405,7 @@ public sealed partial class SketchInput
         {
             foreach (var kept in Once)
             {
-                if (Equals(kept.Sketch.Plane, sketch.Plane) && kept.Sketch.Entities.SequenceEqual(sketch.Entities) && kept.Sketch.Constraints.SequenceEqual(sketch.Constraints))
+                if (Equals(kept.Sketch.Frame, sketch.Frame) && kept.Sketch.Entities.SequenceEqual(sketch.Entities) && kept.Sketch.Constraints.SequenceEqual(sketch.Constraints))
                 {
                     return kept.Solved;
                 }
@@ -466,7 +466,7 @@ public sealed partial class SketchInput
         return followed;
 
         static bool Same(ConstrainedSketch a, ConstrainedSketch b) =>
-            Equals(a.Plane, b.Plane) && a.Entities.SequenceEqual(b.Entities) && a.Constraints.SequenceEqual(b.Constraints);
+            Equals(a.Frame, b.Frame) && a.Entities.SequenceEqual(b.Entities) && a.Constraints.SequenceEqual(b.Constraints);
     }
 
     /// <summary>Following that couldn't be finished, as the sketch's error: its words, what to do, the geometry, Kerf's
@@ -576,7 +576,7 @@ public sealed partial class SketchInput
     /// </summary>
     public (ConstrainedSketch? Sketch, Refusal? Refused) Build(IReadOnlyDictionary<string, Value> values)
     {
-        var sketch = new ConstrainedSketch(Plane.XY);
+        var sketch = new ConstrainedSketch(Frame3D.XY);
         // The sketch's origin (D11): a point at (0, 0) that the solve never moves, Kerf's reference geometry, given only to a
         // sketch that holds something to it, so every other sketch is given to the solver exactly as before.
         if (UsesOrigin)

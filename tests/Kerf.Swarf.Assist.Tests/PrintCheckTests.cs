@@ -9,6 +9,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Assist.Tests;
 
@@ -750,10 +751,10 @@ public sealed class PrintCheckTests : IDisposable
         Time("bracket", () => PrintGeometry.Check([new PrintItem(shape, [0])], -System.Numerics.Vector3.UnitZ, PrintLimits.Default, cancellationToken: Token));
         Kerf.Topology.Shape plate = Kerf.Topology.Solid.MakeBox(110, 110, 5);
         var holes = Enumerable.Range(0, 100).Select(i => (Kerf.Topology.Shape)Kerf.Topology.Solid.MakeCylinder(1.5, 5,
-            new Kerf.Modeling.Plane(new Kerf.Geometry.Point3D(10 + 10 * (i % 10), 10 + 10 * (i / 10), 0)))).ToList();
+            Frame3D.At(new Kerf.Geometry.Point3D(10 + 10 * (i % 10), 10 + 10 * (i / 10), 0)))).ToList();
         plate -= holes;
         Time("100-hole plate", () => PrintGeometry.Check([new PrintItem(new Kerf.Modeling.Part(plate), [0])], -System.Numerics.Vector3.UnitZ, PrintLimits.Default, cancellationToken: Token));
-        Kerf.Topology.Shape hollow = Kerf.Topology.Solid.MakeBox(60, 40, 30) - Kerf.Topology.Solid.MakeBox(56, 36, 28).Moved(new Kerf.Modeling.Location(new Kerf.Geometry.Vector3D(2, 2, 2)));
+        Kerf.Topology.Shape hollow = Kerf.Topology.Solid.MakeBox(60, 40, 30) - (Solid)Kerf.Topology.Solid.MakeBox(56, 36, 28).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(2, 2, 2)));
         Time("open box, walls 2 mm", () => PrintGeometry.Check([new PrintItem(new Kerf.Modeling.Part(hollow), [0])], -System.Numerics.Vector3.UnitZ, PrintLimits.Default, cancellationToken: Token));
         await System.IO.File.WriteAllLinesAsync(output, lines, Token);
     }

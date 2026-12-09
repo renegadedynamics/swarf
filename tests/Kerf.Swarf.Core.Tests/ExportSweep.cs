@@ -442,8 +442,8 @@ internal static partial class ExportSweep
         bool b => ["yes or no", b],
         string s => ["text", s],
         Vector3D v => ["vector", v.X, v.Y, v.Z],
-        Plane p => Framed(p),
-        Axis x => ["axis", .. Point(x.Origin), .. Direction(x.Direction)],
+        Frame3D p => Framed(p),
+        Axis3D x => ["axis", .. Point(x.Origin), .. Direction(x.Direction)],
         IEnumerable<Curve> c => Curved(c),
         ShapeList<Edge> e => ["edges", e.Count, e.Sum(x => x.Length)],
         ShapeList<Face> f => ["faces", f.Count, f.Sum(x => x.Area)],
@@ -483,7 +483,7 @@ internal static partial class ExportSweep
     // An empty shape (a sketch of nothing drawn, a solid that is empty) has no box, and is said so.
     private static object[] Box(BoundingBox box) => box.IsEmpty ? ["no box"] : [.. Point(box.Minimum), .. Point(box.Maximum)];
 
-    private static List<object> Framed(Plane plane) => ["plane", .. Point(plane.Origin), .. Direction(plane.ZDirection), .. Direction(plane.XDirection)];
+    private static List<object> Framed(Frame3D plane) => ["plane", .. Point(plane.Origin), .. Direction(plane.ZDirection), .. Direction(plane.XDirection)];
 
     private static List<object> Curved(IEnumerable<Curve> segments)
     {

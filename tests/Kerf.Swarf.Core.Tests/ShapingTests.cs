@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -48,11 +49,11 @@ public sealed class ShapingTests
         var narrowing = PartOf(await Last(box, DraftNode(box, 5)));
         Assert.Equal(4000 + 4 * t * t * 250 / 3, narrowing.Volume, 6);
         Assert.Equal(10 + 5 * t, narrowing.Shape.Bounds().Maximum.X, 6); // the bottom is widest
-        var top = narrowing.Faces().GroupBy(Axis.Z).Last().First();
+        var top = narrowing.Faces().GroupBy(Axis3D.ZAxis).Last().First();
         Assert.Equal(10 - 5 * t, top.Bounds().Maximum.X, 6);
 
         var widening = PartOf(await Last(box, DraftNode(box, -5)));
-        Assert.Equal(10 + 5 * t, widening.Faces().GroupBy(Axis.Z).Last().First().Bounds().Maximum.X, 6);
+        Assert.Equal(10 + 5 * t, widening.Faces().GroupBy(Axis3D.ZAxis).Last().First().Bounds().Maximum.X, 6);
     }
 
     [Fact]

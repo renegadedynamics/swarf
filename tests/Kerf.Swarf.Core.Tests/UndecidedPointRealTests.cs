@@ -10,6 +10,7 @@ using Schematiq.Collections;
 using Xunit;
 using Solid = Kerf.Topology.Solid;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -44,7 +45,7 @@ public sealed class UndecidedPointRealTests
 
     // A 20 × 20 × 5 plate, its top at z = 0, tapped M5 through at the origin (request 43's plate).
     private static Part Tapped() =>
-        Threads.Tapped(new Part(Solid.MakeBox(20, 20, 5).Moved(new Location(new Vector3D(-10, -10, -5)))), [new Location()], "M5", 5, 0.8, 0.2, true, 0, null, false, true);
+        Threads.Tapped(new Part((Solid)Solid.MakeBox(20, 20, 5).Moved(Placement.Translation(new Vector3D(-10, -10, -5)))), [Placement.Identity], "M5", 5, 0.8, 0.2, true, 0, null, false, true);
 
     [Fact]
     public void A_point_in_a_thread_s_groove_is_decided_by_Kerf_and_refused_where_Kerf_can_t_decide_it()
@@ -58,8 +59,8 @@ public sealed class UndecidedPointRealTests
         Assert.NotNull(refused.Detail);
 
         // A distance from the plate to a box over the thread asks the same, and is refused as such.
-        var over = Solid.MakeBox(1, 1, 1).Moved(new Location(new Vector3D(-0.5, 2, -4)));
-        var far = Solid.MakeBox(1, 1, 1).Moved(new Location(new Vector3D(40, 0, 0)));
+        var over = (Solid)Solid.MakeBox(1, 1, 1).Moved(Placement.Translation(new Vector3D(-0.5, 2, -4)));
+        var far = (Solid)Solid.MakeBox(1, 1, 1).Moved(Placement.Translation(new Vector3D(40, 0, 0)));
         var measured = Starved(() => Assert.Throws<Refused>(() => Checks.Distance(() => tapped.Shape.DistanceTo(over))));
         Assert.Equal(Checks.Undecided, measured.Code);
         Assert.True(Starved(() => Checks.Distance(() => tapped.Shape.DistanceTo(far))) > 1);
@@ -71,7 +72,7 @@ public sealed class UndecidedPointRealTests
         // A pattern's landing check (Checks.Lands) and a nearest step each measure a point's distance to a solid, which
         // Kerf works out by asking whether the point is inside it.
         var tapped = Tapped();
-        var over = Solid.MakeBox(1, 1, 1).Moved(new Location(new Vector3D(-0.5, 2, -4)));
+        var over = (Solid)Solid.MakeBox(1, 1, 1).Moved(Placement.Translation(new Vector3D(-0.5, 2, -4)));
         var lands = Starved(() => Assert.Throws<Refused>(() => Checks.Lands(tapped, [over])));
         Assert.Equal(Checks.Undecided, lands.Code);
 
@@ -87,7 +88,7 @@ public sealed class UndecidedPointRealTests
     {
         var tapped = Tapped();
         var refused = Starved(() => Assert.Throws<Refused>(() =>
-            Threads.Tapped(tapped, [new Location(new Vector3D(6, 0, 0))], "M5", 5, 0.8, 0.2, true, 0, null, false, true)));
+            Threads.Tapped(tapped, [Placement.Translation(new Vector3D(6, 0, 0))], "M5", 5, 0.8, 0.2, true, 0, null, false, true)));
         Assert.Equal(Checks.Undecided, refused.Code);
     }
 
@@ -151,11 +152,11 @@ public sealed class UndecidedPointRealTests
         var threads = program.GetNestedType("Threads", BindingFlags.NonPublic | BindingFlags.Public)!;
         var tapped = threads.GetMethods(BindingFlags.Public | BindingFlags.Static).Single(m => m.Name == "Tapped" && m.GetParameters().Length == 11);
         var plate = Tapped();
-        object?[] arguments = [plate, (IReadOnlyList<Location>)[new Location(new Vector3D(6, 0, 0))], "M5", 5.0, 0.8, 0.2, true, 0.0, null, false, true];
+        object?[] arguments = [plate, (IReadOnlyList<Placement>)[Placement.Translation(new Vector3D(6, 0, 0))], "M5", 5.0, 0.8, 0.2, true, 0.0, null, false, true];
         var thrown = Starved(() => Assert.Throws<TargetInvocationException>(() => tapped.Invoke(null, arguments))).InnerException!;
         Assert.Equal("Refused", thrown.GetType().Name);
         var app = Starved(() => Assert.Throws<Refused>(() =>
-            Threads.Tapped(plate, [new Location(new Vector3D(6, 0, 0))], "M5", 5, 0.8, 0.2, true, 0, null, false, true)));
+            Threads.Tapped(plate, [Placement.Translation(new Vector3D(6, 0, 0))], "M5", 5, 0.8, 0.2, true, 0, null, false, true)));
         Assert.Equal(app.Code, thrown.GetType().GetProperty("Code")!.GetValue(thrown));
         Assert.Equal(app.Said, thrown.GetType().GetProperty("Said")!.GetValue(thrown));
     }

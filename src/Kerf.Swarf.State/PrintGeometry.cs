@@ -958,7 +958,7 @@ internal sealed class CheckMesh
 
     /// <summary>Whether a cylindrical face goes all the way round its axis: its points, seen along the axis, leave no gap
     /// of more than 45° (a mesh at 15° leaves none over 15° on a whole bore); a cove, a groove or a half round leaves one.</summary>
-    public bool WholeRound((int First, int Count) range, Axis axis, double radius)
+    public bool WholeRound((int First, int Count) range, Axis3D axis, double radius)
     {
         var o = new Vector3((float)axis.Origin.X, (float)axis.Origin.Y, (float)axis.Origin.Z);
         var a = Vector3.Normalize(new Vector3((float)axis.Direction.X, (float)axis.Direction.Y, (float)axis.Direction.Z));

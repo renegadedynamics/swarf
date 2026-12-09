@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Topology;
 using Shape = Kerf.Topology.Shape;
 using Solid = Kerf.Topology.Solid;
 
@@ -26,12 +27,12 @@ public sealed class MovedMeshTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static Shape Box(double l, double w, double h, double x, double y, double z) =>
-        Solid.MakeBox(l, w, h).Moved(new Location(new Vector3D(x, y, z)));
+        (Solid)Solid.MakeBox(l, w, h).Moved(Placement.Translation(new Vector3D(x, y, z)));
 
     // Request 47's part: a 40 × 20 × 10 block with a 5 mm boss, each moved before they are joined.
     private static Shape Joined() => (new Part(Box(40, 20, 10, -20, -10, 0)) + Box(5, 5, 5, 12.5, 2.5, 10)).Shape;
 
-    private static readonly Axis Beside = new(new Point3D(3, 7, 2), new Vector3D(0, 1, 1));
+    private static readonly Axis3D Beside = Axis3D.Through(new Point3D(3, 7, 2), new Vector3D(0, 1, 1));
 
     // The solids, each as drawn: a Join, a Cut, a Fillet's result, a solid read from a STEP file, a plain box.
     public static TheoryData<string> Drawn() => ["join", "cut", "fillet", "step", "box"];
@@ -43,7 +44,7 @@ public sealed class MovedMeshTests
             case "join":
                 return Joined();
             case "cut":
-                return new Part(Box(40, 20, 10, -20, -10, 0)).Subtract(new Part(Solid.MakeCylinder(4, 30).Moved(new Location(new Vector3D(10, 0, -5))))).Value.Shape;
+                return new Part(Box(40, 20, 10, -20, -10, 0)).Subtract(new Part((Solid)Solid.MakeCylinder(4, 30).Moved(Placement.Translation(new Vector3D(10, 0, -5))))).Value.Shape;
             case "fillet":
                 var joined = Joined();
                 return Kerf.Modeling.Operations.Fillet(joined, joined.Edges().Where(e => e.Center().Z > 14.9).ToList(), 1).Value.Shape;
@@ -70,18 +71,18 @@ public sealed class MovedMeshTests
         var up = RigidTransform.Translation(0, 0, 10);
         return how switch
         {
-            "turned then moved" => (drawn.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10)), Then(x90, up)),
-            "moved then turned" => (drawn.Translated(new Vector3D(0, 0, 10)).Rotated(Axis.X, Angle.FromDegrees(90)), Then(up, x90)),
-            "turned twice" => (drawn.Rotated(Axis.X, Angle.FromDegrees(90)).Rotated(Axis.Z, Angle.FromDegrees(90)), Then(x90, RigidTransform.Rotation((0, 0, 0), (0, 0, 1), 90))),
-            "a half turn then moved" => (drawn.Rotated(Axis.X, Angle.FromDegrees(180)).Translated(new Vector3D(0, 0, 10)), Then(RigidTransform.Rotation((0, 0, 0), (1, 0, 0), 180), up)),
+            "turned then moved" => (drawn.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10)), Then(x90, up)),
+            "moved then turned" => (drawn.Translated(new Vector3D(0, 0, 10)).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)), Then(up, x90)),
+            "turned twice" => (drawn.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(90)), Then(x90, RigidTransform.Rotation((0, 0, 0), (0, 0, 1), 90))),
+            "a half turn then moved" => (drawn.Rotated(Axis3D.XAxis, Angle.FromDegrees(180)).Translated(new Vector3D(0, 0, 10)), Then(RigidTransform.Rotation((0, 0, 0), (1, 0, 0), 180), up)),
             "turned about an axis beside it then moved" => (drawn.Rotated(Beside, Angle.FromDegrees(33)).Translated(new Vector3D(5, 0, 1)),
                                                              Then(RigidTransform.Rotation((3, 7, 2), (0, 1, 1), 33), RigidTransform.Translation(5, 0, 1))),
-            "the two as one location" => (drawn.Moved(new Location(new Vector3D(0, 0, 10)) * new Location(Rotation(Axis.X, 90))), Then(x90, up)),
+            "the two as one location" => (drawn.Moved(Placement.Translation(new Vector3D(0, 0, 10)) * Placement.FromTransform(Rotation(Axis3D.XAxis, 90))), Then(x90, up)),
             _ => (drawn.Translated(new Vector3D(0.1, 0, 0)).Translated(new Vector3D(0.2, 0, 3)), RigidTransform.Translation(0.1 + 0.2, 0, 3)),
         };
     }
 
-    private static Transform3D Rotation(Axis axis, double degrees) =>
+    private static Transform3D Rotation(Axis3D axis, double degrees) =>
         new Transform3D().WithRotation(new Axis3D(axis.Origin, new Direction3D(axis.Direction.X, axis.Direction.Y, axis.Direction.Z)), Angle.FromRadians(degrees * Math.PI / 180));
 
     // a, then b.
@@ -111,7 +112,7 @@ public sealed class MovedMeshTests
     }
 
     private static Shape Holed(double far) =>
-        new Part(Box(10, 10, 10, far, far, 0)).Subtract(new Part(Solid.MakeCylinder(0.05, 30).Moved(new Location(new Vector3D(far + 5, far + 5, -5))))).Value.Shape;
+        new Part(Box(10, 10, 10, far, far, 0)).Subtract(new Part((Solid)Solid.MakeCylinder(0.05, 30).Moved(Placement.Translation(new Vector3D(far + 5, far + 5, -5))))).Value.Shape;
 
     // The review's finding (23 November 2026): a part drawn a long way off and moved home lost what single precision can't
     // hold where it was drawn (steps of 0.0625 mm at 1e6), as its points were first made one where they were drawn. The file
@@ -127,7 +128,7 @@ public sealed class MovedMeshTests
             foreach (var (how, placed) in new[]
                      {
                          ("moved home", make(far).Translated(new Vector3D(-far, -far, 0))),
-                         ("moved home and turned", make(far).Translated(new Vector3D(-far, -far, 0)).Rotated(Axis.X, Angle.FromDegrees(90))),
+                         ("moved home and turned", make(far).Translated(new Vector3D(-far, -far, 0)).Rotated(Axis3D.XAxis, Angle.FromDegrees(90))),
                      })
             {
                 var notices = new List<Notice>();
@@ -212,7 +213,7 @@ public sealed class MovedMeshTests
         // Kerf's mesh of the placed solid, its nodes welded by their single-precision values: open at six edges in Kerf
         // 0.9.0, closed from 0.10.0-offline.2 (Kerf's closed meshes, request 47); and Swarf's mesh, Kerf's shared points,
         // the same sixteen points.
-        var placed = Joined().Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
+        var placed = Joined().Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
         var kerfs = placed.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(15 * Math.PI / 180), IsRelative = false }, null, Token).Value;
         var positions = kerfs.NodePositions.Span;
         var points = new HashSet<(float, float, float)>();
@@ -235,8 +236,8 @@ public sealed class MovedMeshTests
     public void A_mirror_or_a_scale_of_a_turned_and_moved_part_meshes_closed()
     {
         // Kerf's Mirror and Scale copy the geometry but keep the placement they were given, so they mesh as drawn and moved too.
-        var turned = Joined().Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
-        foreach (var shape in new[] { turned.Mirrored(Plane.YZ), turned.Scaled(2) })
+        var turned = Joined().Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
+        foreach (var shape in new[] { turned.Mirrored(Frame3D.YZ), turned.Scaled(2) })
         {
             var mesh = Mesh(shape, []);
             Assert.Equal(0, mesh.OpenEdges);
@@ -251,8 +252,8 @@ public sealed class MovedMeshTests
         // result, whose own placement is none, so Kerf 0.9.0's faces rounded their shared points apart as drawn (Kerf
         // request 47); Kerf now shares them. The same parts joined where they were drawn and then turned and moved are the
         // same solid: the same triangles and volume.
-        var turn = (Shape s) => s.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
-        var unturn = (Shape s) => s.Translated(new Vector3D(0, 0, -10)).Rotated(Axis.X, Angle.FromDegrees(-90));
+        var turn = (Shape s) => s.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
+        var unturn = (Shape s) => s.Translated(new Vector3D(0, 0, -10)).Rotated(Axis3D.XAxis, Angle.FromDegrees(-90));
         var block = Box(6, 8, 30, 15, -2, -4);
         foreach (var cut in new[] { false, true })
         {

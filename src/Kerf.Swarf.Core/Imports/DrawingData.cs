@@ -1935,7 +1935,7 @@ public static partial class DrawingSketch
 
     private static Edge Conic(ConicPiece c)
     {
-        var plane = new Plane(c.Centre.To3D(), new Vector3D(c.Axis.X, c.Axis.Y, 0), new Vector3D(0, 0, 1));
+        var plane = Frame3D.At(c.Centre.To3D(), new Vector3D(c.Axis.X, c.Axis.Y, 0), new Vector3D(0, 0, 1));
         var (from, to) = ConicAngles(c);
         return IsCircle(c) ? Edge.MakeCircle(c.Major, plane, Angle.FromDegrees(from), Angle.FromDegrees(to)) : Edge.MakeEllipse(c.Major, c.Minor, plane, Angle.FromDegrees(from), Angle.FromDegrees(to));
     }

@@ -436,7 +436,7 @@ public static partial class BuiltIn
     /// the pocket's radius and the least wall, each in the target), as the threads' walls are. What it can't see: a gap
     /// narrower than the 22.5° between two probes.
     /// </summary>
-    private static List<Notice> InsertWarnings(Inputs i, Part target, IReadOnlyList<Location> locations, bool through, double depth)
+    private static List<Notice> InsertWarnings(Inputs i, Part target, IReadOnlyList<Placement> locations, bool through, double depth)
     {
         var row = ((ChoiceValue)i["insert"]).Row!;
         var said = new List<Notice>();
@@ -458,7 +458,7 @@ public static partial class BuiltIn
         var thin = new List<int>();
         for (var n = 0; n < locations.Count; n++)
         {
-            var frame = new Plane(locations[n]);
+            var frame = locations[n].Frame;
             var found = false;
             for (var d = 0; d < 3 && !found; d++)
             {
@@ -496,7 +496,7 @@ public static partial class BuiltIn
     /// its warnings, the node's, with what Kerf 0.9.0's tool cut behind the start face (the screw reaches a pitch and a
     /// half above it, so its ragged end is out of the part).
     /// </summary>
-    private static Value EvaluateThreaded(Inputs i, Part target, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points)
+    private static Value EvaluateThreaded(Inputs i, Part target, IReadOnlyList<Placement> locations, IReadOnlyList<Point3D> points)
     {
         var (size, major, pitch) = ThreadOf(i);
         var through = i.Choice("extent") == Through;
@@ -505,7 +505,7 @@ public static partial class BuiltIn
         var left = i.Choice("hand") == "left";
         var leadIn = ((BooleanValue)i["lead-in"]).Boolean;
         var said = new List<Threads.Finding>();
-        var where = new List<(Location Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>();
+        var where = new List<(Placement Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>();
         Part cut;
         try
         {
@@ -556,7 +556,7 @@ public static partial class BuiltIn
     /// <see cref="NutTraps"/>, which the exported code runs too. Its refusals are the node's errors, in its words; its
     /// warnings, the node's, with what the pocket's tool cut behind the start face. It holds no thread: the nut carries it.
     /// </summary>
-    private static Value EvaluateNut(Inputs i, Part target, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points)
+    private static Value EvaluateNut(Inputs i, Part target, IReadOnlyList<Placement> locations, IReadOnlyList<Point3D> points)
     {
         var row = ((ChoiceValue)i["nut"]).Row ?? throw new InvalidOperationException("A nut size reached the Hole without its row.");
         var thin = i.Choice("nut-kind") == "thin";
@@ -565,7 +565,7 @@ public static partial class BuiltIn
         var side = entry == NutTraps.FromSide;
         var bridging = i.Choice("bridging");
         var said = new List<NutTraps.Finding>();
-        var where = new List<(Location Frame, double Angle, double Top, double Bottom, double LayersFrom, double LayersTo)>();
+        var where = new List<(Placement Frame, double Angle, double Top, double Bottom, double LayersFrom, double LayersTo)>();
         var layer = bridging == NutTraps.NoBridging ? 0 : i.Number("layer");
         var name = NutName(row.Key, thin);
         Part cut;
@@ -588,7 +588,7 @@ public static partial class BuiltIn
         {
             NutTraps = [.. where.Select(w =>
             {
-                var frame = new Plane(w.Frame);
+                var frame = w.Frame.Frame;
                 var (x, y) = (frame.XDirection.ToVector(), frame.YDirection.ToVector());
                 return new NutPlace((frame.Origin.X, frame.Origin.Y, frame.Origin.Z), Of(frame.ZDirection.ToVector()), Of(x * Math.Cos(w.Angle) + y * Math.Sin(w.Angle)),
                                     across, row.Number("clearance") / 2, w.Top, w.Bottom, entry, bridging, w.LayersFrom, w.LayersTo, layer, name)
@@ -656,7 +656,7 @@ public static partial class BuiltIn
     /// counted: a warning too many is better than one missed.
     /// </para>
     /// </summary>
-    private static Notice? CutsBehind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points, string? why = null)
+    private static Notice? CutsBehind(Part target, Part hole, IReadOnlyList<Placement> locations, IReadOnlyList<Point3D> points, string? why = null)
     {
         // Made after the hole is cut: a bug in Kerf met here keeps the hole and says what isn't known, as seriously as an
         // error (Notice.Unchecked; the owner's ruling of 1 December 2026).
@@ -670,7 +670,7 @@ public static partial class BuiltIn
         }
     }
 
-    private static Notice? Behind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points, string? why)
+    private static Notice? Behind(Part target, Part hole, IReadOnlyList<Placement> locations, IReadOnlyList<Point3D> points, string? why)
     {
         var box = Boxes.Of(hole).Box;
         if (box.Maximum.Z <= 1e-9)
@@ -782,13 +782,13 @@ public static partial class BuiltIn
     // patch within the mouth, swept down along the hole's axis into the part, is the hole's own to cut. Everything, where
     // that can't be worked out, or where Kerf's answer is in doubt, which is more than was cut: then whole is true, so the
     // figure is said as the most it can be.
-    private static Part WithoutSliver(Part behind, IReadOnlyList<Face> starts, Location start, double radius, double length, out bool whole)
+    private static Part WithoutSliver(Part behind, IReadOnlyList<Face> starts, Placement start, double radius, double length, out bool whole)
     {
         whole = true;
         try
         {
             var mouth = (start * new Cylinder(radius * 1.01 + 1e-3, 2 * length)).Shape;
-            var down = new Plane(start).ZDirection * -length;
+            var down = start.Frame.ZDirection * -length;
             var under = starts.SelectMany(f => f.Intersect([mouth])).SelectMany(p => p.Faces()).Select(p => (Shape)Kerf.Topology.Solid.Extrude(p, down)).ToList();
             // Where Kerf's answer is in doubt, the whole is counted, as where it can't be worked out. With no patch of the
             // start face inside the mouth, there is no sliver to take off, and what is behind is exact.
@@ -850,7 +850,7 @@ public static partial class BuiltIn
     /// half millimetre between two depths; anything under the seat nearer the hole or the head than half way; and a part
     /// ending sideways between two of the probes at the head's radius (C22).
     /// </summary>
-    private static (ErrorValue? None, List<Notice> Said) Shoulders(Part target, IReadOnlyList<Location> locations, string kind, HoleSizing size)
+    private static (ErrorValue? None, List<Notice> Said) Shoulders(Part target, IReadOnlyList<Placement> locations, string kind, HoleSizing size)
     {
         var bored = kind == "counterbored";
         var seat = bored ? size.BoreDepth : (size.HeadRadius - size.Radius) / Math.Tan(size.Angle / 2 * Math.PI / 180);
@@ -864,7 +864,7 @@ public static partial class BuiltIn
         var everywhere = true;
         for (var n = 0; n < locations.Count; n++)
         {
-            var frame = new Plane(locations[n]);
+            var frame = locations[n].Frame;
             bool Material(double angle, double r, double depth) =>
                 Checks.Decided(q => target.IsInside(q), frame.Origin + frame.XDirection * (r * Math.Cos(angle)) + frame.YDirection * (r * Math.Sin(angle)) - frame.ZDirection * depth);
             // Under the seat on the axis: the part is there at the seat's depth, so where it isn't at the head's radius,

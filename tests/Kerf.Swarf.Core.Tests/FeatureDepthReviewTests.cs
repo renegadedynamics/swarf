@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -814,7 +815,7 @@ public sealed class FeatureDepthReviewTests
         var square = Rect(10, 10);
         var cut = Assert.IsType<PartValue>(await Last(block, square, Through(square, "cut", block)));
         Assert.Equal(32000 - 1000, cut.Part.Volume, 6);
-        Assert.Equal(10, cut.Part.Faces().GroupBy(Axis.Z).Last().First().Bounds().Maximum.Z, 6);
+        Assert.Equal(10, cut.Part.Faces().GroupBy(Axis3D.ZAxis).Last().First().Bounds().Maximum.Z, 6);
         var warning = Assert.Single(cut.Warnings, w => w.Code == BuiltIn.ThroughOneSide);
         Assert.Contains("the way the sketch faces, 10 mm", warning.Message, StringComparison.Ordinal);
         Assert.Contains("One way with a Distance of 11 mm", warning.Try, StringComparison.Ordinal);

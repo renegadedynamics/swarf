@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -325,7 +326,7 @@ public sealed class NutTrapTests
     // ----- The first review (23 November 2026): each fault it found, kept.
 
     // Where a hole goes on a solid at a point: its face's place there, Z out of the part.
-    private static Location On(Part part, Point3D point) => Holes.Locations(part, [point]).Locations![0];
+    private static Placement On(Part part, Point3D point) => Holes.Locations(part, [point]).Locations![0];
 
     private static Part Plate30(double thick = 10) => new Box(30, 30, thick);
 
@@ -352,13 +353,13 @@ public sealed class NutTrapTests
     public void A_nut_from_the_far_side_into_a_hollow_with_only_a_vent_is_refused()
     {
         // The hollow joined to the outside by a Ø1 vent through its floor: open, but no M3 nut passes a Ø1 vent.
-        var vented = Hollow().Subtract(new Location(new Point3D(8, 8, -6)) * new Cylinder(0.5, 10)).Value;
+        var vented = Hollow().Subtract(Placement.At(new Point3D(8, 8, -6)) * new Cylinder(0.5, 10)).Value;
         var refused = Assert.Throws<Refused>(() => NutTraps.Trapped(vented, [On(vented, new Point3D(0, 0, 10))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromFar, true, 0,
                                                                     null, 0, 0, 0, 0, NutTraps.NoBridging, 0, []));
         Assert.Equal("swarf.nut-no-way-in", refused.Code);
         Assert.Contains("1 mm", refused.Said);
         // A 10 × 4 window in its side takes the nut edgeways: 6.58 mm across its corners, 2.6 mm thick.
-        var windowed = Hollow().Subtract(new Location(new Point3D(12, 0, 0)) * new Box(10, 10, 4)).Value;
+        var windowed = Hollow().Subtract(Placement.At(new Point3D(12, 0, 0)) * new Box(10, 10, 4)).Value;
         var said = new List<NutTraps.Finding>();
         NutTraps.Trapped(windowed, [On(windowed, new Point3D(0, 0, 10))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromFar, true, 0, null, 0, 0, 0, 0, NutTraps.NoBridging, 0, said);
         Assert.DoesNotContain(said, f => f.Code.StartsWith("swarf.nut-way", StringComparison.Ordinal));
@@ -367,8 +368,8 @@ public sealed class NutTrapTests
     [Fact]
     public void A_slot_ending_in_a_hollow_with_only_a_vent_is_refused()
     {
-        var voided = Plate30().Subtract(new Location(new Point3D(10, 0, 0)) * new Box(4, 10, 6)).Value;
-        var vented = voided.Subtract(new Location(new Point3D(10, 0, -6)) * new Cylinder(0.5, 10)).Value;
+        var voided = Plate30().Subtract(Placement.At(new Point3D(10, 0, 0)) * new Box(4, 10, 6)).Value;
+        var vented = voided.Subtract(Placement.At(new Point3D(10, 0, -6)) * new Cylinder(0.5, 10)).Value;
         var refused = Assert.Throws<Refused>(() => NutTraps.Trapped(vented, [On(vented, new Point3D(0, 0, 5))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromSide, true, 0,
                                                                     null, 0, 0, 10, 2, NutTraps.NoBridging, 0, []));
         Assert.Equal("swarf.nut-no-way-in", refused.Code);
@@ -378,7 +379,7 @@ public sealed class NutTrapTests
     public void A_slot_through_a_closed_hollow_and_out_has_no_false_thin_wall()
     {
         // The slot's own walls stop where it first comes out, into the hollow: none is probed inside it.
-        var voided = Plate30().Subtract(new Location(new Point3D(10, 0, 0)) * new Box(4, 10, 6)).Value;
+        var voided = Plate30().Subtract(Placement.At(new Point3D(10, 0, 0)) * new Box(4, 10, 6)).Value;
         var said = new List<NutTraps.Finding>();
         NutTraps.Trapped(voided, [On(voided, new Point3D(0, 0, 5))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromSide, true, 0, null, 0, 0, 20, 2, NutTraps.NoBridging, 0, said);
         Assert.DoesNotContain(said, f => f.Code == "swarf.nut-wall");
@@ -387,7 +388,7 @@ public sealed class NutTrapTests
     [Fact]
     public void A_slot_into_a_closed_hollow_is_refused()
     {
-        var voided = Plate30().Subtract(new Location(new Point3D(10, 0, 0)) * new Box(4, 10, 6)).Value;
+        var voided = Plate30().Subtract(Placement.At(new Point3D(10, 0, 0)) * new Box(4, 10, 6)).Value;
         var refused = Assert.Throws<Refused>(() => NutTraps.Trapped(voided, [On(voided, new Point3D(0, 0, 5))], "M3 nut", 5.5, 2.4, 3.4, 0.2, NutTraps.FromSide, true, 0,
                                                                     null, 0, 0, 10, 2, NutTraps.NoBridging, 0, []));
         Assert.Equal("swarf.nut-no-way-in", refused.Code);
@@ -443,8 +444,8 @@ public sealed class NutTrapTests
     {
         // A D-shaped bar, a Ø30 cylinder along Y cut flat at z = 5: from its round underside, and from the flat to the far
         // (round) side. The face curving away above the pocket's mouth isn't a side the nut breaks out of.
-        var bar = ((Part)new Cylinder(15, 40)).Rotated(Axis.X, Angle.FromDegrees(90));
-        var d = bar.Subtract(new Location(new Point3D(0, 0, 15)) * new Box(40, 50, 20)).Value;
+        var bar = ((Part)new Cylinder(15, 40)).Rotated(Axis3D.XAxis, Angle.FromDegrees(90));
+        var d = bar.Subtract(Placement.At(new Point3D(0, 0, 15)) * new Box(40, 50, 20)).Value;
         foreach (var (at, entry) in new[] { (new Point3D(0, 0, -15), NutTraps.FromFace), (new Point3D(0, 0, 5), NutTraps.FromFar) })
         {
             var said = new List<NutTraps.Finding>();

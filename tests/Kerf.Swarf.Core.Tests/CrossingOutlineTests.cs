@@ -5,6 +5,7 @@ using Kerf.Swarf.Core.Imports;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -25,7 +26,7 @@ public sealed class CrossingOutlineTests
         return Assert.IsType<SketchValue>((await new Evaluator().Evaluate(Linked(sketch), Token))[sketch.Id]);
     }
 
-    private static Outline Of(SketchValue sketch) => Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, "The sketch", ExportSettings.Default);
+    private static Outline Of(SketchValue sketch) => Outlines.Of(sketch.Sketch, sketch.Frame ?? Frame3D.XY, "The sketch", ExportSettings.Default);
 
     [Fact]
     public async Task A_pattern_whose_copies_overlap_is_written_as_each_copy_whole_and_reads_back_the_same()

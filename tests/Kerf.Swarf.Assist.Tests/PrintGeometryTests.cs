@@ -23,7 +23,7 @@ public sealed class PrintGeometryTests
         PrintGeometry.Check([new PrintItem(new Part(shape), [0])], down ?? Down, limits ?? PrintLimits.Default, walls, cancellationToken: Token);
 
     private static Shape Box(double x, double y, double z, double atX = 0, double atY = 0, double atZ = 0) =>
-        Solid.MakeBox(x, y, z).Moved(new Location(new Vector3D(atX, atY, atZ)));
+        (Solid)Solid.MakeBox(x, y, z).Moved(Placement.Translation(new Vector3D(atX, atY, atZ)));
 
     private static IEnumerable<PrintRegion> Of(PrintFound found, PrintRegionKind kind) => found.Regions.Where(r => r.Kind == kind);
 
@@ -44,7 +44,7 @@ public sealed class PrintGeometryTests
         // measured. The checks' mesh is the as-drawn mesh moved: closed, and the same findings turned with the part.
         var joined = (new Part(Box(40, 20, 10, -20, -10, 0)) + Box(5, 5, 5, 12.5, 2.5, 10)).Shape;
         var unmoved = Check(joined, -Vector3.UnitY); // the way that is down once turned
-        var found = Check(joined.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10)));
+        var found = Check(joined.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10)));
         Assert.Empty(unmoved.NotClosed);
         Assert.Empty(found.NotClosed);
         Assert.Equal(unmoved.Samples, found.Samples);
@@ -110,7 +110,7 @@ public sealed class PrintGeometryTests
     public void A_small_hole_lying_flat_is_left_out_and_a_large_one_is_not()
     {
         Shape Drilled(double diameter) =>
-            Box(20, 20, 20) - (Solid.MakeCylinder(diameter / 2, 20, new Kerf.Modeling.Plane(new Point3D(0, 10, 10), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))));
+            Box(20, 20, 20) - (Solid.MakeCylinder(diameter / 2, 20, Frame3D.At(new Point3D(0, 10, 10), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0))));
         var small = Check(Drilled(5), walls: false);
         Assert.Empty(small.Regions);
         Assert.Equal(1, small.SmallHoles);
@@ -139,20 +139,19 @@ public sealed class PrintGeometryTests
     {
         // A Ø5 bore at 10° to the bed: a whole round, so left out at any tilt.
         var tilt = 10 * Math.PI / 180;
-        var tilted = Box(20, 20, 20) - Solid.MakeCylinder(2.5, 30, new Kerf.Modeling.Plane(new Point3D(-3, 10, 10 - 3 * Math.Tan(tilt)), new Vector3D(0, 1, 0),
-                                                                                              new Vector3D(Math.Cos(tilt), 0, Math.Sin(tilt))));
+        var tilted = Box(20, 20, 20) - Solid.MakeCylinder(2.5, 30, Frame3D.At(new Point3D(-3, 10, 10 - 3 * Math.Tan(tilt)), new Vector3D(0, 1, 0), new Vector3D(Math.Cos(tilt), 0, Math.Sin(tilt))));
         var found = Check(tilted, walls: false);
         Assert.Equal(1, found.SmallHoles);
         Assert.Empty(found.Regions);
 
         // A half-round groove r 1.5 along a wall: no whole bore, so its upper half is an overhang.
-        var groove = Box(20, 20, 10) - Solid.MakeCylinder(1.5, 20, new Kerf.Modeling.Plane(new Point3D(0, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)));
+        var groove = Box(20, 20, 10) - Solid.MakeCylinder(1.5, 20, Frame3D.At(new Point3D(0, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)));
         var grooved = Check(groove, walls: false);
         Assert.Equal(0, grooved.SmallHoles);
         Assert.Single(Of(grooved, PrintRegionKind.Overhang));
 
         // A concave cove r 2 in the corner under a ledge: judged by its slope, one overhang with the ledge's underside.
-        var ledge = Box(20, 20, 10) + Box(10, 20, 2, 20, 0, 8) + (Box(2, 20, 2, 20, 0, 6) - Solid.MakeCylinder(2, 20, new Kerf.Modeling.Plane(new Point3D(22, 0, 6), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0))));
+        var ledge = Box(20, 20, 10) + Box(10, 20, 2, 20, 0, 8) + (Box(2, 20, 2, 20, 0, 6) - Solid.MakeCylinder(2, 20, Frame3D.At(new Point3D(22, 0, 6), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0))));
         var coved = Check(ledge, walls: false);
         Assert.Equal(0, coved.SmallHoles);
         var under = Assert.Single(Of(coved, PrintRegionKind.Overhang));
@@ -160,13 +159,13 @@ public sealed class PrintGeometryTests
 
         // A Ø5 bore through two posts and the lintel between them, its top half open under the lintel there: that stretch
         // is an overhang, never left out as a small hole.
-        var posts = Box(30, 10, 12) - Box(10, 10, 6, 10, 0, 0) - Solid.MakeCylinder(2.5, 30, new Kerf.Modeling.Plane(new Point3D(0, 5, 6), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
+        var posts = Box(30, 10, 12) - Box(10, 10, 6, 10, 0, 0) - Solid.MakeCylinder(2.5, 30, Frame3D.At(new Point3D(0, 5, 6), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0)));
         var lintel = Check(posts, walls: false);
         Assert.Contains(Of(lintel, PrintRegionKind.Overhang).Concat(Of(lintel, PrintRegionKind.LongBridge)).Concat(Of(lintel, PrintRegionKind.Bridge)),
                         r => r.Box.Min.X < 19 && r.Box.Max.X > 11 && r.Box.Max.Z > 7);
 
         // A half-round Ø5 groove along a ledge's ceiling: no whole bore, an overhang.
-        var ceiling = Box(20, 20, 10) + Box(10, 20, 2, 20, 0, 8) - Solid.MakeCylinder(2.5, 20, new Kerf.Modeling.Plane(new Point3D(25, 0, 8), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)));
+        var ceiling = Box(20, 20, 10) + Box(10, 20, 2, 20, 0, 8) - Solid.MakeCylinder(2.5, 20, Frame3D.At(new Point3D(25, 0, 8), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)));
         var grooved2 = Check(ceiling, walls: false);
         Assert.Equal(0, grooved2.SmallHoles);
         Assert.NotEmpty(Of(grooved2, PrintRegionKind.Overhang));
@@ -183,7 +182,7 @@ public sealed class PrintGeometryTests
     public void A_web_between_two_holes_is_one_thin_wall()
     {
         // Two Ø4 holes 4.5 apart, centre to centre: a web of 0.5 between them.
-        var web = Box(30, 20, 10) - Solid.MakeCylinder(2, 10, new Kerf.Modeling.Plane(new Point3D(12.75, 10, 0))) - Solid.MakeCylinder(2, 10, new Kerf.Modeling.Plane(new Point3D(17.25, 10, 0)));
+        var web = Box(30, 20, 10) - Solid.MakeCylinder(2, 10, Frame3D.At(new Point3D(12.75, 10, 0))) - Solid.MakeCylinder(2, 10, Frame3D.At(new Point3D(17.25, 10, 0)));
         var wall = Assert.Single(Of(Check(web), PrintRegionKind.ThinWall));
         Assert.InRange(wall.Figure, 0.49, 0.52);
     }
@@ -286,7 +285,7 @@ public sealed class PrintGeometryTests
     public void A_hole_near_a_face_leaves_a_thin_wall_between_them()
     {
         // A Ø3 hole whose side comes within 0.5 of the block's side.
-        var shape = Box(20, 20, 10) - (Solid.MakeCylinder(1.5, 10, new Kerf.Modeling.Plane(new Point3D(2, 10, 0))));
+        var shape = Box(20, 20, 10) - (Solid.MakeCylinder(1.5, 10, Frame3D.At(new Point3D(2, 10, 0))));
         var wall = Assert.Single(Of(Check(shape), PrintRegionKind.ThinWall));
         Assert.InRange(wall.Figure, 0.49, 0.52);
     }
@@ -299,9 +298,9 @@ public sealed class PrintGeometryTests
         Assert.Empty(Of(Check(embossed), PrintRegionKind.ThinWall));
 
         // A block with holes well inside it, sharp outside corners and a round boss: nothing thin, no false alarm.
-        var sound = Box(40, 30, 10) - (Solid.MakeCylinder(1.5, 10, new Kerf.Modeling.Plane(new Point3D(10, 15, 0))))
-                                     - (Solid.MakeCylinder(1.5, 10, new Kerf.Modeling.Plane(new Point3D(30, 15, 0))))
-                                     + (Solid.MakeCylinder(4, 5, new Kerf.Modeling.Plane(new Point3D(20, 15, 10))));
+        var sound = Box(40, 30, 10) - (Solid.MakeCylinder(1.5, 10, Frame3D.At(new Point3D(10, 15, 0))))
+                                     - (Solid.MakeCylinder(1.5, 10, Frame3D.At(new Point3D(30, 15, 0))))
+                                     + (Solid.MakeCylinder(4, 5, Frame3D.At(new Point3D(20, 15, 10))));
         var found = Check(sound);
         Assert.Empty(Of(found, PrintRegionKind.ThinWall));
         Assert.Equal(0, found.Samples.Unread);

@@ -32,7 +32,7 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
     private static readonly Part Holed = new Box(20, 20, 10) - new Cylinder(3, 30);
 
     // Tilted by 1e-5 rad about the plate's middle.
-    private static readonly Part Peg = new Cylinder(2.9, 20).Rotated(Kerf.Modeling.Axis.X, Angle.FromDegrees(0.000573));
+    private static readonly Part Peg = new Cylinder(2.9, 20).Rotated(Axis3D.XAxis, Angle.FromDegrees(0.000573));
 
     [Fact]
     public void A_proved_distance_is_its_figure_less_Kerfs_allowance_at_the_least()

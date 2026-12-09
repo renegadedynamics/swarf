@@ -21,7 +21,7 @@ public sealed class ShowViewTests
 
     private static readonly byte[] Three = Scene(
         Body("plate", new Box(30, 20, 4)),
-        Body("pin", new Kerf.Modeling.Location(new Point3D(0, 0, 10)) * new Cylinder(2, 12)),
+        Body("pin", Placement.At(new Point3D(0, 0, 10)) * new Cylinder(2, 12)),
         SceneBody.Failed("fillet", "The fillet is too large."));
 
     private static (Window Window, ShowView View) Open()

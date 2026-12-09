@@ -114,7 +114,7 @@ public sealed class KerfCatchTests
     private static IReadOnlyList<Grip> TurnGrips(Part part) =>
         GripsOf.TurnAbout(new GripInputs(name => name switch
         {
-            "axis" => new AxisValue(Axis.Z),
+            "axis" => new AxisValue(Axis3D.ZAxis),
             "shape" => new PartValue(part),
             _ => null,
         }), "shape");

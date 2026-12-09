@@ -42,7 +42,7 @@ public sealed class PlaneTests
     private static Face Facing(Part part, double x, double y, double z) =>
         part.Faces().Where(f => f.TryGetPlane(out _)).OrderByDescending(f => f.NormalAt().X * x + f.NormalAt().Y * y + f.NormalAt().Z * z).First();
 
-    private static Plane FrameOf(Face face) => Planes.FrameOf(face) ?? throw new Xunit.Sdk.XunitException("Not flat.");
+    private static Frame3D FrameOf(Face face) => Planes.FrameOf(face) ?? throw new Xunit.Sdk.XunitException("Not flat.");
 
     private static double Dot(Direction3D a, Direction3D b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
 
@@ -74,7 +74,7 @@ public sealed class PlaneTests
     {
         foreach (var turn in new[] { 0.0, 30, 90, 135, -60 })
         {
-            var box = new Box(30, 20, 10).Rotated(Axis.Z, Angle.FromDegrees(turn));
+            var box = new Box(30, 20, 10).Rotated(Axis3D.ZAxis, Angle.FromDegrees(turn));
             foreach (var face in box.Faces())
             {
                 var frame = FrameOf(face);
@@ -107,7 +107,7 @@ public sealed class PlaneTests
     {
         // A box tilted about Y: its top face's normal is the tilt from Z.
         // The face that was the top, its normal now (sin t, 0, cos t): a side may be nearer Z past 45°.
-        var top = Facing(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(tilt)), Math.Sin(tilt * Math.PI / 180), 0, Math.Cos(tilt * Math.PI / 180));
+        var top = Facing(new Box(30, 20, 10).Rotated(Axis3D.YAxis, Angle.FromDegrees(tilt)), Math.Sin(tilt * Math.PI / 180), 0, Math.Cos(tilt * Math.PI / 180));
         var frame = FrameOf(top);
         var n = frame.ZDirection;
         if (flat)
@@ -130,14 +130,14 @@ public sealed class PlaneTests
     public void A_top_face_tilted_by_a_hair_keeps_its_frame()
     {
         var level = FrameOf(Facing(new Box(30, 20, 10), 0, 0, 1));
-        var tilted = FrameOf(Facing(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(0.01)).Rotated(Axis.X, Angle.FromDegrees(0.01)), 0, 0, 1));
+        var tilted = FrameOf(Facing(new Box(30, 20, 10).Rotated(Axis3D.YAxis, Angle.FromDegrees(0.01)).Rotated(Axis3D.XAxis, Angle.FromDegrees(0.01)), 0, 0, 1));
         Assert.True(Dot(level.XDirection, tilted.XDirection) > Math.Cos(0.05 * Math.PI / 180));
     }
 
     [Fact]
     public void On_a_tilted_and_turned_solid_the_frame_follows_the_rule()
     {
-        var part = new Box(30, 20, 10).Rotated(Axis.X, Angle.FromDegrees(20)).Rotated(Axis.Z, Angle.FromDegrees(30));
+        var part = new Box(30, 20, 10).Rotated(Axis3D.XAxis, Angle.FromDegrees(20)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(30));
         var top = FrameOf(Facing(part, 0, 0, 1));
         var n = top.ZDirection;
         // Nearer flat: X is the model's X dropped onto the plane, normalised.
@@ -272,7 +272,7 @@ public sealed class PlaneTests
 
     // ----- An axis from geometry points one stated way (D10): up, else towards +X, else +Y, whatever the history
 
-    private static Axis Given(Value v) => Assert.IsType<AxisValue>(v).Axis;
+    private static Axis3D Given(Value v) => Assert.IsType<AxisValue>(v).Axis;
 
     [Theory]
     [InlineData(0, 0, 0, 0, 0, 7, 0, 0, 1)] // along Z
@@ -288,7 +288,7 @@ public sealed class PlaneTests
         var backward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([Edge.MakeLine(b, a)]), "Axis"));
         Near([dx, dy, dz], forward.Direction, "forward");
         Near([dx, dy, dz], backward.Direction, "backward");
-        Assert.True(forward.IsCoaxial(backward), "the same line");
+        Assert.True(forward.IsCoaxial(backward, Constants.AngularTolerance, 1e-5), "the same line");
     }
 
     [Fact]
@@ -346,14 +346,14 @@ public sealed class PlaneTests
     public void A_cylinder_and_its_mirror_image_have_the_same_axis()
     {
         var cylinder = new Cylinder(5, 10).Translated(new Vector3D(3, 4, 0));
-        var mirrored = cylinder.Mirrored(Plane.XY);
+        var mirrored = cylinder.Mirrored(Frame3D.XY);
         Face Side(Part p) => p.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
         Assert.True(Side(cylinder).AxisOfRotation!.Value.Direction.Z * Side(mirrored).AxisOfRotation!.Value.Direction.Z < 0, "the surfaces' own axes are opposite");
         var a = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(cylinder)]), "Axis"));
         var b = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(mirrored)]), "Axis"));
         Near([0, 0, 1], a.Direction, "the cylinder");
         Near([0, 0, 1], b.Direction, "its mirror image");
-        Assert.True(a.IsCoaxial(b));
+        Assert.True(a.IsCoaxial(b, Constants.AngularTolerance, 1e-5));
     }
 
     [Theory]
@@ -365,7 +365,7 @@ public sealed class PlaneTests
     [InlineData(1e-12, -1, 0, 0, 1, 0)] // across Z and X only by rounding: by +Y
     public void Pointed_turns_an_axis_to_the_stated_way(double x, double y, double z, double px, double py, double pz)
     {
-        var axis = Planes.Pointed(new Axis(new Point3D(1, 2, 3), new Vector3D(x, y, z)));
+        var axis = Planes.Pointed(Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(x, y, z)));
         Assert.True(Math.Abs(axis.Direction.X - px) < 1e-9 && Math.Abs(axis.Direction.Y - py) < 1e-9 && Math.Abs(axis.Direction.Z - pz) < 1e-9,
             $"({axis.Direction.X}, {axis.Direction.Y}, {axis.Direction.Z})");
         Assert.Equal(new Point3D(1, 2, 3), axis.Origin);
@@ -374,11 +374,11 @@ public sealed class PlaneTests
     [Fact]
     public void A_derived_axis_says_which_way_it_points()
     {
-        Assert.Equal("pointing up (+Z)", Planes.Pointing(Axis.Z));
-        Assert.Equal("pointing along +X", Planes.Pointing(Axis.X));
-        Assert.Equal("pointing along +Y", Planes.Pointing(Axis.Y));
-        Assert.Equal("pointing upward, along (0.6, 0, 0.8)", Planes.Pointing(new Axis(Point3D.Origin, new Vector3D(0.6, 0, 0.8))));
-        Assert.Equal("pointing level, along (0.6, 0.8, 0)", Planes.Pointing(new Axis(Point3D.Origin, new Vector3D(0.6, 0.8, 0))));
+        Assert.Equal("pointing up (+Z)", Planes.Pointing(Axis3D.ZAxis));
+        Assert.Equal("pointing along +X", Planes.Pointing(Axis3D.XAxis));
+        Assert.Equal("pointing along +Y", Planes.Pointing(Axis3D.YAxis));
+        Assert.Equal("pointing upward, along (0.6, 0, 0.8)", Planes.Pointing(Axis3D.Through(Point3D.Origin, new Vector3D(0.6, 0, 0.8))));
+        Assert.Equal("pointing level, along (0.6, 0.8, 0)", Planes.Pointing(Axis3D.Through(Point3D.Origin, new Vector3D(0.6, 0.8, 0))));
     }
 
     [Theory]
@@ -452,13 +452,13 @@ public sealed class PlaneTests
     {
         var t = tilt * Math.PI / 180;
         // Tilted about Y, normal (sin t, 0, cos t); about X, (0, −sin t, cos t); worked out, and on a box turned so.
-        foreach (var (about, n) in new[] { (Axis.Y, (Math.Sin(t), 0.0, Math.Cos(t))), (Axis.X, (0.0, -Math.Sin(t), Math.Cos(t))) })
+        foreach (var (about, n) in new[] { (Axis3D.YAxis, (Math.Sin(t), 0.0, Math.Cos(t))), (Axis3D.XAxis, (0.0, -Math.Sin(t), Math.Cos(t))) })
         {
             var sums = Planes.Frame(n.Item1, n.Item2, n.Item3, 0, 0, 0);
             var face = FrameOf(Facing(new Box(30, 20, 10).Rotated(about, Angle.FromDegrees(tilt)), n.Item1, n.Item2, n.Item3));
             foreach (var (frame, what) in new[] { (sums, "sums"), (face, "face") })
             {
-                var label = $"{tilt}° about {(about == Axis.Y ? "Y" : "X")}, {what}";
+                var label = $"{tilt}° about {(about == Axis3D.YAxis ? "Y" : "X")}, {what}";
                 if (flat)
                 {
                     // X is the model's X dropped onto the plane: no Y in it.
@@ -518,20 +518,20 @@ public sealed class PlaneTests
     {
         // The face that was the top, tilted by t about Y.
         static Expectation Top(Part part, double t = 0) => Expectation.Of(new ShapeList<Face>([Facing(part, Math.Sin(t * Math.PI / 180), 0, Math.Cos(t * Math.PI / 180))]), part);
-        var before = Top(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(44)), 44);
+        var before = Top(new Box(30, 20, 10).Rotated(Axis3D.YAxis, Angle.FromDegrees(44)), 44);
         Assert.NotNull(before.FrameX);
         // Across 45° about Y the frame's X turns by a right angle: loud.
-        var across = before.Differences(Top(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(46)), 46), "faces");
+        var across = before.Differences(Top(new Box(30, 20, 10).Rotated(Axis3D.YAxis, Angle.FromDegrees(46)), 46), "faces");
         Assert.NotNull(across);
         Assert.Contains("frame has turned by", across);
         // Tilting the same way without crossing, or turning the part about Z, carries the frame with it: quiet.
-        Assert.Null(before.Differences(Top(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(40)), 40), "faces"));
+        Assert.Null(before.Differences(Top(new Box(30, 20, 10).Rotated(Axis3D.YAxis, Angle.FromDegrees(40)), 40), "faces"));
         // (A part with one way round, a hole off its centre: a plain box turned a quarter is the same box turned over too,
         // so which face was its top can't be told, and that warns, D6.)
-        Part holed = ((Part)new Box(30, 20, 10)).Subtract(new Location(new Point3D(8, 3, 0)) * new Cylinder(2, 20)).Value;
+        Part holed = ((Part)new Box(30, 20, 10)).Subtract(Placement.At(new Point3D(8, 3, 0)) * new Cylinder(2, 20)).Value;
         var level = Top(holed);
-        Assert.Null(level.Differences(Top(holed.Rotated(Axis.Z, Angle.FromDegrees(90))), "faces"));
-        Assert.Contains("may not be what was chosen", Top(new Box(30, 20, 10)).Differences(Top(new Box(30, 20, 10).Rotated(Axis.Z, Angle.FromDegrees(90))), "faces"));
+        Assert.Null(level.Differences(Top(holed.Rotated(Axis3D.ZAxis, Angle.FromDegrees(90))), "faces"));
+        Assert.Contains("may not be what was chosen", Top(new Box(30, 20, 10)).Differences(Top(new Box(30, 20, 10).Rotated(Axis3D.ZAxis, Angle.FromDegrees(90))), "faces"));
         // And it survives the file: both directions are kept in the selector's "expect", as its frame.
         var graph = Linked(Box(30, 20, 10), Selecting("select.faces", Up, ".GroupBy(Axis.Z).Last()", before));
         var json = Files.GraphFile.Write(graph);
@@ -569,11 +569,11 @@ public sealed class PlaneTests
     public void Planes_and_axes_read_as_a_maker_says_them()
     {
         Assert.Equal("XY", PlaneValue.Named("XY")!.Summary);
-        Assert.Equal("XZ - 2 mm", Planes.Describe(Plane.XZ.Offset(-2), NumberUnit.Millimetre));
-        Assert.Equal("XY + 1 in", Planes.Describe(Plane.XY.Offset(25.4), NumberUnit.Inch));
+        Assert.Equal("XZ - 2 mm", Planes.Describe(Frame3D.XZ.Offset(-2), NumberUnit.Millimetre));
+        Assert.Equal("XY + 1 in", Planes.Describe(Frame3D.XY.Offset(25.4), NumberUnit.Inch));
         Assert.Equal("Z", AxisValue.Named("Z")!.Summary);
-        Assert.Equal("Z through (5, 0, 0) mm", Planes.Describe(Axis.Z.WithOrigin(new Point3D(5, 0, 7)), NumberUnit.Millimetre));
+        Assert.Equal("Z through (5, 0, 0) mm", Planes.Describe(Axis3D.ZAxis.WithOrigin(new Point3D(5, 0, 7)), NumberUnit.Millimetre));
         // Only a standard axis's own way is written by its key, so what is printed reads back (no -X, which isn't read).
-        Assert.Equal("an axis through the origin, along (-1, 0, 0)", Planes.Describe(Axis.X.Reversed(), NumberUnit.Millimetre));
+        Assert.Equal("an axis through the origin, along (-1, 0, 0)", Planes.Describe(Axis3D.XAxis.Reversed(), NumberUnit.Millimetre));
     }
 }

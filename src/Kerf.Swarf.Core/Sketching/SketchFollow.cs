@@ -135,7 +135,7 @@ public static class SketchFollow
         SketchEntity entity;
         try
         {
-            entity = System.Linq.Enumerable.Single(new ConstrainedSketch(Plane.XY).Project("model-edge", edge).Entities);
+            entity = System.Linq.Enumerable.Single(new ConstrainedSketch(Frame3D.XY).Project("model-edge", edge).Entities);
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: e is System.ArgumentException, out var threw))
         {
@@ -1349,7 +1349,7 @@ public static class SketchFollow
     private static ConstrainedSketch Placed(ConstrainedSketch sketch, System.Collections.Generic.Dictionary<string, Guess>? at,
         System.Collections.Generic.List<Path> paths, double t, System.Func<SketchConstraint, double?> value)
     {
-        var made = new ConstrainedSketch(sketch.Plane);
+        var made = new ConstrainedSketch(sketch.Frame);
         foreach (var entity in sketch.Entities)
         {
             var path = System.Linq.Enumerable.FirstOrDefault(paths, p => p.Id == entity.Id);

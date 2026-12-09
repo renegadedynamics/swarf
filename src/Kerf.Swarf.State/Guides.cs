@@ -4,6 +4,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.State;
 
@@ -76,8 +77,8 @@ public static class Guides
                 var n = plane.ZDirection;
                 var along = (centre.X - plane.Origin.X) * n.X + (centre.Y - plane.Origin.Y) * n.Y + (centre.Z - plane.Origin.Z) * n.Z;
                 var at = new Point3D(centre.X - n.X * along, centre.Y - n.Y * along, centre.Z - n.Z * along);
-                var sheet = new Plane(at, new Vector3D(plane.XDirection.X, plane.XDirection.Y, plane.XDirection.Z), new Vector3D(n.X, n.Y, n.Z));
-                return new Location(sheet) * (Part)new Box(Across(plane.XDirection), Across(plane.YDirection), thin);
+                var sheet = Frame3D.At(at, new Vector3D(plane.XDirection.X, plane.XDirection.Y, plane.XDirection.Z), new Vector3D(n.X, n.Y, n.Z));
+                return Placement.FromFrame(sheet) * (Part)new Box(Across(plane.XDirection), Across(plane.YDirection), thin);
             }
 
             case "op.pattern-circle" or "op.pattern-line":
@@ -102,7 +103,7 @@ public static class Guides
                 }
 
                 var length = Across(d);
-                var rod = new Location(new Plane(at, zDirection: way)) * (Part)new Cylinder(thin, length);
+                var rod = Placement.FromFrame(Frame3D.At(at, zDirection: way)) * (Part)new Cylinder(thin, length);
                 return WithArrow(rod, new Point3D(at.X + way.X * length / 2, at.Y + way.Y * length / 2, at.Z + way.Z * length / 2), way, thin, head: true);
             }
 
@@ -121,7 +122,7 @@ public static class Guides
                     _ => given,
                 }, solid, Literals.Value(Given(node, "reverse") ?? new Literal(new BooleanValue(false)), Registry.Default) is BooleanValue { Boolean: true });
                 var path = run.Path;
-                var tube = path.LocationAt(0, frameMode: CurveFrameMode.CorrectedFrenet) * (Sketch)new Circle(thin);
+                var tube = path.PlacementAt(0, frameMode: CurveFrameMode.CorrectedFrenet) * (Sketch)new Circle(thin);
                 // An arrow at the run's start, along the way the copies go: where a sketch's line was drawn from, or where a
                 // closed path or a run of picked edges starts by its rule (AlongAPath.Started).
                 return Kerf.Modeling.Operations.Sweep(tube, path, new Kerf.Modeling.ModelSweepOptions { Transition = TransitionMode.RoundCorner }).TryGetValue(out var swept)
@@ -142,7 +143,7 @@ public static class Guides
         var unit = way * (1 / Math.Sqrt(way.X * way.X + way.Y * way.Y + way.Z * way.Z));
         var middle = head ? -h / 2 : h / 2;
         var centre = new Point3D(at.X + unit.X * middle, at.Y + unit.Y * middle, at.Z + unit.Z * middle);
-        var cone = new Location(new Plane(centre, zDirection: unit)) * (Part)new Cone(r, 0, h);
+        var cone = Placement.FromFrame(Frame3D.At(centre, zDirection: unit)) * (Part)new Cone(r, 0, h);
         return new Part([line.Shape, cone.Shape]);
     }
 
@@ -160,7 +161,7 @@ public static class Guides
 
     /// <summary>The plane a plane argument stands for now: a standard one, a face's frame, a plane node's or an inline
     /// call's (moved along its normal, midway between two faces); null where it can't be told yet.</summary>
-    public static Plane? PlaneOf(AppState s, NodeId node, Argument? argument) => argument switch
+    public static Frame3D? PlaneOf(AppState s, NodeId node, Argument? argument) => argument switch
     {
         Literal { Value: PlaneValue p } => p.Plane,
         Call c when Literals.Value(c, Registry.Default) is PlaneValue p => p.Plane,
@@ -178,7 +179,7 @@ public static class Guides
     };
 
     /// <summary>The axis an axis argument stands for now (<see cref="PlaneArguments.Derived"/>, and a standard one).</summary>
-    public static Axis? AxisOf(AppState s, NodeId node, Argument? argument) => argument switch
+    public static Axis3D? AxisOf(AppState s, NodeId node, Argument? argument) => argument switch
     {
         Literal { Value: AxisValue a } => a.Axis,
         // An inline call of fixed values (Z through a point, an axis along a direction) is worked out as it stands.

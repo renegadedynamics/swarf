@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Imports;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -144,7 +145,7 @@ public sealed class ImportCostTests
         // A STEP of many filleted boxes in a row, by Kerf's writer.
         foreach (var count in new[] { 10, 200 })
         {
-            var boxes = Enumerable.Range(0, count).Select(i => (Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10).Moved(new Location(new Kerf.Geometry.Vector3D(15 * i, 0, 0)))).ToList();
+            var boxes = Enumerable.Range(0, count).Select(i => (Kerf.Topology.Shape)(Solid)Kerf.Topology.Solid.MakeBox(10, 10, 10).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(15 * i, 0, 0)))).ToList();
             using var stream = new MemoryStream();
             Exporters3D.ExportStep(new Part(boxes), stream, StepWriteOptions.Default with { Timestamp = "2026-11-22T00:00:00" }, Token);
             var step = stream.ToArray();

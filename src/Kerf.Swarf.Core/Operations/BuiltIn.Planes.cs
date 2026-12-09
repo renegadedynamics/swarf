@@ -99,7 +99,7 @@ public static partial class BuiltIn
             var (p, d) = (i.Vector("point"), i.Vector("direction"));
             return Math.Sqrt(d.X * d.X + d.Y * d.Y + d.Z * d.Z) < 1e-9
                 ? new ErrorValue("swarf.no-direction", "The Direction is (0, 0, 0), which points no way.") { Input = "direction", Try = "Give the way the axis runs: (1, 0, 0) along X." }
-                : new AxisValue(new Axis(new Point3D(p.X, p.Y, p.Z), d.ToVector()));
+                : new AxisValue(Axis3D.Through(new Point3D(p.X, p.Y, p.Z), d.ToVector()));
         },
         Export = e => $"AxisAlong({e["point"]}, {e["direction"]})",
     };

@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.Viewer;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.App.Views;
 
@@ -22,11 +23,11 @@ public sealed partial class ModelView
     // put in the model where the sketch is drawn. The viewer has only the model's coordinates, so every point goes through
     // here on its way in or out.
 
-    private Kerf.Modeling.Plane _frame = Kerf.Modeling.Plane.XY;
+    private global::Kerf.Geometry.Frame3D _frame = Frame3D.XY;
     private System.Numerics.Vector3 _frameOrigin, _frameX = System.Numerics.Vector3.UnitX, _frameY = System.Numerics.Vector3.UnitY, _frameZ = System.Numerics.Vector3.UnitZ;
 
     /// <summary>Draws the sketch shown, and reads what's clicked, on this plane.</summary>
-    private void OnFrame(Kerf.Modeling.Plane frame)
+    private void OnFrame(global::Kerf.Geometry.Frame3D frame)
     {
         _frame = frame;
         static System.Numerics.Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);

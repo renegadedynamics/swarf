@@ -17,9 +17,9 @@ public sealed class RigidTransformTests
     // A chiral solid: a block with a bump at one corner of its top and a notch in one side, alike in no mirror.
     private static Part Chiral()
     {
-        Shape s = Solid.MakeBox(40, 20, 10).Moved(new Location(new Vector3D(-20, -10, 0)));
-        s += Solid.MakeBox(5, 5, 5).Moved(new Location(new Vector3D(12.5, -1, 10)));
-        s -= Solid.MakeBox(4, 3, 4).Moved(new Location(new Vector3D(-15, -10, 2)));
+        Shape s = (Solid)Solid.MakeBox(40, 20, 10).Moved(Placement.Translation(new Vector3D(-20, -10, 0)));
+        s += (Solid)Solid.MakeBox(5, 5, 5).Moved(Placement.Translation(new Vector3D(12.5, -1, 10)));
+        s -= (Solid)Solid.MakeBox(4, 3, 4).Moved(Placement.Translation(new Vector3D(-15, -10, 2)));
         return new Part(s);
     }
 
@@ -30,13 +30,13 @@ public sealed class RigidTransformTests
         ["op.move"] = [new() { ["by"] = new VectorValue(5, -3, 2) }],
         ["op.rotate"] =
         [
-            new() { ["axis"] = new AxisValue(Axis.Z), ["angle"] = new NumberValue(90, Dimension.Angle) },
-            new() { ["axis"] = new AxisValue(new Axis(new Point3D(3, 1, 2), new Vector3D(1, 2, 3))), ["angle"] = new NumberValue(37, Dimension.Angle) },
+            new() { ["axis"] = new AxisValue(Axis3D.ZAxis), ["angle"] = new NumberValue(90, Dimension.Angle) },
+            new() { ["axis"] = new AxisValue(Axis3D.Through(new Point3D(3, 1, 2), new Vector3D(1, 2, 3))), ["angle"] = new NumberValue(37, Dimension.Angle) },
         ],
         ["op.mirror"] =
         [
-            Mirror(Kerf.Modeling.Plane.XY), Mirror(Kerf.Modeling.Plane.XZ), Mirror(Kerf.Modeling.Plane.YZ),
-            Mirror(new Kerf.Modeling.Plane(new Point3D(2, 1, 0), new Vector3D(1, -1, 0), new Vector3D(1, 1, 0.5))),
+            Mirror(Frame3D.XY), Mirror(Frame3D.XZ), Mirror(Frame3D.YZ),
+            Mirror(Frame3D.At(new Point3D(2, 1, 0), new Vector3D(1, -1, 0), new Vector3D(1, 1, 0.5))),
         ],
         // Place against: the chiral solid by its bottom, its top and its side, on, flush and with axes in line, turned,
         // slid and flipped; its Face is a selection of the solid itself, the face it goes against another solid's.
@@ -66,13 +66,13 @@ public sealed class RigidTransformTests
 
     private static Face Round(Part p) => p.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
 
-    private static Part TiltedTop() => new(Solid.MakeBox(60, 30, 8).Moved(new Location(new Vector3D(-30, -15, 0))).Rotated(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), Angle.FromDegrees(12)));
+    private static Part TiltedTop() => new(((Solid)Solid.MakeBox(60, 30, 8).Moved(Placement.Translation(new Vector3D(-30, -15, 0)))).Rotated(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), Angle.FromDegrees(12)));
 
-    private static Part Bore() => new(Solid.MakeBox(30, 30, 10).Moved(new Location(new Vector3D(50, 0, 0))) -
-                                       Solid.MakeCylinder(4, 30).Moved(new Location(new Vector3D(65, 15, -10))));
+    private static Part Bore() => new((Solid)Solid.MakeBox(30, 30, 10).Moved(Placement.Translation(new Vector3D(50, 0, 0))) -
+                                       (Solid)Solid.MakeCylinder(4, 30).Moved(Placement.Translation(new Vector3D(65, 15, -10))));
 
     // The chiral solid with a boss on its top, for a round face of its own.
-    private static Part WithBoss() => new((Shape)Chiral().Shape + Solid.MakeCylinder(3, 6).Moved(new Location(new Vector3D(-10, 0, 10))));
+    private static Part WithBoss() => new((Shape)Chiral().Shape + (Solid)Solid.MakeCylinder(3, 6).Moved(Placement.Translation(new Vector3D(-10, 0, 10))));
 
     private static Dictionary<string, Value> Place(string how, Func<Part, Face> mine, Part theirs, params (string Name, Value Value)[] more)
     {
@@ -91,7 +91,7 @@ public sealed class RigidTransformTests
         return given;
     }
 
-    private static Dictionary<string, Value> Mirror(Kerf.Modeling.Plane plane) => new() { ["plane"] = new PlaneValue(plane), ["result"] = new ChoiceValue("new") };
+    private static Dictionary<string, Value> Mirror(global::Kerf.Geometry.Frame3D plane) => new() { ["plane"] = new PlaneValue(plane), ["result"] = new ChoiceValue("new") };
 
     [Fact]
     public void Each_rigid_operation_moves_its_solid_as_its_transform_says()
@@ -129,7 +129,7 @@ public sealed class RigidTransformTests
     {
         var mirror = Registry.Default.Find("op.mirror")!;
         var values = mirror.Parameters.ToDictionary(p => p.Name, p => p.Default ?? new PartValue(Chiral()), StringComparer.Ordinal);
-        values["plane"] = new PlaneValue(Kerf.Modeling.Plane.XZ);
+        values["plane"] = new PlaneValue(Frame3D.XZ);
         values["result"] = new ChoiceValue("join");
         Assert.Null(mirror.Rigid!.Value.Transform(new Inputs(values)));
     }

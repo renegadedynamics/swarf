@@ -220,7 +220,7 @@ public static partial class BuiltIn
     /// normal: where a new split's plane starts (<see cref="Parameter.StartsThroughMiddle"/>), as the view's section
     /// starts through the middle of the model. Null for a solid with nothing in it.
     /// </summary>
-    public static double? ThroughMiddle(Plane plane, Part part)
+    public static double? ThroughMiddle(Frame3D plane, Part part)
     {
         var box = Boxes.Of(part).Box;
         if (box.IsEmpty)

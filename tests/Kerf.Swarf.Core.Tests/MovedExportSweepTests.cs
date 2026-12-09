@@ -404,7 +404,7 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
             foreach (var body in ShapeExport.BodiesOf(part.Part, null))
             {
                 bodies++;
-                var turned = body.Solid.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
+                var turned = body.Solid.Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
                 var joined = Joined(turned);
                 foreach (var (how, shape) in new[] { ("as it is", (Shape?)body.Solid), ("turned and moved", turned), ("turned, moved and joined", joined) })
                 {
@@ -423,7 +423,7 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
                     }
 
                     var (positions, triangles) = ExactWeld(kerfs);
-                    if (solid.Location.ToPlacement().IsIdentity && triangles.Length != mesh.Triangles.Length)
+                    if (solid.Placement.IsIdentity && triangles.Length != mesh.Triangles.Length)
                     {
                         // Unplaced, Kerf shares only what is one point: it never makes a triangle's corners one
                         // that single precision kept apart, so it drops none.
@@ -449,7 +449,7 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
                         continue;
                     }
 
-                    if (solid.Location.ToPlacement().IsIdentity)
+                    if (solid.Placement.IsIdentity)
                     {
                         // Unplaced: exactly what it was, or the shared points changed something they shouldn't have.
                         failures.Add($"{where}: unplaced, and not what the exact weld gave ({positions.Length / 3} points and {triangles.Length / 3} triangles, now {mesh.Positions.Length / 3} and {mesh.TriangleCount})");

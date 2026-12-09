@@ -86,7 +86,7 @@ public sealed class ElementWordsTests
         // The top face, with the hole through it: its outline's four sides, and its hole, as Measure's title says it.
         var top = Index(drilled.Faces(), f => f.Center().Z > 9.9);
         Assert.Equal("flat, 40 mm × 30 mm, with a hole, facing up", Measuring.ElementWords(drilled, ElementKind.Face, top, Mm));
-        Part twice = new Box(40, 30, 20) - new Cylinder(3, 40).Moved(new Location(new Vector3D(-10, 0, 0))) - new Cylinder(3, 40).Moved(new Location(new Vector3D(10, 0, 0)));
+        Part twice = new Box(40, 30, 20) - new Cylinder(3, 40).Moved(Placement.Translation(new Vector3D(-10, 0, 0))) - new Cylinder(3, 40).Moved(Placement.Translation(new Vector3D(10, 0, 0)));
         var both = Index(twice.Faces(), f => f.Center().Z > 9.9);
         Assert.Equal("flat, 40 mm × 30 mm, with 2 holes, facing up", Measuring.ElementWords(twice, ElementKind.Face, both, Mm));
     }
@@ -107,7 +107,7 @@ public sealed class ElementWordsTests
     public void Part_of_a_circle_is_said_an_arc_with_its_length()
     {
         // Half a cylinder: its round edges are half circles, Ø12 mm, π × 6 long.
-        Part half = new Cylinder(6, 10) - new Box(20, 20, 20).Moved(new Location(new Vector3D(10, 0, 0)));
+        Part half = new Cylinder(6, 10) - new Box(20, 20, 20).Moved(Placement.Translation(new Vector3D(10, 0, 0)));
         var arc = Index(half.Edges(), e => e.GeomType == GeometryKind.Circle);
         Assert.Equal("arc, \u00d812 mm, 18.8496 mm long", Measuring.ElementWords(half, ElementKind.Edge, arc, Mm));
     }

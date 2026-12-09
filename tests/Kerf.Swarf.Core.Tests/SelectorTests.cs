@@ -500,12 +500,12 @@ public sealed class SelectorTests
     {
         var kerf = new Kerf.Modeling.Selector.Stage[]
         {
-            new Kerf.Modeling.Selector.OfGeometryKind(GeometryKind.Line), new Kerf.Modeling.Selector.ParallelTo(Axis.Z),
-            new Kerf.Modeling.Selector.GroupByAxis(Axis.X, -1), new Kerf.Modeling.Selector.GroupByKey(ShapeKey.Length, 1),
+            new Kerf.Modeling.Selector.OfGeometryKind(GeometryKind.Line), new Kerf.Modeling.Selector.ParallelTo(Axis3D.ZAxis),
+            new Kerf.Modeling.Selector.GroupByAxis(Axis3D.XAxis, -1), new Kerf.Modeling.Selector.GroupByKey(ShapeKey.Length, 1),
         };
         Assert.Equal(SelectorSteps.Parse(".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(ShapeKey.Length)[1]"), SelectorSteps.From(kerf));
         // An axis that isn't X, Y or Z through the origin has no key to be stored by.
-        Assert.Null(SelectorSteps.From([new Kerf.Modeling.Selector.ParallelTo(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)))]));
+        Assert.Null(SelectorSteps.From([new Kerf.Modeling.Selector.ParallelTo(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)))]));
     }
 
     [Fact]

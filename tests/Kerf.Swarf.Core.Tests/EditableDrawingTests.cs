@@ -382,7 +382,7 @@ public sealed class EditableDrawingTests
         var import = Import("plate.dxf", Dxf(Lw((0, 0, 0), (40, 0, 0), (40, 40, 0), (0, 40, 0)) + "0\r\nCIRCLE\r\n10\r\n10\r\n20\r\n10\r\n40\r\n5\r\n"));
         var made = Made(import);
         var sketch = Assert.IsType<SketchValue>((await new Evaluator { Caches = false }.Evaluate(Graph.Of(made.Sketch), Token))[made.Sketch.Id]).Sketch;
-        var outline = Outlines.Of(sketch, Plane.XY, "plate", ExportSettings.Default);
+        var outline = Outlines.Of(sketch, Frame3D.XY, "plate", ExportSettings.Default);
         foreach (var (name, bytes) in new[] { ("again.svg", Outlines.Svg(outline)), ("again.dxf", Outlines.Dxf(outline, ExportSettings.Default, Token).Data) })
         {
             var again = Graphs.Node.Create(BuiltIn.ImportDrawingId, 1, ("file", new Literal(ImportFiles.Embedded(name, bytes))));

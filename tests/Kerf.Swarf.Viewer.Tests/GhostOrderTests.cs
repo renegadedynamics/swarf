@@ -4,6 +4,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Viewer.Drawing;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Viewer.Tests;
 
@@ -20,7 +21,7 @@ public sealed class GhostOrderTests
     private readonly RecordingGl _gl = new();
     private readonly ViewerSession _session;
     private readonly SceneItem _step = SceneItem.FromShape("step", new Box(30, 20, 10));
-    private readonly SceneItem _ghost = SceneItem.FromShape("rest", new Location(new Point3D(0, 0, 5)) * new Box(40, 30, 20));
+    private readonly SceneItem _ghost = SceneItem.FromShape("rest", Placement.At(new Point3D(0, 0, 5)) * new Box(40, 30, 20));
 
     public GhostOrderTests()
     {

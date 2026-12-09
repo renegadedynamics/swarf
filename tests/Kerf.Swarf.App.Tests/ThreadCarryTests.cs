@@ -6,6 +6,7 @@ using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Schematiq.Collections;
 using Xunit;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -151,7 +152,7 @@ public sealed class ThreadCarryTests
         "op.revolve" =>
         [
             ("sketch", new NodeReference(low.Id)),
-            ("axis", new Literal(new AxisValue(new Kerf.Modeling.Axis(new Kerf.Geometry.Point3D(-30, 0, 0), new Kerf.Geometry.Vector3D(0, 1, 0))))),
+            ("axis", new Literal(new AxisValue(Axis3D.Through(new Kerf.Geometry.Point3D(-30, 0, 0), new Kerf.Geometry.Vector3D(0, 1, 0))))),
             ("result", new Literal(new ChoiceValue("join"))), ("target", new NodeReference(tapped.Id)),
         ],
         "op.loft" =>
@@ -176,7 +177,7 @@ public sealed class ThreadCarryTests
         "op.intersect" => [("target", new NodeReference(tapped.Id)), ("tool", new NodeReference(tapped.Id))],
         "op.mirror" => [("plane", new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("YZ")!)), ("distance", Mm(30)))))],
         "op.pattern-line" => [("spacing", Mm(50))],
-        "op.pattern-circle" => [("axis", new Literal(new AxisValue(new Kerf.Modeling.Axis(new Kerf.Geometry.Point3D(-100, 0, 0), new Kerf.Geometry.Vector3D(0, 0, 1)))))],
+        "op.pattern-circle" => [("axis", new Literal(new AxisValue(Axis3D.Through(new Kerf.Geometry.Point3D(-100, 0, 0), new Kerf.Geometry.Vector3D(0, 0, 1)))))],
         "op.hole" => [("target", new NodeReference(tapped.Id)), ("at", Literals.Vector(-12, 0, 10))],
         // The tapped plate by its bottom on the block's top: a rigid step, carried by the one rule as a Move is.
         BuiltIn.PlaceAgainst =>

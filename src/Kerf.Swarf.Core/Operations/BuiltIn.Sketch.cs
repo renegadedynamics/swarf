@@ -146,7 +146,7 @@ public static partial class BuiltIn
     /// </summary>
     public static SketchValue OnPlane(SketchValue drawn, PlaneValue plane)
     {
-        var placed = (IsXY(plane.Plane) ? drawn : drawn with { Sketch = new Location(plane.Plane) * drawn.Sketch, Parts = InModel(drawn.Parts, plane.Plane) })
+        var placed = (IsXY(plane.Plane) ? drawn : drawn with { Sketch = Placement.FromFrame(plane.Plane) * drawn.Sketch, Parts = InModel(drawn.Parts, plane.Plane) })
             with { Frame = plane.Plane };
         return plane.Warnings.Count == 0 ? placed : placed with { Warnings = [.. drawn.Warnings, .. plane.Warnings] };
     }
@@ -158,7 +158,7 @@ public static partial class BuiltIn
     /// (lengths, radii, angles) are the same on any plane. Inside the sketch, its geometry's own results stay in its own
     /// coordinates, which its constraints and dimensions are in.
     /// </summary>
-    private static IReadOnlyDictionary<string, Value> InModel(IReadOnlyDictionary<string, Value> parts, Plane plane)
+    private static IReadOnlyDictionary<string, Value> InModel(IReadOnlyDictionary<string, Value> parts, Frame3D plane)
     {
         Value Placed(Value value) => value switch
         {
@@ -177,7 +177,7 @@ public static partial class BuiltIn
     }
 
     /// <summary>Whether a plane is XY itself: its origin the model's, its X and normal the model's X and Z.</summary>
-    public static bool IsXY(Plane plane) =>
+    public static bool IsXY(Frame3D plane) =>
         plane.Origin is { X: 0, Y: 0, Z: 0 } && plane.XDirection is { X: 1, Y: 0, Z: 0 } && plane.ZDirection is { X: 0, Y: 0, Z: 1 };
 
     /// <summary>A sketch's C# put on its plane, as <see cref="OnPlane(SketchValue, PlaneValue)"/> puts it: as it is on XY
@@ -284,7 +284,7 @@ public static partial class BuiltIn
 
     // The one plane a sketch, or a list of sketches, lies on (D10): the first's, where every one is on it; none where any
     // is a curve, has no plane, or lies on another plane.
-    private static Plane? OneFrame(Value given)
+    private static Frame3D? OneFrame(Value given)
     {
         var items = given is ListValue list ? list.Items : [given];
         return items is [SketchValue { Frame: { } first }, ..] && items.All(v => v is SketchValue { Frame: { } other } && Planes.OnePlane(first, other)) ? first : null;
@@ -377,7 +377,7 @@ public static partial class BuiltIn
         Chain = Chain.Leads("sketch", carriesOn: "sketch"),
         // Its own plane goes with it, mapped as its points are (D10): so a Revolve after it turns about its own vertical
         // where it now is. (Kerf's Location * Plane composes in the other order, right only from XY: the review of F9b.)
-        Evaluate = i => new SketchValue(new Location(i.Plane("plane")) * i.Sketch("sketch"))
+        Evaluate = i => new SketchValue(Placement.FromFrame(i.Plane("plane")) * i.Sketch("sketch"))
         {
             Frame = (i["sketch"] as SketchValue)?.Frame is { } frame ? Planes.Carried(frame, Planes.Placing(i.Plane("plane"))) : null,
         },
@@ -618,10 +618,10 @@ public static partial class BuiltIn
 
     // The axes in the sketch's plane that it lies to one side of, offered by the names the inspector's Axis list shows:
     // the sketch's own first, which follow it onto another plane, then the standard axes that aren't one of those lines.
-    private static string ChooseAnother(SketchValue sketch, Plane plane, Axis current, bool lower = false)
+    private static string ChooseAnother(SketchValue sketch, Frame3D plane, Axis3D current, bool lower = false)
     {
         var start = lower ? "choose another Axis in the inspector" : "Choose another Axis in the inspector";
-        bool Works(Axis a) => !Planes.SameLine(a, current) && !Planes.Crosses(a, sketch) && !Planes.BothSides(a, sketch);
+        bool Works(Axis3D a) => !Planes.SameLine(a, current) && !Planes.Crosses(a, sketch) && !Planes.BothSides(a, sketch);
         var own = new[] { Graphs.SketchFrame.Vertical, Graphs.SketchFrame.Horizontal }.Select(f => (f.Words, Axis: Planes.OwnAxis(plane, f.Part))).ToList();
         var beside = own.Where(o => Works(o.Axis)).Select(o => o.Words)
             .Concat(Planes.StandardAxesIn(plane).Where(k => AxisValue.Named(k)!.Axis is var a && Works(a) && !own.Any(o => Planes.SameLine(o.Axis, a))))

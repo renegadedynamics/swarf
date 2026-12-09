@@ -298,8 +298,8 @@ public sealed class MeasuringTests
     /// lying on their side, where neither has a top.</summary>
     private static Part Counterbored()
     {
-        Part bore = new Cylinder(3, 80).Rotated(Kerf.Modeling.Axis.Y, Angle.FromDegrees(90));
-        Part wider = new Cylinder(5, 20).Rotated(Kerf.Modeling.Axis.Y, Angle.FromDegrees(90)).Translated(new Vector3D(30, 0, 0));
+        Part bore = new Cylinder(3, 80).Rotated(Axis3D.YAxis, Angle.FromDegrees(90));
+        Part wider = new Cylinder(5, 20).Rotated(Axis3D.YAxis, Angle.FromDegrees(90)).Translated(new Vector3D(30, 0, 0));
         return new Box(60, 30, 30) - bore - wider;
     }
 
@@ -434,7 +434,7 @@ public sealed class MeasuringTests
     {
         // A Ø5.8 peg in a Ø6 hole through a plate, tilted by 1e-5 rad: Kerf finds the two 0.0999 apart and can't prove the
         // least (Kerf 0.10.0-offline.7), which may be as little as 0.0993. The figure is given as found, never as proved.
-        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotated(Kerf.Modeling.Axis.X, Angle.FromDegrees(0.000573));
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotated(Axis3D.XAxis, Angle.FromDegrees(0.000573));
         var hole = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
         var peg = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
         var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
@@ -483,7 +483,7 @@ public sealed class MeasuringTests
     [Fact]
     public void A_nearest_distance_Kerf_couldnt_prove_labels_its_line_at_most()
     {
-        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotated(Kerf.Modeling.Axis.X, Angle.FromDegrees(0.000573));
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotated(Axis3D.XAxis, Angle.FromDegrees(0.000573));
         var hole = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
         var peg = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
         var m = Measuring.Picks(part, [hole, peg], Mm, "parts");

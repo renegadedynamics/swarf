@@ -42,7 +42,7 @@ public sealed class SketchFollowTests
     private static ConstrainedSketch OnThePlate(double degrees, Point2D about, Point2D by, Func<ConstrainedSketch, ConstrainedSketch> drawing, double scale = 1)
     {
         Point2D T(double x, double y) => Turned(new Point2D(x, y), degrees, about, by, scale);
-        return drawing(new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        return drawing(new ConstrainedSketch(Frame3D.XY)
             .Point("origin", new(0, 0)).Reference("origin")
             .Line("left", T(-30, -20), T(-30, 20)).Reference("left")
             .Line("front", T(-30, -20), T(30, -20)).Reference("front")
@@ -228,7 +228,7 @@ public sealed class SketchFollowTests
         // A rim about the origin, radius 5 then 50; a line 80 long from a fixed point (100, 0), tangent to it above: at an angle
         // α from the x axis back towards the rim, sin α = r / 100, its end at (100 − 80 cos α, 80 sin α).
         static Point2D End(double r) => new(100 - 80 * Math.Sqrt(1 - r * r / 10000), 80 * r / 100);
-        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        var sketch = new ConstrainedSketch(Frame3D.XY)
             .Circle("rim", new(0, 0), 50).Reference("rim")
             .Line("t", new(100, 0), End(5)).Fix("f1", "t.start", new(100, 0)).Tangent("t1", "t", "rim").Length("l1", "t", 80);
         var solved = Quietly(sketch, "the tangent line to a fast rim", 26, [new("rim", Center: new(0, 0), Radius: 5)]);
@@ -240,7 +240,7 @@ public sealed class SketchFollowTests
 
     // A model line y = k, stored at k = 5 and now at k = −5, and the origin.
     private static ConstrainedSketch AcrossTheLevel(Func<ConstrainedSketch, ConstrainedSketch> drawing) =>
-        drawing(new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        drawing(new ConstrainedSketch(Frame3D.XY)
             .Point("origin", new(0, 0)).Reference("origin")
             .Line("edge", new(-50, -5), new(50, -5)).Reference("edge"));
 
@@ -292,7 +292,7 @@ public sealed class SketchFollowTests
         // with a sweep of 330°, its end at (8.660, −5); at k = 6 its end is at (8, 6), the sweep 36.87°: on the way the end went
         // past the start, the sweep through a whole turn. Kerf's one-shot solve says it bulges the other way; following says
         // so too, in its own words, where an arc only passing a half turn says nothing.
-        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        var sketch = new ConstrainedSketch(Frame3D.XY)
             .Line("edge", new(-50, 6), new(50, 6)).Reference("edge")
             .Arc("a", new(0, 0), new(10, 0), new(Math.Sqrt(75), -5))
             .Fix("f1", "a.center", new(0, 0)).Radius("r1", "a", 10).Horizontal("h1", "a.start", "a.center").On("o1", "a.end", "edge");
@@ -351,7 +351,7 @@ public sealed class SketchFollowTests
         // (20, 0); Kerf places it only to within about 0.0013 mm (sketching.ambiguous). The plate made 30 long: (−5, 0) and
         // (5, 0); 40 long: (−10, 0) and (10, 0); moved 0.01: each 0.01 along. Each follows, its trust allowing for how loosely
         // Kerf places it, where every step was halved and none doubled until the bound.
-        ConstrainedSketch Slot(double half, double by) => new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        ConstrainedSketch Slot(double half, double by) => new ConstrainedSketch(Frame3D.XY)
             .Point("origin", new(0, 0)).Reference("origin")
             .Line("left", new(-half + by, -20), new(-half + by, 20)).Reference("left").Line("right", new(half + by, -20), new(half + by, 20)).Reference("right")
             .Line("top", new(-20, 4), new(20, 4)).Arc("e2", new(20, 0), new(20, -4), new(20, 4)).Line("bottom", new(20, -4), new(-20, -4)).Arc("e1", new(-20, 0), new(-20, 4), new(-20, -4))
@@ -413,7 +413,7 @@ public sealed class SketchFollowTests
         // The slot's centres 10 mm in from the left and right edges and level with the origin: on the 60 plate (−20, 0) and
         // (20, 0). The edges moved 0.01 mm: each centre 0.01 along; the plate made 30 long: (−5, 0) and (5, 0). Kerf names
         // the whole slot loose, so it is left out of the trust test, which then has nothing to judge: said.
-        ConstrainedSketch On(double half, double by) => LooseSlot(new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        ConstrainedSketch On(double half, double by) => LooseSlot(new ConstrainedSketch(Frame3D.XY)
                 .Point("origin", new(0, 0)).Reference("origin")
                 .Line("left", new(-half + by, -20), new(-half + by, 20)).Reference("left").Line("right", new(half + by, -20), new(half + by, 20)).Reference("right"),
             -20, 20, l => l.Distance("d1", "e1.center", "left", 10).Distance("d2", "e2.center", "right", 10).Horizontal("h3", "e1.center", "origin").Horizontal("h4", "e2.center", "origin"));
@@ -459,7 +459,7 @@ public sealed class SketchFollowTests
     private static readonly SketchFollow.Was[] LeftOnly = [new("left", Start: new(-30, -20), End: new(-30, 20))];
 
     // The left edge, as stored at x = −30 and now at x.
-    private static ConstrainedSketch LeftAt(double x) => new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+    private static ConstrainedSketch LeftAt(double x) => new ConstrainedSketch(Frame3D.XY)
         .Point("origin", new(0, 0)).Reference("origin").Line("left", new(x, -20), new(x, 20)).Reference("left");
 
     [Fact]
@@ -467,7 +467,7 @@ public sealed class SketchFollowTests
     {
         // Each end 10 mm from the left or right edge and 10 mm from the front, nothing on its direction: the plate made 15
         // long, from (2.5, −10) to (−2.5, −10), run the other way. Said.
-        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        var sketch = new ConstrainedSketch(Frame3D.XY)
             .Line("left", new(-7.5, -20), new(-7.5, 20)).Reference("left").Line("right", new(7.5, -20), new(7.5, 20)).Reference("right")
             .Line("front", new(-7.5, -20), new(7.5, -20)).Reference("front")
             .Line("rib", new(-20, -10), new(20, -10)).Distance("d1", "rib.start", "left", 10).Distance("d2", "rib.end", "right", 10)
@@ -492,7 +492,7 @@ public sealed class SketchFollowTests
     {
         // From the left edge to the right, both ends level with the origin: the left edge from −30 to 10, the right from 30 to
         // −10, the line from (10, 0) to (−10, 0). Said.
-        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        var sketch = new ConstrainedSketch(Frame3D.XY)
             .Point("origin", new(0, 0)).Reference("origin")
             .Line("left", new(10, -20), new(10, 20)).Reference("left").Line("right", new(-10, -20), new(-10, 20)).Reference("right")
             .Line("l", new(-30, 0), new(30, 0)).On("o1", "l.start", "left").On("o2", "l.end", "right").Horizontal("h1", "l.start", "origin").Horizontal("h2", "l.end", "origin");
@@ -535,7 +535,7 @@ public sealed class SketchFollowTests
         // Its ends 10 mm from the left and right edges and 10 and 11 mm from the front, drawn from (−20, −10) to (20, −9),
         // nothing on its direction. The edges at ±half: from (10 − half, −10) to (half − 10, −9), run the other way, its
         // length never below 1 mm on the way: it turned round, never went through no length, at every size alike.
-        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        var sketch = new ConstrainedSketch(Frame3D.XY)
             .Line("left", new(-half, -20), new(-half, 20)).Reference("left").Line("right", new(half, -20), new(half, 20)).Reference("right")
             .Line("front", new(-half, -20), new(half, -20)).Reference("front")
             .Line("rib", new(-20, -10), new(20, -9)).Distance("d1", "rib.start", "left", 10).Distance("d2", "rib.end", "right", 10)
@@ -574,7 +574,7 @@ public sealed class SketchFollowTests
         // The reviewer's slot, its centres 10 mm in from the left and right edges, beside a hole 10 mm in from the left and
         // front edges: the plate made 30 long. The slot is left out of the judgement, the hole judged: the hole at (−5, −10),
         // and what was left unchecked named, saying the rest was checked.
-        var sketch = LooseSlot(new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        var sketch = LooseSlot(new ConstrainedSketch(Frame3D.XY)
                 .Point("origin", new(0, 0)).Reference("origin")
                 .Line("left", new(-15, -20), new(-15, 20)).Reference("left").Line("right", new(15, -20), new(15, 20)).Reference("right")
                 .Line("front", new(-15, -20), new(15, -20)).Reference("front")
@@ -594,7 +594,7 @@ public sealed class SketchFollowTests
     // The guide's model-edges-boss picture as drawn: the block's top-left and top-front edges, seen on the plate's top, a
     // hole held 10 mm from each, and a free horizontal line, its start 25 mm from the left edge, all else of it free. The
     // block moved along X from 12 to x: both edges by x − 12.
-    private static ConstrainedSketch Boss(double x) => new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+    private static ConstrainedSketch Boss(double x) => new ConstrainedSketch(Frame3D.XY)
         .Line("left", new(x - 8, -4), new(x - 8, 12)).Reference("left").Line("front", new(x - 8, -4), new(x + 8, -4)).Reference("front")
         .Circle("hole", new(-6, -14), 4).Distance("d1", "hole.center", "left", 10).Distance("d2", "hole.center", "front", 10).Radius("r1", "hole", 4)
         .Line("slot", new(-21, 12), new(20, 12)).Horizontal("h1", "slot").Distance("d3", "slot.start", "left", 25);
@@ -817,7 +817,7 @@ public sealed class SketchFollowTests
         // The right edge moved out by 140, the left and front where they were (the front, from −30 to 170, stored so, an edge
         // that doesn't move): a hole 10 mm from the front alone (free along it), and a hole 10 mm from the left alone, each
         // stays where it was drawn; one held to the right goes with it.
-        var sketch = new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+        var sketch = new ConstrainedSketch(Frame3D.XY)
             .Point("origin", new(0, 0)).Reference("origin")
             .Line("left", new(-30, -20), new(-30, 20)).Reference("left").Line("front", new(-30, -20), new(170, -20)).Reference("front")
             .Line("right", new(170, -20), new(170, 20)).Reference("right")

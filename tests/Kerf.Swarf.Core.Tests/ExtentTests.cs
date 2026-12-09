@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -185,7 +186,7 @@ public sealed class ExtentTests
         var square = Rect(10, 10);
         var boss = PartOf(await Last(square, Distance(square, 5, 10)));
         Assert.Equal(Frustum(10, 5, Tan10), boss.Volume, 6);
-        var top = boss.Faces().GroupBy(Axis.Z).Last().First();
+        var top = boss.Faces().GroupBy(Axis3D.ZAxis).Last().First();
         Assert.Equal(5 - 5 * Tan10, top.Bounds().Maximum.X, 6);
         Assert.Equal(5, boss.Shape.Bounds().Maximum.X, 6); // widest at the sketch
 

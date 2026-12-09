@@ -7,6 +7,7 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.Tests;
 using Kerf.Topology;
 using Xunit;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Assist.Tests;
 
@@ -31,7 +32,7 @@ public sealed class BoxSeamStateTests
         var graph = Graph.Of(node);
         var results = new Dictionary<NodeId, Value>(await new Evaluator().Evaluate(graph, Token));
         var bowl = Bowl();
-        var part = beside ? new Part([(Shape)bowl.Solids().First(), (Shape)new Box(10, 10, 10).Moved(new Location(new Kerf.Geometry.Vector3D(100, 0, 0))).Solids().First()]) : bowl;
+        var part = beside ? new Part([(Shape)bowl.Solids().First(), (Shape)new Box(10, 10, 10).Moved(Placement.Translation(new Kerf.Geometry.Vector3D(100, 0, 0))).Solids().First()]) : bowl;
         results[node.Id] = Evaluator.Bounded(new PartValue(part));
         return (Commands.WithResults(AppState.Empty with { Graph = graph }, graph, results, evaluating: false), node, part);
     }
@@ -101,7 +102,7 @@ public sealed class BoxSeamStateTests
     public void A_shape_neither_it_nor_its_edges_bounded_isnt_drawn_and_the_assistant_is_told_why()
     {
         // A face on an unbounded plane with no edges at all: Kerf's box is open, and there is no edge to take a fineness by.
-        var plane = new Part(new Shape[] { (Shape)Kerf.Topology.Face.FromPlane(Kerf.Modeling.Plane.XY) });
+        var plane = new Part(new Shape[] { (Shape)Kerf.Topology.Face.FromPlane(Frame3D.XY) });
         var refused = Assert.Throws<AssistException>(() => Pictures.Draw(plane));
         Assert.StartsWith("Swarf can't draw the result: Kerf can't bound the shape", refused.Message, StringComparison.Ordinal);
     }

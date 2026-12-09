@@ -112,7 +112,7 @@ public static class Outlines
     /// <see cref="ShapeExportException"/> where there is no edge, an edge doesn't lie in the plane, or an edge is of a kind
     /// Swarf doesn't know.
     /// </summary>
-    public static Outline Of(IShape shape, Plane plane, string what, ExportSettings settings)
+    public static Outline Of(IShape shape, Frame3D plane, string what, ExportSettings settings)
     {
         var local = plane.ToLocalCoordinates(shape);
         var edges = local.Edges();
@@ -343,7 +343,7 @@ public static class Outlines
         var arcs = chain.Cast<Arc2D>().ToList();
         var (centre, radius) = (arcs[0].Centre, arcs[0].Radius);
         var sweep = arcs.Sum(a => a.Sweep);
-        var plane = new Plane(new Point3D(centre.X, centre.Y, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+        var plane = Frame3D.At(new Point3D(centre.X, centre.Y, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         if (sweep > 2 * Math.PI - 1e-9 && Near(arcs[0].From, arcs[^1].To))
         {
             return (new Circle2D(centre, radius), Edge.MakeCircle(radius, plane, Angle.FromDegrees(360.0), Angle.FromDegrees(360.0)), "circle", true);

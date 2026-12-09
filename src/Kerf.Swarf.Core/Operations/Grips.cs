@@ -389,7 +389,7 @@ public static class GripsOf
         }
 
         // A hole goes down its location's −Z, into the material: inside the part wherever it is seen, so asked for.
-        var into = place.ZAxis.Direction;
+        var into = Axis3D.Through(place.Frame.Origin, place.Frame.ZDirection).Direction;
         return [new Grip(GripKind.Along, points[0], new Vector3D(-into.X, -into.Y, -into.Z)) { Asked = true }];
     });
 

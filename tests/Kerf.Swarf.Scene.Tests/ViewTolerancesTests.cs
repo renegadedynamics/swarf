@@ -21,7 +21,7 @@ public sealed class ViewTolerancesTests
         "box" => new Box(10, 20, 30).Shape,
         "rounded rod" => Rounded(),
         "sphere" => new Sphere(5).Shape,
-        _ => new Torus(10, 3).Rotated(Axis.X, Angle.FromDegrees(22.5)).Rotated(Axis.Y, Angle.FromDegrees(22)).Shape,
+        _ => new Torus(10, 3).Rotated(Axis3D.XAxis, Angle.FromDegrees(22.5)).Rotated(Axis3D.YAxis, Angle.FromDegrees(22)).Shape,
     };
 
     private static Shape Rounded()
@@ -74,7 +74,7 @@ public sealed class ViewTolerancesTests
     {
         // A face on the whole of a plane: Kerf's box is open, and it has no edge to take a fineness by, so no fineness is
         // sensible (a micron on a face of unknown size could mesh for ever): refused, saying why.
-        var plane = Face.FromPlane(Plane.XY);
+        var plane = Face.FromPlane(Frame3D.XY);
         var refused = Assert.Throws<InvalidOperationException>(() => ViewTolerances.For(plane));
         Assert.StartsWith("Kerf can't bound the shape (a damaged face) or say how far its edges reach", refused.Message, StringComparison.Ordinal);
     }

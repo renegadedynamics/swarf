@@ -256,7 +256,7 @@ public static class Handles
 
     // A standard axis moved to pass through a point, and how it is written: the axis itself where the point is on it (a
     // box standing on the origin turns about Z as it is), else axis.through it, the point in the document's unit.
-    private static (Kerf.Modeling.Axis Axis, Argument Written) AxisThrough(Registry registry, string key, Point3D at, NumberUnit unit)
+    private static (global::Kerf.Geometry.Axis3D Axis, Argument Written) AxisThrough(Registry registry, string key, Point3D at, NumberUnit unit)
     {
         var standard = AxisValue.Named(key)!;
         var axis = standard.Axis.WithOrigin(at);

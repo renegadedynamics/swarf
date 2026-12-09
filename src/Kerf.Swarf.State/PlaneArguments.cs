@@ -98,7 +98,7 @@ public static class PlaneArguments
     /// <param name="derived">For an axis taken from an edge, a round face or a node, the axis as it is now, so the words
     /// say which way it points ("the axis of the cylinder face of bore, pointing up (+Z)"): a turn about it goes by that
     /// way, and the maker should see it. Null where it isn't known.</param>
-    public static string Words(Graph graph, Registry registry, NodeId from, Argument? argument, Parameter parameter, Kerf.Modeling.Axis? derived = null)
+    public static string Words(Graph graph, Registry registry, NodeId from, Argument? argument, Parameter parameter, global::Kerf.Geometry.Axis3D? derived = null)
     {
         var (start, distance) = Split(argument ?? parameter.DefaultArgument);
         if (start is null)
@@ -153,7 +153,7 @@ public static class PlaneArguments
     /// node, an axis moved through a point), for the words to say which way it points; null for a standard axis, or where
     /// it can't be worked out yet (the node's own error then says why).
     /// </summary>
-    public static Kerf.Modeling.Axis? Derived(AppState s, NodeId node, Argument? argument)
+    public static global::Kerf.Geometry.Axis3D? Derived(AppState s, NodeId node, Argument? argument)
     {
         Value? value = argument switch
         {

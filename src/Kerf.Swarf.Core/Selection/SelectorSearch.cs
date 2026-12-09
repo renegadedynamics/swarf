@@ -184,7 +184,7 @@ public static class SelectorSearch
         }
     }
 
-    private static ShapeList<Shape> Group(ShapeList<Shape> shapes, Axis axis, int take)
+    private static ShapeList<Shape> Group(ShapeList<Shape> shapes, Axis3D axis, int take)
     {
         var groups = shapes.GroupBy(axis);
         var at = take < 0 ? groups.Count + take : take;

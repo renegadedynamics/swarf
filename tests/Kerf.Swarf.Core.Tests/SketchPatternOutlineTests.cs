@@ -2,6 +2,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Values;
 using Xunit;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -26,7 +27,7 @@ public sealed class SketchPatternOutlineTests
     {
         // A plate 60 × 20 and five holes of radius 3: perimeter 160 and 5 · 6π; areas 1200 less the holes, and each 9π.
         var sketch = await Kept("sketch-with-a-line-pattern-extruded");
-        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, "The sketch", ExportSettings.Default);
+        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Frame3D.XY, "The sketch", ExportSettings.Default);
         var dxf = OutlineExportTests.ReadDxfFile(Outlines.Dxf(outline, ExportSettings.Default, Token).Data);
         Assert.Equal(5, dxf.Kinds.Count(k => k == "CIRCLE"));
         Assert.Equal(4, dxf.Kinds.Count(k => k == "LINE"));
@@ -41,7 +42,7 @@ public sealed class SketchPatternOutlineTests
     {
         // A rim of radius 30 and six holes of radius 2: length 60π + 6 · 4π.
         var sketch = await Kept("sketch-with-a-circle-pattern-extruded");
-        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, "The sketch", ExportSettings.Default);
+        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Frame3D.XY, "The sketch", ExportSettings.Default);
         var dxf = OutlineExportTests.ReadDxfFile(Outlines.Dxf(outline, ExportSettings.Default, Token).Data);
         Assert.Equal(7, dxf.Kinds.Count(k => k == "CIRCLE"));
         Assert.Equal(60 * Math.PI + 24 * Math.PI, dxf.Length, 6);
@@ -55,7 +56,7 @@ public sealed class SketchPatternOutlineTests
     {
         // A 40 × 20 rectangle and its offset 2 outside, sharp: 44 × 24; lengths 120 and 136, eight lines.
         var sketch = await Kept("sketch-with-an-offset-extruded");
-        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Plane.XY, "The sketch", ExportSettings.Default);
+        var outline = Outlines.Of(sketch.Sketch, sketch.Frame ?? Frame3D.XY, "The sketch", ExportSettings.Default);
         var dxf = OutlineExportTests.ReadDxfFile(Outlines.Dxf(outline, ExportSettings.Default, Token).Data);
         Assert.Equal(8, dxf.Kinds.Count(k => k == "LINE"));
         Assert.Equal(120 + 136, dxf.Length, 6);

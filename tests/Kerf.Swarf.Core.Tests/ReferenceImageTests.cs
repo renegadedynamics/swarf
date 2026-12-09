@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -121,7 +122,7 @@ public sealed class ReferenceImageTests
     [Fact]
     public void A_point_of_the_picture_and_its_place_in_the_model_are_each_others_on_any_plane_turned_and_moved()
     {
-        var plane = new Plane(new Kerf.Geometry.Point3D(5, 6, 7), new Kerf.Geometry.Vector3D(0, 1, 0), new Kerf.Geometry.Vector3D(1, 0, 0));
+        var plane = Frame3D.At(new Kerf.Geometry.Point3D(5, 6, 7), new Kerf.Geometry.Vector3D(0, 1, 0), new Kerf.Geometry.Vector3D(1, 0, 0));
         var picture = new PictureValue("p.png", ReadOnlyMemory<byte>.Empty, "sha256:x", 200, 100, plane) { Centre = (3, -4), Turn = 30, MillimetresPerPixel = 0.25 };
         foreach (var (x, y) in new[] { (0.0, 0.0), (200.0, 100.0), (37.5, 81.25) })
         {

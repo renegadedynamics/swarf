@@ -3,6 +3,7 @@ using System.Numerics;
 using Kerf.Modeling;
 using Xunit;
 using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Scene.Tests;
 
@@ -121,7 +122,7 @@ public sealed class PickTests
     [Fact]
     public void Hidden_items_are_not_picked()
     {
-        var scene = Box.With(SceneItem.FromShape("ball", new Location(new Kerf.Geometry.Point3D(0, 0, 20)) * new Sphere(3)));
+        var scene = Box.With(SceneItem.FromShape("ball", Placement.At(new Kerf.Geometry.Point3D(0, 0, 20)) * new Sphere(3)));
         Assert.Equal("ball", scene.Pick(Down(0, 0), HalfMm).Top!.Value.Element.Item);
         Assert.Equal("box", scene.Pick(Down(0, 0), HalfMm, include: id => id != "ball").Top!.Value.Element.Item);
     }

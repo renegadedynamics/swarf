@@ -6,6 +6,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Sketching;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -102,7 +103,7 @@ public sealed class SketchTakesStateTests
         Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
 
     // The face's plane: y = −10, facing −Y, X along the model's X.
-    private static void OnTheFront(Kerf.Modeling.Plane? frame)
+    private static void OnTheFront(global::Kerf.Geometry.Frame3D? frame)
     {
         Assert.NotNull(frame);
         Assert.Equal(-1, frame!.ZDirection.Y, 9);
@@ -325,7 +326,7 @@ public sealed class SketchTakesStateTests
     private static readonly Core.Selection.SelectorSteps Top = Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
 
     private static Part Block(double length, double width, double height) =>
-        new Location(new Kerf.Geometry.Point3D(0, 0, height / 2)) * (Part)new Box(length, width, height);
+        Placement.At(new Kerf.Geometry.Point3D(0, 0, height / 2)) * (Part)new Box(length, width, height);
 
     private static Core.Selection.Expectation TopOf(Part part) => Core.Selection.Expectation.Of(Top.Faces(part), part);
 
@@ -350,8 +351,8 @@ public sealed class SketchTakesStateTests
         // A 30 × 20 pocket 4 mm deep in a 60 × 40 × 10 plate, its floor (z = 6) remembered as "the lowest face looking
         // up" inside the plate; then a 10 × 6 pocket cut 4 mm further inside it, whose floor (z = 2) is now the lowest.
         // The first floor is still there, 30 × 20 with a hole in it: the selection has moved to another face.
-        var pocketed = Block(60, 40, 10).Subtract(new Location(new Kerf.Geometry.Point3D(0, 0, 8)) * new Box(30, 20, 4)).Value;
-        var deeper = pocketed.Subtract(new Location(new Kerf.Geometry.Point3D(0, 0, 4)) * new Box(10, 6, 4)).Value;
+        var pocketed = Block(60, 40, 10).Subtract(Placement.At(new Kerf.Geometry.Point3D(0, 0, 8)) * new Box(30, 20, 4)).Value;
+        var deeper = pocketed.Subtract(Placement.At(new Kerf.Geometry.Point3D(0, 0, 4)) * new Box(10, 6, 4)).Value;
         var then = Core.Selection.Expectation.Of(new ShapeList<Kerf.Topology.Face>([LowestUp(pocketed)]), pocketed);
         var now = Core.Selection.Expectation.Of(new ShapeList<Kerf.Topology.Face>([LowestUp(deeper)]), deeper);
         var warning = then.Differences(now, "faces");
@@ -370,7 +371,7 @@ public sealed class SketchTakesStateTests
         // box's high end kept in Z gives it back exactly, and it is quiet. That is right: the joined solid is the plate made
         // 18 mm thick in all but its history, nothing in the shape can tell the two apart, and "the top face" of either is
         // the new top. (A block smaller than the plate is the boss above, and warns.)
-        var joined = Block(60, 40, 10).Add(new Location(new Kerf.Geometry.Point3D(0, 0, 14)) * new Box(60, 40, 8)).Value;
+        var joined = Block(60, 40, 10).Add(Placement.At(new Kerf.Geometry.Point3D(0, 0, 14)) * new Box(60, 40, 8)).Value;
         var now = TopOf(joined);
         Assert.Null(TopOf(Block(60, 40, 10)).Differences(now, "faces"));
         Assert.Equal(18, Assert.Single(now.Elements!).At[2], 6);

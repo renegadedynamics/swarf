@@ -18,7 +18,7 @@ public sealed class SketchNearnessTests(ITestOutputHelper output)
 
     // The plate's left edge slid by dx, and a hole of radius 3 held 5 mm from it and `fromStart` from its start: two answers,
     // the hole's centre either side of the edge's start's level, 2·√(fromStart² − 25) apart.
-    private static ConstrainedSketch Hole(double fromStart, double dx = 0) => new ConstrainedSketch(Kerf.Modeling.Plane.XY)
+    private static ConstrainedSketch Hole(double fromStart, double dx = 0) => new ConstrainedSketch(Frame3D.XY)
         .Line("left", new Point2D(-30 + dx, -20), new Point2D(-30 + dx, 20)).Reference("left")
         .Circle("hole", new Point2D(-25, -19.99), 3).Radius("r", "hole", 3)
         .Distance("d1", "hole.center", "left.start", fromStart).Distance("d2", "hole.center", "left", 5);
