@@ -50,19 +50,19 @@ public sealed class ChamferAndScaleTests
         Assert.Equal(8000 - 100, onTop.Volume, 6);
         // The top is cut back 2 from the front edge, the front 5 down from the top.
         var top = onTop.Faces().GroupBy(Axis3D.ZAxis).Last().First();
-        Assert.Equal(-8, top.Bounds().Minimum.Y, 6);
+        Assert.Equal(-8, top.Bounds().Value.Minimum.Y, 6);
         var front = onTop.Faces().GroupBy(Axis3D.YAxis).First().First();
-        Assert.Equal(5, front.Bounds().Maximum.Z, 6);
+        Assert.Equal(5, front.Bounds().Value.Maximum.Z, 6);
 
         // Swapped, by swapping the lengths: 5 along the top, 2 down the front; the same volume.
         var swapped = PartOf(await Last(box, Chamfer(box, "two-lengths", 5, Top, second: 2)));
         Assert.Equal(8000 - 100, swapped.Volume, 6);
-        Assert.Equal(-5, swapped.Faces().GroupBy(Axis3D.ZAxis).Last().First().Bounds().Minimum.Y, 6);
-        Assert.Equal(8, swapped.Faces().GroupBy(Axis3D.YAxis).First().First().Bounds().Maximum.Z, 6);
+        Assert.Equal(-5, swapped.Faces().GroupBy(Axis3D.ZAxis).Last().First().Bounds().Value.Minimum.Y, 6);
+        Assert.Equal(8, swapped.Faces().GroupBy(Axis3D.YAxis).First().First().Bounds().Value.Maximum.Z, 6);
 
         // Or by choosing the other face as the first.
         var other = PartOf(await Last(box, Chamfer(box, "two-lengths", 2, Front, second: 5)));
-        Assert.Equal(-5, other.Faces().GroupBy(Axis3D.ZAxis).Last().First().Bounds().Minimum.Y, 6);
+        Assert.Equal(-5, other.Faces().GroupBy(Axis3D.ZAxis).Last().First().Bounds().Value.Minimum.Y, 6);
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class ChamferAndScaleTests
         var cut = PartOf(await Last(box, Chamfer(box, "angle", 2, Top, angle: 30)));
         var down = 2 * Math.Tan(Math.PI / 6);
         Assert.Equal(8000 - 20 * down, cut.Volume, 6);
-        Assert.Equal(10 - down, cut.Faces().GroupBy(Axis3D.YAxis).First().First().Bounds().Maximum.Z, 6);
+        Assert.Equal(10 - down, cut.Faces().GroupBy(Axis3D.YAxis).First().First().Bounds().Value.Maximum.Z, 6);
         Assert.DoesNotContain(((PartValue)await Last(box, Chamfer(box, "angle", 2, Top, angle: 30))).Warnings, w => w.Code == BuiltIn.ChamferNotSquare); // a square edge
     }
 
@@ -143,18 +143,18 @@ public sealed class ChamferAndScaleTests
         var cube = Node("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
         var centred = PartOf(await Last(cube, Scale(cube, 2, (0, 0, 5))));
         Assert.Equal(8000, centred.Volume, 6);
-        Assert.Equal((-10, -5), (Math.Round(centred.Shape.Bounds().Minimum.X, 9), Math.Round(centred.Shape.Bounds().Minimum.Z, 9)));
-        Assert.Equal(15, centred.Shape.Bounds().Maximum.Z, 9);
+        Assert.Equal((-10, -5), (Math.Round(centred.Shape.Bounds().Value.Minimum.X, 9), Math.Round(centred.Shape.Bounds().Value.Minimum.Z, 9)));
+        Assert.Equal(15, centred.Shape.Bounds().Value.Maximum.Z, 9);
 
         var cornered = PartOf(await Last(cube, Scale(cube, 2, (-5, -5, 0))));
         Assert.Equal(8000, cornered.Volume, 6);
-        Assert.Equal((-5, -5, 0), (Math.Round(cornered.Shape.Bounds().Minimum.X, 9), Math.Round(cornered.Shape.Bounds().Minimum.Y, 9), Math.Round(cornered.Shape.Bounds().Minimum.Z, 9)));
-        Assert.Equal((15, 15, 20), (Math.Round(cornered.Shape.Bounds().Maximum.X, 9), Math.Round(cornered.Shape.Bounds().Maximum.Y, 9), Math.Round(cornered.Shape.Bounds().Maximum.Z, 9)));
+        Assert.Equal((-5, -5, 0), (Math.Round(cornered.Shape.Bounds().Value.Minimum.X, 9), Math.Round(cornered.Shape.Bounds().Value.Minimum.Y, 9), Math.Round(cornered.Shape.Bounds().Value.Minimum.Z, 9)));
+        Assert.Equal((15, 15, 20), (Math.Round(cornered.Shape.Bounds().Value.Maximum.X, 9), Math.Round(cornered.Shape.Bounds().Value.Maximum.Y, 9), Math.Round(cornered.Shape.Bounds().Value.Maximum.Z, 9)));
 
         // About the origin by default: the cube's foot stays on XY.
         var halved = PartOf(await Last(cube, Scale(cube, 0.5)));
         Assert.Equal(125, halved.Volume, 6);
-        Assert.Equal((0, 5), (Math.Round(halved.Shape.Bounds().Minimum.Z, 9), Math.Round(halved.Shape.Bounds().Maximum.Z, 9)));
+        Assert.Equal((0, 5), (Math.Round(halved.Shape.Bounds().Value.Minimum.Z, 9), Math.Round(halved.Shape.Bounds().Value.Maximum.Z, 9)));
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class ChamferAndScaleTests
         var square = Rect(10, 10).WithArgument("plane", PlaneOf("XY", 5));
         var scaled = Assert.IsType<SketchValue>(await Last(square, Scale(square, 2)));
         Assert.Equal(400, scaled.Sketch.Area, 6);
-        Assert.Equal(10, scaled.Frame!.Origin.Z, 9); // its plane scaled with it, about the origin
+        Assert.Equal(10, scaled.Frame!.Value.Origin.Z, 9); // its plane scaled with it, about the origin
     }
 
     [Fact]

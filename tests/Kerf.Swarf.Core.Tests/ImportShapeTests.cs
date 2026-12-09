@@ -75,7 +75,7 @@ public sealed class ImportShapeTests
     public async Task A_LINE_is_in_world_coordinates_and_never_mirrored_by_its_extrusion()
     {
         var line = Assert.IsType<SketchValue>(await DxfValue("0\r\nLINE\r\n10\r\n0\r\n20\r\n0\r\n11\r\n10\r\n21\r\n0\r\n230\r\n-1\r\n"));
-        var b = ((Shape)line.Sketch).Bounds();
+        var b = ((Shape)line.Sketch).Bounds().Value;
         Assert.Equal((0, 10), (Math.Round(b.Minimum.X, 9), Math.Round(b.Maximum.X, 9)));
     }
 
@@ -90,14 +90,14 @@ public sealed class ImportShapeTests
         var d = Assert.IsType<SketchValue>(await DxfValue(entities));
         Assert.Equal(12.5 * Math.PI, d.Sketch.Area, 6);
         Assert.Single(d.Sketch.Faces());
-        Assert.True(((Shape)d.Sketch).Bounds().Maximum.X <= 1e-9);
+        Assert.True(((Shape)d.Sketch).Bounds().Value.Maximum.X <= 1e-9);
     }
 
     [Fact]
     public async Task An_ELLIPSE_is_in_world_coordinates_too()
     {
         var e = Assert.IsType<SketchValue>(await DxfValue("0\r\nELLIPSE\r\n10\r\n20\r\n20\r\n0\r\n11\r\n6\r\n21\r\n0\r\n40\r\n0.5\r\n41\r\n0\r\n42\r\n6.283185307179586\r\n230\r\n-1\r\n"));
-        Assert.Equal(20, ((Shape)e.Sketch).Bounds().Center.X, 6);
+        Assert.Equal(20, ((Shape)e.Sketch).Bounds().Value.Center.X, 6);
     }
 
     [Fact]

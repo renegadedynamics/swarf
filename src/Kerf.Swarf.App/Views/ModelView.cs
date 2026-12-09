@@ -14,7 +14,6 @@ using Kerf.Swarf.Theme;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Viewer;
 using Kerf.Swarf.Viewer.Drawing;
-using Kerf.Topology;
 
 namespace Kerf.Swarf.App.Views;
 
@@ -213,7 +212,7 @@ public sealed partial class ModelView : UserControl
                     // loop; anything else goes on as thrown, as before.
                     try
                     {
-                        return (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : Placement.FromFrame(frame) * sketch)), (string?)null);
+                        return (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : Kerf.Topology.Placement.FromFrame(frame) * sketch)), (string?)null);
                     }
                     catch (Exception x) when (Core.KerfFaults.Catches(x, asWas: false, out var threw))
                     {

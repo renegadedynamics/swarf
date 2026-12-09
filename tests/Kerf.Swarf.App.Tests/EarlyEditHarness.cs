@@ -41,13 +41,13 @@ internal sealed record El(GeometryKind Type, double[] Min, double[] Max, double 
 
     public static El Of(Edge e)
     {
-        var b = e.Bounds();
+        var b = e.Bounds().Value;
         return new El(e.GeomType, [b.Minimum.X, b.Minimum.Y, b.Minimum.Z], [b.Maximum.X, b.Maximum.Y, b.Maximum.Z], e.Length);
     }
 
     public static El Of(Face f)
     {
-        var b = f.Bounds();
+        var b = f.Bounds().Value;
         return new El(f.GeomType, [b.Minimum.X, b.Minimum.Y, b.Minimum.Z], [b.Maximum.X, b.Maximum.Y, b.Maximum.Z], f.Area);
     }
 
@@ -697,7 +697,7 @@ internal static class EarlyEdits
         var signature = new List<(string, double[])>();
         foreach (var f in s.Faces())
         {
-            var b = f.Bounds();
+            var b = f.Bounds().Value;
             double[] place = [(b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2, b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z, f.Area];
             if (f.AxisOfRotation is { } axis)
             {
@@ -713,7 +713,7 @@ internal static class EarlyEdits
 
         foreach (var e in s.Edges())
         {
-            var b = e.Bounds();
+            var b = e.Bounds().Value;
             signature.Add(($"edge {e.GeomType}", [(b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2, b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z, e.Length]));
         }
 

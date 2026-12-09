@@ -78,11 +78,11 @@ public sealed class KerfOffline12WordsTests
             var at = line.PlacementAt(i / 4.0);
             if (i % 2 == 0)
             {
-                return (at * new Circle(1)).Faces()[0].OuterWire();
+                return (at * new Circle(1)).Faces()[0].OuterWire().Value;
             }
 
             Sketch rectangle = at * new Rectangle(1.25, 3);
-            return ((Sketch)Kerf.Modeling.Operations.Fillet(rectangle, rectangle.Vertices(), 0.2).Value).Faces()[0].OuterWire();
+            return ((Sketch)Kerf.Modeling.Operations.Fillet(rectangle, rectangle.Vertices(), 0.2).Value).Faces()[0].OuterWire().Value;
         }
 
         var swept = Kerf.Construction.Sweeps.Sweep([.. Enumerable.Range(0, 5).Select(Section)], Wire.Make(line.Edges()),

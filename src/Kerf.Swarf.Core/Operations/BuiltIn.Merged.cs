@@ -146,7 +146,7 @@ public static partial class BuiltIn
 
     private static Value SameKindOf(Value given, ModelShape moved, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map) =>
         given is SketchValue { Frame: var frame }
-            ? new SketchValue((Sketch)moved) { Frame = frame is null ? null : Planes.Carried(frame, map) }
+            ? new SketchValue((Sketch)moved) { Frame = frame is { } f ? Planes.Carried(f, map) : null }
             : new PartValue((Part)moved);
 
     // ----- Placing

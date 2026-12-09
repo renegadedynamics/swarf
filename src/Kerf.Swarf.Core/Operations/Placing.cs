@@ -435,7 +435,7 @@ public static class Placing
     // otherwise (Volumes, which keeps it).
     private static double Fine(Part part) =>
         part.Faces().Any(f => f.GeomType == GeometryKind.Offset)
-            ? Kerf.Measurement.MeasureOperations.IntegrateVolume((Kerf.Topology.Shape)part.Shape, new Kerf.Measurement.MassOptions { Tolerance = 1e-10 })
+            ? Kerf.Measurement.MeasureOperations.IntegrateVolume((Kerf.Topology.Shape)part.Shape, new Kerf.Measurement.MassOptions { Tolerance = 1e-10 }).Value
             : part.Volume;
 
     private static string Figure(double x)

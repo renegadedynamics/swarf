@@ -56,7 +56,7 @@ public sealed class MeasuringTests
     [Fact]
     public void A_box_s_edge_its_length_in_millimetres_and_inches()
     {
-        var bounds = Block.Shape.Bounds();
+        var bounds = Block.Shape.Bounds().Value;
         Assert.Equal((-20, -15, -10), (bounds.Minimum.X, bounds.Minimum.Y, bounds.Minimum.Z));
         var edge = Edge(Block, Along(40, 0, 0, -15, -10));
         var mm = Measuring.Picks(Block, [edge], Mm, "block");

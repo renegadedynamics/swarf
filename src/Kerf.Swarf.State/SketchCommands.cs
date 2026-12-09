@@ -1,5 +1,6 @@
 using System.Globalization;
 using Kerf.Geometry;
+using Kerf.Modeling;
 using Kerf.Sketching;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
@@ -156,7 +157,7 @@ public static partial class SketchCommands
     /// </summary>
     public static global::Kerf.Geometry.Frame3D? Frame(AppState s, NodeId sketch) =>
         Known(s, sketch)
-        ?? (s.Sketching is { Frame: { } kept } m && m.Node == sketch ? kept : null)
+        ?? (s.Sketching is { Frame: { } kept } m && m.Node == sketch ? kept : (global::Kerf.Geometry.Frame3D?)null)
         ?? (s.Results.GetValueOrDefault(sketch) is Core.Values.SketchValue { Frame: { } last } ? last : null);
 
     /// <summary>What sketch mode says, and does, while its sketch's plane isn't known yet: entered before the model was

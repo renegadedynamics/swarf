@@ -126,7 +126,7 @@ public sealed class ShowTests
         Assert.Equal(ViewTolerances.Unbounded + ".", bodies[0].Warning); // said in the viewer, beside the body
         Assert.Null(bodies[1].Warning);
         // Meshed at a thousandth of its edges' extent, exactly as that tolerance meshes it.
-        var edges = bowl.Edges().Aggregate(Kerf.Geometry.BoundingBox.Empty, (b, e) => b.Union(((Kerf.Topology.Shape)e).Bounds()));
+        var edges = bowl.Edges().Aggregate(Kerf.Geometry.BoundingBox.Empty, (b, e) => b.Union(((Kerf.Topology.Shape)e).Bounds().Value));
         Assert.Equal(bowl.Triangulate(new MeshOptions { LinearDeflection = edges.Diagonal * 0.1 / 100, AngularDeflection = Angle.FromRadians(0.2) }).TriangleCount, bodies[0].Item!.TriangleCount);
     }
 

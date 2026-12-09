@@ -133,7 +133,7 @@ public sealed class NewAfterSketchTests
 
     // The plane's own frame, as the sketch on it has it.
     private static Frame3D FrameOf(AppState s, IReadOnlyDictionary<NodeId, Value> results) =>
-        Assert.IsType<SketchValue>(results[((NodeReference)s.Graph[s.Selected!.Value].Arguments["sketch"]).Node]).Frame!;
+        Assert.IsType<SketchValue>(results[((NodeReference)s.Graph[s.Selected!.Value].Arguments["sketch"]).Node]).Frame!.Value;
 
     [Theory]
     [MemberData(nameof(PlanesAndAxes))]

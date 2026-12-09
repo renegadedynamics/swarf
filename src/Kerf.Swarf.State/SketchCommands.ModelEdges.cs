@@ -101,7 +101,7 @@ public static partial class SketchCommands
             case ElementKind.Face when index >= 0 && index < part.Faces().Count:
                 // Its outside only: a face's holes' rims are taken one by one, by clicking each, so a plate with twenty holes
                 // clicked whole makes four model edges, not twenty-four, and a hole taken out later stops nothing.
-                var round = part.Faces()[index].OuterWire().Edges();
+                var round = part.Faces()[index].OuterWire().Value.Edges();
                 picked = [.. Enumerable.Range(0, edges.Count).Where(i => round.Any(e => e.IsSame(edges[i])))];
                 break;
             default:

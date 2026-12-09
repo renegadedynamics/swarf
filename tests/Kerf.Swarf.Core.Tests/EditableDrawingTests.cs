@@ -277,7 +277,7 @@ public sealed class EditableDrawingTests
         var results = await new Evaluator { Caches = false }.Evaluate(Graph.Of(import, extrude), Token);
         var part = Assert.IsType<PartValue>(results[extrude.Id]).Part;
         Assert.Equal((400 - 100) * 5, part.Volume, 6);
-        var box = ((Shape)part).Bounds();
+        var box = ((Shape)part).Bounds().Value;
         Assert.Equal(0, box.Minimum.Z, 9);
         Assert.Equal(5, box.Maximum.Z, 9);
     }

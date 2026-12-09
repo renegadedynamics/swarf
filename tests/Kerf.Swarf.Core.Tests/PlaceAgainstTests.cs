@@ -65,7 +65,7 @@ public sealed class PlaceAgainstTests
         var placed = PartOf(results[place.Id]);
         Mapped(PartOf(results[away.Id]), placed, p => (p.X - 100, p.Y - 50, p.Z - 13));
         Assert.Empty(Own(results[place.Id]));
-        var bounds = placed.Shape.Bounds();
+        var bounds = placed.Shape.Bounds().Value;
         Assert.Equal(5, bounds.Minimum.Z, 9);
         Assert.Equal(9, bounds.Maximum.Z, 9);
     }
@@ -313,7 +313,7 @@ public sealed class PlaceAgainstTests
         var after = Moved(place, 0, 0, 0);
         var off = await Run(box, lid, place with { Suppressed = true }, after);
         // Handed on as a delete would hand it: the lid where it was, z from −2 to 2.
-        Assert.Equal(-2, PartOf(off[after.Id]).Shape.Bounds().Minimum.Z, 9);
+        Assert.Equal(-2, PartOf(off[after.Id]).Shape.Bounds().Value.Minimum.Z, 9);
 
         var withBoxOff = await Run(box with { Suppressed = true }, lid, place);
         Assert.IsType<OffValue>(withBoxOff[place.Id]);
@@ -332,9 +332,9 @@ public sealed class PlaceAgainstTests
         var results = await Run(box, lid, place, row, mirror);
         var copies = PartOf(results[row.Id]);
         Assert.Equal(3, copies.Solids().Count);
-        Assert.Equal(85, copies.Shape.Bounds().Maximum.X, 6);
-        Assert.Equal(5, copies.Shape.Bounds().Minimum.Z, 6);
-        Assert.Equal(-9, PartOf(results[mirror.Id]).Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(85, copies.Shape.Bounds().Value.Maximum.X, 6);
+        Assert.Equal(5, copies.Shape.Bounds().Value.Minimum.Z, 6);
+        Assert.Equal(-9, PartOf(results[mirror.Id]).Shape.Bounds().Value.Minimum.Z, 6);
     }
 
     [Fact]

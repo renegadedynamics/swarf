@@ -50,7 +50,7 @@ public sealed class ThreadFormTests
         Assert.Equal(Threads.FirstMoment(profile) * 2 * Math.PI * 10, screw.Volume, 6);
         Assert.Single(screw.Solids());
         // Its height is a pitch more than its turns: it starts at -5 and ends at 6.
-        var box = screw.Shape.Bounds();
+        var box = screw.Shape.Bounds().Value;
         Assert.Equal(-5, box.Minimum.Z, 3);
         Assert.Equal(6, box.Maximum.Z, 3);
     }

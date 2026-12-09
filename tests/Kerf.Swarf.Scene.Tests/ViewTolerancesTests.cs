@@ -47,11 +47,11 @@ public sealed class ViewTolerancesTests
         var bowl = DamagedShapes.UnboundedBowl().Shape;
         // Kerf's box of the damaged bowl is the whole space, so its own tolerance is about 3.5e97 mm: the part was six
         // triangles in the view.
-        Assert.True(bowl.Bounds().IsInfinite);
+        Assert.True(bowl.Bounds().Value.IsInfinite);
         var (tolerances, bounded) = ViewTolerances.For(bowl);
         Assert.False(bounded);
         // Its edges: the circles of radii 20 and 40 at y = 0 and 60, the top one moved 0.5 along z, and the Bézier side.
-        var edges = bowl.AllEdges().Aggregate(BoundingBox.Empty, (b, e) => b.Union(((Shape)e).Bounds()));
+        var edges = bowl.AllEdges().Aggregate(BoundingBox.Empty, (b, e) => b.Union(((Shape)e).Bounds().Value));
         Assert.Equal(edges.Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value);
         Assert.InRange(tolerances.LinearDeflection!.Value, 0.12, 0.14);
         // Six triangles at Kerf's own tolerance; the face without its pcurve meshes coarsely whatever the tolerance (122

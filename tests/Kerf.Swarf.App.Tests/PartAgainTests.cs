@@ -90,7 +90,7 @@ public sealed class PartAgainTests
         Assert.Empty(Again(await Run(after.Graph)));
         Assert.Equal((2, 2), await Bodies(after));
         var shownMoved = Assert.IsType<PartValue>(Assert.IsType<ListValue>((await Run(after.Graph))[parts.Id]).Items[1]);
-        Assert.Equal(35, shownMoved.Part.Shape.Bounds().Minimum.X, 6); // 50 along, 30 long: the lid moved, as before
+        Assert.Equal(35, shownMoved.Part.Shape.Bounds().Value.Minimum.X, 6); // 50 along, 30 long: the lid moved, as before
 
         var undone = Commands.Undo(after);
         Assert.Equal(before, GraphFile.Write(undone.Graph));

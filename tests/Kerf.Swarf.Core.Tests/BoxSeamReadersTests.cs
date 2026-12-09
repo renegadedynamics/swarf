@@ -25,7 +25,7 @@ public sealed class BoxSeamReadersTests
     public void The_seam_gives_a_damaged_parts_box_as_unknown_and_its_figure_refuses()
     {
         var bowl = Bowl();
-        Assert.True(bowl.Shape.Bounds().IsInfinite); // Kerf's own box: the whole space
+        Assert.True(bowl.Shape.Bounds().Value.IsInfinite); // Kerf's own box: the whole space
         Assert.False(Boxes.Of(bowl).IsKnown);
         Assert.False(Boxes.Loose(bowl).IsKnown);
         Assert.Null(Boxes.Of(bowl).Known);
@@ -38,8 +38,8 @@ public sealed class BoxSeamReadersTests
         // A part Kerf bounds is its box, to the bit.
         Part box = new Box(10, 20, 30);
         Assert.True(Boxes.Of(box).TryGet(out var b));
-        Assert.Equal(box.Shape.Bounds(), b);
-        Assert.Equal(box.Shape.Bounds(optimal: false), Boxes.Loose(box).Box);
+        Assert.Equal(box.Shape.Bounds().Value, b);
+        Assert.Equal(box.Shape.Bounds(optimal: false).Value, Boxes.Loose(box).Box);
     }
 
     [Fact]

@@ -141,7 +141,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         Assert.Equal(3, walls.Count);
         Assert.All(walls.Faces, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
         // Each wall's middle, by the box round it: 0, 10 and 20 along X.
-        Assert.Equal([0.0, 10.0, 20.0], walls.Faces.Select(f => Math.Round((f.Bounds().Minimum.X + f.Bounds().Maximum.X) / 2, 6)).Order());
+        Assert.Equal([0.0, 10.0, 20.0], walls.Faces.Select(f => Math.Round((f.Bounds().Value.Minimum.X + f.Bounds().Value.Maximum.X) / 2, 6)).Order());
     }
 
     [Fact]
@@ -342,7 +342,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
     // The bore: the one face of the tube lying wholly within the disc's 4 mm of its axis and running its length (an end is
     // flat, and reaches out to the square's corners).
     private static bool Bore(Face f) =>
-        ((Kerf.Topology.Shape)f).Bounds() is var box && box.Maximum.X - box.Minimum.X < 8.01 && box.Maximum.Y - box.Minimum.Y < 8.01 && box.Maximum.Z - box.Minimum.Z > 9.99;
+        ((Kerf.Topology.Shape)f).Bounds().Value is var box && box.Maximum.X - box.Minimum.X < 8.01 && box.Maximum.Y - box.Minimum.Y < 8.01 && box.Maximum.Z - box.Minimum.Z > 9.99;
 
     [Fact]
     public async Task A_loft_of_sections_with_holes_made_all_of_itself_where_offline_9_gave_only_its_bore()

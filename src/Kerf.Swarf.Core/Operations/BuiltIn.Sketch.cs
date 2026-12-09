@@ -602,7 +602,7 @@ public static partial class BuiltIn
         }
 
         var on = sketch with { Frame = guess };
-        var works = Planes.StandardAxesIn(guess!).Where(k => AxisValue.Named(k)!.Axis is var a && !Planes.Crosses(a, on) && !Planes.BothSides(a, on)).ToList();
+        var works = Planes.StandardAxesIn(guess!.Value).Where(k => AxisValue.Named(k)!.Axis is var a && !Planes.Crosses(a, on) && !Planes.BothSides(a, on)).ToList();
         return new ErrorValue(NoSketchPlane, message)
         {
             Try = works.Count > 0

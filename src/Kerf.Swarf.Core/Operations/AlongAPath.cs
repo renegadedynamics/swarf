@@ -146,15 +146,12 @@ public static class AlongAPath
                 // measure, can be the first: there the end is the point asked, and is taken. Any other such refusal is the
                 // second, a point somewhere short of the end that Kerf couldn't find: it goes on as thrown, for the node to
                 // say, never a copy put at the end unsaid. Told by Kerf's code alone, as any other failure goes on too.
-                try
-                {
-                    u = System.Math.Min(curve.ParameterAtLength(target - at, u), curve.Range.Maximum);
-                }
-                catch (System.Exception e) when (total - target <= AtTheEnd * System.Math.Max(1, total) && Kerf.Diagnostic.IsKernelFailure(e) &&
-                                                 Kerf.Diagnostic.FromException(e).Code == Kerf.Measurement.MeasurementDiagnostics.LengthPastEnd)
-                {
-                    u = curve.Range.Maximum;
-                }
+                // From Kerf 0.11.0 (its unit A1b-K) the refusal is the result's error, no longer an exception.
+                var placed = curve.ParameterAtLength(target - at, u);
+                u = placed.TryGetValue(out var found) ? System.Math.Min(found, curve.Range.Maximum)
+                    : total - target <= AtTheEnd * System.Math.Max(1, total) && placed.Error?.Code == Kerf.Measurement.MeasurementDiagnostics.LengthPastEnd
+                        ? curve.Range.Maximum
+                        : placed.Value;
 
                 at = target;
             }
@@ -187,7 +184,7 @@ public static class AlongAPath
             }
             else if (faces.Count == 1 && faces[0].InnerWires().Count == 0)
             {
-                curves = [faces[0].OuterWire()];
+                curves = [faces[0].OuterWire().Value];
             }
             else
             {

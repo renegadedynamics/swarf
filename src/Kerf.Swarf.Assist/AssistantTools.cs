@@ -360,7 +360,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             case CurveValue o:
             {
                 var (start, end) = (o.Segments[0].PositionAt(0), o.End);
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segments, from ({L(start.X)}, {L(start.Y)}, {L(start.Z)}) to ({L(end.X)}, {L(end.Y)}, {L(end.Z)}) {key}; {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segments, from ({L(start.X)}, {L(start.Y)}, {L(start.Z)}) to ({L(end.X)}, {L(end.Y)}, {L(end.Z)}) {key}; {(end.IsNear(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
                 break;
             }
 

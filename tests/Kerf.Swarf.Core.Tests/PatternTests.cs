@@ -39,12 +39,12 @@ public sealed class PatternTests
         var half = Half();
         var whole = PartOf(await Last([.. half, MirrorNode("join", half[1])]));
         Assert.Equal(320, whole.Volume, 6);
-        Assert.Equal(-10, whole.Shape.Bounds().Minimum.X, 6);
+        Assert.Equal(-10, whole.Shape.Bounds().Value.Minimum.X, 6);
         Assert.Single(whole.Solids());
 
         var mirror = PartOf(await Last([.. half, MirrorNode("new", half[1])]));
         Assert.Equal(160, mirror.Volume, 6);
-        Assert.Equal(0, mirror.Shape.Bounds().Maximum.X, 6);
+        Assert.Equal(0, mirror.Shape.Bounds().Value.Maximum.X, 6);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class PatternTests
         var bosses = PartOf(await Last(boss, Node("op.pattern-line", ("shape", Up), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)),
             ("result", Choice("join")), ("target", Ref(boss)))));
         Assert.Equal(3 * 64, bosses.Volume, 6);
-        Assert.Equal(22, bosses.Shape.Bounds().Maximum.X, 6);
+        Assert.Equal(22, bosses.Shape.Bounds().Value.Maximum.X, 6);
 
         // Three 2 mm holes at x = 0, 8 and 16, through a 40 × 10 × 2 plate from x = -20 to 20 (at 20, a hole would be half off it).
         var plate = Box(40, 10, 2);
@@ -81,14 +81,14 @@ public sealed class PatternTests
             ("result", Choice("new")), ("target", Ref(placed)))));
         Assert.Equal(6 * Math.PI * 16, ring.Volume, 6);
         Assert.Equal(6, ring.Solids().Count);
-        Assert.Equal(-22, ring.Shape.Bounds().Minimum.X, 6); // one at 180°
+        Assert.Equal(-22, ring.Shape.Bounds().Value.Minimum.X, 6); // one at 180°
 
         // Four over 90°: at 0°, 30°, 60° and 90°, the last on the Y axis.
         var quarter = PartOf(await Last(pin, placed, Node("op.pattern-circle", ("shape", Up), ("count", Plain(4)), ("angle", Deg(90)),
             ("result", Choice("new")), ("target", Ref(placed)))));
         Assert.Equal(4 * Math.PI * 16, quarter.Volume, 6);
-        Assert.Equal(22, quarter.Shape.Bounds().Maximum.Y, 6);
-        Assert.Equal(-2, quarter.Shape.Bounds().Minimum.Y, 6);
+        Assert.Equal(22, quarter.Shape.Bounds().Value.Maximum.Y, 6);
+        Assert.Equal(-2, quarter.Shape.Bounds().Value.Minimum.Y, 6);
     }
 
     [Theory]

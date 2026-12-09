@@ -1,3 +1,5 @@
+using Kerf.Geometry;
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -6,7 +8,6 @@ using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Schematiq.Collections;
 using Xunit;
-using Kerf.Geometry;
 
 namespace Kerf.Swarf.App.Tests;
 

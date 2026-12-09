@@ -411,7 +411,7 @@ public static partial class Measuring
     /// circle (its diameter); else null.</summary>
     private static Reading? Outline(Face face, Settings settings)
     {
-        var edges = face.OuterWire().Edges();
+        var edges = face.OuterWire().Value.Edges();
         if (edges.Count == 1 && edges[0].GeomType == GeometryKind.Circle && edges[0].Radius is { } radius && Math.Abs(edges[0].Length - 2 * Math.PI * radius) < 1e-6 * Math.Max(1, edges[0].Length))
         {
             return new Reading("Outline, a circle", Length(settings, 2 * radius), "across");

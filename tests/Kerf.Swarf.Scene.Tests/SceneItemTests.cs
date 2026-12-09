@@ -50,14 +50,14 @@ public sealed class SceneItemTests
         Assert.Equal(faces.Count, item.FaceCount);
         for (var i = 0; i < faces.Count; i++)
         {
-            Near(item.BoundsOf(ElementKind.Face, i), faces[i].Bounds(), tolerance);
+            Near(item.BoundsOf(ElementKind.Face, i), faces[i].Bounds().Value, tolerance);
         }
 
         var edges = part.Edges();
         Assert.Equal(edges.Count, item.EdgeCount);
         for (var i = 0; i < edges.Count; i++)
         {
-            Near(item.BoundsOf(ElementKind.Edge, i), edges[i].Bounds(), tolerance);
+            Near(item.BoundsOf(ElementKind.Edge, i), edges[i].Bounds().Value, tolerance);
         }
 
         var vertices = part.Vertices();

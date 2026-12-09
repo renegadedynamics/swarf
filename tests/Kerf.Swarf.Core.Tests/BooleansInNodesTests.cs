@@ -193,7 +193,7 @@ public sealed class BooleansInNodesTests
         // found are said as before, and the doubted one beside them, never dropped nor counted as overlapping.
         var cube = Box(10, 10, 10);
         var row = Node("op.pattern-line", ("shape", Ref(cube)), ("count", Plain(4)), ("spacing", Mm(5)), ("result", Choice("new")));
-        using (KerfSeam.Booleans((a, b) => Math.Min(a.Bounds().Minimum.X, b.Bounds().Minimum.X) > 4, Inexact()))
+        using (KerfSeam.Booleans((a, b) => Math.Min(a.Bounds().Value.Minimum.X, b.Bounds().Value.Minimum.X) > 4, Inexact()))
         {
             var value = await Last(cube, row);
             var said = Assert.Single(value.Warnings, w => w.Code == BuiltIn.CopiesOverlap);

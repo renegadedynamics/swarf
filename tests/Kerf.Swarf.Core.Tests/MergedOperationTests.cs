@@ -201,12 +201,12 @@ public sealed class MergedOperationTests
     {
         var oneWay = PartOf(await Last(Rect(20, 10), Node("op.extrude", ("profile", Up), ("distance", Mm(6)))));
         Assert.Equal(1200, oneWay.Volume, 6);
-        Assert.Equal(0, oneWay.Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(0, oneWay.Shape.Bounds().Value.Minimum.Z, 6);
 
         var symmetric = PartOf(await Last(Rect(20, 10), Node("op.extrude", ("profile", Up), ("distance", Mm(6)), ("extent", Choice("symmetric")))));
         Assert.Equal(1200, symmetric.Volume, 6); // the distance in all, not twice it
-        Assert.Equal(-3, symmetric.Shape.Bounds().Minimum.Z, 6);
-        Assert.Equal(3, symmetric.Shape.Bounds().Maximum.Z, 6);
+        Assert.Equal(-3, symmetric.Shape.Bounds().Value.Minimum.Z, 6);
+        Assert.Equal(3, symmetric.Shape.Bounds().Value.Maximum.Z, 6);
 
         var box = Box(30, 20, 10);
         var raised = PartOf(await Last(box, Node("op.extrude", ("profile", TopOf("select.faces", Ref(box))), ("distance", Mm(4)))));

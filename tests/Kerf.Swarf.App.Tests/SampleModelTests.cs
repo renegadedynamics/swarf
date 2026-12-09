@@ -138,7 +138,7 @@ public sealed class SampleModelTests
         var s = await Worked(Examples.GridfinityBin());
         var foot = PartOf(s, "foot");
         Assert.Equal(expected, foot.Volume, 6);
-        var box = foot.Shape.Bounds();
+        var box = foot.Shape.Bounds().Value;
         Assert.Equal(4.75, box.Maximum.Z - box.Minimum.Z, 6);
     }
 
@@ -186,7 +186,7 @@ public sealed class SampleModelTests
         }
 
         var worked = await Worked(s.Graph);
-        var bin = PartOf(worked, "bin").Shape.Bounds();
+        var bin = PartOf(worked, "bin").Shape.Bounds().Value;
         // Across, 42 mm a unit less 0.5; up, 7 mm a unit and the lip's 3.8 where there is one.
         var wide = parameter == "units_wide" ? value : 2;
         var deep = parameter == "units_deep" ? value : 1;
@@ -246,7 +246,7 @@ public sealed class SampleModelTests
     {
         var graph = Set(Examples.GridfinityBin(), ("units_wide", wide, Dimension.None), ("units_deep", deep, Dimension.None));
         var bin = PartOf(await Worked(graph), "bin");
-        var box = bin.Shape.Bounds();
+        var box = bin.Shape.Bounds().Value;
         Assert.Equal(42 * wide - 0.5, box.Maximum.X - box.Minimum.X, 5);
         Assert.Equal(42 * deep - 0.5, box.Maximum.Y - box.Minimum.Y, 5);
         // Each foot's 34 mm straight sides on the bed, four a foot.
@@ -325,7 +325,7 @@ public sealed class SampleModelTests
             ErrorValue { Code: "swarf.empty-intersection" } => 0,
             var other => throw new InvalidOperationException($"{node.Operation}: {other.Summary}"),
         };
-        var lowest = Assert.IsType<PartValue>(results[bin.Id]).Part.Shape.Bounds().Minimum.Z;
+        var lowest = Assert.IsType<PartValue>(results[bin.Id]).Part.Shape.Bounds().Value.Minimum.Z;
         return (lowest, Volume(outside), Volume(under));
     }
 
@@ -476,7 +476,7 @@ public sealed class SampleModelTests
 
         // The two countersinks, each a cone round its hole's axis, 60 mm apart across the plate's middle: the middles of their
         // boxes at (±30, 0).
-        var countersinks = mount.Faces().Where(f => f.GeomType == GeometryKind.Cone).Select(f => f.Bounds()).OrderBy(b => b.Minimum.X).ToList();
+        var countersinks = mount.Faces().Where(f => f.GeomType == GeometryKind.Cone).Select(f => f.Bounds().Value).OrderBy(b => b.Minimum.X).ToList();
         Assert.Equal(2, countersinks.Count);
         Assert.Equal(-30, (countersinks[0].Minimum.X + countersinks[0].Maximum.X) / 2, 6);
         Assert.Equal(30, (countersinks[1].Minimum.X + countersinks[1].Maximum.X) / 2, 6);
@@ -526,7 +526,7 @@ public sealed class SampleModelTests
         // Held to the box's top, the lid follows the box when it is made taller: 50 mm, the lid's top at 53.
         var taller = Commands.SetArgument(s, Named(s.Graph, "height").Id, "value", new Literal(new NumberValue(50, Dimension.Length)));
         var moved = await Worked(taller.Graph);
-        Assert.Equal(53, PartOf(moved, "lid_on_box").Shape.Bounds().Maximum.Z, 6);
+        Assert.Equal(53, PartOf(moved, "lid_on_box").Shape.Bounds().Value.Maximum.Z, 6);
         Assert.Equal(FitKind.Touching, Assert.Single(FitChecks.Run(moved, 0.2, cancellationToken: Token).Pairs).Kind);
     }
 }

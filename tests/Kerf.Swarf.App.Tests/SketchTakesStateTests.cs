@@ -106,9 +106,9 @@ public sealed class SketchTakesStateTests
     private static void OnTheFront(global::Kerf.Geometry.Frame3D? frame)
     {
         Assert.NotNull(frame);
-        Assert.Equal(-1, frame!.ZDirection.Y, 9);
-        Assert.Equal(-10, frame.Origin.Y, 9);
-        Assert.Equal(1, frame.XDirection.X, 9);
+        Assert.Equal(-1, frame!.Value.ZDirection.Y, 9);
+        Assert.Equal(-10, frame.Value.Origin.Y, 9);
+        Assert.Equal(1, frame.Value.XDirection.X, 9);
     }
 
     private static async Task<(PumpedStore Store, NodeId Sketch)> Drawing(Func<Node, Argument> plane, params Node[] before)
@@ -204,7 +204,7 @@ public sealed class SketchTakesStateTests
     {
         var sketch = SketchNodes.Create("circle c (0, 5) 3\nfix c.center").WithArgument("plane", new Literal(Core.Values.PlaneValue.Named("XZ")!));
         var s = SketchCommands.Enter(Commands.Opened(Graph.Of(sketch), "drawing.swarf"), sketch.Id);
-        Assert.Equal(-1, SketchCommands.Frame(s, sketch.Id)!.ZDirection.Y, 9);
+        Assert.Equal(-1, SketchCommands.Frame(s, sketch.Id)!.Value.ZDirection.Y, 9);
     }
 
     // ----- Item 5: a starter goes where the maker is drawing
@@ -300,7 +300,7 @@ public sealed class SketchTakesStateTests
         await store.Settle(); // what the selector selects is remembered, as the app remembers a new one's (D6)
         Assert.NotNull(Sel.In(store.State.Graph[marks.Id], "plane").Expect);
         Assert.Empty(store.State.ResultOf(marks.Id)!.Warnings);
-        Assert.Equal(10, SketchCommands.Frame(store.State, marks.Id)!.Origin.Z, 9);
+        Assert.Equal(10, SketchCommands.Frame(store.State, marks.Id)!.Value.Origin.Z, 9);
 
         store.Dispatch(s => Commands.AddNode(s with { Selected = plate.Id }, Registry, "part.cylinder"));
         var boss = store.State.Selected!.Value;
@@ -314,7 +314,7 @@ public sealed class SketchTakesStateTests
 
         // It does stand on the boss's top now; but it says so, on the sketch, that the face selected isn't the one it
         // remembers.
-        Assert.Equal(18, SketchCommands.Frame(store.State, marks.Id)!.Origin.Z, 9);
+        Assert.Equal(18, SketchCommands.Frame(store.State, marks.Id)!.Value.Origin.Z, 9);
         var warning = Assert.Single(store.State.ResultOf(marks.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
         Assert.Contains("the plane of 12 × 12 × 0 mm through (0, 0, 18) mm in place of the one of 60 × 40 × 0 mm through (0, 0, 10) mm", warning.Message,
             StringComparison.Ordinal);
@@ -361,7 +361,7 @@ public sealed class SketchTakesStateTests
 
         // The lowest of the plate's flat faces that face up, the bed's side not counted.
         static Kerf.Topology.Face LowestUp(Part part) =>
-            part.Faces().Where(f => f.GeomType == GeometryKind.Plane && f.NormalAt(0.5, 0.5).Z > 0.99).MinBy(f => f.Bounds().Minimum.Z)!;
+            part.Faces().Where(f => f.GeomType == GeometryKind.Plane && f.NormalAt(0.5, 0.5).Z > 0.99).MinBy(f => f.Bounds().Value.Minimum.Z)!;
     }
 
     [Fact]

@@ -44,7 +44,7 @@ public sealed class ShownVolumeToolTests
 
         var described = await tools.Describe("cup", Token);
         var cup = Assert.IsType<PartValue>(w.ResultOf(shell.Id)).Part;
-        var finer = Kerf.Measurement.MeasureOperations.IntegrateVolume((Kerf.Topology.Shape)cup, new Kerf.Measurement.MassOptions { Tolerance = 1e-10 });
+        var finer = Kerf.Measurement.MeasureOperations.IntegrateVolume((Kerf.Topology.Shape)cup, new Kerf.Measurement.MassOptions { Tolerance = 1e-10 }).Value;
         var settings = w.State.Graph.Settings;
         Assert.Contains($"Result: a solid, volume {settings.Volume(finer)}, area", described, StringComparison.Ordinal);
         // Kerf's usual figure, 0.15% low here, is never what it says.

@@ -30,9 +30,9 @@ public sealed class ElementTests
         from a in Enumerable.Range(0, count) from b in Enumerable.Range(0, count) where a < b select new[] { a, b };
 
     // The centre of an element's box, and its size, in millimetres.
-    private static double[] At(Shape s) => Extent.Of(s.Bounds()).Centre;
+    private static double[] At(Shape s) => Extent.Of(s.Bounds().Value).Centre;
 
-    private static double[] Size(Shape s) => Extent.Of(s.Bounds()).Size;
+    private static double[] Size(Shape s) => Extent.Of(s.Bounds().Value).Size;
 
     private static bool Near(double[] a, double x, double y, double z) => Math.Abs(a[0] - x) < 1e-3 && Math.Abs(a[1] - y) < 1e-3 && Math.Abs(a[2] - z) < 1e-3;
 
@@ -683,7 +683,7 @@ public sealed class ElementTests
             return plate.Add(boss).Value.Subtract(new Cylinder(7, bore)).Value;
         }
 
-        static int Top(Part p) => p.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeomType == GeometryKind.Plane).MaxBy(x => Extent.Of(x.f.Bounds()).Centre[2]).i;
+        static int Top(Part p) => p.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeomType == GeometryKind.Plane).MaxBy(x => Extent.Of(x.f.Bounds().Value).Centre[2]).i;
         var (before, after) = (Bracket(60), Bracket(30));
         var then = Of(before, Selects.Faces, [Top(before)]);
         var difference = then.Differences(Of(after, Selects.Faces, [Top(after)]), "faces");

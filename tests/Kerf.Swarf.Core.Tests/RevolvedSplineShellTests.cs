@@ -92,7 +92,7 @@ public sealed class RevolvedSplineShellTests
         // Integrated to 1e-10: Volume's default of 1e-6 reads an offset face's shell a few parts in 10^8 over (Kerf's
         // decision 12101), which is said as Swarf shows it, below.
         var expected = Shell(meridian, t, bothEnds);
-        var volume = ((Kerf.Topology.Shape)shell).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
+        var volume = ((Kerf.Topology.Shape)shell).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
         TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant(
             $"{(bothEnds ? "open both ends" : "open at the rim")}, {t}: Kerf {volume:R} (shown {shell.Volume:R}), independent {expected:R}, relative {(volume - expected) / expected:E2}"));
         Assert.InRange(volume, expected * (1 - 1e-8), expected * (1 + 1e-8));
@@ -154,7 +154,7 @@ public sealed class RevolvedSplineShellTests
         // By Pappus, worked apart from Kerf: the bowl's side offset outwards, joined to the floor moved down by an arc about
         // the foot, and carried on along the side's tangent at the rim up to the rim's plane, as Kerf extends it.
         var expected = Outside(new Meridian(Leaning), t);
-        var finer = ((Kerf.Topology.Shape)made.Part).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
+        var finer = ((Kerf.Topology.Shape)made.Part).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
         TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant(
             $"outside {t}: shown {made.Part.Volume:R}, to 1e-10 {finer:R}, independent {expected:R}, relative {(finer - expected) / expected:E2}"));
         // Within 5e-6: Kerf's extension is its own approximation of the tangent carried on (2 mm: 4.2e-6 under).
@@ -201,7 +201,7 @@ public sealed class RevolvedSplineShellTests
         // The figure shown is the fine one: the whole integrated to 1e-10, or, joined to a box apart (two bodies), the sum of
         // each's (Volumes): the shell's own 7126.212684 and the box's 1000, where the two integrated as one read 8126.212630
         // (6.6e-9 apart, both 2.6e-7 from Pappus; the sum is the shell's figure exactly).
-        var finer = ((Kerf.Topology.Shape)made.Part).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
+        var finer = ((Kerf.Topology.Shape)made.Part).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
         var shown = Operations.Volumes.Of(made.Part);
         Assert.Equal(finer, shown.Value, 1e-8 * finer);
         Assert.Equal($"solid, {NumberValue.Format(shown.Value)} mm³", made.Summary);
@@ -237,7 +237,7 @@ public sealed class RevolvedSplineShellTests
         // The overlap worked here: the placed box's common part with the shell, measured to 1e-10, and Kerf's usual figure.
         var bowl = ((PartValue)results[shell.Id]).Part;
         var shared = placed.Part.Intersect(bowl).Value;
-        var finer = ((Kerf.Topology.Shape)shared).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
+        var finer = ((Kerf.Topology.Shape)shared).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
         static string F(double x) => Math.Round(x, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         TestContext.Current.TestOutputHelper?.WriteLine($"overlap: to 1e-10 {finer}, Kerf's usual {shared.Volume}");
         // Kerf's usual figure was off on the shell's offset faces until Kerf 0.10.0-offline.24 (its decisions 5401 to 5405,
@@ -294,7 +294,7 @@ public sealed class RevolvedSplineShellTests
 
         var kept = Assert.NotNull(Operations.Volumes.Shown(shell));
         Assert.True(kept.Confirmed);
-        Assert.Equal(((Kerf.Topology.Shape)shell).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }), kept.Value);
+        Assert.Equal(((Kerf.Topology.Shape)shell).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value, kept.Value);
     }
 
     // The leaning bowl turned and shelled by Kerf alone, outside the evaluator: by t outward, or −t inward.

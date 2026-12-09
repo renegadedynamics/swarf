@@ -77,7 +77,7 @@ public sealed class PlaceInPlaceTests
         Assert.Equal((2, 2, 2), await Bodies(after));
         var results = await Run(after.Graph);
         var placed = Assert.IsType<PartValue>(Assert.IsType<ListValue>(results[parts.Id]).Items[1]);
-        Assert.Equal(10, placed.Part.Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(10, placed.Part.Shape.Bounds().Value.Minimum.Z, 6);
 
         var undone = Commands.Undo(after);
         Assert.Equal(before, GraphFile.Write(undone.Graph));
@@ -96,8 +96,8 @@ public sealed class PlaceInPlaceTests
         var s = AppState.Empty with { Graph = Graph.Of(parts, second) };
         var after = Put(s, lid, box);
         var results = await Run(after.Graph);
-        Assert.Equal(10, Assert.IsType<PartValue>(results[second.Id]).Part.Shape.Bounds().Minimum.Z, 6);
-        Assert.Equal(0, Assert.IsType<PartValue>(results[lid.Id]).Part.Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(10, Assert.IsType<PartValue>(results[second.Id]).Part.Shape.Bounds().Value.Minimum.Z, 6);
+        Assert.Equal(0, Assert.IsType<PartValue>(results[lid.Id]).Part.Shape.Bounds().Value.Minimum.Z, 6);
     }
 
     [Fact]
@@ -120,9 +120,9 @@ public sealed class PlaceInPlaceTests
         Assert.Equal(step, after.Graph[lifted.Id].Arguments["shape"]);
         Assert.Equal(step, after.Graph[cut.Id].Arguments["tool"]);
         Assert.Equal(2, after.Told!.Changes.Count);
-        Assert.Equal(11, Assert.IsType<PartValue>(results[lifted.Id]).Part.Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(11, Assert.IsType<PartValue>(results[lifted.Id]).Part.Shape.Bounds().Value.Minimum.Z, 6);
         Assert.Equal(new NodeReference(lid.Id), after.Graph[copy.Id].Arguments["shape"]);
-        Assert.Equal(0, Assert.IsType<PartValue>(results[copy.Id]).Part.Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(0, Assert.IsType<PartValue>(results[copy.Id]).Part.Shape.Bounds().Value.Minimum.Z, 6);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public sealed class PlaceInPlaceTests
         Assert.Equal(new NodeReference(raisedShelf.Id), ((Selector)edited.Arguments["against"]).Of);
         Assert.False(edited.Arguments.ContainsKey("turn"));
         Assert.Equal("lid was on box; now on shelf (its turn, slides and gap set back).", again.Told!.Said);
-        var bounds = Assert.IsType<PartValue>((await Run(again.Graph))[step.Id]).Part.Shape.Bounds();
+        var bounds = Assert.IsType<PartValue>((await Run(again.Graph))[step.Id]).Part.Shape.Bounds().Value;
         Assert.Equal(2, bounds.Minimum.Z, 6); // on the plank's top, z = 2
         Assert.Equal(85, bounds.Minimum.X, 6); // centred on x = 100: 85 to 115
     }
@@ -214,7 +214,7 @@ public sealed class PlaceInPlaceTests
         var results = await Run(off.Graph);
         var list = Assert.IsType<ListValue>(results[parts.Id]);
         Assert.Equal(2, list.Items.Count);
-        Assert.Equal(0, Assert.IsType<PartValue>(OffValue.Shown(list.Items[1])).Part.Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(0, Assert.IsType<PartValue>(OffValue.Shown(list.Items[1])).Part.Shape.Bounds().Value.Minimum.Z, 6);
         Assert.Equal((2, 2, 2), await Bodies(off));
     }
 
@@ -247,8 +247,8 @@ public sealed class PlaceInPlaceTests
         Assert.Contains("row", said);
         Assert.Contains("mirrored", said);
         var results = await Run(after.Graph);
-        Assert.Equal(10, Assert.IsType<PartValue>(results[row.Id]).Part.Shape.Bounds().Minimum.Z, 6);
-        Assert.Equal(-14, Assert.IsType<PartValue>(results[mirrored.Id]).Part.Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(10, Assert.IsType<PartValue>(results[row.Id]).Part.Shape.Bounds().Value.Minimum.Z, 6);
+        Assert.Equal(-14, Assert.IsType<PartValue>(results[mirrored.Id]).Part.Shape.Bounds().Value.Minimum.Z, 6);
     }
 
     [Fact]

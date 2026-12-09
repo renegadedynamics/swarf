@@ -31,7 +31,7 @@ public sealed class AboutAnythingReviewTests
 
     // Each solid's box centre, in order along X, then Y, then Z.
     private static List<(double X, double Y, double Z)> Centres(Part part) =>
-        [.. part.Solids().Select(s => s.Bounds()).Select(b => (R((b.Minimum.X + b.Maximum.X) / 2), R((b.Minimum.Y + b.Maximum.Y) / 2), R((b.Minimum.Z + b.Maximum.Z) / 2)))
+        [.. part.Solids().Select(s => s.Bounds().Value).Select(b => (R((b.Minimum.X + b.Maximum.X) / 2), R((b.Minimum.Y + b.Maximum.Y) / 2), R((b.Minimum.Z + b.Maximum.Z) / 2)))
                          .OrderBy(c => c.Item1).ThenBy(c => c.Item2).ThenBy(c => c.Item3)];
 
     // The numbers of a 40 × 20 × 4 box's top edges (centred on the origin, so its top at z = 2), by which side they are:
@@ -113,7 +113,7 @@ public sealed class AboutAnythingReviewTests
         // of the way round (114.85 / 4: 17 along the front, the quarter arc, 7 up the right side) it is at (20, 0), turned a
         // quarter: 1 across X and 4 across Y; half way, at (0, 10), along X again.
         var made = PartOf(await OnLoop(0, -10, turn: true, length: 4, rounded: true));
-        var boxes = made.Solids().Select(s => s.Bounds()).ToList();
+        var boxes = made.Solids().Select(s => s.Bounds().Value).ToList();
         var side = boxes.Single(b => Math.Abs((b.Minimum.X + b.Maximum.X) / 2 - 20) < 1e-6);
         Assert.Equal(0, (side.Minimum.Y + side.Maximum.Y) / 2, 6);
         Assert.Equal(1, side.Maximum.X - side.Minimum.X, 6);

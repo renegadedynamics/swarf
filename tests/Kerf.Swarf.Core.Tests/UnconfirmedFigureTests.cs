@@ -231,7 +231,7 @@ public sealed class UnconfirmedFigureTests
         Volumes.StandIns.Add(skin, () =>
         {
             double fine = 0;
-            Unconfirmable(() => fine = ((Kerf.Topology.Shape)skin.Shape).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }));
+            Unconfirmable(() => fine = ((Kerf.Topology.Shape)skin.Shape).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value);
             return fine;
         });
 

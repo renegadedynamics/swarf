@@ -90,7 +90,7 @@ public sealed class PlacementUiTests
         var placed = Assert.IsType<Node>(s.SelectedNode);
         Assert.Equal(BuiltIn.PlaceAgainst, placed.Operation);
         // The lid's bottom (z = 0) on the box's top (z = 10): the lid from z = 10 to 14, centred on the box.
-        var bounds = ((PartValue)s.ResultOf(placed.Id)!).Part.Shape.Bounds();
+        var bounds = ((PartValue)s.ResultOf(placed.Id)!).Part.Shape.Bounds().Value;
         Assert.Equal(10, bounds.Minimum.Z, 6);
         Assert.Equal(14, bounds.Maximum.Z, 6);
         Assert.Equal(-15, bounds.Minimum.X, 6);

@@ -331,7 +331,7 @@ public sealed class MeasureUiTests
         var m = Assert.IsType<Measurement>(view.Model.Measures.Current);
         Assert.StartsWith("Size of ", m.Title, StringComparison.Ordinal);
         Assert.Equal(["Size", "Volume", "Area", "From"], m.Readings.Select(r => r.Label));
-        var bounds = Shown.For(view.Store.State)!.Shape.Shape.Bounds();
+        var bounds = Shown.For(view.Store.State)!.Shape.Shape.Bounds().Value;
         Assert.Equal(Measuring.Length(Settings.Default, bounds.Size.X), m.Readings[0].Figures[0].Text);
         Assert.Contains(m.Headline, Find<TextBlock>(view, "ViewStatus").Text, StringComparison.Ordinal);
         Assert.True(Find<MeasurePanel>(view, "Measure").IsVisible);

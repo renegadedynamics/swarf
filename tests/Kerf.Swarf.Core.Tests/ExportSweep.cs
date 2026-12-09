@@ -458,20 +458,20 @@ internal static partial class ExportSweep
     // a step's), and a symmetric part mirrored onto itself is the same part; so these tell apart parts that differ in place.
     private static List<object> Solid(Part part)
     {
-        var box = part.Shape.Bounds();
-        var solids = part.Solids().Select(s => (s.Volume, Centre: Middle(s.AsShape().Bounds()))).OrderBy(s => Round(s.Volume)).ThenBy(s => Key(s.Centre)).ToList();
+        var box = part.Shape.Bounds().Value;
+        var solids = part.Solids().Select(s => (s.Volume, Centre: Middle(s.AsShape().Bounds().Value))).OrderBy(s => Round(s.Volume)).ThenBy(s => Key(s.Centre)).ToList();
         return ["solid", part.Volume, part.Solids().Count, part.Faces().Count, .. Box(box),
             .. solids.SelectMany(s => (IEnumerable<object>)[s.Volume, .. Point(s.Centre)]), .. Faces(part.Faces())];
     }
 
-    private static List<object> Meshed(Face mesh) => ["mesh", mesh.Area, .. Box(mesh.AsShape().Bounds())];
+    private static List<object> Meshed(Face mesh) => ["mesh", mesh.Area, .. Box(mesh.AsShape().Bounds().Value)];
 
     private static List<object> Flat(Sketch sketch) =>
-        ["sketch", sketch.Area, sketch.Faces().Count, .. Box(sketch.Shape.Bounds()), .. Faces(sketch.Faces())];
+        ["sketch", sketch.Area, sketch.Faces().Count, .. Box(sketch.Shape.Bounds().Value), .. Faces(sketch.Faces())];
 
     // Each face's area and centre of area, in an order that doesn't hang on how the faces were made.
     private static IEnumerable<object> Faces(IEnumerable<Face> faces) =>
-        faces.Select(f => (f.Area, Centre: Middle(f.AsShape().Bounds()))).OrderBy(f => Round(f.Area)).ThenBy(f => Key(f.Centre))
+        faces.Select(f => (f.Area, Centre: Middle(f.AsShape().Bounds().Value))).OrderBy(f => Round(f.Area)).ThenBy(f => Key(f.Centre))
             .SelectMany(f => (IEnumerable<object>)["face", f.Area, .. Point(f.Centre)]);
 
     private static double Round(double x) => Math.Round(x, 4);

@@ -45,7 +45,7 @@ public sealed class SketchTakesTests
         var onXY = Assert.IsType<SketchValue>(await Last(Square(PlaneOf("XY"))));
         Assert.Equal(plain.Sketch.Bounds().Minimum.X, onXY.Sketch.Bounds().Minimum.X);
         Assert.Equal(0, onXY.Sketch.Bounds().Maximum.Z);
-        Assert.True(BuiltIn.IsXY(onXY.Frame!));
+        Assert.True(BuiltIn.IsXY(onXY.Frame!.Value));
     }
 
     private static void Near((double X, double Y, double Z) expected, Point3D actual) =>
@@ -76,7 +76,7 @@ public sealed class SketchTakesTests
         var b = value.Sketch.Bounds();
         Near((-5, -5, 10), b.Minimum);
         Near((5, 5, 10), b.Maximum);
-        Near((0, 0, 10), value.Frame!.Origin);
+        Near((0, 0, 10), value.Frame!.Value.Origin);
 
         // Its named points, read from outside it, are where they are in the model: the bottom line starts 10 mm up.
         var bottom = Assert.IsType<GroupValue>(value.Parts["bottom"]);
@@ -98,7 +98,7 @@ public sealed class SketchTakesTests
         var raised = Node("op.extrude", ("profile", Up), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(box)));
         var part = Assert.IsType<PartValue>(await Last(box, square, raised)).Part;
         Assert.Equal(40 * 20 * 10 + 10 * 10 * 4, part.Volume, 6);
-        Assert.Equal(14, part.Shape.Bounds().Maximum.Z, 9);
+        Assert.Equal(14, part.Shape.Bounds().Value.Maximum.Z, 9);
     }
 
     [Fact]
@@ -277,7 +277,7 @@ public sealed class SketchTakesTests
         var radius = Node("value.number", ("value", PathOf(sketch, "c", "radius")));
         var graph = Linked(box, sketch, pin, moved, radius);
         var results = await Results(graph);
-        var b = Assert.IsType<PartValue>(results[moved.Id]).Part.Shape.Bounds();
+        var b = Assert.IsType<PartValue>(results[moved.Id]).Part.Shape.Bounds().Value;
         Near((x, y, z), new Point3D((b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2));
         // Sizes are what they are, on any plane.
         Assert.Equal(2, Assert.IsType<NumberValue>(results[radius.Id]).Number, 9);

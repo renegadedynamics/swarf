@@ -47,8 +47,8 @@ public sealed class AboutAnythingImportTests
         var mirror = Graphs.Node.Create("op.mirror", 1, ("shape", Ref(step)), ("plane", PlaneOf("YZ")));
         var row = Graphs.Node.Create("op.pattern-line", 1, ("shape", Ref(step)), ("count", Plain(3)), ("spacing", Mm(10)));
         var results = await Run(step, mirror, row);
-        var mirrored = Assert.IsType<PartValue>(results[mirror.Id]).Part.Shape.Bounds();
-        var box = ((Shape)Assert.IsType<PartValue>(results[step.Id]).Part).Bounds();
+        var mirrored = Assert.IsType<PartValue>(results[mirror.Id]).Part.Shape.Bounds().Value;
+        var box = ((Shape)Assert.IsType<PartValue>(results[step.Id]).Part).Bounds().Value;
         Assert.Equal(-box.Maximum.X, mirrored.Minimum.X, 6);
         Assert.Equal(-box.Minimum.X, mirrored.Maximum.X, 6);
         Assert.Equal(18000, ((Shape)Assert.IsType<PartValue>(results[row.Id]).Part).Volume, 6);
@@ -69,7 +69,7 @@ public sealed class AboutAnythingImportTests
         var pins = Assert.IsType<PartValue>(results[round.Id]).Part;
         Assert.Equal(4, pins.Solids().Count);
         Assert.Equal(4 * 0.125, ((Shape)pins).Volume, 9);
-        var corners = pins.Solids().Select(s => s.Bounds()).Select(b => (Math.Round((b.Minimum.X + b.Maximum.X) / 2, 6), Math.Round((b.Minimum.Y + b.Maximum.Y) / 2, 6))).ToHashSet();
+        var corners = pins.Solids().Select(s => s.Bounds().Value).Select(b => (Math.Round((b.Minimum.X + b.Maximum.X) / 2, 6), Math.Round((b.Minimum.Y + b.Maximum.Y) / 2, 6))).ToHashSet();
         // Moved by where each corner is from the outline's start: the four positions are a 2 mm square's corners, shifted
         // so the first pin (the solid itself) stays at the origin.
         var xs = corners.Select(c => c.Item1).Distinct().Order().ToList();
@@ -79,7 +79,7 @@ public sealed class AboutAnythingImportTests
         Assert.Contains((0.0, 0.0), corners);
 
         // The drawing lies on XY: a pin lifted to z = 3 mirrors to z = −3.
-        var mirrored = Assert.IsType<PartValue>(results[mirror.Id]).Part.Shape.Bounds();
+        var mirrored = Assert.IsType<PartValue>(results[mirror.Id]).Part.Shape.Bounds().Value;
         Assert.Equal(-3, (mirrored.Minimum.Z + mirrored.Maximum.Z) / 2, 6);
     }
 

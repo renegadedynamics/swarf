@@ -841,7 +841,7 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
                 _properties.Children.Add(Property("Starts at", At(curve.Segments[0].PositionAt(0))));
                 _properties.Children.Add(Property("Ends at", At(curve.End)));
-                var closed = curve.End.IsEqual(curve.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
+                var closed = curve.End.IsNear(curve.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
                 _properties.Children.Add(Property("Closed", closed ? "yes" : "no"));
                 Warnings(node, curve);
                 break;

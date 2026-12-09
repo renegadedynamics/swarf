@@ -188,7 +188,7 @@ public static class StepImport
             catch (ModelingException e) when (e.Error.Code == MeasurementDiagnostics.AccuracyUnconfirmed)
             {
                 roughly.Add(i);
-                return ((Shape)solid).IntegrateVolume(new MassOptions { Tolerance = 0 });
+                return ((Shape)solid).IntegrateVolume(new MassOptions { Tolerance = 0 }).Value;
             }
         }
 
@@ -276,7 +276,7 @@ public static class StepImport
             // part of their geometry, as Kerf.Modeling's import makes it.
             if (Math.Abs(Math.Abs(node.Placement.Transform.ScaleFactor) - 1.0) > 1e-14)
             {
-                shape = node.ToShape();
+                shape = node.ToShape().Value;
             }
             else
             {

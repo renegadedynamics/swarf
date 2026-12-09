@@ -154,7 +154,7 @@ public static class Volumes
     // fixed rule, which confirms nothing.
     private static readonly double[] CoarserPrecisions = [1e-5, 1e-4, 1e-3];
 
-    private static double Fine(Part part) => ((Shape)part.Shape).IntegrateVolume(new MassOptions { Tolerance = Finer });
+    private static double Fine(Part part) => ((Shape)part.Shape).IntegrateVolume(new MassOptions { Tolerance = Finer }).Value;
 
     /// <summary>
     /// Kerf's usual figure for a shape's volume or area (Kerf.Modeling's <c>Volume</c> or <c>Area</c>, to 1e-6, bit for bit),
@@ -220,25 +220,31 @@ public static class Volumes
     // it closes, nought where it closes none), at the first coarser precision Kerf confirms, and failing those its fixed rule.
     private static double Coarser(Shape shape, int dimension, Diagnostic kerf, List<Diagnostic> doubts)
     {
-        Func<MassOptions, double> at = dimension == 2 ? o => shape.IntegrateArea(o)
+        // From Kerf 0.11.0 (its unit A1b-K, decision 42001) Kerf's measures return a Result: a figure it can't confirm is the
+        // result's error (measurement.accuracy-unconfirmed), read here, no longer an exception to catch.
+        Func<MassOptions, Result<double>> at = dimension == 2 ? o => shape.IntegrateArea(o)
             : shape.Type == ShapeKind.Shell ? o => shape.IsManifold ? ((Shape)Solid.Make(shape.As<Shell>())).IntegrateVolume(o) : 0
             : o => shape.IntegrateVolume(o);
         foreach (var precision in CoarserPrecisions)
         {
-            try
+            var measured = at(new MassOptions { Tolerance = precision });
+            if (measured.TryGetValue(out var figure))
             {
-                var figure = at(new MassOptions { Tolerance = precision });
                 doubts.Add(Doubt(kerf, UsualPrecision, precision, dimension));
                 return figure;
             }
-            catch (ArithmeticException coarse) when (Diagnostic.FromException(coarse).Code == MeasurementDiagnostics.AccuracyUnconfirmed)
+
+            if (measured.Error?.Code != MeasurementDiagnostics.AccuracyUnconfirmed)
             {
-                // Not confirmed at this precision either: the next, coarser.
+                // Any other failure goes on as it did, thrown, for the node to say.
+                return measured.Value;
             }
+
+            // Not confirmed at this precision either: the next, coarser.
         }
 
         doubts.Add(Doubt(kerf, UsualPrecision, 0, dimension));
-        return at(new MassOptions { Tolerance = 0 });
+        return at(new MassOptions { Tolerance = 0 }).Value;
     }
 
     // Kerf couldn't confirm a usual figure asked for on the app's thread: its coarser tries are made off it (Confirmed).

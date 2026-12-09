@@ -31,7 +31,7 @@ public sealed class SelectorArgumentTests
         new(Selects.Edges, of, SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), take)]), null);
 
     // The X of the middle of a selection of edges: which group it is.
-    private static double X(Value value) => Assert.IsType<EdgesValue>(value).Edges.Average(e => e.Bounds().Center.X);
+    private static double X(Value value) => Assert.IsType<EdgesValue>(value).Edges.Average(e => e.Bounds().Value.Center.X);
 
     private static async Task<(IReadOnlyDictionary<NodeId, Value> Results, Dictionary<SelectorPlace, List<Value>> Selections)> Run(Graph graph)
     {

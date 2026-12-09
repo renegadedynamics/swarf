@@ -92,7 +92,7 @@ public sealed class HandlesTests
         Assert.Equal(GripKind.Across, handle.Grip.Kind);
         Assert.Equal(2, handle.Value);
         Assert.Equal(1, handle.Grip.Per, 6); // the faces meet square: the rounding reaches its radius along the face
-        var plate = ((PartValue)s.ResultOf(box.Id)!).Part.Shape.Bounds();
+        var plate = ((PartValue)s.ResultOf(box.Id)!).Part.Shape.Bounds().Value;
         Assert.Equal(plate.Maximum.Z, handle.Grip.From.Z, 6); // on a top edge
         // Along one of the edge's two faces, into it: the top (level, towards its middle) or the side (straight down).
         var tip = handle.Grip.At(handle.Value);

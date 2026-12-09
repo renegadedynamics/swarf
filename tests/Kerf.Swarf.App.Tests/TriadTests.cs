@@ -50,7 +50,7 @@ public sealed class TriadTests
         Assert.Equal(z, p.Z, 6);
     }
 
-    private static Kerf.Geometry.BoundingBox BoundsOf(AppState s, NodeId id) => ((PartValue)s.ResultOf(id)!).Part.Shape.Bounds();
+    private static Kerf.Geometry.BoundingBox BoundsOf(AppState s, NodeId id) => ((PartValue)s.ResultOf(id)!).Part.Shape.Bounds().Value;
 
     [Fact]
     public async Task The_triad_on_a_box_is_three_arrows_three_squares_and_three_rings_through_its_middle_and_its_sizes_are_put_away()

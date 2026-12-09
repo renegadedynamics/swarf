@@ -53,7 +53,7 @@ public sealed class ImportTests
         Assert.Equal(6000, value.Part.Volume, 6);
         Assert.Equal(6, value.Part.Faces().Count);
         Assert.Equal(12, value.Part.Edges().Count);
-        var bounds = ((Shape)value.Part).Bounds();
+        var bounds = ((Shape)value.Part).Bounds().Value;
         Assert.Equal(10, bounds.Maximum.X - bounds.Minimum.X, 6);
         Assert.Equal(20, bounds.Maximum.Y - bounds.Minimum.Y, 6);
         Assert.Equal(30, bounds.Maximum.Z - bounds.Minimum.Z, 6);
@@ -71,7 +71,7 @@ public sealed class ImportTests
         Assert.Contains("'INCH'", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal);
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", bytes));
         Assert.Equal(6000, value.Part.Volume, 3);
-        Assert.Equal(30, ((Shape)value.Part).Bounds().Maximum.Z - ((Shape)value.Part).Bounds().Minimum.Z, 6);
+        Assert.Equal(30, ((Shape)value.Part).Bounds().Value.Maximum.Z - ((Shape)value.Part).Bounds().Value.Minimum.Z, 6);
         Assert.Contains("in inches, converted to mm", value.Summary, StringComparison.Ordinal);
     }
 
@@ -158,15 +158,15 @@ public sealed class ImportTests
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "nested.step", bytes));
         var solids = value.Part.Solids();
         Assert.Equal(2, solids.Count);
-        var deep = ((Shape)solids[value.BodyNames.ToList().IndexOf("deep")]).Bounds();
+        var deep = ((Shape)solids[value.BodyNames.ToList().IndexOf("deep")]).Bounds().Value;
         Assert.True(Near(new Point3D(11, 2, 8), deep.Minimum), $"{deep.Minimum}");
-        var top = ((Shape)solids[value.BodyNames.ToList().IndexOf("top")]).Bounds();
+        var top = ((Shape)solids[value.BodyNames.ToList().IndexOf("top")]).Bounds().Value;
         Assert.True(Near(new Point3D(1, 2, 3), top.Minimum), $"{top.Minimum}");
 
         // The exported program's reading, the same solids where they are.
-        var exported = ((Shape)Importers.ImportStep(new MemoryStream(bytes), cancellationToken: Token).Value).Solids().Select(s => ((Shape)s).Bounds().Minimum).ToList();
+        var exported = ((Shape)Importers.ImportStep(new MemoryStream(bytes), cancellationToken: Token).Value).Solids().Select(s => ((Shape)s).Bounds().Value.Minimum).ToList();
         Assert.Equal(2, exported.Count);
-        Assert.All(solids, s => Assert.Contains(exported, e => Near(e, ((Shape)s).Bounds().Minimum)));
+        Assert.All(solids, s => Assert.Contains(exported, e => Near(e, ((Shape)s).Bounds().Value.Minimum)));
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public sealed class ImportTests
         var solids = value.Part.Solids();
         Assert.Equal(2, solids.Count);
         Assert.Equal(["peg", "peg"], value.BodyNames);
-        var corners = solids.Select(s => ((Shape)s).Bounds().Minimum).ToList();
+        var corners = solids.Select(s => ((Shape)s).Bounds().Value.Minimum).ToList();
         Assert.Contains(corners, c => Near(new Point3D(0, 0, 0), c));
         Assert.Contains(corners, c => Near(new Point3D(10, 0, 0), c));
         Assert.Equal(2, Volumes.Of(value.Part).Value, 6);
@@ -620,7 +620,7 @@ public sealed class ImportTests
     {
         var sketch = await Drawing("r.svg", """<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 50"><rect x="10" y="5" width="30" height="20"/></svg>""");
         Assert.Equal(600, sketch.Sketch.Area, 9);
-        var b = ((Shape)sketch.Sketch).Bounds();
+        var b = ((Shape)sketch.Sketch).Bounds().Value;
         // SVG's Y runs down: y 5 to 25 is −25 to −5 with Y up, as Swarf's own export writes it.
         Assert.Equal((10, -25, 40, -5), (Math.Round(b.Minimum.X, 9), Math.Round(b.Minimum.Y, 9), Math.Round(b.Maximum.X, 9), Math.Round(b.Maximum.Y, 9)));
     }
@@ -754,7 +754,7 @@ public sealed class ImportTests
         {
             var back = Assert.IsType<SketchValue>(await Imported(BuiltIn.ImportDrawingId, name, bytes));
             Assert.Equal(slot.Area, back.Sketch.Area, 6);
-            var (a, b) = (((Shape)slot).Bounds(), ((Shape)back.Sketch).Bounds());
+            var (a, b) = (((Shape)slot).Bounds().Value, ((Shape)back.Sketch).Bounds().Value);
             Assert.Equal(a.Minimum.X, b.Minimum.X, 6);
             Assert.Equal(a.Minimum.Y, b.Minimum.Y, 6);
             Assert.Equal(a.Maximum.X, b.Maximum.X, 6);

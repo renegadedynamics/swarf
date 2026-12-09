@@ -156,10 +156,10 @@ public static class Planes
             };
         }
 
-        var (a, b) = (FrameOf(faces[0]), FrameOf(faces[1]));
-        if (a is null || b is null)
+        var (first, second) = (FrameOf(faces[0]), FrameOf(faces[1]));
+        if (first is not { } a || second is not { } b)
         {
-            return new ErrorValue("swarf.not-a-plane", $"{input} takes two flat faces; it was given {Type(a is null ? faces[0] : faces[1])} face, which isn't flat.")
+            return new ErrorValue("swarf.not-a-plane", $"{input} takes two flat faces; it was given {Type(first is null ? faces[0] : faces[1])} face, which isn't flat.")
             {
                 Try = "Pick two flat faces that are parallel, such as a plate's top and bottom.",
             };

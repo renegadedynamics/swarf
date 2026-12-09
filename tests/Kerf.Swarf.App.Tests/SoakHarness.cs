@@ -131,7 +131,7 @@ internal static class SoakHarness
     // Where a part's holes and bosses are: the centres of its cylindrical faces' boxes, the first eight in order.
     internal static string Holes(Kerf.Modeling.Part part)
     {
-        var round = part.Faces().Where(f => f.GeomType == GeometryKind.Cylinder).Select(f => P(f.Bounds().Center)).ToList();
+        var round = part.Faces().Where(f => f.GeomType == GeometryKind.Cylinder).Select(f => P(f.Bounds().Value.Center)).ToList();
         return round.Count == 0 ? "" : $" cyl={round.Count}[{string.Join(" ", round.Take(8))}]";
     }
 
@@ -163,8 +163,8 @@ internal static class SoakHarness
     {
         IEnumerable<string> elements = value switch
         {
-            EdgesValue e => e.Edges.Select(x => P(x.Bounds().Center)),
-            FacesValue f => f.Faces.Select(x => P(x.Bounds().Center)),
+            EdgesValue e => e.Edges.Select(x => P(x.Bounds().Value.Center)),
+            FacesValue f => f.Faces.Select(x => P(x.Bounds().Value.Center)),
             _ => [],
         };
         var list = elements.Order(StringComparer.Ordinal).ToList();

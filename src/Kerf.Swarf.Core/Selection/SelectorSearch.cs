@@ -229,7 +229,7 @@ public static class SelectorSearch
                 {
                     edges = loop switch
                     {
-                        EdgeLoop.Outer => face.OuterWire().Edges(),
+                        EdgeLoop.Outer => face.OuterWire().Value.Edges(),
                         EdgeLoop.Holes => face.InnerWires().SelectMany(w => w.Edges()),
                         _ => face.Edges(),
                     };
