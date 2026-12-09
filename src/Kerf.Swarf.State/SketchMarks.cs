@@ -377,7 +377,8 @@ public sealed record SketchView(
         void Dimension(SketchConstraint c, System.Collections.Immutable.ImmutableArray<string> r, SketchMark kind, SketchDrawing.Line? line)
         {
             var written = line?.Value;
-            var measured = solution.Measure(c.Id);
+            var measure = solution.Measure(c.Id);
+            var measured = measure.Distance ?? measure.Angle!.Value.Degrees;
             var angle = c.Kind is SketchConstraintKind.Angle or SketchConstraintKind.SweepAngle;
             // A length in the document's unit (D8 of docs/format-4.md), as every length is shown.
             var number = angle ? $"{Round(measured)}°" : Round(length.FromValue(measured));

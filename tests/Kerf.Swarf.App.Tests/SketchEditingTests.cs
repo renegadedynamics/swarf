@@ -88,7 +88,7 @@ public sealed class SketchEditingTests
         Assert.Equal(length.Id, Assert.IsType<NodeReference>(ValueOf(store.State, "length bottom")).Node);
         await Type(store, "length bottom", "length / 2");
         Assert.True(Expressions.Is(ValueOf(store.State, "length bottom")));
-        Assert.Equal(25, SketchView.Of(store.State, store.State.Sketching!.Node)!.Solution.Measure(Id(store.State, "length bottom")), 9);
+        Assert.Equal(25, SketchView.Of(store.State, store.State.Sketching!.Node)!.Solution.Measure(Id(store.State, "length bottom")).Distance!.Value, 9);
     }
 
     [Fact]

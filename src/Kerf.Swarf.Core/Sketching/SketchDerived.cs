@@ -338,7 +338,7 @@ public static class SketchDerived
             var rule = RuleOf(copy);
             var radius = stopped.Entities.FirstOrDefault(e => e.Id == original) switch { SketchCircle c => c.Radius, SketchArc a => Apart(a.Center, a.Start), _ => double.NaN };
             return new Trouble(degenerate.Code.Value, $"{copy} would pass through {original}'s centre: {original}'s radius comes to {N(radius)} mm as the sketch solves, and " +
-                                                      $"{rule} is {N(System.Math.Abs(offset.Value ?? 0))} mm inside it. Make {rule}'s distance less than {original}'s radius, or {original} larger",
+                                                      $"{rule} is {N(System.Math.Abs(offset.Distance ?? 0))} mm inside it. Make {rule}'s distance less than {original}'s radius, or {original} larger",
                 [rule, copy, original]);
         }
 
@@ -359,7 +359,7 @@ public static class SketchDerived
                 : kinds.Any(k => k.C?.Kind == SketchConstraintKind.Offset)
                     ? $"{rule}'s distance (an offset keeps the distance you set, which the solve can't change)"
                 : kinds.FirstOrDefault(k => k.Part == "step]-length").C is { } length
-                    ? $"{rule}'s spacing ({N(length.Value ?? 0)} mm from one copy to the next, a value you set; leave it out, and it is driven: the solve sets it)"
+                    ? $"{rule}'s spacing ({N(length.Distance ?? 0)} mm from one copy to the next, a value you set; leave it out, and it is driven: the solve sets it)"
                 : Length("step]-end") is { } end
                     ? $"{rule}'s spacing ({end} mm from one copy to the next, a value you set; leave it out, and it is driven: the solve sets it)"
                 : kinds.Any(k => k.Part is "step]-on" or "step]-angle")
@@ -587,7 +587,7 @@ public static class SketchDerived
             sketch = t.Kind switch
             {
                 "translated" => sketch.Translated(t.Id, r[0], r[1], r[2], t.K),
-                "rotated" => sketch.Rotated(t.Id, r[0], r[1], r[2], Angle.FromDegrees(t.Value), t.K),
+                "rotated" => sketch.Rotated(t.Id, r[0], r[1], r[2], Kerf.Geometry.Angle.FromDegrees(t.Value), t.K),
                 "offset" => sketch.Offset(t.Id, r[0], r[1], t.Value, t.Ends),
                 "coincident" => sketch.Coincident(t.Id, r[0], r[1]),
                 "on" => sketch.On(t.Id, r[0], r[1]),
@@ -596,7 +596,7 @@ public static class SketchDerived
                 "fix-at" => sketch.Fix(t.Id, r[0], new Point2D(0, 0)),
                 "fix-end" => sketch.Fix(t.Id, r[0], t.At),
                 "length" => sketch.Length(t.Id, r[0], t.Value),
-                "angle" => sketch.Angle(t.Id, r[0], r[1], Angle.FromDegrees(t.Value)),
+                "angle" => sketch.Angle(t.Id, r[0], r[1], Kerf.Geometry.Angle.FromDegrees(t.Value)),
                 _ => throw new System.ArgumentException($"Swarf adds no constraint of the kind {t.Kind}.", nameof(derived)),
             };
         }
@@ -627,7 +627,7 @@ public static class SketchDerived
     private static ConstrainedSketch Readd(ConstrainedSketch s, SketchConstraint c)
     {
         var (id, r) = (c.Id, c.References);
-        var v = c.IsDriven ? null : c.Value;
+        var v = c.IsDriven ? null : c.Distance ?? c.Angle?.Degrees;
         return c.Kind switch
         {
             SketchConstraintKind.Coincident => s.Coincident(id, r[0], r[1]),
@@ -649,13 +649,13 @@ public static class SketchDerived
             SketchConstraintKind.Length => v is { } l ? s.Length(id, r[0], l) : s.Length(id, r[0]),
             SketchConstraintKind.Radius => v is { } q ? s.Radius(id, r[0], q) : s.Radius(id, r[0]),
             SketchConstraintKind.Diameter => v is { } dd ? s.Diameter(id, r[0], dd) : s.Diameter(id, r[0]),
-            SketchConstraintKind.Angle => v is { } a ? s.Angle(id, r[0], r[1], Angle.FromDegrees(a)) : s.Angle(id, r[0], r[1]),
-            SketchConstraintKind.SweepAngle => v is { } w ? s.SweepAngle(id, r[0], Angle.FromDegrees(w)) : s.SweepAngle(id, r[0]),
+            SketchConstraintKind.Angle => v is { } a ? s.Angle(id, r[0], r[1], Kerf.Geometry.Angle.FromDegrees(a)) : s.Angle(id, r[0], r[1]),
+            SketchConstraintKind.SweepAngle => v is { } w ? s.SweepAngle(id, r[0], Kerf.Geometry.Angle.FromDegrees(w)) : s.SweepAngle(id, r[0]),
             SketchConstraintKind.MajorRadius => v is { } m ? s.MajorRadius(id, r[0], m) : s.MajorRadius(id, r[0]),
             SketchConstraintKind.MinorRadius => v is { } n ? s.MinorRadius(id, r[0], n) : s.MinorRadius(id, r[0]),
             SketchConstraintKind.Translated => s.Translated(id, r[0], r[1], r[2], c.Multiplier),
-            SketchConstraintKind.Rotated => s.Rotated(id, r[0], r[1], r[2], Angle.FromDegrees(c.Value ?? 0), c.Multiplier),
-            SketchConstraintKind.Offset => s.Offset(id, r[0], r[1], c.Value ?? 0, c.Ends),
+            SketchConstraintKind.Rotated => s.Rotated(id, r[0], r[1], r[2], c.Angle ?? Kerf.Geometry.Angle.FromDegrees(0), c.Multiplier),
+            SketchConstraintKind.Offset => s.Offset(id, r[0], r[1], c.Distance ?? 0, c.Ends),
             _ => throw new System.NotSupportedException($"A sketch with a {c.Kind} constraint can't be built again yet."),
         };
     }

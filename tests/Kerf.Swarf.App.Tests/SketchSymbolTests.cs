@@ -33,7 +33,7 @@ public sealed class SketchSymbolTests
     public void The_measure_tools_words_are_in_the_apps_typeface()
     {
         var inter = new Typeface(new FontFamily("avares://Avalonia.Fonts.Inter/Assets#Inter")).GlyphTypeface;
-        Part pin = new Cylinder(6, 10), quarter = new Cylinder(10, 5, arcSize: Angle.FromDegrees(90));
+        Part pin = new Cylinder(6, 10), quarter = new Cylinder(10, 5, sweepAngle: Angle.FromDegrees(90));
         foreach (var (part, name) in new[] { (pin, "pin"), (quarter, "quarter") })
         {
             ModelShape shape = part;

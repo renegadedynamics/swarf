@@ -56,7 +56,7 @@ public static partial class SketchCommands
                 // inches to six (1/64 in reads back exactly), so the solver's noise (29.999999999999996) isn't shown as a
                 // size. Enter with it as it opened changes nothing (EditApply), so the rounding is never written unless
                 // it's typed.
-                var measured = SketchView.Of(s, m.Node)?.Solution.Measure(dimension) ?? 0;
+                var measured = SketchView.Of(s, m.Node)?.Solution.Measure(dimension) is { } measure ? measure.Distance ?? measure.Angle!.Value.Degrees : 0;
                 var angle = kind == Core.Values.Dimension.Angle;
                 var places = angle || s.Graph.Settings.Length == NumberUnit.Millimetre ? 4 : 6;
                 var shown = Math.Round(angle ? measured : s.Graph.Settings.Length.FromValue(measured), places) + 0.0; // never "-0"

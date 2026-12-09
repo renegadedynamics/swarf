@@ -1554,7 +1554,7 @@ public static partial class SketchNodes
                 _ when Drawing.Drawn.Contains(item.Kind) => Entity(solution.Entity(item.Id), free.TryGetValue(item.Id, out var loose) ? loose : null, item.Id),
                 // A pattern's copies, or an offset's curves, as the solve holds them (C20).
                 _ when item.IsDerived => DerivedValue(item, input.Items, solved ??= solution.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal)),
-                _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id), item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
+                _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id) is var measure ? measure.Distance ?? measure.Angle!.Value.Degrees : 0, item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
             var said = warnings.Where(x => x.Ids.Contains(item.Id)).Select(ConstrainedSketches.NoticeOf).ToList();

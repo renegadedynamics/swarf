@@ -136,7 +136,7 @@ public sealed class MeasuringTests
     public void An_arc_its_angle()
     {
         // A quarter of a cylinder: its curved edges are quarter circles, 90°.
-        Part quarter = new Cylinder(10, 5, arcSize: Angle.FromDegrees(90));
+        Part quarter = new Cylinder(10, 5, sweepAngle: Angle.FromDegrees(90));
         var arc = Edge(quarter, e => e.GeomType == GeometryKind.Circle);
         var m = Measuring.Picks(quarter, [arc], Mm, "quarter");
         Assert.Equal("90°", Of(m, "Angle"));

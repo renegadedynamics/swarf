@@ -263,9 +263,10 @@ public static class SketchFollow
             start = Drawn(measured.Sketch);
             foreach (var c in sketch.Constraints)
             {
-                if (!c.IsDriven && c.Value is { } now && Measurable(c.Kind))
+                if (!c.IsDriven && (c.Distance ?? c.Angle?.Degrees) is { } now && Measurable(c.Kind))
                 {
-                    var from = measured.Measure(c.Id);
+                    var measure = measured.Measure(c.Id);
+                    var from = measure.Distance ?? measure.Angle!.Value.Degrees;
                     var by = now - from;
                     if (c.Kind == SketchConstraintKind.Angle)
                     {
@@ -303,7 +304,7 @@ public static class SketchFollow
         double? Value(SketchConstraint c, double t) =>
             c.IsDriven ? null
             : t < 1 && values.TryGetValue(c.Id, out var v) ? (c.Kind == SketchConstraintKind.Angle ? v.From + t * v.By : System.Math.Max(0, v.From + t * v.By))
-            : c.Value;
+            : (c.Distance ?? c.Angle?.Degrees);
 
         // The smallest step, as a part of the way: 2⁻²⁴ of it, or less on a long way, so that it never moves anything by more
         // than the first step may (a ten-thousandth of a millimetre); never less than 2⁻⁴⁴, which is still 256 times what a
@@ -1417,8 +1418,8 @@ public static class SketchFollow
                 // A pattern's or an offset's copy held to what it copies (request 36): its turn and its distance are fixed
                 // values, never followed from one to another.
                 SketchConstraintKind.Translated => made.Translated(c.Id, r[0], r[1], r[2], c.Multiplier),
-                SketchConstraintKind.Rotated => made.Rotated(c.Id, r[0], r[1], r[2], Angle.FromDegrees(c.Value ?? 0), c.Multiplier),
-                SketchConstraintKind.Offset => made.Offset(c.Id, r[0], r[1], c.Value ?? 0, c.Ends),
+                SketchConstraintKind.Rotated => made.Rotated(c.Id, r[0], r[1], r[2], c.Angle ?? Angle.FromDegrees(0), c.Multiplier),
+                SketchConstraintKind.Offset => made.Offset(c.Id, r[0], r[1], c.Distance ?? 0, c.Ends),
                 _ => throw new System.NotSupportedException($"A sketch with a {c.Kind} constraint can't follow its model edges yet."),
             };
         }
