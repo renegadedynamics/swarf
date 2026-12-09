@@ -361,9 +361,10 @@ public static partial class BuiltIn
         // The tool's own warnings are the node's, as the cut's are (C10): Kerf gives them on its result alone.
         var made = Warned.Kept(kind switch
         {
-            "counterbored" => CounterBoreHole.Make(size.Radius, size.HeadRadius, size.BoreDepth, depth),
-            "countersunk" => CounterSinkHole.Make(size.Radius, size.HeadRadius, depth, Angle.FromDegrees(size.Angle)),
-            _ => global::Kerf.Modeling.Hole.Make(size.Radius, depth),
+            // Each object's own Make from Kerf 0.11.0 (its decision 52001), as a Part, so the arms are one result.
+            "counterbored" => CounterBoreHole.Make(size.Radius, size.HeadRadius, size.BoreDepth, depth).Map(h => (Part)h),
+            "countersunk" => CounterSinkHole.Make(size.Radius, size.HeadRadius, depth, Angle.FromDegrees(size.Angle)).Map(h => (Part)h),
+            _ => global::Kerf.Modeling.Hole.Make(size.Radius, depth).Map(h => (Part)h),
         });
         if (!made.TryGetValue(out var hole))
         {
@@ -1114,7 +1115,7 @@ public static partial class BuiltIn
         {
             var insert = (ChoiceValue)e.Literal("insert")!;
             var row = insert.Row ?? throw new InvalidOperationException($"The insert {insert.Choice} reached the export without its row.");
-            return $"Drilled({e["target"]}, {places}, Warned.Kept(MakeHole({Results.CSharp(row.Number("diameter") / 2)} /* {row.Key} insert */, {depth})).Value)";
+            return $"Drilled({e["target"]}, {places}, Warned.Kept(Hole.Make({Results.CSharp(row.Number("diameter") / 2)} /* {row.Key} insert */, {depth})).Value)";
         }
 
         var size = (ChoiceValue)e.Literal("size")!;
@@ -1132,9 +1133,9 @@ public static partial class BuiltIn
 
         var hole = kind switch
         {
-            "counterbored" => $"MakeCounterBoreHole({radius}, {head}, {bore}, {depth})",
-            "countersunk" => $"MakeCounterSinkHole({radius}, {head}, {depth}, {angle})",
-            _ => $"MakeHole({radius}, {depth})",
+            "counterbored" => $"CounterBoreHole.Make({radius}, {head}, {bore}, {depth})",
+            "countersunk" => $"CounterSinkHole.Make({radius}, {head}, {depth}, Angle.FromDegrees({angle}))",
+            _ => $"Hole.Make({radius}, {depth})",
         };
         // The tool made once and its warnings kept, as the node makes and keeps it, then cut at every place.
         return $"Drilled({e["target"]}, HoleLocations({e["target"]}, {e["at"]}), Warned.Kept({hole}).Value)";

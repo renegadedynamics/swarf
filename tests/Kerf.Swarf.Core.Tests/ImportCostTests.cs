@@ -145,7 +145,7 @@ public sealed class ImportCostTests
         // A STEP of many filleted boxes in a row, by Kerf's writer.
         foreach (var count in new[] { 10, 200 })
         {
-            var boxes = Enumerable.Range(0, count).Select(i => (Kerf.Topology.Shape)(Solid)global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(15 * i, 0, 0)))).ToList();
+            var boxes = Enumerable.Range(0, count).Select(i => (Kerf.Topology.Shape)global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(15 * i, 0, 0)))).ToList();
             using var stream = new MemoryStream();
             Exporters3D.ExportStep(new Part(boxes), stream, StepWriteOptions.Default with { Timestamp = "2026-11-22T00:00:00" }, Token);
             var step = stream.ToArray();

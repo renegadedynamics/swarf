@@ -10,7 +10,7 @@ namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
 /// Curves that cross where they aren't joined (C20, proposed 21 November 2026). Kerf makes a sketch's faces from every
-/// bounded area its curves enclose (MakeRegions), so curves crossing split the faces there; and Swarf takes curves whose
+/// bounded area its curves enclose (FindRegions), so curves crossing split the faces there; and Swarf takes curves whose
 /// ends are joined to nothing as open (a path), so a # of four lines makes no face. Each is said, with what it means and
 /// what to do; construction, touching and a plain path say nothing.
 /// </summary>
@@ -118,7 +118,7 @@ public sealed class SketchCrossingTests
         Assert.Null(Said(helpers, Crossings.Code));
     }
 
-    // Kerf's code for curves that enclose nothing (MakeRegions' warning).
+    // Kerf's code for curves that enclose nothing (FindRegions' warning).
     private const string EncloseNothing = "modeling.curves-enclose-nothing";
 
     [Fact]

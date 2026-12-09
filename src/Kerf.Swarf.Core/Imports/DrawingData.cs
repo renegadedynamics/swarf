@@ -1718,7 +1718,7 @@ public static partial class DrawingSketch
 
     private static string RecipeCode(Recipe recipe, Planned plan) => recipe switch
     {
-        FaceOf f => $"Mended(Face.Make({WireCode(plan.Loops[f.Outer])}, new Wire[] {{ {string.Join(", ", f.Holes.Select(h => WireCode(plan.Loops[h])))} }}))",
+        FaceOf f => $"Mended(Kerf.Construction.ShapeFactory.FromWires({WireCode(plan.Loops[f.Outer])}, new Wire[] {{ {string.Join(", ", f.Holes.Select(h => WireCode(plan.Loops[h])))} }}, planarOnly: true, fix: true).Value)",
         RegionsOf r => RegionsCode(r, plan),
         United u => $"DrawingUnited(new Shape[] {{ {string.Join(", ", u.Parts.Select(p => RecipeCode(p, plan)))} }})",
         _ => throw new Export.ExportException(Export.ExportException.Unwritten, "A drawing's face of a kind Swarf can't write."),
@@ -1736,26 +1736,41 @@ public static partial class DrawingSketch
     }
 
     private static string WireCode(IReadOnlyList<Piece> pieces) => pieces.All(p => p is LinePiece)
-        ? $"Wire.MakePolygon(new[] {{ {string.Join(", ", pieces.Select(p => P(p.Start)))} }})"
-        : $"Wire.Make(new[] {{ {string.Join(", ", pieces.Select(EdgeCode))} }})";
+        ? $"Kerf.Construction.ShapeFactory.Polygon(new[] {{ {string.Join(", ", pieces.Select(p => P(p.Start)))} }}, closed: true).Value"
+        : $"Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(new[] {{ {string.Join(", ", pieces.Select(EdgeCode))} }}).Value";
 
     private static string EdgeCode(Piece piece) => piece switch
     {
-        LinePiece l => $"Edge.MakeLine({P(l.From)}, {P(l.To)})",
-        BezierPiece b => $"Edge.MakeBezier(new[] {{ {string.Join(", ", b.Points.Select(P))} }})",
+        LinePiece l => $"Kerf.Construction.ShapeFactory.Line({P(l.From)}, {P(l.To)}).Value",
+        BezierPiece b => $"new Bezier(new[] {{ {string.Join(", ", b.Points.Select(P))} }}).Edge",
         ConicPiece c => ConicCode(c),
-        SplinePiece s => $"Edge.MakeBSpline(new[] {{ {string.Join(", ", s.Control.Select(P))} }}, new[] {{ {string.Join(", ", s.Knots.Select(Operations.Results.CSharp))} }}, {s.Degree}" +
-                         (s.Weights is null ? ")" : $", new[] {{ {string.Join(", ", s.Weights.Select(Operations.Results.CSharp))} }})"),
+        SplinePiece s => $"new BSpline(new[] {{ {string.Join(", ", s.Control.Select(P))} }}, new[] {{ {string.Join(", ", s.Knots.Select(Operations.Results.CSharp))} }}, {s.Degree}" +
+                         (s.Weights is null ? ").Edge" : $", new[] {{ {string.Join(", ", s.Weights.Select(Operations.Results.CSharp))} }}).Edge"),
         _ => throw new Export.ExportException(Export.ExportException.Unwritten, "A drawing's curve of a kind Swarf can't write."),
     };
 
     private static string ConicCode(ConicPiece c)
     {
-        var plane = $"new Plane({P(c.Centre)}, new Vector3D({Operations.Results.CSharp(c.Axis.X)}, {Operations.Results.CSharp(c.Axis.Y)}, 0.0), new Vector3D(0.0, 0.0, 1.0))";
+        static string N(double x) => Operations.Results.CSharp(x);
+        var plane = $"Frame3D.At({P(c.Centre)}, new Vector3D({N(c.Axis.X)}, {N(c.Axis.Y)}, 0.0), new Vector3D(0.0, 0.0, 1.0))";
         var (from, to) = ConicAngles(c);
-        return IsCircle(c)
-            ? $"Edge.MakeCircle({Operations.Results.CSharp(c.Major)}, {plane}, {Operations.Results.CSharp(from)}, {Operations.Results.CSharp(to)})"
-            : $"Edge.MakeEllipse({Operations.Results.CSharp(c.Major)}, {Operations.Results.CSharp(c.Minor)}, {plane}, {Operations.Results.CSharp(from)}, {Operations.Results.CSharp(to)})";
+        // As Conic makes it (Edge.MakeCircle and MakeEllipse went in Kerf 0.11.0).
+        if (IsCircle(c))
+        {
+            var circle = $"new Circle3D({plane}, {N(c.Major)})";
+            return from == to ? $"Kerf.Construction.ShapeFactory.Circle({circle}).Value"
+                : $"Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc({circle}, Angle.FromDegrees({N(from)}), Angle.FromDegrees({N(to)})).Value).Value";
+        }
+
+        var ellipse = $"Ellipse3D.FromRadii({plane}, {N(c.Major)}, {N(c.Minor)})";
+        if (from == to)
+        {
+            return $"Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D({ellipse})).Value";
+        }
+
+        const double degree = Math.PI / 180;
+        var turned = c.Minor > c.Major ? 90 * degree : 0;
+        return $"Kerf.Construction.ShapeFactory.Arc({ellipse}, Angle.FromRadians({N(from * degree - turned)}), Angle.FromRadians({N(to * degree - turned)})).Value";
     }
 
     private static string P(P2 p) => $"new Point3D({Operations.Results.CSharp(p.X)}, {Operations.Results.CSharp(p.Y)}, 0.0)";
@@ -1937,7 +1952,25 @@ public static partial class DrawingSketch
     {
         var plane = Frame3D.At(c.Centre.To3D(), new Vector3D(c.Axis.X, c.Axis.Y, 0), new Vector3D(0, 0, 1));
         var (from, to) = ConicAngles(c);
-        return IsCircle(c) ? global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(plane, c.Major), Angle.FromDegrees(from), Angle.FromDegrees(to)).Value).Value : Edge.MakeEllipse(c.Major, c.Minor, plane, Angle.FromDegrees(from), Angle.FromDegrees(to));
+        // Kerf.Modeling's Edge.MakeCircle and MakeEllipse went in Kerf 0.11.0 (its decision 52003); written here as they made
+        // them: a whole conic where the two angles are the same, else the arc counterclockwise from one to the other, an
+        // ellipse whose y radius is the larger turned a quarter (Ellipse3D.FromRadii), its angles taken back by as much.
+        if (IsCircle(c))
+        {
+            var circle = new Circle3D(plane, c.Major);
+            return from == to ? global::Kerf.Construction.ShapeFactory.Circle(circle).Value
+                : global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(circle, Angle.FromDegrees(from), Angle.FromDegrees(to)).Value).Value;
+        }
+
+        var ellipse = Ellipse3D.FromRadii(plane, c.Major, c.Minor);
+        if (from == to)
+        {
+            return global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(ellipse)).Value;
+        }
+
+        const double degree = Math.PI / 180;
+        var turned = c.Minor > c.Major ? 90 * degree : 0;
+        return global::Kerf.Construction.ShapeFactory.Arc(ellipse, Angle.FromRadians(from * degree - turned), Angle.FromRadians(to * degree - turned)).Value;
     }
 
     // Points this far from the origin (a kilometre) aren't a drawing of a part.

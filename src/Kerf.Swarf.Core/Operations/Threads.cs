@@ -142,8 +142,8 @@ public static class Threads
 
             var end = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. profile.Select(p => new Point3D(p.R, 0, centre + p.Z))], closed: true).Value, planarOnly: true, fix: true).Value;
             faces.Add(end);
-            faces.Add((Face)end.Moved(Placement.Translation(new Vector3D(0, 0, turns * pitch))));
-            made = new Part(global::Kerf.Healing.HealingOperations.MakeSolid(Shell.Make(faces, 1e-6)).Value.Shape);
+            faces.Add(end.Moved(Placement.Translation(new Vector3D(0, 0, turns * pitch))));
+            made = new Part(global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(f => (Shape)f), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape);
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
@@ -989,7 +989,7 @@ public static class Threads
             // Sewn, then the sleeves' end rings made one with the faces they lie in (Kerf's same-domain unify, as a Boolean's
             // result is cleaned): so the part's top is one face with the thread's mouth in it, as a cut gives, and a selector
             // of "the top face", a sketch or a Shell on it, finds one (the review: two faces broke the next step).
-            made = new Part(global::Kerf.Healing.HealingOperations.MakeSolid(Shell.Make(faces, 1e-6)).Value.Shape).Clean();
+            made = new Part(global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(f => (Shape)f), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape).Clean();
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {

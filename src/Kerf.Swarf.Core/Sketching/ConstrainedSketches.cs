@@ -7,7 +7,7 @@ namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
 /// A sketch node's result (C20, docs/constrained-sketches.md): its nodes, read for the solver (<see cref="SketchInput"/>),
-/// solved by Kerf.Sketching with its dimensions' values, and the faces its curves enclose (Kerf's MakeRegions, as the Regions node), construction left
+/// solved by Kerf.Sketching with its dimensions' values, and the faces its curves enclose (Kerf's FindRegions, as the Regions node), construction left
 /// out, with its points (those that aren't construction) as points of the sketch, where holes go. Wrong is loud: a solve that fails is the node's error, in Kerf's words; one that succeeds but isn't finished (free
 /// geometry, a redundant constraint, a flip from the drawing) says so in a warning.
 /// </summary>

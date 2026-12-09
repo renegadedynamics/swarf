@@ -168,7 +168,7 @@ public sealed class EditableUiTests
         Kerf.Topology.Shape plate = global::Kerf.Construction.Primitives.Box(60, 40, 5).Value.Shape;
         foreach (var (x, y) in holes)
         {
-            plate = plate - (Solid)global::Kerf.Construction.Primitives.Cylinder(4, 5).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(x, y, 0)));
+            plate = plate - global::Kerf.Construction.Primitives.Cylinder(4, 5).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(x, y, 0)));
         }
 
         return plate;

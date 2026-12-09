@@ -27,7 +27,7 @@ public sealed class MovedMeshTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static Shape Box(double l, double w, double h, double x, double y, double z) =>
-        (Solid)global::Kerf.Construction.Primitives.Box(l, w, h).Value.Shape.Moved(Placement.Translation(new Vector3D(x, y, z)));
+        global::Kerf.Construction.Primitives.Box(l, w, h).Value.Shape.Moved(Placement.Translation(new Vector3D(x, y, z)));
 
     // Request 47's part: a 40 × 20 × 10 block with a 5 mm boss, each moved before they are joined.
     private static Shape Joined() => (new Part(Box(40, 20, 10, -20, -10, 0)) + Box(5, 5, 5, 12.5, 2.5, 10)).Shape;
@@ -44,7 +44,7 @@ public sealed class MovedMeshTests
             case "join":
                 return Joined();
             case "cut":
-                return new Part(Box(40, 20, 10, -20, -10, 0)).Subtract(new Part((Solid)global::Kerf.Construction.Primitives.Cylinder(4, 30).Value.Shape.Moved(Placement.Translation(new Vector3D(10, 0, -5))))).Value.Shape;
+                return new Part(Box(40, 20, 10, -20, -10, 0)).Subtract(new Part(global::Kerf.Construction.Primitives.Cylinder(4, 30).Value.Shape.Moved(Placement.Translation(new Vector3D(10, 0, -5))))).Value.Shape;
             case "fillet":
                 var joined = Joined();
                 return Kerf.Modeling.Operations.Fillet(joined, joined.Edges().Where(e => e.Center().Z > 14.9).ToList(), 1).Value.Shape;
@@ -112,7 +112,7 @@ public sealed class MovedMeshTests
     }
 
     private static Shape Holed(double far) =>
-        new Part(Box(10, 10, 10, far, far, 0)).Subtract(new Part((Solid)global::Kerf.Construction.Primitives.Cylinder(0.05, 30).Value.Shape.Moved(Placement.Translation(new Vector3D(far + 5, far + 5, -5))))).Value.Shape;
+        new Part(Box(10, 10, 10, far, far, 0)).Subtract(new Part(global::Kerf.Construction.Primitives.Cylinder(0.05, 30).Value.Shape.Moved(Placement.Translation(new Vector3D(far + 5, far + 5, -5))))).Value.Shape;
 
     // The review's finding (23 November 2026): a part drawn a long way off and moved home lost what single precision can't
     // hold where it was drawn (steps of 0.0625 mm at 1e6), as its points were first made one where they were drawn. The file

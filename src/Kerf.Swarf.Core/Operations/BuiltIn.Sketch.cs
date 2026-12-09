@@ -81,7 +81,7 @@ public static partial class BuiltIn
 
     /// <summary>
     /// Text as a sketch of its letters' faces (holes as holes), to extrude: onto a face to emboss, into it to engrave
-    /// (C22's Join or Cut). Kerf's MakeText, in Liberation Sans unless another font is named; a font that isn't there is
+    /// (C22's Join or Cut). Kerf's Text.Make, in Liberation Sans unless another font is named; a font that isn't there is
     /// replaced by Liberation Sans with a warning, and a character the font lacks is an error naming it.
     /// </summary>
     private static Operation Text() => new()
@@ -133,7 +133,7 @@ public static partial class BuiltIn
             // face whose selection changed, a plane node's own) are the text's too, as a Sketch's are.
             return OnPlane(new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) }, (PlaneValue)i["plane"]);
         },
-        Export = e => OnPlane(e, $"Warned.Kept(MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
+        Export = e => OnPlane(e, $"Warned.Kept(Text.Make({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
                                  $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
                                  $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)}))).Value"),
     };
@@ -276,7 +276,7 @@ public static partial class BuiltIn
         },
         // The input is a curve, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
         // as plain as it can be, that gives Kerf the same curves.
-        Export = e => $"Warned.Kept(MakeRegions(((object){e["curves"]}) switch {{ ImmutableList<Curve> o => o.Cast<IShape>(), Sketch s => s.Edges().Cast<IShape>(), " +
+        Export = e => $"Warned.Kept(FindRegions(((object){e["curves"]}) switch {{ ImmutableList<Curve> o => o.Cast<IShape>(), Sketch s => s.Edges().Cast<IShape>(), " +
                       "System.Collections.IEnumerable l => l.Cast<object>().SelectMany(item => item switch { ImmutableList<Curve> o => o.Cast<IShape>(), " +
                       "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes curves and sketches.\") }), " +
                       "_ => throw new ArgumentException(\"Regions takes curves and sketches.\") })).Value",

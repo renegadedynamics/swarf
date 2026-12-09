@@ -23,7 +23,7 @@ public sealed class PrintGeometryTests
         PrintGeometry.Check([new PrintItem(new Part(shape), [0])], down ?? Down, limits ?? PrintLimits.Default, walls, cancellationToken: Token);
 
     private static Shape Box(double x, double y, double z, double atX = 0, double atY = 0, double atZ = 0) =>
-        (Solid)global::Kerf.Construction.Primitives.Box(x, y, z).Value.Shape.Moved(Placement.Translation(new Vector3D(atX, atY, atZ)));
+        global::Kerf.Construction.Primitives.Box(x, y, z).Value.Shape.Moved(Placement.Translation(new Vector3D(atX, atY, atZ)));
 
     private static IEnumerable<PrintRegion> Of(PrintFound found, PrintRegionKind kind) => found.Regions.Where(r => r.Kind == kind);
 
@@ -219,7 +219,7 @@ public sealed class PrintGeometryTests
     public void A_wedge_is_thin_from_where_it_reaches_the_limit_to_its_edge()
     {
         // 50 long, 5 high at x = 0 and nothing at x = 50: 5(1 − x/50) < 0.8 − 0.02 from x = 42.2 on.
-        var wedge = Solid.MakeWedge(50, 5, 20, 0, 0, 0, 20);
+        var wedge = global::Kerf.Construction.Primitives.Wedge(50, 5, 20, new global::Kerf.Construction.WedgeOptions { TopMinimum = (0, 0), TopMaximum = (0, 20) }).Value.Shape;
         var found = Check(wedge);
         var thin = Assert.Single(Of(found, PrintRegionKind.ThinWall));
         Assert.InRange(thin.Box.Min.X, 42.2 - 0.5, 42.2 + 0.5);
@@ -237,7 +237,7 @@ public sealed class PrintGeometryTests
         foreach (var degrees in new[] { 35.0, 45.0 })
         {
             var half = Math.Tan(degrees / 2 * Math.PI / 180) * 5;
-            var rib = Solid.MakeWedge(0.4 + 2 * half, 5, 20, half, 0, half + 0.4, 20);
+            var rib = global::Kerf.Construction.Primitives.Wedge(0.4 + 2 * half, 5, 20, new global::Kerf.Construction.WedgeOptions { TopMinimum = (half, 0), TopMaximum = (half + 0.4, 20) }).Value.Shape;
             var found = Check(rib);
             Assert.True(Of(found, PrintRegionKind.ThinWall).Count() == 1, string.Join("; ", Of(found, PrintRegionKind.ThinWall).Select(e => $"{e.Box.Min}-{e.Box.Max} {e.Figure} f{string.Join(",", e.Faces)}")));
             var wall = Assert.Single(Of(found, PrintRegionKind.ThinWall));

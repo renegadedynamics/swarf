@@ -287,7 +287,7 @@ public sealed class BooleansInNodesTests
         // The exported program's own helpers keep what Kerf warns of each union and of the regions (in Warned.Said), as the
         // node keeps them on its value.
         Assert.Contains("Warned.Kept(level[2 * i].Add(level[2 * i + 1])).Value", BuiltIn.ImportsExportedCode, StringComparison.Ordinal);
-        Assert.Contains("Warned.Kept(MakeRegions(", BuiltIn.ImportsExportedCode, StringComparison.Ordinal);
+        Assert.Contains("Warned.Kept(FindRegions(", BuiltIn.ImportsExportedCode, StringComparison.Ordinal);
     }
 
     [Fact]

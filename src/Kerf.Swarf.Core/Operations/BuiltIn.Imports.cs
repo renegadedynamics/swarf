@@ -721,7 +721,7 @@ public static partial class BuiltIn
             /// <summary>Kerf's regions of some curves, those at the places given (what a drawing paints, as Swarf worked it out).</summary>
             private static Shape DrawingRegions(Edge[] curves, int[] kept)
             {
-                var faces = Warned.Kept(MakeRegions(curves.Select(e => (IShape)e))).Value.Faces();
+                var faces = Warned.Kept(FindRegions(curves.Select(e => (IShape)e))).Value.Faces();
                 return new Sketch(kept.Select(k => (Shape)faces[k])).Shape;
             }
 

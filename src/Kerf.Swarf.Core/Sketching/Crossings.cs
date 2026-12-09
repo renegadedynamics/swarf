@@ -7,7 +7,7 @@ namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
 /// Where a sketch's curves cross without being joined, and where its open ends nearly meet (C20, proposed 21 November
-/// 2026). Kerf makes a sketch's faces from every bounded area its curves enclose (MakeRegions: Fusion's profiles), so
+/// 2026). Kerf makes a sketch's faces from every bounded area its curves enclose (FindRegions: Fusion's profiles), so
 /// curves that cross split the faces there, and a profile dragged through itself becomes the pieces between the crossings,
 /// not the outline drawn; and Swarf takes curves whose ends are joined to nothing as open curves (a path, docs/sketch-nodes.md
 /// decision 2), so four lines crossing like a # make no face at all. Either may be what the maker meant, and either may not,

@@ -116,7 +116,7 @@ public sealed class ImportTests
         // unnamed notice alone. Then, in turn, each context's length unit taken out as well: that context's part is read
         // as millimetres (25.4 times too small, beside the rest), so the no-unit warning is given, naming it, with the
         // unnamed notice beside it (the review's pair-in-strip-1-unnamed.step).
-        var assembly = new Assembly([new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "left"), new Part((Solid)global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
+        var assembly = new Assembly([new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "left"), new Part(global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
         var text = Regex.Replace(Encoding.ASCII.GetString(Step(assembly, LengthUnit.Inch)), @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
         var all = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Encoding.ASCII.GetBytes(text)));
         Assert.Single(all.Warnings, w => w.Code == "swarf.import-step-unit-unnamed");
@@ -240,7 +240,7 @@ public sealed class ImportTests
         // Kerf's reader checks every part's context (Kerf 0.10.0, its decision 4704), as Swarf's own reading of the units
         // did: each part's unit made metres in its turn gives two units, said; and each part's unit taken out is said too,
         // which Swarf's own reading missed where another part declared one.
-        var assembly = new Assembly([new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "left"), new Part((Solid)global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
+        var assembly = new Assembly([new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "left"), new Part(global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
         var text = Encoding.ASCII.GetString(Step(assembly));
         var millimetres = Regex.Matches(text, @"#(\d+)\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)[^;]*SI_UNIT\s*\(\s*\.MILLI\.\s*,\s*\.METRE\.\s*\)").ToList();
         Assert.True(millimetres.Count >= 2, $"{millimetres.Count} length units");
@@ -272,7 +272,7 @@ public sealed class ImportTests
     [Fact]
     public async Task Several_solids_are_bodies_named_as_the_file_names_them()
     {
-        var assembly = new Assembly([new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "left"), new Part((Solid)global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
+        var assembly = new Assembly([new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, "left"), new Part(global::Kerf.Construction.Primitives.Cylinder(1, 2).Value.Shape.Moved(Placement.Translation(new Vector3D(5, 0, 0))), "right")], "both");
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Step(assembly)));
         Assert.Equal(2, value.Part.Solids().Count);
         Assert.Equal(["left", "right"], value.BodyNames);
@@ -956,7 +956,7 @@ public sealed class ImportTests
         var graph = Graph.Of(step, drawing, mesh, solid);
         var code = CSharpExport.Export(graph);
         Assert.Contains("ImportedStep(Convert.FromBase64String(", code, StringComparison.Ordinal);
-        Assert.Contains("Wire.MakePolygon(", code, StringComparison.Ordinal);
+        Assert.Contains("Kerf.Construction.ShapeFactory.Polygon(", code, StringComparison.Ordinal);
         var built = ExportTests.Run(code);
         var results = await new Evaluator { Caches = false }.Evaluate(graph, Token);
         Assert.Equal(((PartValue)results[solid.Id]).Part.Volume, ((Shape)(Part)built).Volume, 6);

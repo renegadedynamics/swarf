@@ -722,8 +722,8 @@ public sealed partial class Drawing
     /// closed loops (SketchFaces, written into the program), as the node keeps them.</param>
     public string CSharp(Func<string, string> node, string indent, Func<string, string>? reference = null, string? was = null, bool everyClosedPath = false) =>
         everyClosedPath
-            ? $"((Func<SketchSolution, Sketch>)(s => SketchFaces.Nested(Warned.Kept(MakeRegions({Edges("s")})).Value, {NamedEdges("s")})))({CSharpSolved(node, indent, reference, was)})"
-            : $"Warned.Kept(MakeRegions({Edges(CSharpSolved(node, indent, reference, was))})).Value";
+            ? $"((Func<SketchSolution, Sketch>)(s => SketchFaces.Nested(Warned.Kept(FindRegions({Edges("s")})).Value, {NamedEdges("s")})))({CSharpSolved(node, indent, reference, was)})"
+            : $"Warned.Kept(FindRegions({Edges(CSharpSolved(node, indent, reference, was))})).Value";
 
     /// <summary>
     /// The sketch from a solution held in the local <paramref name="solved"/>, as C#: its faces as <see cref="CSharp"/>
@@ -734,8 +734,8 @@ public sealed partial class Drawing
         var derived = Lines.Any(l => Derived.Contains(l.Kind));
         var named = string.Join(", ", Points.Select(p => $"\"{p}\""));
         var points = Points.Count == 0 ? "Enumerable.Empty<Shape>()"
-            : derived ? $"SketchDerived.With({solved}, new[] {{ {named} }}).Where(p => {solved}.Entities.Any(e => e.Id == p && e is SketchPoint)).Select(p => (Shape)Vertex.Make({solved}.GlobalPoint(p)))"
-            : $"new[] {{ {named} }}.Select(p => (Shape)Vertex.Make({solved}.GlobalPoint(p)))";
+            : derived ? $"SketchDerived.With({solved}, new[] {{ {named} }}).Where(p => {solved}.Entities.Any(e => e.Id == p && e is SketchPoint)).Select(p => (Shape)Kerf.Construction.ShapeFactory.VertexAt({solved}.GlobalPoint(p)))"
+            : $"new[] {{ {named} }}.Select(p => (Shape)Kerf.Construction.ShapeFactory.VertexAt({solved}.GlobalPoint(p)))";
         var loose = Loose;
         var open = loose.Count == 0 ? ""
             : derived ? $".Concat(SketchDerived.Curves({solved}, new[] {{ {string.Join(", ", loose.Order(StringComparer.Ordinal).Select(l => $"\"{l}\""))} }}).Select(e => (Shape)e))"
@@ -743,8 +743,8 @@ public sealed partial class Drawing
         return Profile.Count == 0 || Profile.All(loose.Contains)
             ? $"new Sketch(Enumerable.Empty<Shape>(){open}.Concat({points}))"
             : everyClosedPath
-                ? $"new Sketch(SketchFaces.Nested(Warned.Kept(MakeRegions({Edges(solved)})).Value, {NamedEdges(solved)}).Faces().Select(f => (Shape)f){open}.Concat({points}))"
-                : $"new Sketch(Warned.Kept(MakeRegions({Edges(solved)})).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
+                ? $"new Sketch(SketchFaces.Nested(Warned.Kept(FindRegions({Edges(solved)})).Value, {NamedEdges(solved)}).Faces().Select(f => (Shape)f){open}.Concat({points}))"
+                : $"new Sketch(Warned.Kept(FindRegions({Edges(solved)})).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
     }
 
     /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>. A model edge is

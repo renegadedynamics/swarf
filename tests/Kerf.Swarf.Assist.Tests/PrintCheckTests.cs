@@ -753,7 +753,7 @@ public sealed class PrintCheckTests : IDisposable
         var holes = Enumerable.Range(0, 100).Select(i => (Kerf.Topology.Shape)global::Kerf.Construction.Primitives.Cylinder(1.5, 5, Frame3D.At(new Kerf.Geometry.Point3D(10 + 10 * (i % 10), 10 + 10 * (i / 10), 0))).Value.Shape).ToList();
         plate -= holes;
         Time("100-hole plate", () => PrintGeometry.Check([new PrintItem(new Kerf.Modeling.Part(plate), [0])], -System.Numerics.Vector3.UnitZ, PrintLimits.Default, cancellationToken: Token));
-        Kerf.Topology.Shape hollow = global::Kerf.Construction.Primitives.Box(60, 40, 30).Value.Shape - (Solid)global::Kerf.Construction.Primitives.Box(56, 36, 28).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(2, 2, 2)));
+        Kerf.Topology.Shape hollow = global::Kerf.Construction.Primitives.Box(60, 40, 30).Value.Shape - global::Kerf.Construction.Primitives.Box(56, 36, 28).Value.Shape.Moved(Placement.Translation(new Kerf.Geometry.Vector3D(2, 2, 2)));
         Time("open box, walls 2 mm", () => PrintGeometry.Check([new PrintItem(new Kerf.Modeling.Part(hollow), [0])], -System.Numerics.Vector3.UnitZ, PrintLimits.Default, cancellationToken: Token));
         await System.IO.File.WriteAllLinesAsync(output, lines, Token);
     }

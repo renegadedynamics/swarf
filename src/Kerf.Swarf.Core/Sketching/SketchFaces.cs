@@ -12,7 +12,7 @@ namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
 /// A sketch's <b>Faces from</b> (C20, draft 32, proposed 23 November 2026): which of the regions its curves enclose
-/// (Kerf's MakeRegions) are its faces. <b>Every region</b>, as a sketch always was: each one. <b>Every closed path</b>: a
+/// (Kerf's FindRegions) are its faces. <b>Every region</b>, as a sketch always was: each one. <b>Every closed path</b>: a
 /// closed curve inside another is a hole, one inside that a face again.
 /// <para>
 /// Every closed path is decided from the sketch's own loops and Kerf's regions, never by a ray through sampled points. The
@@ -53,11 +53,11 @@ public static class SketchFaces
     /// names nothing more than it did.</remarks>
     public const double Meets = 1e-6;
 
-    // How near ends Kerf's MakeRegions joins by itself: each vertex's tolerance, 1e-7 for curves Kerf makes.
+    // How near ends Kerf's FindRegions joins by itself: each vertex's tolerance, 1e-7 for curves Kerf makes.
     private const double KerfJoins = 1e-7;
 
     /// <summary>
-    /// Of a sketch's regions (Kerf's MakeRegions of its curves), those Every closed path keeps: inside an odd number of its
+    /// Of a sketch's regions (Kerf's FindRegions of its curves), those Every closed path keeps: inside an odd number of its
     /// closed loops. <paramref name="curves"/> are the curves the regions were made of (all that aren't construction), by
     /// the names the sketch gives them. Throws <see cref="Refused"/>, naming the place, where that can't be said.
     /// </summary>
