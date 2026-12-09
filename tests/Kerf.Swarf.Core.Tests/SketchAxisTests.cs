@@ -209,7 +209,7 @@ public sealed class SketchAxisTests
         var graph = await OnARamp(part is null ? null : new SketchFrame(part));
         var code = CSharpExport.Export(graph);
         Assert.Contains($"SketchAxis(", code, StringComparison.Ordinal);
-        Assert.Contains("public static Axis SketchAxis(Plane plane, bool vertical)", code, StringComparison.Ordinal);
+        Assert.Contains("public static Axis3D SketchAxis(Frame3D plane, bool vertical)", code, StringComparison.Ordinal);
         // The ramp nearer upright and nearer flat, by either rule of the face's frame: at a slant every time.
         foreach (var tilt in new[] { 30.0, 10.0, 24.0, 6.0 })
         {

@@ -17,9 +17,10 @@ public sealed class BoxSeamTests
         ("bounds", new Regex(@"\.\s*(Bounds|OptimalBounds)\s*\(")),
         // The kernel's own: its box as a result (from Kerf 0.10.0-offline.19), and its box of any shape, Kerf.Modeling's
         // Operations.BoundingBox (a solid of the box) among them.
-        ("checked", new Regex(@"\bCheckedBoundingBox\s*\(")),
+        // Kerf 0.11.0 (R1, V12) names them CheckedBounds and MeshOptions.For: both names read, so neither hides a read.
+        ("checked", new Regex(@"\bChecked(BoundingBox|Bounds)\s*\(")),
         ("kernel", new Regex(@"(?<!\bGeometry)\.\s*BoundingBox\s*\(")),
-        ("tolerances", new Regex(@"\bMeshTolerances\s*\.\s*For\s*\(")),
+        ("tolerances", new Regex(@"\b(MeshTolerances|MeshOptions)\s*\.\s*For\s*\(")),
         ("picture", new Regex(@"\bDefaultMeshOptions\s*\(")),
         ("defaults", new Regex(@"\.\s*Triangulate\s*\(\s*\)")),
     ];

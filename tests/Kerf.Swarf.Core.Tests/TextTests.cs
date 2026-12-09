@@ -52,8 +52,8 @@ public sealed class TextTests
     [Fact]
     public async Task Empty_text_and_a_character_the_font_lacks_are_errors()
     {
-        Assert.Equal("text.empty", Assert.IsType<ErrorValue>(await Last(TextNode(""))).Code);
-        Assert.Equal("text.missing-glyph", Assert.IsType<ErrorValue>(await Last(TextNode("\U0001F600"))).Code);
+        Assert.Equal("font.text-empty", Assert.IsType<ErrorValue>(await Last(TextNode(""))).Code);
+        Assert.Equal("font.missing-glyph", Assert.IsType<ErrorValue>(await Last(TextNode("\U0001F600"))).Code);
     }
 
     [Fact]

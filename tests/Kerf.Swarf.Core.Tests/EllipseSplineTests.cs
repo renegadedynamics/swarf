@@ -256,7 +256,7 @@ public sealed class EllipseSplineTests
         var expected = (PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];
         Assert.Equal(25 * Math.PI / 4 * 2, expected.Part.Volume, 6);
         var code = CSharpExport.Export(graph);
-        Assert.Contains(".Sweep(", code, StringComparison.Ordinal);
+        Assert.Contains(".SweepAngle(", code, StringComparison.Ordinal);
         Assert.Equal(expected.Part.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume);
     }
 

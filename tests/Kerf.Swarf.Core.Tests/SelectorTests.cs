@@ -540,12 +540,12 @@ public sealed class SelectorTests
         var code = CSharpExport.Export(Linked(box, inline, top, shell, sides, draft, chamfer));
 
         // Each selection here remembers nothing, so it warns as it runs, as Swarf does (C9): Kerf's call, as before, inside that.
-        Assert.Contains("Part rounded = Warned.Kept(Fillet(plate, Instance.NothingRemembered(plate.Edges().ParallelTo(Axis.Z), \"edges\"), 2.0)).Value;", code);
-        Assert.Contains("ShapeList<Face> top = Instance.NothingRemembered(rounded.Faces().GroupBy(Axis.Z).Last(), \"faces\");", code);
-        Assert.Contains("Part hollow = Warned.Kept(Offset(rounded, -1.0, new OffsetOptions { Openings = [.. top] })).Value;", code);
+        Assert.Contains("Part rounded = Warned.Kept(Fillet(plate, Instance.NothingRemembered(plate.Edges().ParallelTo(Axis3D.ZAxis), \"edges\"), 2.0)).Value;", code);
+        Assert.Contains("ShapeList<Face> top = Instance.NothingRemembered(rounded.Faces().GroupBy(Axis3D.ZAxis).Last(), \"faces\");", code);
+        Assert.Contains("Part hollow = Warned.Kept(Offset(rounded, -1.0, new ModelOffsetOptions { Openings = [.. top] })).Value;", code);
         Assert.Contains("ShapeList<Face> sides = Instance.NothingRemembered(hollow.Faces().Where((_, i) => i is 1 or 2).ToShapeList(), \"faces\");", code);
-        Assert.Contains("Part drafted = Checks.Draft(hollow, sides, Plane.XY, 2.0);", code);
-        Assert.Contains("Part eased = Warned.Kept(Chamfer(drafted, Instance.NothingRemembered(drafted.Edges().GroupBy(Axis.Z).First(), \"edges\"), 0.5)).Value;", code);
+        Assert.Contains("Part drafted = Checks.Draft(hollow, sides, Frame3D.XY, 2.0);", code);
+        Assert.Contains("Part eased = Warned.Kept(Chamfer(drafted, Instance.NothingRemembered(drafted.Edges().GroupBy(Axis3D.ZAxis).First(), \"edges\"), 0.5)).Value;", code);
         Assert.DoesNotContain("Items", code, StringComparison.Ordinal); // nothing needed carrying
     }
 
@@ -656,7 +656,7 @@ public sealed class SelectorTests
         var code = CSharpExport.Export(Carrying("into a function"));
         Assert.Contains("public static Part Round((ModelShape Of, ShapeList<Edge> Items) edges, double radius)", code);
         Assert.Contains("Warned.Kept(Fillet((Part)edges.Of, edges.Items, Checks.Number(radius, \"Radius\", moreThan: 0, unit: \" mm\"))).Value", code);
-        Assert.Contains("Round(((ModelShape)plate, Instance.NothingRemembered(plate.Edges().GroupBy(Axis.Z).Last(), \"edges\")), 2.0)", code);
+        Assert.Contains("Round(((ModelShape)plate, Instance.NothingRemembered(plate.Edges().GroupBy(Axis3D.ZAxis).Last(), \"edges\")), 2.0)", code);
 
         var returned = CSharpExport.Export(Carrying("out of a function"));
         Assert.Contains("public static (ModelShape Of, ShapeList<Edge> Items) Tops(Part shape)", returned);

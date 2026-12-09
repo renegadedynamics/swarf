@@ -115,7 +115,7 @@ public sealed class UndecidedPointRealTests
     private static ErrorValue Undecided(Value value)
     {
         var error = Assert.IsType<ErrorValue>(value);
-        Assert.Contains(error.Code, new[] { Checks.Undecided, "measurement.classification-unknown", "modeling.classification-unknown" });
+        Assert.Contains(error.Code, new[] { Checks.Undecided, "measurement.classification-unknown", "measurement.classification-unknown" });
         Assert.NotEqual(Explain.General, error.Message);
         Assert.NotEqual("swarf.operation-failed", error.Code);
         return error;

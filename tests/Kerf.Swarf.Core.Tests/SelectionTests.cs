@@ -43,7 +43,7 @@ public sealed class SelectionTests
         // Stored as data (D5 of docs/format-4.md), each axis an argument; written for the export as Kerf's own text.
         var steps = SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).First()");
         Assert.Equal([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), 0)], steps.Steps);
-        Assert.Equal("box.Edges().ParallelTo(Axis.Z).GroupBy(Axis.X).First()", steps.CSharp("box", Selects.Edges, _ => "?"));
+        Assert.Equal("box.Edges().ParallelTo(Axis3D.ZAxis).GroupBy(Axis3D.XAxis).First()", steps.CSharp("box", Selects.Edges, _ => "?"));
         Assert.Equal("box.Faces().Where((_, i) => i is 2 or 5).ToShapeList()", SelectorSteps.Numbered([5, 2]).CSharp("box", Selects.Faces, _ => "?"));
     }
 

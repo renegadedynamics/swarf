@@ -78,7 +78,7 @@ public sealed class UnconfirmedFigureTests
 
         // Said in Swarf's words, Kerf's as the detail.
         var said = Assert.Single(KerfWarnings.Said(volume.Warnings, "measure", "volume"));
-        Assert.Equal("measurement.unconfirmed", said.Code);
+        Assert.Equal("measurement.accuracy-unconfirmed", said.Code);
         Assert.Equal("Kerf couldn't confirm this volume to 1 part in 1,000,000, so it is shown unconfirmed: Kerf confirms it to no precision, and the figure is its fixed rule's, " +
                      "which can be several per cent out on a curved face.", said.Message);
         Assert.Contains("couldn't be confirmed to", said.Detail, StringComparison.Ordinal);
@@ -94,10 +94,12 @@ public sealed class UnconfirmedFigureTests
         var box = (Kerf.Topology.Shape)new Box(10, 10, 10).Shape;
         var other = (Kerf.Topology.Shape)new Box(1, 2, 3).Translated(new Kerf.Geometry.Vector3D(-20, 0, 0)).Shape;
         var part = new Part([box, face, other]);
-        var usual = part.Volume;
-        Assert.Equal(1006, usual, 1e-9);
         Volumes.Figure volume = default, area = default;
         Unconfirmable(() => (volume, area) = (Volumes.Of(part), Volumes.AreaOf(part)));
+        // Kerf's usual figure read after, not before: from Kerf 0.11.0 a solid keeps the volume measured once (its decision
+        // 55101), so one confirmed first would be what the unconfirmable measure reads.
+        var usual = part.Volume;
+        Assert.Equal(1006, usual, 1e-9);
 
         Assert.Equal(usual, volume.Value, 1e-9);
         Assert.False(volume.Confirmed);
@@ -218,7 +220,7 @@ public sealed class UnconfirmedFigureTests
 
         Assert.IsType<PartValue>(value);
         var said = Assert.Single(value.Warnings);
-        Assert.Equal("measurement.unconfirmed", said.Code);
+        Assert.Equal("measurement.accuracy-unconfirmed", said.Code);
         Assert.Contains("couldn't be confirmed to", said.Detail, StringComparison.Ordinal);
     }
 
@@ -231,7 +233,7 @@ public sealed class UnconfirmedFigureTests
         Volumes.StandIns.Add(skin, () =>
         {
             double fine = 0;
-            Unconfirmable(() => fine = ((Kerf.Topology.Shape)skin.Shape).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value);
+            Unconfirmable(() => fine = Volumes.FigureOrRefusal(((Kerf.Topology.Shape)skin.Shape).IntegrateVolume(new MassOptions { Tolerance = 1e-10 })));
             return fine;
         });
 

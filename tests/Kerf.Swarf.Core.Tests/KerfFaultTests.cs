@@ -97,7 +97,7 @@ public sealed class KerfFaultTests
         var tried = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(10, 0, 0)).AsShape();
         var own = "A fillet of radius 1E-09 couldn't be built at the corner at (0, 0, 0): the kernel's 2D fillet and chamfer builder failed there without saying why.";
         var kerf = ErrorValue.From([Error("fillet.failed", own).WithShapes([corner]),
-                                    Error("fillet.interrupted", "While trying a larger size (a fillet of radius 1E-07) at the corner at (10, 0, 0), the kernel met a fault (a bug); its details follow.").WithShapes([tried]),
+                                    Error("fillet.interrupted-by-fault", "While trying a larger size (a fillet of radius 1E-07) at the corner at (10, 0, 0), the kernel met a fault (a bug); its details follow.").WithShapes([tried]),
                                     fault]);
         Assert.Equal("fillet.failed", kerf.Code);
         Assert.StartsWith(own + " While trying a larger size", kerf.Detail, StringComparison.Ordinal);
@@ -297,7 +297,7 @@ public sealed class KerfFaultTests
         // known to be the least, and is said so.
         var cube = Box(10, 10, 10);
         static bool Searched(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => Math.Abs(Math.IEEERemainder(b.Bounds().Value.Minimum.X + 5, 5)) > 1e-6;
-        using (KerfSeam.Booleans(Searched, Diagnostic.Warning(new DiagnosticCode("boolean.fuzzy-value"), "Kerf's words: made again.")))
+        using (KerfSeam.Booleans(Searched, Diagnostic.Warning(new DiagnosticCode("boolean.retried-with-fuzzy-tolerance"), "Kerf's words: made again.")))
         {
             var pattern = Row(cube, 4, 5);
             var row = (await new Evaluator().Evaluate(Graph.Of(cube, pattern), Token))[pattern.Id];

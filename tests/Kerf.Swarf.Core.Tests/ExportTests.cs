@@ -295,9 +295,9 @@ public sealed class ExportTests
     {
         var code = CSharpExport.Export(Build("everything named"));
         Assert.Contains("double width = 40.0;", code);
-        Assert.Contains("Part basePlate = new Box(Checks.Number(width, \"Length\", moreThan: 0, unit: \" mm\"), 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Min));", code);
+        Assert.Contains("Part basePlate = new Box(Checks.Number(width, \"Length\", moreThan: 0, unit: \" mm\"), 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Minimum));", code);
         // It remembers nothing, so it warns as it runs, as Swarf does (C9): Kerf's call is inside that.
-        Assert.Contains("ShapeList<Edge> topEdges = Instance.NothingRemembered(basePlate.Edges().GroupBy(Axis.Z).Last(), \"edges\");", code);
+        Assert.Contains("ShapeList<Edge> topEdges = Instance.NothingRemembered(basePlate.Edges().GroupBy(Axis3D.ZAxis).Last(), \"edges\");", code);
         Assert.Contains("Part @class = Warned.Kept(Fillet(basePlate, topEdges, 2.0)).Value;", code);
         Assert.Contains("return @class;", code);
     }

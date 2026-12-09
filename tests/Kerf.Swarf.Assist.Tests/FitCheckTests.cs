@@ -340,7 +340,10 @@ public sealed class FitCheckTests(ITestOutputHelper output)
     {
         // The same bolt moved a quarter pitch (0.2 mm) along its axis: its flanks are 0.2 × cos 30° = 0.17 mm across a 0.1 mm
         // gap, so it meets the hole's. Kerf 0.9.0 may refuse that intersection (docs/kerf-requests.md, 43): then the pair is
-        // said as not checked, naming the thread. Either way it is loud, never the thread's fit and never clear.
+        // said as not checked, naming the thread. From Kerf 0.11.0 (its decision 7703, boolean.made-again-closed) Kerf may
+        // instead intersect them with a warning that it made the intersection again to close its faces' gaps, which Swarf takes
+        // as leaving it in doubt (Checks.Doubts): then the pair is said as not checked, the intersection in doubt. Either way
+        // it is loud, never the thread's fit and never clear.
         var plate = Box(20, 20, 10, "plate");
         var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
             ("kind", Choice("threaded")), ("thread", Choice("M5"))).WithName("tapped");
@@ -351,8 +354,12 @@ public sealed class FitCheckTests(ITestOutputHelper output)
         var graph = Graph.Of(plate, rod, lowered, bolt, List(hole, Moved(bolt, 0, 0, 0.2, "out_of_step"))).WithRow(TableKind.Threads, TableLibrary.Swarf.Row(TableKind.Threads, "M5")!);
         var pair = Assert.Single((await Check(graph)).Pairs);
         output.WriteLine($"{pair.Kind} {pair.Code}");
-        Assert.True(pair is { Kind: FitKind.Overlap, Code: "swarf.fit-overlap" } or { Kind: FitKind.Unchecked, Code: "swarf.fit-thread-unchecked" }, pair.Message);
-        if (pair.Kind == FitKind.Unchecked)
+        Assert.True(pair is { Kind: FitKind.Overlap, Code: "swarf.fit-overlap" } or { Kind: FitKind.Unchecked, Code: "swarf.fit-thread-unchecked" or "swarf.fit-unchecked" }, pair.Message);
+        if (pair.Code == "swarf.fit-unchecked")
+        {
+            Assert.Contains("Kerf intersected them only with a warning that leaves the intersection in doubt", pair.Message);
+        }
+        else if (pair.Kind == FitKind.Unchecked)
         {
             Assert.Contains("their M5 threads go together, but couldn't be checked further", pair.Message);
         }

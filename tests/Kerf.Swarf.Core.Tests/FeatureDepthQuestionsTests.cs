@@ -129,13 +129,13 @@ public sealed class FeatureDepthQuestionsTests
     public void A_question_keeps_its_warnings_once_but_those_its_caller_reads_and_is_in_doubt_only_by_the_rest()
     {
         Part cube = new Kerf.Modeling.Box(10, 10, 10);
-        var approximate = Diagnostic.Warning(new DiagnosticCode("offset.approximate"), "Kerf's words: near.");
+        var approximate = Diagnostic.Warning(new DiagnosticCode("offset.approximated"), "Kerf's words: near.");
         Kerf.Swarf.Core.Warned.Begin();
-        Checks.Ask(Result<Part>.Success(cube, [approximate]), out var read, "offset.approximate");
+        Checks.Ask(Result<Part>.Success(cube, [approximate]), out var read, "offset.approximated");
         Assert.False(read);
         Assert.Empty(Kerf.Swarf.Core.Warned.Said);
-        Checks.Ask(Result<Part>.Success(cube, [Inexact()]), out var doubted, "offset.approximate");
-        Checks.Ask(Result<Part>.Success(cube, [Inexact()]), out _, "offset.approximate");
+        Checks.Ask(Result<Part>.Success(cube, [Inexact()]), out var doubted, "offset.approximated");
+        Checks.Ask(Result<Part>.Success(cube, [Inexact()]), out _, "offset.approximated");
         Assert.True(doubted);
         Assert.Single(Kerf.Swarf.Core.Warned.Said);
         Checks.Ask(Result<Part>.Failure(Diagnostic.Error(new DiagnosticCode("offset.failed"), "Kerf's words.")), out var failed);

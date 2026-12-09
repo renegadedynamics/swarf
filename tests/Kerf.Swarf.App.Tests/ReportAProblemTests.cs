@@ -467,7 +467,7 @@ public sealed class ReportAProblemTests : IDisposable
 
         // A fault said as words carries its code in brackets; a refusal's code isn't one.
         Assert.Equal(FaultCodes.MoveStuck, FaultCodes.In($"block couldn't be carried there. This is a fault in Swarf; please report it. ({FaultCodes.MoveStuck})"));
-        Assert.Equal(KerfFaults.Fault, FaultCodes.In("Kerf met a bug (engine.fault)"));
+        Assert.Equal(KerfFaults.Fault, FaultCodes.In("Kerf met a bug (kerf.engine-fault)"));
         Assert.Null(FaultCodes.In("The fillet is larger than the edge. (modeling.fillet-failed)"));
         Assert.Null(FaultCodes.In("No code here (just words)."));
     }

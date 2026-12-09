@@ -195,7 +195,7 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
             var pair = Assert.Single(report.Pairs);
             Assert.Equal(FitKind.Touching, pair.Kind);
             Assert.Contains("face to face over 100 mm²", pair.Message, StringComparison.Ordinal);
-            Assert.Contains(report.Unchecked, u => u.Code == "boolean.other-way-round" &&
+            Assert.Contains(report.Unchecked, u => u.Code == "boolean.retried-with-inputs-swapped" &&
                                                    u.Said.StartsWith("A and b_at: Kerf's first try at the intersection came out wrong", StringComparison.Ordinal));
         }
     }
@@ -216,7 +216,7 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
                 var pair = Assert.Single(report.Pairs);
                 Assert.Equal(FitKind.Unchecked, pair.Kind);
                 Assert.Contains("Kerf intersected them only with a warning that leaves the intersection in doubt", pair.Message, StringComparison.Ordinal);
-                Assert.Contains(report.Unchecked, u => u.Code == "boolean.fuzzy-value" &&
+                Assert.Contains(report.Unchecked, u => u.Code == "boolean.retried-with-fuzzy-tolerance" &&
                                                        u.Said.StartsWith("A and b_at: Kerf's first try at the intersection came out wrong", StringComparison.Ordinal));
             }
         }

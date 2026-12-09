@@ -43,7 +43,7 @@ public sealed class UndecidedPointTests
 
     [Theory]
     [InlineData("op.join", "measurement.classification-unknown", "join")]
-    [InlineData("op.hole", "modeling.classification-unknown", "hole")]
+    [InlineData("op.hole", "measurement.classification-unknown", "hole")]
     [InlineData("op.shell", "measurement.classification-unknown", "shell")]
     public void Kerfs_failure_for_an_undecided_point_is_said_for_the_operation(string operation, string code, string noun)
     {

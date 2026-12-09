@@ -819,7 +819,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var (sketch, boss) = Boss(plate);
         var graph = Graph.Of(plate, sketch, boss, Node("op.fillet", ("edges", MadeBy(Selects.Edges, boss, boss, ".ParallelTo(Axis.Z)")), ("radius", Mm(1))));
         var code = CSharpExport.Export(graph);
-        Assert.Contains("Steps.MadeEdges(Steps.Maker(boss, plate, \"boss\")).ParallelTo(Axis.Z)", code, StringComparison.Ordinal);
+        Assert.Contains("Steps.MadeEdges(Steps.Maker(boss, plate, \"boss\")).ParallelTo(Axis3D.ZAxis)", code, StringComparison.Ordinal);
         var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
         Assert.Equal(((PartValue)await Last(graph)).Part.Volume, part.Volume, 6);
 
@@ -827,7 +827,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var later = Graph.Of(plate, sketch, boss, Node("op.fillet", ("edges", new Selector(Selects.Edges, Ref(boss),
             SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), new MadeByStep(Ref(boss))]), null)), ("radius", Mm(1))));
         var helped = CSharpExport.Export(later);
-        Assert.Contains("Steps.MadeBy(boss.Edges().ParallelTo(Axis.Z), Steps.MadeEdges(Steps.Maker(boss, plate, \"boss\")))", helped, StringComparison.Ordinal);
+        Assert.Contains("Steps.MadeBy(boss.Edges().ParallelTo(Axis3D.ZAxis), Steps.MadeEdges(Steps.Maker(boss, plate, \"boss\")))", helped, StringComparison.Ordinal);
         Assert.Equal(part.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(helped)).Volume, 6);
     }
 

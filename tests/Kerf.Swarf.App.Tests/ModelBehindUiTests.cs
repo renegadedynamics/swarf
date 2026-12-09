@@ -241,7 +241,7 @@ public sealed class ModelBehindUiTests
     // taking the view with it; what was thrown is said as whose it is (C10), in the line's tip.
     [AvaloniaTheory]
     [InlineData("refusal", "Kerf: ")]
-    [InlineData("bug", "Kerf met a fault of its own meshing it, a bug in Kerf, not a problem with the model; please report it (engine.fault).")]
+    [InlineData("bug", "Kerf met a fault of its own meshing it, a bug in Kerf, not a problem with the model; please report it (kerf.engine-fault).")]
     [InlineData("cant-tell", "A fault in Swarf or in Kerf (Swarf can't tell which here), not in the model; please report it: NullReferenceException")]
     [InlineData("swarf", "A fault in Swarf's own code, not in Kerf or the model; please report it: InvalidOperationException")]
     public async Task A_shape_drawn_beside_the_one_shown_that_cant_be_meshed_is_left_out_and_said_as_whose_it_is(string kind, string tip)
@@ -276,7 +276,7 @@ public sealed class ModelBehindUiTests
             Assert.Contains(tip, said, StringComparison.Ordinal);
             if (kind != "bug")
             {
-                Assert.DoesNotContain("engine.fault", said, StringComparison.Ordinal);
+                Assert.DoesNotContain("kerf.engine-fault", said, StringComparison.Ordinal);
             }
         }
         finally

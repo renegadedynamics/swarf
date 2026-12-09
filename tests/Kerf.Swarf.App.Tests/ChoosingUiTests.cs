@@ -1232,7 +1232,7 @@ public sealed class ChoosingUiTests
         Assert.Contains("because of a fault in Kerf, the modelling library Swarf is built on (a bug in Kerf), not in your picks; please report it", said, StringComparison.Ordinal);
         Assert.DoesNotContain("fault in Swarf", said, StringComparison.Ordinal);
         // Kerf's own code is the detail, never the exception's type and text, nor Kerf's words (D17).
-        Assert.Contains("(engine.fault)", said, StringComparison.Ordinal);
+        Assert.Contains("(kerf.engine-fault)", said, StringComparison.Ordinal);
         Assert.DoesNotContain("A planted fault", said, StringComparison.Ordinal);
         Assert.DoesNotContain("KerfFaulted", said, StringComparison.Ordinal);
         Assert.Contains("kept by number", said, StringComparison.Ordinal);
@@ -1270,7 +1270,7 @@ public sealed class ChoosingUiTests
         var either = Find<TextBlock>(unmarked, "ChoosingFaultText").Text!;
         Assert.Contains("which is a fault in Swarf or in Kerf (Swarf can't tell which here); please report it", either, StringComparison.Ordinal);
         Assert.DoesNotContain("refused", either, StringComparison.Ordinal);
-        Assert.DoesNotContain("engine.fault", either, StringComparison.Ordinal);
+        Assert.DoesNotContain("kerf.engine-fault", either, StringComparison.Ordinal);
         Assert.True(Find<Button>(unmarked, "ChoosingFaultReport").IsEffectivelyVisible);
         Assert.True(Find<Button>(unmarked, "ToldReport").IsEffectivelyVisible);
     }

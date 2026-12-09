@@ -66,7 +66,9 @@ public sealed class BoxSeamReadersTests
         var bowl = Bowl();
         using (var raised = Kerf.Modeling.Warnings.Capture())
         {
-            _ = bowl.Shape.Bounds();
+            // Kerf.Modeling's form, on its own shape (from Kerf 0.11.0 the kernel's Bounds() on a kernel shape returns a Result,
+            // its warnings in it, unit R1).
+            _ = bowl.Bounds();
             Assert.Equal("measurement.box-fallback", Assert.Single(raised.Diagnostics).Code.Value);
         }
 

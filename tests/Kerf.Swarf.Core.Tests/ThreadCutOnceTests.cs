@@ -143,10 +143,10 @@ public sealed class ThreadCutOnceTests
         // hole must say the same, not only the hole that cut it.
         Warned.Begin();
         _ = Threads.Sleeve(3, 0.5, 0.2, 8.000001, true, null, false, true, "M3 a hair long");
-        Assert.Contains(Warned.Said, w => w.Code == "boolean.fuzzy-value");
+        Assert.Contains(Warned.Said, w => w.Code == "boolean.retried-with-fuzzy-tolerance");
         Warned.Begin();
         _ = Threads.Sleeve(3, 0.5, 0.2, 8.000001, true, null, false, true, "M3 a hair long");
-        Assert.Contains(Warned.Said, w => w.Code == "boolean.fuzzy-value");
+        Assert.Contains(Warned.Said, w => w.Code == "boolean.retried-with-fuzzy-tolerance");
     }
 
     [Fact]

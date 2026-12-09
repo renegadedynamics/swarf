@@ -267,7 +267,7 @@ public sealed class MergedOperationTests
         var code = CSharpExport.Export(graph);
         Assert.Contains("Sketch moved1 = ", code);
         Assert.Contains("Sketch cut1 = ", code);
-        Assert.Contains("new ExtrudeOptions { Both = true }", code);
+        Assert.Contains("new ModelExtrudeOptions { BothDirections = true }", code);
 
         var (exported, value) = await Both(a, b, moved, cut, Node("op.extrude", ("profile", Ref(cut)), ("distance", Mm(4)), ("extent", Choice("symmetric"))));
         Assert.Equal(PartOf(value).Volume, Assert.IsAssignableFrom<Part>(exported).Volume, 9);

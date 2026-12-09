@@ -492,7 +492,7 @@ public sealed class ReportAProblemUiTests
     [InlineData("swarf.move-stuck", true)]
     [InlineData("swarf.unsaveable-change", true)]
     [InlineData("swarf.mesh-inverted", true)]
-    [InlineData("engine.fault", true)]
+    [InlineData("kerf.engine-fault", true)]
     [InlineData("modeling.fillet-failed", false)]
     [InlineData("swarf.editable-changed", false)]
     public async Task A_fault_said_as_words_offers_it_by_its_code_and_a_refusal_doesnt(string code, bool offered)

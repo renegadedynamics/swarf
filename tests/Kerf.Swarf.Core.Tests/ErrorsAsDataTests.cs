@@ -100,7 +100,7 @@ public sealed class ErrorsAsDataTests
         // Kerf's offset of any other solid can still fail where two faces meet nearly tangent, so a shell that fails is
         // still said without blaming the walls alone: the walls may well fit.
         var inputs = new Operations.Inputs(new Dictionary<string, Value> { ["openings"] = new FacesValue([top], tapered.Value), ["thickness"] = new NumberValue(0.5, Dimension.Length) });
-        var said = Explain.Error("op.shell", "Shell", inputs, ErrorValue.From(Diagnostic.Error(new DiagnosticCode("result.invalid"), "Kerf's words.")));
+        var said = Explain.Error("op.shell", "Shell", inputs, ErrorValue.From(Diagnostic.Error(new DiagnosticCode("kerf.invalid-result"), "Kerf's words.")));
         Assert.Equal("The shell couldn't be made with walls 0.5 mm thick.", said.Message);
         Assert.EndsWith("Kerf's offset can also fail where two faces meet nearly tangent, at a very slight corner: make such a corner tangent, or clearly a corner.",
                         said.Try, StringComparison.Ordinal);
@@ -116,7 +116,7 @@ public sealed class ErrorsAsDataTests
         var offset = Node("op.offset", ("shape", Ref(oval)), ("distance", Mm(-0.705)));
         var made = Assert.IsType<SketchValue>((await Run(oval, offset))[offset.Id]);
         var said = Assert.Single(made.Warnings);
-        Assert.Equal("offset.approximate", said.Code);
+        Assert.Equal("offset.approximated", said.Code);
         // Kerf's furthest sampled, 0.000691 and a little (decision 10202), rounded up.
         Assert.Equal("The offset is approximate: where a curve bends more tightly than the distance, Kerf offset short straight lines in its place, " +
                      "which stray from the true offset as far as 0.000692 mm where Kerf sampled them (they may stray further between the samples).", said.Message);
@@ -125,7 +125,7 @@ public sealed class ErrorsAsDataTests
 
         // A taper checked against such an offset says so in a taper's words (Kerf raises it once, on the extrusion).
         var taper = Assert.Single(Explain.Notices("op.extrude", "Extrude", null,
-            [Notice.From(Diagnostic.Warning(new DiagnosticCode("offset.approximate"), "Kerf's words.").WithValue("largest", 0.0006912))]));
+            [Notice.From(Diagnostic.Warning(new DiagnosticCode("offset.approximated"), "Kerf's words.").WithValue("largest", 0.0006912))]));
         Assert.StartsWith("Kerf checked the taper against an offset of the profile's outline that isn't exact", taper.Message, StringComparison.Ordinal);
         // Kerf's 0.0006912, the furthest of the points it sampled, rounded up: never said nearer than Kerf found it.
         Assert.EndsWith("which stray from the true offset as far as 0.000692 mm where Kerf sampled them (they may stray further between the samples).", taper.Message, StringComparison.Ordinal);
@@ -181,7 +181,7 @@ public sealed class ErrorsAsDataTests
                 "The shell couldn't be made with walls 2 mm thick: its walls, joined together, leave a gap along 3 edges, so they don't close round a solid, and Kerf refused it. Kerf's words below say near where.",
                 "Make the walls thinner, or shell it the other way; where a feature (a fillet, a taper, a small step) meets the opening, shell before adding it.")]
     // A sharp corner Kerf can't carry on straight exactly (its decision 5303).
-    [InlineData("op.thicken", new[] { "modeling.thicken-failed", "offset.mitre-not-straight" }, "faces",
+    [InlineData("op.thicken", new[] { "modeling.thicken-failed", "offset.miter-not-straight" }, "faces",
                 "The face couldn't be thickened by 2 mm: face 0 curves across an edge where its sharp corner must carry on straight, and Kerf can't build that exactly, so it refused it rather than build it approximately.",
                 "Thicken by a different amount, or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")]
     public void Kerfs_new_refusals_are_said_for_what_they_are(string operation, string[] codes, string picked, string message, string tryThis)
@@ -199,7 +199,7 @@ public sealed class ErrorsAsDataTests
             var d = Diagnostic.Error(new DiagnosticCode(c), "Kerf's words.");
             d = c == "offset.shell-open" ? d.WithValue("edges", 3) : d;
             return c is "fillet.not-rounded" ? d.WithShapes([(Kerf.Topology.Shape)box.Edges()[0]])
-                : c is "offset.mitre-not-straight" ? d.WithShapes([(Kerf.Topology.Shape)box.Faces()[0]]) : d;
+                : c is "offset.miter-not-straight" ? d.WithShapes([(Kerf.Topology.Shape)box.Faces()[0]]) : d;
         })]));
         Assert.Equal(message, said.Message);
         Assert.Equal(tryThis, said.Try);
@@ -574,7 +574,7 @@ public sealed class ErrorsAsDataTests
 
         // Thicker, the rounded corners' inner walls pass their centres: Kerf finds the solid wrong.
         var thick = Shell(4);
-        var error = Explained((await Run(box, rounded, thick))[thick.Id], "result.invalid");
+        var error = Explained((await Run(box, rounded, thick))[thick.Id], "kerf.invalid-result");
         Assert.Equal("The shell couldn't be made with walls 4 mm thick.", error.Message);
         Assert.Contains("If the solid is filleted or curved, shell it before filleting", error.Try, StringComparison.Ordinal);
         Assert.Empty(error.Where); // Kerf names no face for it (kerf-requests.md, 14.4), and Swarf invents none
@@ -931,7 +931,7 @@ public sealed class ErrorsAsDataTests
         Assert.Equal("Kerf's words.", invalid.Detail);
 
         // A Boolean proved wrong at its first try and made again: said, so the maker looks at it, never passed over.
-        foreach (var code in new[] { "boolean.fuzzy-value", "boolean.other-way-round" })
+        foreach (var code in new[] { "boolean.retried-with-fuzzy-tolerance", "boolean.retried-with-inputs-swapped" })
         {
             var again = Assert.Single(Explain.Notices("op.hole", "Hole", null, [Notice.From(Diagnostic.Warning(new DiagnosticCode(code), "Kerf's words."))]));
             Assert.StartsWith("Kerf's first try at the hole came out wrong, so it was made again", again.Message, StringComparison.Ordinal);
@@ -974,10 +974,10 @@ public sealed class ErrorsAsDataTests
         Assert.DoesNotContain("check", Said("op.shell", "Shell", "boolean.face-builder-unused-edges").Message, StringComparison.Ordinal);
 
         // Their neighbour from the same retry, a Boolean made again with its crossings held apart.
-        Assert.StartsWith("Kerf's first try at the thread came out wrong, so it was made again", Said("op.thread", "Thread", "boolean.crossings-apart").Message, StringComparison.Ordinal);
+        Assert.StartsWith("Kerf's first try at the thread came out wrong, so it was made again", Said("op.thread", "Thread", "boolean.retried-with-separate-crossing-vertices").Message, StringComparison.Ordinal);
 
         // No warning of a Boolean's falls back to the general words in any operation that cuts.
-        foreach (var code in new[] { "boolean.face-builder-unused-edges", "boolean.solid-builder-unused-faces", "boolean.crossings-apart", "boolean.fuzzy-value", "boolean.other-way-round" })
+        foreach (var code in new[] { "boolean.face-builder-unused-edges", "boolean.solid-builder-unused-faces", "boolean.retried-with-separate-crossing-vertices", "boolean.retried-with-fuzzy-tolerance", "boolean.retried-with-inputs-swapped" })
         {
             foreach (var operation in new[] { "op.join", "op.cut", "op.intersect", "op.split", "op.hole", "op.thread", "op.mirror", "op.pattern-line", "op.extrude", "op.sweep" })
             {
@@ -1137,7 +1137,10 @@ public sealed class ErrorsAsDataTests
         Assert.NotNull(root);
 
         // Kerf's words anywhere: a result's error's, a diagnostic's, a solver issue's.
-        var kerfWords = new Regex(@"\b(Error!?|issue|diagnostic|d|i|x)\.Message\b|Diagnostics[^;]*\.Message\b|Select\(\w+ => \w+\.Message\)");
+        // A sketch solution's list (Issues until Kerf 0.11.0, R1's Diagnostics) and the sketch codes' class (SketchCodes until
+        // then, SketchingDiagnostics) are read as they were before the rename: a solution's words are carried as Kerf's (a
+        // trouble's detail, "Kerf: …") where they are used.
+        var kerfWords = new Regex(@"\b(Error!?|issue|diagnostic|d|i|x)\.Message\b|(?<![Ss]olution\.|Sketching)Diagnostics[^;]*\.Message\b|Select\(\w+ => \w+\.Message\)");
         // A statement that makes an error's or a warning's message, and any message it reads.
         var makes = new Regex(@"new (ErrorValue|Notice)\(|\bnew\(""swarf\.|with \{[^}]*\bMessage = ");
         var reads = new Regex(@"\b(\w+)\.Message\b");

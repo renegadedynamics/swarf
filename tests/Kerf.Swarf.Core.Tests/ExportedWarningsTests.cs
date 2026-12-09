@@ -217,7 +217,7 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
         var rewritten = root.ReplaceNodes(calls, (original, call) => SyntaxFactory.ParseExpression($"SweepForced({call}, {++site})").WithTriviaFrom(call));
         var helper = SyntaxFactory.ParseMemberDeclaration(
             "private static Kerf.Result<T> SweepForced<T>(Kerf.Result<T> made, int site) => !made.TryGetValue(out var value) ? made : " +
-            $"Kerf.Result<T>.Success(value, System.Collections.Immutable.ImmutableArray.ToImmutableArray(System.Linq.Enumerable.Append(made.Diagnostics, Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, " +
+            $"Kerf.Result<T>.Success(value, System.Collections.Immutable.ImmutableArray.ToImmutableArray(System.Linq.Enumerable.Append(made.Diagnostics, Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, " +
             $"SweepMade(\"forced at \" + site)))));")!;
         var made = SyntaxFactory.ParseMemberDeclaration(
             $"private static string SweepMade(string words) {{ ((System.Collections.Concurrent.ConcurrentQueue<string>)System.AppContext.GetData(\"{ForcedKey}\")!).Enqueue(typeof(Model).Namespace + \":\" + words[\"forced at \".Length..]); return words; }}")!;

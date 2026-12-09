@@ -73,8 +73,8 @@ public sealed class ScopedNameTests
         var (w, tools) = await BaseAndLid();
         await tools.Add("op.join", Args(("target", "@base.body"), ("tool", "@lid.body")), cancellationToken: Token);
         var code = CSharpExport.Export(w.State.Graph);
-        Assert.Contains("Part body = new Box(40.0, 40.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Min));", code);
-        Assert.Contains("Part lidBody = new Box(20.0, 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Min));", code);
+        Assert.Contains("Part body = new Box(40.0, 40.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Minimum));", code);
+        Assert.Contains("Part lidBody = new Box(20.0, 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Minimum));", code);
     }
 
     [Fact]

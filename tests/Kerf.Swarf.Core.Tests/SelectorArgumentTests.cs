@@ -205,7 +205,7 @@ public sealed class SelectorArgumentTests
         var graph = Graph.Of(box, loop);
 
         var code = CSharpExport.Export(graph);
-        Assert.Contains(".GroupBy(Axis.X)[Places.GroupPlace(", code, StringComparison.Ordinal);
+        Assert.Contains(".GroupBy(Axis3D.XAxis)[Places.GroupPlace(", code, StringComparison.Ordinal);
         Assert.Contains("public static Index GroupPlace(double place)", code, StringComparison.Ordinal);
         var worked = (await new Evaluator().Evaluate(graph, Token))[loop.Id];
         Assert.True(worked is PartValue, (worked as ErrorValue)?.Message);
@@ -213,7 +213,7 @@ public sealed class SelectorArgumentTests
 
         // Written in, a place is Kerf's own text, and no helper is written.
         var plain = CSharpExport.Export(Graph.Of(box, Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.X)[^2]")), ("radius", Mm(1)))));
-        Assert.Contains("plate.Edges().GroupBy(Axis.X)[^2]", plain, StringComparison.Ordinal);
+        Assert.Contains("plate.Edges().GroupBy(Axis3D.XAxis)[^2]", plain, StringComparison.Ordinal);
         Assert.DoesNotContain("GroupPlace", plain, StringComparison.Ordinal);
     }
 

@@ -39,7 +39,7 @@ public sealed class ImportTests
     private static byte[] Step(IShape shape, LengthUnit unit = LengthUnit.Millimeter)
     {
         using var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(shape, stream, StepWriteOptions.Default with { Unit = unit, Timestamp = "2026-11-22T00:00:00" }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(shape, stream, StepWriteOptions.Default with { FileUnit = unit, Timestamp = "2026-11-22T00:00:00" }).IsSuccess);
         return stream.ToArray();
     }
 
