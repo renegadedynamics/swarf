@@ -829,7 +829,7 @@ public sealed partial class Inspector : UserControl
                 // An empty sketch (D11) has no size to give: nothing is drawn in it yet.
                 // Its faces are flat, which Kerf always bounds; were one not (C32), the size is said unknown.
                 _properties.Children.Add(Property("Size", Boxes.Of(k) is var boxed && boxed.Known is not { } b ? $"unknown: {boxed.Said}"
-                                                      : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z) + Measured(boxed)));
+                                                      : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(boxed)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
                 break;
@@ -1139,7 +1139,7 @@ public sealed partial class Inspector : UserControl
         // Kerf's reason where it gave one, never shown as a figure. The node's warning reads the loose box alone, so a part
         // whose tight box alone fell back is said here. One Kerf measured from a fine mesh (from Kerf 0.10.0-offline.24) is a
         // size, said with how closely.
-        _properties.Children.Add(Property("Size", b.Known is { } size ? S.Graph.Settings.Size(size.Max.X - size.Min.X, size.Max.Y - size.Min.Y, size.Max.Z - size.Min.Z) + Measured(b)
+        _properties.Children.Add(Property("Size", b.Known is { } size ? S.Graph.Settings.Size(size.Maximum.X - size.Minimum.X, size.Maximum.Y - size.Minimum.Y, size.Maximum.Z - size.Minimum.Z) + Measured(b)
                                                   : $"unknown: {b.Said}"));
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.

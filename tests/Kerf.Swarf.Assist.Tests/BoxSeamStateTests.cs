@@ -53,7 +53,7 @@ public sealed class BoxSeamStateTests
     {
         var (s, node, bowl) = await WithBowl();
         // The flat top of the bowl (its turned face is 0; its flat ends follow), as a maker would pick it.
-        var top = bowl.Faces().Select((f, i) => (f, i)).Where(x => x.f.IsPlanar is not null).MaxBy(x => x.f.Center().Y).i;
+        var top = bowl.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane is not null).MaxBy(x => x.f.Center().Y).i;
         var chosen = PrintFace.PutOnBed(s, bowl, top);
         Assert.Null(chosen.Refusal);
         // The settings changed, the bowl kept as the node's result, as the Kerf fault would give it again.

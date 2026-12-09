@@ -46,12 +46,12 @@ public sealed class ShapingTests
         var t = Math.Tan(5 * Math.PI / 180);
         var narrowing = PartOf(await Last(box, DraftNode(box, 5)));
         Assert.Equal(4000 + 4 * t * t * 250 / 3, narrowing.Volume, 6);
-        Assert.Equal(10 + 5 * t, narrowing.Shape.Bounds().Max.X, 6); // the bottom is widest
+        Assert.Equal(10 + 5 * t, narrowing.Shape.Bounds().Maximum.X, 6); // the bottom is widest
         var top = narrowing.Faces().GroupBy(Axis.Z).Last().First();
-        Assert.Equal(10 - 5 * t, top.Bounds().Max.X, 6);
+        Assert.Equal(10 - 5 * t, top.Bounds().Maximum.X, 6);
 
         var widening = PartOf(await Last(box, DraftNode(box, -5)));
-        Assert.Equal(10 + 5 * t, widening.Faces().GroupBy(Axis.Z).Last().First().Bounds().Max.X, 6);
+        Assert.Equal(10 + 5 * t, widening.Faces().GroupBy(Axis.Z).Last().First().Bounds().Maximum.X, 6);
     }
 
     [Fact]
@@ -77,9 +77,9 @@ public sealed class ShapingTests
         var circle = Disc(5);
         var outwards = PartOf(await Last(circle, ThickenNode(Up, 3)));
         Assert.Equal(75 * Math.PI, outwards.Volume, 6);
-        Assert.Equal((0, 3), (outwards.Shape.Bounds().Min.Z, outwards.Shape.Bounds().Max.Z));
+        Assert.Equal((0, 3), (outwards.Shape.Bounds().Minimum.Z, outwards.Shape.Bounds().Maximum.Z));
         var inwards = PartOf(await Last(circle, ThickenNode(Up, 3, "in")));
-        Assert.Equal((-3, 0), (inwards.Shape.Bounds().Min.Z, inwards.Shape.Bounds().Max.Z));
+        Assert.Equal((-3, 0), (inwards.Shape.Bounds().Minimum.Z, inwards.Shape.Bounds().Maximum.Z));
         var both = PartOf(await Last(circle, ThickenNode(Up, 3, "each-side")));
         Assert.Equal(150 * Math.PI, both.Volume, 6); // the thickness each way
     }
@@ -146,7 +146,7 @@ public sealed class ShapingTests
 
         // XZ faces -Y (as build123d's): its top is the side with y < 0.
         var front = PartOf(await Last(box, SplitNode(0, "top", "xz")));
-        Assert.Equal(0, front.Shape.Bounds().Max.Y, 6);
+        Assert.Equal(0, front.Shape.Bounds().Maximum.Y, 6);
     }
 
     [Fact]

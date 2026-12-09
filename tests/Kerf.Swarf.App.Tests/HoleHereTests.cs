@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Numerics;
 using Kerf.Modeling;
 using Kerf.Topology;
@@ -45,14 +46,14 @@ public sealed class HoleHereTests
     }
 
     private static int Top(Part solid) =>
-        Enumerable.Range(0, solid.Faces().Count).Single(i => Planes.FrameOf(solid.Faces()[i]) is { } p && p.ZDir.Z > 0.99);
+        Enumerable.Range(0, solid.Faces().Count).Single(i => Planes.FrameOf(solid.Faces()[i]) is { } p && p.ZDirection.Z > 0.99);
 
     private static SelectorSteps Rule(Part solid, int face) => SelectorSearch.Suggest(solid, Selects.Faces, [face], count: 1)[0];
 
     // Where the hole is: the centre of its rim, the smallest round edge.
     private static Vector2 HoleAt(Part drilled)
     {
-        var rim = drilled.Edges().Where(e => e.GeomType == GeomType.Circle).OrderBy(e => e.Radius).First();
+        var rim = drilled.Edges().Where(e => e.GeomType == GeometryKind.Circle).OrderBy(e => e.Radius).First();
         var c = rim.ArcCenter!.Value;
         return new Vector2((float)c.X, (float)c.Y);
     }
@@ -173,7 +174,7 @@ public sealed class HoleHereTests
     {
         var plate = Plate();
         var (_, solid, top) = await Shown(Graph.Of(plate), plate.Id);
-        var edge = solid.Faces()[top].Edges().Where(e => e.GeomType == GeomType.Line).OrderByDescending(e => e.Center().X).First();
+        var edge = solid.Faces()[top].Edges().Where(e => e.GeomType == GeometryKind.Line).OrderByDescending(e => e.Center().X).First();
         var middle = new Vector3((float)edge.Center().X, (float)edge.Center().Y, (float)edge.Center().Z);
         var near = middle + new Vector3(-1, 0.3f, 0);
         var spot = Assert.IsType<HoleSpot>(Commands.HoleSpotOn(solid, top, near, tolerance: 2));
@@ -216,19 +217,19 @@ public sealed class HoleHereTests
     {
         var post = Node.Create("part.cylinder", 1, ("diameter", Mm(20)), ("height", Mm(10)));
         var solid = Assert.IsType<PartValue>((await Evaluate(Graph.Of(post)))[post.Id]).Part;
-        var side = Enumerable.Range(0, solid.Faces().Count).Single(i => solid.Faces()[i].GeomType == GeomType.Cylinder);
+        var side = Enumerable.Range(0, solid.Faces().Count).Single(i => solid.Faces()[i].GeomType == GeometryKind.Cylinder);
         Assert.Null(Commands.HoleSpotOn(solid, side, Vector3.Zero, 1));
         Assert.Null(Commands.HoleSpotOn(solid, 99, Vector3.Zero, 1));
     }
 
     // The highest face facing up, however the solid came (an imported one's faces are numbered as its file has them).
     private static int Highest(Part solid) =>
-        Enumerable.Range(0, solid.Faces().Count).Where(i => Planes.FrameOf(solid.Faces()[i]) is { } p && p.ZDir.Z > 0.99)
+        Enumerable.Range(0, solid.Faces().Count).Where(i => Planes.FrameOf(solid.Faces()[i]) is { } p && p.ZDirection.Z > 0.99)
                   .OrderByDescending(i => solid.Faces()[i].Center().Z).First();
 
     // The flat top face of a solid with several, the one furthest along X.
     private static int TopAtMostX(Part solid) =>
-        Enumerable.Range(0, solid.Faces().Count).Where(i => Planes.FrameOf(solid.Faces()[i]) is { } p && p.ZDir.Z > 0.99)
+        Enumerable.Range(0, solid.Faces().Count).Where(i => Planes.FrameOf(solid.Faces()[i]) is { } p && p.ZDirection.Z > 0.99)
                   .OrderByDescending(i => solid.Faces()[i].Center().X).First();
 
     private static async Task<Vector2> DrilledAtCentre(Graph graph, NodeId source, Func<Part, int> face)
@@ -250,7 +251,7 @@ public sealed class HoleHereTests
     {
         // Imported: a box written as STEP by Kerf and brought in, kept in the document.
         using var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(Solid.MakeBox(30, 20, 6), stream, StepExportOptions.Default with { Timestamp = "2026-11-22T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(Solid.MakeBox(30, 20, 6), stream, StepWriteOptions.Default with { Timestamp = "2026-11-22T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
         var imported = Node.Create(BuiltIn.ImportStepId, 1, ("file", new Literal(Core.Imports.ImportFiles.Embedded("box.step", stream.ToArray()))));
         await DrilledAtCentre(Graph.Of(imported), imported.Id, Highest);
 

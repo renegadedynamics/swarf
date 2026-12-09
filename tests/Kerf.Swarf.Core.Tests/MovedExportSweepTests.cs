@@ -398,13 +398,13 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
             var settings = graph.Settings.Export;
             var options = new Kerf.Meshing.MeshOptions
             {
-                LinearDeflection = settings.Millimetres, AngularDeflection = settings.Degrees * Math.PI / 180, Relative = false, Parallel = true,
+                LinearDeflection = settings.Millimetres, AngularDeflection = settings.Degrees * Math.PI / 180, IsRelative = false, Parallel = true,
                 MaxTriangles = BodyMeshes.MaxTriangles,
             };
             foreach (var body in ShapeExport.BodiesOf(part.Part, null))
             {
                 bodies++;
-                var turned = body.Solid.Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10));
+                var turned = body.Solid.Rotated(Axis.X, 90).Translated(new Vector3D(0, 0, 10));
                 var joined = Joined(turned);
                 foreach (var (how, shape) in new[] { ("as it is", (Shape?)body.Solid), ("turned and moved", turned), ("turned, moved and joined", joined) })
                 {
@@ -486,7 +486,7 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
     {
         try
         {
-            return (new Part(solid) + solid.Translate(new Vector3D(0, 0, 1))) is { IsEmpty: false } j ? j.Shape : null;
+            return (new Part(solid) + solid.Translated(new Vector3D(0, 0, 1))) is { IsEmpty: false } j ? j.Shape : null;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -497,7 +497,7 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
     // Kerf's mesh welded only where single precision agrees, as Swarf welded before Kerf shared them: the points and triangles.
     private static (float[] Positions, int[] Triangles) ExactWeld(Kerf.Meshing.ShapeMesh mesh)
     {
-        var source = mesh.Positions.Span;
+        var source = mesh.NodePositions.Span;
         var index = new Dictionary<(float, float, float), int>();
         var positions = new List<float>();
         var map = new int[mesh.NodeCount];

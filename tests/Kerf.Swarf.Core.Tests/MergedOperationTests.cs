@@ -42,10 +42,10 @@ public sealed class MergedOperationTests
     {
         var moved = SketchOf(await Last(Rect(20, 10), Node("op.move", ("shape", Up), ("by", Vector(30, 0, 0)))));
         Assert.Equal(200, moved.Area, 6);
-        Assert.Equal(20, moved.Bounds().Min.X, 6);
+        Assert.Equal(20, moved.Bounds().Minimum.X, 6);
 
         var turned = SketchOf(await Last(Rect(20, 10), Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Deg(90)))));
-        Assert.Equal(10, turned.Bounds().Max.X - turned.Bounds().Min.X, 6);
+        Assert.Equal(10, turned.Bounds().Maximum.X - turned.Bounds().Minimum.X, 6);
 
         Assert.Equal(6000, PartOf(await Last(Box(30, 20, 10), Node("op.move", ("shape", Up), ("by", Vector(5, 0, 0))))).Volume, 6);
     }
@@ -200,12 +200,12 @@ public sealed class MergedOperationTests
     {
         var oneWay = PartOf(await Last(Rect(20, 10), Node("op.extrude", ("profile", Up), ("distance", Mm(6)))));
         Assert.Equal(1200, oneWay.Volume, 6);
-        Assert.Equal(0, oneWay.Shape.Bounds().Min.Z, 6);
+        Assert.Equal(0, oneWay.Shape.Bounds().Minimum.Z, 6);
 
         var symmetric = PartOf(await Last(Rect(20, 10), Node("op.extrude", ("profile", Up), ("distance", Mm(6)), ("extent", Choice("symmetric")))));
         Assert.Equal(1200, symmetric.Volume, 6); // the distance in all, not twice it
-        Assert.Equal(-3, symmetric.Shape.Bounds().Min.Z, 6);
-        Assert.Equal(3, symmetric.Shape.Bounds().Max.Z, 6);
+        Assert.Equal(-3, symmetric.Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(3, symmetric.Shape.Bounds().Maximum.Z, 6);
 
         var box = Box(30, 20, 10);
         var raised = PartOf(await Last(box, Node("op.extrude", ("profile", TopOf("select.faces", Ref(box))), ("distance", Mm(4)))));

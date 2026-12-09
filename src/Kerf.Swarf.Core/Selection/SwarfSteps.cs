@@ -354,7 +354,7 @@ public static class SwarfSteps
         var all = of == Selects.Edges ? model.Edges().Upcast() : model.Faces().Upcast();
         // A solid made from what held no solid: the rule is for a solid's result only, never a sketch's (a Round corners'
         // record is of the sketch it reshaped, and calling all of it made would count the lines it only trimmed).
-        return model.History is { Brought.Count: 0, Before: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0
+        return model.History is { AddedInputs.Count: 0, ExistingInputs: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0
             ? all
             : of == Selects.Edges ? Last(model.Edges(Select.Last)).Upcast() : Last(model.Faces(Select.Last)).Upcast();
     }
@@ -431,7 +431,7 @@ public static class SwarfSteps
 
         // A sketch's operation whose record names no input at all (Round corners' does so) can't be told from what it
         // reshaped: every line would be "new", the straight ones it only trimmed too.
-        if (model is Sketch && record is { Before.Count: 0, Brought.Count: 0 })
+        if (model is Sketch && record is { ExistingInputs.Count: 0, AddedInputs.Count: 0 })
         {
             return Unrecorded($"Swarf can't say which {what} {name} made: Kerf records the sketch it gives as made from nothing, so what it made " +
                               "can't be told from what it was given.", "Choose another rule for them.");
@@ -448,7 +448,7 @@ public static class SwarfSteps
         // Nothing brought, and every face and edge a rebuilt one of the solid it was given: a mirror, made as a new
         // solid, records its copy so. Which of them it "made" is all or none, and the record can't say which a maker means.
         // Both records read only to word this refusal (tried: their warnings aren't a result's), as the exported code reads them.
-        if (record is { Brought.Count: 0, Before.Count: > 0 } && Warned.Trying(() => Last(model.Faces(Select.Last)).Count == 0 && Last(model.Edges(Select.Last)).Count == 0))
+        if (record is { AddedInputs.Count: 0, ExistingInputs.Count: > 0 } && Warned.Trying(() => Last(model.Faces(Select.Last)).Count == 0 && Last(model.Edges(Select.Last)).Count == 0))
         {
             return Unrecorded($"Swarf can't say which {what} {name} made: Kerf records every face and edge of its result as one of the solid it was given, " +
                               "rebuilt where it went, so the record can't tell what it made from what it was given.",
@@ -463,13 +463,13 @@ public static class SwarfSteps
     // from an edge it rounded) is its own.
     private static bool Own(ModelHistory record, ShapeList<Shape> made)
     {
-        var before = record.TraceOf(record.Before);
+        var before = record.TraceOf(record.ExistingInputs);
         return made.Any(s => !before.IsUntouched(s) && !before.IsModified(s));
     }
 
     // Whether all of a result is the operation's: a solid made from what held no solid.
     private static bool MadeAll(ModelShape model) =>
-        model.History is { Brought.Count: 0, Before: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0;
+        model.History is { AddedInputs.Count: 0, ExistingInputs: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0;
 
     private static SelectorException Unrecorded(string message, string tryThis) => new(message) { Code = MadeByUnrecorded, Try = tryThis };
 

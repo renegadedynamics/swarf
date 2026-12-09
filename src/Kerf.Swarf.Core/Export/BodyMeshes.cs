@@ -91,7 +91,7 @@ public static class BodyMeshes
         {
             LinearDeflection = settings.Millimetres,
             AngularDeflection = settings.Degrees * Math.PI / 180,
-            Relative = false,
+            IsRelative = false,
             Parallel = true,
             MaxTriangles = MaxTriangles,
         };
@@ -100,7 +100,7 @@ public static class BodyMeshes
         var meshed = taken.Result;
         if (!meshed.TryGetValue(out var mesh))
         {
-            var tooLarge = meshed.Diagnostics.Any(d => d.IsError && d.Code == Mesher.TooLarge);
+            var tooLarge = meshed.Diagnostics.Any(d => d.IsError && d.Code == MeshDiagnostics.TooLarge);
             throw tooLarge
                 ? new ShapeExportException(
                       $"{called} would take more than {MaxTriangles:N0} triangles at a tolerance of {Tolerance(settings)}.",
@@ -134,7 +134,7 @@ public static class BodyMeshes
         {
             LinearDeflection = Math.Max(settings.Millimetres, ExportSettings.Finest),
             AngularDeflection = settings.Degrees * Math.PI / 180,
-            Relative = false,
+            IsRelative = false,
             MaxTriangles = MaxTriangles,
         };
         var taken = SolidMesh.Of(face, options, cancellationToken: cancellationToken);

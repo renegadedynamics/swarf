@@ -40,7 +40,7 @@ public sealed class SketchPatternCostTests(ITestOutputHelper output)
         var (_, free) = Solve("circle c (0, 0) 1\nradius c = 1 mm\npattern-line row of c count 100 spacing 3 mm");
         Assert.True(free.Solved!.Value.TryGetValue(out var start));
         var clock = Stopwatch.StartNew();
-        var step = start.Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("c.center", new Kerf.Geometry.Point2D(1, 1))] }, TestContext.Current.CancellationToken).Value;
+        var step = start.Sketch.Solve(new SketchSolveOptions { Drags = [new SketchDrag("c.center", new Kerf.Geometry.Point2D(1, 1))] }, TestContext.Current.CancellationToken).Value;
         var again = SketchDerived.Again(step, start);
         var dragged = clock.Elapsed.TotalMilliseconds;
         Assert.NotNull(again);

@@ -38,8 +38,8 @@ public sealed class SweepTests
         var part = PartOf(await Last(circle, LineNode(30, 0), SweepNode(circle)));
         Assert.Equal(Math.PI * 4 * 30, part.Volume, 6);
         var bounds = part.Shape.Bounds();
-        Assert.Equal(30, bounds.Max.X - bounds.Min.X, 6);
-        Assert.Equal(4, bounds.Max.Z - bounds.Min.Z, 6);
+        Assert.Equal(30, bounds.Maximum.X - bounds.Minimum.X, 6);
+        Assert.Equal(4, bounds.Maximum.Z - bounds.Minimum.Z, 6);
     }
 
     [Fact]

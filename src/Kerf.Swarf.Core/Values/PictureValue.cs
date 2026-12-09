@@ -65,9 +65,9 @@ public sealed record PictureValue(string Name, ReadOnlyMemory<byte> Content, str
         var turn = Turn * Math.PI / 180;
         var (c, s) = (Math.Cos(turn), Math.Sin(turn));
         var (x, y) = (Centre.X + (c * u) - (s * v), Centre.Y + (s * u) + (c * v));
-        return new Point3D(Plane.Origin.X + (x * Plane.XDir.X) + (y * Plane.YDir.X),
-                           Plane.Origin.Y + (x * Plane.XDir.Y) + (y * Plane.YDir.Y),
-                           Plane.Origin.Z + (x * Plane.XDir.Z) + (y * Plane.YDir.Z));
+        return new Point3D(Plane.Origin.X + (x * Plane.XDirection.X) + (y * Plane.YDirection.X),
+                           Plane.Origin.Y + (x * Plane.XDirection.Y) + (y * Plane.YDirection.Y),
+                           Plane.Origin.Z + (x * Plane.XDirection.Z) + (y * Plane.YDirection.Z));
     }
 
     /// <summary>Which point of the picture, in its pixels from the top left, a point of the model is over (dropped onto its
@@ -75,7 +75,7 @@ public sealed record PictureValue(string Name, ReadOnlyMemory<byte> Content, str
     public (double X, double Y) PixelAt(Point3D point)
     {
         var d = new Vector3D(point.X - Plane.Origin.X, point.Y - Plane.Origin.Y, point.Z - Plane.Origin.Z);
-        var (x, y) = (d.Dot(Plane.XDir) - Centre.X, d.Dot(Plane.YDir) - Centre.Y);
+        var (x, y) = (d.Dot(Plane.XDirection) - Centre.X, d.Dot(Plane.YDirection) - Centre.Y);
         var turn = -Turn * Math.PI / 180;
         var (c, s) = (Math.Cos(turn), Math.Sin(turn));
         var (u, v) = ((c * x) - (s * y), (s * x) + (c * y));

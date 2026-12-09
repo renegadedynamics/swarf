@@ -62,13 +62,13 @@ public static class SketchGeometry
                 break;
             case SketchEllipse e:
                 yield return ($"{e.Id}.center", e.Center);
-                yield return ($"{e.Id}.major", e.Major);
+                yield return ($"{e.Id}.major", e.MajorAxisEnd);
                 break;
             case SketchEllipseArc e:
                 yield return ($"{e.Id}.start", e.Start);
                 yield return ($"{e.Id}.end", e.End);
                 yield return ($"{e.Id}.center", e.Center);
-                yield return ($"{e.Id}.major", e.Major);
+                yield return ($"{e.Id}.major", e.MajorAxisEnd);
                 break;
             case SketchSpline s:
                 for (var i = 0; i < s.ControlPoints.Length; i++)
@@ -120,10 +120,10 @@ public static class SketchGeometry
             }
 
             case SketchEllipse e:
-                return Ellipse(e.Center, e.Major, e.MinorRadius) is { } round ? new Curve(round, 0, 2 * Math.PI, true, 128) : null;
-            case SketchEllipseArc e when Ellipse(e.Center, e.Major, e.MinorRadius) is { } at:
+                return Ellipse(e.Center, e.MajorAxisEnd, e.MinorRadius) is { } round ? new Curve(round, 0, 2 * Math.PI, true, 128) : null;
+            case SketchEllipseArc e when Ellipse(e.Center, e.MajorAxisEnd, e.MinorRadius) is { } at:
             {
-                var (from, to) = (EllipseAngle(e.Center, e.Major, e.MinorRadius, e.Start), EllipseAngle(e.Center, e.Major, e.MinorRadius, e.End));
+                var (from, to) = (EllipseAngle(e.Center, e.MajorAxisEnd, e.MinorRadius, e.Start), EllipseAngle(e.Center, e.MajorAxisEnd, e.MinorRadius, e.End));
                 while (to <= from)
                 {
                     to += 2 * Math.PI;
@@ -169,7 +169,7 @@ public static class SketchGeometry
     /// <summary>The four points where an ellipse's axes meet it, the ends of its major axis first: (C + m, C − m, C + n,
     /// C − n), m its major and n its minor half-axis.</summary>
     public static Point2D[] Quadrants(SketchEllipse e) =>
-        Ellipse(e.Center, e.Major, e.MinorRadius) is { } at ? [at(0), at(Math.PI), at(Math.PI / 2), at(3 * Math.PI / 2)] : [];
+        Ellipse(e.Center, e.MajorAxisEnd, e.MinorRadius) is { } at ? [at(0), at(Math.PI), at(Math.PI / 2), at(3 * Math.PI / 2)] : [];
 
     /// <summary>
     /// A curve as a run of points along it, close enough to draw it and to pick it by (a degree or so of a circle, a 128th

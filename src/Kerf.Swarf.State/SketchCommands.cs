@@ -67,7 +67,7 @@ public static partial class SketchCommands
         }
 
         var (dx, dy, dz) = (point.X - frame.Origin.X, point.Y - frame.Origin.Y, point.Z - frame.Origin.Z);
-        var local = new Point2D(dx * frame.XDir.X + dy * frame.XDir.Y + dz * frame.XDir.Z, dx * frame.YDir.X + dy * frame.YDir.Y + dz * frame.YDir.Z);
+        var local = new Point2D(dx * frame.XDirection.X + dy * frame.XDirection.Y + dz * frame.XDirection.Z, dx * frame.YDirection.X + dy * frame.YDirection.Y + dz * frame.YDirection.Z);
         return (PointAt(view, local, tolerance) ?? EntityAt(view, local, tolerance)) is { } hit ? Selecting(entered, m, [hit]) : entered;
     }
 
@@ -207,8 +207,8 @@ public static partial class SketchCommands
     /// <summary>Whether two planes are the same, as far as drawing on them goes: their origins, X and normals.</summary>
     public static bool SamePlane(Kerf.Modeling.Plane a, Kerf.Modeling.Plane b) =>
         Math.Abs(a.Origin.X - b.Origin.X) + Math.Abs(a.Origin.Y - b.Origin.Y) + Math.Abs(a.Origin.Z - b.Origin.Z) < 1e-6 &&
-        Math.Abs(a.XDir.X - b.XDir.X) + Math.Abs(a.XDir.Y - b.XDir.Y) + Math.Abs(a.XDir.Z - b.XDir.Z) < 1e-9 &&
-        Math.Abs(a.ZDir.X - b.ZDir.X) + Math.Abs(a.ZDir.Y - b.ZDir.Y) + Math.Abs(a.ZDir.Z - b.ZDir.Z) < 1e-9;
+        Math.Abs(a.XDirection.X - b.XDirection.X) + Math.Abs(a.XDirection.Y - b.XDirection.Y) + Math.Abs(a.XDirection.Z - b.XDirection.Z) < 1e-9 &&
+        Math.Abs(a.ZDirection.X - b.ZDirection.X) + Math.Abs(a.ZDirection.Y - b.ZDirection.Y) + Math.Abs(a.ZDirection.Z - b.ZDirection.Z) < 1e-9;
 
     /// <summary>
     /// What's selected in the view, and so in the graph (docs/sketch-nodes.md: two ways into the same thing): the node of

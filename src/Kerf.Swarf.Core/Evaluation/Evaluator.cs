@@ -1930,7 +1930,7 @@ public sealed class Evaluator
                         continue;
                     }
 
-                    foreach (var edge in chosen.Edges.Where(e => e.GeomType == Kerf.Modeling.GeomType.Circle))
+                    foreach (var edge in chosen.Edges.Where(e => e.GeomType == Kerf.Modeling.GeometryKind.Circle))
                     {
                         if (edge.Radius is not { } r || edge.ArcCenter is not { } c)
                         {

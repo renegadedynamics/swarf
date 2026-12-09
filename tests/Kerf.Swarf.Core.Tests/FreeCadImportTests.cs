@@ -116,8 +116,8 @@ public sealed class FreeCadImportTests
     {
         var value = await Part(Fcstd([new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10, at: 100), Placement = [100, 0, 0, 0, 0, 0, 1] }]));
         var bounds = ((Shape)value.Part).Bounds();
-        Assert.Equal(100, bounds.Min.X, 6);
-        Assert.Equal(110, bounds.Max.X, 6);
+        Assert.Equal(100, bounds.Minimum.X, 6);
+        Assert.Equal(110, bounds.Maximum.X, 6);
     }
 
     [Fact]
@@ -133,10 +133,10 @@ public sealed class FreeCadImportTests
             new Fc("Box", "Part::Box") { Shape = Box(10, 20, 30) },
         ]));
         var bounds = ((Shape)value.Part).Bounds();
-        Assert.Equal(80, bounds.Min.X, 6);
-        Assert.Equal(100, bounds.Max.X, 6);
-        Assert.Equal(0, bounds.Min.Y, 6);
-        Assert.Equal(10, bounds.Max.Y, 6);
+        Assert.Equal(80, bounds.Minimum.X, 6);
+        Assert.Equal(100, bounds.Maximum.X, 6);
+        Assert.Equal(0, bounds.Minimum.Y, 6);
+        Assert.Equal(10, bounds.Maximum.Y, 6);
         Assert.Equal(6000, value.Part.Volume, 6);
         Assert.Empty(value.Warnings);
     }
@@ -344,7 +344,7 @@ public sealed class FreeCadImportTests
             new Fc("Pad", "PartDesign::Pad") { Shape = Box(10, 10, 2) },
         ]));
         Assert.Equal(["Lid"], value.BodyNames);
-        Assert.Equal(50, ((Shape)value.Part).Bounds().Min.Z, 6);
+        Assert.Equal(50, ((Shape)value.Part).Bounds().Minimum.Z, 6);
     }
 
     [Fact]
@@ -721,7 +721,7 @@ public sealed class FreeCadImportTests
             new Fc("Assembly", "Assembly::AssemblyObject") { Group = ["Box"], Placement = [100, 0, 0, 0, 0, 0, 1] },
             new Fc("Box", "Part::Box") { Shape = Box(10, 10, 10) },
         ]));
-        Assert.Equal(100, ((Shape)placed.Part).Bounds().Min.X, 6);
+        Assert.Equal(100, ((Shape)placed.Part).Bounds().Minimum.X, 6);
         Assert.Empty(placed.Warnings);
 
         var hidden = await Part(Fcstd(
@@ -742,7 +742,7 @@ public sealed class FreeCadImportTests
             new Fc("Container", "App::FeaturePython") { Group = ["Box"], Placement = [100, 0, 0, 0, 0, 0, 1], Extensions = ["App::GeoFeatureGroupExtensionPython"] },
             new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
         ]));
-        Assert.Equal(100, ((Shape)placed.Part).Bounds().Min.X, 6);
+        Assert.Equal(100, ((Shape)placed.Part).Bounds().Minimum.X, 6);
         Assert.Empty(placed.Warnings);
 
         var hidden = await Error(Fcstd(
@@ -764,7 +764,7 @@ public sealed class FreeCadImportTests
             new Fc("Part", "App::Part") { Group = ["Box"], Placement = [3, 0, 0, 0, 0, 0, 1], Extensions = ["App::OriginGroupExtension"] },
             new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
         ]));
-        Assert.Equal(123, ((Shape)value.Part).Bounds().Min.X, 6);
+        Assert.Equal(123, ((Shape)value.Part).Bounds().Minimum.X, 6);
     }
 
     [Fact]
@@ -778,7 +778,7 @@ public sealed class FreeCadImportTests
             new Fc("Loose", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
         ]));
         Assert.Equal(["Box", "Loose"], value.BodyNames);
-        Assert.Equal(10, ((Shape)value.Part).Bounds().Min.X, 6);
+        Assert.Equal(10, ((Shape)value.Part).Bounds().Minimum.X, 6);
         Assert.Empty(value.Warnings);
     }
 
@@ -791,7 +791,7 @@ public sealed class FreeCadImportTests
             new Fc("Part", "App::Part") { Group = ["Box"], Placement = [10, 0, 0, 0, 0, 0, 1] },
             new Fc("Box", "Part::Box") { Shape = Box(1, 1, 1) },
         ]));
-        Assert.Equal(10, ((Shape)value.Part).Bounds().Min.X, 6);
+        Assert.Equal(10, ((Shape)value.Part).Bounds().Minimum.X, 6);
     }
 
     [Fact]
@@ -864,7 +864,7 @@ public sealed class FreeCadImportTests
 
         Assert.True(best < TimeSpan.FromSeconds(3), $"{best.TotalMilliseconds} ms at best");
         // 9,999 App::Parts each 0.001 mm along X.
-        Assert.Equal(9.999, read.Bodies.Single().Solid.Bounds().Min.X, 6);
+        Assert.Equal(9.999, read.Bodies.Single().Solid.Bounds().Minimum.X, 6);
     }
 
     // ----- Placements (review 1, S3 and N1)
@@ -880,8 +880,8 @@ public sealed class FreeCadImportTests
         ];
         var value = await Part(Edited(objects, d => d.Replace("A=\"0\" Ox=\"0\" Oy=\"0\" Oz=\"1\"", "A=\"1.5707963267948966\" Ox=\"0\" Oy=\"0\" Oz=\"1\"", StringComparison.Ordinal)));
         var bounds = ((Shape)value.Part).Bounds();
-        Assert.Equal(-20, bounds.Min.X, 6);
-        Assert.Equal(10, bounds.Max.Y, 6);
+        Assert.Equal(-20, bounds.Minimum.X, 6);
+        Assert.Equal(10, bounds.Maximum.Y, 6);
     }
 
     [Fact]
@@ -914,7 +914,7 @@ public sealed class FreeCadImportTests
     [Fact]
     public async Task A_shape_stored_mirrored_is_left_out_said_never_imported_inside_out()
     {
-        var mirrored = Box(10, 10, 10).Moved(new Location(Transform3D.Values(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)));
+        var mirrored = Box(10, 10, 10).Moved(new Location(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)));
         var value = await Part(Fcstd(
         [
             new Fc("Mirror", "Part::Box") { Shape = mirrored },
@@ -984,7 +984,7 @@ public sealed class FreeCadImportTests
         var value = await Part(Fcstd([new Fc("C", "Part::Feature") { Label = "Placed", ShapeBytes = RootPlaced(places, root) }]));
         Assert.True(value.BodyNames.SequenceEqual(["Placed"]), what);
         Assert.Equal(1000, value.Part.Volume, 6);
-        Assert.Equal(minX, ((Shape)value.Part).Bounds().Min.X, 6);
+        Assert.Equal(minX, ((Shape)value.Part).Bounds().Minimum.X, 6);
         Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-mirrored");
     }
 
@@ -1017,7 +1017,7 @@ public sealed class FreeCadImportTests
         var value = await Part(Fcstd([scaled, moved], more: [("PartShapeScaled.bin", scaled.ShapeBytes!), ("PartShapeMoved.bin", moved.ShapeBytes!)]));
         Assert.Equal(["Moved"], value.BodyNames);
         Assert.Equal(1000, value.Part.Volume, 6);
-        Assert.Equal(5, ((Shape)value.Part).Bounds().Min.X, 6);
+        Assert.Equal(5, ((Shape)value.Part).Bounds().Minimum.X, 6);
         Assert.Contains("\"Scaled\"", Warned(value, "swarf.import-freecad-mirrored").Message, StringComparison.Ordinal);
     }
 
@@ -1212,7 +1212,7 @@ public sealed class FreeCadImportTests
             Assert.True(Kerf.Exchange.Brep.Read(stream, null, counted, Token).IsSuccess);
         }
 
-        var steps = counted.WalkStepsUsed;
+        var steps = counted.TraversalStepsUsed;
         Assert.True(steps > 0);
         var doc = Fcstd([new Fc("A", "Part::Compound") { ShapeBytes = shape }, new Fc("B", "Part::Compound") { ShapeBytes = shape }], gui: false);
         Assert.Equal(200, FreeCadDocument.OpenFreeCad(doc, "two.FCStd", Token, new FreeCadDocument.FreeCadLimits { MaxWalkSteps = 2 * steps }).Bodies.Count);
@@ -1341,7 +1341,7 @@ public sealed class FreeCadImportTests
         var read = FreeCadDocument.OpenFreeCad(Fcstd([new Fc("C", "Part::Compound") { Label = "Chained", ShapeBytes = Brep(boxes) }], gui: false), "c.FCStd", Token);
         Assert.Equal(50, read.Bodies.Count);
         var solid = read.Bodies[7].Solid;
-        Assert.Equal(new Point3D(0.7, 5, 4), solid.Bounds().Min, new PointEqual());
+        Assert.Equal(new Point3D(0.7, 5, 4), solid.Bounds().Minimum, new PointEqual());
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         for (var i = 0; i < 100; i++)
         {
@@ -2303,7 +2303,7 @@ public sealed class FreeCadImportTests
         var built = (Part)build.Invoke(null, [.. build.GetParameters().Select(_ => Type.Missing)])!;
         var value = Assert.IsType<PartValue>((await new Evaluator { Caches = false }.Evaluate(graph, Token))[node.Id]);
         Assert.Equal(value.Part.Volume, ((Shape)built).Volume, 6);
-        Assert.Equal(((Shape)value.Part).Bounds().Max.Z, ((Shape)built).Bounds().Max.Z, 6);
+        Assert.Equal(((Shape)value.Part).Bounds().Maximum.Z, ((Shape)built).Bounds().Maximum.Z, 6);
         // The program keeps what the node warns of, with the same code and words.
         var said = (System.Collections.IEnumerable)assembly.GetType("Model+Warned")!.GetProperty("Said")!.GetValue(null)!;
         var words = said.Cast<object>().Select(w => ((string)w.GetType().GetProperty("Code")!.GetValue(w)!, (string)w.GetType().GetProperty("Said")!.GetValue(w)!)).ToList();

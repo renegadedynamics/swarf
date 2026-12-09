@@ -567,7 +567,7 @@ public sealed class FileCompatibilityTests
         var s = Commands.WithResults(Commands.Opened(two, "print.swarf"), two, await new Evaluator().Evaluate(two, TestContext.Current.CancellationToken), evaluating: false);
         var printed = PrintFace.Printed(s)!.Value.Shape;
         var faces = printed.Faces();
-        var index = Enumerable.Range(0, faces.Count).First(i => faces[i].IsPlanar is not null && faces[i].NormalAt().Y < -0.9);
+        var index = Enumerable.Range(0, faces.Count).First(i => faces[i].TryGetPlane is not null && faces[i].NormalAt().Y < -0.9);
         var put = PrintFace.PutOnBed(s, printed, index);
         if (put.Refusal is { } refused)
         {
@@ -731,7 +731,7 @@ public sealed class FileCompatibilityTests
             var plate = Box();
             var bore = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", new Literal(new ChoiceValue("centre"))));
             var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore)));
-            var rims = new Selector(Selects.Edges, Ref(drilled), SelectorSteps.Of([new MadeByStep(Ref(drilled)), new TypeStep(GeomType.Circle)]), null);
+            var rims = new Selector(Selects.Edges, Ref(drilled), SelectorSteps.Of([new MadeByStep(Ref(drilled)), new TypeStep(GeometryKind.Circle)]), null);
             yield return ("made-by", Graph.Of(plate, bore, drilled, N("op.fillet", ("edges", rims), ("radius", Mm(1)))));
         }
 
@@ -743,7 +743,7 @@ public sealed class FileCompatibilityTests
             var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(bore))).WithName("drilled");
             var feature = N("value.group").WithBlocks(Block.Of("nodes", drilled)).WithName("feature");
             PathReference Path() => new(Ref(feature), Schematiq.Collections.SchematiqList.ToSchematiqList(new PathStep[] { new NameStep("drilled") }));
-            var rims = new Selector(Selects.Edges, Path(), SelectorSteps.Of([new MadeByStep(Path()), new TypeStep(GeomType.Circle)]), null);
+            var rims = new Selector(Selects.Edges, Path(), SelectorSteps.Of([new MadeByStep(Path()), new TypeStep(GeometryKind.Circle)]), null);
             yield return ("made-by-a-path", Graph.Of(plate, bore, feature, N("op.fillet", ("edges", rims), ("radius", Mm(1)))));
         }
     }
@@ -2409,7 +2409,7 @@ public sealed class FileCompatibilityTests
             return Array.Empty<double>(); // an empty shape has no bounds
         }
 
-        return Boxes.Of(shape).TryGet(out var b) ? new[] { b.Min.X, b.Min.Y, b.Min.Z, b.Max.X, b.Max.Y, b.Max.Z } : "unknown";
+        return Boxes.Of(shape).TryGet(out var b) ? new[] { b.Minimum.X, b.Minimum.Y, b.Minimum.Z, b.Maximum.X, b.Maximum.Y, b.Maximum.Z } : "unknown";
     }
 
     private static string Write(Dictionary<string, Dictionary<string, JsonElement>> results) =>

@@ -64,8 +64,8 @@ public sealed class PlaceAgainstTests
         Mapped(PartOf(results[away.Id]), placed, p => (p.X - 100, p.Y - 50, p.Z - 13));
         Assert.Empty(Own(results[place.Id]));
         var bounds = placed.Shape.Bounds();
-        Assert.Equal(5, bounds.Min.Z, 9);
-        Assert.Equal(9, bounds.Max.Z, 9);
+        Assert.Equal(5, bounds.Minimum.Z, 9);
+        Assert.Equal(9, bounds.Maximum.Z, 9);
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public sealed class PlaceAgainstTests
         var after = Moved(place, 0, 0, 0);
         var off = await Run(box, lid, place with { Suppressed = true }, after);
         // Handed on as a delete would hand it: the lid where it was, z from −2 to 2.
-        Assert.Equal(-2, PartOf(off[after.Id]).Shape.Bounds().Min.Z, 9);
+        Assert.Equal(-2, PartOf(off[after.Id]).Shape.Bounds().Minimum.Z, 9);
 
         var withBoxOff = await Run(box with { Suppressed = true }, lid, place);
         Assert.IsType<OffValue>(withBoxOff[place.Id]);
@@ -330,9 +330,9 @@ public sealed class PlaceAgainstTests
         var results = await Run(box, lid, place, row, mirror);
         var copies = PartOf(results[row.Id]);
         Assert.Equal(3, copies.Solids().Count);
-        Assert.Equal(85, copies.Shape.Bounds().Max.X, 6);
-        Assert.Equal(5, copies.Shape.Bounds().Min.Z, 6);
-        Assert.Equal(-9, PartOf(results[mirror.Id]).Shape.Bounds().Min.Z, 6);
+        Assert.Equal(85, copies.Shape.Bounds().Maximum.X, 6);
+        Assert.Equal(5, copies.Shape.Bounds().Minimum.Z, 6);
+        Assert.Equal(-9, PartOf(results[mirror.Id]).Shape.Bounds().Minimum.Z, 6);
     }
 
     [Fact]
@@ -378,7 +378,7 @@ public sealed class PlaceAgainstTests
                 {
                     (List<Kerf.Geometry.Point3D> Points, bool Over) At(double degrees)
                     {
-                        var box = new Box(40, 20, 10).Rotate(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), degrees);
+                        var box = new Box(40, 20, 10).Rotated(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), degrees);
                         var theirs = box.Faces()[target];
                         var face = part.Faces()[mine];
                         var landing = Placing.Land(new ShapeList<Kerf.Topology.Face>([face]), new ShapeList<Kerf.Topology.Face>([theirs]), "on", 0, 0, 0, 0, 0, false);
@@ -419,7 +419,7 @@ public sealed class PlaceAgainstTests
         {
             foreach (var tilt in new[] { 0, 1e-7, 1e-5, 0.001, 0.1, 1, 15, 29, 30, 35, 37, 38, 45, 60 })
             {
-                var box = new Box(40, 20, 10).Rotate(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), tilt);
+                var box = new Box(40, 20, 10).Rotated(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), tilt);
                 var theirs = box.Faces()[topNumber];
                 var landing = Placing.Land(new ShapeList<Kerf.Topology.Face>([top]), new ShapeList<Kerf.Topology.Face>([theirs]), "on", 0, 0, 0, 0, 0, false);
                 // The tilted top's own X: the model's X turned with the box.

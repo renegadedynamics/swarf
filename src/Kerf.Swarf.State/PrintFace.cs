@@ -179,7 +179,7 @@ public static class PrintFace
             found = carried;
         }
 
-        if (found.IsPlanar is null)
+        if (found.TryGetPlane is null)
         {
             return PrintWayUp.AsDrawn with { Doubt = "The face chosen for the bed isn't flat now, so it can't lie on the bed." };
         }
@@ -212,13 +212,13 @@ public static class PrintFace
         if (PrintGeometry.TurningExactly((n.X, n.Y, n.Z)) is not var (axis, degrees))
         {
             var boxed = Boxes.Of(shape);
-            return boxed.TryGet(out var part) ? (Boxes.Of((Kerf.Topology.Shape)face).Box.Min.Z - part.Min.Z, "") : (null, boxed.Said);
+            return boxed.TryGet(out var part) ? (Boxes.Of((Kerf.Topology.Shape)face).Box.Minimum.Z - part.Minimum.Z, "") : (null, boxed.Said);
         }
 
         var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
-        var turnedBox = Boxes.Of(shape.Shape.Rotate(turn, degrees));
+        var turnedBox = Boxes.Of(shape.Shape.Rotated(turn, degrees));
         return turnedBox.TryGet(out var turned)
-            ? (Boxes.Of(((Kerf.Topology.Shape)face).Rotate(turn, degrees)).Box.Min.Z - turned.Min.Z, "")
+            ? (Boxes.Of(((Kerf.Topology.Shape)face).Rotated(turn, degrees)).Box.Minimum.Z - turned.Minimum.Z, "")
             : (null, turnedBox.Said);
     }
 
@@ -298,7 +298,7 @@ public static class PrintFace
             var normal = transform.Direction((n.X, n.Y, n.Z));
             var area = face.Area * transform.Factor * transform.Factor;
             var scale = Math.Max(1, Math.Sqrt(area));
-            var match = result.Faces().Where(f => f.IsPlanar is not null && f.NormalAt() is var fn &&
+            var match = result.Faces().Where(f => f.TryGetPlane is not null && f.NormalAt() is var fn &&
                                                   fn.X * normal.X + fn.Y * normal.Y + fn.Z * normal.Z > 1 - 1e-6 &&
                                                   Math.Abs(f.Area - area) <= 1e-6 * Math.Max(1, area) &&
                                                   f.Center() is var fc && Math.Sqrt((fc.X - centre.X) * (fc.X - centre.X) + (fc.Y - centre.Y) * (fc.Y - centre.Y) +
@@ -309,7 +309,7 @@ public static class PrintFace
         // Any other step: the face on the same plane that overlaps the one carried.
         // Flat faces, which Kerf always bounds (C32).
         var box = Boxes.Of(face).Box;
-        var candidates = result.Faces().Where(f => f.IsPlanar is not null && Same(f, face) && Overlap(box, Boxes.Of(f).Box)).ToList();
+        var candidates = result.Faces().Where(f => f.TryGetPlane is not null && Same(f, face) && Overlap(box, Boxes.Of(f).Box)).ToList();
         if (candidates is not [var only])
         {
             return (default, candidates.Count == 0
@@ -392,8 +392,8 @@ public static class PrintFace
     private static bool Overlap(Kerf.Geometry.BoundingBox a, Kerf.Geometry.BoundingBox b)
     {
         // Overlapping along at least two axes by more than a hair (a flat box has no extent along its normal).
-        var (x, y, z) = (Math.Min(a.Max.X, b.Max.X) - Math.Max(a.Min.X, b.Min.X), Math.Min(a.Max.Y, b.Max.Y) - Math.Max(a.Min.Y, b.Min.Y),
-                         Math.Min(a.Max.Z, b.Max.Z) - Math.Max(a.Min.Z, b.Min.Z));
+        var (x, y, z) = (Math.Min(a.Maximum.X, b.Maximum.X) - Math.Max(a.Minimum.X, b.Minimum.X), Math.Min(a.Maximum.Y, b.Maximum.Y) - Math.Max(a.Minimum.Y, b.Minimum.Y),
+                         Math.Min(a.Maximum.Z, b.Maximum.Z) - Math.Max(a.Minimum.Z, b.Minimum.Z));
         return x >= -1e-6 && y >= -1e-6 && z >= -1e-6 && new[] { x, y, z }.Count(v => v > 1e-3) >= 2;
     }
 
@@ -454,7 +454,7 @@ public static class PrintFace
                 return (default, $"The face chosen for the bed can't be confirmed: {boxed.Said}");
             }
 
-            var diagonal = box.Min.DistanceTo(box.Max);
+            var diagonal = box.Minimum.DistanceTo(box.Maximum);
             var tolerance = Math.Max(0.1, diagonal / 100);
             // Each figure compared in its own units: the means in millimetres, the products in square and cubic ones.
             double[] scale = [1, 1, 1, diagonal, diagonal, diagonal, diagonal * diagonal];
@@ -527,7 +527,7 @@ public static class PrintFace
         }
 
         Face picked = all[faceIndex];
-        if (picked.IsPlanar is null)
+        if (picked.TryGetPlane is null)
         {
             return s with { Refusal = "Only a flat face can lie on the bed: pick a flat one." };
         }

@@ -137,7 +137,7 @@ public sealed class AboveShorthandTests
         Assert.Equal(new NodeReference(graph.Nodes[0].Id), stepped.Arguments["from"]);
         Assert.Equal(new NodeReference(stepped.Id), stepped.Blocks[0].Nodes[0].Arguments["shape"]);
         var part = Assert.IsType<PartValue>(w.ResultOf(stepped.Id)).Part;
-        Assert.Equal(-20 + 15, part.Bounds().Min.X, 6); // three passes, each from the last
+        Assert.Equal(-20 + 15, part.Bounds().Minimum.X, 6); // three passes, each from the last
         Assert.Contains("Move: stepped,", await tools.Show(Token), StringComparison.Ordinal);
     }
 

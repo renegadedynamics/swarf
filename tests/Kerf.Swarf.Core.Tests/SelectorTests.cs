@@ -475,7 +475,7 @@ public sealed class SelectorTests
     [Fact]
     public void Steps_and_selectors_are_equal_by_value()
     {
-        Assert.Equal(new TypeStep(GeomType.Line), new TypeStep(GeomType.Line));
+        Assert.Equal(new TypeStep(GeometryKind.Line), new TypeStep(GeometryKind.Line));
         Assert.Equal(new ParallelStep(SelectorStep.Axis("Z")), new ParallelStep(SelectorStep.Axis("Z")));
         Assert.NotEqual(new ParallelStep(SelectorStep.Axis("Z")), new ParallelStep(SelectorStep.Axis("X")));
         Assert.Equal(GroupStep.AlongAxis(SelectorStep.Axis("Z"), -1), GroupStep.AlongAxis(SelectorStep.Axis("Z"), -1));
@@ -498,9 +498,9 @@ public sealed class SelectorTests
     [Fact]
     public void Kerfs_suggested_steps_become_Swarfs_own_and_one_Swarf_cant_write_is_passed_over()
     {
-        var kerf = new Kerf.Modeling.Selector.Step[]
+        var kerf = new Kerf.Modeling.Selector.Stage[]
         {
-            new Kerf.Modeling.Selector.OfGeomType(GeomType.Line), new Kerf.Modeling.Selector.ParallelTo(Axis.Z),
+            new Kerf.Modeling.Selector.OfGeometryKind(GeometryKind.Line), new Kerf.Modeling.Selector.ParallelTo(Axis.Z),
             new Kerf.Modeling.Selector.GroupByAxis(Axis.X, -1), new Kerf.Modeling.Selector.GroupByKey(ShapeKey.Length, 1),
         };
         Assert.Equal(SelectorSteps.Parse(".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(ShapeKey.Length)[1]"), SelectorSteps.From(kerf));
@@ -511,7 +511,7 @@ public sealed class SelectorTests
     [Fact]
     public void The_keys_of_types_and_measures_are_lower_case_and_read_back()
     {
-        foreach (var type in Enum.GetValues<GeomType>())
+        foreach (var type in Enum.GetValues<GeometryKind>())
         {
             Assert.Equal(type, SelectorKeys.Type(SelectorKeys.Of(type)));
             Assert.Equal(SelectorKeys.Of(type), SelectorKeys.Of(type).ToLowerInvariant());

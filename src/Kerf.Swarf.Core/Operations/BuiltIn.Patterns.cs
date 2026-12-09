@@ -93,7 +93,7 @@ public static partial class BuiltIn
         },
         Export = e => Combined(e, "mirror", $"Mirror({e["shape"]}, {e["plane"]})"),
         Rigid = ("shape", i => i.Choice("result") == NewSolid && i.Plane("plane") is var p
-            ? RigidTransform.Reflection((p.Origin.X, p.Origin.Y, p.Origin.Z), (p.ZDir.X, p.ZDir.Y, p.ZDir.Z)) : null),
+            ? RigidTransform.Reflection((p.Origin.X, p.Origin.Y, p.Origin.Z), (p.ZDirection.X, p.ZDirection.Y, p.ZDirection.Z)) : null),
     };
 
     /// <summary>The warning of a mirror that lands on the solid it mirrors, so changes nothing.</summary>
@@ -115,12 +115,12 @@ public static partial class BuiltIn
         var size = Math.Max(1, a.Diagonal);
         var slack = (1e-5 * size) + (Math.Sqrt(3) * (boxedA.Tolerance + boxedB.Tolerance)); // a corner, off on each of its three sides
         bool Near(Point3D p, Point3D q) => (p - q).Magnitude <= slack;
-        if (!Same(mirrored.Volume, shape.Volume) || !Near(a.Min, b.Min) || !Near(a.Max, b.Max))
+        if (!Same(mirrored.Volume, shape.Volume) || !Near(a.Minimum, b.Minimum) || !Near(a.Maximum, b.Maximum))
         {
             return false;
         }
 
-        var asked = Checks.Ask(shape.Common(mirrored), shape.Shape, mirrored.Shape);
+        var asked = Checks.Ask(shape.Intersect(mirrored), shape.Shape, mirrored.Shape);
         return asked.Sure is { } shared ? Same(shared.Volume, shape.Volume) : null;
     }
 
@@ -500,7 +500,7 @@ public static partial class BuiltIn
             var shape = i.Part("shape");
             var axis = i.Axis("axis");
             // The copies as they always were; their places, the same turns, only to tell where each is (Missed).
-            var copies = Enumerable.Range(1, count - 1).Select(n => (Shape)shape.Rotate(axis, n * step).Shape).ToList();
+            var copies = Enumerable.Range(1, count - 1).Select(n => (Shape)shape.Rotated(axis, n * step).Shape).ToList();
             var places = Enumerable.Range(1, count - 1).Select(n => (Location)new Rotation(axis, n * step)).ToList();
             return Patterned(i, shape, places, copies,
                 "Turn it about an axis away from the solid's middle: a round part turned about its own axis stays where it is. " +
@@ -665,12 +665,12 @@ public static partial class BuiltIn
         var each = solids.Count;
         var pieces = new Dictionary<int, IReadOnlyList<Shape>>();
         Shape Piece(int n, int s) => n == 0 ? solids[s] : (pieces.TryGetValue(n, out var got) ? got : pieces[n] = [.. copies[n - 1].Solids()])[s];
-        Point3D Moved(int n, Point3D p) => n == 0 ? p : new Plane(places[n - 1]) is var f ? f.Origin + f.XDir * p.X + f.YDir * p.Y + f.ZDir * p.Z : p;
+        Point3D Moved(int n, Point3D p) => n == 0 ? p : new Plane(places[n - 1]) is var f ? f.Origin + f.XDirection * p.X + f.YDirection * p.Y + f.ZDirection * p.Z : p;
         var boxes = solids.Select(s => Boxes.Of(s).Box).ToList();
         var box = Boxes.Of(target).Box;
         BoundingBox BoxOf(int n, int s)
         {
-            var (a, b) = (boxes[s].Min, boxes[s].Max);
+            var (a, b) = (boxes[s].Minimum, boxes[s].Maximum);
             return BoundingBox.Of([.. from x in new[] { a.X, b.X } from y in new[] { a.Y, b.Y } from z in new[] { a.Z, b.Z } select Moved(n, new Point3D(x, y, z))]);
         }
 
@@ -726,7 +726,7 @@ public static partial class BuiltIn
                     }
 
                     var piece = Piece(p.n, p.s);
-                    var asked = Checks.Ask(target.Common(piece), target.Shape, piece);
+                    var asked = Checks.Ask(target.Intersect(piece), target.Shape, piece);
                     doubt = asked.Doubtful;
                     shares = asked.Sure is not { } shared || shared.Volume > 1e-9 * Math.Max(1, piece.Volume);
                     return shares.Value;
@@ -875,9 +875,9 @@ public static partial class BuiltIn
     internal static bool FromBelow(Part target, BoundingBox tool, Point3D middle)
     {
         const double hair = 1e-3;
-        return !Checks.Decided(q => target.IsInside(q), new Point3D(middle.X, middle.Y, tool.Min.Z - hair)) &&
-               Checks.Decided(q => target.IsInside(q), new Point3D(middle.X, middle.Y, tool.Max.Z - hair)) &&
-               Checks.Decided(q => target.IsInside(q), new Point3D(middle.X, middle.Y, tool.Max.Z + hair));
+        return !Checks.Decided(q => target.IsInside(q), new Point3D(middle.X, middle.Y, tool.Minimum.Z - hair)) &&
+               Checks.Decided(q => target.IsInside(q), new Point3D(middle.X, middle.Y, tool.Maximum.Z - hair)) &&
+               Checks.Decided(q => target.IsInside(q), new Point3D(middle.X, middle.Y, tool.Maximum.Z + hair));
     }
 
     // What to do about a pattern's blind holes from below, either way they were meant; each way is silent.

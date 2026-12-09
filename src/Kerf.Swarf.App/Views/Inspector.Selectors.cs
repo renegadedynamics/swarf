@@ -498,13 +498,13 @@ public sealed partial class Inspector
 
         if (of == Selects.Edges)
         {
-            yield return new TypeStep(GeomType.Line);
-            yield return new TypeStep(GeomType.Circle);
+            yield return new TypeStep(GeometryKind.Line);
+            yield return new TypeStep(GeometryKind.Circle);
         }
         else
         {
-            yield return new TypeStep(GeomType.Plane);
-            yield return new TypeStep(GeomType.Cylinder);
+            yield return new TypeStep(GeometryKind.Plane);
+            yield return new TypeStep(GeometryKind.Cylinder);
         }
 
         foreach (var axis in new[] { "Z", "X", "Y" })

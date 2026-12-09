@@ -28,7 +28,7 @@ public sealed class AboutAnythingTests
 
     // Each solid's box centre, in order along X then Y then Z, to a millionth.
     private static List<(double X, double Y, double Z)> Centres(Part part) =>
-        [.. part.Solids().Select(s => s.Bounds()).Select(b => (Round((b.Min.X + b.Max.X) / 2), Round((b.Min.Y + b.Max.Y) / 2), Round((b.Min.Z + b.Max.Z) / 2)))
+        [.. part.Solids().Select(s => s.Bounds()).Select(b => (Round((b.Minimum.X + b.Maximum.X) / 2), Round((b.Minimum.Y + b.Maximum.Y) / 2), Round((b.Minimum.Z + b.Maximum.Z) / 2)))
                          .OrderBy(c => c.Item1).ThenBy(c => c.Item2).ThenBy(c => c.Item3)];
 
     private static double Round(double x) => Math.Round(x, 6) is var r && r == 0 ? 0 : Math.Round(x, 6);
@@ -49,8 +49,8 @@ public sealed class AboutAnythingTests
             var face = Select("select.faces", Ref(moved), ".GroupBy(Axis.X).Last()");
             var whole = PartOf(await Last(box, moved, Node("op.mirror", ("shape", Ref(moved)), ("plane", face), ("result", Choice("join")), ("target", Ref(moved)))));
             Near(2 * length * 16, whole.Volume, "volume");
-            Near(0, whole.Shape.Bounds().Min.X, "from");
-            Near(2 * right, whole.Shape.Bounds().Max.X, "to");
+            Near(0, whole.Shape.Bounds().Minimum.X, "from");
+            Near(2 * right, whole.Shape.Bounds().Maximum.X, "to");
         }
     }
 
@@ -68,11 +68,11 @@ public sealed class AboutAnythingTests
         var results = await Run(b, plate, boss, on, between, mirror);
         var plane = Assert.IsType<PlaneValue>(results[between.Id]).Plane;
         Near(3, Math.Abs(plane.Origin.Z), "midway");
-        Near(1, Math.Abs(plane.ZDir.Z), "level");
+        Near(1, Math.Abs(plane.ZDirection.Z), "level");
         var made = PartOf(results[mirror.Id]);
         Near(1200 + 8, made.Volume, "volume");
-        Near(-2, made.Shape.Bounds().Min.Z, "under the plate");
-        Near(6, made.Shape.Bounds().Max.Z, "the plate's top");
+        Near(-2, made.Shape.Bounds().Minimum.Z, "under the plate");
+        Near(6, made.Shape.Bounds().Maximum.Z, "the plate's top");
     }
 
     [Fact]
@@ -101,8 +101,8 @@ public sealed class AboutAnythingTests
         var plane = Node("plane.of-sketch", ("sketch", Ref(up)));
         var mirror = Node("op.mirror", ("shape", Ref(cube)), ("plane", Ref(plane)));
         var made = PartOf((await Run(b, cube, sketch, up, plane, mirror))[mirror.Id]);
-        Near(10, made.Shape.Bounds().Min.Z, "from");
-        Near(20, made.Shape.Bounds().Max.Z, "to");
+        Near(10, made.Shape.Bounds().Minimum.Z, "from");
+        Near(20, made.Shape.Bounds().Maximum.Z, "to");
     }
 
     // ----- Circular patterns about any axis
@@ -139,8 +139,8 @@ public sealed class AboutAnythingTests
             var axis = Node("axis.of-face", ("face", Select("select.faces", Ref(box), steps)));
             var value = Assert.IsType<AxisValue>(await Last(box, axis));
             Near(1, value.Axis.Direction.Z, "up");
-            Near(0, value.Axis.Position.X, "x");
-            Near(0, value.Axis.Position.Y, "y");
+            Near(0, value.Axis.Origin.X, "x");
+            Near(0, value.Axis.Origin.Y, "y");
         }
     }
 
@@ -158,8 +158,8 @@ public sealed class AboutAnythingTests
             var row = PartOf(await Last(box, Node("op.pattern-line", ("shape", Ref(box)), ("count", Plain(3)), ("direction", top), ("spacing", Mm(spacing)),
                 ("spacing-is", Choice(spread)))));
             Near(3000, row.Volume, "volume");
-            Near(-5, row.Shape.Bounds().Min.Z, "from");
-            Near(25, row.Shape.Bounds().Max.Z, "to");
+            Near(-5, row.Shape.Bounds().Minimum.Z, "from");
+            Near(25, row.Shape.Bounds().Maximum.Z, "to");
         }
     }
 
@@ -241,11 +241,11 @@ public sealed class AboutAnythingTests
             var bar = Box(4, 2, 2);
             var pattern = Node("op.pattern-path", ("shape", Ref(bar)), ("path", Ref(path)), ("count", Plain(2)), ("turn", new Literal(new BooleanValue(turn))));
             var made = PartOf((await Run(path, bar, pattern))[pattern.Id]);
-            var last = made.Solids().Select(s => s.Bounds()).OrderBy(b => b.Min.X).Last();
-            Near(30, (last.Min.X + last.Max.X) / 2, "x");
-            Near(10, (last.Min.Y + last.Max.Y) / 2, "y");
-            Near(turn ? 2 : 4, last.Max.X - last.Min.X, "across X");
-            Near(turn ? 4 : 2, last.Max.Y - last.Min.Y, "across Y");
+            var last = made.Solids().Select(s => s.Bounds()).OrderBy(b => b.Minimum.X).Last();
+            Near(30, (last.Minimum.X + last.Maximum.X) / 2, "x");
+            Near(10, (last.Minimum.Y + last.Maximum.Y) / 2, "y");
+            Near(turn ? 2 : 4, last.Maximum.X - last.Minimum.X, "across X");
+            Near(turn ? 4 : 2, last.Maximum.Y - last.Minimum.Y, "across Y");
         }
     }
 
@@ -380,8 +380,8 @@ public sealed class AboutAnythingTests
         var run = Assert.IsAssignableFrom<Part>(ExportTests.Run(code));
         Near(made.Volume, run.Volume, "volume", 1e-6 * made.Volume);
         var (a, b) = (made.Shape.Bounds(), run.Shape.Bounds());
-        foreach (var (x, y, what) in new[] { (a.Min.X, b.Min.X, "min x"), (a.Min.Y, b.Min.Y, "min y"), (a.Min.Z, b.Min.Z, "min z"), (a.Max.X, b.Max.X, "max x"),
-                                             (a.Max.Y, b.Max.Y, "max y"), (a.Max.Z, b.Max.Z, "max z") })
+        foreach (var (x, y, what) in new[] { (a.Minimum.X, b.Minimum.X, "min x"), (a.Minimum.Y, b.Minimum.Y, "min y"), (a.Minimum.Z, b.Minimum.Z, "min z"), (a.Maximum.X, b.Maximum.X, "max x"),
+                                             (a.Maximum.Y, b.Maximum.Y, "max y"), (a.Maximum.Z, b.Maximum.Z, "max z") })
         {
             Near(x, y, what);
         }

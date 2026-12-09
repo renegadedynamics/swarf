@@ -133,7 +133,7 @@ public sealed class ReferenceImageTests
 
         // Its middle is where its centre says, on its plane.
         var middle = picture.At(100, 50);
-        var expected = plane.Origin + (3 * new Kerf.Geometry.Vector3D(plane.XDir.X, plane.XDir.Y, plane.XDir.Z)) - (4 * new Kerf.Geometry.Vector3D(plane.YDir.X, plane.YDir.Y, plane.YDir.Z));
+        var expected = plane.Origin + (3 * new Kerf.Geometry.Vector3D(plane.XDirection.X, plane.XDirection.Y, plane.XDirection.Z)) - (4 * new Kerf.Geometry.Vector3D(plane.YDirection.X, plane.YDirection.Y, plane.YDirection.Z));
         Assert.Equal(expected.X, middle.X, 9);
         Assert.Equal(expected.Y, middle.Y, 9);
         Assert.Equal(expected.Z, middle.Z, 9);

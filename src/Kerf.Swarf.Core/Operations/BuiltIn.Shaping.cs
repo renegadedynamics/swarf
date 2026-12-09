@@ -109,7 +109,7 @@ public static partial class BuiltIn
         {
             var direction = i.Choice("direction");
             var amount = direction == "in" ? -i.Number("thickness") : i.Number("thickness");
-            var options = new Kerf.Modeling.Operations.ThickenOptions { Both = direction == EachSide };
+            var options = new Kerf.Modeling.Operations.ModelThickenOptions { BothDirections = direction == EachSide };
             if (i["faces"] is SketchValue faceless && NoFaces(faceless.Sketch, "thicken") is { } none)
             {
                 return none;
@@ -228,8 +228,8 @@ public static partial class BuiltIn
             return null;
         }
 
-        var (n, o) = (plane.ZDir, plane.Origin);
-        var centre = box.Centre;
+        var (n, o) = (plane.ZDirection, plane.Origin);
+        var centre = box.Center;
         return (centre.X - o.X) * n.X + (centre.Y - o.Y) * n.Y + (centre.Z - o.Z) * n.Z;
     }
 }

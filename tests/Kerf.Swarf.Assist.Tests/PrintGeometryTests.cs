@@ -44,7 +44,7 @@ public sealed class PrintGeometryTests
         // measured. The checks' mesh is the as-drawn mesh moved: closed, and the same findings turned with the part.
         var joined = (new Part(Box(40, 20, 10, -20, -10, 0)) + Box(5, 5, 5, 12.5, 2.5, 10)).Shape;
         var unmoved = Check(joined, -Vector3.UnitY); // the way that is down once turned
-        var found = Check(joined.Rotate(Axis.X, 90).Translate(new Vector3D(0, 0, 10)));
+        var found = Check(joined.Rotated(Axis.X, 90).Translated(new Vector3D(0, 0, 10)));
         Assert.Empty(unmoved.NotClosed);
         Assert.Empty(found.NotClosed);
         Assert.Equal(unmoved.Samples, found.Samples);

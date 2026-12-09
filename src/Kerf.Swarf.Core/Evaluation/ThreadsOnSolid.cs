@@ -73,9 +73,9 @@ internal static class ThreadsOnSolid
         for (var f = 0; f < boxes.Length; f++)
         {
             var box = boxes[f];
-            if (box.Max.X >= Math.Min(a.X, b.X) - reach && box.Min.X <= Math.Max(a.X, b.X) + reach &&
-                box.Max.Y >= Math.Min(a.Y, b.Y) - reach && box.Min.Y <= Math.Max(a.Y, b.Y) + reach &&
-                box.Max.Z >= Math.Min(a.Z, b.Z) - reach && box.Min.Z <= Math.Max(a.Z, b.Z) + reach)
+            if (box.Maximum.X >= Math.Min(a.X, b.X) - reach && box.Minimum.X <= Math.Max(a.X, b.X) + reach &&
+                box.Maximum.Y >= Math.Min(a.Y, b.Y) - reach && box.Minimum.Y <= Math.Max(a.Y, b.Y) + reach &&
+                box.Maximum.Z >= Math.Min(a.Z, b.Z) - reach && box.Minimum.Z <= Math.Max(a.Z, b.Z) + reach)
             {
                 near.Add(f);
             }
@@ -120,8 +120,8 @@ internal static class ThreadsOnSolid
                 foreach (var f in near)
                 {
                     var box = boxes[f];
-                    if (p.X < box.Min.X - Tolerance || p.X > box.Max.X + Tolerance || p.Y < box.Min.Y - Tolerance || p.Y > box.Max.Y + Tolerance ||
-                        p.Z < box.Min.Z - Tolerance || p.Z > box.Max.Z + Tolerance)
+                    if (p.X < box.Minimum.X - Tolerance || p.X > box.Maximum.X + Tolerance || p.Y < box.Minimum.Y - Tolerance || p.Y > box.Maximum.Y + Tolerance ||
+                        p.Z < box.Minimum.Z - Tolerance || p.Z > box.Maximum.Z + Tolerance)
                     {
                         continue;
                     }

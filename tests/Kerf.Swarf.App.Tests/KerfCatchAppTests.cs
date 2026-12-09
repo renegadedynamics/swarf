@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using Kerf.Modeling;
 using Kerf.Swarf.Core;
 using Kerf.Swarf.Core.Imports;
@@ -43,7 +44,7 @@ public sealed class KerfCatchAppTests
         // A STEP file Kerf reads well, then its read made to throw: before the second review, a null reference, a bad cast,
         // an index or a division inside Kerf's reader was "couldn't be read as a solid", a bug in Kerf put on the maker's file.
         using var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(new Box(1, 1, 1), stream, StepExportOptions.Default with { Timestamp = "2026-12-06T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(new Box(1, 1, 1), stream, StepWriteOptions.Default with { Timestamp = "2026-12-06T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
         var file = ImportFiles.Embedded("box.step", stream.ToArray());
         Assert.IsType<PartValue>(Importing.Read(file, Registry.Default, TestContext.Current.CancellationToken));
 

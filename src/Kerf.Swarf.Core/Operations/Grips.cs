@@ -139,9 +139,9 @@ public static class GripsOf
 
     private static Vector3D V(Direction3D d) => new(d.X, d.Y, d.Z);
 
-    private static Point3D Middle(BoundingBox box) => box.Centre;
+    private static Point3D Middle(BoundingBox box) => box.Center;
 
-    private static double Diagonal(BoundingBox box) => Length(Minus(box.Max, box.Min));
+    private static double Diagonal(BoundingBox box) => Length(Minus(box.Maximum, box.Minimum));
 
     // A shape's box, worked out once for a value and kept while the value lives (a value is never changed): the triad
     // asks for it for each of its nine handles, and the view asks for the handles on every change of state and of hover.
@@ -349,7 +349,7 @@ public static class GripsOf
             return [];
         }
 
-        var p = axis.Position;
+        var p = axis.Origin;
         var t = Dot(Minus(centre, p), d);
         var foot = Plus(p, Times(d, t));
         var out_ = Minus(centre, foot);

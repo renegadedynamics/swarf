@@ -101,8 +101,8 @@ public sealed class TriadTests
         // By hand, a quarter turn about X through (0, 0, 5): y' = −(z − 5), z' = 5 + y, so Y −5 to 5 and Z −5 to 15.
         var worked = await Worked(added.Graph, rotate.Id);
         var bounds = BoundsOf(worked, rotate.Id);
-        Near(-20, -5, -5, bounds.Min);
-        Near(20, 5, 15, bounds.Max);
+        Near(-20, -5, -5, bounds.Minimum);
+        Near(20, 5, 15, bounds.Maximum);
 
         // The Rotate selected, with the triad: its own ring, where the ring dragged was (it doesn't jump as it's added),
         // which edits it; no ring adds a second Rotate; its arrows and squares add a Move.
@@ -141,8 +141,8 @@ public sealed class TriadTests
         // Turned about its own middle, the middle stays where it was.
         var worked = await Worked(turned.Graph, rotate.Id);
         var bounds = BoundsOf(worked, rotate.Id);
-        Assert.Equal(30, (bounds.Min.X + bounds.Max.X) / 2, 6);
-        Assert.Equal(-12.5, (bounds.Min.Y + bounds.Max.Y) / 2, 6);
+        Assert.Equal(30, (bounds.Minimum.X + bounds.Maximum.X) / 2, 6);
+        Assert.Equal(-12.5, (bounds.Minimum.Y + bounds.Maximum.Y) / 2, 6);
     }
 
     [Fact]
@@ -334,11 +334,11 @@ public sealed class TriadTests
         var s = await Worked(Graph.Of(box), box.Id);
         var sizes = Handles.For(s, Registry).ToDictionary(h => h.Parameter.Name);
         var b = BoundsOf(s, box.Id);
-        var middle = (b.Min.Z + b.Max.Z) / 2;
+        var middle = (b.Minimum.Z + b.Maximum.Z) / 2;
         // Each tip on the face it sizes, at that face's middle: +X, +Y and the top.
-        Near(b.Max.X, 0, middle, sizes["length"].Grip.At(40));
-        Near(0, b.Max.Y, middle, sizes["width"].Grip.At(20));
-        Near(0, 0, b.Max.Z, sizes["height"].Grip.At(10));
+        Near(b.Maximum.X, 0, middle, sizes["length"].Grip.At(40));
+        Near(0, b.Maximum.Y, middle, sizes["width"].Grip.At(20));
+        Near(0, 0, b.Maximum.Z, sizes["height"].Grip.At(10));
         // A millimetre of tip is two of a size centred across it (length and width; a centred height), one of one standing.
         Assert.Equal(2, sizes["length"].Grip.Per);
         Assert.Equal(align == "base" ? 1 : 2, sizes["height"].Grip.Per);

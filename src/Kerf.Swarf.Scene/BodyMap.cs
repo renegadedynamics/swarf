@@ -134,8 +134,8 @@ public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Ge
 
         // A solid's centre of mass; a sketch's, a curve's or points' (which Kerf has no centre of mass for), its bounds' middle.
         var unbounded = !boxed.IsKnown;
-        var (min, max) = unbounded ? (default, default) : (bounds.Min, bounds.Max);
-        var isSolid = solid.Type == ShapeType.Solid || solid.Solids().Count > 0; // a solid, or a compound of solids
+        var (min, max) = unbounded ? (default, default) : (bounds.Minimum, bounds.Maximum);
+        var isSolid = solid.Type == ShapeKind.Solid || solid.Solids().Count > 0; // a solid, or a compound of solids
         var counts = (solid.Faces().Count, solid.Edges().Count);
         if (!isSolid)
         {
@@ -157,7 +157,7 @@ public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Ge
             var rough = solid.MassProperties(Dimension.Volume, new MassOptions { Tolerance = 0 });
             var m = new double[9];
             rough.Inertia.CopyTo(m);
-            return new BodyPrint(rough.Mass, min, max, rough.CentreOfMass) { Counts = counts, Unbounded = unbounded, Inertia = (m[0], m[4], m[8], m[1], m[2], m[5]) };
+            return new BodyPrint(rough.Mass, min, max, rough.CenterOfMass) { Counts = counts, Unbounded = unbounded, Inertia = (m[0], m[4], m[8], m[1], m[2], m[5]) };
         }
     }
 

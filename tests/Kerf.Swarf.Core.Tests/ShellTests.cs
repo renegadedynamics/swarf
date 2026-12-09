@@ -31,7 +31,7 @@ public sealed class ShellTests
         var part = Assert.IsType<PartValue>(await Last(Box("inside"))).Part;
         // The box, less a 36 × 26 × 18 cavity open at the top.
         Assert.Equal(40 * 30 * 20 - 36 * 26 * 18, part.Volume, 6);
-        Assert.Equal(40, part.Shape.Bounds().Max.X - part.Shape.Bounds().Min.X, 6);
+        Assert.Equal(40, part.Shape.Bounds().Maximum.X - part.Shape.Bounds().Minimum.X, 6);
     }
 
     [Fact]
@@ -39,7 +39,7 @@ public sealed class ShellTests
     {
         var part = Assert.IsType<PartValue>(await Last(Box("outside"))).Part;
         // Walls 2 mm round the box and under it, their outer edges rounded: wider than the box, the cavity the box itself.
-        Assert.Equal(44, part.Shape.Bounds().Max.X - part.Shape.Bounds().Min.X, 6);
+        Assert.Equal(44, part.Shape.Bounds().Maximum.X - part.Shape.Bounds().Minimum.X, 6);
         Assert.InRange(part.Volume, 44 * 34 * 22 - 40 * 30 * 20 - 300, 44 * 34 * 22 - 40 * 30 * 20);
         Assert.True(part.IsValid);
     }

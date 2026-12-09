@@ -88,7 +88,7 @@ public sealed class PartAgainTests
         Assert.Empty(Again(await Run(after.Graph)));
         Assert.Equal((2, 2), await Bodies(after));
         var shownMoved = Assert.IsType<PartValue>(Assert.IsType<ListValue>((await Run(after.Graph))[parts.Id]).Items[1]);
-        Assert.Equal(35, shownMoved.Part.Shape.Bounds().Min.X, 6); // 50 along, 30 long: the lid moved, as before
+        Assert.Equal(35, shownMoved.Part.Shape.Bounds().Minimum.X, 6); // 50 along, 30 long: the lid moved, as before
 
         var undone = Commands.Undo(after);
         Assert.Equal(before, GraphFile.Write(undone.Graph));
@@ -230,7 +230,7 @@ public sealed class PartAgainTests
         foreach (var id in new[] { joined.Id, notched.Id, moved.Id, turned.Id })
         {
             Assert.Equal(Assert.IsType<PartValue>(results[id]).Part.Volume, Assert.IsType<PartValue>(now[id]).Part.Volume, 6);
-            Assert.Equal(Assert.IsType<PartValue>(results[id]).Part.Bounds().Min.X, Assert.IsType<PartValue>(now[id]).Part.Bounds().Min.X, 6);
+            Assert.Equal(Assert.IsType<PartValue>(results[id]).Part.Bounds().Minimum.X, Assert.IsType<PartValue>(now[id]).Part.Bounds().Minimum.X, 6);
         }
     }
 

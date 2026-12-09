@@ -1,3 +1,4 @@
+using Kerf.Meshing;
 using System.Numerics;
 using Kerf.Modeling;
 using Xunit;
@@ -18,7 +19,7 @@ public sealed class PickTests
     [Fact]
     public void The_tree_finds_the_nearest_triangle_as_testing_every_one_does()
     {
-        var item = SceneItem.FromShape("part", SceneItemTests.Filleted(), new MeshTolerances(0.005, 0.03));
+        var item = SceneItem.FromShape("part", SceneItemTests.Filleted(), new MeshOptions(0.005, 0.03));
         Assert.True(item.TriangleCount > 1000);
         var random = new Random(1);
         var hits = 0;

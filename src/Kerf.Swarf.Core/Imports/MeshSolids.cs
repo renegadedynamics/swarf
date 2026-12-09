@@ -84,7 +84,7 @@ public static class MeshSolids
         var shapes = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(made.Value, s => s.Solid));
         // Below the warning, what merging did is said quietly, its figures the detail (the owner, 4 December 2026), and only
         // where a merged face's corners are off its plane by more than Kerf's own tolerance at all.
-        var raised = System.Linq.Enumerable.Sum(made.Value, s => s.RaisedFaces);
+        var raised = System.Linq.Enumerable.Sum(made.Value, s => s.FacesWithRaisedTolerance);
         if (raised > 0 && !System.Linq.Enumerable.Any(findings, f => f.Code == "swarf.mesh-faces-merged"))
         {
             var largest = System.Linq.Enumerable.Max(made.Value, s => s.LargestTolerance);

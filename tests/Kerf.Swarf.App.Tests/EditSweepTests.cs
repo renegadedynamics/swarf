@@ -1376,8 +1376,8 @@ public sealed class EditSweepTests
             var (faces, edges) = (shape.Faces().Count, shape.Edges().Count);
             var bounds = shape.Bounds();
             return faces == 0 && edges == 0 ? "empty"
-                : $"{faces}f {edges}e area {F(shape.Area)} from {F(bounds.Min.X)},{F(bounds.Min.Y)},{F(bounds.Min.Z)} " +
-                  $"to {F(bounds.Max.X)},{F(bounds.Max.Y)},{F(bounds.Max.Z)}";
+                : $"{faces}f {edges}e area {F(shape.Area)} from {F(bounds.Minimum.X)},{F(bounds.Minimum.Y)},{F(bounds.Minimum.Z)} " +
+                  $"to {F(bounds.Maximum.X)},{F(bounds.Maximum.Y)},{F(bounds.Maximum.Z)}";
         }
 
         var said = value switch

@@ -117,7 +117,7 @@ public static class SketchFaces
 
                 var face = Face.Make(Wire.Make(loop.Select(l => l.Edge)));
                 var b = Boxes.Of((Shape)face).Box;
-                faces.Add((face, (b.Min.X, b.Min.Y, b.Max.X, b.Max.Y)));
+                faces.Add((face, (b.Minimum.X, b.Minimum.Y, b.Maximum.X, b.Maximum.Y)));
             }
 
             // Every region bounded by loops alone: an edge of one that lies on no loop lies on an open path.
@@ -336,7 +336,7 @@ public static class SketchFaces
         }
 
         var curve = edge.AsCurve();
-        var (u0, u1) = (curve.Range.Min, curve.Range.Max);
+        var (u0, u1) = (curve.Range.Minimum, curve.Range.Maximum);
         // The curve's own start is the edge's start or its end, as the edge runs along it or against it.
         var forward = Distance(curve.Evaluate(u0), s) <= Distance(curve.Evaluate(u0), t);
         var (first, last) = forward ? (start, end) : (end, start);
@@ -352,14 +352,14 @@ public static class SketchFaces
 
         if (curve.TryGetBezier(out var bezier) && u0 <= bezier.FirstParameter && u1 >= bezier.LastParameter)
         {
-            var poles = bezier.Poles.ToArray();
+            var poles = bezier.ControlPoints.ToArray();
             (poles[0], poles[^1]) = (first, last);
             return Edge.MakeBezier(poles, bezier.IsRational ? [.. bezier.Weights] : null);
         }
 
         if (curve.TryGetBSpline(out var spline) && !spline.IsPeriodic && u0 <= spline.FirstParameter && u1 >= spline.LastParameter)
         {
-            var poles = spline.Poles.ToArray();
+            var poles = spline.ControlPoints.ToArray();
             (poles[0], poles[^1]) = (first, last);
             return Edge.MakeBSpline(poles, spline.KnotSequence, spline.Degree, spline.IsRational ? [.. spline.Weights] : null);
         }
@@ -376,7 +376,7 @@ public static class SketchFaces
         foreach (var (_, e) in loop)
         {
             var b = Boxes.Of((Shape)e).Box;
-            size = Math.Max(size, Math.Max(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y));
+            size = Math.Max(size, Math.Max(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y));
         }
 
         for (var c = 0; c < loop.Count; c++)
@@ -443,7 +443,7 @@ public static class SketchFaces
     private static bool Nearly(OpenPath path)
     {
         var box = path.Edges.Select(e => Boxes.Of((Shape)e.Edge).Box).ToList();
-        var size = Math.Max(box.Max(b => b.Max.X) - box.Min(b => b.Min.X), box.Max(b => b.Max.Y) - box.Min(b => b.Min.Y));
+        var size = Math.Max(box.Max(b => b.Maximum.X) - box.Min(b => b.Minimum.X), box.Max(b => b.Maximum.Y) - box.Min(b => b.Minimum.Y));
         return Distance(path.From, path.To) <= 0.01 * Math.Max(size, 1e-9);
     }
 
@@ -471,7 +471,7 @@ public static class SketchFaces
         var shape = (Shape)face;
         var edges = shape.Edges().Select(e => (Edge: e, Box: Bounds(e))).ToList();
         var box = Boxes.Of(shape).Box;
-        var size = Math.Max(1e-9, Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y));
+        var size = Math.Max(1e-9, Math.Max(box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y));
         bool Good(double x, double y, double margin)
         {
             var p = new Point3D(x, y, 0);
@@ -508,7 +508,7 @@ public static class SketchFaces
         // A face Kerf can't mesh fails (meshing.failed, from Kerf 0.10.0-offline.22) where it gave no triangles: no point
         // well inside it is had from its mesh either, so it is said as one too thin to tell, by the one rule for what Kerf
         // throws (C10): a bug in Kerf ends the work as Kerf's.
-        Kerf.Modeling.ShapeMesh mesh;
+        Kerf.Modeling.ViewerMesh mesh;
         try
         {
             mesh = shape.Triangulate();
@@ -524,7 +524,7 @@ public static class SketchFaces
         var triangles = new System.Collections.Generic.List<(double Area, double X, double Y)>();
         foreach (var f in mesh.Faces)
         {
-            var p = f.Positions.Span;
+            var p = f.NodePositions.Span;
             var t = f.Triangles.Span;
             for (var i = 0; i + 2 < t.Length; i += 3)
             {
@@ -551,7 +551,7 @@ public static class SketchFaces
     private static (double X0, double Y0, double X1, double Y1) Bounds(Edge e)
     {
         var b = Boxes.Of((Shape)e).Box;
-        return (b.Min.X, b.Min.Y, b.Max.X, b.Max.Y);
+        return (b.Minimum.X, b.Minimum.Y, b.Maximum.X, b.Maximum.Y);
     }
 
     private static bool Holds((double X0, double Y0, double X1, double Y1) b, Point3D p) =>
@@ -562,7 +562,7 @@ public static class SketchFaces
     private static string Middle(Face face)
     {
         var c = Boxes.Of((Shape)face).Box;
-        return Place((c.Min.X + c.Max.X) / 2, (c.Min.Y + c.Max.Y) / 2);
+        return Place((c.Minimum.X + c.Maximum.X) / 2, (c.Minimum.Y + c.Maximum.Y) / 2);
     }
 
     // Names in words, each once, in the order met: "line3, line7 and arc2".

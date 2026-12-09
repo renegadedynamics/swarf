@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Globalization;
 using System.Text;
 using Kerf.Geometry;
@@ -113,7 +114,7 @@ public static class Outlines
     /// </summary>
     public static Outline Of(IShape shape, Plane plane, string what, ExportSettings settings)
     {
-        var local = plane.ToLocalCoords(shape);
+        var local = plane.ToLocalCoordinates(shape);
         var edges = local.Edges();
         if (edges.Count == 0)
         {
@@ -124,7 +125,7 @@ public static class Outlines
         }
 
         var box = Boxes.Of(local).Box;
-        if (box.Max.Z - box.Min.Z > 1e-6 || box.Min.Z < -1e-6 || box.Max.Z > 1e-6)
+        if (box.Maximum.Z - box.Minimum.Z > 1e-6 || box.Minimum.Z < -1e-6 || box.Maximum.Z > 1e-6)
         {
             throw new ShapeExportException($"{what} isn't flat: it doesn't all lie in one plane, so it can't be written at true size.", "swarf.export-not-flat");
         }
@@ -173,7 +174,7 @@ public static class Outlines
             });
         }
 
-        return new Outline(Chained(segments), written, (box.Min.X, box.Min.Y), (box.Max.X, box.Max.Y)) { Notes = notes, NotExactInDxf = notExact };
+        return new Outline(Chained(segments), written, (box.Minimum.X, box.Minimum.Y), (box.Maximum.X, box.Maximum.Y)) { Notes = notes, NotExactInDxf = notExact };
     }
 
     /// <summary>
@@ -403,12 +404,12 @@ public static class Outlines
         var end = Xy(edge.EndPoint());
         switch (edge.GeomType)
         {
-            case GeomType.Line:
+            case GeometryKind.Line:
                 return (new Line2D(start, end), "line", true);
 
             // A circle's edge has a centre and a radius (Kerf gives them as nullable, for edges of other kinds); one
             // without falls to the default's loud refusal.
-            case GeomType.Circle when edge.ArcCenter is { } at && edge.Radius is { } radius:
+            case GeometryKind.Circle when edge.ArcCenter is { } at && edge.Radius is { } radius:
             {
                 var centre = Xy(at);
                 if (Near(start, end) && edge.Length > Math.PI * radius)
@@ -428,19 +429,19 @@ public static class Outlines
             }
 
             // Kerf's DXF writer holds these exactly; SVG doesn't, so they are points there.
-            case GeomType.Ellipse:
+            case GeometryKind.Ellipse:
                 return (Flattened(edge, tolerance, "ellipse"), "ellipse", true);
-            case GeomType.BSpline:
-            case GeomType.Bezier:
+            case GeometryKind.BSpline:
+            case GeometryKind.Bezier:
                 return (Flattened(edge, tolerance, "spline"), "spline", true);
 
             // Neither file holds these: points in both, Kerf's within the same tolerance.
-            case GeomType.Offset:
-            case GeomType.Parabola:
-            case GeomType.Hyperbola:
-            case GeomType.Other:
+            case GeometryKind.Offset:
+            case GeometryKind.Parabola:
+            case GeometryKind.Hyperbola:
+            case GeometryKind.Other:
             {
-                var kind = edge.GeomType == GeomType.Offset ? "offset curve" : edge.GeomType.ToString().ToLowerInvariant();
+                var kind = edge.GeomType == GeometryKind.Offset ? "offset curve" : edge.GeomType.ToString().ToLowerInvariant();
                 return (Flattened(edge, tolerance, kind), kind, false);
             }
 
@@ -540,7 +541,7 @@ public static class Outlines
     /// </summary>
     public static (byte[] Data, IReadOnlyList<Notice> Notes) Dxf(Outline outline, ExportSettings settings, CancellationToken cancellationToken = default)
     {
-        var dxf = new ExportDxf(DxfVersion.R2013, Unit.Millimeter, tolerance: settings.Millimetres).AddLayer(Layer).AddShape(outline.Local, Layer);
+        var dxf = new ExportDxf(DxfVersion.R2013, LengthUnit.Millimeter, tolerance: settings.Millimetres).WithLayer(Layer).WithShape(outline.Local, Layer);
         using var stream = new MemoryStream();
         var result = dxf.Write(stream, cancellationToken);
         if (result.IsFailure)

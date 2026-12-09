@@ -159,7 +159,7 @@ public static class SketchDerived
         {
             Made.AddOrUpdate(final, built2!.Shapes);
             Stepped.AddOrUpdate(final, built2.Steps);
-            var result = ReferenceEquals(final, solution) ? last : Kerf.Result<SketchSolution>.Success(final, final.Issues);
+            var result = ReferenceEquals(final, solution) ? last : Kerf.Result<SketchSolution>.Success(final, final.Diagnostics);
             return new Solving(result, built2.Shapes, null, derived.Said, solves) { Built = built2 };
         }
 
@@ -321,7 +321,7 @@ public static class SketchDerived
     /// <summary>As <see cref="Explained(Kerf.Result{SketchSolution})"/>, of where a failed solve stopped.</summary>
     public static Trouble? Explained(SketchSolution stopped)
     {
-        var errors = stopped.Issues.Where(i => i.Severity == Kerf.Severity.Error || i.Code == SketchCodes.SuspectedConflict).ToList();
+        var errors = stopped.Diagnostics.Where(i => i.Severity == Kerf.Severity.Error || i.Code == SketchingDiagnostics.SuspectedConflict).ToList();
         var ids = errors.SelectMany(i => i.Ids).Distinct().ToList();
         var mine = ids.Where(IsOwn).ToList();
         if (mine.Count == 0)
@@ -331,7 +331,7 @@ public static class SketchDerived
 
         SketchConstraint? Held(string id) => stopped.Sketch.Constraints.FirstOrDefault(c => c.Id == id);
         static string RuleOf(string id) => id.Split('/')[0].Split('[')[0];
-        var degenerate = errors.FirstOrDefault(i => i.Code == SketchCodes.Degenerate && i.Ids.Any(IsOwn));
+        var degenerate = errors.FirstOrDefault(i => i.Code == SketchingDiagnostics.Degenerate && i.Ids.Any(IsOwn));
         if (degenerate?.Ids.Select(Held).FirstOrDefault(c => c is { Kind: SketchConstraintKind.Offset }) is { } offset)
         {
             var (copy, original) = (offset.References[0], offset.References[1]);
@@ -370,7 +370,7 @@ public static class SketchDerived
             said.Add(words);
         }
 
-        var code = errors.Select(i => i.Code.Value).FirstOrDefault(c => c != SketchCodes.SuspectedConflict.Value) ?? errors[0].Code.Value;
+        var code = errors.Select(i => i.Code.Value).FirstOrDefault(c => c != SketchingDiagnostics.SuspectedConflict.Value) ?? errors[0].Code.Value;
         return new Trouble(code, $"{theirs} can't hold with {string.Join(" and ", said)}: a copy is held where its pattern or offset puts it. Change {theirs}, " +
                                  "or the pattern's or offset's own value", [.. ids.Select(i => IsOwn(i) ? RuleOf(i) : i).Distinct()]);
     }
@@ -650,7 +650,7 @@ public static class SketchDerived
             SketchConstraintKind.Radius => v is { } q ? s.Radius(id, r[0], q) : s.Radius(id, r[0]),
             SketchConstraintKind.Diameter => v is { } dd ? s.Diameter(id, r[0], dd) : s.Diameter(id, r[0]),
             SketchConstraintKind.Angle => v is { } a ? s.Angle(id, r[0], r[1], a) : s.Angle(id, r[0], r[1]),
-            SketchConstraintKind.Sweep => v is { } w ? s.Sweep(id, r[0], w) : s.Sweep(id, r[0]),
+            SketchConstraintKind.SweepAngle => v is { } w ? s.SweepAngle(id, r[0], w) : s.SweepAngle(id, r[0]),
             SketchConstraintKind.MajorRadius => v is { } m ? s.MajorRadius(id, r[0], m) : s.MajorRadius(id, r[0]),
             SketchConstraintKind.MinorRadius => v is { } n ? s.MinorRadius(id, r[0], n) : s.MinorRadius(id, r[0]),
             SketchConstraintKind.Translated => s.Translated(id, r[0], r[1], r[2], c.Multiplier),
@@ -720,7 +720,7 @@ public static class SketchDerived
         SketchLine l => new Shape(e.Id, "line", [l.Start, l.End], 0, from),
         SketchCircle c => new Shape(e.Id, "circle", [c.Center], c.Radius, from),
         SketchArc a => new Shape(e.Id, "arc", [a.Center, a.Start, a.End], 0, from),
-        SketchEllipse el => new Shape(e.Id, "ellipse", [el.Center, el.Major], el.MinorRadius, from),
+        SketchEllipse el => new Shape(e.Id, "ellipse", [el.Center, el.MajorAxisEnd], el.MinorRadius, from),
         SketchSpline s => new Shape(e.Id, "spline", [.. s.ControlPoints], 0, from),
         _ => new Shape(e.Id, "curve", [], 0, from),
     };

@@ -112,7 +112,7 @@ public static class Threads
         profile.AddRange(side);
         profile.Add((wall, pitch / 2));
         var centre = bottom + pitch / 2;
-        Edge Turn(double r, double z) => Edge.MakeHelix(pitch, pitch, r, new Point3D(0, 0, z), angle: 0, leftHanded: leftHanded);
+        Edge Turn(double r, double z) => Edge.MakeHelix(pitch, pitch, r, new Point3D(0, 0, z), coneAngle: 0, leftHanded: leftHanded);
         Part made;
         try
         {
@@ -236,7 +236,7 @@ public static class Threads
 
     // A point in a hole's own frame (Z out of the material), in the world.
     private static Point3D At(Plane frame, double r, double angle, double z) =>
-        frame.Origin + frame.XDir * (r * System.Math.Cos(angle)) + frame.YDir * (r * System.Math.Sin(angle)) + frame.ZDir * z;
+        frame.Origin + frame.XDirection * (r * System.Math.Cos(angle)) + frame.YDirection * (r * System.Math.Sin(angle)) + frame.ZDirection * z;
 
     /// <summary>
     /// How deep the part is along a hole's axis from its start, first leaving it: probed down the axis in steps of a
@@ -311,8 +311,8 @@ public static class Threads
                 var near = (a + b) / 2;
                 foreach (var face in target.Faces())
                 {
-                    var (n, z0) = (face.NormalAt(), frame.ZDir);
-                    if (face.GeomType != GeomType.Plane || System.Math.Abs(System.Math.Abs(n.X * z0.X + n.Y * z0.Y + n.Z * z0.Z) - 1) > 1e-9)
+                    var (n, z0) = (face.NormalAt(), frame.ZDirection);
+                    if (face.GeomType != GeometryKind.Plane || System.Math.Abs(System.Math.Abs(n.X * z0.X + n.Y * z0.Y + n.Z * z0.Z) - 1) > 1e-9)
                     {
                         continue;
                     }
@@ -355,13 +355,13 @@ public static class Threads
         var tools = new System.Collections.Generic.List<Shape> { Screw(rMajor, rMinor, pitch, inner, turns, bottom, leftHanded).Shape };
         var floor = through ? -depth - pitch / 2 : -depth;
         var coreBottom = bottom + 1.25 * pitch;
-        tools.Add(new Cylinder(core, pitch / 2 - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, coreBottom))).Shape);
+        tools.Add(new Cylinder(core, pitch / 2 - coreBottom, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, coreBottom))).Shape);
         if (threadDepth is not null || !through)
         {
             // A plain bore below the thread, from inside the screw's first whole turn down to the hole's floor, its top a
             // quarter pitch above the core's bottom, so the two share no face.
             var top = bottom + 1.5 * pitch;
-            tools.Add(new Cylinder(rMinor - Hair, top - floor, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, floor))).Shape);
+            tools.Add(new Cylinder(rMinor - Hair, top - floor, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, floor))).Shape);
         }
 
         if (leadIn)
@@ -398,7 +398,7 @@ public static class Threads
     public static double Phase(Location place, double pitch, bool leftHanded, double bottom)
     {
         var frame = new Plane(place);
-        var z = frame.ZDir.ToVector();
+        var z = frame.ZDirection.ToVector();
         var axis = Pointed(z);
         var sigma = z.Dot(axis) > 0 ? 1.0 : -1.0;
         var hand = leftHanded ? -1.0 : 1.0;
@@ -409,7 +409,7 @@ public static class Threads
         }
 
         across = across.Normalized();
-        var x = frame.XDir.ToVector();
+        var x = frame.XDirection.ToVector();
         var theta = System.Math.Atan2(axis.Dot(across.Cross(x)), across.Dot(x));
         var along = new Vector3D(frame.Origin.X, frame.Origin.Y, frame.Origin.Z).Dot(axis);
         var alpha = sigma * hand * 2 * System.Math.PI / pitch * (along + sigma * (bottom + pitch / 2)) - sigma * theta;
@@ -418,7 +418,7 @@ public static class Threads
     }
 
     // A tool turned about its own Z by an angle, in radians.
-    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotate(Axis.Z, angle * 180 / System.Math.PI).Shape;
+    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotated(Axis.Z, angle * 180 / System.Math.PI).Shape;
 
     /// <summary>
     /// A threaded hole's lead-in chamfer, in the hole's own frame: a 90° cone, a quarter pitch wider than the major
@@ -434,7 +434,7 @@ public static class Threads
         var tip = rMinor * 0.625;
         var mouth = LeadInMouth(major, pitch, allowance);
         var low = -(mouth - tip);
-        return new Cone(tip, mouth + pitch, pitch - low, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, low))).Shape;
+        return new Cone(tip, mouth + pitch, pitch - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, low))).Shape;
     }
 
     /// <summary>The lead-in's radius at the hole's mouth, a quarter pitch wider than the thread's major radius.</summary>
@@ -508,7 +508,7 @@ public static class Threads
     public static Shape Mouth(double major, double pitch, double allowance)
     {
         var rMajor = (major + allowance) / 2;
-        return new Cylinder(rMajor + Hair, pitch + pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Min))
+        return new Cylinder(rMajor + Hair, pitch + pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Minimum))
             .Moved(new Location(new Vector3D(0, 0, -pitch / 16))).Shape;
     }
 
@@ -520,7 +520,7 @@ public static class Threads
     public static Shape Exit(double major, double pitch, double allowance, double length)
     {
         var rMajor = (major + allowance) / 2;
-        return new Cylinder(rMajor + Hair, pitch + pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Max))
+        return new Cylinder(rMajor + Hair, pitch + pitch / 16, align: new Alignment(Align.Center, Align.Center, Align.Maximum))
             .Moved(new Location(new Vector3D(0, 0, -length + pitch / 16))).Shape;
     }
 
@@ -626,8 +626,8 @@ public static class Threads
                 // A face Kerf can't prove the axis passes through is measured as a wall, not passed over; but as Kerf
                 // couldn't say whether it is the hole's own end, a wall near it is said only as one that may be thin.
                 var onAxis = false;
-                if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
-                    b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach || Checks.Near(face, line, 1e-6, _ =>
+                if (b.Minimum.X > box.Maximum.X + reach || b.Maximum.X < box.Minimum.X - reach || b.Minimum.Y > box.Maximum.Y + reach || b.Maximum.Y < box.Minimum.Y - reach ||
+                    b.Minimum.Z > box.Maximum.Z + reach || b.Maximum.Z < box.Minimum.Z - reach || Checks.Near(face, line, 1e-6, _ =>
                     {
                         onAxis = true;
                         return false;
@@ -678,12 +678,12 @@ public static class Threads
     /// </summary>
     private static double? Clear(Face face, Plane frame)
     {
-        var z = frame.ZDir;
+        var z = frame.ZDirection;
         double Dot(double x, double y, double w) => x * z.X + y * z.Y + w * z.Z;
-        if (face.GeomType == GeomType.Plane)
+        if (face.GeomType == GeometryKind.Plane)
         {
             var plane = new Plane(face);
-            var nz = plane.ZDir;
+            var nz = plane.ZDirection;
             if (System.Math.Abs(nz.X * z.X + nz.Y * z.Y + nz.Z * z.Z) > 1e-9)
             {
                 return null;
@@ -693,7 +693,7 @@ public static class Threads
             return System.Math.Abs((q.X - o.X) * nz.X + (q.Y - o.Y) * nz.Y + (q.Z - o.Z) * nz.Z);
         }
 
-        if (face.GeomType == GeomType.Cylinder && face.Radius is { } radius && face.AxisOfRotation is { } axis)
+        if (face.GeomType == GeometryKind.Cylinder && face.Radius is { } radius && face.AxisOfRotation is { } axis)
         {
             var d = axis.Direction;
             if (System.Math.Abs(System.Math.Abs(Dot(d.X, d.Y, d.Z)) - 1) > 1e-9)
@@ -701,7 +701,7 @@ public static class Threads
                 return null;
             }
 
-            var (o, c) = (frame.Origin, axis.Position);
+            var (o, c) = (frame.Origin, axis.Origin);
             var (dx, dy, dz) = (c.X - o.X, c.Y - o.Y, c.Z - o.Z);
             var h = Dot(dx, dy, dz);
             var apart = System.Math.Sqrt(System.Math.Max(0, dx * dx + dy * dy + dz * dz - h * h));
@@ -812,7 +812,7 @@ public static class Threads
         var rMinor = (MinorOf(major, pitch) + allowance) / 2;
         var radius = rMajor + pitch / 2;
         var tall = through ? length : length + pitch / 2;
-        var blank = new Part(new Cylinder(radius, tall, align: new Alignment(Align.Center, Align.Center, Align.Max)).Shape);
+        var blank = new Part(new Cylinder(radius, tall, align: new Alignment(Align.Center, Align.Center, Align.Maximum)).Shape);
         var warned = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
         var sleeve = CutOnce(blank, [new Location()], [0], HoleTool(major, pitch, allowance, length, through, threadDepth, leftHanded, leadIn), size, warned);
         if (through && threadDepth is null)
@@ -884,13 +884,13 @@ public static class Threads
         var deepest = through ? far : depth + pitch / 2;
         var along = (Shape)Edge.MakeLine(At(frame, 0, 0, 0.01), At(frame, 0, 0, -deepest - 0.01));
         var box = Boxes.Of(along).Box;
-        var axisWay = frame.ZDir.ToVector();
+        var axisWay = frame.ZDirection.ToVector();
         var origin = new Vector3D(frame.Origin.X, frame.Origin.Y, frame.Origin.Z);
         foreach (var face in target.Faces())
         {
             var b = Boxes.Of((Shape)face).Box;
-            if (b.Min.X > box.Max.X + reach || b.Max.X < box.Min.X - reach || b.Min.Y > box.Max.Y + reach || b.Max.Y < box.Min.Y - reach ||
-                b.Min.Z > box.Max.Z + reach || b.Max.Z < box.Min.Z - reach)
+            if (b.Minimum.X > box.Maximum.X + reach || b.Maximum.X < box.Minimum.X - reach || b.Minimum.Y > box.Maximum.Y + reach || b.Maximum.Y < box.Minimum.Y - reach ||
+                b.Minimum.Z > box.Maximum.Z + reach || b.Maximum.Z < box.Minimum.Z - reach)
             {
                 continue;
             }
@@ -898,10 +898,10 @@ public static class Threads
             // A flat face square to the axis, which the axis passes through: an end of the sleeve, or beyond a blind one.
             // Where Kerf can't prove a face's place against the sleeve, no sleeve: the thread is cut in the part itself.
             var unplaced = false;
-            if (face.GeomType == GeomType.Plane && Checks.Near(face, line, 1e-6, _ => unplaced = true))
+            if (face.GeomType == GeometryKind.Plane && Checks.Near(face, line, 1e-6, _ => unplaced = true))
             {
                 var plane = new Plane(face);
-                if (System.Math.Abs(System.Math.Abs(plane.ZDir.ToVector().Dot(axisWay)) - 1) <= 1e-9)
+                if (System.Math.Abs(System.Math.Abs(plane.ZDirection.ToVector().Dot(axisWay)) - 1) <= 1e-9)
                 {
                     var o = plane.Origin;
                     var z = (new Vector3D(o.X, o.Y, o.Z) - origin).Dot(axisWay);
@@ -947,7 +947,7 @@ public static class Threads
                                  System.Collections.Generic.IReadOnlyList<SleeveCut> sleeves)
     {
         var bores = at.Select((l, n) => (Shape)(l * new Part(new Cylinder(sleeves[n].Radius, sleeves[n].Length + 1,
-            align: new Alignment(Align.Center, Align.Center, Align.Max)).Moved(new Location(new Vector3D(0, 0, 1))).Shape)).Shape).ToList();
+            align: new Alignment(Align.Center, Align.Center, Align.Maximum)).Moved(new Location(new Vector3D(0, 0, 1))).Shape)).Shape).ToList();
         if (!Warned.Kept(target.Subtract(bores)).TryGetValue(out var bored))
         {
             return null;
@@ -955,20 +955,20 @@ public static class Threads
 
         bool Spent(Face f, Plane frame, SleeveCut sleeve)
         {
-            if (f.GeomType == GeomType.Cylinder && f.Radius is { } r && System.Math.Abs(r - sleeve.Radius) < 1e-7 && f.AxisOfRotation is { } axis)
+            if (f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && System.Math.Abs(r - sleeve.Radius) < 1e-7 && f.AxisOfRotation is { } axis)
             {
-                var gap = frame.Origin - axis.Position;
+                var gap = frame.Origin - axis.Origin;
                 var cross = gap.Cross(axis.Direction.ToVector());
-                return System.Math.Abs(System.Math.Abs(axis.Direction.ToVector().Dot(frame.ZDir.ToVector())) - 1) < 1e-9 && cross.Magnitude < 1e-6;
+                return System.Math.Abs(System.Math.Abs(axis.Direction.ToVector().Dot(frame.ZDirection.ToVector())) - 1) < 1e-9 && cross.Magnitude < 1e-6;
             }
 
             // A blind sleeve's bottom and its bore's floor: a disc on the axis at the sleeve's length.
-            if (f.GeomType == GeomType.Plane)
+            if (f.GeomType == GeometryKind.Plane)
             {
                 var c = f.Center();
                 var local = new Vector3D(c.X - frame.Origin.X, c.Y - frame.Origin.Y, c.Z - frame.Origin.Z);
-                var z = local.Dot(frame.ZDir.ToVector());
-                var off = (local - frame.ZDir.ToVector() * z).Magnitude;
+                var z = local.Dot(frame.ZDirection.ToVector());
+                var off = (local - frame.ZDirection.ToVector() * z).Magnitude;
                 return off < 1e-6 && System.Math.Abs(z + sleeve.Length) < 1e-6 && System.Math.Abs(f.Area - System.Math.PI * sleeve.Radius * sleeve.Radius) < 1e-6;
             }
 
@@ -1059,14 +1059,14 @@ public static class Threads
 
         // Through, the screw passes the farthest the part reaches below any hole's start (its box, in the hole's frame), so
         // a part the axis leaves and enters again is threaded right through, as a plain hole goes through.
-        var reach = through ? at.Max(l => -Boxes.Of(new Plane(l).ToLocalCoords(target.Shape)).Holding.Min.Z) : depth;
+        var reach = through ? at.Max(l => -Boxes.Of(new Plane(l).ToLocalCoordinates(target.Shape)).Holding.Minimum.Z) : depth;
         var rMajor = (major + allowance) / 2;
         var rMinor = (MinorOf(major, pitch) + allowance) / 2;
 
         // Each hole's sleeve where one fits: all of them, or the holes are cut as they are.
         var fits = at.Select((l, n) => SleeveFits(target, l, rMajor + pitch / 2, through ? deep[n] : depth, through, pitch)).ToList();
         // Two sleeves that would overlap can't both go in: the holes are cut as they are.
-        var apart = at.SelectMany((a, i) => at.Skip(i + 1).Select(b => (b.Position - a.Position).Magnitude)).All(d => d > 2 * (rMajor + pitch / 2) + 0.01);
+        var apart = at.SelectMany((a, i) => at.Skip(i + 1).Select(b => (b.Origin - a.Origin).Magnitude)).All(d => d > 2 * (rMajor + pitch / 2) + 0.01);
         Part? cut = null;
         // <not-exported>
         apart &= !CutOnly.Value;
@@ -1168,7 +1168,7 @@ public static class Threads
                                 bool chamfer, System.Collections.Generic.List<Finding> said,
                                 System.Collections.Generic.List<(Location Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>? where = null)
     {
-        if (faces.Count != 1 || faces[0].GeomType != GeomType.Cylinder || faces[0].AxisOfRotation is not { } axis || faces[0].Radius is not { } radius)
+        if (faces.Count != 1 || faces[0].GeomType != GeometryKind.Cylinder || faces[0].AxisOfRotation is not { } axis || faces[0].Radius is not { } radius)
         {
             throw new Refused("swarf.thread-face", faces.Count == 1 ? "A thread goes on a cylinder's round face, and this face isn't one."
                     : $"A thread goes on one round face; {faces.Count} faces are chosen.",
@@ -1187,8 +1187,8 @@ public static class Threads
 
         // The face along its axis, and whether the solid is inside it all the way round.
         var frame = new Plane(axis);
-        var box = Boxes.Of(frame.ToLocalCoords((Shape)faces[0])).Box;
-        var (low, high) = (box.Min.Z, box.Max.Z);
+        var box = Boxes.Of(frame.ToLocalCoordinates((Shape)faces[0])).Box;
+        var (low, high) = (box.Minimum.Z, box.Maximum.Z);
         var hair = System.Math.Min(0.05, radius / 4);
         var middle = (low + high) / 2;
         for (var k = 0; k < 4; k++)
@@ -1245,8 +1245,8 @@ public static class Threads
         }
 
         // The thread's own frame: Z out of the solid at the end it starts from, as a hole's is.
-        var origin = frame.Origin + frame.ZDir * (fromHigh ? high : low);
-        var place = new Location(new Plane(origin, frame.XDir.ToVector(), fromHigh ? frame.ZDir.ToVector() : -frame.ZDir.ToVector()));
+        var origin = frame.Origin + frame.ZDirection * (fromHigh ? high : low);
+        var place = new Location(new Plane(origin, frame.XDirection.ToVector(), fromHigh ? frame.ZDirection.ToVector() : -frame.ZDirection.ToVector()));
         const double clear = 0.01;
         var whole = t >= available - 1e-9;
         // The whole form reaches the Length: the screw's run-out, a pitch and a half, goes on past it, but never into a

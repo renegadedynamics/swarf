@@ -77,8 +77,8 @@ public sealed class ExtentTests
         // A prism under a plane holds its area times the plane's height over its middle.
         var middle = 20 - 2 / Math.Cos(Math.PI / 6);
         Assert.Equal(100 * middle, boss.Volume, 6);
-        Assert.Equal(middle + 5 * Math.Tan(Math.PI / 6), boss.Shape.Bounds().Max.Z, 6);
-        Assert.Equal(middle - 5 * Math.Tan(Math.PI / 6), boss.Faces().Max(f => f.Bounds().Min.Z), 6);
+        Assert.Equal(middle + 5 * Math.Tan(Math.PI / 6), boss.Shape.Bounds().Maximum.Z, 6);
+        Assert.Equal(middle - 5 * Math.Tan(Math.PI / 6), boss.Faces().Max(f => f.Bounds().Minimum.Z), 6);
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public sealed class ExtentTests
         var square = Rect(10, 10);
         var down = PartOf(await Last(plate, slab, square, UpTo(square, Select("select.faces", Ref(slab), ".Near(0, 0, -15)"))));
         Assert.Equal(1800, down.Volume, 6);
-        Assert.Equal((-18, 0), (Math.Round(down.Shape.Bounds().Min.Z, 9), Math.Round(down.Shape.Bounds().Max.Z, 9)));
+        Assert.Equal((-18, 0), (Math.Round(down.Shape.Bounds().Minimum.Z, 9), Math.Round(down.Shape.Bounds().Maximum.Z, 9)));
     }
 
     [Fact]
@@ -185,8 +185,8 @@ public sealed class ExtentTests
         var boss = PartOf(await Last(square, Distance(square, 5, 10)));
         Assert.Equal(Frustum(10, 5, Tan10), boss.Volume, 6);
         var top = boss.Faces().GroupBy(Axis.Z).Last().First();
-        Assert.Equal(5 - 5 * Tan10, top.Bounds().Max.X, 6);
-        Assert.Equal(5, boss.Shape.Bounds().Max.X, 6); // widest at the sketch
+        Assert.Equal(5 - 5 * Tan10, top.Bounds().Maximum.X, 6);
+        Assert.Equal(5, boss.Shape.Bounds().Maximum.X, 6); // widest at the sketch
 
         // Negative leans out: wider at the top.
         var flared = PartOf(await Last(square, Distance(square, 5, -10)));

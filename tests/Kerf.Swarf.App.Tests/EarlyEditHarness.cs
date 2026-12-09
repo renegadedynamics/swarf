@@ -34,20 +34,20 @@ internal sealed record P(ImmutableSortedDictionary<string, double> Numbers, Immu
 
 /// <summary>An edge or a face as the oracle sees it: Kerf's own geometry type, the box round it and its length or area,
 /// read straight from Kerf's shape.</summary>
-internal sealed record El(GeomType Type, double[] Min, double[] Max, double Measure)
+internal sealed record El(GeometryKind Type, double[] Min, double[] Max, double Measure)
 {
     public const double Tolerance = 1e-3;
 
     public static El Of(Edge e)
     {
         var b = e.Bounds();
-        return new El(e.GeomType, [b.Min.X, b.Min.Y, b.Min.Z], [b.Max.X, b.Max.Y, b.Max.Z], e.Length);
+        return new El(e.GeomType, [b.Minimum.X, b.Minimum.Y, b.Minimum.Z], [b.Maximum.X, b.Maximum.Y, b.Maximum.Z], e.Length);
     }
 
     public static El Of(Face f)
     {
         var b = f.Bounds();
-        return new El(f.GeomType, [b.Min.X, b.Min.Y, b.Min.Z], [b.Max.X, b.Max.Y, b.Max.Z], f.Area);
+        return new El(f.GeomType, [b.Minimum.X, b.Minimum.Y, b.Minimum.Z], [b.Maximum.X, b.Maximum.Y, b.Maximum.Z], f.Area);
     }
 
     public double Centre(int axis) => (Min[axis] + Max[axis]) / 2;
@@ -597,7 +597,7 @@ internal static class EarlyEdits
             }
 
             var b = s.Bounds();
-            return $"[{R(b.Min.X)},{R(b.Min.Y)},{R(b.Min.Z)}..{R(b.Max.X)},{R(b.Max.Y)},{R(b.Max.Z)}]";
+            return $"[{R(b.Minimum.X)},{R(b.Minimum.Y)},{R(b.Minimum.Z)}..{R(b.Maximum.X)},{R(b.Maximum.Y)},{R(b.Maximum.Z)}]";
         }
 
         return value switch
@@ -697,10 +697,10 @@ internal static class EarlyEdits
         foreach (var f in s.Faces())
         {
             var b = f.Bounds();
-            double[] place = [(b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2, b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z, f.Area];
+            double[] place = [(b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2, b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z, f.Area];
             if (f.AxisOfRotation is { } axis)
             {
-                var (d, o) = (axis.Direction, axis.Position);
+                var (d, o) = (axis.Direction, axis.Origin);
                 var (dx, dy, dz) = OneWayRound(d.X, d.Y, d.Z);
 
                 var along = o.X * dx + o.Y * dy + o.Z * dz;
@@ -713,7 +713,7 @@ internal static class EarlyEdits
         foreach (var e in s.Edges())
         {
             var b = e.Bounds();
-            signature.Add(($"edge {e.GeomType}", [(b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2, b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z, e.Length]));
+            signature.Add(($"edge {e.GeomType}", [(b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2, b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z, e.Length]));
         }
 
         return signature;

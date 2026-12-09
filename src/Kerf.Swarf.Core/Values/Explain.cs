@@ -1018,8 +1018,8 @@ public static class Explain
                 var at = edge.Center();
                 var what = edge.GeomType switch
                 {
-                    GeomType.Line => $"a {Mm(edge.Length)} line",
-                    GeomType.Circle when edge.Radius is { } r => $"an arc of radius {Mm(r)}, {Mm(edge.Length)} long",
+                    GeometryKind.Line => $"a {Mm(edge.Length)} line",
+                    GeometryKind.Circle when edge.Radius is { } r => $"an arc of radius {Mm(r)}, {Mm(edge.Length)} long",
                     var t => $"a {Mm(edge.Length)} {Words(t)} edge",
                 };
                 return new Place($"{(number is { } n ? $"{whose}edge {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "edge", Number = number, At = at, Input = input };
@@ -1030,8 +1030,8 @@ public static class Explain
                 var at = face.Center();
                 var what = face.GeomType switch
                 {
-                    GeomType.Plane => $"a flat face of {NumberValue.Format(Math.Round(face.Area, 2))} mm²",
-                    GeomType.Cylinder when face.Radius is { } r => $"a cylindrical face of radius {Mm(r)}",
+                    GeometryKind.Plane => $"a flat face of {NumberValue.Format(Math.Round(face.Area, 2))} mm²",
+                    GeometryKind.Cylinder when face.Radius is { } r => $"a cylindrical face of radius {Mm(r)}",
                     var t => $"a {Words(t)} face of {NumberValue.Format(Math.Round(face.Area, 2))} mm²",
                 };
                 return new Place($"{(number is { } n ? $"{whose}face {n}, " : "")}{what} at {Point(at)}") { Shape = shape, Kind = "face", Number = number, At = at, Input = input };
@@ -1087,10 +1087,10 @@ public static class Explain
         };
     }
 
-    private static string Words(GeomType type) => type switch
+    private static string Words(GeometryKind type) => type switch
     {
-        GeomType.BSpline => "spline",
-        GeomType.Bezier => "Bézier",
+        GeometryKind.BSpline => "spline",
+        GeometryKind.Bezier => "Bézier",
         var t => t.ToString().ToLowerInvariant(),
     };
 

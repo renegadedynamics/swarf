@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -34,10 +35,10 @@ public sealed class ImportTests
         return results[node.Id];
     }
 
-    private static byte[] Step(IShape shape, Unit unit = Unit.Millimeter)
+    private static byte[] Step(IShape shape, LengthUnit unit = LengthUnit.Millimeter)
     {
         using var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(shape, stream, StepExportOptions.Default with { Unit = unit, Timestamp = "2026-11-22T00:00:00" }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(shape, stream, StepWriteOptions.Default with { Unit = unit, Timestamp = "2026-11-22T00:00:00" }).IsSuccess);
         return stream.ToArray();
     }
 
@@ -52,9 +53,9 @@ public sealed class ImportTests
         Assert.Equal(6, value.Part.Faces().Count);
         Assert.Equal(12, value.Part.Edges().Count);
         var bounds = ((Shape)value.Part).Bounds();
-        Assert.Equal(10, bounds.Max.X - bounds.Min.X, 6);
-        Assert.Equal(20, bounds.Max.Y - bounds.Min.Y, 6);
-        Assert.Equal(30, bounds.Max.Z - bounds.Min.Z, 6);
+        Assert.Equal(10, bounds.Maximum.X - bounds.Minimum.X, 6);
+        Assert.Equal(20, bounds.Maximum.Y - bounds.Minimum.Y, 6);
+        Assert.Equal(30, bounds.Maximum.Z - bounds.Minimum.Z, 6);
         Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-step-no-unit");
         Assert.Contains("box.step, in millimetres", value.Summary, StringComparison.Ordinal);
     }
@@ -65,11 +66,11 @@ public sealed class ImportTests
         // Kerf's writer converts a shape's millimetres to the unit it is told (from 0.10.0-offline.2, request 40; 0.9.0
         // labelled the millimetres as inches), so a 10 × 20 × 30 mm box written "in inches" holds inches, and read back
         // is 10 × 20 × 30 mm, never 25.4 times wrong either way.
-        var bytes = Step(Solid.MakeBox(10, 20, 30), Unit.Inch);
+        var bytes = Step(Solid.MakeBox(10, 20, 30), LengthUnit.Inch);
         Assert.Contains("'INCH'", Encoding.ASCII.GetString(bytes), StringComparison.Ordinal);
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", bytes));
         Assert.Equal(6000, value.Part.Volume, 3);
-        Assert.Equal(30, ((Shape)value.Part).Bounds().Max.Z - ((Shape)value.Part).Bounds().Min.Z, 6);
+        Assert.Equal(30, ((Shape)value.Part).Bounds().Maximum.Z - ((Shape)value.Part).Bounds().Minimum.Z, 6);
         Assert.Contains("in inches, converted to mm", value.Summary, StringComparison.Ordinal);
     }
 
@@ -96,7 +97,7 @@ public sealed class ImportTests
     {
         // CONVERSION_BASED_UNIT('', the inch's factor): Kerf converts by the factor, but warns of no unit (it drops an
         // empty name). "Scale it by 25.4" would make the part 25.4 times too large: it is said as converted, as it is.
-        var text = Encoding.ASCII.GetString(Step(Solid.MakeBox(10, 20, 30), Unit.Inch));
+        var text = Encoding.ASCII.GetString(Step(Solid.MakeBox(10, 20, 30), LengthUnit.Inch));
         var unnamed = Regex.Replace(text, @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
         Assert.NotEqual(text, unnamed);
         var value = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "box.step", Encoding.ASCII.GetBytes(unnamed)));
@@ -115,7 +116,7 @@ public sealed class ImportTests
         // as millimetres (25.4 times too small, beside the rest), so the no-unit warning is given, naming it, with the
         // unnamed notice beside it (the review's pair-in-strip-1-unnamed.step).
         var assembly = new Assembly([new Part(Solid.MakeBox(1, 1, 1), "left"), new Part(Solid.MakeCylinder(1, 2).Moved(new Location(new Vector3D(5, 0, 0))), "right")], "both");
-        var text = Regex.Replace(Encoding.ASCII.GetString(Step(assembly, Unit.Inch)), @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
+        var text = Regex.Replace(Encoding.ASCII.GetString(Step(assembly, LengthUnit.Inch)), @"CONVERSION_BASED_UNIT\s*\(\s*'INCH'", "CONVERSION_BASED_UNIT(''");
         var all = Assert.IsType<PartValue>(await Imported(BuiltIn.ImportStepId, "pair.step", Encoding.ASCII.GetBytes(text)));
         Assert.Single(all.Warnings, w => w.Code == "swarf.import-step-unit-unnamed");
         Assert.DoesNotContain(all.Warnings, w => w.Code == "swarf.import-step-no-unit");
@@ -157,14 +158,14 @@ public sealed class ImportTests
         var solids = value.Part.Solids();
         Assert.Equal(2, solids.Count);
         var deep = ((Shape)solids[value.BodyNames.ToList().IndexOf("deep")]).Bounds();
-        Assert.True(Near(new Point3D(11, 2, 8), deep.Min), $"{deep.Min}");
+        Assert.True(Near(new Point3D(11, 2, 8), deep.Minimum), $"{deep.Minimum}");
         var top = ((Shape)solids[value.BodyNames.ToList().IndexOf("top")]).Bounds();
-        Assert.True(Near(new Point3D(1, 2, 3), top.Min), $"{top.Min}");
+        Assert.True(Near(new Point3D(1, 2, 3), top.Minimum), $"{top.Minimum}");
 
         // The exported program's reading, the same solids where they are.
-        var exported = ((Shape)Importers.ImportStep(new MemoryStream(bytes), cancellationToken: Token).Value).Solids().Select(s => ((Shape)s).Bounds().Min).ToList();
+        var exported = ((Shape)Importers.ImportStep(new MemoryStream(bytes), cancellationToken: Token).Value).Solids().Select(s => ((Shape)s).Bounds().Minimum).ToList();
         Assert.Equal(2, exported.Count);
-        Assert.All(solids, s => Assert.Contains(exported, e => Near(e, ((Shape)s).Bounds().Min)));
+        Assert.All(solids, s => Assert.Contains(exported, e => Near(e, ((Shape)s).Bounds().Minimum)));
     }
 
     [Fact]
@@ -185,7 +186,7 @@ public sealed class ImportTests
         var solids = value.Part.Solids();
         Assert.Equal(2, solids.Count);
         Assert.Equal(["peg", "peg"], value.BodyNames);
-        var corners = solids.Select(s => ((Shape)s).Bounds().Min).ToList();
+        var corners = solids.Select(s => ((Shape)s).Bounds().Minimum).ToList();
         Assert.Contains(corners, c => Near(new Point3D(0, 0, 0), c));
         Assert.Contains(corners, c => Near(new Point3D(10, 0, 0), c));
         Assert.Equal(2, Volumes.Of(value.Part).Value, 6);
@@ -347,7 +348,7 @@ public sealed class ImportTests
         var sketch = await Drawing("tiny.dxf", Dxf(4, Square + tiny));
         Assert.Equal(4, sketch.Sketch.Area, 9);
         Assert.Equal(8, sketch.Sketch.Edges().Sum(e => e.Length), 9);
-        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Circle);
+        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.Circle);
         // Dropped, it is said once, as an arc of no size.
         Assert.Contains("1 circles and arcs of no size", Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
 
@@ -356,7 +357,7 @@ public sealed class ImportTests
         var chord = await Drawing("far.dxf", Dxf(4, Square + far));
         Assert.Equal(4, chord.Sketch.Area, 9);
         var line = Assert.Single(chord.Sketch.Edges(), e => e.Center().X > 1000);
-        Assert.Equal(GeomType.Line, line.GeomType);
+        Assert.Equal(GeometryKind.Line, line.GeomType);
         Assert.Equal(5e-5, line.Length, 12);
 
         // Should a sketch or an import come to such a piece some other way, it is said as a curve drawn too short; any other
@@ -393,7 +394,7 @@ public sealed class ImportTests
         TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant(
             $"r {radius} span {span}: edges {string.Join(" ", sketch.Sketch.Edges().Select(e => $"{e.GeomType}:{e.Length:R}"))} | {string.Join(" | ", sketch.Warnings.Select(w => w.Code + ": " + w.Message))}"));
         Assert.Equal(4, sketch.Sketch.Area, 9);
-        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Circle && e.Length > 2 * Math.PI * radius * 0.5);
+        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.Circle && e.Length > 2 * Math.PI * radius * 0.5);
         // The arc's place: 3.14 rad round its centre at (500, 0), far from the square at the origin.
         var at = (X: 500 + radius * Math.Cos(3.14), Y: radius * Math.Sin(3.14));
         var arc = sketch.Sketch.Edges().Where(e => Math.Abs(e.Center().X - at.X) < 1e-3 && Math.Abs(e.Center().Y - at.Y) < 1e-3).ToList();
@@ -401,19 +402,19 @@ public sealed class ImportTests
         {
             // Its chord: at a kilometre 9e-6 long, a line, the path nearly closed and said so; shorter than the 1e-6 a path
             // closes by, dropped and said as left out, never vanishing unsaid.
-            Assert.DoesNotContain(arc, e => e.GeomType == GeomType.Circle);
+            Assert.DoesNotContain(arc, e => e.GeomType == GeometryKind.Circle);
             if (radius * span < DrawingSketch.Closes)
             {
                 Assert.Contains("circles and arcs of no size", Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
             }
             else
             {
-                Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeomType.Line).Length, 9);
+                Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeometryKind.Line).Length, 9);
             }
         }
         else if (span > 1e-8 * 1.01 && radius * span > DrawingSketch.Closes)
         {
-            Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeomType.Circle).Length, 9);
+            Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeometryKind.Circle).Length, 9);
         }
 
         // Whatever came of it, something is said unless the arc is in the sketch.
@@ -620,7 +621,7 @@ public sealed class ImportTests
         Assert.Equal(600, sketch.Sketch.Area, 9);
         var b = ((Shape)sketch.Sketch).Bounds();
         // SVG's Y runs down: y 5 to 25 is −25 to −5 with Y up, as Swarf's own export writes it.
-        Assert.Equal((10, -25, 40, -5), (Math.Round(b.Min.X, 9), Math.Round(b.Min.Y, 9), Math.Round(b.Max.X, 9), Math.Round(b.Max.Y, 9)));
+        Assert.Equal((10, -25, 40, -5), (Math.Round(b.Minimum.X, 9), Math.Round(b.Minimum.Y, 9), Math.Round(b.Maximum.X, 9), Math.Round(b.Maximum.Y, 9)));
     }
 
     [Fact]
@@ -675,7 +676,7 @@ public sealed class ImportTests
         // The ring between the circles is a hole; the small circle inside it a face again.
         Assert.Equal(800 - (9 * Math.PI) + Math.PI, sketch.Sketch.Area, 6);
         Assert.Equal(2, sketch.Sketch.Faces().Count);
-        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Circle);
+        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.Circle);
     }
 
     [Fact]
@@ -753,12 +754,12 @@ public sealed class ImportTests
             var back = Assert.IsType<SketchValue>(await Imported(BuiltIn.ImportDrawingId, name, bytes));
             Assert.Equal(slot.Area, back.Sketch.Area, 6);
             var (a, b) = (((Shape)slot).Bounds(), ((Shape)back.Sketch).Bounds());
-            Assert.Equal(a.Min.X, b.Min.X, 6);
-            Assert.Equal(a.Min.Y, b.Min.Y, 6);
-            Assert.Equal(a.Max.X, b.Max.X, 6);
-            Assert.Equal(a.Max.Y, b.Max.Y, 6);
+            Assert.Equal(a.Minimum.X, b.Minimum.X, 6);
+            Assert.Equal(a.Minimum.Y, b.Minimum.Y, 6);
+            Assert.Equal(a.Maximum.X, b.Maximum.X, 6);
+            Assert.Equal(a.Maximum.Y, b.Maximum.Y, 6);
             Assert.Single(back.Sketch.Faces());
-            Assert.Contains(back.Sketch.Edges(), e => e.GeomType == GeomType.Circle); // arcs and the circle kept as such
+            Assert.Contains(back.Sketch.Edges(), e => e.GeomType == GeometryKind.Circle); // arcs and the circle kept as such
             Assert.DoesNotContain(back.Warnings, w => w.Code != "swarf.import-drawing-left-out");
         }
     }
@@ -791,7 +792,7 @@ public sealed class ImportTests
         var slot = "0\r\nLWPOLYLINE\r\n90\r\n4\r\n70\r\n1\r\n10\r\n0\r\n20\r\n0\r\n10\r\n10\r\n20\r\n0\r\n42\r\n1\r\n10\r\n10\r\n20\r\n4\r\n10\r\n0\r\n20\r\n4\r\n42\r\n1\r\n";
         var sketch = await Drawing("slot.dxf", Dxf(4, slot));
         Assert.Equal(40 + (Math.PI * 4), sketch.Sketch.Area, 6);
-        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeomType == GeomType.Circle));
+        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeomType == GeometryKind.Circle));
     }
 
     [Fact]
@@ -807,9 +808,9 @@ public sealed class ImportTests
         var sketch = await Drawing("kinds.dxf", Dxf(4, entities));
         Assert.Equal((25 * Math.PI) + (Math.PI * 6 * 3), sketch.Sketch.Area, 6);
         Assert.Equal(2, sketch.Sketch.Faces().Count);
-        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeomType.Ellipse);
-        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeomType.BSpline);
-        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeomType == GeomType.Circle));
+        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.Ellipse);
+        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.BSpline);
+        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeomType == GeometryKind.Circle));
         var left = Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out");
         Assert.Contains("1 text", left.Message, StringComparison.Ordinal);
         Assert.Contains("1 hatches and fills", left.Message, StringComparison.Ordinal);

@@ -42,9 +42,9 @@ public sealed class AboutAnythingUiTests
         var plane = new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XY")!)), ("distance", Mm(12))));
         var mirror = N("op.mirror", ("shape", Ref(cube)), ("plane", plane));
         var sheet = Guides.For(await Evaluated(Graph.Of(cube, mirror), mirror.Id), mirror.Id)!.Shape.Bounds();
-        Assert.InRange((sheet.Min.Z + sheet.Max.Z) / 2, 12 - 1e-6, 12 + 1e-6);
-        Assert.True(sheet.Max.Z - sheet.Min.Z < 0.1, "a sheet, thin");
-        Assert.True(sheet.Max.X - sheet.Min.X > 10 - 1e-6, "across the result");
+        Assert.InRange((sheet.Minimum.Z + sheet.Maximum.Z) / 2, 12 - 1e-6, 12 + 1e-6);
+        Assert.True(sheet.Maximum.Z - sheet.Minimum.Z < 0.1, "a sheet, thin");
+        Assert.True(sheet.Maximum.X - sheet.Minimum.X > 10 - 1e-6, "across the result");
 
         // Six pins about Z through (30, 0): the rod's middle on x = 30, y = 0, upright.
         var pin = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2)));
@@ -52,9 +52,9 @@ public sealed class AboutAnythingUiTests
         var axis = new Call("axis.through", 1, Node.Args(("axis", new Literal(AxisValue.Named("Z")!)), ("point", Literals.Vector(30, 0, 0))));
         var ring = N("op.pattern-circle", ("shape", Ref(at)), ("count", new Literal(new NumberValue(6, Dimension.None))), ("axis", axis));
         var rod = Guides.For(await Evaluated(Graph.Of(pin, at, ring), ring.Id), ring.Id)!.Shape.Bounds();
-        Assert.InRange((rod.Min.X + rod.Max.X) / 2, 30 - 1e-6, 30 + 1e-6);
-        Assert.InRange((rod.Min.Y + rod.Max.Y) / 2, -1e-6, 1e-6);
-        Assert.True(rod.Max.Z - rod.Min.Z > rod.Max.X - rod.Min.X, "upright");
+        Assert.InRange((rod.Minimum.X + rod.Maximum.X) / 2, 30 - 1e-6, 30 + 1e-6);
+        Assert.InRange((rod.Minimum.Y + rod.Maximum.Y) / 2, -1e-6, 1e-6);
+        Assert.True(rod.Maximum.Z - rod.Minimum.Z > rod.Maximum.X - rod.Minimum.X, "upright");
     }
 
     [Fact]
@@ -64,8 +64,8 @@ public sealed class AboutAnythingUiTests
         var pin = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2)));
         var row = N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("count", new Literal(new NumberValue(3, Dimension.None))));
         var tube = Guides.For(await Evaluated(Graph.Of(path, pin, row), row.Id), row.Id)!.Shape.Bounds();
-        Assert.InRange(tube.Min.X, -1e-3, 1e-3);
-        Assert.InRange(tube.Max.X, 40 - 1e-3, 40 + 1e-3);
+        Assert.InRange(tube.Minimum.X, -1e-3, 1e-3);
+        Assert.InRange(tube.Maximum.X, 40 - 1e-3, 40 + 1e-3);
 
         // Too short for the copies: the node's error, and no guide drawn as though it had worked.
         var refused = N("op.pattern-path", ("shape", Ref(pin)), ("path", Ref(path)), ("count", new Literal(new NumberValue(9, Dimension.None))),
@@ -89,7 +89,7 @@ public sealed class AboutAnythingUiTests
         var results = await new Evaluator().Evaluate(made.Graph, TestContext.Current.CancellationToken);
         var whole = Assert.IsType<PartValue>(results[mirror.Id]).Part;
         Assert.InRange(whole.Volume, 2000 - 1e-6, 2000 + 1e-6);
-        Assert.InRange(whole.Shape.Bounds().Max.X, 20 - 1e-6, 20 + 1e-6);
+        Assert.InRange(whole.Shape.Bounds().Maximum.X, 20 - 1e-6, 20 + 1e-6);
         Assert.Equal(s.Graph, Commands.Undo(made).Graph);
     }
 
@@ -120,7 +120,7 @@ public sealed class AboutAnythingUiTests
             Assert.Equal(2, solids.Count);
             var cone = solids[0].Bounds(); // the arrow is the smaller
             var rod = solids[1].Bounds();
-            Assert.True(tipAtPlusX ? cone.Max.X > rod.Max.X - (rod.Max.X - rod.Min.X) / 4 : cone.Min.X < rod.Min.X + (rod.Max.X - rod.Min.X) / 4, "the arrow at the head");
+            Assert.True(tipAtPlusX ? cone.Maximum.X > rod.Maximum.X - (rod.Maximum.X - rod.Minimum.X) / 4 : cone.Minimum.X < rod.Minimum.X + (rod.Maximum.X - rod.Minimum.X) / 4, "the arrow at the head");
         }
 
         var path = Core.Sketching.SketchNodes.Create("line a (40, 0) (0, 0)\nfix a");
@@ -128,7 +128,7 @@ public sealed class AboutAnythingUiTests
         var along = N("op.pattern-path", ("shape", Ref(peg)), ("path", Ref(path)), ("count", new Literal(new NumberValue(3, Dimension.None))));
         var tube = Guides.For(await Evaluated(Graph.Of(path, peg, along), along.Id), along.Id)!;
         var arrow = tube.Solids().OrderBy(x => x.Volume).First().Bounds();
-        Assert.True(arrow.Min.X > 35, "the arrow at the path's start, (40, 0)");
+        Assert.True(arrow.Minimum.X > 35, "the arrow at the path's start, (40, 0)");
     }
 
     private static (Window Window, MainView View) Open()

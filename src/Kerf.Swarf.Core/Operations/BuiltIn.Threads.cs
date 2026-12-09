@@ -57,9 +57,9 @@ public static partial class BuiltIn
     {
         var p = new Kerf.Modeling.Plane(w.Frame);
         var z0 = w.Bottom + pitch / 2;
-        var o = p.Origin + p.ZDir * z0;
-        var across = p.XDir * Math.Cos(w.Phase) + p.YDir * Math.Sin(w.Phase);
-        return new ThreadPlace((o.X, o.Y, o.Z), (p.ZDir.X, p.ZDir.Y, p.ZDir.Z), (across.X, across.Y, across.Z), w.From - z0, w.To - z0,
+        var o = p.Origin + p.ZDirection * z0;
+        var across = p.XDirection * Math.Cos(w.Phase) + p.YDirection * Math.Sin(w.Phase);
+        return new ThreadPlace((o.X, o.Y, o.Z), (p.ZDirection.X, p.ZDirection.Y, p.ZDirection.Z), (across.X, across.Y, across.Z), w.From - z0, w.To - z0,
                                pitch, w.Major, w.Minor, inside);
     }
 

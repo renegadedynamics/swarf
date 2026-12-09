@@ -1,3 +1,4 @@
+using Kerf.Meshing;
 using System.Text.RegularExpressions;
 using Kerf.Geometry;
 using Kerf.Modeling;
@@ -28,7 +29,7 @@ public sealed class KerfEntryPointTests
 
     private static readonly Part A = new Box(10, 10, 10);
 
-    private static readonly Part B = new Box(10, 10, 10).Translate(new Vector3D(10.2, 0, 0));
+    private static readonly Part B = new Box(10, 10, 10).Translated(new Vector3D(10.2, 0, 0));
 
     // Kerf's names for a distance, a mesh or a Boolean, matched across lines (whatever the receiver, the options' name, or
     // their absence): its measurement class (a call, or brought in by a using static), a shape's Distance(…), a shape's or
@@ -673,11 +674,11 @@ public sealed class KerfEntryPointTests
     [Fact]
     public void Every_warning_on_a_mesh_is_said_never_dropped_and_none_given_anothers_words()
     {
-        var points = Diagnostic.Warning(Kerf.Meshing.Mesher.PointsUnshared, "Kerf's words: unshared.");
-        var holes = Diagnostic.Warning(Kerf.Meshing.Mesher.FacesNotMeshed, "Kerf's words: not meshed.");
+        var points = Diagnostic.Warning(MeshDiagnostics.PointsUnshared, "Kerf's words: unshared.");
+        var holes = Diagnostic.Warning(MeshDiagnostics.FacesNotMeshed, "Kerf's words: not meshed.");
         using (KerfSeam.Adding(Inexact(0.002), points, holes))
         {
-            var taken = SolidMesh.Of(A.Shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, Relative = false }, cancellationToken: Token);
+            var taken = SolidMesh.Of(A.Shape, new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, IsRelative = false }, cancellationToken: Token);
             Assert.Equal(3, taken.Warnings.Count);
             var said = taken.Said("lid", "0.01 mm");
             Assert.Equal(["geometry.conversion-inexact", "swarf.mesh-points-unshared", "swarf.mesh-faces-left-out"], said.Select(n => n.Code));
@@ -693,7 +694,7 @@ public sealed class KerfEntryPointTests
         // An STL of two cubes touching face to face, one moved 3 along Y and Z so their meshes share no point: each body's
         // mesh, and the distance that finds they meet, both through their entry points, so the warning given to both is
         // said (each mesh's, and the measurement's once).
-        var touching = new Part([A.Shape, new Box(10, 10, 10).Translate(new Vector3D(10, 3, 3)).Shape]);
+        var touching = new Part([A.Shape, new Box(10, 10, 10).Translated(new Vector3D(10, 3, 3)).Shape]);
         var target = new ExportTarget(new("n"), "The cubes", touching, [new("a", touching.Solids()[0]), new("b", touching.Solids()[1])]);
         using (KerfSeam.Adding(Inexact(0.002)))
         {
@@ -713,7 +714,7 @@ public sealed class KerfEntryPointTests
     {
         // Two cubes 0.3 apart, nearer than the mesh's tolerance and a hair (their boxes meet), so Kerf's distance decides
         // whether they meet: through the approximation, the figure is "about" and nothing is proved of the least.
-        var near = new Part([A.Shape, new Box(10, 10, 10).Translate(new Vector3D(10.003, 0, 0)).Shape]);
+        var near = new Part([A.Shape, new Box(10, 10, 10).Translated(new Vector3D(10.003, 0, 0)).Shape]);
         var target = new ExportTarget(new("n"), "The cubes", near, [new("a", near.Solids()[0]), new("b", near.Solids()[1])]);
         Assert.DoesNotContain(ShapeExport.Write(target, ShapeFormat.Stl, ExportSettings.Default, cancellationToken: Token).Warnings,
                               w => w.Code is "swarf.export-stl-meeting-unchecked" or "swarf.export-stl-bodies-meet");

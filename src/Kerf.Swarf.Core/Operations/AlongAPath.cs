@@ -119,7 +119,7 @@ public static class AlongAPath
         var points = new Point3D[lengths.Length];
         var ways = new Vector3D[lengths.Length];
         var curve = wire.AsCurve();
-        var first = curve.Range.Min;
+        var first = curve.Range.Minimum;
         if (curve.Evaluate(first).DistanceTo(wire.StartPoint()) > 1e-6)
         {
             for (var k = 0; k < lengths.Length; k++)
@@ -148,19 +148,19 @@ public static class AlongAPath
                 // say, never a copy put at the end unsaid. Told by Kerf's code alone, as any other failure goes on too.
                 try
                 {
-                    u = System.Math.Min(curve.ParameterAtLength(target - at, u), curve.Range.Max);
+                    u = System.Math.Min(curve.ParameterAtLength(target - at, u), curve.Range.Maximum);
                 }
                 catch (System.Exception e) when (total - target <= AtTheEnd * System.Math.Max(1, total) && Kerf.Diagnostic.IsKernelFailure(e) &&
                                                  Kerf.Diagnostic.FromException(e).Code == Kerf.Measurement.MeasureOperations.LengthPastEnd)
                 {
-                    u = curve.Range.Max;
+                    u = curve.Range.Maximum;
                 }
 
                 at = target;
             }
 
             points[k] = curve.Evaluate(u);
-            ways[k] = Unit(curve.DerivativeN(u, 1));
+            ways[k] = Unit(curve.Derivative(u, 1));
         }
 
         return (points, ways);
@@ -280,7 +280,7 @@ public static class AlongAPath
     /// </summary>
     public static Run Started(Wire wire, IShape1D? drawn, IShape near, bool reverse)
     {
-        var c = Boxes.Of(near.AsShape()).Box.Centre;
+        var c = Boxes.Of(near.AsShape()).Box.Center;
         var length = wire.Length;
         var flip = reverse ? -1 : 1;
         var closed = wire.StartPoint().DistanceTo(wire.EndPoint()) < Near;
@@ -508,7 +508,7 @@ public static class AlongAPath
             index[at[k]] = k;
         }
 
-        var first = new Location(new Plane(x[0], r[0], t[0])).Inverse();
+        var first = new Location(new Plane(x[0], r[0], t[0])).Inverted();
         return [.. distances.Skip(1).Select(s =>
         {
             var k = index[s];

@@ -446,7 +446,7 @@ public static class EditableDrawing
     private static (Piece? Piece, string? Why) PieceOf(Edge edge)
     {
         var curve = edge.AsCurve();
-        var (u0, u1) = (curve.Range.Min, curve.Range.Max);
+        var (u0, u1) = (curve.Range.Minimum, curve.Range.Maximum);
         static P2 P(Point3D p) => new(p.X, p.Y);
         var (a, b, m) = (P(curve.Evaluate(u0)), P(curve.Evaluate(u1)), P(curve.Evaluate(0.5 * (u0 + u1))));
         if (curve.TryGetLine(out _))
@@ -456,7 +456,7 @@ public static class EditableDrawing
 
         if (curve.TryGetCircle(out var circle))
         {
-            var c = P(circle.Location);
+            var c = P(circle.Origin);
             if (u1 - u0 >= (2 * Math.PI) - 1e-9)
             {
                 return (new ConicPiece(c, new P2(1, 0), circle.Radius, circle.Radius, 0, 2 * Math.PI), null);
@@ -474,8 +474,8 @@ public static class EditableDrawing
         {
             if (u1 - u0 >= (2 * Math.PI) - 1e-9)
             {
-                var x = ellipse.Position.XDirection;
-                return (new ConicPiece(P(ellipse.Location), new P2(x.X, x.Y), ellipse.MajorRadius, ellipse.MinorRadius, 0, 2 * Math.PI), null);
+                var x = ellipse.Frame.XDirection;
+                return (new ConicPiece(P(ellipse.Origin), new P2(x.X, x.Y), ellipse.MajorRadius, ellipse.MinorRadius, 0, 2 * Math.PI), null);
             }
 
             return (new LinePiece(a, b), "an elliptical arc, which a sketch can't hold yet (it holds whole ellipses)");
@@ -489,19 +489,19 @@ public static class EditableDrawing
                 return (new LinePiece(a, b), "a rational curve (its control points weighted differently), which a sketch's spline can't be");
             }
 
-            return (new BezierPiece([.. part.Poles.Select(P)]), null);
+            return (new BezierPiece([.. part.ControlPoints.Select(P)]), null);
         }
 
         if (curve.TryGetBSpline(out var spline))
         {
             var part = u0 > spline.FirstParameter + 1e-12 || u1 < spline.LastParameter - 1e-12 ? spline.Segmented(u0, u1) : spline;
-            part = part.IsPeriodic ? part.WithNotPeriodic() : part;
+            part = part.IsPeriodic ? part.WithNonPeriodic() : part;
             if (part.IsRational && part.Weights.Any(w => Math.Abs(w - part.Weights[0]) > 1e-12 * Math.Abs(part.Weights[0])))
             {
                 return (new LinePiece(a, b), "a rational spline (its control points weighted differently), which a sketch's spline can't be");
             }
 
-            return (new SplinePiece([.. part.Poles.Select(P)], [.. part.KnotSequence], part.Degree, null), null);
+            return (new SplinePiece([.. part.ControlPoints.Select(P)], [.. part.KnotSequence], part.Degree, null), null);
         }
 
         return (new LinePiece(a, b), "a curve of a kind a sketch doesn't hold");
@@ -940,7 +940,7 @@ public static class EditableDrawing
         }
 
         // Held twice, or held against itself: what Make editable adds must leave nothing of the kind.
-        if (solution.Issues.FirstOrDefault(i => i.Code.Value is "sketching.redundant" or "sketching.conflicting") is { } twice)
+        if (solution.Diagnostics.FirstOrDefault(i => i.Code.Value is "sketching.redundant" or "sketching.conflicting") is { } twice)
         {
             return (null, Differs("holds something twice", twice.Message), null);
         }
@@ -1000,7 +1000,7 @@ public static class EditableDrawing
             SketchLine l => Math.Max(D(c.Points[0], l.Start), D(c.Points[1], l.End)),
             SketchArc a => Math.Max(D(c.Points[0], a.Center), Math.Max(D(c.Points[1], a.Start), D(c.Points[2], a.End))),
             SketchCircle o => Math.Max(D(c.Points[0], o.Center), Math.Abs(o.Radius - c.Size)),
-            SketchEllipse e => Math.Max(Math.Max(D(c.Points[0], e.Center), D(c.Points[1], e.Major)), Math.Abs(e.MinorRadius - c.Size)),
+            SketchEllipse e => Math.Max(Math.Max(D(c.Points[0], e.Center), D(c.Points[1], e.MajorAxisEnd)), Math.Abs(e.MinorRadius - c.Size)),
             SketchSpline s => s.ControlPoints.Select((q, i) => D(c.Points[i], q)).Max(),
             _ => double.MaxValue,
         };
@@ -1028,7 +1028,7 @@ public static class EditableDrawing
                 (SplinePiece p, SketchSpline e) => (p.Along(at), e.Evaluate(s * e.Spans)),
                 (ConicPiece k, SketchArc e) => (Unturned(k, at), ArcAt(e, s)),
                 (ConicPiece k, SketchCircle e) => (Unturned(k, at), CircleAt(e, k, at)),
-                (ConicPiece k, SketchEllipse e) => (Unturned(k, at), SketchGeometry.Ellipse(e.Center, e.Major, e.MinorRadius)!(k.From + (at * (k.To - k.From)))),
+                (ConicPiece k, SketchEllipse e) => (Unturned(k, at), SketchGeometry.Ellipse(e.Center, e.MajorAxisEnd, e.MinorRadius)!(k.From + (at * (k.To - k.From)))),
                 _ => (new P2(double.MaxValue, 0), new Point2D(0, 0)),
             };
             worst = Math.Max(worst, D(file, sketch));
@@ -1083,7 +1083,7 @@ public static class EditableDrawing
         static (double Area, double X0, double Y0, double X1, double Y1) Of(Face f)
         {
             var b = Boxes.Of((Shape)f).Box;
-            return (f.Area, b.Min.X, b.Min.Y, b.Max.X, b.Max.Y);
+            return (f.Area, b.Minimum.X, b.Minimum.Y, b.Maximum.X, b.Maximum.Y);
         }
 
         var left = mine.Select(Of).ToList();

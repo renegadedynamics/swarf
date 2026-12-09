@@ -62,7 +62,7 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     /// node keeps, as the node did, so the same warnings are the node's, said on its value and in the export's header. The
     /// view's display meshes, which measure nothing, use Kerf's shorthand directly.
     /// </summary>
-    public static Kerf.Modeling.ShapeMesh Triangulated(Shape shape)
+    public static Kerf.Modeling.ViewerMesh Triangulated(Shape shape)
     {
         if (KerfWarnings.InNode)
         {
@@ -91,18 +91,18 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
         var said = new List<Notice>();
         foreach (var d in warnings.Where(d => d.Severity == Severity.Warning))
         {
-            if (d.Code == Mesher.DeflectionExceeded)
+            if (d.Code == MeshDiagnostics.DeflectionExceeded)
             {
                 said.Add(new Notice("swarf.mesh-off-tolerance", BodyMeshes.OffTolerance(d, called, tolerance)) { Detail = d.Message, Try = LookAtIt });
             }
-            else if (d.Code == Mesher.PointsUnshared)
+            else if (d.Code == MeshDiagnostics.PointsUnshared)
             {
                 said.Add(new Notice("swarf.mesh-points-unshared", $"Kerf couldn't share the points of some of {called}'s edges between the faces either side, so its mesh may be open there.")
                 {
                     Detail = d.Message, Try = LookAtIt,
                 });
             }
-            else if (d.Code == Mesher.FacesNotMeshed)
+            else if (d.Code == MeshDiagnostics.FacesNotMeshed)
             {
                 said.Add(new Notice("swarf.mesh-faces-left-out", $"Kerf couldn't mesh some of {called}'s faces, so the mesh has holes where they are.") { Detail = d.Message, Try = LookAtIt });
             }
@@ -119,7 +119,7 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     // nothing), as Kerf's GetPointTriangles gives them, with each face's run and its corners' normals kept beside them.
     private static SolidMesh OnPoints(Kerf.Meshing.ShapeMesh mesh, bool normals)
     {
-        var points = mesh.NodePoints.Span;
+        var points = mesh.NodePointIndices.Span;
         var sourceNormals = mesh.Normals.Span;
         var triangles = new List<int>(mesh.TriangleCount * 3);
         var cornerNormals = new List<float>(normals ? mesh.TriangleCount * 9 : 0);
@@ -150,6 +150,6 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
             faces.Add((first, triangles.Count / 3 - first));
         }
 
-        return new SolidMesh(mesh.Points.ToArray(), [.. triangles], faces, [.. cornerNormals]) { Source = mesh };
+        return new SolidMesh(mesh.PointPositions.ToArray(), [.. triangles], faces, [.. cornerNormals]) { Source = mesh };
     }
 }

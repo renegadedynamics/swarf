@@ -28,7 +28,7 @@ public sealed class KerfOffline12WordsTests
     [Fact]
     public void A_sweep_that_misses_a_section_says_how_far_and_which_under_either_code()
     {
-        foreach (var code in new[] { Kerf.Construction.Sweeps.SweepMissesSection, ModelingDiagnostics.SweepWarning })
+        foreach (var code in new[] { Kerf.Construction.Sweeps.SweepMissesSection, ModelingDiagnostics.SweepFrameChanged })
         {
             var said = Said("op.sweep", "Sweep", Misses(code, 0.000123401, 1e-4, 3));
             // The figure is the furthest Kerf found where it sampled, cut up, and said as no bound: between the samples the
@@ -58,7 +58,7 @@ public sealed class KerfOffline12WordsTests
     [InlineData(null, 1e-4)]
     public void Another_sweep_warning_is_said_plainly_with_Kerfs_words(double? largest, double? tolerance)
     {
-        var warning = Diagnostic.Warning(ModelingDiagnostics.SweepWarning, "Kerf's words.");
+        var warning = Diagnostic.Warning(ModelingDiagnostics.SweepFrameChanged, "Kerf's words.");
         warning = tolerance is { } t ? warning.WithValue("tolerance", t) : warning;
         warning = largest is { } l ? warning.WithValue("largest", l) : warning;
         var said = Said("op.sweep", "Sweep", warning);

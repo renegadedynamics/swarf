@@ -418,7 +418,7 @@ public sealed class SketchFollowTests
                 .Line("left", new(-half + by, -20), new(-half + by, 20)).Reference("left").Line("right", new(half + by, -20), new(half + by, 20)).Reference("right"),
             -20, 20, l => l.Distance("d1", "e1.center", "left", 10).Distance("d2", "e2.center", "right", 10).Horizontal("h3", "e1.center", "origin").Horizontal("h4", "e2.center", "origin"));
         SketchFollow.Was[] was = [new("left", Start: new(-30, -20), End: new(-30, 20)), new("right", Start: new(30, -20), End: new(30, 20))];
-        Assert.Contains(On(30, 0).Solve().Value.Issues, i => i.Code.Value == "sketching.ambiguous");
+        Assert.Contains(On(30, 0).Solve().Value.Diagnostics, i => i.Code.Value == "sketching.ambiguous");
         foreach (var (half, by, x) in new[] { (30.0, 0.01, 20.01), (15, 0, 5) })
         {
             var followed = SketchFollow.Follow(On(half, by), was);
@@ -886,7 +886,7 @@ public sealed class SketchFollowTests
         var e = Assert.IsType<SketchEllipse>(solved.Entity("e"));
         Near(new Point2D(corner.X + 10, corner.Y + 10), e.Center, "the ellipse's centre");
         var axis = Turn(8, 0, degrees);
-        Assert.True(Math.Abs(Math.Abs((e.Major.X - e.Center.X) * axis.Y - (e.Major.Y - e.Center.Y) * axis.X)) < 1e-6, "its axis along the front edge");
+        Assert.True(Math.Abs(Math.Abs((e.MajorAxisEnd.X - e.Center.X) * axis.Y - (e.MajorAxisEnd.Y - e.Center.Y) * axis.X)) < 1e-6, "its axis along the front edge");
         Assert.Equal(3, e.MinorRadius, 6);
         var w = Assert.IsType<SketchSpline>(solved.Entity("w"));
         Near(new Point2D(corner.X + 20, corner.Y + 16), w.ControlPoints[2], "the spline's p2");

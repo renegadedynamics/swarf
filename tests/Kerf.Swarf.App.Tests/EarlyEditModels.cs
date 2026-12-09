@@ -157,17 +157,17 @@ internal sealed class PocketedPlate : EarlyModel
         bool Outer(El e) => e.Touches(0, 0) || e.Touches(0, L) || e.Touches(1, 0) || e.Touches(1, W);
         var ch = p["ch"];
         Intent TopEdge(int along, int across, double at) =>
-            new(1, e => e.Type == GeomType.Line && e.Along(along) && e.FlatAt(2, zt) && e.FlatAt(across, at), $"the top's straight edge at {Make.F(at)}");
+            new(1, e => e.Type == GeometryKind.Line && e.Along(along) && e.FlatAt(2, zt) && e.FlatAt(across, at), $"the top's straight edge at {Make.F(at)}");
         return new Dictionary<string, Intent>(StringComparer.Ordinal)
         {
-            ["corners:edges"] = new(4, e => e.Type == GeomType.Line && e.Along(2) && e.Spans(2, zb, zt) && (e.FlatAt(0, 0) || e.FlatAt(0, L)) && (e.FlatAt(1, 0) || e.FlatAt(1, W)),
+            ["corners:edges"] = new(4, e => e.Type == GeometryKind.Line && e.Along(2) && e.Spans(2, zb, zt) && (e.FlatAt(0, 0) || e.FlatAt(0, L)) && (e.FlatAt(1, 0) || e.FlatAt(1, W)),
                 "the plate's four upright corners"),
-            ["pockets:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, zt) && e.Spans(0, 0, L) && e.Spans(1, 0, W), "the plate's top"),
-            ["walls:edges"] = new(4 * k, e => e.Type == GeomType.Line && e.Along(2) && e.Spans(2, floor + (p.Has("splice:floors:walls") ? p["rf"] : 0), zt) && AtPocketCorner(e),
+            ["pockets:plane"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(2, zt) && e.Spans(0, 0, L) && e.Spans(1, 0, W), "the plate's top"),
+            ["walls:edges"] = new(4 * k, e => e.Type == GeometryKind.Line && e.Along(2) && e.Spans(2, floor + (p.Has("splice:floors:walls") ? p["rf"] : 0), zt) && AtPocketCorner(e),
                 "the pockets' upright corners"),
             ["floors:edges"] = new((p.Has("splice:floors:walls") ? 4 : 8) * k, e => e.FlatAt(2, floor) && InPocket(e), "the edges round the pockets' floors"),
             ["rim:edges"] = new(corners ? 8 : 4, e => e.FlatAt(2, zt) && Outer(e), "the top's outer edge"),
-            ["marks:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, zt) && e.Spans(0, ch, L - ch) && e.Spans(1, ch, W - ch), "the plate's top"),
+            ["marks:plane"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(2, zt) && e.Spans(0, ch, L - ch) && e.Spans(1, ch, W - ch), "the plate's top"),
             ["marks/left:of"] = TopEdge(1, 0, ch),
             ["marks/right:of"] = TopEdge(1, 0, L - ch),
             ["marks/front:of"] = TopEdge(0, 1, ch),
@@ -237,17 +237,17 @@ internal sealed class Bracket : EarlyModel
         var (L, W, H) = (p["L"], p["W"], p["H"]);
         var corners = Kept(p, "corners");
         Intent TopEdge(int along, int across, double at) =>
-            new(1, e => e.Type == GeomType.Line && e.Along(along) && e.FlatAt(2, H) && e.FlatAt(across, at), $"the plate's top edge at {Make.F(at)}");
+            new(1, e => e.Type == GeometryKind.Line && e.Along(along) && e.FlatAt(2, H) && e.FlatAt(across, at), $"the plate's top edge at {Make.F(at)}");
         return new Dictionary<string, Intent>(StringComparer.Ordinal)
         {
-            ["corners:edges"] = new(4, e => e.Type == GeomType.Line && e.Along(2) && e.Spans(2, 0, H) && (e.FlatAt(0, -L / 2) || e.FlatAt(0, L / 2)) &&
+            ["corners:edges"] = new(4, e => e.Type == GeometryKind.Line && e.Along(2) && e.Spans(2, 0, H) && (e.FlatAt(0, -L / 2) || e.FlatAt(0, L / 2)) &&
                                          (e.FlatAt(1, -W / 2) || e.FlatAt(1, W / 2)), "the plate's upright corners"),
-            ["rounded:edges"] = new(1, e => e.Type == GeomType.Circle && e.FlatAt(2, p["bh"]) && e.MeasureIs(Math.PI * p["bd"]), "the boss's top outer edge"),
-            ["mounts:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, H) && e.Spans(0, -L / 2, L / 2) && e.Spans(1, -W / 2, W / 2), "the plate's top"),
+            ["rounded:edges"] = new(1, e => e.Type == GeometryKind.Circle && e.FlatAt(2, p["bh"]) && e.MeasureIs(Math.PI * p["bd"]), "the boss's top outer edge"),
+            ["mounts:plane"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(2, H) && e.Spans(0, -L / 2, L / 2) && e.Spans(1, -W / 2, W / 2), "the plate's top"),
             ["mounts/left:of"] = TopEdge(1, 0, -L / 2),
             ["mounts/right:of"] = TopEdge(1, 0, L / 2),
             ["mounts/front:of"] = TopEdge(0, 1, -W / 2),
-            ["mouths:edges"] = new(2, e => e.Type == GeomType.Circle && e.FlatAt(2, H) && e.MeasureIs(Math.PI * p["md"]), "the mounting holes' top rims"),
+            ["mouths:edges"] = new(2, e => e.Type == GeometryKind.Circle && e.FlatAt(2, H) && e.MeasureIs(Math.PI * p["md"]), "the mounting holes' top rims"),
             ["under:edges"] = new(corners ? 8 : 4, e => e.FlatAt(2, 0) && (e.Touches(0, -L / 2) || e.Touches(0, L / 2) || e.Touches(1, -W / 2) || e.Touches(1, W / 2)),
                 "the bottom's outer edge"),
         };
@@ -328,11 +328,11 @@ internal sealed class Enclosure : EarlyModel
         var y = p.Has("port-at-back") ? W / 2 : -W / 2;
         return new Dictionary<string, Intent>(StringComparer.Ordinal)
         {
-            ["corners:edges"] = new(4, e => e.Type == GeomType.Line && e.Along(2) && e.Spans(2, 0, H) && (e.FlatAt(0, -L / 2) || e.FlatAt(0, L / 2)) &&
+            ["corners:edges"] = new(4, e => e.Type == GeometryKind.Line && e.Along(2) && e.Spans(2, 0, H) && (e.FlatAt(0, -L / 2) || e.FlatAt(0, L / 2)) &&
                                          (e.FlatAt(1, -W / 2) || e.FlatAt(1, W / 2)), "the box's upright corners"),
-            ["shell:openings"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, H), "the box's top"),
-            ["port:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(1, y) && e.Spans(2, 0, H), p.Has("port-at-back") ? "the back's outside" : "the front's outside"),
-            ["pilots:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, p["bh"]) && El.Near(e.Centre(0), b[0].X) && El.Near(e.Centre(1), b[0].Y),
+            ["shell:openings"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(2, H), "the box's top"),
+            ["port:plane"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(1, y) && e.Spans(2, 0, H), p.Has("port-at-back") ? "the back's outside" : "the front's outside"),
+            ["pilots:plane"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(2, p["bh"]) && El.Near(e.Centre(0), b[0].X) && El.Near(e.Centre(1), b[0].Y),
                 "the front left boss's top"),
             ["feet:edges"] = new(corners ? 8 : 4, e => e.FlatAt(2, 0) && Outer(e), "the bottom's outer edge"),
             ["rim:edges"] = new(corners ? 16 : 8, e => e.FlatAt(2, H) && (Outer(e) || e.Touches(0, -L / 2 + p["t"]) || e.Touches(0, L / 2 - p["t"]) ||
@@ -392,11 +392,11 @@ internal sealed class Flange : EarlyModel
     {
         return new Dictionary<string, Intent>(StringComparer.Ordinal)
         {
-            ["root:edges"] = new(1, e => e.Type == GeomType.Circle && e.FlatAt(2, p["dt"]) && e.MeasureIs(Math.PI * p["hd"]), "the hub's root"),
-            ["mouth:edges"] = new(1, e => e.Type == GeomType.Circle && e.FlatAt(2, p["hh"]) && e.MeasureIs(Math.PI * p["bore"]), "the bore's top mouth"),
-            ["key:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, p["hh"]) && El.Near(e.Centre(0), 0) && El.Near(e.Centre(1), 0) &&
+            ["root:edges"] = new(1, e => e.Type == GeometryKind.Circle && e.FlatAt(2, p["dt"]) && e.MeasureIs(Math.PI * p["hd"]), "the hub's root"),
+            ["mouth:edges"] = new(1, e => e.Type == GeometryKind.Circle && e.FlatAt(2, p["hh"]) && e.MeasureIs(Math.PI * p["bore"]), "the bore's top mouth"),
+            ["key:plane"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(2, p["hh"]) && El.Near(e.Centre(0), 0) && El.Near(e.Centre(1), 0) &&
                                        e.Spans(0, -p["hd"] / 2, p["hd"] / 2), "the hub's top"),
-            ["outer:edges"] = new(2, e => e.Type == GeomType.Circle && (e.FlatAt(2, 0) || e.FlatAt(2, p["dt"])) && e.MeasureIs(Math.PI * p["dd"]),
+            ["outer:edges"] = new(2, e => e.Type == GeometryKind.Circle && (e.FlatAt(2, 0) || e.FlatAt(2, p["dt"])) && e.MeasureIs(Math.PI * p["dd"]),
                 "the disc's two rims"),
         };
     }
@@ -441,8 +441,8 @@ internal sealed class Knob : EarlyModel
         var top = 10 + p["sl"];
         return new Dictionary<string, Intent>(StringComparer.Ordinal)
         {
-            ["tip:edges"] = new(1, e => e.Type == GeomType.Circle && e.FlatAt(2, top) && e.MeasureIs(Math.PI * 8), "the shank's end"),
-            ["thread:face"] = new(1, e => e.Type == GeomType.Cylinder && e.Spans(0, -4, 4) && e.Spans(2, Math.Max(10, p["hh"]), top - p["tc"]), "the shank's side"),
+            ["tip:edges"] = new(1, e => e.Type == GeometryKind.Circle && e.FlatAt(2, top) && e.MeasureIs(Math.PI * 8), "the shank's end"),
+            ["thread:face"] = new(1, e => e.Type == GeometryKind.Cylinder && e.Spans(0, -4, 4) && e.Spans(2, Math.Max(10, p["hh"]), top - p["tc"]), "the shank's side"),
         };
     }
 
@@ -500,21 +500,21 @@ internal sealed class HeldPlate : EarlyModel
         var (L, W, T) = (p["L"], p["W"], p["T"]);
         var c = Centres(p);
         Intent TopEdge(int along, int across, double at) =>
-            new(1, e => e.Type == GeomType.Line && e.Along(along) && e.FlatAt(2, T) && e.FlatAt(across, at), $"the plate's top edge at {Make.F(at)}");
-        Intent Rim(int i) => new(1, e => e.Type == GeomType.Circle && e.FlatAt(2, T) && El.Near(e.Centre(0), c[i].X) && El.Near(e.Centre(1), c[i].Y) &&
+            new(1, e => e.Type == GeometryKind.Line && e.Along(along) && e.FlatAt(2, T) && e.FlatAt(across, at), $"the plate's top edge at {Make.F(at)}");
+        Intent Rim(int i) => new(1, e => e.Type == GeometryKind.Circle && e.FlatAt(2, T) && El.Near(e.Centre(0), c[i].X) && El.Near(e.Centre(1), c[i].Y) &&
                                          e.MeasureIs(Math.PI * (p["d"] + (!Kept(p, "mouths") ? 0 : 2 * p["mc"]))), $"hole {i + 1}'s mouth");
         return new Dictionary<string, Intent>(StringComparer.Ordinal)
         {
-            ["holes:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, T), "the plate's top"),
+            ["holes:plane"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(2, T), "the plate's top"),
             ["holes/left:of"] = TopEdge(1, 0, -L / 2),
             ["holes/right:of"] = TopEdge(1, 0, L / 2),
             ["holes/front:of"] = TopEdge(0, 1, -W / 2),
-            ["mouths:edges"] = new(2, e => e.Type == GeomType.Circle && e.FlatAt(2, T) && e.MeasureIs(Math.PI * p["d"]), "the holes' top rims"),
-            ["bores:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, T), "the plate's top"),
+            ["mouths:edges"] = new(2, e => e.Type == GeometryKind.Circle && e.FlatAt(2, T) && e.MeasureIs(Math.PI * p["d"]), "the holes' top rims"),
+            ["bores:plane"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(2, T), "the plate's top"),
             ["bores/ra:of"] = Rim(0),
             ["bores/rb:of"] = Rim(1),
             // The left end's two upright corners (a maker rounds one end of a plate).
-            ["corners:edges"] = new(2, e => e.Type == GeomType.Line && e.Along(2) && e.Spans(2, 0, T) && e.FlatAt(0, -L / 2), "the left end's upright corners"),
+            ["corners:edges"] = new(2, e => e.Type == GeometryKind.Line && e.Along(2) && e.Spans(2, 0, T) && e.FlatAt(0, -L / 2), "the left end's upright corners"),
             ["under:edges"] = new(6, e => e.FlatAt(2, 0) && (e.Touches(0, -L / 2) || e.Touches(0, L / 2) || e.Touches(1, -W / 2) || e.Touches(1, W / 2)),
                 "the bottom's outer edge"),
         };
@@ -579,7 +579,7 @@ internal sealed class Bin(int across, int deep) : EarlyModel
         var corners = Kept(p, "corners");
         var intents = new Dictionary<string, Intent>(StringComparer.Ordinal)
         {
-            ["corners:edges"] = new(4, e => e.Type == GeomType.Line && e.Along(2) && e.Spans(2, 0, H) && (e.FlatAt(0, -L / 2) || e.FlatAt(0, L / 2)) &&
+            ["corners:edges"] = new(4, e => e.Type == GeometryKind.Line && e.Along(2) && e.Spans(2, 0, H) && (e.FlatAt(0, -L / 2) || e.FlatAt(0, L / 2)) &&
                                          (e.FlatAt(1, -W / 2) || e.FlatAt(1, W / 2)), "the base's upright corners"),
             ["lip:edges"] = new(corners ? 8 : 4, e => e.FlatAt(2, H) && (e.Touches(0, -L / 2) || e.Touches(0, L / 2) || e.Touches(1, -W / 2) || e.Touches(1, W / 2)),
                 "the top's outer edge"),
@@ -589,7 +589,7 @@ internal sealed class Bin(int across, int deep) : EarlyModel
             for (var i = 0; i < across; i++)
             {
                 var (x, y) = Cell(p, i, j);
-                intents[$"f{i}{j}:edges"] = new(4, e => e.Type == GeomType.Line && e.FlatAt(2, p["floor"]) && e.Within(0, x, x + p["cw"]) && e.Within(1, y, y + p["cw"]),
+                intents[$"f{i}{j}:edges"] = new(4, e => e.Type == GeometryKind.Line && e.FlatAt(2, p["floor"]) && e.Within(0, x, x + p["cw"]) && e.Within(1, y, y + p["cw"]),
                     $"compartment {i},{j}'s floor edges");
             }
         }
@@ -647,13 +647,13 @@ internal sealed class HoleRow : EarlyModel
     {
         var (L, W, T) = (p["L"], p["W"], p["T"]);
         Intent TopEdge(int along, int across, double at) =>
-            new(1, e => e.Type == GeomType.Line && e.Along(along) && e.FlatAt(2, T) && e.FlatAt(across, at), $"the plate's top edge at {Make.F(at)}");
+            new(1, e => e.Type == GeometryKind.Line && e.Along(along) && e.FlatAt(2, T) && e.FlatAt(across, at), $"the plate's top edge at {Make.F(at)}");
         return new Dictionary<string, Intent>(StringComparer.Ordinal)
         {
-            ["holes:plane"] = new(1, e => e.Type == GeomType.Plane && e.FlatAt(2, T), "the plate's top"),
+            ["holes:plane"] = new(1, e => e.Type == GeometryKind.Plane && e.FlatAt(2, T), "the plate's top"),
             ["holes/left:of"] = TopEdge(1, 0, -L / 2),
             ["holes/front:of"] = TopEdge(0, 1, -W / 2),
-            ["one:edges"] = new(1, e => e.Type == GeomType.Circle && e.FlatAt(2, T) && El.Near(e.Centre(0), X(p, 1)) && El.Near(e.Centre(1), -W / 2 + p["front"]),
+            ["one:edges"] = new(1, e => e.Type == GeometryKind.Circle && e.FlatAt(2, T) && El.Near(e.Centre(0), X(p, 1)) && El.Near(e.Centre(1), -W / 2 + p["front"]),
                 "the second hole from the left end's top rim"),
         };
     }
@@ -836,7 +836,7 @@ internal sealed class Pockets : EarlyModel
         for (var k = 0; k < (int)p["n"]; k++)
         {
             var x = X(p, k);
-            intents[$"rim{k}:edges"] = new(4, e => e.Type == GeomType.Line && e.FlatAt(2, p["T"]) && e.Within(0, x - p["s"] / 2, x + p["s"] / 2) && e.Within(1, -p["s"] / 2, p["s"] / 2),
+            intents[$"rim{k}:edges"] = new(4, e => e.Type == GeometryKind.Line && e.FlatAt(2, p["T"]) && e.Within(0, x - p["s"] / 2, x + p["s"] / 2) && e.Within(1, -p["s"] / 2, p["s"] / 2),
                 $"pocket {k}'s top edges");
         }
 

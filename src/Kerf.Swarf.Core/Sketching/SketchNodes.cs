@@ -1084,7 +1084,7 @@ public static partial class SketchNodes
                 break;
             case SketchEllipse o:
                 yield return (o.Center, At("center"));
-                yield return (o.Major, At("major"));
+                yield return (o.MajorAxisEnd, At("major"));
                 break;
             case SketchSpline sp:
                 var was = n.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue list } ? list.Items : null;
@@ -1198,7 +1198,7 @@ public static partial class SketchNodes
             SketchLine e => n.WithArgument("start", P("start", e.Start)).WithArgument("end", P("end", e.End)),
             SketchCircle e => n.WithArgument("center", P("center", e.Center)).WithArgument("radius", L("radius", e.Radius)),
             SketchArc e => Arc(e),
-            SketchEllipse e => n.WithArgument("center", P("center", e.Center)).WithArgument("major", P("major", e.Major)).WithArgument("minor", L("minor", e.MinorRadius)),
+            SketchEllipse e => n.WithArgument("center", P("center", e.Center)).WithArgument("major", P("major", e.MajorAxisEnd)).WithArgument("minor", L("minor", e.MinorRadius)),
             SketchSpline e => n.WithArgument("points", Points(e)),
             _ => n,
         };
@@ -1509,12 +1509,12 @@ public static partial class SketchNodes
                 : outcome.Result), parts);
         }
 
-        var errors = solution.Issues.Where(i => i.Severity == Severity.Error).ToList();
-        var warnings = solution.Issues.Where(i => i.Severity == Severity.Warning).ToList();
+        var errors = solution.Diagnostics.Where(i => i.Severity == Severity.Error).ToList();
+        var warnings = solution.Diagnostics.Where(i => i.Severity == Severity.Warning).ToList();
         // A failed solve's error names only the constraints still unmet; the fewest that may not hold together are Kerf's
         // warning beside it (Kerf 0.10.0, sketching.suspected-conflict). Each of those has the failure as its error too,
         // naming those fewest alone, so its error names only what it is suspected with.
-        var suspected = solution.Issues.FirstOrDefault(i => i.Code == SketchCodes.SuspectedConflict);
+        var suspected = solution.Diagnostics.FirstOrDefault(i => i.Code == SketchingDiagnostics.SuspectedConflict);
         var free = outcome.Failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         Dictionary<string, SketchEntity>? solved = null;
         var named = new Dictionary<string, Value>(StringComparer.Ordinal);
@@ -1776,8 +1776,8 @@ public static partial class SketchNodes
             SketchCircle c => [("center", P(c.Center)), ("radius", L(c.Radius))],
             SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("angle", new NumberValue(a.SweepAngle, Dimension.Angle))],
             // Its points by Kerf's names, its radii, and which way its major axis points (from the sketch's X, counter-clockwise).
-            SketchEllipse e => [("center", P(e.Center)), ("major", P(e.Major)), ("major_radius", L(e.MajorRadius)), ("minor_radius", L(e.MinorRadius)),
-                                ("angle", new NumberValue(Math.Atan2(e.Major.Y - e.Center.Y, e.Major.X - e.Center.X) * 180 / Math.PI, Dimension.Angle))],
+            SketchEllipse e => [("center", P(e.Center)), ("major", P(e.MajorAxisEnd)), ("major_radius", L(e.MajorRadius)), ("minor_radius", L(e.MinorRadius)),
+                                ("angle", new NumberValue(Math.Atan2(e.MajorAxisEnd.Y - e.Center.Y, e.MajorAxisEnd.X - e.Center.X) * 180 / Math.PI, Dimension.Angle))],
             // Each control point by Kerf's name for it: start, p1, …, end.
             SketchSpline s => [.. s.ControlPoints.Select((q, i) => (SketchGeometry.ControlPoint(i, s.ControlPoints.Length), P(q)))],
             _ => [],

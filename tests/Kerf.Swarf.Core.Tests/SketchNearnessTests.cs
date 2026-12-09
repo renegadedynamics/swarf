@@ -30,7 +30,7 @@ public sealed class SketchNearnessTests(ITestOutputHelper output)
         {
             var followed = SketchFollow.Follow(Hole(5.000001, dx), Left);
             Assert.True(followed.Solved.TryGetValue(out var solution), followed.Stopped?.Words);
-            var near = Assert.Single(solution.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+            var near = Assert.Single(solution.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
             Assert.True(near.TryGetValue(SketchValues.Apart, out var apart));
             Assert.Equal(2 * Math.Sqrt(5.000001 * 5.000001 - 25), apart, 4);
 
@@ -47,7 +47,7 @@ public sealed class SketchNearnessTests(ITestOutputHelper output)
     {
         var followed = SketchFollow.Follow(Hole(5.1), Left);
         Assert.True(followed.Solved.TryGetValue(out var solution));
-        Assert.DoesNotContain(solution.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        Assert.DoesNotContain(solution.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
     }
 
     [Fact]
@@ -55,10 +55,10 @@ public sealed class SketchNearnessTests(ITestOutputHelper output)
     {
         var plain = Hole(5.000001).Solve();
         Assert.True(plain.TryGetValue(out var solution));
-        Assert.DoesNotContain(solution.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
-        var frame = solution.Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("hole.center", new Point2D(-24, -19))] }, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(solution.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
+        var frame = solution.Sketch.Solve(new SketchSolveOptions { Drags = [new SketchDrag("hole.center", new Point2D(-24, -19))] }, TestContext.Current.CancellationToken);
         Assert.True(frame.TryGetValue(out var dragged));
-        Assert.DoesNotContain(dragged.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        Assert.DoesNotContain(dragged.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class SketchNearnessTests(ITestOutputHelper output)
         var rules = new SketchDerived.Rule[] { new SketchDerived.Line("row", ["top", "r", "bottom", "l"], 20, 25, 90, "left") };
         var sketch = SketchDerived.Add(built, SketchDerived.Derive(rules, built));
         Assert.True(sketch.Solve(SketchFollow.Nearness, TestContext.Current.CancellationToken).TryGetValue(out var solution));
-        var issue = Assert.Single(solution.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        var issue = Assert.Single(solution.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
         var notice = ConstrainedSketches.Nearness(issue);
         Assert.StartsWith("Another answer of the sketch can't be ruled out within the 0.01 mm", notice.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("from this one", notice.Message, StringComparison.Ordinal);
@@ -137,7 +137,7 @@ public sealed class SketchNearnessTests(ITestOutputHelper output)
         var rules = new SketchDerived.Rule[] { new SketchDerived.Line("row", ["top", "r", "bottom", "l"], 30, null, 0, null, false, 25) };
         var sketch = SketchDerived.Add(built, SketchDerived.Derive(rules, built)).HorizontalDistance("hl", "left.start", "row[29]/l.center", 10 + 25.0 * 29);
         Assert.True(sketch.Solve(SketchFollow.Nearness, TestContext.Current.CancellationToken).TryGetValue(out var solution));
-        var issue = Assert.Single(solution.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        var issue = Assert.Single(solution.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
         Assert.DoesNotContain(issue.Ids, SketchDerived.IsOwn);
         var notice = ConstrainedSketches.Nearness(issue);
         Assert.StartsWith("Another answer of the sketch can't be ruled out", notice.Message, StringComparison.Ordinal);

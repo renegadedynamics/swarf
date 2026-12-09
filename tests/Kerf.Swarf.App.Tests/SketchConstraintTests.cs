@@ -73,7 +73,7 @@ public sealed class SketchConstraintTests
         (SketchConstraintKind.Radius, "radius", ["circle"]), (SketchConstraintKind.Radius, "radius", ["arc"]),
         (SketchConstraintKind.Diameter, "diameter", ["circle"]), (SketchConstraintKind.Diameter, "diameter", ["arc"]),
         (SketchConstraintKind.Angle, "angle", ["line", "line"]),
-        (SketchConstraintKind.Sweep, "arc-angle", ["arc"]),
+        (SketchConstraintKind.SweepAngle, "arc-angle", ["arc"]),
         (SketchConstraintKind.Horizontal, "horizontal", ["ellipse"]), (SketchConstraintKind.Vertical, "vertical", ["ellipse"]),
         (SketchConstraintKind.Parallel, "parallel", ["line", "ellipse"]), (SketchConstraintKind.Parallel, "parallel", ["ellipse", "ellipse"]),
         (SketchConstraintKind.Perpendicular, "perpendicular", ["line", "ellipse"]), (SketchConstraintKind.Perpendicular, "perpendicular", ["ellipse", "ellipse"]),
@@ -423,7 +423,7 @@ public sealed class SketchConstraintTests
     {
         var store = await Sketching(Touching);
         var node = store.State.Graph.Nodes[0].Id;
-        Assert.Contains(SketchView.Of(store.State, node)!.Solution.Issues, i => i.Code.Value == "sketching.ambiguous");
+        Assert.Contains(SketchView.Of(store.State, node)!.Solution.Diagnostics, i => i.Code.Value == "sketching.ambiguous");
         Assert.EndsWith(", not certain", SketchCommands.Freedom(SketchView.Of(store.State, node)!).Label);
 
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["p"]));

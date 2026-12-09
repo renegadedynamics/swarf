@@ -23,13 +23,13 @@ public static class Intersections
     /// value, which may blur a thin overlap into a touch; an approximation Kerf kept past its tolerance; pieces its builders
     /// left out; or one Swarf doesn't know) is said and makes the result doubtful: nothing may be decided by it.
     /// </summary>
-    public sealed record Taken(Result<Built<Shape>> Result, IReadOnlyList<Notice> Said, bool Doubtful);
+    public sealed record Taken(Result<ShapeWithHistory<Shape>> Result, IReadOnlyList<Notice> Said, bool Doubtful);
 
     /// <summary>The part <paramref name="a"/> and <paramref name="b"/> share, as Kerf intersects them, with every warning
     /// said for the <paramref name="noun"/> ("intersection", "intersection of their faces").</summary>
     public static Taken Common(Shape a, Shape b, string noun = "intersection", CancellationToken cancellationToken = default)
     {
-        var result = KerfSeam.WithBoolean(BooleanOperations.Common([a], [b], null, null, cancellationToken), a, b);
+        var result = KerfSeam.WithBoolean(BooleanOperations.Intersect([a], [b], null, null, cancellationToken), a, b);
         if (!result.IsSuccess)
         {
             return new Taken(result, [], false);

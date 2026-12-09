@@ -427,7 +427,7 @@ public sealed class AssistantToolsTests
 
         await tools.Add("op.mirror", Args(("shape", "@block"), ("plane", "faces(@block: .GroupBy(Axis.X).Last())")), name: "doubled", cancellationToken: Token);
         var doubled = Assert.IsType<PartValue>(w.ResultOf(w.State.Graph.Nodes[^1].Id)).Part;
-        Assert.Equal(30, doubled.Bounds().Max.X, 6);
+        Assert.Equal(30, doubled.Bounds().Maximum.X, 6);
 
         await tools.Add("op.rotate", Args(("shape", "@block"), ("axis", "y"), ("angle", "90°")), name: "turned", cancellationToken: Token);
         Assert.Contains("axis = Y", await tools.Describe("turned", Token));

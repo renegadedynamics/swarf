@@ -1,4 +1,5 @@
 using Kerf.Geometry;
+using Kerf.Meshing;
 using Kerf.Modeling;
 using Kerf.Swarf.Tests;
 using Kerf.Topology;
@@ -19,13 +20,13 @@ public sealed class ViewTolerancesTests
         "box" => new Box(10, 20, 30).Shape,
         "rounded rod" => Rounded(),
         "sphere" => new Sphere(5).Shape,
-        _ => new Torus(10, 3).Rotate(Axis.X, 22.5).Rotate(Axis.Y, 22).Shape,
+        _ => new Torus(10, 3).Rotated(Axis.X, 22.5).Rotated(Axis.Y, 22).Shape,
     };
 
     private static Shape Rounded()
     {
         Part rod = new Cylinder(10, 20);
-        return Operations.Fillet(rod, rod.Edges().Where(e => e.GeomType == GeomType.Circle), 2).Value.Shape;
+        return Operations.Fillet(rod, rod.Edges().Where(e => e.GeomType == GeometryKind.Circle), 2).Value.Shape;
     }
 
     [Theory]
@@ -35,7 +36,7 @@ public sealed class ViewTolerancesTests
         var shape = Make(name);
         var (tolerances, bounded) = ViewTolerances.For(shape);
         Assert.True(bounded);
-        Assert.Equal(MeshTolerances.For(shape), tolerances);
+        Assert.Equal(MeshOptions.For(shape), tolerances);
         Assert.Equal(shape.Triangulate().TriangleCount, SceneItem.FromShape(name, shape).TriangleCount);
     }
 
@@ -50,8 +51,8 @@ public sealed class ViewTolerancesTests
         Assert.False(bounded);
         // Its edges: the circles of radii 20 and 40 at y = 0 and 60, the top one moved 0.5 along z, and the Bézier side.
         var edges = bowl.AllEdges().Aggregate(BoundingBox.Empty, (b, e) => b.Union(((Shape)e).Bounds()));
-        Assert.Equal(edges.Diagonal * 0.1 / 100, tolerances.Linear);
-        Assert.InRange(tolerances.Linear, 0.12, 0.14);
+        Assert.Equal(edges.Diagonal * 0.1 / 100, tolerances.LinearDeflection);
+        Assert.InRange(tolerances.LinearDeflection, 0.12, 0.14);
         // Six triangles at Kerf's own tolerance; the face without its pcurve meshes coarsely whatever the tolerance (122
         // triangles in all, against 3,090 for the valid bowl).
         Assert.InRange(SceneItem.FromShape("bowl", bowl).TriangleCount, 100, 100_000);
@@ -81,7 +82,7 @@ public sealed class ViewTolerancesTests
     public void Two_bodies_Kerf_cant_bound_are_told_apart_by_the_rest_of_their_prints_never_by_equal_boxes()
     {
         var bowl = (Shape)DamagedShapes.UnboundedBowl().Solids().First();
-        var moved = bowl.Translate(new Vector3D(50, 0, 0));
+        var moved = bowl.Translated(new Vector3D(50, 0, 0));
         var (a, b, again) = (BodyPrint.Of(bowl), BodyPrint.Of(moved), BodyPrint.Of((Shape)DamagedShapes.UnboundedBowl().Solids().First()));
         Assert.True(a.Unbounded);
         Assert.Equal(default, a.Min); // no figure for its box

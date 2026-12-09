@@ -30,7 +30,7 @@ public sealed class AboutAnythingReviewTests
 
     // Each solid's box centre, in order along X, then Y, then Z.
     private static List<(double X, double Y, double Z)> Centres(Part part) =>
-        [.. part.Solids().Select(s => s.Bounds()).Select(b => (R((b.Min.X + b.Max.X) / 2), R((b.Min.Y + b.Max.Y) / 2), R((b.Min.Z + b.Max.Z) / 2)))
+        [.. part.Solids().Select(s => s.Bounds()).Select(b => (R((b.Minimum.X + b.Maximum.X) / 2), R((b.Minimum.Y + b.Maximum.Y) / 2), R((b.Minimum.Z + b.Maximum.Z) / 2)))
                          .OrderBy(c => c.Item1).ThenBy(c => c.Item2).ThenBy(c => c.Item3)];
 
     // The numbers of a 40 × 20 × 4 box's top edges (centred on the origin, so its top at z = 2), by which side they are:
@@ -113,12 +113,12 @@ public sealed class AboutAnythingReviewTests
         // quarter: 1 across X and 4 across Y; half way, at (0, 10), along X again.
         var made = PartOf(await OnLoop(0, -10, turn: true, length: 4, rounded: true));
         var boxes = made.Solids().Select(s => s.Bounds()).ToList();
-        var side = boxes.Single(b => Math.Abs((b.Min.X + b.Max.X) / 2 - 20) < 1e-6);
-        Assert.Equal(0, (side.Min.Y + side.Max.Y) / 2, 6);
-        Assert.Equal(1, side.Max.X - side.Min.X, 6);
-        Assert.Equal(4, side.Max.Y - side.Min.Y, 6);
-        var back = boxes.Single(b => Math.Abs((b.Min.Y + b.Max.Y) / 2 - 10) < 1e-6);
-        Assert.Equal(4, back.Max.X - back.Min.X, 6);
+        var side = boxes.Single(b => Math.Abs((b.Minimum.X + b.Maximum.X) / 2 - 20) < 1e-6);
+        Assert.Equal(0, (side.Minimum.Y + side.Maximum.Y) / 2, 6);
+        Assert.Equal(1, side.Maximum.X - side.Minimum.X, 6);
+        Assert.Equal(4, side.Maximum.Y - side.Minimum.Y, 6);
+        var back = boxes.Single(b => Math.Abs((b.Minimum.Y + b.Maximum.Y) / 2 - 10) < 1e-6);
+        Assert.Equal(4, back.Maximum.X - back.Minimum.X, 6);
     }
 
     [Fact]

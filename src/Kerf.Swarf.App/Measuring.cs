@@ -235,10 +235,10 @@ public static partial class Measuring
         {
             switch (edge.GeomType)
             {
-                case GeomType.Line:
+                case GeometryKind.Line:
                     return new Straight(shape, name, V.Of(edge.StartPoint()), V.Of(edge.EndPoint()));
                 // A circle's centre, plane and radius are there (Kerf gives them as nullable, for curves of other kinds).
-                case GeomType.Circle when edge.ArcCenter is { } c && edge.Normal() is { } n && edge.Radius is { } radius:
+                case GeometryKind.Circle when edge.ArcCenter is { } c && edge.Normal() is { } n && edge.Radius is { } radius:
                     return new Round(shape, name, V.Of(c), V.Of(n), radius, false);
                 default:
                     return new Other(shape, name, V.Of(edge.Center()));
@@ -248,18 +248,18 @@ public static partial class Measuring
         if (shape.TryAs<Face>(out var face))
         {
             var centre = V.Of(face.Center());
-            if (face.GeomType == GeomType.Plane)
+            if (face.GeomType == GeometryKind.Plane)
             {
                 return new Flat(shape, name, centre, V.Of(face.NormalAt()));
             }
 
-            if (face.GeomType == GeomType.Cylinder && face.AxisOfRotation is { } axis && face.Radius is { } r)
+            if (face.GeomType == GeometryKind.Cylinder && face.AxisOfRotation is { } axis && face.Radius is { } r)
             {
                 // The axis's point at the hole's top rim (the highest of its circles' centres), so a line drawn from it
                 // lies across the face a maker looks at rather than buried halfway down; or level with its middle.
                 var along = V.Of(axis.Direction);
-                var rims = face.Edges().Where(e => e.GeomType == GeomType.Circle).Select(e => e.ArcCenter).OfType<Point3D>().Select(p => V.Of(p)).ToList();
-                var at = rims.Count > 0 ? rims.OrderByDescending(p => Math.Round(p.Z, 6)).ThenByDescending(p => p.Dot(along)).First() : Foot(centre, V.Of(axis.Position), along);
+                var rims = face.Edges().Where(e => e.GeomType == GeometryKind.Circle).Select(e => e.ArcCenter).OfType<Point3D>().Select(p => V.Of(p)).ToList();
+                var at = rims.Count > 0 ? rims.OrderByDescending(p => Math.Round(p.Z, 6)).ThenByDescending(p => p.Dot(along)).First() : Foot(centre, V.Of(axis.Origin), along);
                 return new Round(shape, name, at, along, r, true);
             }
 
@@ -396,7 +396,7 @@ public static partial class Measuring
 
                 var face = thing.Shape.As<Face>();
                 var readings = new List<Reading> { new("Area", Area(settings, face.Area)) };
-                if (face.GeomType == GeomType.Sphere && face.Radius is { } r)
+                if (face.GeomType == GeometryKind.Sphere && face.Radius is { } r)
                 {
                     readings.Insert(0, new Reading("Diameter", L(2 * r)));
                     readings.Insert(1, new Reading("Radius", L(r)));
@@ -412,12 +412,12 @@ public static partial class Measuring
     private static Reading? Outline(Face face, Settings settings)
     {
         var edges = face.OuterWire().Edges();
-        if (edges.Count == 1 && edges[0].GeomType == GeomType.Circle && edges[0].Radius is { } radius && Math.Abs(edges[0].Length - 2 * Math.PI * radius) < 1e-6 * Math.Max(1, edges[0].Length))
+        if (edges.Count == 1 && edges[0].GeomType == GeometryKind.Circle && edges[0].Radius is { } radius && Math.Abs(edges[0].Length - 2 * Math.PI * radius) < 1e-6 * Math.Max(1, edges[0].Length))
         {
             return new Reading("Outline, a circle", Length(settings, 2 * radius), "across");
         }
 
-        if (edges.Count != 4 || edges.Any(e => e.GeomType != GeomType.Line))
+        if (edges.Count != 4 || edges.Any(e => e.GeomType != GeometryKind.Line))
         {
             return null;
         }
@@ -444,14 +444,14 @@ public static partial class Measuring
         $"({Number(settings, p.X)}, {Number(settings, p.Y)}, " +
         $"{Number(settings, p.Z)}){settings.Length.Written}";
 
-    private static string Words(GeomType type) => type switch
+    private static string Words(GeometryKind type) => type switch
     {
-        GeomType.BSpline => "a spline",
-        GeomType.Bezier => "a Bézier curve",
-        GeomType.Ellipse => "an ellipse",
-        GeomType.Sphere => "a sphere",
-        GeomType.Cone => "a cone",
-        GeomType.Torus => "a torus",
+        GeometryKind.BSpline => "a spline",
+        GeometryKind.Bezier => "a Bézier curve",
+        GeometryKind.Ellipse => "an ellipse",
+        GeometryKind.Sphere => "a sphere",
+        GeometryKind.Cone => "a cone",
+        GeometryKind.Torus => "a torus",
         var t => $"a {t.ToString().ToLowerInvariant()}",
     };
 
@@ -503,7 +503,7 @@ public static partial class Measuring
         }
 
         var nearest = apart.Found;
-        var (pa, pb) = (found.Solutions[0].OnA, found.Solutions[0].OnB);
+        var (pa, pb) = (found.Solutions[0].PointOnA, found.Solutions[0].PointOnB);
         double? least = apart.Proved ? null : apart.Least;
         // The view's line between the two points Kerf found carries the nearest figure, said as the reading is: "about" where
         // Kerf measured through an approximation, "at most" where it couldn't prove the nearest.
@@ -986,7 +986,7 @@ public static partial class Measuring
                 return new Measurement($"Size of {of}", readings, "size unknown");
             }
 
-            readings.Add(new Reading("From", [new Figure(Length(settings, box.Min.X), "X"), new Figure(Length(settings, box.Min.Y), "Y"), new Figure(Length(settings, box.Min.Z), "Z")],
+            readings.Add(new Reading("From", [new Figure(Length(settings, box.Minimum.X), "X"), new Figure(Length(settings, box.Minimum.Y), "Y"), new Figure(Length(settings, box.Minimum.Z), "Z")],
                                      "its lowest corner"));
             var sized = $"{Number(settings, size.X)} × {Number(settings, size.Y)} × " +
                         $"{Number(settings, size.Z)}{settings.Length.Written}";

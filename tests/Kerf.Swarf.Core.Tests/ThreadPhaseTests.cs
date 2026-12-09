@@ -88,7 +88,7 @@ public sealed class ThreadPhaseTests
         var screw = PartOf(results[bolt.Id]);
         foreach (var plate in new[] { tapLower, tapUpper })
         {
-            var met = PartOf(results[plate.Id]).Common(screw);
+            var met = PartOf(results[plate.Id]).Intersect(screw);
             Assert.True(!met.TryGetValue(out var both) || both.Volume < 1e-6, $"the bolt meets {plate.Id} by {(met.TryGetValue(out var b) ? b.Volume : 0):E2} mm³");
         }
     }

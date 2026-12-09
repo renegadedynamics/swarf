@@ -27,7 +27,7 @@ public sealed class VolumeWarningsTests
         Point3D[] side = [P(20, 0), P(35, 10), P(30, 40), P(40, 60)];
         var outline = new Curve().Add([new Bezier(side), new Polyline(side[^1], P(0, 60), P(0, 0), side[0])]).Value;
         var bowl = Kerf.Modeling.Operations.Revolve(Kerf.Modeling.Operations.MakeFace(outline).Value, Axis.Y, 360).Value;
-        var turned = bowl.Faces().Single(f => f.GeomType == GeomType.Revolution);
+        var turned = bowl.Faces().Single(f => f.GeomType == GeometryKind.Revolution);
         return Kerf.Modeling.Operations.Thicken([turned], thickness).Value;
     }
 
@@ -47,7 +47,7 @@ public sealed class VolumeWarningsTests
         var inherited = new List<bool>();
         void Began(Part part, int _)
         {
-            if (((Kerf.Topology.Shape)part.Shape).IsPartner((Kerf.Topology.Shape)skin.Shape))
+            if (((Kerf.Topology.Shape)part.Shape).SharesGeometryWith((Kerf.Topology.Shape)skin.Shape))
             {
                 lock (inherited)
                 {
@@ -83,7 +83,7 @@ public sealed class VolumeWarningsTests
         }
 
         // A Move after it: its figure is the shell's, kept, so it says nothing of it.
-        var moved = skin.Translate(new Vector3D(5, 0, 0));
+        var moved = skin.Translated(new Vector3D(5, 0, 0));
         var after = await InNode(() =>
         {
             var checkedValue = BuiltIn.WithVolume(move, new PartValue(moved));
@@ -155,7 +155,7 @@ public sealed class VolumeWarningsTests
         Part target = new Box(11.13, 9.7, 4.1);
         Volumes.Warns.Add(target, [Warning("The usual measure of the target warned.")]);
         // The placed part is the target moved half into it: its partner, so its figure shares the target's warning.
-        var placed = target.Translate(new Vector3D(5, 0, 0));
+        var placed = target.Translated(new Vector3D(5, 0, 0));
 
         // Measured first outside any node (the app's summary, say), so the figure is cached with its warning.
         Assert.Equal(["The usual measure of the target warned."], Volumes.Of(target).Warnings.Select(w => w.Message));
@@ -177,7 +177,7 @@ public sealed class VolumeWarningsTests
     public void A_compounds_figure_carries_each_parts_warnings()
     {
         Part a = new Box(3.31, 3.32, 3.33);
-        Part b = new Box(4.41, 4.42, 4.43).Translate(new Vector3D(50, 0, 0));
+        Part b = new Box(4.41, 4.42, 4.43).Translated(new Vector3D(50, 0, 0));
         var skin = Skin(1.41);
         Volumes.Warns.Add(a, [Warning("Part a warned.")]);
         Volumes.Warns.Add(skin, [Warning("The skin warned.")]);

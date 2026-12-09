@@ -1,3 +1,4 @@
+using Kerf.Meshing;
 using System.Globalization;
 using System.IO.Compression;
 using System.Xml.Linq;
@@ -265,7 +266,7 @@ public sealed class MeshExportTests
         // is proven past. An "at least" figure is cut down and a bound up, so neither says more than Kerf proved.
         static string Said(params (string Name, double Value)[] values)
         {
-            var d = Kerf.Diagnostic.Warning(Kerf.Meshing.Mesher.DeflectionExceeded, "Kerf's words.");
+            var d = Kerf.Diagnostic.Warning(MeshDiagnostics.DeflectionExceeded, "Kerf's words.");
             foreach (var (name, value) in values)
             {
                 d = d.WithValue(name, value);

@@ -30,7 +30,7 @@ public static class OffsetChecks
 
         var open = openings.ToList();
         var rims = open.SelectMany(o => o.Edges()).Select(e => (Shape)e).ToList();
-        var meets = solid.Faces().Any(f => f.GeomType is GeomType.BSpline or GeomType.Bezier or GeomType.Revolution &&
+        var meets = solid.Faces().Any(f => f.GeomType is GeometryKind.BSpline or GeometryKind.Bezier or GeometryKind.Revolution &&
                                            !open.Any(o => ((Shape)o).IsSame((Shape)f)) &&
                                            f.Edges().Any(e => rims.Any(r => r.IsSame((Shape)e))));
         if (!meets)

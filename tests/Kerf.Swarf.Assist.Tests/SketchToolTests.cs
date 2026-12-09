@@ -60,8 +60,8 @@ public sealed class SketchToolTests : IDisposable
         Assert.Contains("Sketch: Fully constrained.", drawn);
         var boss = w.State.Graph.Nodes[1];
         var placed = Assert.IsType<SketchValue>(w.ResultOf(boss.Id)).Sketch.Bounds();
-        Assert.Equal(10, placed.Min.Z, 9);
-        Assert.Equal(0, (placed.Min.X + placed.Max.X) / 2, 9);
+        Assert.Equal(10, placed.Minimum.Z, 9);
+        Assert.Equal(0, (placed.Minimum.X + placed.Maximum.X) / 2, 9);
         Assert.Contains("coincident c.center origin", await tools.Sketch("boss", Token));
 
         // Extruded, it joins the plate it stands on: the face is followed back to its solid.
@@ -94,7 +94,7 @@ public sealed class SketchToolTests : IDisposable
         Assert.Contains("(a model edge, held where the model puts it: edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()))", report);
         Assert.Contains("model-edge left", report);
         var hole = Assert.IsType<SketchValue>(w.ResultOf(w.State.Graph.Nodes[1].Id));
-        Assert.Equal(-20, (hole.Sketch.Bounds().Min.X + hole.Sketch.Bounds().Max.X) / 2, 6);
+        Assert.Equal(-20, (hole.Sketch.Bounds().Minimum.X + hole.Sketch.Bounds().Maximum.X) / 2, 6);
 
         // The text form keeps it but can't make one.
         await Assert.ThrowsAsync<AssistException>(() => tools.SketchAdd("holes", "model-edge other", Token));

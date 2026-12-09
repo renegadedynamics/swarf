@@ -466,7 +466,7 @@ public static partial class BuiltIn
                 for (var k = 0; k < 16 && !found; k++)
                 {
                     var a = 2 * Math.PI * k / 16;
-                    found = !Checks.Decided(q => target.IsInside(q), frame.Origin + frame.XDir * ((radius + wall) * Math.Cos(a)) + frame.YDir * ((radius + wall) * Math.Sin(a)) - frame.ZDir * z);
+                    found = !Checks.Decided(q => target.IsInside(q), frame.Origin + frame.XDirection * ((radius + wall) * Math.Cos(a)) + frame.YDirection * ((radius + wall) * Math.Sin(a)) - frame.ZDirection * z);
                 }
             }
 
@@ -521,7 +521,7 @@ public static partial class BuiltIn
         // target itself, it is of the last step alone, and what the hole made can't be read from it.
         var made = new PartValue(cut)
         {
-            Unrecorded = cut.History is not { } record || record.Before.Any(b => b.IsSame(target.Shape)) ? null
+            Unrecorded = cut.History is not { } record || record.ExistingInputs.Any(b => b.IsSame(target.Shape)) ? null
                 : "it is made in more than one step (its thread's cut, then its mouth's or far end's plain bores, or a sleeve cut once and sewn in), and Kerf's record is of the last alone",
             Threads = [.. where.Select((w, n) => new ThreadMark("", ThreadName(size), left, n + 1, PlaceOf(w, pitch, inside: true)))],
         };
@@ -542,7 +542,7 @@ public static partial class BuiltIn
 
         var warnings = said.Select(f => new Notice(f.Code, f.Said) { Try = f.Try }).ToList();
         // What the screw cut behind the start face: its ragged end a pitch and a half above it, measured as a plain hole's.
-        var reach = new Part(new Cylinder((major + i.Number("allowance")) / 2 + pitch / 2, 2.5 * pitch, align: new Alignment(Align.Center, Align.Center, Align.Min)).Shape);
+        var reach = new Part(new Cylinder((major + i.Number("allowance")) / 2 + pitch / 2, 2.5 * pitch, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Shape);
         if (CutsBehind(target, reach, locations, points, ThreadReachesAbove) is { } behind)
         {
             warnings.Add(behind);
@@ -589,8 +589,8 @@ public static partial class BuiltIn
             NutTraps = [.. where.Select(w =>
             {
                 var frame = new Plane(w.Frame);
-                var (x, y) = (frame.XDir.ToVector(), frame.YDir.ToVector());
-                return new NutPlace((frame.Origin.X, frame.Origin.Y, frame.Origin.Z), Of(frame.ZDir.ToVector()), Of(x * Math.Cos(w.Angle) + y * Math.Sin(w.Angle)),
+                var (x, y) = (frame.XDirection.ToVector(), frame.YDirection.ToVector());
+                return new NutPlace((frame.Origin.X, frame.Origin.Y, frame.Origin.Z), Of(frame.ZDirection.ToVector()), Of(x * Math.Cos(w.Angle) + y * Math.Sin(w.Angle)),
                                     across, row.Number("clearance") / 2, w.Top, w.Bottom, entry, bridging, w.LayersFrom, w.LayersTo, layer, name)
                 {
                     Flats = row.Number("flats"), Thickness = row.Number(thin ? "thin" : "thickness"),
@@ -611,7 +611,7 @@ public static partial class BuiltIn
         var corner = across / Math.Sqrt(3);
         var above = locations.Max(l => NutTraps.Above(target, l, corner));
         var reach = new Part(new Cylinder(entry == NutTraps.FromFace ? corner : row.Number("clearance") / 2, above,
-                                          align: new Alignment(Align.Center, Align.Center, Align.Min)).Shape);
+                                          align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Shape);
         if (CutsBehind(target, reach, locations, points, NutReachesAbove) is { } behind)
         {
             warnings.Add(behind);
@@ -673,17 +673,17 @@ public static partial class BuiltIn
     private static Notice? Behind(Part target, Part hole, IReadOnlyList<Location> locations, IReadOnlyList<Point3D> points, string? why)
     {
         var box = Boxes.Of(hole).Box;
-        if (box.Max.Z <= 1e-9)
+        if (box.Maximum.Z <= 1e-9)
         {
             return null; // a tool that is all below its start: nothing behind
         }
 
         // The tool above its start plane, in the tool's own frame: a box from the plane up, wider than the tool.
-        var reach = Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y) + 1;
-        var upper = new Box(2 * reach, 2 * reach, box.Max.Z + 1, align: new Alignment(Align.Center, Align.Center, Align.Min));
+        var reach = Math.Max(box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y) + 1;
+        var upper = new Box(2 * reach, 2 * reach, box.Maximum.Z + 1, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
         // Each Boolean here only answers a question (Checks.Ask): where Kerf leaves its answer in doubt, the hole is taken
         // to cut behind, unmeasured, and said so (a warning too many is better than one missed).
-        var rising = Checks.Ask(hole.Common(upper), hole.Shape, upper.Shape);
+        var rising = Checks.Ask(hole.Intersect(upper), hole.Shape, upper.Shape);
         Part? risen = null;
         if (!rising.Doubtful)
         {
@@ -697,9 +697,9 @@ public static partial class BuiltIn
 
         // The mouth: the tool's widest radius, a little more, and long enough to reach through anything the face does
         // inside it; and how far down a patch of the start face is swept to reach its tangent plane.
-        var radius = Math.Max(box.Max.X - box.Min.X, box.Max.Y - box.Min.Y) / 2;
+        var radius = Math.Max(box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y) / 2;
         var tb = Boxes.Enclosure(target).Holding; // how far is far enough: any box holding it
-        var length = Math.Sqrt(Math.Pow(tb.Max.X - tb.Min.X, 2) + Math.Pow(tb.Max.Y - tb.Min.Y, 2) + Math.Pow(tb.Max.Z - tb.Min.Z, 2)) + box.Max.Z - box.Min.Z + 1;
+        var length = Math.Sqrt(Math.Pow(tb.Maximum.X - tb.Minimum.X, 2) + Math.Pow(tb.Maximum.Y - tb.Minimum.Y, 2) + Math.Pow(tb.Maximum.Z - tb.Minimum.Z, 2)) + box.Maximum.Z - box.Minimum.Z + 1;
         var faces = target.Faces();
         var holes = new List<int>();
         var regions = new List<Part>();
@@ -715,7 +715,7 @@ public static partial class BuiltIn
             }
 
             var placed = locations[n] * risen;
-            var found = Checks.Ask(target.Common(placed), target.Shape, placed.Shape);
+            var found = Checks.Ask(target.Intersect(placed), target.Shape, placed.Shape);
             if (found.Doubtful)
             {
                 unmeasured.Add(n + 1);
@@ -729,7 +729,7 @@ public static partial class BuiltIn
 
             var starts = faces.Where(f => Checks.Decided(q => f.IsInside(q, Holes.OnFace), points[n])).ToList();
             var whole = false;
-            var region = starts.All(f => f.GeomType == GeomType.Plane) ? behind : WithoutSliver(behind, starts, locations[n], radius, length, out whole);
+            var region = starts.All(f => f.GeomType == GeometryKind.Plane) ? behind : WithoutSliver(behind, starts, locations[n], radius, length, out whole);
             if (region.Volume > 1e-9)
             {
                 holes.Add(n + 1);
@@ -788,7 +788,7 @@ public static partial class BuiltIn
         try
         {
             var mouth = (start * new Cylinder(radius * 1.01 + 1e-3, 2 * length)).Shape;
-            var down = new Plane(start).ZDir * -length;
+            var down = new Plane(start).ZDirection * -length;
             var under = starts.SelectMany(f => f.Intersect([mouth])).SelectMany(p => p.Faces()).Select(p => (Shape)Kerf.Topology.Solid.Extrude(p, down)).ToList();
             // Where Kerf's answer is in doubt, the whole is counted, as where it can't be worked out. With no patch of the
             // start face inside the mouth, there is no sliver to take off, and what is behind is exact.
@@ -866,7 +866,7 @@ public static partial class BuiltIn
         {
             var frame = new Plane(locations[n]);
             bool Material(double angle, double r, double depth) =>
-                Checks.Decided(q => target.IsInside(q), frame.Origin + frame.XDir * (r * Math.Cos(angle)) + frame.YDir * (r * Math.Sin(angle)) - frame.ZDir * depth);
+                Checks.Decided(q => target.IsInside(q), frame.Origin + frame.XDirection * (r * Math.Cos(angle)) + frame.YDirection * (r * Math.Sin(angle)) - frame.ZDirection * depth);
             // Under the seat on the axis: the part is there at the seat's depth, so where it isn't at the head's radius,
             // it ends sideways. A hair inside the head's radius, so a head flush with a side is on the part.
             var onAxis = Material(0, 0, seat + hair);

@@ -113,12 +113,12 @@ public sealed class BodiesTests
     public void A_body_and_its_mirror_image_have_different_prints_though_their_size_place_and_volume_are_alike()
     {
         var bar = new Box(30, 10, 10);
-        var turned = BodyPrint.Of(bar.Rotate(Axis.Z, 20));
-        var mirrored = BodyPrint.Of(bar.Rotate(Axis.Z, -20)); // its mirror in the XZ plane: an S become a Z
+        var turned = BodyPrint.Of(bar.Rotated(Axis.Z, 20));
+        var mirrored = BodyPrint.Of(bar.Rotated(Axis.Z, -20)); // its mirror in the XZ plane: an S become a Z
         Assert.Equal(turned.Volume, mirrored.Volume, 6);
         Assert.True(turned.Min.DistanceTo(mirrored.Min) < 1e-6 && turned.Max.DistanceTo(mirrored.Max) < 1e-6 && turned.Centre.DistanceTo(mirrored.Centre) < 1e-6);
         Assert.Equal(turned.Counts, mirrored.Counts);
         Assert.False(turned.Matches(mirrored)); // told apart by the products of inertia
-        Assert.True(turned.Matches(BodyPrint.Of(new Box(30, 10, 10).Rotate(Axis.Z, 20)))); // made again: the same body
+        Assert.True(turned.Matches(BodyPrint.Of(new Box(30, 10, 10).Rotated(Axis.Z, 20)))); // made again: the same body
     }
 }

@@ -375,7 +375,7 @@ public sealed partial class Drawing
                 SketchLine e => $"line {id} {P(e.Start)} {P(e.End)}",
                 SketchCircle e => $"circle {id} {P(e.Center)} {N(e.Radius)}",
                 SketchArc e => $"arc {id} {P(e.Center)} {P(e.Start)} {P(e.End)}",
-                SketchEllipse e => $"ellipse {id} {P(e.Center)} {P(e.Major)} {N(e.MinorRadius)}",
+                SketchEllipse e => $"ellipse {id} {P(e.Center)} {P(e.MajorAxisEnd)} {N(e.MinorRadius)}",
                 SketchSpline e => $"spline {id} {string.Join(' ', e.ControlPoints.Select(P))}",
                 _ => null,
             };

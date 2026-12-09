@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
@@ -145,7 +146,7 @@ public sealed class ImportCostTests
         {
             var boxes = Enumerable.Range(0, count).Select(i => (Kerf.Topology.Shape)Kerf.Topology.Solid.MakeBox(10, 10, 10).Moved(new Location(new Kerf.Geometry.Vector3D(15 * i, 0, 0)))).ToList();
             using var stream = new MemoryStream();
-            Exporters3D.ExportStep(new Part(boxes), stream, StepExportOptions.Default with { Timestamp = "2026-11-22T00:00:00" }, Token);
+            Exporters3D.ExportStep(new Part(boxes), stream, StepWriteOptions.Default with { Timestamp = "2026-11-22T00:00:00" }, Token);
             var step = stream.ToArray();
             var clock = Stopwatch.StartNew();
             var value = await Imported(BuiltIn.ImportStepId, "row.step", step);

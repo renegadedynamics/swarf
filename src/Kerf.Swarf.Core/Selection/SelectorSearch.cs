@@ -151,7 +151,7 @@ public static class SelectorSearch
     // top) before parallel.
     private static IEnumerable<SelectorStep> Narrowings(ShapeList<Shape> made, Selects of)
     {
-        foreach (var type in made.Select(TypeOf).OfType<GeomType>().Distinct().Order())
+        foreach (var type in made.Select(TypeOf).OfType<GeometryKind>().Distinct().Order())
         {
             yield return new TypeStep(type);
         }
@@ -286,7 +286,7 @@ public static class SelectorSearch
     {
         try
         {
-            return Boxes.Of(shape).Known?.Centre; // an unknown box (C32) has no centre: no "nearest" rule, the others still offered
+            return Boxes.Of(shape).Known?.Center; // an unknown box (C32) has no centre: no "nearest" rule, the others still offered
         }
         catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
@@ -346,15 +346,15 @@ public static class SelectorSearch
         return [.. result];
     }
 
-    private static bool Alike(ShapeList<Shape> all, int a, int b, GeomType? type, Lazy<int[]?> radius, Lazy<int[]?> size)
+    private static bool Alike(ShapeList<Shape> all, int a, int b, GeometryKind? type, Lazy<int[]?> radius, Lazy<int[]?> size)
     {
         switch (type)
         {
-            case GeomType.Line when Direction(all[a]) is { } da && Direction(all[b]) is { } db:
+            case GeometryKind.Line when Direction(all[a]) is { } da && Direction(all[b]) is { } db:
                 return Parallel(da, db);
-            case GeomType.Plane when Normal(all[a]) is { } na && Normal(all[b]) is { } nb:
+            case GeometryKind.Plane when Normal(all[a]) is { } na && Normal(all[b]) is { } nb:
                 return Parallel(na, nb);
-            case GeomType.Circle or GeomType.Cylinder or GeomType.Sphere or GeomType.Torus when radius.Value is { } r:
+            case GeometryKind.Circle or GeometryKind.Cylinder or GeometryKind.Sphere or GeometryKind.Torus when radius.Value is { } r:
                 return r[a] == r[b];
             default:
                 return size.Value is { } m && m[a] == m[b];
@@ -391,7 +391,7 @@ public static class SelectorSearch
         }
     }
 
-    private static GeomType? TypeOf(Shape s)
+    private static GeometryKind? TypeOf(Shape s)
     {
         try
         {

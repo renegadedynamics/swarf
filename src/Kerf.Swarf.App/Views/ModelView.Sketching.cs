@@ -30,8 +30,8 @@ public sealed partial class ModelView
     {
         _frame = frame;
         static System.Numerics.Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);
-        (_frameOrigin, _frameX, _frameY, _frameZ) = (V(frame.Origin.X, frame.Origin.Y, frame.Origin.Z), V(frame.XDir.X, frame.XDir.Y, frame.XDir.Z),
-                                                      V(frame.YDir.X, frame.YDir.Y, frame.YDir.Z), V(frame.ZDir.X, frame.ZDir.Y, frame.ZDir.Z));
+        (_frameOrigin, _frameX, _frameY, _frameZ) = (V(frame.Origin.X, frame.Origin.Y, frame.Origin.Z), V(frame.XDirection.X, frame.XDirection.Y, frame.XDirection.Z),
+                                                      V(frame.YDirection.X, frame.YDirection.Y, frame.YDirection.Z), V(frame.ZDirection.X, frame.ZDirection.Y, frame.ZDirection.Z));
     }
 
     /// <summary>A point of the sketch's own XY in the model.</summary>

@@ -367,8 +367,8 @@ public static class FreeCadDocument
             }
 
             var type = s.Type;
-            long parts = 1, solids = type == global::Kerf.Topology.ShapeType.Solid ? 1 : 0;
-            long loose = type is global::Kerf.Topology.ShapeType.Face or global::Kerf.Topology.ShapeType.Edge or global::Kerf.Topology.ShapeType.Vertex ? 1 : 0;
+            long parts = 1, solids = type == global::Kerf.Topology.ShapeKind.Solid ? 1 : 0;
+            long loose = type is global::Kerf.Topology.ShapeKind.Face or global::Kerf.Topology.ShapeKind.Edge or global::Kerf.Topology.ShapeKind.Vertex ? 1 : 0;
             foreach (var child in s.Children)
             {
                 if (++steps % 4096 == 0)
@@ -378,14 +378,14 @@ public static class FreeCadDocument
 
                 var of = held[child.Located(new global::Kerf.Topology.Placement())];
                 parts = Sum(parts, of.Parts);
-                if (type != global::Kerf.Topology.ShapeType.Solid)
+                if (type != global::Kerf.Topology.ShapeKind.Solid)
                 {
                     solids = Sum(solids, of.Solids);
                     loose = Sum(loose, of.Loose);
                 }
             }
 
-            held[s] = new FreeCadHeld(parts, solids, type == global::Kerf.Topology.ShapeType.Solid ? 0 : loose);
+            held[s] = new FreeCadHeld(parts, solids, type == global::Kerf.Topology.ShapeKind.Solid ? 0 : loose);
         }
 
         return held[root];
@@ -425,7 +425,7 @@ public static class FreeCadDocument
         var read = global::Kerf.Exchange.Brep.Read(stream, new global::Kerf.Exchange.ReadLimits
         {
             MaxBytes = limits.MaxShapeBytes,
-            MaxWalkSteps = limits.MaxWalkSteps,
+            MaxTraversalSteps = limits.MaxWalkSteps,
             MaxPlacementItems = long.MaxValue,
             MaxSubShapes = long.MaxValue,
             MaxExpandedShapes = 0,
@@ -463,10 +463,10 @@ public static class FreeCadDocument
         public static readonly FreeCadSamePlace Instance = new();
 
         public bool Equals(global::Kerf.Topology.Shape x, global::Kerf.Topology.Shape y) =>
-            x.IsPartner(y) && x.Placement.Transformation == y.Placement.Transformation;
+            x.SharesGeometryWith(y) && x.Placement.Transform == y.Placement.Transform;
 
         public int GetHashCode(global::Kerf.Topology.Shape s) =>
-            System.HashCode.Combine(s.Located(new global::Kerf.Topology.Placement()).GetHashCode(), s.Placement.Transformation.GetHashCode());
+            System.HashCode.Combine(s.Located(new global::Kerf.Topology.Placement()).GetHashCode(), s.Placement.Transform.GetHashCode());
     }
 
     // What Kerf said of a shape it refused, as a detail: its code and the figures it gave, never its words (D17).
@@ -1583,7 +1583,7 @@ public static class FreeCadDocument
                     throw exceeded switch
                     {
                         // Its placements, with every shape's before it, make more items than the document's bound (review 6, M1).
-                        global::Kerf.Exchange.BrepCount.PlacementItems => new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        global::Kerf.Exchange.BrepCountKind.PlacementItems => new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
                                 $"The shape of {o.Said} in {fileName} holds more placements than Swarf reads: Kerf's reading of its table of placements, with every shape's before it, makes more than the {limits.MaxPlacementItems:N0} items Swarf reads in a FreeCAD document (as several hundred thousand holes or other features patterned into one part would; 20,000 placed copies make about 130,000)."),
                             "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many features or copies is better imported once and repeated in Swarf. A document that holds few shapes may be damaged: open it in FreeCAD, recompute it (Ctrl+R) and save it again.")
                         {
@@ -1591,7 +1591,7 @@ public static class FreeCadDocument
                         },
                         // Kerf's walks over its shapes, with every shape's before it, take more steps than the document's bound
                         // (ko25's review 1): many shapes each within a shape's limit would otherwise take hours together.
-                        global::Kerf.Exchange.BrepCount.WalkSteps => new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        global::Kerf.Exchange.BrepCountKind.TraversalSteps => new Refused("swarf.import-too-large", string.Create(System.Globalization.CultureInfo.InvariantCulture,
                                 $"The shape of {o.Said} in {fileName}, with every shape's before it, lists its parts, or its edges' curves, so many times over that Kerf would take too long to read them: Kerf's walks over them take more than the {limits.MaxWalkSteps:N0} steps Swarf allows a FreeCAD document, so the document isn't read."),
                             "Split the document in FreeCAD, or copy the parts you need into a document of their own, and import each; a pattern of many copies is better imported once and repeated in Swarf.")
                         {
@@ -1669,7 +1669,7 @@ public static class FreeCadDocument
             var solids = new System.Collections.Generic.List<global::Kerf.Topology.Shape>();
             var distinct = new System.Collections.Generic.HashSet<global::Kerf.Topology.Shape>(FreeCadSamePlace.Instance);
             var walked = 0;
-            foreach (var found in placed.Explore<global::Kerf.Topology.Solid>())
+            foreach (var found in placed.SubShapes<global::Kerf.Topology.Solid>())
             {
                 if (++walked % 1024 == 0)
                 {
@@ -1677,7 +1677,7 @@ public static class FreeCadDocument
                 }
 
                 var solid = found.AsShape();
-                var flat = solid.Placement.IsIdentity ? solid : solid.Located(new global::Kerf.Topology.Placement(solid.Placement.Transformation));
+                var flat = solid.Placement.IsIdentity ? solid : solid.Located(new global::Kerf.Topology.Placement(solid.Placement.Transform));
                 if (distinct.Add(flat))
                 {
                     solids.Add(flat);
@@ -1709,7 +1709,7 @@ public static class FreeCadDocument
                 // placements, walked hearing Cancel.
                 var inverted = !(solid.Volume > 0);
                 var faces = 0;
-                foreach (var face in solid.Explore<global::Kerf.Topology.Face>())
+                foreach (var face in solid.SubShapes<global::Kerf.Topology.Face>())
                 {
                     if (inverted)
                     {
@@ -1721,7 +1721,7 @@ public static class FreeCadDocument
                         token.ThrowIfCancellationRequested();
                     }
 
-                    var t = ((global::Kerf.Topology.Shape)face).Placement.Transformation;
+                    var t = ((global::Kerf.Topology.Shape)face).Placement.Transform;
                     inverted = t.IsNegative || System.Math.Abs(System.Math.Abs(t.ScaleFactor) - 1) > 1e-9;
                 }
 
@@ -1736,9 +1736,9 @@ public static class FreeCadDocument
                 // known, never taken as a figure.
                 if (Boxes.Enclosure(solid).TryGet(out var bounds))
                 {
-                    if (!(System.Math.Abs(bounds.Min.X) <= limits.MaxReach && System.Math.Abs(bounds.Max.X) <= limits.MaxReach &&
-                          System.Math.Abs(bounds.Min.Y) <= limits.MaxReach && System.Math.Abs(bounds.Max.Y) <= limits.MaxReach &&
-                          System.Math.Abs(bounds.Min.Z) <= limits.MaxReach && System.Math.Abs(bounds.Max.Z) <= limits.MaxReach))
+                    if (!(System.Math.Abs(bounds.Minimum.X) <= limits.MaxReach && System.Math.Abs(bounds.Maximum.X) <= limits.MaxReach &&
+                          System.Math.Abs(bounds.Minimum.Y) <= limits.MaxReach && System.Math.Abs(bounds.Maximum.Y) <= limits.MaxReach &&
+                          System.Math.Abs(bounds.Minimum.Z) <= limits.MaxReach && System.Math.Abs(bounds.Maximum.Z) <= limits.MaxReach))
                     {
                         tooFar.Add(said);
                         continue;
@@ -2176,7 +2176,7 @@ public static class FreeCadDocument
         }
 
         (x, y, z, w) = (x / length, y / length, z / length, w / length);
-        return global::Kerf.Geometry.Transform3D.Values(
+        return global::Kerf.Geometry.Transform3D.FromValues(
             1 - (2 * ((y * y) + (z * z))), 2 * ((x * y) - (z * w)), 2 * ((x * z) + (y * w)), p[0],
             2 * ((x * y) + (z * w)), 1 - (2 * ((x * x) + (z * z))), 2 * ((y * z) - (x * w)), p[1],
             2 * ((x * z) - (y * w)), 2 * ((y * z) + (x * w)), 1 - (2 * ((x * x) + (y * y))), p[2]);

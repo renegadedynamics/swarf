@@ -34,7 +34,7 @@ public static partial class BuiltIn
 
     // Kerf's alignment: centred on every axis, or centred across and standing on the least Z.
     private static Alignment AlignmentOf(bool centred) =>
-        centred ? new Alignment(Align.Center, Align.Center, Align.Center) : new Alignment(Align.Center, Align.Center, Align.Min);
+        centred ? new Alignment(Align.Center, Align.Center, Align.Center) : new Alignment(Align.Center, Align.Center, Align.Minimum);
 
     private static string AlignmentOf(ExportInputs e) =>
         Centred(e) ? "new Alignment(Align.Center, Align.Center, Align.Center)" : "new Alignment(Align.Center, Align.Center, Align.Min)";
@@ -166,7 +166,7 @@ public static partial class BuiltIn
         Evaluate = i => i.Number("top") > i.Number("length")
             ? new ErrorValue("swarf.wrong-argument", "The top can't be longer than the length.")
             : new PartValue(new Kerf.Modeling.Wedge(i.Number("length"), i.Number("height"), i.Number("width"), 0, 0, i.Number("top"), i.Number("width"),
-                new Rotation(90, 0, 0), Centred(i) ? AlignmentOf(true) : new Alignment(Align.Center, Align.Min, Align.Center))),
+                new Rotation(90, 0, 0), Centred(i) ? AlignmentOf(true) : new Alignment(Align.Center, Align.Minimum, Align.Center))),
         Export = e => $"new Wedge({e["length"]}, {e["height"]}, {e["width"]}, 0, 0, {e["top"]}, {e["width"]}, new Rotation(90, 0, 0), " +
                       $"{(Centred(e) ? AlignmentOf(e) : "new Alignment(Align.Center, Align.Min, Align.Center)")})",
     };

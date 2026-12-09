@@ -73,7 +73,7 @@ public sealed class ThreadPrintCheckTests(ITestOutputHelper output)
     private static int Facing(AppState s, System.Numerics.Vector3 way)
     {
         var part = PrintFace.Printed(s)!.Value.Shape;
-        return part.Faces().Select((f, i) => (f, i)).Where(x => x.f.IsPlanar is not null)
+        return part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane is not null)
             .OrderByDescending(x => x.f.Area)
             .First(x => x.f.NormalAt() is var n && System.Numerics.Vector3.Distance(new((float)n.X, (float)n.Y, (float)n.Z), way) < 1e-6f).i;
     }

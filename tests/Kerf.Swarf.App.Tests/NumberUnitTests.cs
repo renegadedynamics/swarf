@@ -298,8 +298,8 @@ public sealed class NumberUnitTests
 
         var part = Assert.IsType<PartValue>((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[moved.Id]).Part;
         var bounds = part.Bounds();
-        Assert.Equal(4 - 12.7, bounds.Min.X, 6); // centred on the origin, then moved by 4 mm
-        Assert.Equal(12.7 - 5, bounds.Min.Y, 6);
+        Assert.Equal(4 - 12.7, bounds.Minimum.X, 6); // centred on the origin, then moved by 4 mm
+        Assert.Equal(12.7 - 5, bounds.Minimum.Y, 6);
 
         var json = GraphFile.Write(graph);
         Assert.Contains("\"call\": \"value.vector\"", json);

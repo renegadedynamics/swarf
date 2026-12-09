@@ -218,7 +218,7 @@ public static class ModelEdges
     /// The edge in the sketch's own coordinates: as it is on XY written in (where the sketch is the very sketch it is on
     /// XY), else brought into the plane's frame. The C# export's helper does the same (<see cref="CSharpHelper"/>).
     /// </summary>
-    public static Edge Local(Edge edge, PlaneValue plane) => plane.Key == "XY" ? edge : plane.Plane.ToLocalCoords(edge);
+    public static Edge Local(Edge edge, PlaneValue plane) => plane.Key == "XY" ? edge : plane.Plane.ToLocalCoordinates(edge);
 
     /// <summary>
     /// What a model edge's selection gives the sketch: its one edge projected onto the sketch's plane, as the node's result

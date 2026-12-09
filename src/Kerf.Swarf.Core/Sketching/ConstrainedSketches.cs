@@ -86,7 +86,7 @@ public static class ConstrainedSketches
             // Where it stopped, the entities and constraints Kerf names in conflict are the places (D17).
             var at = solved.TryGetInvalid(out var stopped) ? stopped : null;
             // Its warnings, the fewest constraints Kerf suspects can't hold together among them, name what they're of as places.
-            var named = at is null ? [] : InConflict(at.Issues).Select(Explain.Sketch).ToList();
+            var named = at is null ? [] : InConflict(at.Diagnostics).Select(Explain.Sketch).ToList();
             var failed = ErrorValue.From(solved) with { Where = named };
             // Where Kerf names what holds a pattern's or an offset's copy (C20, request 36), Swarf's words say which value of
             // the pattern's can't move and what to do; Kerf's stay as the detail.
@@ -95,17 +95,17 @@ public static class ConstrainedSketches
                 failed = new ErrorValue(words.Code, words.Words + ".")
                 {
                     Detail = failed.Detail ?? failed.Message, Where = [.. words.Geometry.Select(Explain.Sketch)], KerfCodes = [words.Code],
-                    Try = words.Code == SketchCodes.Degenerate.Value
+                    Try = words.Code == SketchingDiagnostics.Degenerate.Value
                         ? "Make the offset's distance less than the radius the sketch solves to, or the curve it offsets larger."
                         : "Change the dimension or constraint named, or the pattern's or offset's own value in the inspector; a pattern in a line's spacing left out is driven, set by the solve.",
                 };
             }
 
-            return new(at is null ? failed : failed with { Warnings = [.. at.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf)] }, at, Failed: true);
+            return new(at is null ? failed : failed with { Warnings = [.. at.Diagnostics.Where(i => i.Severity == Severity.Warning).Select(NoticeOf)] }, at, Failed: true);
         }
 
         var warnings = new List<Notice>(said);
-        warnings.AddRange(solution.Issues.Where(i => i.Severity == Severity.Warning).Select(NoticeOf));
+        warnings.AddRange(solution.Diagnostics.Where(i => i.Severity == Severity.Warning).Select(NoticeOf));
         if (!solution.IsFullyConstrained)
         {
             warnings.Add(Free(solution));
@@ -297,10 +297,10 @@ public static class ConstrainedSketches
     /// (Kerf 0.10.0, <c>sketching.suspected-conflict</c>). Each once, in the order named.
     /// </summary>
     public static IReadOnlyList<string> InConflict(IEnumerable<Kerf.Diagnostic> issues) =>
-        [.. issues.Where(i => i.Severity == Severity.Error || i.Code == SketchCodes.SuspectedConflict).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal)];
+        [.. issues.Where(i => i.Severity == Severity.Error || i.Code == SketchingDiagnostics.SuspectedConflict).SelectMany(i => i.Ids).Distinct(StringComparer.Ordinal)];
 
     /// <summary>One of the solver's issues as a warning: its code, its words as the detail, the entities it names.</summary>
-    public static Notice NoticeOf(Kerf.Diagnostic issue) => issue.Code == SketchCodes.OtherAnswerNear ? Nearness(issue) : new(issue.Code.Value, Explain.GeneralWarning)
+    public static Notice NoticeOf(Kerf.Diagnostic issue) => issue.Code == SketchingDiagnostics.OtherAnswerNear ? Nearness(issue) : new(issue.Code.Value, Explain.GeneralWarning)
     {
         Detail = issue.Message,
         Where = [.. issue.Ids.Select(Explain.Sketch)],

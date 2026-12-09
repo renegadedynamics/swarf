@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
@@ -24,7 +25,7 @@ public sealed class AboutAnythingImportTests
     private static byte[] Step(IShape shape)
     {
         using var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(shape, stream, StepExportOptions.Default with { Timestamp = "2026-11-22T00:00:00" }).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(shape, stream, StepWriteOptions.Default with { Timestamp = "2026-11-22T00:00:00" }).IsSuccess);
         return stream.ToArray();
     }
 
@@ -47,8 +48,8 @@ public sealed class AboutAnythingImportTests
         var results = await Run(step, mirror, row);
         var mirrored = Assert.IsType<PartValue>(results[mirror.Id]).Part.Shape.Bounds();
         var box = ((Shape)Assert.IsType<PartValue>(results[step.Id]).Part).Bounds();
-        Assert.Equal(-box.Max.X, mirrored.Min.X, 6);
-        Assert.Equal(-box.Min.X, mirrored.Max.X, 6);
+        Assert.Equal(-box.Maximum.X, mirrored.Minimum.X, 6);
+        Assert.Equal(-box.Minimum.X, mirrored.Maximum.X, 6);
         Assert.Equal(18000, ((Shape)Assert.IsType<PartValue>(results[row.Id]).Part).Volume, 6);
     }
 
@@ -67,7 +68,7 @@ public sealed class AboutAnythingImportTests
         var pins = Assert.IsType<PartValue>(results[round.Id]).Part;
         Assert.Equal(4, pins.Solids().Count);
         Assert.Equal(4 * 0.125, ((Shape)pins).Volume, 9);
-        var corners = pins.Solids().Select(s => s.Bounds()).Select(b => (Math.Round((b.Min.X + b.Max.X) / 2, 6), Math.Round((b.Min.Y + b.Max.Y) / 2, 6))).ToHashSet();
+        var corners = pins.Solids().Select(s => s.Bounds()).Select(b => (Math.Round((b.Minimum.X + b.Maximum.X) / 2, 6), Math.Round((b.Minimum.Y + b.Maximum.Y) / 2, 6))).ToHashSet();
         // Moved by where each corner is from the outline's start: the four positions are a 2 mm square's corners, shifted
         // so the first pin (the solid itself) stays at the origin.
         var xs = corners.Select(c => c.Item1).Distinct().Order().ToList();
@@ -78,7 +79,7 @@ public sealed class AboutAnythingImportTests
 
         // The drawing lies on XY: a pin lifted to z = 3 mirrors to z = −3.
         var mirrored = Assert.IsType<PartValue>(results[mirror.Id]).Part.Shape.Bounds();
-        Assert.Equal(-3, (mirrored.Min.Z + mirrored.Max.Z) / 2, 6);
+        Assert.Equal(-3, (mirrored.Minimum.Z + mirrored.Maximum.Z) / 2, 6);
     }
 
     [Fact]

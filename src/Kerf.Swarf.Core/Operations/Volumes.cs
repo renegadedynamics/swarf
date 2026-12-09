@@ -181,7 +181,7 @@ public static class Volumes
                 throw new Later();
             }
 
-            return shape.Type is ShapeType.Compound or ShapeType.CompSolid
+            return shape.Type is ShapeKind.Compound or ShapeKind.CompositeSolid
                 ? shape.Children.Sum(child => Piece(child, dimension, doubts))
                 : Coarser(shape, dimension, e.Error, doubts);
         }
@@ -196,12 +196,12 @@ public static class Volumes
     // says 1000.
     private static double Piece(Shape shape, int dimension, List<Diagnostic> doubts)
     {
-        if (shape.Type is ShapeType.Compound or ShapeType.CompSolid)
+        if (shape.Type is ShapeKind.Compound or ShapeKind.CompositeSolid)
         {
             return shape.Children.Sum(child => Piece(child, dimension, doubts));
         }
 
-        if (dimension == 3 && shape.Type is not (ShapeType.Solid or ShapeType.Shell))
+        if (dimension == 3 && shape.Type is not (ShapeKind.Solid or ShapeKind.Shell))
         {
             return 0;
         }
@@ -221,7 +221,7 @@ public static class Volumes
     private static double Coarser(Shape shape, int dimension, Diagnostic kerf, List<Diagnostic> doubts)
     {
         Func<MassOptions, double> at = dimension == 2 ? o => shape.IntegrateArea(o)
-            : shape.Type == ShapeType.Shell ? o => shape.IsManifold ? ((Shape)Solid.Make(shape.As<Shell>())).IntegrateVolume(o) : 0
+            : shape.Type == ShapeKind.Shell ? o => shape.IsManifold ? ((Shape)Solid.Make(shape.As<Shell>())).IntegrateVolume(o) : 0
             : o => shape.IntegrateVolume(o);
         foreach (var precision in CoarserPrecisions)
         {
@@ -435,7 +435,7 @@ public static class Volumes
     internal static System.Runtime.CompilerServices.ConditionalWeakTable<Part, Func<double>> AreaStandIns { get; } = new();
 
     private static Func<double>? AreaStandIn(ModelShape part) =>
-        AreaStandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
+        AreaStandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).SharesGeometryWith((Shape)part.Shape)).Value;
 
     // Why Kerf failed to measure a figure for the app, in its words, as a warning the app says.
     /// <summary>The warning of a figure the app was to show that work off its thread failed to measure because of a fault in
@@ -479,7 +479,7 @@ public static class Volumes
     internal static System.Runtime.CompilerServices.ConditionalWeakTable<Part, Func<double>> UsualStandIns { get; } = new();
 
     private static Func<double>? UsualStandIn(ModelShape part) =>
-        UsualStandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
+        UsualStandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).SharesGeometryWith((Shape)part.Shape)).Value;
 
     // Work for the app, begun off its thread, in no flow of the app's (as a worker is), and the app told when it is done.
     private static void OffTheAppsThread(Action work)
@@ -618,7 +618,7 @@ public static class Volumes
         }
 
         // A compound of several shapes: the sum of theirs (see the class's remarks), each its own entry.
-        var children = shape.Type == ShapeType.Compound ? shape.Children.ToList() : [];
+        var children = shape.Type == ShapeKind.Compound ? shape.Children.ToList() : [];
         var units = children.Count > 1 ? children.Select((c, i) => (Entry: Find(part, i, c), Part: (ModelShape?)null, Shape: c)).ToList() : [(Entry: whole, Part: part, Shape: shape)];
 
         var waits = new List<(Entry, Task<Figure?>)>();
@@ -865,7 +865,7 @@ public static class Volumes
     // A test's stand-in for this shape, if one was given for it or its partner (a compound's part is measured as a part of
     // its own, not as the solid the test made).
     private static Func<double>? StandIn(Part part) =>
-        StandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value;
+        StandIns.FirstOrDefault(given => ((Shape)given.Key.Shape).SharesGeometryWith((Shape)part.Shape)).Value;
 
     // The part an entry is of: its holder's whole shape, or one of its top-level shapes.
     private static Part PartOf(Entry entry, ModelShape holder) =>
@@ -1036,7 +1036,7 @@ public static class Volumes
     // it was where the measure was asked for).
     private static Diagnostic[]? WarnsOf(ModelShape part, (Func<ModelShape, bool> Which, Diagnostic[] Warnings)? when)
     {
-        if (Warns.FirstOrDefault(given => ((Shape)given.Key.Shape).IsPartner((Shape)part.Shape)).Value is { } given)
+        if (Warns.FirstOrDefault(given => ((Shape)given.Key.Shape).SharesGeometryWith((Shape)part.Shape)).Value is { } given)
         {
             return given;
         }
@@ -1079,7 +1079,7 @@ public static class Volumes
             }
         }
 
-        var offset = part.Faces().Any(f => f.GeomType == GeomType.Offset);
+        var offset = part.Faces().Any(f => f.GeomType == GeometryKind.Offset);
         lock (Gate)
         {
             entry.Offset = offset;
@@ -1160,6 +1160,6 @@ public static class Volumes
     private static bool PartnerOf(Entry entry, ModelShape held, Shape shape)
     {
         var own = entry.Child < 0 ? (Shape)held.Shape : ((Shape)held.Shape).Children.ElementAtOrDefault(entry.Child);
-        return !own.IsNull && own.IsPartner(shape);
+        return !own.IsDefault && own.SharesGeometryWith(shape);
     }
 }

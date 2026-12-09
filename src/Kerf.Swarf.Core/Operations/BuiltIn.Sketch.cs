@@ -165,9 +165,9 @@ public static partial class BuiltIn
             // Every vector among a sketch's named values is a point of its own XY (SketchNodes' entities), never a direction.
             VectorValue v => v with
             {
-                X = plane.Origin.X + v.X * plane.XDir.X + v.Y * plane.YDir.X,
-                Y = plane.Origin.Y + v.X * plane.XDir.Y + v.Y * plane.YDir.Y,
-                Z = plane.Origin.Z + v.X * plane.XDir.Z + v.Y * plane.YDir.Z,
+                X = plane.Origin.X + v.X * plane.XDirection.X + v.Y * plane.YDirection.X,
+                Y = plane.Origin.Y + v.X * plane.XDirection.Y + v.Y * plane.YDirection.Y,
+                Z = plane.Origin.Z + v.X * plane.XDirection.Z + v.Y * plane.YDirection.Z,
             },
             GroupValue g => g with { Named = g.Named.Aggregate(g.Named, (named, kv) => named.SetItem(kv.Key, Placed(kv.Value))) },
             _ => value,
@@ -178,7 +178,7 @@ public static partial class BuiltIn
 
     /// <summary>Whether a plane is XY itself: its origin the model's, its X and normal the model's X and Z.</summary>
     public static bool IsXY(Plane plane) =>
-        plane.Origin is { X: 0, Y: 0, Z: 0 } && plane.XDir is { X: 1, Y: 0, Z: 0 } && plane.ZDir is { X: 0, Y: 0, Z: 1 };
+        plane.Origin is { X: 0, Y: 0, Z: 0 } && plane.XDirection is { X: 1, Y: 0, Z: 0 } && plane.ZDirection is { X: 0, Y: 0, Z: 1 };
 
     /// <summary>A sketch's C# put on its plane, as <see cref="OnPlane(SketchValue, PlaneValue)"/> puts it: as it is on XY
     /// written in, else moved by the plane's location.</summary>
@@ -491,7 +491,7 @@ public static partial class BuiltIn
     private static Value Turned(Inputs i, Result<Part> revolved)
     {
         if (revolved.TryGetValue(out _) || i["sketch"] is not SketchValue sketch || !Planes.Touches(i.Axis("axis"), sketch) ||
-            sketch.Sketch.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle))
+            sketch.Sketch.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle))
         {
             return Combined(i, "revolution", revolved);
         }

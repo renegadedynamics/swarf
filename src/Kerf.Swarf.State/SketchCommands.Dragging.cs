@@ -65,7 +65,7 @@ public static partial class SketchCommands
         // (its original, or a driven spacing).
         var drags = grab.Points.Select((p, i) => new SketchDrag(p, new Point2D(grab.Starts[i].X + dx, grab.Starts[i].Y + dy)))
             .GroupBy(d => d.Point, StringComparer.Ordinal).Select(g => g.First()).ToList();
-        var solved = grab.Last.Solve(new SketchSolveOptions { Drag = [.. drags] });
+        var solved = grab.Last.Solve(new SketchSolveOptions { Drags = [.. drags] });
         if (!solved.TryGetValue(out var solution))
         {
             return grab;

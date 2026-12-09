@@ -42,8 +42,8 @@ public sealed class SketchTakesTests
         // XY written in, or no plane at all, leaves the solve's own sketch as it is: not moved by nothing.
         var plain = Assert.IsType<SketchValue>(await Last(Square()));
         var onXY = Assert.IsType<SketchValue>(await Last(Square(PlaneOf("XY"))));
-        Assert.Equal(plain.Sketch.Bounds().Min.X, onXY.Sketch.Bounds().Min.X);
-        Assert.Equal(0, onXY.Sketch.Bounds().Max.Z);
+        Assert.Equal(plain.Sketch.Bounds().Minimum.X, onXY.Sketch.Bounds().Minimum.X);
+        Assert.Equal(0, onXY.Sketch.Bounds().Maximum.Z);
         Assert.True(BuiltIn.IsXY(onXY.Frame!));
     }
 
@@ -60,8 +60,8 @@ public sealed class SketchTakesTests
         var sketch = SketchOf(await Last(Square(PlaneOf(key, 5))));
         var b = sketch.Bounds();
         Assert.Equal(100, sketch.Area, 6);
-        Assert.Equal(5, b.Min.X * nx + b.Min.Y * ny + b.Min.Z * nz, 9);
-        Assert.Equal(5, b.Max.X * nx + b.Max.Y * ny + b.Max.Z * nz, 9);
+        Assert.Equal(5, b.Minimum.X * nx + b.Minimum.Y * ny + b.Minimum.Z * nz, 9);
+        Assert.Equal(5, b.Maximum.X * nx + b.Maximum.Y * ny + b.Maximum.Z * nz, 9);
     }
 
     [Fact]
@@ -73,8 +73,8 @@ public sealed class SketchTakesTests
         var square = Square(TopOf("select.faces", Ref(box)));
         var value = Assert.IsType<SketchValue>(await Last(box, square));
         var b = value.Sketch.Bounds();
-        Near((-5, -5, 10), b.Min);
-        Near((5, 5, 10), b.Max);
+        Near((-5, -5, 10), b.Minimum);
+        Near((5, 5, 10), b.Maximum);
         Near((0, 0, 10), value.Frame!.Origin);
 
         // Its named points, read from outside it, are where they are in the model: the bottom line starts 10 mm up.
@@ -85,8 +85,8 @@ public sealed class SketchTakesTests
         // dropped onto it, so the square stands centred on (0, −10, 0), half of it below the bed.
         var front = Square(Select("select.faces", Ref(box), ".GroupBy(Axis.Y).First()"));
         var upright = SketchOf(await Last(box, front)).Bounds();
-        Near((-5, -10, -5), upright.Min);
-        Near((5, -10, 5), upright.Max);
+        Near((-5, -10, -5), upright.Minimum);
+        Near((5, -10, 5), upright.Maximum);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public sealed class SketchTakesTests
         var raised = Node("op.extrude", ("profile", Up), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(box)));
         var part = Assert.IsType<PartValue>(await Last(box, square, raised)).Part;
         Assert.Equal(40 * 20 * 10 + 10 * 10 * 4, part.Volume, 6);
-        Assert.Equal(14, part.Shape.Bounds().Max.Z, 9);
+        Assert.Equal(14, part.Shape.Bounds().Maximum.Z, 9);
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public sealed class SketchTakesTests
         var value = Assert.IsType<SketchValue>(await Last(Sketch(text)));
         Assert.Empty(value.Warnings);
         var b = value.Sketch.Bounds();
-        Assert.Equal(0, (b.Min.X + b.Max.X) / 2, 9);
+        Assert.Equal(0, (b.Minimum.X + b.Maximum.X) / 2, 9);
     }
 
     [Theory]
@@ -248,10 +248,10 @@ public sealed class SketchTakesTests
         var box = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
         var text = Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6)), ("plane", TopOf("select.faces", Ref(box))));
         var on = SketchOf(await Last(box, text)).Bounds();
-        Assert.Equal(10, on.Min.Z, 9);
-        Assert.Equal(10, on.Max.Z, 9);
+        Assert.Equal(10, on.Minimum.Z, 9);
+        Assert.Equal(10, on.Maximum.Z, 9);
         var flat = SketchOf(await Last(Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6))))).Bounds();
-        Assert.Equal(flat.Max.X - flat.Min.X, on.Max.X - on.Min.X, 9);
+        Assert.Equal(flat.Maximum.X - flat.Minimum.X, on.Maximum.X - on.Minimum.X, 9);
     }
 
     private static PathReference PathOf(Node node, params string[] steps) =>
@@ -277,7 +277,7 @@ public sealed class SketchTakesTests
         var graph = Linked(box, sketch, pin, moved, radius);
         var results = await Results(graph);
         var b = Assert.IsType<PartValue>(results[moved.Id]).Part.Shape.Bounds();
-        Near((x, y, z), new Point3D((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2));
+        Near((x, y, z), new Point3D((b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2));
         // Sizes are what they are, on any plane.
         Assert.Equal(2, Assert.IsType<NumberValue>(results[radius.Id]).Number, 9);
 

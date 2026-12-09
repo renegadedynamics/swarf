@@ -1,3 +1,4 @@
+using Kerf.Construction;
 using System.Collections.Immutable;
 using Kerf.Geometry;
 using Kerf.Modeling;
@@ -16,11 +17,11 @@ public static partial class BuiltIn
 
     private static ChoiceOption[] Corners => [new("transformed", "Transformed"), new("round", "Round"), new("right", "Right")];
 
-    private static Transition TransitionOf(string key) => key switch
+    private static TransitionMode TransitionOf(string key) => key switch
     {
-        "transformed" => Transition.Transformed,
-        "round" => Transition.Round,
-        "right" => Transition.Right,
+        "transformed" => TransitionMode.Transformed,
+        "round" => TransitionMode.RoundCorner,
+        "right" => TransitionMode.RightCorner,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not a way to turn a corner."),
     };
 
@@ -110,10 +111,10 @@ public static partial class BuiltIn
 
             if (i.Choice("profile") == "at-start")
             {
-                sketch = path.LocationAt(0, frameMethod: frenet ? FrameMethod.Frenet : FrameMethod.Corrected) * sketch;
+                sketch = path.LocationAt(0, frameMode: frenet ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet) * sketch;
             }
 
-            var options = new Kerf.Modeling.Operations.SweepOptions { IsFrenet = frenet, Transition = TransitionOf(i.Choice("corners")) };
+            var options = new Kerf.Modeling.Operations.ModelSweepOptions { IsFrenet = frenet, Transition = TransitionOf(i.Choice("corners")) };
             return Combined(i, "sweep", Kerf.Modeling.Operations.Sweep(sketch, path, options));
         },
         Export = e =>

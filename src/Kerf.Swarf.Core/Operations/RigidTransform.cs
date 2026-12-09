@@ -68,7 +68,7 @@ public sealed record RigidTransform(double[] M, double[] T)
     public static RigidTransform Of(Kerf.Modeling.Location location)
     {
         var p = new Kerf.Modeling.Plane(location);
-        var (x, y, z, o) = (p.XDir, p.YDir, p.ZDir, p.Origin);
+        var (x, y, z, o) = (p.XDirection, p.YDirection, p.ZDirection, p.Origin);
         return new([x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z], [o.X, o.Y, o.Z]);
     }
 

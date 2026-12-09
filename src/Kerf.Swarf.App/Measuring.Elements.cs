@@ -19,7 +19,7 @@ public static partial class Measuring
         public readonly Lazy<IReadOnlyList<Shape>> Faces = new(() => [.. shape.Faces().Select(f => f.AsShape())]);
         public readonly Lazy<IReadOnlyList<Shape>> Edges = new(() => [.. shape.Edges().Select(e => e.AsShape())]);
         public readonly Lazy<IReadOnlyList<Shape>> Vertices = new(() => [.. shape.Vertices().Select(v => v.AsShape())]);
-        public readonly Lazy<ShapeGraph?> Graph = new(() => shape.IsEmpty ? null : ShapeGraph.Build(shape.AsShape()));
+        public readonly Lazy<ShapeGraph?> Graph = new(() => shape.IsEmpty ? null : ShapeGraph.Of(shape.AsShape()));
         public readonly Dictionary<(ElementKind, int, string), (string Words, string? Why)> Words = [];
         private readonly Dictionary<ElementKind, Dictionary<Shape, int>> _index = [];
 
@@ -170,14 +170,14 @@ public static partial class Measuring
 
         return all[index] switch
         {
-            var s when s.TryAs<Face>(out var face) => face.GeomType switch { GeomType.Plane => "flat", GeomType.Cylinder => "round", var t => Plain(t) },
-            var s when s.TryAs<Edge>(out var edge) => edge.GeomType switch { GeomType.Line => "line", GeomType.Circle => "circle", var t => Plain(t) },
+            var s when s.TryAs<Face>(out var face) => face.GeomType switch { GeometryKind.Plane => "flat", GeometryKind.Cylinder => "round", var t => Plain(t) },
+            var s when s.TryAs<Edge>(out var edge) => edge.GeomType switch { GeometryKind.Line => "line", GeometryKind.Circle => "circle", var t => Plain(t) },
             _ => "vertex",
         };
     }
 
     // A kind of surface or curve without its article: "spline", "cone".
-    private static string Plain(GeomType type) => Words(type) is var w && w.StartsWith("a ", StringComparison.Ordinal) ? w[2..] : w.StartsWith("an ", StringComparison.Ordinal) ? w[3..] : w;
+    private static string Plain(GeometryKind type) => Words(type) is var w && w.StartsWith("a ", StringComparison.Ordinal) ? w[2..] : w.StartsWith("an ", StringComparison.Ordinal) ? w[3..] : w;
 
     // Which way a flat face faces, where it's along an axis: "facing up", "facing +X"; nothing where it isn't.
     private static string Facing(V normal)
@@ -215,9 +215,9 @@ public static partial class Measuring
         IEnumerable<(ElementKind Kind, Shape Shape)> found = kind switch
         {
             ElementKind.Face => all[index].As<Face>().Edges().Select(e => (ElementKind.Edge, e.AsShape())),
-            ElementKind.Edge => graph.Ancestors(all[index], ShapeType.Face).Select(f => (ElementKind.Face, f))
+            ElementKind.Edge => graph.Ancestors(all[index], ShapeKind.Face).Select(f => (ElementKind.Face, f))
                                      .Concat(all[index].Vertices().Select(v => (ElementKind.Vertex, v.AsShape()))),
-            _ => graph.Ancestors(all[index], ShapeType.Edge).Select(e => (ElementKind.Edge, e)),
+            _ => graph.Ancestors(all[index], ShapeKind.Edge).Select(e => (ElementKind.Edge, e)),
         };
         return [.. found.Select(f => (f.Kind, Index: cache.IndexOf(f.Kind, f.Shape))).Where(f => f.Index >= 0).Distinct()
                         .Select(f => new ElementRef(item, f.Kind, f.Index))];

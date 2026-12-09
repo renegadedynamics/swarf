@@ -71,7 +71,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var (sketch, boss) = Boss(plate);
         var faces = Assert.IsType<FacesValue>(await Selected(plate, sketch, boss, Selecting(MadeBy(Selects.Faces, boss, boss))));
         Assert.Equal(5, faces.Count);
-        Assert.All(faces.Faces, f => Assert.Equal(GeomType.Plane, f.GeomType));
+        Assert.All(faces.Faces, f => Assert.Equal(GeometryKind.Plane, f.GeomType));
         Assert.Single(faces.Faces, f => Math.Abs(f.Center().Z - 13) < 1e-6);
         Assert.Equal(4, faces.Faces.Count(f => Math.Abs(f.Center().Z - 9) < 1e-6));
 
@@ -88,7 +88,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var rounded = Node("op.fillet", ("edges", TopOf("select.edges", Ref(plate))), ("radius", Mm(2))).Named("rounded");
         var faces = Assert.IsType<FacesValue>(await Selected(plate, rounded, Selecting(MadeBy(Selects.Faces, rounded, rounded))));
         Assert.Equal(4, faces.Count);
-        Assert.All(faces.Faces, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+        Assert.All(faces.Faces, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
     }
 
     private static Node[] Drilled(Node plate)
@@ -106,7 +106,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var nodes = Drilled(Plate());
         var drilled = nodes[^1];
         var wall = Assert.IsType<FacesValue>(await Selected([.. nodes, Selecting(MadeBy(Selects.Faces, drilled, drilled))]));
-        Assert.Equal(GeomType.Cylinder, Assert.Single(wall.Faces).GeomType);
+        Assert.Equal(GeometryKind.Cylinder, Assert.Single(wall.Faces).GeomType);
         var edges = await Selected([.. nodes, Selecting(MadeBy(Selects.Edges, drilled, drilled))]);
         Assert.Equal(3, edges.Count);
         var rims = Assert.IsType<EdgesValue>(await Selected([.. nodes, Selecting(MadeBy(Selects.Edges, drilled, drilled, ".Where(GeomType.Circle)"))]));
@@ -138,9 +138,9 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var holes = Node("op.pattern-line", ("shape", Ref(pin)), Dir(10, 0, 0), Spacing(10, 0, 0), ("count", Plain(3)), ("result", Choice("cut")), ("target", Ref(plate))).Named("holes");
         var walls = Assert.IsType<FacesValue>(await Selected(plate, pin, holes, Selecting(MadeBy(Selects.Faces, holes, holes))));
         Assert.Equal(3, walls.Count);
-        Assert.All(walls.Faces, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+        Assert.All(walls.Faces, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
         // Each wall's middle, by the box round it: 0, 10 and 20 along X.
-        Assert.Equal([0.0, 10.0, 20.0], walls.Faces.Select(f => Math.Round((f.Bounds().Min.X + f.Bounds().Max.X) / 2, 6)).Order());
+        Assert.Equal([0.0, 10.0, 20.0], walls.Faces.Select(f => Math.Round((f.Bounds().Minimum.X + f.Bounds().Maximum.X) / 2, 6)).Order());
     }
 
     [Fact]
@@ -201,7 +201,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
 
         var own = Assert.IsType<FacesValue>(await Selected(plate, sketch, boss, rounded, Selecting(MadeBy(Selects.Faces, rounded, rounded))));
         Assert.Equal(4, own.Count);
-        Assert.All(own.Faces, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+        Assert.All(own.Faces, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
     }
 
     [Fact]
@@ -217,7 +217,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var bored = Node("op.cut", ("target", Ref(boss)), ("tool", Ref(bore))).Named("bored");
         Assert.Equal(SwarfSteps.MadeByElsewhere, (await Failed(plate, sketch, boss, bore, bored, Selecting(MadeBy(Selects.Faces, bored, boss)))).Code);
         // The cut's own: the bore's wall, through the boss and the plate, one face.
-        Assert.Equal(GeomType.Cylinder, Assert.Single(((FacesValue)await Selected(plate, sketch, boss, bore, bored, Selecting(MadeBy(Selects.Faces, bored, bored)))).Faces).GeomType);
+        Assert.Equal(GeometryKind.Cylinder, Assert.Single(((FacesValue)await Selected(plate, sketch, boss, bore, bored, Selecting(MadeBy(Selects.Faces, bored, bored)))).Faces).GeomType);
     }
 
     [Fact]
@@ -296,7 +296,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
     }
 
     // The rim round the opening: the one flat face at the plate's top (5), between the kept walls and the outer ones.
-    private static bool Rim(Face f) => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6;
+    private static bool Rim(Face f) => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().Z - 5) < 1e-6;
 
     [Fact]
     public async Task An_outward_shell_made_its_outer_walls_its_rounds_and_the_rim_round_its_opening()
@@ -341,7 +341,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
     // The bore: the one face of the tube lying wholly within the disc's 4 mm of its axis and running its length (an end is
     // flat, and reaches out to the square's corners).
     private static bool Bore(Face f) =>
-        ((Kerf.Topology.Shape)f).Bounds() is var box && box.Max.X - box.Min.X < 8.01 && box.Max.Y - box.Min.Y < 8.01 && box.Max.Z - box.Min.Z > 9.99;
+        ((Kerf.Topology.Shape)f).Bounds() is var box && box.Maximum.X - box.Minimum.X < 8.01 && box.Maximum.Y - box.Minimum.Y < 8.01 && box.Maximum.Z - box.Minimum.Z > 9.99;
 
     [Fact]
     public async Task A_loft_of_sections_with_holes_made_all_of_itself_where_offline_9_gave_only_its_bore()
@@ -523,7 +523,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         // Five cut; the copies off the plate contribute nothing, and the five walls are what the row made.
         var walls = Assert.IsType<FacesValue>(await Row(count));
         Assert.Equal(5, walls.Count);
-        Assert.All(walls.Faces, f => Assert.Equal(GeomType.Cylinder, f.GeomType));
+        Assert.All(walls.Faces, f => Assert.Equal(GeometryKind.Cylinder, f.GeomType));
     }
 
     [Fact]
@@ -580,7 +580,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
         var rounded = Node("sketch.round-corners", ("sketch", Ref(outline)), ("radius", Mm(2))).Named("rounded");
         var made = Assert.IsType<EdgesValue>(await Selected(outline, rounded, Selecting(MadeBy(Selects.Edges, rounded, rounded))));
         Assert.Equal(4, made.Edges.Count);
-        Assert.All(made.Edges, e => Assert.Equal(GeomType.Circle, e.GeomType));
+        Assert.All(made.Edges, e => Assert.Equal(GeometryKind.Circle, e.GeomType));
     }
 
     [Fact]
@@ -606,7 +606,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
             Schematiq.Collections.SchematiqList.ToSchematiqList(new[]
             {
                 Node("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"),
-                    SelectorSteps.Of([new MadeByStep(new Input("shape")), new TypeStep(GeomType.Circle)]), null)), ("radius", Mm(1))),
+                    SelectorSteps.Of([new MadeByStep(new Input("shape")), new TypeStep(GeometryKind.Circle)]), null)), ("radius", Mm(1))),
             }));
 
     private static Node Bore() => Node("part.cylinder", ("diameter", Mm(6)), ("height", Mm(40)), ("align", Choice("centre"))).Named("bore");
@@ -932,7 +932,7 @@ public sealed class MadeByTests(ITestOutputHelper output)
     {
         var nodes = Drilled(Plate());
         var part = ((PartValue)(await Run(Graph.Of(nodes)))[nodes[^1].Id]).Part;
-        var rims = Numbers(part, Selects.Edges, part.Edges(Kerf.Modeling.Select.Last).Value.Where(e => e.GeomType == GeomType.Circle).Select(e => e.AsShape()));
+        var rims = Numbers(part, Selects.Edges, part.Edges(Kerf.Modeling.Select.Last).Value.Where(e => e.GeomType == GeometryKind.Circle).Select(e => e.AsShape()));
         Assert.Equal(".MadeBy(…).Where(GeomType.Circle)", SelectorSearch.MadeBy(part, Selects.Edges, rims)!.ToString());
     }
 

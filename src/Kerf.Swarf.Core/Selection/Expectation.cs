@@ -102,8 +102,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     }
 
     /// <summary>A geometry type's key, as a selector's steps and a remembered element name it ("line", "plane"):
-    /// <see cref="SelectorKeys.Of(GeomType)"/> is this.</summary>
-    public static string Key(GeomType type) => type.ToString().ToLowerInvariant();
+    /// <see cref="SelectorKeys.Of(GeometryKind)"/> is this.</summary>
+    public static string Key(GeometryKind type) => type.ToString().ToLowerInvariant();
 
     /// <summary>The warning on a selection unlike what it selected when made (C14, D6), in the graph and the exported code.</summary>
     public const string SelectionChanged = "swarf.selection-changed";
@@ -140,7 +140,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
         try
         {
-            if (face.IsPlanar is null)
+            if (face.TryGetPlane is null)
             {
                 return null;
             }
@@ -237,7 +237,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
             KerfFaults.Caught(e, threw, "an element's kind of geometry, to remember the selection by");
-            return Key(GeomType.Other);
+            return Key(GeometryKind.Other);
         }
     }
 
@@ -491,7 +491,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             _all = new(() => shape.IsEmpty ? [] : [.. (faces ? shape.Faces().Upcast() : shape.Edges().Upcast())]);
             _index = new(() => _all.Value.Select((s, i) => (s, i)).GroupBy(p => p.s, ShapeComparer.Same).ToDictionary(g => g.Key, g => g.First().i, ShapeComparer.Same));
             // An edge's faces, from the shape's own topology: built once for the shape.
-            _graph = new(() => faces || shape.IsEmpty ? null : ShapeGraph.Build(shape.AsShape()));
+            _graph = new(() => faces || shape.IsEmpty ? null : ShapeGraph.Of(shape.AsShape()));
             _mean = new(() => MeanOf(shape));
             _box = new(() => Extent.Of(shape.IsEmpty ? null : Boxes.Of(shape).Known));
         }
@@ -595,7 +595,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                 else
                 {
                     measure = s.As<Edge>().Length;
-                    foreach (var f in _graph.Value?.Ancestors(s, ShapeType.Face) ?? [])
+                    foreach (var f in _graph.Value?.Ancestors(s, ShapeKind.Face) ?? [])
                     {
                         facing.Add(NormalOf(f.As<Face>(), point));
                     }
@@ -621,8 +621,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                 // Kerf's distance itself, not the shorthand, which would raise its warning of a nearest it couldn't prove
                 // into the node's scope: any point of the face Kerf finds will do to remember it by.
                 var p = !faces ? s.As<Edge>().PositionAt(0.5)
-                    : Kerf.Swarf.Core.Operations.Checks.Hinted(s, Kerf.Construction.ShapeFactory.At((Boxes.Of(s).Known ?? throw new InvalidOperationException("Kerf can't bound the face.")).Center())).TryGetValue(out var near) && near.Solutions.Length > 0
-                        ? near.Solutions[0].OnA
+                    : Kerf.Swarf.Core.Operations.Checks.Hinted(s, Kerf.Construction.ShapeFactory.VertexAt((Boxes.Of(s).Known ?? throw new InvalidOperationException("Kerf can't bound the face.")).Center())).TryGetValue(out var near) && near.Solutions.Length > 0
+                        ? near.Solutions[0].PointOnA
                         : throw new InvalidOperationException("Kerf found no point on the face.");
                 return [p.X, p.Y, p.Z];
             }
@@ -652,7 +652,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
         // A face's outward normal at a point on it: a flat face's is the same everywhere, so it needn't be found by
         // projecting the point onto the face, which is most of what measuring an element costs.
-        private static double[] NormalOf(Face face, Kerf.Geometry.Point3D at) => Unit(face.GeomType == GeomType.Plane ? face.NormalAt(0.5, 0.5) : face.NormalAt(at));
+        private static double[] NormalOf(Face face, Kerf.Geometry.Point3D at) => Unit(face.GeomType == GeometryKind.Plane ? face.NormalAt(0.5, 0.5) : face.NormalAt(at));
 
         private static double[] Unit(Kerf.Geometry.Vector3D v)
         {
@@ -1116,12 +1116,12 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             }
 
             var length = Math.Sqrt(was.Size.Sum(s => s * s));
-            if (was.Type == Key(GeomType.Line) && length > tolerance)
+            if (was.Type == Key(GeometryKind.Line) && length > tolerance)
             {
                 return was.Measure * Math.Sqrt(Size(was.Size).Sum(s => s * s)) / length;
             }
 
-            if (was.Type == Key(GeomType.Plane) && was.Facing.Count == 1 && k.All(x => x > 1e-9))
+            if (was.Type == Key(GeometryKind.Plane) && was.Facing.Count == 1 && k.All(x => x > 1e-9))
             {
                 // A flat face of normal n under a stretch K: its area times det K and the length of n divided by K.
                 var n = was.Facing[0];
@@ -1317,11 +1317,11 @@ public sealed record Extent(double[] Centre, double[] Size)
     public static Extent Of(Kerf.Geometry.BoundingBox? box) =>
         box is not { IsEmpty: false } b
             ? new Extent([0, 0, 0], [0, 0, 0])
-            : new Extent([b.Centre.X, b.Centre.Y, b.Centre.Z], [b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z]);
+            : new Extent([b.Center.X, b.Center.Y, b.Center.Z], [b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z]);
 
     /// <summary>The box round several.</summary>
     public static Extent Round(System.Collections.Generic.IEnumerable<Kerf.Geometry.BoundingBox> boxes) =>
-        Spanning(boxes.Where(b => !b.IsEmpty).SelectMany(b => new[] { new[] { b.Min.X, b.Min.Y, b.Min.Z }, new[] { b.Max.X, b.Max.Y, b.Max.Z } }));
+        Spanning(boxes.Where(b => !b.IsEmpty).SelectMany(b => new[] { new[] { b.Minimum.X, b.Minimum.Y, b.Minimum.Z }, new[] { b.Maximum.X, b.Maximum.Y, b.Maximum.Z } }));
 
     /// <summary>The box round some points; nothing at the origin round none.</summary>
     public static Extent Spanning(System.Collections.Generic.IEnumerable<double[]> points)

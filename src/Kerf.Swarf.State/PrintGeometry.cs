@@ -306,7 +306,7 @@ public static class PrintGeometry
                     continue;
                 }
 
-                if (f.IsPlanar is not null)
+                if (f.TryGetPlane is not null)
                 {
                     var n = mesh.CornerNormal(range.First, 0);
                     var s = Vector3.Dot(n, d);
@@ -358,7 +358,7 @@ public static class PrintGeometry
                 // A small round hole, at any tilt: a whole bore (a cylinder face all the way round its axis, leaving no gap over 45°, and
                 // hollow), up to the stated diameter. Its overhang is only its own roof, which prints as a slight droop. A
                 // cove or a groove (part of a round) is no hole, and is judged as any face is.
-                if (f.GeomType == GeomType.Cylinder && f.IsCircularConcave && f.Radius is { } r && 2 * r <= PrintLimits.SmallHole + 1e-9 &&
+                if (f.GeomType == GeometryKind.Cylinder && f.IsCircularConcave && f.Radius is { } r && 2 * r <= PrintLimits.SmallHole + 1e-9 &&
                     f.AxisOfRotation is { } bore && mesh.WholeRound(range, bore, r))
                 {
                     if (mesh.MaxSlope(range, d) >= limit)
@@ -463,7 +463,7 @@ public static class PrintGeometry
         var faces = shape.Faces();
         foreach (var (face, range) in mesh.Faces)
         {
-            if (range.Count == 0 || faces[face].IsPlanar is not null)
+            if (range.Count == 0 || faces[face].TryGetPlane is not null)
             {
                 continue;
             }
@@ -865,7 +865,7 @@ internal sealed class CheckMesh
     {
         var options = new MeshOptions
         {
-            LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = 15 * Math.PI / 180, Relative = false, Parallel = true,
+            LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = 15 * Math.PI / 180, IsRelative = false, Parallel = true,
             MaxTriangles = PrintGeometry.MaxTriangles,
         };
         // As drawn, and moved by its placement, as the export's mesh is (SolidMesh): a part turned and moved is closed
@@ -874,7 +874,7 @@ internal sealed class CheckMesh
         var meshed = taken.Result;
         if (!meshed.TryGetValue(out var mesh))
         {
-            throw meshed.Diagnostics.Any(d => d.IsError && d.Code == Mesher.TooLarge)
+            throw meshed.Diagnostics.Any(d => d.IsError && d.Code == MeshDiagnostics.TooLarge)
                 ? new PrintCheckException($"The part is too large to check: its mesh for the checks would pass {PrintGeometry.MaxTriangles:N0} triangles.", "swarf.print-too-large")
                 : new PrintCheckException("Kerf couldn't mesh the part, so it couldn't be checked.", "swarf.print-not-meshed");
         }
@@ -959,7 +959,7 @@ internal sealed class CheckMesh
     /// of more than 45° (a mesh at 15° leaves none over 15° on a whole bore); a cove, a groove or a half round leaves one.</summary>
     public bool WholeRound((int First, int Count) range, Axis axis, double radius)
     {
-        var o = new Vector3((float)axis.Position.X, (float)axis.Position.Y, (float)axis.Position.Z);
+        var o = new Vector3((float)axis.Origin.X, (float)axis.Origin.Y, (float)axis.Origin.Z);
         var a = Vector3.Normalize(new Vector3((float)axis.Direction.X, (float)axis.Direction.Y, (float)axis.Direction.Z));
         var u = Vector3.Normalize(MathF.Abs(a.X) < 0.9f ? Vector3.Cross(a, Vector3.UnitX) : Vector3.Cross(a, Vector3.UnitY));
         var v = Vector3.Cross(a, u);

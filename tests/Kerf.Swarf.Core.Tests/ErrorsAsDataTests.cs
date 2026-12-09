@@ -86,11 +86,11 @@ public sealed class ErrorsAsDataTests
         var face = Kerf.Topology.Face.Make(Kerf.Topology.Wire.Make([
             Kerf.Topology.Edge.MakeLine(P(-10, 0), P(0, 0)), Kerf.Topology.Edge.MakeThreePointArc(On(0), On(Math.PI / 4), On(Math.PI / 2)),
             Kerf.Topology.Edge.MakeLine(On(Math.PI / 2), P(-10, On(Math.PI / 2).Y)), Kerf.Topology.Edge.MakeLine(P(-10, On(Math.PI / 2).Y), P(-10, 0))]));
-        var tapered = Kerf.Modeling.Operations.Extrude([face], 4, new Kerf.Modeling.Operations.ExtrudeOptions { Taper = 5 });
+        var tapered = Kerf.Modeling.Operations.Extrude([face], 4, new Kerf.Modeling.Operations.ModelExtrudeOptions { Taper = 5 });
         Assert.True(tapered.IsSuccess);
         Assert.DoesNotContain(tapered.Diagnostics, d => d.Severity == Kerf.Severity.Warning);
-        var top = tapered.Value.Faces().Where(f => f.GeomType == Kerf.Modeling.GeomType.Plane).MaxBy(f => f.Center().Z)!;
-        var shelled = Kerf.Modeling.Operations.Offset(tapered.Value, -0.5, new Kerf.Modeling.Operations.OffsetOptions { Openings = [top] });
+        var top = tapered.Value.Faces().Where(f => f.GeomType == Kerf.Modeling.GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
+        var shelled = Kerf.Modeling.Operations.Offset(tapered.Value, -0.5, new Kerf.Modeling.Operations.ModelOffsetOptions { Openings = [top] });
         TestContext.Current.TestOutputHelper?.WriteLine(shelled.IsSuccess ? $"shelled {shelled.Value.Volume}" : $"{shelled.Error!.Code}: {shelled.Error.Message}");
         Assert.True(shelled.IsSuccess);
         Assert.True(shelled.Value.IsValid);
@@ -999,9 +999,9 @@ public sealed class ErrorsAsDataTests
         Assert.StartsWith("The sweep's path isn't joined", Error("op.sweep", "Sweep", ModelingDiagnostics.PathNotJoined), StringComparison.Ordinal);
         Assert.StartsWith("An outline of the", Error("op.extrude", "Extrude", ModelingDiagnostics.NotPlanar), StringComparison.Ordinal);
         Assert.StartsWith("The taper changes the profile's shape", Error("op.extrude", "Extrude", ModelingDiagnostics.TaperChangesShape), StringComparison.Ordinal);
-        Assert.StartsWith("These constraints may be what can't all hold together, though it isn't certain", Warning(Operations.Flow.Sketch, "Sketch", Kerf.Sketching.SketchCodes.SuspectedConflict), StringComparison.Ordinal);
-        Assert.StartsWith("The sketch was drawn on neither side", Warning(Operations.Flow.Sketch, "Sketch", Kerf.Sketching.SketchCodes.SideChosen), StringComparison.Ordinal);
-        Assert.StartsWith("The solve made a line much shorter", Warning(Operations.Flow.Sketch, "Sketch", Kerf.Sketching.SketchCodes.LineShrunk), StringComparison.Ordinal);
+        Assert.StartsWith("These constraints may be what can't all hold together, though it isn't certain", Warning(Operations.Flow.Sketch, "Sketch", Kerf.Sketching.SketchingDiagnostics.SuspectedConflict), StringComparison.Ordinal);
+        Assert.StartsWith("The sketch was drawn on neither side", Warning(Operations.Flow.Sketch, "Sketch", Kerf.Sketching.SketchingDiagnostics.SideChosen), StringComparison.Ordinal);
+        Assert.StartsWith("The solve made a line much shorter", Warning(Operations.Flow.Sketch, "Sketch", Kerf.Sketching.SketchingDiagnostics.LineShrunk), StringComparison.Ordinal);
     }
 
     [Fact]

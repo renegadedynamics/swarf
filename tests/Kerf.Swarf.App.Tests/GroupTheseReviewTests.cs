@@ -462,7 +462,7 @@ public sealed class GroupTheseReviewTests(ITestOutputHelper output)
         var printed = PrintFace.Printed(s)!.Value.Shape;
         // The face facing −Y on the turned plate.
         var faces = printed.Faces();
-        var index = Enumerable.Range(0, faces.Count).First(i => faces[i].IsPlanar is not null && faces[i].NormalAt() is var n && n.Y < -0.9);
+        var index = Enumerable.Range(0, faces.Count).First(i => faces[i].TryGetPlane is not null && faces[i].NormalAt() is var n && n.Y < -0.9);
         var put = PrintFace.PutOnBed(s, printed, index);
         Assert.Null(put.Refusal);
         // Then a later step, rigid: turned again about X.

@@ -57,18 +57,18 @@ public sealed class BooleansInNodesTests
     public void An_answer_Kerf_failed_or_warned_of_is_never_sure_and_its_warning_is_kept()
     {
         Part a = new Kerf.Modeling.Box(10, 10, 10);
-        Part b = new Kerf.Modeling.Box(10, 10, 10).Translate(new Kerf.Geometry.Vector3D(5, 0, 0));
-        var plain = Checks.Ask(a.Common(b), a.Shape, b.Shape);
+        Part b = new Kerf.Modeling.Box(10, 10, 10).Translated(new Kerf.Geometry.Vector3D(5, 0, 0));
+        var plain = Checks.Ask(a.Intersect(b), a.Shape, b.Shape);
         Assert.False(plain.Doubtful);
         Assert.Equal(500, plain.Sure?.Volume ?? 0, 6);
         using (Warning())
         {
             Kerf.Swarf.Core.Warned.Begin();
-            var warned = Checks.Ask(a.Common(b), a.Shape, b.Shape);
+            var warned = Checks.Ask(a.Intersect(b), a.Shape, b.Shape);
             Assert.True(warned.Doubtful);
             Assert.Null(warned.Sure);
             // In the exported code, it is kept in Warned.Said, once however often it is asked.
-            Checks.Ask(a.Common(b), a.Shape, b.Shape);
+            Checks.Ask(a.Intersect(b), a.Shape, b.Shape);
             Assert.Single(Kerf.Swarf.Core.Warned.Said, w => w.Code == "geometry.conversion-inexact");
         }
 
@@ -191,7 +191,7 @@ public sealed class BooleansInNodesTests
         // found are said as before, and the doubted one beside them, never dropped nor counted as overlapping.
         var cube = Box(10, 10, 10);
         var row = Node("op.pattern-line", ("shape", Ref(cube)), ("count", Plain(4)), ("spacing", Mm(5)), ("result", Choice("new")));
-        using (KerfSeam.Booleans((a, b) => Math.Min(a.Bounds().Min.X, b.Bounds().Min.X) > 4, Inexact()))
+        using (KerfSeam.Booleans((a, b) => Math.Min(a.Bounds().Minimum.X, b.Bounds().Minimum.X) > 4, Inexact()))
         {
             var value = await Last(cube, row);
             var said = Assert.Single(value.Warnings, w => w.Code == BuiltIn.CopiesOverlap);

@@ -145,7 +145,7 @@ public static class Booleans
     private static Part One(string id, Part target, Part tool, string made)
     {
         var hint = Hint(made);
-        var part = Warned.Kept(id switch { "op.join" => target.Add(tool), "op.cut" => target.Subtract(tool), _ => target.Common(tool) }).Value;
+        var part = Warned.Kept(id switch { "op.join" => target.Add(tool), "op.cut" => target.Subtract(tool), _ => target.Intersect(tool) }).Value;
         if (IsEmpty(part))
         {
             var empty = Empty(id, made, "target", hint);
@@ -223,7 +223,7 @@ public static class Booleans
         var said = new System.Collections.Generic.List<Finding>();
         for (var n = 0; n < tools.Count; n++)
         {
-            var next = Warned.Kept(id switch { "op.join" => part.Add(tools[n]), "op.cut" => part.Subtract(tools[n]), _ => part.Common(tools[n]) }).Value;
+            var next = Warned.Kept(id switch { "op.join" => part.Add(tools[n]), "op.cut" => part.Subtract(tools[n]), _ => part.Intersect(tools[n]) }).Value;
             if (listed && Missed(id, part, tools[n], next, n, hint) is var (finding, error))
             {
                 if (error)

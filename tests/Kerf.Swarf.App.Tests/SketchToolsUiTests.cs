@@ -243,7 +243,7 @@ public sealed class SketchToolsUiTests
     {
         var v = ViewOf(view);
         Assert.DoesNotContain("Not solved", v.State, StringComparison.Ordinal);
-        Assert.True(v.Solution.Issues.Length == 0, string.Join("\n", v.Solution.Issues.Select(i => i.Message)));
+        Assert.True(v.Solution.Diagnostics.Length == 0, string.Join("\n", v.Solution.Diagnostics.Select(i => i.Message)));
     }
 
     private static async Task Choose(MainView view, SketchTool tool)

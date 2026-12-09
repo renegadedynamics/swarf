@@ -233,7 +233,7 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
         var results = await Run(mesh, mirror);
         var part = Assert.IsType<PartValue>(results[mirror.Id]);
         Assert.Equal(500, part.Part.Volume, 6); // a new solid, by default here: the half mirrored across X
-        Assert.Equal(-5, ((Kerf.Topology.Shape)part.Part).Bounds().Min.X, 6);
+        Assert.Equal(-5, ((Kerf.Topology.Shape)part.Part).Bounds().Minimum.X, 6);
     }
 
     [Fact]

@@ -58,15 +58,15 @@ public sealed class RigidTransformTests
 
     // The chiral solid's faces by what they are: its bottom, its top, its −Y side; and a round one, for axes, on a chiral solid
     // with a boss.
-    private static Face Bottom(Part p) => p.Faces().Where(f => f.IsPlanar is not null).MinBy(f => f.NormalAt().Z + 1e-3 * f.Center().Z)!;
+    private static Face Bottom(Part p) => p.Faces().Where(f => f.TryGetPlane is not null).MinBy(f => f.NormalAt().Z + 1e-3 * f.Center().Z)!;
 
-    private static Face Top(Part p) => p.Faces().Where(f => f.IsPlanar is not null && f.NormalAt().Z > 0.5).MaxBy(f => f.Area)!;
+    private static Face Top(Part p) => p.Faces().Where(f => f.TryGetPlane is not null && f.NormalAt().Z > 0.5).MaxBy(f => f.Area)!;
 
-    private static Face Side(Part p) => p.Faces().Where(f => f.IsPlanar is not null && f.NormalAt().Y < -0.5).MaxBy(f => f.Area)!;
+    private static Face Side(Part p) => p.Faces().Where(f => f.TryGetPlane is not null && f.NormalAt().Y < -0.5).MaxBy(f => f.Area)!;
 
-    private static Face Round(Part p) => p.Faces().First(f => f.GeomType == GeomType.Cylinder);
+    private static Face Round(Part p) => p.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
 
-    private static Part TiltedTop() => new(Solid.MakeBox(60, 30, 8).Moved(new Location(new Vector3D(-30, -15, 0))).Rotate(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), 12));
+    private static Part TiltedTop() => new(Solid.MakeBox(60, 30, 8).Moved(new Location(new Vector3D(-30, -15, 0))).Rotated(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), 12));
 
     private static Part Bore() => new(Solid.MakeBox(30, 30, 10).Moved(new Location(new Vector3D(50, 0, 0))) -
                                        Solid.MakeCylinder(4, 30).Moved(new Location(new Vector3D(65, 15, -10))));

@@ -174,9 +174,9 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
 
     private static (Point3D On, double Apart) Nearest(Kerf.Topology.Shape surface, Point3D point)
     {
-        var taken = Distances.Between(surface, Kerf.Construction.ShapeFactory.At(point), cancellationToken: Token);
+        var taken = Distances.Between(surface, Kerf.Construction.ShapeFactory.VertexAt(point), cancellationToken: Token);
         var found = taken.Result.Value;
-        return (found.Solutions[0].OnA, found.Value);
+        return (found.Solutions[0].PointOnA, found.Value);
     }
 
     // The travel is the most over the box's corners, which holds for a turn as for a move: a turn of θ about the X axis

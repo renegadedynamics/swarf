@@ -54,14 +54,14 @@ public static class FeatureDepth
     /// <summary>The way the faces extrude, each along its plane's normal as Kerf does: one way for them all, or refused.</summary>
     public static Vector3D OneWay(System.Collections.Generic.IReadOnlyList<Face> faces, string doing)
     {
-        if (faces.Count == 0 || faces.Any(f => f.GeomType != GeomType.Plane))
+        if (faces.Count == 0 || faces.Any(f => f.GeomType != GeometryKind.Plane))
         {
             throw new Refused("swarf.profile-faces-differ", $"To {doing}, the profile must be flat faces, and these aren't.",
                 "Extrude a sketch, or flat faces of a solid.");
         }
 
-        var normal = new Plane(faces[0]).ZDir.ToVector();
-        if (faces.Any(f => new Plane(f).ZDir.ToVector().Dot(normal) < 1 - 1e-9))
+        var normal = new Plane(faces[0]).ZDirection.ToVector();
+        if (faces.Any(f => new Plane(f).ZDirection.ToVector().Dot(normal) < 1 - 1e-9))
         {
             throw new Refused("swarf.profile-faces-differ", $"The profile's faces don't all face the same way, so there is no one way to {doing}.",
                 "Extrude faces that lie side by side, facing the same way, or give each its own Extrude.");
@@ -75,9 +75,9 @@ public static class FeatureDepth
     // knows it exactly; a measured box's tolerance, from Kerf 0.10.0-offline.24, C32).
     private static (double Least, double Most, double Within) Along(Shape shape, Point3D from, Vector3D direction)
     {
-        var boxed = Boxes.Of(new Plane(from, zDir: direction).ToLocalCoords(shape));
+        var boxed = Boxes.Of(new Plane(from, zDirection: direction).ToLocalCoordinates(shape));
         var box = boxed.Box;
-        return (box.Min.Z, box.Max.Z, boxed.Tolerance);
+        return (box.Minimum.Z, box.Maximum.Z, boxed.Tolerance);
     }
 
     /// <summary>
@@ -120,9 +120,9 @@ public static class FeatureDepth
         var normal = OneWay(faces, "go up to a face");
         var starts = faces.Select(f => f.Center()).ToList();
         var notInTheWay = "Pick a face that lies across the profile's path, or move the sketch so the face is in front of or behind it.";
-        if (face.GeomType == GeomType.Plane)
+        if (face.GeomType == GeometryKind.Plane)
         {
-            var across = new Plane(face).ZDir.ToVector().Dot(normal);
+            var across = new Plane(face).ZDirection.ToVector().Dot(normal);
             if (System.Math.Abs(across) < 1e-9)
             {
                 throw new Refused("swarf.up-to-not-reached", "The face lies along the way the profile goes, not across it, so the profile never ends on it.", notInTheWay);
@@ -172,7 +172,7 @@ public static class FeatureDepth
             var closed = true;
             foreach (var piece in pieces)
             {
-                var foot = piece.Faces().Where(f => f.GeomType == GeomType.Plane && System.Math.Abs(new Plane(f).ZDir.ToVector().Dot(normal)) > 1 - 1e-9 &&
+                var foot = piece.Faces().Where(f => f.GeomType == GeometryKind.Plane && System.Math.Abs(new Plane(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
                                                     starts.Any(p => System.Math.Abs((f.Center() - p).Dot(normal)) < Tolerance)).ToList();
                 if (foot.Count == 0)
                 {
@@ -225,8 +225,8 @@ public static class FeatureDepth
         (both, behind) = (false, 0);
         // The prism in line with the profile, both ways, is part of the question too: its warnings kept once, and one leaves
         // the answer in doubt as the Boolean's does.
-        var line = Checks.Ask(Extrude(faces, reach, new ExtrudeOptions { Both = true }), out var lineDoubted).Value;
-        var asked = Checks.Ask(target.Common(line), target.Shape, line.Shape);
+        var line = Checks.Ask(Extrude(faces, reach, new ModelExtrudeOptions { BothDirections = true }), out var lineDoubted).Value;
+        var asked = Checks.Ask(target.Intersect(line), target.Shape, line.Shape);
         doubted = asked.Doubtful || lineDoubted;
         var inLine = asked.Result.TryGetValue(out var shared) && shared.Solids().Count > 0 && shared.Volume > Tolerance ? shared : null;
         if (doubted && inLine is null)
@@ -496,7 +496,7 @@ public static class FeatureDepth
     /// warning saying how far: Kerf's own default (its <c>ExtrudeOptions.DefaultTaperDeviationLimit</c>, 0.05 mm, decision
     /// 3206), for now. The figure a maker accepts is Swarf's to choose, and is a question for the owner.
     /// </summary>
-    public const double TaperLimit = ExtrudeOptions.DefaultTaperDeviationLimit;
+    public const double TaperLimit = ModelExtrudeOptions.DefaultMaxTaperDeviation;
 
     private static readonly Fault CantOffset = new(Check.CantOffset, "the profile can't be offset");
 
@@ -536,10 +536,10 @@ public static class FeatureDepth
         {
             ends.Add((e.PositionAt(0), e.TangentAt(0.0)));
             ends.Add((e.PositionAt(1), e.TangentAt(1.0)));
-            straight.Add(e.GeomType == GeomType.Line);
-            straight.Add(e.GeomType == GeomType.Line);
-            free.Add(e.GeomType is not GeomType.Line and not GeomType.Circle);
-            free.Add(e.GeomType is not GeomType.Line and not GeomType.Circle);
+            straight.Add(e.GeomType == GeometryKind.Line);
+            straight.Add(e.GeomType == GeometryKind.Line);
+            free.Add(e.GeomType is not GeometryKind.Line and not GeometryKind.Circle);
+            free.Add(e.GeomType is not GeometryKind.Line and not GeometryKind.Circle);
         }
 
         var corners = 0;
@@ -615,7 +615,7 @@ public static class FeatureDepth
             return touching;
         }
 
-        var mitred = new OffsetOptions { Kind = Kind.Intersection };
+        var mitred = new ModelOffsetOptions { Join = JoinKind.Intersection };
         var amount = taper > 0 ? -by : by;
         var holes = faces.Sum(f => f.InnerWires().Count);
         // Which goes, shrinking: where the profile with its holes filled would still be whole, a hole closed it.
@@ -627,7 +627,7 @@ public static class FeatureDepth
         {
             // A profile of straight sides only is offset exactly without Kerf (Straight), where Kerf can't offset it even a
             // hair (the letter X's): its shape and its area known all the same, so it is judged, not left unchecked.
-            var straight = faces.All(f => f.Edges().All(e => e.GeomType == GeomType.Line));
+            var straight = faces.All(f => f.Edges().All(e => e.GeomType == GeometryKind.Line));
             if (quick && !straight)
             {
                 return CantOffset;
@@ -712,8 +712,8 @@ public static class FeatureDepth
                 for (var n = m + 1; n < faces.Count; n++)
                 {
                     var (p, q) = (boxes[m], boxes[n]);
-                    if (p.Min.X > q.Max.X + reach || q.Min.X > p.Max.X + reach || p.Min.Y > q.Max.Y + reach || q.Min.Y > p.Max.Y + reach ||
-                        p.Min.Z > q.Max.Z + reach || q.Min.Z > p.Max.Z + reach)
+                    if (p.Minimum.X > q.Maximum.X + reach || q.Minimum.X > p.Maximum.X + reach || p.Minimum.Y > q.Maximum.Y + reach || q.Minimum.Y > p.Maximum.Y + reach ||
+                        p.Minimum.Z > q.Maximum.Z + reach || q.Minimum.Z > p.Maximum.Z + reach)
                     {
                         continue;
                     }
@@ -871,7 +871,7 @@ public static class FeatureDepth
             return faces.Sum(f => f.Area);
         }
 
-        var offset = Asked(Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }));
+        var offset = Asked(Offset(faces, taper > 0 ? -by : by, new ModelOffsetOptions { Join = JoinKind.Intersection }));
         return !offset.TryGetValue(out _) && Straight(faces, taper > 0 ? -by : by) is (Kept.Yes, var area) ? area : offset.Value.Faces().Sum(f => f.Area);
     }
 
@@ -895,13 +895,13 @@ public static class FeatureDepth
     /// </summary>
     private static (Kept Kept, double Area)? Straight(System.Collections.Generic.IReadOnlyList<Face> faces, double t)
     {
-        if (faces.Count == 0 || faces.Any(f => f.Edges().Any(e => e.GeomType != GeomType.Line)))
+        if (faces.Count == 0 || faces.Any(f => f.Edges().Any(e => e.GeomType != GeometryKind.Line)))
         {
             return null;
         }
 
         // Points in the plane, by two directions across the normal.
-        var normal = new Plane(faces[0]).ZDir.ToVector();
+        var normal = new Plane(faces[0]).ZDirection.ToVector();
         var size = System.Math.Sqrt(normal.X * normal.X + normal.Y * normal.Y + normal.Z * normal.Z);
         var (nx, ny, nz) = (normal.X / size, normal.Y / size, normal.Z / size);
         var (ax, ay, az) = System.Math.Abs(nz) < 0.9 ? (0.0, 0.0, 1.0) : (1.0, 0.0, 0.0);
@@ -1101,7 +1101,7 @@ public static class FeatureDepth
             return faces.Sum(f => f.Area);
         }
 
-        var made = Asked(Offset(faces, taper > 0 ? -by : by, new OffsetOptions { Kind = Kind.Intersection }), "offset.approximate");
+        var made = Asked(Offset(faces, taper > 0 ? -by : by, new ModelOffsetOptions { Join = JoinKind.Intersection }), "offset.approximate");
         approximate = made.IsSuccess && Approximate(made);
         return !approximate && made.TryGetValue(out var offset) && offset.Faces().Count > 0 ? offset.Faces().Sum(f => f.Area) : double.NaN;
     }
@@ -1169,9 +1169,9 @@ public static class FeatureDepth
         // they share. Only where solids meet is each face tapered in a call of its own (EachFace), as which solids are whose
         // is carried by no diagnostic. The whole profile is tapered in one call, as its result: Kerf's record of it (what made
         // what) and, both ways, its fuse of every face's two halves are that call's.
-        var drafted = faces.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle));
+        var drafted = faces.All(f => f.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle));
         var approximate = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
-        var options = new ExtrudeOptions { Both = both, Taper = taper, TaperDeviationLimit = TaperLimit };
+        var options = new ModelExtrudeOptions { BothDirections = both, Taper = taper, MaxTaperDeviation = TaperLimit };
         try
         {
             var extruded = Warned.Kept(Extrude(faces, distance, options));
@@ -1191,7 +1191,7 @@ public static class FeatureDepth
 
                 // A sharp corner whose sides part (rule C): its bound and its face are Kerf's values. Kerf's words name the
                 // corner's point, which no value carries, so they are the detail; Swarf names the face.
-                if (extruded.Error is { } unmet && unmet.Code == ModelingDiagnostics.TaperCornerUnmet)
+                if (extruded.Error is { } unmet && unmet.Code == ModelingDiagnostics.TaperCornerGap)
                 {
                     var k = faces.Count == 1 ? 0 : FaceOf(unmet, faces.Count) ?? -1;
                     return new Fault(Check.KerfCornerUnmet, "a sharp corner's sides part")
@@ -1276,7 +1276,7 @@ public static class FeatureDepth
         // share an end tried pairwise, boxes first.
         foreach (var off in both ? new[] { distance, -distance } : new[] { distance })
         {
-            foreach (var cap in made.Faces().Where(f => f.GeomType == GeomType.Plane && System.Math.Abs(new Plane(f).ZDir.ToVector().Dot(normal)) > 1 - 1e-9 &&
+            foreach (var cap in made.Faces().Where(f => f.GeomType == GeometryKind.Plane && System.Math.Abs(new Plane(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
                                                          System.Math.Abs((f.Center() - start).Dot(normal) - off) < 1e-6))
             {
                 // Each edge's ends and box asked of Kerf once.
@@ -1351,7 +1351,7 @@ public static class FeatureDepth
     {
         var h = (both ? 2 : 1) * System.Math.Abs(distance);
         var d = System.Math.Abs(distance) * System.Math.Tan(System.Math.Abs(taper) * System.Math.PI / 180);
-        var mitred = new OffsetOptions { Kind = Kind.Intersection };
+        var mitred = new ModelOffsetOptions { Join = JoinKind.Intersection };
         var allowance = 0.0;
         for (var k = 0; k < faces.Count; k++)
         {
@@ -1414,7 +1414,7 @@ public static class FeatureDepth
     // solids that meet are told apart. A question (Asked), not a trial: whether the faces' solids meet decides a refusal. Its
     // loft's own approximation (modeling.taper-approximate), the whole call's too and read by the guard there, is read;
     // any other warning leaves the judgement in doubt, said.
-    private static System.Collections.Generic.List<global::Kerf.Result<Part>> EachFace(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, ExtrudeOptions options) =>
+    private static System.Collections.Generic.List<global::Kerf.Result<Part>> EachFace(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, ModelExtrudeOptions options) =>
         [.. faces.Select(f => Asked(Extrude([f], distance, options), ModelingDiagnostics.TaperApproximate.Value))];
 
     // Where some of a tapered profile's solids meet: the faces whose own solids meet, unless, leaning in, they touch in the
@@ -1466,12 +1466,12 @@ public static class FeatureDepth
             KerfFaults.Sort(e, "a face of one of the profile's outlines, to judge the taper by its area");
 
             var box = Boxes.Of(wire).Box;
-            return (box.Max.X - box.Min.X) * (box.Max.Y - box.Min.Y) + (box.Max.Y - box.Min.Y) * (box.Max.Z - box.Min.Z) + (box.Max.X - box.Min.X) * (box.Max.Z - box.Min.Z);
+            return (box.Maximum.X - box.Minimum.X) * (box.Maximum.Y - box.Minimum.Y) + (box.Maximum.Y - box.Minimum.Y) * (box.Maximum.Z - box.Minimum.Z) + (box.Maximum.X - box.Minimum.X) * (box.Maximum.Z - box.Minimum.Z);
         }
     }
 
     // The area a wire bounds offset out by a distance, sharp corners kept; null where Kerf can't offset it.
-    private static double? GrownArea(Wire wire, double by, OffsetOptions mitred)
+    private static double? GrownArea(Wire wire, double by, ModelOffsetOptions mitred)
     {
         try
         {
@@ -1623,8 +1623,8 @@ public static class FeatureDepth
 
     // Whether two boxes come within the tolerance of each other.
     private static bool Near(BoundingBox a, BoundingBox b) =>
-        !(a.Min.X > b.Max.X + Tolerance || b.Min.X > a.Max.X + Tolerance || a.Min.Y > b.Max.Y + Tolerance ||
-          b.Min.Y > a.Max.Y + Tolerance || a.Min.Z > b.Max.Z + Tolerance || b.Min.Z > a.Max.Z + Tolerance);
+        !(a.Minimum.X > b.Maximum.X + Tolerance || b.Minimum.X > a.Maximum.X + Tolerance || a.Minimum.Y > b.Maximum.Y + Tolerance ||
+          b.Minimum.Y > a.Maximum.Y + Tolerance || a.Minimum.Z > b.Maximum.Z + Tolerance || b.Minimum.Z > a.Maximum.Z + Tolerance);
 
     /// <summary>The most Kerf builds of the whole profile a refusal costs: the one asked for, and one to confirm each of
     /// the two figures it advises.</summary>
@@ -1674,7 +1674,7 @@ public static class FeatureDepth
                 // fault in Kerf is no face it can't taper (KerfFaults).
                 return !Warned.Trying(() =>
                 {
-                    var trial = Extrude([f], distance, new ExtrudeOptions { Both = both, Taper = lean });
+                    var trial = Extrude([f], distance, new ModelExtrudeOptions { BothDirections = both, Taper = lean });
                     // <not-exported>
                     trial = Values.KerfSeam.Planted("taper-face", trial);
                     // </not-exported>
@@ -1698,7 +1698,7 @@ public static class FeatureDepth
                 : $"{cannot.Count} of the profile's {faces.Count} faces (the {counted} from the left), among them {Name(cannot[0], faces)} and {Name(cannot[1], faces)},";
             // Free-form curves are blamed only where they are there: a face of lines and arcs alone, which Kerf drafts, is
             // said plainly, with Kerf's words beneath.
-            return cannot.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle))
+            return cannot.All(f => f.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle))
                 ? new Refused("swarf.taper-not-built",
                     $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: Kerf's draft of {(cannot.Count == 1 ? "its" : "their")} sides of lines and arcs fails.",
                     fault.KerfWords is null
@@ -1720,7 +1720,7 @@ public static class FeatureDepth
 
         if (fault.Check == Check.KerfInexact)
         {
-            return Inexact(fault, taper, over, faces.All(f => f.Edges().All(e => e.GeomType is GeomType.Line or GeomType.Circle)), both);
+            return Inexact(fault, taper, over, faces.All(f => f.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle)), both);
         }
 
         if (!fault.InPlane)
@@ -1860,7 +1860,7 @@ public static class FeatureDepth
         // Where an edge shrinks to nothing or a gap closes: the shortest edge just before.
         var place = "";
         if (outline.Check == Check.ChangesShape && fits > 0 &&
-            Asked(Offset(faces, taper > 0 ? -fits : fits, new OffsetOptions { Kind = Kind.Intersection })).TryGetValue(out var before))
+            Asked(Offset(faces, taper > 0 ? -fits : fits, new ModelOffsetOptions { Join = JoinKind.Intersection })).TryGetValue(out var before))
         {
             var shortest = before.Edges().OrderBy(e => e.Length).First().Center();
             place = $" near ({F(shortest.X)}, {F(shortest.Y)}, {F(shortest.Z)})";
@@ -2012,8 +2012,8 @@ public static class FeatureDepth
                 var towards = taper > 0
                     ? a.Face == b.Face ? a.Hole || b.Hole : a.Hole != b.Hole
                     : a.Face != b.Face && !(a.Hole && b.Hole);
-                if (!towards || a.Box.Min.X > b.Box.Max.X + reach || b.Box.Min.X > a.Box.Max.X + reach || a.Box.Min.Y > b.Box.Max.Y + reach ||
-                    b.Box.Min.Y > a.Box.Max.Y + reach || a.Box.Min.Z > b.Box.Max.Z + reach || b.Box.Min.Z > a.Box.Max.Z + reach)
+                if (!towards || a.Box.Minimum.X > b.Box.Maximum.X + reach || b.Box.Minimum.X > a.Box.Maximum.X + reach || a.Box.Minimum.Y > b.Box.Maximum.Y + reach ||
+                    b.Box.Minimum.Y > a.Box.Maximum.Y + reach || a.Box.Minimum.Z > b.Box.Maximum.Z + reach || b.Box.Minimum.Z > a.Box.Maximum.Z + reach)
                 {
                     continue;
                 }
@@ -2050,7 +2050,7 @@ public static class FeatureDepth
         OneWay(faces, "taper the extrusion");
         if (taper == 0)
         {
-            return Warned.Kept(Extrude(faces, distance, new ExtrudeOptions { Both = both })).Value;
+            return Warned.Kept(Extrude(faces, distance, new ModelExtrudeOptions { BothDirections = both })).Value;
         }
 
         Begin();

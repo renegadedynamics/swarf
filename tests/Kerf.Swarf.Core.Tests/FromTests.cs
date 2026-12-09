@@ -77,7 +77,7 @@ public sealed class FromTests
         var results = await Run(Graph.Of(plate, other, loop.WithBlocks(Block.Of("body", moved))));
         var part = Assert.IsType<PartValue>(results[loop.Id]).Part;
         Assert.Equal(6000, part.Volume, 6);
-        Assert.Equal(-15 + 3 * 5, part.Bounds().Min.X, 6); // moved three times, each pass from the last
+        Assert.Equal(-15 + 3 * 5, part.Bounds().Minimum.X, 6); // moved three times, each pass from the last
 
         var none = Node("flow.repeat", ("count", Plain(0)), ("from", Ref(plate))).WithBlocks(Block.Of("body"));
         Assert.Equal(6000, VolumeOf((await Run(Graph.Of(plate, other, none)))[none.Id]), 6); // no passes: what it started from

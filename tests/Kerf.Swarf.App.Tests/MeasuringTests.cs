@@ -41,10 +41,10 @@ public sealed class MeasuringTests
 
     private static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
 
-    private static Func<Face, bool> Normal(double x, double y, double z) => f => f.GeomType == GeomType.Plane && f.NormalAt() is var n &&
+    private static Func<Face, bool> Normal(double x, double y, double z) => f => f.GeomType == GeometryKind.Plane && f.NormalAt() is var n &&
                                                                                  Near(n.X, x) && Near(n.Y, y) && Near(n.Z, z);
 
-    private static Func<Edge, bool> Along(double x, double y, double z, double atY, double atZ) => e => e.GeomType == GeomType.Line &&
+    private static Func<Edge, bool> Along(double x, double y, double z, double atY, double atZ) => e => e.GeomType == GeometryKind.Line &&
         new Vector3D(e.StartPoint(), e.EndPoint()) is var d && Near(Math.Abs(d.X), x) && Near(Math.Abs(d.Y), y) && Near(Math.Abs(d.Z), z) &&
         Near(e.Center().Y, atY) && Near(e.Center().Z, atZ);
 
@@ -56,7 +56,7 @@ public sealed class MeasuringTests
     public void A_box_s_edge_its_length_in_millimetres_and_inches()
     {
         var bounds = Block.Shape.Bounds();
-        Assert.Equal((-20, -15, -10), (bounds.Min.X, bounds.Min.Y, bounds.Min.Z));
+        Assert.Equal((-20, -15, -10), (bounds.Minimum.X, bounds.Minimum.Y, bounds.Minimum.Z));
         var edge = Edge(Block, Along(40, 0, 0, -15, -10));
         var mm = Measuring.Picks(Block, [edge], Mm, "block");
         Assert.Equal("40 mm", Of(mm, "Length"));
@@ -92,7 +92,7 @@ public sealed class MeasuringTests
     {
         // A cylinder of diameter 12: Kerf's surface, not the triangles the view draws, which fall inside the circle.
         Part pin = new Cylinder(6, 10);
-        var side = Face(pin, f => f.GeomType == GeomType.Cylinder);
+        var side = Face(pin, f => f.GeomType == GeometryKind.Cylinder);
         var m = Measuring.Picks(pin, [side], Mm, "pin");
         Assert.Equal("12 mm", Of(m, "Diameter"));
         Assert.Equal("6 mm", Of(m, "Radius"));
@@ -123,7 +123,7 @@ public sealed class MeasuringTests
         Assert.Equal(12, 2 * Enumerable.Range(0, mesh.Vertices.Length / SceneItem.VertexStride).Max(v => Radius((uint)v)), 3); // its corners: on the surface
         Assert.True(2 * onRim.Min() < 11.99f, $"Across the mesh's flats it is {2 * onRim.Min()}, not less than 12 as expected.");
 
-        var rim = Edge(pin, e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 5));
+        var rim = Edge(pin, e => e.GeomType == GeometryKind.Circle && Near(e.Center().Z, 5));
         var circle = Measuring.Picks(pin, [rim], Mm, "pin");
         Assert.Equal("12 mm", Of(circle, "Diameter"));
         Assert.Equal("37.6991 mm", Of(circle, "Circumference")); // 12π
@@ -136,7 +136,7 @@ public sealed class MeasuringTests
     {
         // A quarter of a cylinder: its curved edges are quarter circles, 90°.
         Part quarter = new Cylinder(10, 5, arcSize: 90);
-        var arc = Edge(quarter, e => e.GeomType == GeomType.Circle);
+        var arc = Edge(quarter, e => e.GeomType == GeometryKind.Circle);
         var m = Measuring.Picks(quarter, [arc], Mm, "quarter");
         Assert.Equal("90°", Of(m, "Angle"));
         Assert.Equal("20 mm", Of(m, "Diameter"));
@@ -191,14 +191,14 @@ public sealed class MeasuringTests
 
     /// <summary>A plate 60 × 30 × 10 with two holes of diameter 6, 25 apart centre to centre: a bolt pattern.</summary>
     private static Part Plate(double apart = 25) =>
-        new Box(60, 30, 10) - new Cylinder(3, 20).Translate(new Vector3D(-apart / 2, 0, 0)) - new Cylinder(3, 20).Translate(new Vector3D(apart / 2, 0, 0));
+        new Box(60, 30, 10) - new Cylinder(3, 20).Translated(new Vector3D(-apart / 2, 0, 0)) - new Cylinder(3, 20).Translated(new Vector3D(apart / 2, 0, 0));
 
     [Fact]
     public void Two_holes_centre_to_centre_and_nearest()
     {
         var plate = Plate();
-        var left = Face(plate, f => f.GeomType == GeomType.Cylinder && f.Center().X < 0);
-        var right = Face(plate, f => f.GeomType == GeomType.Cylinder && f.Center().X > 0);
+        var left = Face(plate, f => f.GeomType == GeometryKind.Cylinder && f.Center().X < 0);
+        var right = Face(plate, f => f.GeomType == GeometryKind.Cylinder && f.Center().X > 0);
         var m = Measuring.Picks(plate, [left, right], Mm, "plate");
         Assert.Equal(Measuring.CentreToCentre, m.Readings[0].Label);
         Assert.Equal("25 mm", m.Readings[0].Figures[0].Text);
@@ -211,8 +211,8 @@ public sealed class MeasuringTests
         Assert.Equal(0, MathF.Abs(line.From.Y) + MathF.Abs(line.To.Y), 4);
 
         // The same by the holes' rims, circular edges on the top face.
-        var leftRim = Edge(plate, e => e.GeomType == GeomType.Circle && e.Center().X < 0 && Near(e.Center().Z, 5));
-        var rightRim = Edge(plate, e => e.GeomType == GeomType.Circle && e.Center().X > 0 && Near(e.Center().Z, 5));
+        var leftRim = Edge(plate, e => e.GeomType == GeometryKind.Circle && e.Center().X < 0 && Near(e.Center().Z, 5));
+        var rightRim = Edge(plate, e => e.GeomType == GeometryKind.Circle && e.Center().X > 0 && Near(e.Center().Z, 5));
         var rims = Measuring.Picks(plate, [leftRim, rightRim], Mm, "plate");
         Assert.Equal(Measuring.CentreToCentre, rims.Readings[0].Label);
         Assert.Equal("25 mm", rims.Readings[0].Figures[0].Text);
@@ -224,7 +224,7 @@ public sealed class MeasuringTests
     public void Two_holes_an_inch_apart_in_an_inch_document()
     {
         var plate = Plate(25.4);
-        var holes = plate.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeomType.Cylinder).Select(p => new ElementRef("x", ElementKind.Face, p.i)).ToList();
+        var holes = plate.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeometryKind.Cylinder).Select(p => new ElementRef("x", ElementKind.Face, p.i)).ToList();
         var m = Measuring.Picks(plate, holes, Inch, "plate");
         Assert.Equal("1 in", m.Readings[0].Figures[0].Text);
         Assert.Equal("1 in centre to centre", m.Headline);
@@ -234,7 +234,7 @@ public sealed class MeasuringTests
     public void A_hole_and_a_side_the_distance_from_its_axis()
     {
         var plate = Plate();
-        var left = Face(plate, f => f.GeomType == GeomType.Cylinder && f.Center().X < 0);
+        var left = Face(plate, f => f.GeomType == GeometryKind.Cylinder && f.Center().X < 0);
         var m = Measuring.Picks(plate, [left, Face(plate, Normal(-1, 0, 0))], Mm, "plate");
         Assert.Equal(Measuring.FromAxis, m.Readings[0].Label);
         Assert.Equal("17.5 mm", m.Readings[0].Figures[0].Text); // the side at x = −30, the axis at x = −12.5
@@ -248,7 +248,7 @@ public sealed class MeasuringTests
     {
         var wedge = Wedge();
         var baseFace = Face(wedge, Normal(0, -1, 0));
-        var slope = Face(wedge, f => f.GeomType == GeomType.Plane && f.NormalAt() is var n && n.X < -0.1 && n.Y > 0.1);
+        var slope = Face(wedge, f => f.GeomType == GeometryKind.Plane && f.NormalAt() is var n && n.X < -0.1 && n.Y > 0.1);
         var m = Measuring.Picks(wedge, [baseFace, slope], Mm, "wedge");
         Assert.Equal(Measuring.AngleBetween, m.Readings[0].Label);
         Assert.Equal(["60°", "120°"], m.Readings[0].Figures.Select(f => f.Text));
@@ -263,7 +263,7 @@ public sealed class MeasuringTests
     [Fact]
     public void Two_straight_edges_not_parallel_their_angle()
     {
-        var m = Measuring.Picks(Block, [Edge(Block, Along(40, 0, 0, -15, -10)), Edge(Block, e => e.GeomType == GeomType.Line &&
+        var m = Measuring.Picks(Block, [Edge(Block, Along(40, 0, 0, -15, -10)), Edge(Block, e => e.GeomType == GeometryKind.Line &&
             new Vector3D(e.StartPoint(), e.EndPoint()) is var d && Near(Math.Abs(d.Z), 20) && Near(e.Center().X, -20) && Near(e.Center().Y, -15))], Mm, "block");
         Assert.Equal(Measuring.AngleBetween, m.Readings[0].Label);
         Assert.Equal("90°", m.Readings[0].Figures[0].Text);
@@ -274,8 +274,8 @@ public sealed class MeasuringTests
     {
         // A sphere's face and a box's: nothing more to say than how near they come.
         Part ball = new Sphere(5);
-        var both = (ball + new Box(4, 4, 4).Translate(new Vector3D(20, 0, 0)));
-        var sphere = Face(both, f => f.GeomType == GeomType.Sphere);
+        var both = (ball + new Box(4, 4, 4).Translated(new Vector3D(20, 0, 0)));
+        var sphere = Face(both, f => f.GeomType == GeometryKind.Sphere);
         var side = Face(both, Normal(-1, 0, 0));
         var m = Measuring.Picks(both, [sphere, side], Mm, "both");
         Assert.Equal(Measuring.Nearest, m.Readings[0].Label);
@@ -297,8 +297,8 @@ public sealed class MeasuringTests
     /// lying on their side, where neither has a top.</summary>
     private static Part Counterbored()
     {
-        Part bore = new Cylinder(3, 80).Rotate(Kerf.Modeling.Axis.Y, 90);
-        Part wider = new Cylinder(5, 20).Rotate(Kerf.Modeling.Axis.Y, 90).Translate(new Vector3D(30, 0, 0));
+        Part bore = new Cylinder(3, 80).Rotated(Kerf.Modeling.Axis.Y, 90);
+        Part wider = new Cylinder(5, 20).Rotated(Kerf.Modeling.Axis.Y, 90).Translated(new Vector3D(30, 0, 0));
         return new Box(60, 30, 30) - bore - wider;
     }
 
@@ -306,8 +306,8 @@ public sealed class MeasuringTests
     public void Two_holes_on_one_axis_say_so_with_no_distance_along_it_from_a_face_whose_place_on_it_is_arbitrary()
     {
         var part = Counterbored();
-        var narrow = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
-        var wide = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 5));
+        var narrow = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var wide = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 5));
         var m = Measuring.Picks(part, [narrow, wide], Mm, "block");
         Assert.Equal(Measuring.SharedAxis, m.Readings[0].Label);
         Assert.Empty(m.Readings[0].Figures); // no figure whose meaning the maker can't know
@@ -322,8 +322,8 @@ public sealed class MeasuringTests
         // The narrow bore's two rims: where it enters (x = −30) and where it opens out (x = 20). A circle lies in one plane,
         // so this is well defined whichever way the axis points.
         var part = Counterbored();
-        var entry = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius!.Value, 3) && Near(e.Center().X, -30));
-        var step = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius!.Value, 3) && Near(e.Center().X, 20));
+        var entry = Edge(part, e => e.GeomType == GeometryKind.Circle && Near(e.Radius!.Value, 3) && Near(e.Center().X, -30));
+        var step = Edge(part, e => e.GeomType == GeometryKind.Circle && Near(e.Radius!.Value, 3) && Near(e.Center().X, 20));
         var m = Measuring.Picks(part, [entry, step], Mm, "block");
         Assert.Equal(Measuring.BetweenCircles, m.Readings[0].Label);
         Assert.Equal("50 mm", m.Readings[0].Figures[0].Text);
@@ -433,9 +433,9 @@ public sealed class MeasuringTests
     {
         // A Ø5.8 peg in a Ø6 hole through a plate, tilted by 1e-5 rad: Kerf finds the two 0.0999 apart and can't prove the
         // least (Kerf 0.10.0-offline.7), which may be as little as 0.0993. The figure is given as found, never as proved.
-        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotate(Kerf.Modeling.Axis.X, 0.000573);
-        var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
-        var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotated(Kerf.Modeling.Axis.X, 0.000573);
+        var hole = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
         var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
         var nearest = m.Readings.Single(r => r.Label == Measuring.Nearest);
         Assert.StartsWith("0.0999", nearest.Figures[0].Text, StringComparison.Ordinal);
@@ -446,8 +446,8 @@ public sealed class MeasuringTests
     public void A_nearest_distance_Kerf_proved_says_nothing_more()
     {
         Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20);
-        var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
-        var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        var hole = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
         var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
         Assert.DoesNotContain(m.Readings, r => r.Note?.Contains(Measuring.NotProved, StringComparison.Ordinal) == true);
         Assert.Equal("0.1 mm", Of(m, Measuring.Nearest));
@@ -459,8 +459,8 @@ public sealed class MeasuringTests
         // Kerf 0.10.0-offline.8 may keep an approximation past its tolerance in any watched result, its distance among them
         // (forced here, as no ordinary case meets it): the figure is then not proved the nearest, and the warning is said.
         Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20);
-        var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
-        var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        var hole = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
         using (Core.Values.KerfSeam.Adding(Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7)))
         {
             var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
@@ -482,9 +482,9 @@ public sealed class MeasuringTests
     [Fact]
     public void A_nearest_distance_Kerf_couldnt_prove_labels_its_line_at_most()
     {
-        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotate(Kerf.Modeling.Axis.X, 0.000573);
-        var hole = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
-        var peg = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotated(Kerf.Modeling.Axis.X, 0.000573);
+        var hole = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
         var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
         // The plate is 10 thick about the origin and the peg turned θ = 1.0001e-5 rad about X through it, so the faces are
         // nearest at the hole's rims, 3 cos θ − 5 sin θ − 2.9 = 0.09994999 apart: half a last place over 0.0999 (and a hair

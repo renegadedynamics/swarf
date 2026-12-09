@@ -186,8 +186,8 @@ public sealed record SketchView(
         // In conflict: what the error names, and the fewest Kerf suspects, not certainly, can't hold together, its warning
         // beside it (ConstrainedSketches.InConflict); drawn as in conflict, never as warned, until the owner says whether a
         // suspected conflict should look different.
-        var conflict = ConstrainedSketches.InConflict(solution.Issues).ToHashSet(StringComparer.Ordinal);
-        var warned = solution.Issues.Where(i => i.Severity == Severity.Warning && i.Code != SketchCodes.SuspectedConflict).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
+        var conflict = ConstrainedSketches.InConflict(solution.Diagnostics).ToHashSet(StringComparer.Ordinal);
+        var warned = solution.Diagnostics.Where(i => i.Severity == Severity.Warning && i.Code != SketchingDiagnostics.SuspectedConflict).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
         var free = failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         var construction = drawing.Lines.Where(l => l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
         // A pattern's copy or an offset's curve (C20) is drawn as what it stands for is: construction where that is, free
@@ -329,7 +329,7 @@ public sealed record SketchView(
             // What Swarf adds to hold a pattern's or an offset's copies (C20, request 36: a copy's Translated, Rotated or
             // Offset, a step's place, an offset's joins) is the pattern's or the offset's, never a constraint of the maker's:
             // no mark and no row, as the copies show it.
-            if (SketchDerived.IsOwn(c.Id) || c.IsImage)
+            if (SketchDerived.IsOwn(c.Id) || c.IsCopy)
             {
                 continue;
             }
@@ -378,7 +378,7 @@ public sealed record SketchView(
         {
             var written = line?.Value;
             var measured = solution.Measure(c.Id);
-            var angle = c.Kind is SketchConstraintKind.Angle or SketchConstraintKind.Sweep;
+            var angle = c.Kind is SketchConstraintKind.Angle or SketchConstraintKind.SweepAngle;
             // A length in the document's unit (D8 of docs/format-4.md), as every length is shown.
             var number = angle ? $"{Round(measured)}°" : Round(length.FromValue(measured));
             var named = written is not null && !char.IsDigit(written.TrimStart('-')[0]) ? written : null;
@@ -400,7 +400,7 @@ public sealed record SketchView(
                     _ => Where(r[0]),
                 },
                 SketchConstraintKind.MajorRadius or SketchConstraintKind.MinorRadius when solution.Entity(r[0]) is SketchEllipse el => V(el.Center),
-                SketchConstraintKind.Sweep => Where(r[0]),
+                SketchConstraintKind.SweepAngle => Where(r[0]),
                 _ when r.Length >= 2 => (Where(r[0]) + Where(r[1])) / 2,
                 _ => Where(r[0]),
             };
@@ -464,7 +464,7 @@ public sealed record SketchView(
                     break;
                 }
 
-                case SketchConstraintKind.Sweep:
+                case SketchConstraintKind.SweepAngle:
                     Note(Beside(r[0]));
                     break;
                 default: // an angle, between its lines' middles

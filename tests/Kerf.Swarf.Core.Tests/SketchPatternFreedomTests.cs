@@ -74,7 +74,7 @@ public sealed class SketchPatternFreedomTests
             var movedAtAll = false;
             foreach (var (point, at) in SketchGeometry.Points(entity))
             {
-                var step = solution.Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag(point, new Point2D(at.X + 0.37, at.Y + 0.21))] }, TestContext.Current.CancellationToken);
+                var step = solution.Sketch.Solve(new SketchSolveOptions { Drags = [new SketchDrag(point, new Point2D(at.X + 0.37, at.Y + 0.21))] }, TestContext.Current.CancellationToken);
                 Assert.True(step.TryGetValue(out var dragged), $"{point}: the drag didn't solve");
                 var again = SketchDerived.Again(dragged, solution) ?? dragged;
                 var moved = solution.Entities.Where(e => Moved(e, again.Entity(e.Id))).Select(e => e.Id).ToList();

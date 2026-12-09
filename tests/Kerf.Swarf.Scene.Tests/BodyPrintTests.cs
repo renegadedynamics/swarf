@@ -20,7 +20,7 @@ public sealed class BodyPrintTests
     [Fact]
     public void A_body_whose_centre_Kerf_cant_confirm_has_a_print_the_same_each_time()
     {
-        var box = (Shape)new Box(10, 20, 30).Translate(new Vector3D(1, 2, 3)).Shape;
+        var box = (Shape)new Box(10, 20, 30).Translated(new Vector3D(1, 2, 3)).Shape;
         var confirmed = BodyPrint.Of(box);
         var rough = Unconfirmable(() => BodyPrint.Of(box));
         var again = Unconfirmable(() => BodyPrint.Of(box));
@@ -34,7 +34,7 @@ public sealed class BodyPrintTests
         Assert.NotEqual(0, rough.Inertia.Xx);
 
         // Not the same as another body.
-        var other = (Shape)new Box(10, 30, 20).Translate(new Vector3D(1, 2, 3)).Shape;
+        var other = (Shape)new Box(10, 30, 20).Translated(new Vector3D(1, 2, 3)).Shape;
         Assert.False(rough.Matches(Unconfirmable(() => BodyPrint.Of(other))));
     }
 }

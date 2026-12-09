@@ -274,7 +274,7 @@ public static class StepImport
         {
             // An assembly placed with a scale, which a shape's placement can't hold: one shape, its parts with the scale made
             // part of their geometry, as Kerf.Modeling's import makes it.
-            if (Math.Abs(Math.Abs(node.Placement.Transformation.ScaleFactor) - 1.0) > 1e-14)
+            if (Math.Abs(Math.Abs(node.Placement.Transform.ScaleFactor) - 1.0) > 1e-14)
             {
                 shape = node.ToShape();
             }

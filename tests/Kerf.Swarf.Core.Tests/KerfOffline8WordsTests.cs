@@ -1,3 +1,4 @@
+using Kerf.Meshing;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 
@@ -56,7 +57,7 @@ public sealed class KerfOffline8WordsTests
     [Fact]
     public void A_meshs_warning_on_a_node_is_off_only_where_Kerf_proves_it()
     {
-        static Diagnostic Mesh(double proven) => Diagnostic.Warning(Kerf.Meshing.Mesher.DeflectionExceeded, "Kerf's words.")
+        static Diagnostic Mesh(double proven) => Diagnostic.Warning(MeshDiagnostics.DeflectionExceeded, "Kerf's words.")
             .WithValue("largest", 0.0106101).WithValue("measured", 0.0103699).WithValue("tolerance", 0.01).WithValue("proven", proven);
         Assert.Equal("Some of the loft's faces are meshed further off the true surface than the tolerance of 0.01 mm: " +
                      "a point of the mesh is at least 0.01036 mm off it, and Kerf bounds it at about 0.01062 mm.", Said("op.loft", "Loft", Mesh(1)).Message);
@@ -75,7 +76,7 @@ public sealed class KerfOffline8WordsTests
     [Fact]
     public void A_taper_corner_Kerf_refused_outside_Swarfs_own_judge_is_said_with_how_far_along()
     {
-        var refused = ErrorValue.From([Diagnostic.Error(Kerf.Modeling.ModelingDiagnostics.TaperCornerUnmet, "Kerf's words, naming the corner.").WithValue(DiagnosticValue.Bound, 0.0585741)]);
+        var refused = ErrorValue.From([Diagnostic.Error(Kerf.Modeling.ModelingDiagnostics.TaperCornerGap, "Kerf's words, naming the corner.").WithValue(DiagnosticValue.Bound, 0.0585741)]);
         var said = Explain.Error("op.extrude", "Extrude", null, refused);
         Assert.StartsWith("The taper opens out a sharp corner of the profile where a curve meets another side", said.Message, StringComparison.Ordinal);
         // The bound is 0.0585741, said cut down: the sides part no sooner than that.

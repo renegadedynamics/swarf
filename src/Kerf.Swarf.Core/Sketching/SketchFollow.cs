@@ -63,7 +63,7 @@ public static class SketchFollow
     /// apart below, so a sketch whose answers are that close is said (<c>sketching.other-answer-near</c>), never quietly
     /// either when the model next changes. Only the answer following ends on is asked, never a step on the way or a drag.
     /// </summary>
-    public static readonly SketchSolveOptions Nearness = new() { OtherAnswerWithin = Distinct };
+    public static readonly SketchSolveOptions Nearness = new() { AlternativeSolutionDistance = Distinct };
 
     /// <summary>The most solves following may take: past this it stops, and the sketch has no answer, saying so. A move or a
     /// growth takes 20 to 40 whatever its size, up to thousands of kilometres (each step may be twice as long as the last
@@ -164,7 +164,7 @@ public static class SketchFollow
     {
         try
         {
-            return edge.GeomType == GeomType.Line;
+            return edge.GeomType == GeometryKind.Line;
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: e is System.InvalidOperationException or System.ArgumentException or System.NotSupportedException, out var threw))
         {
@@ -281,7 +281,7 @@ public static class SketchFollow
                         }
                     }
 
-                    if (c.Kind != SketchConstraintKind.Sweep || from > 0 && from < 360)
+                    if (c.Kind != SketchConstraintKind.SweepAngle || from > 0 && from < 360)
                     {
                         values[c.Id] = (from, by);
                     }
@@ -401,7 +401,7 @@ public static class SketchFollow
                 return new Step(next, predicted, trial, solved, null, false, [], [], 0, 0, [], kept, []);
             }
 
-            var flip = System.Linq.Enumerable.Any(solution.Issues, i => i.Code == SketchCodes.Flipped);
+            var flip = System.Linq.Enumerable.Any(solution.Diagnostics, i => i.Code == SketchingDiagnostics.Flipped);
             var loose = Loose(trial, solution);
             var unjudged = Free(trial, solution);
             var leftOut = Merged(Merged(kept, unjudged), Whole(loose));
@@ -443,7 +443,7 @@ public static class SketchFollow
                     covered.AddRange(turns[key].Geometry);
                 }
 
-                foreach (var id in Ours(trial, System.Linq.Enumerable.First(solution.Issues, i => i.Code == SketchCodes.Flipped).Ids))
+                foreach (var id in Ours(trial, System.Linq.Enumerable.First(solution.Diagnostics, i => i.Code == SketchingDiagnostics.Flipped).Ids))
                 {
                     if (!covered.Contains(id) && !kerfOnly.Contains(id))
                     {
@@ -519,10 +519,10 @@ public static class SketchFollow
                     var named = new System.Collections.Generic.List<string>();
                     if (step.Solved.TryGetInvalid(out var stuck))
                     {
-                        foreach (var issue in stuck.Issues)
+                        foreach (var issue in stuck.Diagnostics)
                         {
                             // The fewest Kerf suspects can't hold together are Kerf's warning beside the error (sketching.suspected-conflict).
-                            if (issue.Severity == Kerf.Severity.Error || issue.Code == SketchCodes.SuspectedConflict)
+                            if (issue.Severity == Kerf.Severity.Error || issue.Code == SketchingDiagnostics.SuspectedConflict)
                             {
                                 foreach (var id in issue.Ids)
                                 {
@@ -573,7 +573,7 @@ public static class SketchFollow
 
             if (step.KerfOnly.Count > 0)
             {
-                kerfTurned.Add(([.. step.KerfOnly], System.Linq.Enumerable.First(solution.Issues, i => i.Code == SketchCodes.Flipped).Message));
+                kerfTurned.Add(([.. step.KerfOnly], System.Linq.Enumerable.First(solution.Diagnostics, i => i.Code == SketchingDiagnostics.Flipped).Message));
             }
 
             last = step.Solved;
@@ -981,9 +981,9 @@ public static class SketchFollow
             }
         }
 
-        foreach (var issue in solution.Issues)
+        foreach (var issue in solution.Diagnostics)
         {
-            if (issue.Code != SketchCodes.Ambiguous)
+            if (issue.Code != SketchingDiagnostics.Ambiguous)
             {
                 continue;
             }
@@ -1013,9 +1013,9 @@ public static class SketchFollow
         var ids = new System.Collections.Generic.List<string>();
         if (failed.Solved.TryGetInvalid(out var stopped))
         {
-            foreach (var issue in stopped.Issues)
+            foreach (var issue in stopped.Diagnostics)
             {
-                if (issue.Severity == Kerf.Severity.Error && issue.Code == SketchCodes.Degenerate)
+                if (issue.Severity == Kerf.Severity.Error && issue.Code == SketchingDiagnostics.Degenerate)
                 {
                     foreach (var id in issue.Ids)
                     {
@@ -1171,7 +1171,7 @@ public static class SketchFollow
 
     // Whether a solve failed because part of the drawing collapsed (Kerf's sketching.degenerate).
     private static bool Collapsed(Kerf.Result<SketchSolution> solved) =>
-        solved.TryGetInvalid(out var stopped) && System.Linq.Enumerable.Any(stopped.Issues, i => i.Severity == Kerf.Severity.Error && i.Code == SketchCodes.Degenerate);
+        solved.TryGetInvalid(out var stopped) && System.Linq.Enumerable.Any(stopped.Diagnostics, i => i.Severity == Kerf.Severity.Error && i.Code == SketchingDiagnostics.Degenerate);
 
     // Whether Kerf's error names any of these, or its warning of the fewest it suspects can't hold together does.
     private static bool NamesAny(Kerf.Result<SketchSolution> solved, string[] ids)
@@ -1181,9 +1181,9 @@ public static class SketchFollow
             return false;
         }
 
-        foreach (var issue in stopped.Issues)
+        foreach (var issue in stopped.Diagnostics)
         {
-            if ((issue.Severity == Kerf.Severity.Error || issue.Code == SketchCodes.SuspectedConflict) && System.Linq.Enumerable.Any(issue.Ids, id => System.Array.IndexOf(ids, id) >= 0))
+            if ((issue.Severity == Kerf.Severity.Error || issue.Code == SketchingDiagnostics.SuspectedConflict) && System.Linq.Enumerable.Any(issue.Ids, id => System.Array.IndexOf(ids, id) >= 0))
             {
                 return true;
             }
@@ -1195,7 +1195,7 @@ public static class SketchFollow
     // The dimensions whose value the drawing gives, measured as Kerf measures a driven one: every kind following places.
     private static bool Measurable(SketchConstraintKind kind) => kind is SketchConstraintKind.Distance or SketchConstraintKind.HorizontalDistance or
         SketchConstraintKind.VerticalDistance or SketchConstraintKind.Length or SketchConstraintKind.Radius or SketchConstraintKind.Diameter or
-        SketchConstraintKind.Angle or SketchConstraintKind.Sweep;
+        SketchConstraintKind.Angle or SketchConstraintKind.SweepAngle;
 
     // How far any value changes over the first part h of the way.
     private static double Changes(System.Collections.Generic.Dictionary<string, (double From, double By)> values, double h)
@@ -1411,7 +1411,7 @@ public static class SketchFollow
                 SketchConstraintKind.Radius => v is { } rr ? made.Radius(c.Id, r[0], rr) : made.Radius(c.Id, r[0]),
                 SketchConstraintKind.Diameter => v is { } dd ? made.Diameter(c.Id, r[0], dd) : made.Diameter(c.Id, r[0]),
                 SketchConstraintKind.Angle => v is { } a ? made.Angle(c.Id, r[0], r[1], a) : made.Angle(c.Id, r[0], r[1]),
-                SketchConstraintKind.Sweep => v is { } s ? made.Sweep(c.Id, r[0], s) : made.Sweep(c.Id, r[0]),
+                SketchConstraintKind.SweepAngle => v is { } s ? made.SweepAngle(c.Id, r[0], s) : made.SweepAngle(c.Id, r[0]),
                 SketchConstraintKind.MajorRadius => v is { } ma ? made.MajorRadius(c.Id, r[0], ma) : made.MajorRadius(c.Id, r[0]),
                 SketchConstraintKind.MinorRadius => v is { } mi ? made.MinorRadius(c.Id, r[0], mi) : made.MinorRadius(c.Id, r[0]),
                 // A pattern's or an offset's copy held to what it copies (request 36): its turn and its distance are fixed
@@ -1453,8 +1453,8 @@ public static class SketchFollow
             SketchLine l => new([l.Start, l.End], []),
             SketchCircle c => new([c.Center], [c.Radius]),
             SketchArc a => new([a.Start, a.End, a.Center], []),
-            SketchEllipse el => new([el.Center, el.Major], [el.MinorRadius]),
-            SketchEllipseArc ea => new([ea.Start, ea.End, ea.Center, ea.Major], [ea.MinorRadius]),
+            SketchEllipse el => new([el.Center, el.MajorAxisEnd], [el.MinorRadius]),
+            SketchEllipseArc ea => new([ea.Start, ea.End, ea.Center, ea.MajorAxisEnd], [ea.MinorRadius]),
             SketchSpline s => new([.. s.ControlPoints], []),
             _ => throw new System.NotSupportedException($"A sketch with a {e.GetType().Name} can't follow its model edges yet."),
         };

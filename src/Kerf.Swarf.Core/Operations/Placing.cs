@@ -158,10 +158,10 @@ public static class Placing
     // On it, or flush with it.
     private static Landing Faces(Face mine, Face theirs, bool flush, double turn, double slideX, double slideY, double gap, bool flip)
     {
-        if (mine.IsPlanar is null || theirs.IsPlanar is null)
+        if (mine.TryGetPlane is null || theirs.TryGetPlane is null)
         {
             throw new Refused("swarf.place-not-flat",
-                $"{(flush ? "Flush with it" : "On it")} puts a flat face against a flat face, and {(mine.IsPlanar is null ? "the Face" : "the face it goes against")} is curved.",
+                $"{(flush ? "Flush with it" : "On it")} puts a flat face against a flat face, and {(mine.TryGetPlane is null ? "the Face" : "the face it goes against")} is curved.",
                 "Pick flat faces; for round ones (a peg and a hole), choose Axes in line.");
         }
 
@@ -238,14 +238,14 @@ public static class Placing
     // A round face's axis, pointed by Swarf's rule (D10: up, else towards +X, else +Y); null for any other face.
     private static (V Point, V Direction)? RoundAxis(Face face)
     {
-        if (face.GeomType is not (GeomType.Cylinder or GeomType.Cone) || face.AxisOfRotation is not { } axis)
+        if (face.GeomType is not (GeometryKind.Cylinder or GeometryKind.Cone) || face.AxisOfRotation is not { } axis)
         {
             return null;
         }
 
         var d = V.Of(axis.Direction).Unit;
         var reversed = System.Math.Abs(d.Z) > 1e-9 ? d.Z < 0 : System.Math.Abs(d.X) > 1e-9 ? d.X < 0 : d.Y < 0;
-        return (V.Of(axis.Position), reversed ? -d : d);
+        return (V.Of(axis.Origin), reversed ? -d : d);
     }
 
     /// <summary>A face's centre: the centre of its area, which no rebuilding of the face moves.</summary>
@@ -257,7 +257,7 @@ public static class Placing
         var points = new System.Collections.Generic.List<Point3D>();
         foreach (var edge in face.Edges())
         {
-            var steps = edge.GeomType == GeomType.Line ? 1 : 32;
+            var steps = edge.GeomType == GeometryKind.Line ? 1 : 32;
             for (var k = 0; k <= steps; k++)
             {
                 points.Add(edge.PositionAt((double)k / steps));
@@ -292,8 +292,8 @@ public static class Placing
     private static System.Collections.Generic.IReadOnlyList<double> EdgesInLine(Face mine, Face theirs, Turned unturned, V x, V y)
     {
         double Angle(V d) => System.Math.Atan2(d.Dot(y), d.Dot(x)) * 180 / System.Math.PI;
-        var placed = mine.Edges().Where(e => e.GeomType == GeomType.Line).Select(e => Angle(unturned.Apply(V.Of(e.PositionAt(1)) - V.Of(e.PositionAt(0))))).ToList();
-        var other = theirs.Edges().Where(e => e.GeomType == GeomType.Line).Select(e => Angle(V.Of(e.PositionAt(1)) - V.Of(e.PositionAt(0)))).ToList();
+        var placed = mine.Edges().Where(e => e.GeomType == GeometryKind.Line).Select(e => Angle(unturned.Apply(V.Of(e.PositionAt(1)) - V.Of(e.PositionAt(0))))).ToList();
+        var other = theirs.Edges().Where(e => e.GeomType == GeometryKind.Line).Select(e => Angle(V.Of(e.PositionAt(1)) - V.Of(e.PositionAt(0)))).ToList();
         var square = new System.Collections.Generic.List<double>();
         foreach (var p in placed)
         {
@@ -392,7 +392,7 @@ public static class Placing
     /// part in doubt (<see cref="Checks.Ask"/>), that they may overlap is said, never that they only touch.</summary>
     public static string? Overlap(Part placed, Part target)
     {
-        var asked = Checks.Ask(placed.Common(target), placed.Shape, target.Shape);
+        var asked = Checks.Ask(placed.Intersect(target), placed.Shape, target.Shape);
         if (asked.Sure is not { } shared)
         {
             return "Whether the placed part goes into the part it is placed against isn't known: Kerf's Boolean that finds what they share failed or gave a warning " +
@@ -434,7 +434,7 @@ public static class Placing
     // A volume as Swarf shows it, with Kerf's own calls: to 1e-10 where a face is on an offset surface, Kerf's usual figure
     // otherwise (Volumes, which keeps it).
     private static double Fine(Part part) =>
-        part.Faces().Any(f => f.GeomType == GeomType.Offset)
+        part.Faces().Any(f => f.GeomType == GeometryKind.Offset)
             ? Kerf.Measurement.MeasureOperations.IntegrateVolume((Kerf.Topology.Shape)part.Shape, new Kerf.Measurement.MassOptions { Tolerance = 1e-10 })
             : part.Volume;
 

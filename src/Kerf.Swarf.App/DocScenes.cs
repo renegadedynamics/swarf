@@ -434,10 +434,10 @@ public static class DocScenes
 
     /// <summary>A flat face whose normal is this one.</summary>
     private static Func<Kerf.Topology.Shape, bool> Facing(double x, double y, double z) => s =>
-        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeomType.Plane && f.NormalAt() is var n && Near(n.X, x) && Near(n.Y, y) && Near(n.Z, z);
+        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeometryKind.Plane && f.NormalAt() is var n && Near(n.X, x) && Near(n.Y, y) && Near(n.Z, z);
 
     private static Func<Kerf.Topology.Shape, bool> Hole(bool left) => s =>
-        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeomType.Cylinder && (f.Center().X < 0) == left;
+        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeometryKind.Cylinder && (f.Center().X < 0) == left;
 
     /// <summary>
     /// Scenes of measuring, for the guide's picture and for looking at in both themes: each a recipe, the node selected
@@ -448,7 +448,7 @@ public static class DocScenes
         new Dictionary<string, (string[], int, (ElementKind, Func<Kerf.Topology.Shape, bool>)[][])>(StringComparer.Ordinal)
         {
             // One edge: its length.
-            ["measure-edge"] = (BlockSteps, 1, [[(ElementKind.Edge, s => s.TryAs<Kerf.Topology.Edge>(out var e) && e.GeomType == GeomType.Line &&
+            ["measure-edge"] = (BlockSteps, 1, [[(ElementKind.Edge, s => s.TryAs<Kerf.Topology.Edge>(out var e) && e.GeomType == GeometryKind.Line &&
                                                                                Near(Math.Abs(e.EndPoint().X - e.StartPoint().X), 40) && Near(e.Center().Z, 20) && Near(e.Center().Y, -15))]]),
             // Two holes, centre to centre.
             ["measure-holes"] = (PlateSteps, 4, [[(ElementKind.Face, Hole(true)), (ElementKind.Face, Hole(false))]]),
@@ -456,7 +456,7 @@ public static class DocScenes
             ["measure-faces-distance"] = (BlockSteps, 1, [[(ElementKind.Face, Facing(0, 0, 1)), (ElementKind.Face, Facing(0, 0, -1))]]),
             // Two faces at 60°: a ramp whose slope rises 60° from its base.
             ["measure-faces-angle"] = (["part.wedge | length=20 mm; width=30 mm; height=34.64102 mm; top=0 mm | ramp"], 1,
-                                       [[(ElementKind.Face, Facing(0, 0, -1)), (ElementKind.Face, s => s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeomType.Plane &&
+                                       [[(ElementKind.Face, Facing(0, 0, -1)), (ElementKind.Face, s => s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeometryKind.Plane &&
                                                                                                          f.NormalAt() is var n && n.X > 0.1 && n.Z > 0.1)]]),
             // Three kept: the holes centre to centre, a hole's axis from the side, and the plate's thickness; a fourth picked.
             ["measure-pinned"] = (PlateSteps, 4,

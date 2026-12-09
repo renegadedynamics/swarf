@@ -1656,7 +1656,7 @@ public static partial class DrawingSketch
         var best = (Area: -1.0, P: new P2());
         foreach (var f in mesh.Faces)
         {
-            var p = f.Positions.Span;
+            var p = f.NodePositions.Span;
             var t = f.Triangles.Span;
             for (var i = 0; i + 2 < t.Length; i += 3)
             {

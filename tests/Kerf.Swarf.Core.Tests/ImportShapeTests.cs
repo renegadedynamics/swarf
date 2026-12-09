@@ -75,7 +75,7 @@ public sealed class ImportShapeTests
     {
         var line = Assert.IsType<SketchValue>(await DxfValue("0\r\nLINE\r\n10\r\n0\r\n20\r\n0\r\n11\r\n10\r\n21\r\n0\r\n230\r\n-1\r\n"));
         var b = ((Shape)line.Sketch).Bounds();
-        Assert.Equal((0, 10), (Math.Round(b.Min.X, 9), Math.Round(b.Max.X, 9)));
+        Assert.Equal((0, 10), (Math.Round(b.Minimum.X, 9), Math.Round(b.Maximum.X, 9)));
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public sealed class ImportShapeTests
         var d = Assert.IsType<SketchValue>(await DxfValue(entities));
         Assert.Equal(12.5 * Math.PI, d.Sketch.Area, 6);
         Assert.Single(d.Sketch.Faces());
-        Assert.True(((Shape)d.Sketch).Bounds().Max.X <= 1e-9);
+        Assert.True(((Shape)d.Sketch).Bounds().Maximum.X <= 1e-9);
     }
 
     [Fact]

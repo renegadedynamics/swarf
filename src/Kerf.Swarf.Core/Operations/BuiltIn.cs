@@ -344,7 +344,7 @@ public static partial class BuiltIn
         {
             "join" => (Warned.Kept(target.Add(part)), "joining it to the target", "op.join"),
             "cut" => (Warned.Kept(target.Subtract(part)), "cutting it from the target", "op.cut"),
-            _ => (Warned.Kept(target.Common(part)), "intersecting it with the target", "op.intersect"),
+            _ => (Warned.Kept(target.Intersect(part)), "intersecting it with the target", "op.intersect"),
         };
         if (!combined.TryGetValue(out var result))
         {
@@ -442,7 +442,7 @@ public static partial class BuiltIn
         Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
             solid => OffsetChecks.Rim(
                 Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
-                    new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
+                    new Kerf.Modeling.Operations.ModelOffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
                 solid, i.Faces("openings").Faces, i.Choice("side") == "outside")),
         Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
                       $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",

@@ -104,9 +104,9 @@ public sealed class SketchTakesStateTests
     private static void OnTheFront(Kerf.Modeling.Plane? frame)
     {
         Assert.NotNull(frame);
-        Assert.Equal(-1, frame!.ZDir.Y, 9);
+        Assert.Equal(-1, frame!.ZDirection.Y, 9);
         Assert.Equal(-10, frame.Origin.Y, 9);
-        Assert.Equal(1, frame.XDir.X, 9);
+        Assert.Equal(1, frame.XDirection.X, 9);
     }
 
     private static async Task<(PumpedStore Store, NodeId Sketch)> Drawing(Func<Node, Argument> plane, params Node[] before)
@@ -202,7 +202,7 @@ public sealed class SketchTakesStateTests
     {
         var sketch = SketchNodes.Create("circle c (0, 5) 3\nfix c.center").WithArgument("plane", new Literal(Core.Values.PlaneValue.Named("XZ")!));
         var s = SketchCommands.Enter(Commands.Opened(Graph.Of(sketch), "drawing.swarf"), sketch.Id);
-        Assert.Equal(-1, SketchCommands.Frame(s, sketch.Id)!.ZDir.Y, 9);
+        Assert.Equal(-1, SketchCommands.Frame(s, sketch.Id)!.ZDirection.Y, 9);
     }
 
     // ----- Item 5: a starter goes where the maker is drawing
@@ -230,10 +230,10 @@ public sealed class SketchTakesStateTests
 
         // On the face: the box's front, y = −10, the rectangle centred on the model's origin dropped onto it.
         var drawn = Assert.IsType<Core.Values.SketchValue>(s.ResultOf(sketch)).Sketch.Bounds();
-        Assert.Equal(-10, drawn.Min.Y, 6);
-        Assert.Equal(-10, drawn.Max.Y, 6);
-        Assert.Equal(0, (drawn.Min.X + drawn.Max.X) / 2, 6);
-        Assert.Equal(40, drawn.Max.X - drawn.Min.X, 6);
+        Assert.Equal(-10, drawn.Minimum.Y, 6);
+        Assert.Equal(-10, drawn.Maximum.Y, 6);
+        Assert.Equal(0, (drawn.Minimum.X + drawn.Maximum.X) / 2, 6);
+        Assert.Equal(40, drawn.Maximum.X - drawn.Minimum.X, 6);
     }
 
     [Fact]
@@ -271,8 +271,8 @@ public sealed class SketchTakesStateTests
         store.Dispatch(_ => s);
         await store.Settle();
         var drawn = Assert.IsType<Core.Values.SketchValue>(store.State.ResultOf(sketch.Id)).Sketch.Bounds();
-        Assert.Equal(10, drawn.Min.Z, 6);
-        Assert.Equal(20, drawn.Max.X - drawn.Min.X, 6);
+        Assert.Equal(10, drawn.Minimum.Z, 6);
+        Assert.Equal(20, drawn.Maximum.X - drawn.Minimum.X, 6);
     }
 
     // ----- Item 4: a sketch on a face that a change above moves to another face says so
@@ -359,7 +359,7 @@ public sealed class SketchTakesStateTests
 
         // The lowest of the plate's flat faces that face up, the bed's side not counted.
         static Kerf.Topology.Face LowestUp(Part part) =>
-            part.Faces().Where(f => f.GeomType == GeomType.Plane && f.NormalAt(0.5, 0.5).Z > 0.99).MinBy(f => f.Bounds().Min.Z)!;
+            part.Faces().Where(f => f.GeomType == GeometryKind.Plane && f.NormalAt(0.5, 0.5).Z > 0.99).MinBy(f => f.Bounds().Minimum.Z)!;
     }
 
     [Fact]

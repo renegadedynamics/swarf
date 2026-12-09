@@ -145,7 +145,7 @@ public static partial class SketchCommands
                     // Its centre and its major axis's end mirrored; its minor radius drawn as the original's, but free, as Kerf
                     // has no Equal for ellipses (said below).
                     var copy = Id("ellipse");
-                    entities.Add($"ellipse {copy} {P(Reflect(e.Center))} {P(Reflect(e.Major))} {N(e.MinorRadius)}{construction}");
+                    entities.Add($"ellipse {copy} {P(Reflect(e.Center))} {P(Reflect(e.MajorAxisEnd))} {N(e.MinorRadius)}{construction}");
                     held.AddRange([$"symmetric {id}.center {copy}.center about {axis}", $"symmetric {id}.major {copy}.major about {axis}"]);
                     ellipses.Add((id, copy));
                     made.Add(copy);

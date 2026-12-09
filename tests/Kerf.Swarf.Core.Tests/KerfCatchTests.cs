@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
@@ -214,7 +215,7 @@ public sealed class KerfCatchTests
         // the kernel, in a through hole's reach) meets Kerf's failure bare. Kerf's marked refusal is the node's error with
         // Kerf's code, which Explain says in Swarf's words; a bug in Kerf, as Kerf's; anything else, as before.
         using var stream = new MemoryStream();
-        Assert.True(Exporters3D.ExportStep(new Box(1, 1, 1), stream, StepExportOptions.Default with { Timestamp = "2026-12-06T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
+        Assert.True(Exporters3D.ExportStep(new Box(1, 1, 1), stream, StepWriteOptions.Default with { Timestamp = "2026-12-06T00:00:00" }, TestContext.Current.CancellationToken).IsSuccess);
         using (KerfSeam.Throwing("step-read", kind == "argument-unmarked" ? Kerf.Testing.Inside.Thrower.OutOfRange : Thrower(kind)))
         {
             var error = Assert.IsType<ErrorValue>(await ImportTests.Imported(BuiltIn.ImportStepId, "box.step", stream.ToArray()));

@@ -25,14 +25,14 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
 {
     private static readonly Part A = new Box(10, 10, 10);
 
-    private static readonly Part B = new Box(10, 10, 10).Translate(new Vector3D(10.2, 0, 0));
+    private static readonly Part B = new Box(10, 10, 10).Translated(new Vector3D(10.2, 0, 0));
 
     private static readonly Part Cone = new Kerf.Modeling.Cone(5, 0, 10);
 
     private static readonly Part Holed = new Box(20, 20, 10) - new Cylinder(3, 30);
 
     // Tilted by 1e-5 rad about the plate's middle.
-    private static readonly Part Peg = new Cylinder(2.9, 20).Rotate(Kerf.Modeling.Axis.X, 0.000573);
+    private static readonly Part Peg = new Cylinder(2.9, 20).Rotated(Kerf.Modeling.Axis.X, 0.000573);
 
     [Fact]
     public void A_proved_distance_is_its_figure_less_Kerfs_allowance_at_the_least()
@@ -64,8 +64,8 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         // two cubes 0.2 apart (the least gap): each proved to 1e-7, inside Checks.AtTheLine, so a check at the line is
         // settled by Kerf's proof, never sent to a check of its own.
         var axis = (Kerf.Topology.Shape)Kerf.Topology.Edge.MakeLine(new Point3D(0, 0, 0), new Point3D(0, 0, 10));
-        var side = new Box(7.2, 20, 10).Shape.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().X - 3.6) < 1e-9);
-        var round = new Cylinder(3.6, 10).Shape.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var side = new Box(7.2, 20, 10).Shape.Faces().Single(f => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().X - 3.6) < 1e-9);
+        var round = new Cylinder(3.6, 10).Shape.Faces().Single(f => f.GeomType == GeometryKind.Cylinder);
         foreach (var (a, b, line) in new[] { ((Kerf.Topology.Shape)side, axis, 3.6), (round, axis, 3.6), (A.Shape, B.Shape, 0.2) })
         {
             var apart = Checks.Measured(a, b);

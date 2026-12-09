@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
@@ -379,7 +380,7 @@ public static class ShapeExport
             }
 
             var written = target.Partial ? new Part(solids) : shape;
-            var result = Exporters3D.ExportStep(written, stream, StepExportOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
+            var result = Exporters3D.ExportStep(written, stream, StepWriteOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
             if (result.IsFailure)
             {
                 var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
@@ -422,10 +423,10 @@ public static class ShapeExport
             // triangles moved (Kerf meshes as drawn, and keeps a shape's triangulation).
             // Within a nanometre of the bed is on it: the turn's arithmetic leaves the lowest point some 1e-15 mm off, which
             // no printer or slicer sees, and meshing again for that would mesh nearly every turned part twice.
-            var lowest = meshes.Min(m => m.Source!.GetPoints().Min(p => p.Z));
+            var lowest = meshes.Min(m => m.Source!.ToPointArray().Min(p => p.Z));
             if (Math.Abs(lowest) > 1e-9)
             {
-                bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Translate(new Kerf.Geometry.Vector3D(0, 0, -lowest)) })];
+                bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Translated(new Kerf.Geometry.Vector3D(0, 0, -lowest)) })];
                 meshNotes.Clear();
                 meshes = Meshed(bodies, meshNotes);
             }
@@ -610,19 +611,19 @@ public static class ShapeExport
         {
             // Set down by the solids' meshed lowest point, as without a mesh (Kerf's tight box can lie a little under it),
             // and the meshes moved by the same.
-            var lowest = meshes.Where(m => !m.Imported).Min(m => m.Source!.GetPoints().Min(p => p.Z));
+            var lowest = meshes.Where(m => !m.Imported).Min(m => m.Source!.ToPointArray().Min(p => p.Z));
             if (Math.Abs(lowest) > 1e-9)
             {
                 var by = new Kerf.Geometry.Vector3D(0, 0, -lowest);
-                bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Translate(by) })];
-                faces = [.. faces.Select(f => f.Translate(by))];
+                bodies = [.. bodies.Select(b => b with { Solid = b.Solid.Translated(by) })];
+                faces = [.. faces.Select(f => f.Translated(by))];
                 meshNotes.Clear();
                 meshes = Meshed(bodies, faces, meshNotes);
             }
 
             for (var m = 0; m < target.Meshes.Count; m++)
             {
-                var below = -Boxes.Of(faces[m]).Box.Min.Z; // an imported mesh's faces, flat, which Kerf always bounds
+                var below = -Boxes.Of(faces[m]).Box.Minimum.Z; // an imported mesh's faces, flat, which Kerf always bounds
                 if (below > PrintBelow)
                 {
                     notes.Add(new Notice("swarf.export-mesh-below-bed",
@@ -689,8 +690,8 @@ public static class ShapeExport
     // A shape turned the way up the part prints and moved down by as much as the solids were set down.
     private static Shape Placed(Shape shape, (Kerf.Geometry.Vector3D Axis, double Degrees)? turn, double down)
     {
-        var turned = turn is var (axis, degrees) ? shape.Rotate(new Axis(Kerf.Geometry.Point3D.Origin, axis), degrees) : shape;
-        return down != 0 ? turned.Translate(new Kerf.Geometry.Vector3D(0, 0, -down)) : turned;
+        var turned = turn is var (axis, degrees) ? shape.Rotated(new Axis(Kerf.Geometry.Point3D.Origin, axis), degrees) : shape;
+        return down != 0 ? turned.Translated(new Kerf.Geometry.Vector3D(0, 0, -down)) : turned;
     }
 
     // The solids turned the way up they print and set down on Z = 0, by Kerf's tight bounds: a STEP's, and a mesh file's
@@ -721,7 +722,7 @@ public static class ShapeExport
         if (target.Turn is var (axis, degrees))
         {
             var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
-            solids = [.. solids.Select(s => s.Rotate(turn, degrees))];
+            solids = [.. solids.Select(s => s.Rotated(turn, degrees))];
         }
 
         if (!SetDown(target))
@@ -729,8 +730,8 @@ public static class ShapeExport
             return (solids, 0);
         }
 
-        var lowest = solids.Min(s => Boxes.Of(s).Box.Min.Z);
-        return Math.Abs(lowest) > 0 ? ([.. solids.Select(s => s.Translate(new Kerf.Geometry.Vector3D(0, 0, -lowest)))], lowest) : (solids, 0);
+        var lowest = solids.Min(s => Boxes.Of(s).Box.Minimum.Z);
+        return Math.Abs(lowest) > 0 ? ([.. solids.Select(s => s.Translated(new Kerf.Geometry.Vector3D(0, 0, -lowest)))], lowest) : (solids, 0);
     }
 
     // The meshes checked, written by Kerf's writers as they are (Kerf 0.10.0, its decision 4703): an STL of every body's
@@ -747,8 +748,8 @@ public static class ShapeExport
         using var stream = new MemoryStream();
         var result = format == ShapeFormat.Stl
             ? Kerf.Exchange.Stl.Write(Kerf.Exchange.ModelNode.Assembly(parts), stream,
-                                      new Kerf.Exchange.StlWriteOptions { Producer = StlHeader, Tolerance = tolerance, Angle = angle }, cancellationToken)
-            : Kerf.Exchange.ThreeMf.Write(parts, stream, new Kerf.Exchange.ThreeMfWriteOptions { Producer = Mark, Tolerance = tolerance, Angle = angle }, cancellationToken);
+                                      new Kerf.Exchange.StlWriteOptions { Producer = StlHeader, LinearDeflection = tolerance, AngularDeflection = angle }, cancellationToken)
+            : Kerf.Exchange.ThreeMf.Write(parts, stream, new Kerf.Exchange.ThreeMfWriteOptions { Producer = Mark, LinearDeflection = tolerance, AngularDeflection = angle }, cancellationToken);
         if (result.IsFailure)
         {
             throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.", "swarf.export-kerf-refused")

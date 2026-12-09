@@ -277,8 +277,8 @@ public sealed class EditableDrawingTests
         var part = Assert.IsType<PartValue>(results[extrude.Id]).Part;
         Assert.Equal((400 - 100) * 5, part.Volume, 6);
         var box = ((Shape)part).Bounds();
-        Assert.Equal(0, box.Min.Z, 9);
-        Assert.Equal(5, box.Max.Z, 9);
+        Assert.Equal(0, box.Minimum.Z, 9);
+        Assert.Equal(5, box.Maximum.Z, 9);
     }
 
     // ----- Never approximated: refused, naming the curve

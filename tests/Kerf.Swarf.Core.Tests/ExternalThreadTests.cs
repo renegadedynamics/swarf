@@ -72,7 +72,7 @@ public sealed class ExternalThreadTests
 
     // What lies above a height: the part cut by a box from there up.
     private static double Volume(Part part, double above) =>
-        part.Common(new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, above)))).Value.Volume;
+        part.Intersect(new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, above)))).Value.Volume;
 
     [Fact]
     public async Task A_thread_to_a_length_stops_there()

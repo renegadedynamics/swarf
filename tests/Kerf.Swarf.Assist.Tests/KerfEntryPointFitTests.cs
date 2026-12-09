@@ -1,3 +1,4 @@
+using Kerf.Meshing;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
@@ -57,7 +58,7 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
     {
         var block = Box("block");
         var state = await Worked(Graph.Of(block));
-        using (KerfSeam.Adding(Inexact(), Diagnostic.Warning(Kerf.Meshing.Mesher.PointsUnshared, "Kerf's words.")))
+        using (KerfSeam.Adding(Inexact(), Diagnostic.Warning(MeshDiagnostics.PointsUnshared, "Kerf's words.")))
         {
             var report = PrintChecks.Run(state, Printer.Default, cancellationToken: Token);
             Assert.Contains(report.Unchecked, u => u.StartsWith("Kerf kept an approximation in the mesh of ", StringComparison.Ordinal) &&

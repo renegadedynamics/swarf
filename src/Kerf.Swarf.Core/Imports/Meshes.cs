@@ -388,7 +388,7 @@ public sealed record MeshHealth
 
         // Whether Kerf turned a whole piece round, by its code: a piece facing in that Kerf took as a cavity wasn't.
         var insideOut = measured.Diagnostics.Any(d => d.Code.Value == "mesh.inside-out");
-        return (properties.Mass, properties.Error ?? 0, turned.Count == 0 ? null : string.Join(", ", turned), null, insideOut);
+        return (properties.Mass, properties.EstimatedError ?? 0, turned.Count == 0 ? null : string.Join(", ", turned), null, insideOut);
     }
 
     // How many of a mesh's pieces (triangles joined by edges) enclose a negative volume by their winding: face in.

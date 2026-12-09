@@ -25,7 +25,7 @@ namespace Kerf.Swarf.App.Views;
 public sealed partial class ModelView : UserControl
 {
     // Meshes by solid, so going back to a node doesn't mesh it again; dropped with the solid.
-    private static readonly ConditionalWeakTable<ModelShape, Task<ShapeMesh>> Meshes = new();
+    private static readonly ConditionalWeakTable<ModelShape, Task<ViewerMesh>> Meshes = new();
 
     // The solids Kerf can't bound (ViewTolerances), meshed by their edges' extent, so the status line says so while one is shown.
     // Each with what the status line says of it (ViewTolerances.Said): no box finite, or only a coarser one.
@@ -33,7 +33,7 @@ public sealed partial class ModelView : UserControl
 
     /// <summary>A solid's mesh for the view, off the UI thread, once: at Kerf's own tolerances where Kerf can bound it, and
     /// by its edges' extent where it can't (a damaged face), which is remembered to be said.</summary>
-    private static Task<ShapeMesh> MeshOf(ModelShape shape) => Meshes.GetValue(shape, p => Task.Run(() =>
+    private static Task<ViewerMesh> MeshOf(ModelShape shape) => Meshes.GetValue(shape, p => Task.Run(() =>
     {
         var (tolerances, bounded) = ViewTolerances.For(p);
         if (!bounded)
@@ -1833,7 +1833,7 @@ public sealed partial class ModelView : UserControl
         if (mode is null && ScalingPicture() is { } picture)
         {
             // Picking a reference image's two points: a click is a point on its plane, never a pick of the model.
-            var normal = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3((float)picture.Plane.ZDir.X, (float)picture.Plane.ZDir.Y, (float)picture.Plane.ZDir.Z));
+            var normal = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3((float)picture.Plane.ZDirection.X, (float)picture.Plane.ZDirection.Y, (float)picture.Plane.ZDirection.Z));
             var origin = new System.Numerics.Vector3((float)picture.Plane.Origin.X, (float)picture.Plane.Origin.Y, (float)picture.Plane.Origin.Z);
             Session.DrawingPlane = new System.Numerics.Plane(normal, -System.Numerics.Vector3.Dot(normal, origin));
         }

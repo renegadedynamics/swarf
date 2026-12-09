@@ -60,7 +60,7 @@ public sealed class SketchPlaneCarryTests
         foreach (var v in sketch.Sketch.Vertices().Select(v => v.Point))
         {
             var (dx, dy, dz) = (v.X - f.Origin.X, v.Y - f.Origin.Y, v.Z - f.Origin.Z);
-            var (x, y, z) = (dx * f.XDir.X + dy * f.XDir.Y + dz * f.XDir.Z, dx * f.YDir.X + dy * f.YDir.Y + dz * f.YDir.Z, dx * f.ZDir.X + dy * f.ZDir.Y + dz * f.ZDir.Z);
+            var (x, y, z) = (dx * f.XDirection.X + dy * f.XDirection.Y + dz * f.XDirection.Z, dx * f.YDirection.X + dy * f.YDirection.Y + dz * f.YDirection.Z, dx * f.ZDirection.X + dy * f.ZDirection.Y + dz * f.ZDirection.Z);
             Assert.True(Math.Abs(z) < 1e-6, $"{what}: a corner {z} off the frame's plane");
             Assert.True((Math.Abs(x - x0) < 1e-6 || Math.Abs(x - x1) < 1e-6) && (Math.Abs(y - y0) < 1e-6 || Math.Abs(y - y1) < 1e-6),
                 $"{what}: a corner at ({x}, {y}) in the frame, not one drawn");
@@ -108,7 +108,7 @@ public sealed class SketchPlaneCarryTests
         var exported = Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(graph)));
         Assert.Equal(app.Part.Volume, exported.Volume, 9);
         var (a, b) = (app.Part.Bounds(), exported.Bounds());
-        Assert.True(Math.Abs(a.Min.X - b.Min.X) < 1e-6 && Math.Abs(a.Max.Y - b.Max.Y) < 1e-6 && Math.Abs(a.Max.Z - b.Max.Z) < 1e-6, $"{a.Min}–{a.Max} against {b.Min}–{b.Max}");
+        Assert.True(Math.Abs(a.Minimum.X - b.Minimum.X) < 1e-6 && Math.Abs(a.Maximum.Y - b.Maximum.Y) < 1e-6 && Math.Abs(a.Maximum.Z - b.Maximum.Z) < 1e-6, $"{a.Minimum}–{a.Maximum} against {b.Minimum}–{b.Maximum}");
     }
 
     public static TheoryData<string, string> Carryings()

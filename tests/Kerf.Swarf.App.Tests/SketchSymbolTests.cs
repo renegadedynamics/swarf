@@ -54,7 +54,7 @@ public sealed class SketchSymbolTests
         }
 
         ModelShape cylinder = pin;
-        var rim = Enumerable.Range(0, cylinder.Edges().Count).First(i => cylinder.Edges()[i].GeomType == GeomType.Circle);
+        var rim = Enumerable.Range(0, cylinder.Edges().Count).First(i => cylinder.Edges()[i].GeomType == GeometryKind.Circle);
         var headline = Measuring.Picks(pin, [new Kerf.Swarf.Scene.ElementRef("x", Kerf.Swarf.Scene.ElementKind.Edge, rim)], Kerf.Swarf.Core.Values.Settings.Default, "pin").Headline;
         Assert.Contains(Kerf.Swarf.State.SketchView.DiameterMark, headline, StringComparison.Ordinal);
     }

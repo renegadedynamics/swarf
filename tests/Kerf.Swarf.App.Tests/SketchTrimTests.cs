@@ -33,7 +33,7 @@ public sealed class SketchTrimTests
     {
         var view = View(s);
         Assert.DoesNotContain("Not solved", view.State, StringComparison.Ordinal);
-        Assert.True(view.Solution.Issues.Length == 0, string.Join("\n", view.Solution.Issues.Select(i => $"{i.Code.Value}: {i.Message}")));
+        Assert.True(view.Solution.Diagnostics.Length == 0, string.Join("\n", view.Solution.Diagnostics.Select(i => $"{i.Code.Value}: {i.Message}")));
     }
 
     private static async Task Click(PumpedStore store, double x, double y)

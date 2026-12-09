@@ -1,3 +1,4 @@
+using Kerf.Exchange;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
@@ -17,12 +18,12 @@ public static class MeshImport
     public const long MaxTriangles = 10_000_000;
 
     /// <summary>The units a mesh may be read in, by key, with their size in millimetres and Kerf's unit.</summary>
-    public static IReadOnlyList<(string Key, string Name, double Millimetres, Unit Unit)> Units { get; } =
+    public static IReadOnlyList<(string Key, string Name, double Millimetres, LengthUnit Unit)> Units { get; } =
     [
-        ("mm", "Millimetres", 1, Unit.Millimeter),
-        ("cm", "Centimetres", 10, Unit.Centimeter),
-        ("m", "Metres", 1000, Unit.Meter),
-        ("in", "Inches", 25.4, Unit.Inch),
+        ("mm", "Millimetres", 1, LengthUnit.Millimeter),
+        ("cm", "Centimetres", 10, LengthUnit.Centimeter),
+        ("m", "Metres", 1000, LengthUnit.Meter),
+        ("in", "Inches", 25.4, LengthUnit.Inch),
     ];
 
     /// <summary>The warning that an STL's unit wasn't given, so it was read as millimetres (C28).</summary>
@@ -176,7 +177,7 @@ public static class MeshImport
         // three numbers, a facet missing its lines, or text that ends inside a facet is refused naming its line
         // (exchange.malformed); a corner that isn't finite, naming its triangle (exchange.not-finite); text with no closing
         // "endsolid" is read with a warning (exchange.unterminated), said below.
-        var options = new ImportOptions { Limits = new ImportLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles) };
+        var options = new ImportOptions { Limits = new ReadLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles) };
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         var read = Importers.ImportStl(stream, u.Unit, options, cancellationToken);
         if (!read.TryGetValue(out var model))
@@ -375,9 +376,9 @@ public static class MeshImport
     /// </summary>
     public static Face? FaceOf(Triangles mesh, CancellationToken cancellationToken)
     {
-        var options = new ImportOptions { Limits = new ImportLimits(MaxBytes: long.MaxValue, MaxTriangles: MaxTriangles) };
+        var options = new ImportOptions { Limits = new ReadLimits(MaxBytes: long.MaxValue, MaxTriangles: MaxTriangles) };
         using var stream = new MemoryStream(Stl(mesh), writable: false);
-        return Importers.ImportStl(stream, Unit.Millimeter, options, cancellationToken).TryGetValue(out var model) ? model.SingleFace() : null;
+        return Importers.ImportStl(stream, LengthUnit.Millimeter, options, cancellationToken).TryGetValue(out var model) ? model.SingleFace() : null;
     }
 
     /// <summary>
@@ -489,7 +490,7 @@ public static class MeshImport
         int p = 0, c = 0, first = 0;
         foreach (var f in shown.Faces)
         {
-            foreach (var x in f.Positions.Span)
+            foreach (var x in f.NodePositions.Span)
             {
                 positions[p++] = x;
             }

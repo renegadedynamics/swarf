@@ -86,7 +86,7 @@ public static partial class Commands
 
         var f = faces[face];
         var origin = new Vector3((float)frame.Origin.X, (float)frame.Origin.Y, (float)frame.Origin.Z);
-        var normal = Vector3.Normalize(new Vector3((float)frame.ZDir.X, (float)frame.ZDir.Y, (float)frame.ZDir.Z));
+        var normal = Vector3.Normalize(new Vector3((float)frame.ZDirection.X, (float)frame.ZDirection.Y, (float)frame.ZDirection.Z));
         var on = clicked - normal * Vector3.Dot(clicked - origin, normal);
         var edges = solid.Edges();
         int IndexOf(Edge e)
@@ -116,7 +116,7 @@ public static partial class Commands
                 // the warning is said with the spot used instead.
                 return f.IsInside(point, 1e-6) && f.Edges().All(e =>
                 {
-                    var taken = Distances.Between(e, Kerf.Construction.ShapeFactory.At(point));
+                    var taken = Distances.Between(e, Kerf.Construction.ShapeFactory.VertexAt(point));
                     if (taken.Said.Count > 0)
                     {
                         passed ??= $"A centre near the click wasn't used: Kerf couldn't measure it clear of the face's edges without a warning ({taken.Said[0].Message})";
@@ -135,7 +135,7 @@ public static partial class Commands
         var candidates = new List<(HoleSpot Spot, int Order)>();
         var centre = f.Center();
         candidates.Add((new HoleSpot(HoleSnap.FaceCentre, new Vector3((float)centre.X, (float)centre.Y, (float)centre.Z)), 1));
-        foreach (var e in f.Edges().Where(e => e.GeomType == GeomType.Circle))
+        foreach (var e in f.Edges().Where(e => e.GeomType == GeometryKind.Circle))
         {
             if (IndexOf(e) is var index && index >= 0 && e.ArcCenter is { } c)
             {
@@ -225,8 +225,8 @@ public static partial class Commands
         }
 
         var (dx, dy, dz) = (spot.At.X - frame.Origin.X, spot.At.Y - frame.Origin.Y, spot.At.Z - frame.Origin.Z);
-        var u = dx * frame.XDir.X + dy * frame.XDir.Y + dz * frame.XDir.Z;
-        var v = dx * frame.YDir.X + dy * frame.YDir.Y + dz * frame.YDir.Z;
+        var u = dx * frame.XDirection.X + dy * frame.XDirection.Y + dz * frame.XDirection.Z;
+        var v = dx * frame.YDirection.X + dy * frame.YDirection.Y + dz * frame.YDirection.Z;
         var point = $"point hole ({N(u)}, {N(v)})";
         return spot.Snap switch
         {

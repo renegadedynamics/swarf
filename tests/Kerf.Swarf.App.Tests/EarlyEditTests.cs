@@ -132,7 +132,7 @@ public sealed class EarlyEditOracleTests
         // The right end's corners in place of the left's: the same count, the same kind, another place.
         var place = new SelectorPlace(corners.Id, "edges");
         var right = (Core.Values.EdgesValue)outcome.Raw[place];
-        var swapped = right with { Edges = new Kerf.Modeling.ShapeList<Kerf.Topology.Edge>(right.Of.Edges().Where(e => El.Of(e).Type == Kerf.Modeling.GeomType.Line &&
+        var swapped = right with { Edges = new Kerf.Modeling.ShapeList<Kerf.Topology.Edge>(right.Of.Edges().Where(e => El.Of(e).Type == Kerf.Modeling.GeometryKind.Line &&
             El.Of(e).Along(2) && El.Of(e).FlatAt(0, 40) && El.Of(e).Spans(2, 0, 6))) };
         Assert.Equal(2, swapped.Edges.Count);
         var wrong = outcome with { Raw = new Dictionary<SelectorPlace, Value>(outcome.Raw) { [place] = swapped } };

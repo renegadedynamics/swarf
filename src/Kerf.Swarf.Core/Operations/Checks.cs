@@ -168,7 +168,7 @@ public static class Checks
             return new Spread((p, s) => new Location(new Kerf.Geometry.Vector3D(x * s, y * s, z * s)) * p, step, " mm", "along the Direction", p =>
             {
                 var b = Boxes.Of(p).Box;
-                var along = (from cx in new[] { b.Min.X, b.Max.X } from cy in new[] { b.Min.Y, b.Max.Y } from cz in new[] { b.Min.Z, b.Max.Z }
+                var along = (from cx in new[] { b.Minimum.X, b.Maximum.X } from cy in new[] { b.Minimum.Y, b.Maximum.Y } from cz in new[] { b.Minimum.Z, b.Maximum.Z }
                              select cx * x + cy * y + cz * z).ToList();
                 return along.Max() - along.Min();
             }, false, 0);
@@ -179,13 +179,13 @@ public static class Checks
         /// the solid's box spans seen down the axis apart, the shorter way round, where that is less than half a turn (the
         /// box clear of the axis): each then lies in a wedge of its own.</summary>
         public static Spread Ring(Axis axis, double step, int count, bool whole) =>
-            new((p, s) => p.Rotate(axis, s), step, "°", "round the axis", p => Wedge(p, axis), true, whole ? count : 0);
+            new((p, s) => p.Rotated(axis, s), step, "°", "round the axis", p => Wedge(p, axis), true, whole ? count : 0);
 
         // The angle a solid's box spans about an axis, seen down it: its corners' angles about the axis, from the box's
         // middle's. A box on the axis spans all of it.
         private static double Wedge(Part p, Axis axis)
         {
-            var (o, d) = (axis.Position, axis.Direction);
+            var (o, d) = (axis.Origin, axis.Direction);
             var (ax, ay, az) = (d.X, d.Y, d.Z);
             var b = Boxes.Of(p).Box;
             (double X, double Y, double Z) Across(double x, double y, double z)
@@ -195,7 +195,7 @@ public static class Checks
                 return (vx - t * ax, vy - t * ay, vz - t * az);
             }
 
-            var m = Across((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2);
+            var m = Across((b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2);
             var r = System.Math.Sqrt(m.X * m.X + m.Y * m.Y + m.Z * m.Z);
             if (r < 1e-9)
             {
@@ -205,7 +205,7 @@ public static class Checks
             // A frame square to the axis: u towards the box's middle, w a quarter turn on from it.
             var (ux, uy, uz) = (m.X / r, m.Y / r, m.Z / r);
             var (wx, wy, wz) = (ay * uz - az * uy, az * ux - ax * uz, ax * uy - ay * ux);
-            var angles = (from cx in new[] { b.Min.X, b.Max.X } from cy in new[] { b.Min.Y, b.Max.Y } from cz in new[] { b.Min.Z, b.Max.Z }
+            var angles = (from cx in new[] { b.Minimum.X, b.Maximum.X } from cy in new[] { b.Minimum.Y, b.Maximum.Y } from cz in new[] { b.Minimum.Z, b.Maximum.Z }
                           let v = Across(cx, cy, cz)
                           select System.Math.Atan2(v.X * wx + v.Y * wy + v.Z * wz, v.X * ux + v.Y * uy + v.Z * uz) * 180 / System.Math.PI).ToList();
             return angles.Max() - angles.Min();
@@ -247,7 +247,7 @@ public static class Checks
                 Asked asked;
                 try
                 {
-                    asked = Ask(shape.Common(moved), shape.Shape, moved);
+                    asked = Ask(shape.Intersect(moved), shape.Shape, moved);
                 }
                 catch (KerfFaulted fault)
                 {
@@ -414,22 +414,22 @@ public static class Checks
         static bool Across(double a0, double a1, double b0, double b1) => System.Math.Min(a1, b1) - System.Math.Max(a0, b0) > hair;
         var items = shape.Solids().Select(s => (N: 0, S: (Kerf.Topology.Shape)s))
                          .Concat(copies.SelectMany((c, k) => c.Solids().Select(s => (N: k + 1, S: (Kerf.Topology.Shape)s))))
-                         .Select(x => (x.N, x.S, B: Boxes.Of(x.S).Box)).OrderBy(x => x.B.Min.X).ThenBy(x => x.N).ToList();
+                         .Select(x => (x.N, x.S, B: Boxes.Of(x.S).Box)).OrderBy(x => x.B.Minimum.X).ThenBy(x => x.N).ToList();
         var crossing = new System.Collections.Generic.SortedSet<(int, int)>();
         // Pairs of copies whose Boolean Kerf left in doubt (Ask): never taken as apart, said as pairs that may overlap.
         var doubted = new System.Collections.Generic.SortedSet<(int, int)>();
         var own = false;
         for (var a = 0; a < items.Count; a++)
         {
-            for (var b = a + 1; b < items.Count && items[b].B.Min.X <= items[a].B.Max.X - hair; b++)
+            for (var b = a + 1; b < items.Count && items[b].B.Minimum.X <= items[a].B.Maximum.X - hair; b++)
             {
                 var (p, q) = (items[a], items[b]);
-                if (!Across(p.B.Min.Y, p.B.Max.Y, q.B.Min.Y, q.B.Max.Y) || !Across(p.B.Min.Z, p.B.Max.Z, q.B.Min.Z, q.B.Max.Z))
+                if (!Across(p.B.Minimum.Y, p.B.Maximum.Y, q.B.Minimum.Y, q.B.Maximum.Y) || !Across(p.B.Minimum.Z, p.B.Maximum.Z, q.B.Minimum.Z, q.B.Maximum.Z))
                 {
                     continue;
                 }
 
-                var asked = Ask(new Part(p.S).Common(q.S), p.S, q.S);
+                var asked = Ask(new Part(p.S).Intersect(q.S), p.S, q.S);
                 if (asked.Doubtful)
                 {
                     if (p.N != q.N)
@@ -669,8 +669,8 @@ public static class Checks
             }
         }
 
-        var least = inexact ? 0 : lower ?? distance.Value - distance.Allowance;
-        return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(least, distance.Value)), lower is null && !inexact, distance.Allowance) { Approximated = inexact };
+        var least = inexact ? 0 : lower ?? distance.Value - distance.Uncertainty;
+        return new Apart(distance.Value, System.Math.Max(0, System.Math.Min(least, distance.Value)), lower is null && !inexact, distance.Uncertainty) { Approximated = inexact };
     }
 
     /// <summary>
@@ -705,7 +705,7 @@ public static class Checks
 
     /// <summary>Whether a shape comes within <paramref name="within"/> of a point, as <see cref="Near(Kerf.Topology.Shape, Kerf.Topology.Shape, double, System.Func{Apart, bool})"/>.</summary>
     public static bool Near(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point, double within, System.Func<Apart, bool> unsure) =>
-        Near(a, Kerf.Construction.ShapeFactory.At(point), within, unsure);
+        Near(a, Kerf.Construction.ShapeFactory.VertexAt(point), within, unsure);
 
     /// <summary>
     /// Kerf's distance between two shapes as <see cref="Apart"/>. Where Kerf fails, its failure is raised as its own
@@ -821,10 +821,10 @@ public static class Checks
                                                   System.Array.IndexOf(MadeAgainExactly, d.Code.Value) < 0);
 
     /// <summary>Kerf's distance from a shape to a point as <see cref="Apart"/>, as <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/>.</summary>
-    public static Apart Measured(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point) => Measured(a, Kerf.Construction.ShapeFactory.At(point));
+    public static Apart Measured(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point) => Measured(a, Kerf.Construction.ShapeFactory.VertexAt(point));
 
     /// <summary>Whether a shape comes within <paramref name="within"/> of a point, as <see cref="Within(Kerf.Topology.Shape, Kerf.Topology.Shape, double, string)"/>.</summary>
-    public static bool Within(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point, double within, string what) => Within(a, Kerf.Construction.ShapeFactory.At(point), within, what);
+    public static bool Within(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point, double within, string what) => Within(a, Kerf.Construction.ShapeFactory.VertexAt(point), within, what);
 
     /// <summary>
     /// A small distance as Swarf says it: three significant figures, at least four places, never nought for one that isn't,

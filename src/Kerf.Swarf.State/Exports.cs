@@ -518,7 +518,7 @@ public static class Exports
     // A face as an outline, in its own plane seen from outside the part; a face that isn't flat is refused.
     private static Outline Flat(Face face, string label, ExportSettings settings)
     {
-        if (face.IsPlanar is null)
+        if (face.TryGetPlane is null)
         {
             throw new ShapeExportException($"{label} isn't flat ({face.GeomType.ToString().ToLowerInvariant()}), so it has no true-size outline.",
                                            "swarf.export-face-not-flat")

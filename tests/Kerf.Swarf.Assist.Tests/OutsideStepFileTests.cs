@@ -71,8 +71,8 @@ public sealed class OutsideStepFileTests : IDisposable
         // usual one, the solid's at 1e-5, and one doubt, the solid's.
         var read = Importers.ImportStep(Nist("nist_ctc_02_asme1_ap203.stp"), cancellationToken: TestContext.Current.CancellationToken);
         var solid = ((Shape)read.Value.Shape).AllSolids().Single();
-        var a = (Shape)new Box(10, 10, 10).Translate(new Vector3D(1000, 0, 0)).Shape;
-        var b = (Shape)new Box(1, 2, 3).Translate(new Vector3D(-1000, 0, 0)).Shape;
+        var a = (Shape)new Box(10, 10, 10).Translated(new Vector3D(1000, 0, 0)).Shape;
+        var b = (Shape)new Box(1, 2, 3).Translated(new Vector3D(-1000, 0, 0)).Shape;
         var figure = Core.Operations.Volumes.Of(new Part([a, (Shape)solid, b]));
 
         Assert.False(figure.Confirmed);

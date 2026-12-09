@@ -90,9 +90,9 @@ public sealed class UnconfirmedFigureTests
     {
         // Kerf's volume of a compound adds its solids' and shells' alone (CompoundExtensions.VolumeOf): a loose face adds
         // nothing. Integrated whole, coarser, the box and the face read 660.71 "(unconfirmed)", where Kerf says 1000.
-        var face = (Kerf.Topology.Shape)new Box(2, 3, 4).Translate(new Kerf.Geometry.Vector3D(20, 0, 0)).Faces().First();
+        var face = (Kerf.Topology.Shape)new Box(2, 3, 4).Translated(new Kerf.Geometry.Vector3D(20, 0, 0)).Faces().First();
         var box = (Kerf.Topology.Shape)new Box(10, 10, 10).Shape;
-        var other = (Kerf.Topology.Shape)new Box(1, 2, 3).Translate(new Kerf.Geometry.Vector3D(-20, 0, 0)).Shape;
+        var other = (Kerf.Topology.Shape)new Box(1, 2, 3).Translated(new Kerf.Geometry.Vector3D(-20, 0, 0)).Shape;
         var part = new Part([box, face, other]);
         var usual = part.Volume;
         Assert.Equal(1006, usual, 1e-9);

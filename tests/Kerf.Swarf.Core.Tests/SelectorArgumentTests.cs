@@ -279,7 +279,7 @@ public sealed class SelectorArgumentTests
     {
         var (plate, count, cut, fillet) = (new NodeReference(new NodeId("plate")), new NodeReference(new NodeId("count")),
             new NodeReference(new NodeId("cut")), new NodeReference(new NodeId("fillet")));
-        var steps = SelectorSteps.Of([new MadeBy(cut), GroupStep.AlongAxis(SelectorStep.Axis("X"), count), new TypeStep(GeomType.Line)]);
+        var steps = SelectorSteps.Of([new MadeBy(cut), GroupStep.AlongAxis(SelectorStep.Axis("X"), count), new TypeStep(GeometryKind.Line)]);
         var selector = new Selector(Selects.Edges, cut, steps, null);
 
         // Its shape, then each argument each step holds: an axis and a place among them.

@@ -194,7 +194,7 @@ public sealed class SelectorTextTests
         Assert.Equal(Selects.Edges, selector.Selects);
         Assert.Equal(new NodeReference(Named(w, "block").Id), selector.Of);
         Assert.Equal(
-            [new TypeStep(GeomType.Line), new ParallelStep(SelectorStep.Axis("Z")), GroupStep.ByMeasure(ShapeKey.Length, -2)],
+            [new TypeStep(GeometryKind.Line), new ParallelStep(SelectorStep.Axis("Z")), GroupStep.ByMeasure(ShapeKey.Length, -2)],
             selector.Steps!.Steps);
 
         // A path, a loop from inside it, a function's input and a selector node's own: each the argument it says.

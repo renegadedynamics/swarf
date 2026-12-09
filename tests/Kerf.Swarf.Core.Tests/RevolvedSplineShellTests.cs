@@ -98,7 +98,7 @@ public sealed class RevolvedSplineShellTests
         Assert.InRange(shell.Volume, expected * (1 - 2e-7), expected * (1 + 2e-7));
 
         // The wall: the inside's offset face, at a grid of points, each the thickness from the side (r = √(x² + z²) about Y).
-        var inside = shell.Faces().Where(f => f.GeomType == GeomType.Offset).ToList();
+        var inside = shell.Faces().Where(f => f.GeomType == GeometryKind.Offset).ToList();
         Assert.NotEmpty(inside);
         var worst = 0.0;
         foreach (var face in inside)
@@ -196,7 +196,7 @@ public sealed class RevolvedSplineShellTests
         var last = results[nodes[^1].Id];
         Say(last);
         var made = Assert.IsType<PartValue>(last);
-        Assert.Contains(made.Part.Faces(), f => f.GeomType == GeomType.Offset);
+        Assert.Contains(made.Part.Faces(), f => f.GeomType == GeometryKind.Offset);
         // The figure shown is the fine one: the whole integrated to 1e-10, or, joined to a box apart (two bodies), the sum of
         // each's (Volumes): the shell's own 7126.212684 and the box's 1000, where the two integrated as one read 8126.212630
         // (6.6e-9 apart, both 2.6e-7 from Pappus; the sum is the shell's figure exactly).
@@ -235,7 +235,7 @@ public sealed class RevolvedSplineShellTests
         var overlap = Assert.Single(placed.Warnings, w => w.Code == Operations.Placing.Overlaps);
         // The overlap worked here: the placed box's common part with the shell, measured to 1e-10, and Kerf's usual figure.
         var bowl = ((PartValue)results[shell.Id]).Part;
-        var shared = placed.Part.Common(bowl).Value;
+        var shared = placed.Part.Intersect(bowl).Value;
         var finer = ((Kerf.Topology.Shape)shared).IntegrateVolume(new MassOptions { Tolerance = 1e-10 });
         static string F(double x) => Math.Round(x, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         TestContext.Current.TestOutputHelper?.WriteLine($"overlap: to 1e-10 {finer}, Kerf's usual {shared.Volume}");
@@ -303,8 +303,8 @@ public sealed class RevolvedSplineShellTests
         var side = Leaning.Select(p => P(p.R, p.Z)).ToList();
         var outline = new Curve().Add([new Bezier(side), new Polyline(side[^1], P(0, Height), P(0, 0), side[0])]).Value;
         var bowl = Kerf.Modeling.Operations.Revolve(Kerf.Modeling.Operations.MakeFace(outline).Value, Axis.Y, 360).Value;
-        var top = bowl.Faces().Where(f => f.GeomType == GeomType.Plane).MaxBy(f => f.Center().Y)!;
-        return Kerf.Modeling.Operations.Offset(bowl, t, new Kerf.Modeling.Operations.OffsetOptions { Openings = [top] }).Value;
+        var top = bowl.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Y)!;
+        return Kerf.Modeling.Operations.Offset(bowl, t, new Kerf.Modeling.Operations.ModelOffsetOptions { Openings = [top] }).Value;
     }
 
     [Fact]
@@ -317,7 +317,7 @@ public sealed class RevolvedSplineShellTests
         var shell = Node("op.shell", ("openings", Select("select.faces", Ref(round), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(2)), ("side", Choice("inside")));
         var results = await new Evaluator().Evaluate(await Filled(Graph.Of(box, round, shell)), Token);
         var made = Assert.IsType<PartValue>(results[shell.Id]);
-        Assert.DoesNotContain(made.Part.Faces(), f => f.GeomType == GeomType.Offset);
+        Assert.DoesNotContain(made.Part.Faces(), f => f.GeomType == GeometryKind.Offset);
         var shown = Operations.Volumes.Of(made.Part);
         Assert.True(shown.Confirmed);
         Assert.Equal(made.Part.Volume, shown.Value);

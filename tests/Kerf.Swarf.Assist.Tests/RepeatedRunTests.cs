@@ -57,7 +57,7 @@ public sealed class RepeatedRunTests
         {
             var drawn = await Worked(graph);
             var part = PrintFace.Printed(drawn)!.Value.Shape;
-            var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.IsPlanar is not null).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
+            var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane is not null).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
             var findings = PrintChecks.Run(await Worked(PrintFace.PutOnBed(drawn, part, top).Graph), Printer.Default, cancellationToken: Token).Findings;
 
             var holed = findings.Where(f => f.Code == "swarf.print-bridge-hole").OrderBy(f => f.Region!.Centre.X).ToList();

@@ -148,7 +148,7 @@ public sealed class NewAfterSketchTests
         // The ring is about the plane's own line: along it, the square's own y (5 to 15) or x (10 to 20) from the origin.
         var results = await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken);
         var frame = FrameOf(s, results);
-        var along = axis == "horizontal" ? frame.XDir : frame.YDir;
+        var along = axis == "horizontal" ? frame.XDirection : frame.YDirection;
         var (lo, hi) = axis == "horizontal" ? (10.0, 20.0) : (5.0, 15.0);
         var span = Span(part.Part, frame.Origin, along);
         Assert.Equal(lo, span.Min, 6);
@@ -308,7 +308,7 @@ public sealed class NewAfterSketchTests
         var part = Assert.IsType<PartValue>(results[s.Selected!.Value]);
         Assert.Equal(Ring, part.Part.Volume, 3);
         var frame = FrameOf(s, results);
-        var span = Span(part.Part, frame.Origin, frame.YDir);
+        var span = Span(part.Part, frame.Origin, frame.YDirection);
         Assert.Equal(5, span.Min, 6);
         Assert.Equal(15, span.Max, 6);
 
@@ -359,7 +359,7 @@ public sealed class NewAfterSketchTests
         var results = await new Evaluator().Evaluate(other.Graph, TestContext.Current.CancellationToken);
         var turned = Assert.IsType<PartValue>(results[paste.Id]);
         Assert.Equal(Ring, turned.Part.Volume, 3);
-        Assert.Equal(15, turned.Part.Bounds().Max.Z, 6); // about YZ's vertical, Z: the square's own y from 5 to 15
+        Assert.Equal(15, turned.Part.Bounds().Maximum.Z, 6); // about YZ's vertical, Z: the square's own y from 5 to 15
     }
 
     [Fact]

@@ -166,7 +166,7 @@ static partial class Boxes
     /// </summary>
     public static Kerf.Geometry.ShapeBox Kerfs(Shape shape, bool optimal)
     {
-        var read = Kerf.Measurement.MeasureOperations.CheckedBoundingBox(shape, optimal);
+        var read = Kerf.Measurement.MeasureOperations.CheckedBounds(shape, optimal);
         // <not-exported>
 #if !SWARF_SCENE
         // A test's throw at the box read (KerfSeam.Throwing("box", …)), or a failure planted there, as Kerf would throw it
@@ -304,7 +304,7 @@ static partial class Boxes
     /// <summary>
     /// The tolerances to mesh a shape at for viewing (the view, Show, the pictures' fineness), and whether its size is
     /// known (false, to be said, wherever it isn't, even where it is meshed by a coarser box). Kerf's own
-    /// (<see cref="MeshTolerances.For"/>), to the bit, wherever the tight box is known or measured; where it isn't, Kerf's
+    /// (<see cref="MeshOptions.For"/>), to the bit, wherever the tight box is known or measured; where it isn't, Kerf's
     /// estimate from a box that falls back (from Kerf 0.10.0-offline.22, its decision 5052, Swarf's request 66 (b)): a
     /// thousandth of the enclosure Kerf holds it by, else of its edges' extent, which bounds where its faces meet but not
     /// the faces themselves (a face may bulge past it), a fineness for drawing, never a size. Read as a result, as the seam
@@ -312,12 +312,12 @@ static partial class Boxes
     /// finite box, and no edge with an extent), as no fineness would then be sensible, and a mesh at a guessed one (a
     /// micron on a face of unknown size) could run for ever, and where Kerf refused to work out the box.
     /// </summary>
-    public static (MeshTolerances Tolerances, bool Known) ViewTolerances(IShape shape)
+    public static (MeshOptions Tolerances, bool Known) ViewTolerances(IShape shape)
     {
         var s = shape.AsShape();
         if (s.IsEmpty)
         {
-            return (new MeshTolerances(Sizeless, Angular), true);
+            return (new MeshOptions(Sizeless, Angular), true);
         }
 
         // A fineness only: a measured box's note isn't carried, as nothing is sized or placed by it.
@@ -343,11 +343,11 @@ static partial class Boxes
             throw new InvalidOperationException("Kerf can't bound the shape (a damaged face) or say how far its edges reach, so it can't be meshed to be drawn.");
         }
 
-        return (new MeshTolerances(estimated, Angular), false);
+        return (new MeshOptions(estimated, Angular), false);
     }
 
     /// <summary>The shape's mesh for viewing, at <see cref="ViewTolerances"/>.</summary>
-    public static Kerf.Modeling.ShapeMesh Triangulated(IShape shape) => shape.Triangulate(ViewTolerances(shape).Tolerances);
+    public static Kerf.Modeling.ViewerMesh Triangulated(IShape shape) => shape.Triangulate(ViewTolerances(shape).Tolerances);
 
     /// <summary>
     /// The mesh options for a picture of a shape (Kerf's renderer's own: a thousandth of its loose box's size, or where
@@ -365,5 +365,5 @@ static partial class Boxes
         return (options, Loose(shape).IsKnown);
     }
 
-    private static MeshTolerances Fineness(double diagonal) => new(diagonal > Constants.Tolerance ? diagonal * Deviation / 100 : Sizeless, Angular);
+    private static MeshOptions Fineness(double diagonal) => new(diagonal > Constants.Tolerance ? diagonal * Deviation / 100 : Sizeless, Angular);
 }

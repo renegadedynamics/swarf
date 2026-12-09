@@ -122,7 +122,7 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
     private static (Part Part, List<Threads.Finding> Said) Cut(double major, double pitch, double allowance, double length, bool through, bool left)
     {
         var side = 3 * major + 10;
-        var plate = new Box(side, side, through ? length : length + 2 * major, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        var plate = new Box(side, side, through ? length : length + 2 * major, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         var said = new List<Threads.Finding>();
         var part = Threads.Tapped(plate, [new Location()], "the size", major, pitch, allowance, through, through ? 0 : length, null, left, leadIn: true, said);
         return (part, said);
@@ -234,10 +234,10 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
         // diameters, the whole four diameters. Cut once (Kerf 0.10.0-offline.5): valid, one solid, never thread-wrong.
         var row = TableLibrary.Swarf.Rows(TableKind.Threads).Single(r => r.Key == key);
         var (major, pitch) = (row.Number("major"), row.Number("pitch"));
-        var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Min));
-        var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, major)));
+        var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
+        var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, major)));
         var bolt = head.Add([shank.Shape]).Value;
-        var face = bolt.Faces().Where(f => f.GeomType == GeomType.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
+        var face = bolt.Faces().Where(f => f.GeomType == GeometryKind.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
         var what = $"bolt {key} {(length > 0 ? $"{length:0.##} mm" : "whole")}, allowance {allowance}, {(left ? "left" : "right")}";
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try

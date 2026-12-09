@@ -57,7 +57,7 @@ public sealed class SketchCopiesInTheSolveTests
     {
         var solution = Solved(Free("pattern-line row of hole count 2 spacing 10 mm", "distance hole.center row[1]/hole.center = 10 mm"));
         Assert.Equal(1, solution.DegreesOfFreedom);
-        Assert.Contains(solution.Issues, i => i.Code == SketchCodes.Redundant);
+        Assert.Contains(solution.Diagnostics, i => i.Code == SketchingDiagnostics.Redundant);
     }
 
     [Fact]
@@ -161,7 +161,7 @@ public sealed class SketchCopiesInTheSolveTests
     public void An_offsets_curve_dimensioned_from_its_own_source_is_always_true_and_moves_nothing()
     {
         var solution = Solved(Box + "\noffset wall of bottom right top left distance 2 mm outside\ndistance wall/top.start top = 2 mm");
-        Assert.Contains(solution.Issues, i => i.Code == SketchCodes.Redundant);
+        Assert.Contains(solution.Diagnostics, i => i.Code == SketchingDiagnostics.Redundant);
         // The box is fully placed, and stays so: copies add no freedom.
         Assert.Equal(0, solution.DegreesOfFreedom);
     }
@@ -231,7 +231,7 @@ public sealed class SketchCopiesInTheSolveTests
         var solving = Solving(text);
         Assert.True(solving.Solved!.Value.TryGetValue(out var start));
         Assert.Contains(start.Entities, e => e.Id == "wall/ch");
-        var step = start.Sketch.Solve(new SketchSolveOptions { Drag = [new SketchDrag("ch.start", new Point2D(40, 19.6))] }, TestContext.Current.CancellationToken);
+        var step = start.Sketch.Solve(new SketchSolveOptions { Drags = [new SketchDrag("ch.start", new Point2D(40, 19.6))] }, TestContext.Current.CancellationToken);
         Assert.True(step.TryGetValue(out var dragged));
         var again = SketchDerived.Again(dragged, start);
         Assert.NotNull(again);
@@ -392,7 +392,7 @@ public sealed class SketchCopiesInTheSolveTests
         Assert.Null(solved.Refused);
         Assert.Equal(2, solved.Solves);
         Assert.True(solved.Result.TryGetValue(out var solution));
-        Assert.Contains(solution.Issues, i => i.Code == SketchCodes.OtherAnswerNear);
+        Assert.Contains(solution.Diagnostics, i => i.Code == SketchingDiagnostics.OtherAnswerNear);
     }
 
     [Fact]
@@ -401,7 +401,7 @@ public sealed class SketchCopiesInTheSolveTests
         var solution = Solved(Plate + "\nfix hole\npattern-line row of hole count 3 spacing 20 mm");
         Assert.Contains(solution.Entities, e => e.Id == SketchDerived.StepOf("row"));
         Assert.DoesNotContain(SketchGeometry.Drawn(solution), e => SketchDerived.IsStep(e.Id));
-        Assert.All(solution.Sketch.Constraints.Where(c => c.IsImage), c => Assert.True(SketchDerived.IsOwn(c.Id)));
+        Assert.All(solution.Sketch.Constraints.Where(c => c.IsCopy), c => Assert.True(SketchDerived.IsOwn(c.Id)));
     }
 
     // Each a sketch that solves with its copies in it, with what is free counted by hand: copies add none.

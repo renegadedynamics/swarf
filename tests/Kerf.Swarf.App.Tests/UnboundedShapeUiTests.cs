@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Kerf.Meshing;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
@@ -50,7 +51,7 @@ public sealed class UnboundedShapeUiTests
     private static int AtEdges(ModelShape bowl)
     {
         var edges = bowl.AsShape().AllEdges().Aggregate(Kerf.Geometry.BoundingBox.Empty, (b, e) => b.Union(Boxes.Of((Shape)e).Box));
-        return bowl.Triangulate(new MeshTolerances(edges.Diagonal * 0.1 / 100, 0.2)).TriangleCount;
+        return bowl.Triangulate(new MeshOptions(edges.Diagonal * 0.1 / 100, 0.2)).TriangleCount;
     }
 
     private static Part Bowl() => new(DamagedShapes.UnboundedBowl().Solids().Select(s => (Shape)s));

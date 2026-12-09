@@ -211,7 +211,7 @@ public static partial class BuiltIn
         Evaluate = i =>
         {
             var p = i.Vector("point");
-            return new AxisValue(i.Axis("axis").WithPosition(new Point3D(p.X, p.Y, p.Z)));
+            return new AxisValue(i.Axis("axis").WithOrigin(new Point3D(p.X, p.Y, p.Z)));
         },
         Export = e => $"AxisThrough({e["axis"]}, {e["point"]})",
     };

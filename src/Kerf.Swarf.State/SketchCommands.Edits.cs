@@ -174,7 +174,7 @@ public static partial class SketchCommands
         var solved = !before.State.StartsWith(NotSolved, StringComparison.Ordinal);
         if (solved && after.State.StartsWith(NotSolved, StringComparison.Ordinal))
         {
-            var clash = Naming(after, ConstrainedSketches.InConflict(after.Solution.Issues));
+            var clash = Naming(after, ConstrainedSketches.InConflict(after.Solution.Diagnostics));
             return new SketchSaid($"{tool} wasn't done: with it, the sketch couldn't be solved{(clash.Length > 0 ? $" ({clash} can't all hold)" : "")}, {left}. " +
                                   "Take away what it would fight, or change a size, then try again.", Problem: true)
             {
@@ -183,15 +183,15 @@ public static partial class SketchCommands
         }
 
         var had = Warnings(before);
-        if (after.Solution.Issues.FirstOrDefault(i => Warnings(after).GetValueOrDefault(i.Code.Value) > had.GetValueOrDefault(i.Code.Value)) is not { } issue)
+        if (after.Solution.Diagnostics.FirstOrDefault(i => Warnings(after).GetValueOrDefault(i.Code.Value) > had.GetValueOrDefault(i.Code.Value)) is not { } issue)
         {
             return null;
         }
 
         var named = Naming(after, issue.Ids);
-        var why = issue.Code == SketchCodes.Redundant
+        var why = issue.Code == SketchingDiagnostics.Redundant
             ? $"with it, {(named.Length > 0 ? named : "something")} would hold what's already held, {left}. Take away one of the two holds first, then try again."
-            : issue.Code == SketchCodes.Ambiguous
+            : issue.Code == SketchingDiagnostics.Ambiguous
                 ? $"with it, {(named.Length > 0 ? named : "two curves")} would only just touch, so how much the sketch is held couldn't be counted for certain, {left}. " +
                   "Join them where they touch first (a Coincident), then try again."
                 : $"it would leave the sketch with a warning{(named.Length > 0 ? $" ({named})" : "")}, {left}.";

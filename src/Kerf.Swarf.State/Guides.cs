@@ -1,3 +1,4 @@
+using Kerf.Construction;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
@@ -56,12 +57,12 @@ public static class Guides
         // Read through the box seam (C32): a part Kerf can't bound has no size to draw a guide by, so it has none (its refusal
         // is caught above), never a sheet 2e100 wide that would move the view's framing.
         var box = Boxes.Of(made).Box;
-        var (lx, ly, lz) = (box.Max.X - box.Min.X, box.Max.Y - box.Min.Y, box.Max.Z - box.Min.Z);
+        var (lx, ly, lz) = (box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y, box.Maximum.Z - box.Minimum.Z);
         // Within the result's box, so the guide never moves the view's framing or its bounds: a sheet as wide as the box
         // is along the plane's own X and Y, a rod as long as the box is along the axis.
         var thin = Math.Max(1, Math.Max(lx, Math.Max(ly, lz))) / 400;
         double Across(Direction3D d) => Math.Max(thin, Math.Abs(lx * d.X) + Math.Abs(ly * d.Y) + Math.Abs(lz * d.Z));
-        var centre = box.Centre;
+        var centre = box.Center;
         switch (node.Operation)
         {
             case "op.mirror" or "op.split":
@@ -72,11 +73,11 @@ public static class Guides
                 }
 
                 // The sheet across the result, centred where the result's middle drops onto the plane.
-                var n = plane.ZDir;
+                var n = plane.ZDirection;
                 var along = (centre.X - plane.Origin.X) * n.X + (centre.Y - plane.Origin.Y) * n.Y + (centre.Z - plane.Origin.Z) * n.Z;
                 var at = new Point3D(centre.X - n.X * along, centre.Y - n.Y * along, centre.Z - n.Z * along);
-                var sheet = new Plane(at, new Vector3D(plane.XDir.X, plane.XDir.Y, plane.XDir.Z), new Vector3D(n.X, n.Y, n.Z));
-                return new Location(sheet) * (Part)new Box(Across(plane.XDir), Across(plane.YDir), thin);
+                var sheet = new Plane(at, new Vector3D(plane.XDirection.X, plane.XDirection.Y, plane.XDirection.Z), new Vector3D(n.X, n.Y, n.Z));
+                return new Location(sheet) * (Part)new Box(Across(plane.XDirection), Across(plane.YDirection), thin);
             }
 
             case "op.pattern-circle" or "op.pattern-line":
@@ -91,7 +92,7 @@ public static class Guides
                 // result's middle, as only its way counts. An arrow at its head says which way: the way the copies run (a
                 // negative spacing turns it round), or the axis's tip, seen from which a positive angle turns anticlockwise.
                 var d = axis.Direction;
-                var through = node.Operation == "op.pattern-line" ? centre : axis.Position;
+                var through = node.Operation == "op.pattern-line" ? centre : axis.Origin;
                 var t = (centre.X - through.X) * d.X + (centre.Y - through.Y) * d.Y + (centre.Z - through.Z) * d.Z;
                 var at = new Point3D(through.X + d.X * t, through.Y + d.Y * t, through.Z + d.Z * t);
                 var way = new Vector3D(d.X, d.Y, d.Z);
@@ -101,7 +102,7 @@ public static class Guides
                 }
 
                 var length = Across(d);
-                var rod = new Location(new Plane(at, zDir: way)) * (Part)new Cylinder(thin, length);
+                var rod = new Location(new Plane(at, zDirection: way)) * (Part)new Cylinder(thin, length);
                 return WithArrow(rod, new Point3D(at.X + way.X * length / 2, at.Y + way.Y * length / 2, at.Z + way.Z * length / 2), way, thin, head: true);
             }
 
@@ -120,10 +121,10 @@ public static class Guides
                     _ => given,
                 }, solid, Literals.Value(Given(node, "reverse") ?? new Literal(new BooleanValue(false)), Registry.Default) is BooleanValue { Boolean: true });
                 var path = run.Path;
-                var tube = path.LocationAt(0, frameMethod: FrameMethod.Corrected) * (Sketch)new Circle(thin);
+                var tube = path.LocationAt(0, frameMode: CurveFrameMode.CorrectedFrenet) * (Sketch)new Circle(thin);
                 // An arrow at the run's start, along the way the copies go: where a sketch's line was drawn from, or where a
                 // closed path or a run of picked edges starts by its rule (AlongAPath.Started).
-                return Kerf.Modeling.Operations.Sweep(tube, path, new Kerf.Modeling.Operations.SweepOptions { Transition = Transition.Round }).TryGetValue(out var swept)
+                return Kerf.Modeling.Operations.Sweep(tube, path, new Kerf.Modeling.Operations.ModelSweepOptions { Transition = TransitionMode.RoundCorner }).TryGetValue(out var swept)
                     ? WithArrow(swept, run.PointAt(0), run.WayAt(0), thin, head: false)
                     : null;
             }
@@ -141,7 +142,7 @@ public static class Guides
         var unit = way * (1 / Math.Sqrt(way.X * way.X + way.Y * way.Y + way.Z * way.Z));
         var middle = head ? -h / 2 : h / 2;
         var centre = new Point3D(at.X + unit.X * middle, at.Y + unit.Y * middle, at.Z + unit.Z * middle);
-        var cone = new Location(new Plane(centre, zDir: unit)) * (Part)new Cone(r, 0, h);
+        var cone = new Location(new Plane(centre, zDirection: unit)) * (Part)new Cone(r, 0, h);
         return new Part([line.Shape, cone.Shape]);
     }
 
@@ -184,7 +185,7 @@ public static class Guides
         Call c when Literals.Value(c, Registry.Default) is AxisValue a => a.Axis,
         Call { Operation: PlaneArguments.AxisThrough } c when AxisOf(s, node, c.Arguments.GetValueOrDefault("axis")) is { } inner &&
                                                             Literals.Value(c.Arguments.GetValueOrDefault("point") ?? Literals.Vector(0, 0, 0), Registry.Default) is VectorValue p =>
-            inner.WithPosition(new Point3D(p.X, p.Y, p.Z)),
+            inner.WithOrigin(new Point3D(p.X, p.Y, p.Z)),
         _ => PlaneArguments.Derived(s, node, argument),
     };
 }

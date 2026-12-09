@@ -114,7 +114,7 @@ public static class NutTraps
 
     // A point in a hole's frame: a radius and an angle about its axis (radians), and a height along it (Z out of the part).
     private static Point3D At(Plane frame, double r, double angle, double z) =>
-        frame.Origin + frame.XDir * (r * System.Math.Cos(angle)) + frame.YDir * (r * System.Math.Sin(angle)) + frame.ZDir * z;
+        frame.Origin + frame.XDirection * (r * System.Math.Cos(angle)) + frame.YDirection * (r * System.Math.Sin(angle)) + frame.ZDirection * z;
 
     /// <summary>
     /// The angle, in the hole's own frame (radians, about its Z), at which Turn 0 lays the flats: the model's X made square
@@ -123,7 +123,7 @@ public static class NutTraps
     public static double Reference(Location place)
     {
         var frame = new Plane(place);
-        var z = frame.ZDir.ToVector();
+        var z = frame.ZDirection.ToVector();
         var across = new Vector3D(1, 0, 0) - z * z.X;
         if (across.Magnitude < 1e-6)
         {
@@ -131,7 +131,7 @@ public static class NutTraps
         }
 
         across = across.Normalized();
-        var x = frame.XDir.ToVector();
+        var x = frame.XDirection.ToVector();
         return System.Math.Atan2(z.Dot(x.Cross(across)), x.Dot(across));
     }
 
@@ -177,7 +177,7 @@ public static class NutTraps
     {
         var frame = new Plane(start);
         var most = Boxes.Enclosure(target).Holding.Diagonal + 1;
-        var stretches = Stretches(target, At(frame, 0, 0, Past), -frame.ZDir.ToVector(), most + Past);
+        var stretches = Stretches(target, At(frame, 0, 0, Past), -frame.ZDirection.ToVector(), most + Past);
         return stretches.Count > 0 && stretches[0].From <= Past + 1e-4 ? stretches[0].To - Past : 0;
     }
 
@@ -190,7 +190,7 @@ public static class NutTraps
 
     // A cylinder on a hole's axis, from one height to another.
     private static Shape Bore(double radius, double low, double high) =>
-        new Cylinder(radius, high - low, align: new Alignment(Align.Center, Align.Center, Align.Min)).Moved(new Location(new Vector3D(0, 0, low))).Shape;
+        new Cylinder(radius, high - low, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(new Location(new Vector3D(0, 0, low))).Shape;
 
     /// <summary>A regular hexagon with flats <paramref name="across"/> apart, two of them along the angle given (radians),
     /// its corners from that angle round.</summary>
@@ -346,7 +346,7 @@ public static class NutTraps
             if (entry == FromFar)
             {
                 var frame = new Plane(at[n]);
-                var (way, widest) = ways.Past(At(frame, 0, 0, -thick[n]), -frame.ZDir.ToVector(), 2 * corner, deep);
+                var (way, widest) = ways.Past(At(frame, 0, 0, -thick[n]), -frame.ZDirection.ToVector(), 2 * corner, deep);
                 var which = at.Count == 1 ? "the hole" : $"hole {n + 1}";
                 if (way == WayIn.Closed)
                 {
@@ -568,16 +568,16 @@ public static class NutTraps
 
             var box = Boxes.Of(target).Box;
             var past = exit + direction * 0.05;
-            if (past.X <= box.Min.X + 1e-6 || past.X >= box.Max.X - 1e-6 || past.Y <= box.Min.Y + 1e-6 || past.Y >= box.Max.Y - 1e-6 ||
-                past.Z <= box.Min.Z + 1e-6 || past.Z >= box.Max.Z - 1e-6)
+            if (past.X <= box.Minimum.X + 1e-6 || past.X >= box.Maximum.X - 1e-6 || past.Y <= box.Minimum.Y + 1e-6 || past.Y >= box.Maximum.Y - 1e-6 ||
+                past.Z <= box.Minimum.Z + 1e-6 || past.Z >= box.Maximum.Z - 1e-6)
             {
                 return (Open, 0);
             }
 
             if (_air is null && !_failed)
             {
-                var size = box.Max - box.Min;
-                var whole = new Location(box.Centre - Point3D.Origin) *
+                var size = box.Maximum - box.Minimum;
+                var whole = new Location(box.Center - Point3D.Origin) *
                             new Part(new Box(size.X, size.Y, size.Z).Shape);
                 // A Boolean that only answers a question (Checks.Ask): where Kerf leaves the air in doubt, it is as if it
                 // had failed, and the way out is Unsure, said.
@@ -602,23 +602,23 @@ public static class NutTraps
             var unsure = false;
             foreach (var face in here.Faces())
             {
-                if (face.GeomType != GeomType.Plane)
+                if (face.GeomType != GeometryKind.Plane)
                 {
                     continue;
                 }
 
                 var b = Boxes.Of((Shape)face).Box;
-                var (lo, hi) = (b.Min, b.Max);
+                var (lo, hi) = (b.Minimum, b.Maximum);
                 double[] spans;
-                if (System.Math.Abs(hi.X - lo.X) < 1e-6 && (System.Math.Abs(lo.X - box.Min.X) < 1e-6 || System.Math.Abs(lo.X - box.Max.X) < 1e-6))
+                if (System.Math.Abs(hi.X - lo.X) < 1e-6 && (System.Math.Abs(lo.X - box.Minimum.X) < 1e-6 || System.Math.Abs(lo.X - box.Maximum.X) < 1e-6))
                 {
                     spans = [hi.Y - lo.Y, hi.Z - lo.Z];
                 }
-                else if (System.Math.Abs(hi.Y - lo.Y) < 1e-6 && (System.Math.Abs(lo.Y - box.Min.Y) < 1e-6 || System.Math.Abs(lo.Y - box.Max.Y) < 1e-6))
+                else if (System.Math.Abs(hi.Y - lo.Y) < 1e-6 && (System.Math.Abs(lo.Y - box.Minimum.Y) < 1e-6 || System.Math.Abs(lo.Y - box.Maximum.Y) < 1e-6))
                 {
                     spans = [hi.X - lo.X, hi.Z - lo.Z];
                 }
-                else if (System.Math.Abs(hi.Z - lo.Z) < 1e-6 && (System.Math.Abs(lo.Z - box.Min.Z) < 1e-6 || System.Math.Abs(lo.Z - box.Max.Z) < 1e-6))
+                else if (System.Math.Abs(hi.Z - lo.Z) < 1e-6 && (System.Math.Abs(lo.Z - box.Minimum.Z) < 1e-6 || System.Math.Abs(lo.Z - box.Maximum.Z) < 1e-6))
                 {
                     spans = [hi.X - lo.X, hi.Y - lo.Y];
                 }
@@ -633,7 +633,7 @@ public static class NutTraps
                 {
                     // A plain rectangle or circle is its box; anything else may be narrower than its box.
                     var edges = face.Edges();
-                    var plain = edges.Count == 4 && edges.All(e => e.GeomType == GeomType.Line) || edges.All(e => e.GeomType == GeomType.Circle);
+                    var plain = edges.Count == 4 && edges.All(e => e.GeomType == GeometryKind.Line) || edges.All(e => e.GeomType == GeometryKind.Circle);
                     if (plain)
                     {
                         return (Open, large);
@@ -661,12 +661,12 @@ public static class NutTraps
         static bool? Meet(Shape a, Shape b)
         {
             var (p, q) = (Boxes.Of(a).Box, Boxes.Of(b).Box);
-            if (p.Min.X > q.Max.X || q.Min.X > p.Max.X || p.Min.Y > q.Max.Y || q.Min.Y > p.Max.Y || p.Min.Z > q.Max.Z || q.Min.Z > p.Max.Z)
+            if (p.Minimum.X > q.Maximum.X || q.Minimum.X > p.Maximum.X || p.Minimum.Y > q.Maximum.Y || q.Minimum.Y > p.Maximum.Y || p.Minimum.Z > q.Maximum.Z || q.Minimum.Z > p.Maximum.Z)
             {
                 return false;
             }
 
-            var both = Checks.Ask(new Part(a).Common(b), a, b);
+            var both = Checks.Ask(new Part(a).Intersect(b), a, b);
             return both.Doubtful ? null : both.Result.TryGetValue(out var shared) && shared.Volume > 1e-6;
         }
 
@@ -742,11 +742,11 @@ public static class NutTraps
     private static bool Flat(Part target, Location start, double depth)
     {
         var frame = new Plane(start);
-        var z = frame.ZDir.ToVector();
+        var z = frame.ZDirection.ToVector();
         var point = At(frame, 0, 0, -depth);
         foreach (var face in target.Faces())
         {
-            if (face.GeomType != GeomType.Plane || !Checks.Within(face, point, 1e-4, "which face is the nut trap's floor"))
+            if (face.GeomType != GeometryKind.Plane || !Checks.Within(face, point, 1e-4, "which face is the nut trap's floor"))
             {
                 continue;
             }
@@ -842,8 +842,8 @@ public static class NutTraps
             {
                 var (c, s) = (System.Math.Cos(angles[n]), System.Math.Sin(angles[n]));
                 var middle = (top + bottom) / 2;
-                var direction = frame.XDir.ToVector() * c + frame.YDir.ToVector() * s;
-                var square = frame.XDir.ToVector() * -s + frame.YDir.ToVector() * c;
+                var direction = frame.XDirection.ToVector() * c + frame.YDirection.ToVector() * s;
+                var square = frame.XDirection.ToVector() * -s + frame.YDirection.ToVector() * c;
                 var exits = new System.Collections.Generic.List<double>();
                 var firstOut = double.MaxValue;
                 double? hollowAt = null;
@@ -925,7 +925,7 @@ public static class NutTraps
         {
             for (var j = i + 1; j < at.Count; j++)
             {
-                if ((at[i].Position - at[j].Position).Magnitude < 2 * corner + LeastWall)
+                if ((at[i].Origin - at[j].Origin).Magnitude < 2 * corner + LeastWall)
                 {
                     foreach (var k in new[] { i + 1, j + 1 })
                     {

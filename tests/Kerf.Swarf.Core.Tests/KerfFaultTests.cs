@@ -294,7 +294,7 @@ public sealed class KerfFaultTests
         // Spacing's multiples): overlapping is taken, the safe side, so the step found, which Kerf surely clears, isn't
         // known to be the least, and is said so.
         var cube = Box(10, 10, 10);
-        static bool Searched(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => Math.Abs(Math.IEEERemainder(b.Bounds().Min.X + 5, 5)) > 1e-6;
+        static bool Searched(Kerf.Topology.Shape a, Kerf.Topology.Shape b) => Math.Abs(Math.IEEERemainder(b.Bounds().Minimum.X + 5, 5)) > 1e-6;
         using (KerfSeam.Booleans(Searched, Diagnostic.Warning(new DiagnosticCode("boolean.fuzzy-value"), "Kerf's words: made again.")))
         {
             var pattern = Row(cube, 4, 5);

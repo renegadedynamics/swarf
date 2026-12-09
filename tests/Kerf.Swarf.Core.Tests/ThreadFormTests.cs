@@ -49,8 +49,8 @@ public sealed class ThreadFormTests
         Assert.Single(screw.Solids());
         // Its height is a pitch more than its turns: it starts at -5 and ends at 6.
         var box = screw.Shape.Bounds();
-        Assert.Equal(-5, box.Min.Z, 3);
-        Assert.Equal(6, box.Max.Z, 3);
+        Assert.Equal(-5, box.Minimum.Z, 3);
+        Assert.Equal(6, box.Maximum.Z, 3);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class ThreadFormTests
         // minor radius, and the farthest the major; and each flank, a straight line in the section, crosses the pitch
         // radius half a pitch from the next, as the form's tooth and space are equal there.
         var side = major > 6 ? 30 : 20;
-        var plate = new Box(side, side, 8, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        var plate = new Box(side, side, 8, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         var said = new List<Threads.Finding>();
         var tapped = Threads.Tapped(plate, [new Location()], "M", major, pitch, allowance, through: true, depth: 0, threadDepth: null, leftHanded: false, leadIn: true, said);
         Assert.Empty(said);
@@ -102,7 +102,7 @@ public sealed class ThreadFormTests
     public void A_left_hand_thread_turns_the_other_way()
     {
         // At a quarter turn round from +X, a right-hand thread's crest has risen a quarter pitch; a left hand's has fallen.
-        var plate = new Box(20, 20, 8, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        var plate = new Box(20, 20, 8, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         Part Tapped(bool left) => Threads.Tapped(plate, [new Location()], "M5", 5, 0.8, 0.2, true, 0, null, left, false, []);
         var right = Tapped(false);
         var left = Tapped(true);
@@ -119,7 +119,7 @@ public sealed class ThreadFormTests
     public void A_result_of_the_wrong_shape_is_refused_by_the_measure()
     {
         // The thread cut with an allowance of 0.2, measured as if it had none: every diameter is 0.1 mm off on the radius.
-        var plate = new Box(20, 20, 8, align: new Alignment(Align.Center, Align.Center, Align.Max));
+        var plate = new Box(20, 20, 8, align: new Alignment(Align.Center, Align.Center, Align.Maximum));
         var tapped = Threads.Tapped(plate, [new Location()], "M5", 5, 0.8, 0.2, true, 0, null, false, false, []);
         var bottom = Threads.ScrewBottom(8, true, null, 0.8);
         var phase = Threads.Phase(new Location(), 0.8, false, bottom);

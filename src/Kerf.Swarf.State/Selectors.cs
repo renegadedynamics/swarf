@@ -882,9 +882,9 @@ public static class Selectors
         MadeByStep m => $"made by {Maker(graph, m.Node)}",
         TypeStep t => t.Is switch
         {
-            GeomType.Line => "straight",
-            GeomType.Circle => "circles",
-            GeomType.Plane => "flat",
+            GeometryKind.Line => "straight",
+            GeometryKind.Circle => "circles",
+            GeometryKind.Plane => "flat",
             _ => t.Is.ToString().ToLowerInvariant(),
         },
         ParallelStep p => $"parallel to {AxisName(p.To)}",

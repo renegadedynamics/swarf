@@ -72,7 +72,7 @@ public sealed class SampleModelTests
 
     // A flat face facing straight up or down, at a height.
     private static Func<Face, bool> Flat(double z, double facing) =>
-        f => f.GeomType == GeomType.Plane && f.NormalAt() is var n && Near(n.Z, facing) && Near(f.Center().Z, z);
+        f => f.GeomType == GeometryKind.Plane && f.NormalAt() is var n && Near(n.Z, facing) && Near(f.Center().Z, z);
 
     private static string Reading(Measurement m, string label) => string.Join(" × ", m.Readings.Single(r => r.Label == label).Figures.Select(f => f.Text));
 
@@ -87,7 +87,7 @@ public sealed class SampleModelTests
         string Apart(Func<Face, bool> a, Func<Face, bool> b) => Measuring.Picks(bin, [Face(bin, a), Face(bin, b)], Mm, "bin").Readings[0].Figures[0].Text;
 
         // 42 mm a unit less 0.5 mm, so a 2 × 1 bin is 83.5 × 41.5 mm across its outer walls.
-        Func<Face, bool> Side(double x, double y) => f => f.GeomType == GeomType.Plane && f.NormalAt() is var n && Near(n.X, x) && Near(n.Y, y);
+        Func<Face, bool> Side(double x, double y) => f => f.GeomType == GeometryKind.Plane && f.NormalAt() is var n && Near(n.X, x) && Near(n.Y, y);
         Assert.Equal("83.5 mm", Apart(Side(1, 0), Side(-1, 0)));
         Assert.Equal("41.5 mm", Apart(Side(0, 1), Side(0, -1)));
 
@@ -96,7 +96,7 @@ public sealed class SampleModelTests
         // label tab 1.4 mm below the walls' top, at the foot of the slope under the lip.
         var bed = Flat(0, -1);
         Assert.Equal("7 mm", Apart(bed, Flat(7, 1)));
-        var narrowest = Measuring.Picks(bin, [Face(bin, bed), Edge(bin, e => e.GeomType == GeomType.Line && Near(e.Center().Z, 21) && Near(e.Center().X, 0) &&
+        var narrowest = Measuring.Picks(bin, [Face(bin, bed), Edge(bin, e => e.GeomType == GeometryKind.Line && Near(e.Center().Z, 21) && Near(e.Center().X, 0) &&
                                                                          Near(Math.Abs(e.Center().Y), 41.5 / 2 - 2.6))], Mm, "bin");
         Assert.Equal("21 mm", narrowest.Readings[0].Figures[0].Text);
         Assert.Equal("24.8 mm", Apart(bed, Flat(24.8, 1)));
@@ -104,14 +104,14 @@ public sealed class SampleModelTests
 
         // The foot on the bed: 35.6 mm square with corners of 0.8 mm (41.5 less twice its two slopes, 0.8 and 2.15), so its
         // straight sides are 34 mm.
-        var footSide = Measuring.Picks(bin, [Edge(bin, e => e.GeomType == GeomType.Line && Near(e.Center().Z, 0) && Near(e.Length, 34, 1e-4))], Mm, "bin");
+        var footSide = Measuring.Picks(bin, [Edge(bin, e => e.GeomType == GeometryKind.Line && Near(e.Center().Z, 0) && Near(e.Length, 34, 1e-4))], Mm, "bin");
         Assert.Equal("34 mm", Reading(footSide, "Length"));
-        var footCorner = Measuring.Picks(bin, [Edge(bin, e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 0) && Near(e.Length, 0.8 * Math.PI / 2))], Mm, "bin");
+        var footCorner = Measuring.Picks(bin, [Edge(bin, e => e.GeomType == GeometryKind.Circle && Near(e.Center().Z, 0) && Near(e.Length, 0.8 * Math.PI / 2))], Mm, "bin");
         Assert.Equal("0.8 mm", Reading(footCorner, "Radius"));
 
         // The magnet holes: 6.5 mm across, 2.4 mm deep, at the corners of a 26 mm square in each cell (the right-hand cell's
         // centre is at x = 21). A hole's round side may be two faces, each half of it: one is picked, as a click would.
-        Face Magnet(double x, double y) => bin.Faces().First(f => f.GeomType == GeomType.Cylinder && f.Center().Z < 2.5 &&
+        Face Magnet(double x, double y) => bin.Faces().First(f => f.GeomType == GeometryKind.Cylinder && f.Center().Z < 2.5 &&
                                                                    Math.Abs(f.Center().X - x) < 3.3 && Math.Abs(f.Center().Y - y) < 3.3);
         var hole = Face(bin, f => f.IsSame(Magnet(8, -13)));
         Assert.Equal("6.5 mm", Reading(Measuring.Picks(bin, [hole], Mm, "bin"), "Diameter"));
@@ -137,7 +137,7 @@ public sealed class SampleModelTests
         var foot = PartOf(s, "foot");
         Assert.Equal(expected, foot.Volume, 6);
         var box = foot.Shape.Bounds();
-        Assert.Equal(4.75, box.Max.Z - box.Min.Z, 6);
+        Assert.Equal(4.75, box.Maximum.Z - box.Minimum.Z, 6);
     }
 
     [Fact]
@@ -189,9 +189,9 @@ public sealed class SampleModelTests
         var wide = parameter == "units_wide" ? value : 2;
         var deep = parameter == "units_deep" ? value : 1;
         var high = parameter == "units_high" ? value : 3;
-        Assert.Equal(42 * wide - 0.5, bin.Max.X - bin.Min.X, 5);
-        Assert.Equal(42 * deep - 0.5, bin.Max.Y - bin.Min.Y, 5);
-        Assert.Equal(7 * high + (option == "stacking_lip" ? 0 : 3.8), bin.Max.Z - bin.Min.Z, 5);
+        Assert.Equal(42 * wide - 0.5, bin.Maximum.X - bin.Minimum.X, 5);
+        Assert.Equal(42 * deep - 0.5, bin.Maximum.Y - bin.Minimum.Y, 5);
+        Assert.Equal(7 * high + (option == "stacking_lip" ? 0 : 3.8), bin.Maximum.Z - bin.Minimum.Z, 5);
     }
 
     [Fact]
@@ -245,10 +245,10 @@ public sealed class SampleModelTests
         var graph = Set(Examples.GridfinityBin(), ("units_wide", wide, Dimension.None), ("units_deep", deep, Dimension.None));
         var bin = PartOf(await Worked(graph), "bin");
         var box = bin.Shape.Bounds();
-        Assert.Equal(42 * wide - 0.5, box.Max.X - box.Min.X, 5);
-        Assert.Equal(42 * deep - 0.5, box.Max.Y - box.Min.Y, 5);
+        Assert.Equal(42 * wide - 0.5, box.Maximum.X - box.Minimum.X, 5);
+        Assert.Equal(42 * deep - 0.5, box.Maximum.Y - box.Minimum.Y, 5);
         // Each foot's 34 mm straight sides on the bed, four a foot.
-        Assert.Equal(4 * wide * deep, bin.Edges().Count(e => e.GeomType == GeomType.Line && Near(e.Center().Z, 0) && Near(e.Length, 34, 1e-4)));
+        Assert.Equal(4 * wide * deep, bin.Edges().Count(e => e.GeomType == GeometryKind.Line && Near(e.Center().Z, 0) && Near(e.Length, 34, 1e-4)));
     }
 
     [Theory]
@@ -323,7 +323,7 @@ public sealed class SampleModelTests
             ErrorValue { Code: "swarf.empty-intersection" } => 0,
             var other => throw new InvalidOperationException($"{node.Operation}: {other.Summary}"),
         };
-        var lowest = Assert.IsType<PartValue>(results[bin.Id]).Part.Shape.Bounds().Min.Z;
+        var lowest = Assert.IsType<PartValue>(results[bin.Id]).Part.Shape.Bounds().Minimum.Z;
         return (lowest, Volume(outside), Volume(under));
     }
 
@@ -440,7 +440,7 @@ public sealed class SampleModelTests
         Assert.Equal(6.7, row.Number("depth"), 6);
 
         // Four pockets 4 mm across, from the standoffs' tops 6.7 mm down: their floors 2.3 mm above the bed.
-        var pockets = mount.Faces().Where(f => f.GeomType == GeomType.Cylinder && Near(f.Center().Z, 9 - 6.7 / 2, 1e-4)).ToList();
+        var pockets = mount.Faces().Where(f => f.GeomType == GeometryKind.Cylinder && Near(f.Center().Z, 9 - 6.7 / 2, 1e-4)).ToList();
         Assert.Equal(4, pockets.Count);
         Assert.Equal("4 mm", Reading(Measuring.Picks(mount, [Face(mount, f => f.IsSame(pockets[0]))], Mm, "mount"), "Diameter"));
         Assert.Equal("6.7 mm", Measuring.Picks(mount, [Face(mount, Flat(9, 1)), Face(mount, Flat(2.3, 1))], Mm, "mount").Readings[0].Figures[0].Text);
@@ -449,7 +449,7 @@ public sealed class SampleModelTests
         var across = pockets.Single(p => p.Center().X < 0 && p.Center().Y > 0);
         Assert.Equal("58 mm", Measuring.Picks(mount, [Face(mount, f => f.IsSame(corner)), Face(mount, f => f.IsSame(across))], Mm, "mount").Readings[0].Figures[0].Text);
         // Two countersinks, cones, opening in the plate's top.
-        Assert.Equal(2, mount.Faces().Count(f => f.GeomType == GeomType.Cone));
+        Assert.Equal(2, mount.Faces().Count(f => f.GeomType == GeometryKind.Cone));
     }
 
     [Fact]
@@ -465,7 +465,7 @@ public sealed class SampleModelTests
         // The pockets, centre to centre, across and along; and the standoffs round them, the same.
         foreach (var height in new[] { 9 - 6.7 / 2, 3 + 6 / 2.0 })
         {
-            var round = mount.Faces().Where(f => f.GeomType == GeomType.Cylinder && Near(f.Center().Z, height, 1e-4)).ToList();
+            var round = mount.Faces().Where(f => f.GeomType == GeometryKind.Cylinder && Near(f.Center().Z, height, 1e-4)).ToList();
             Assert.Equal(4, round.Count);
             var corner = round.Single(p => p.Center().X > 0 && p.Center().Y > 0);
             Assert.Equal("50 mm", Apart(corner, round.Single(p => p.Center().X < 0 && p.Center().Y > 0)));
@@ -474,11 +474,11 @@ public sealed class SampleModelTests
 
         // The two countersinks, each a cone round its hole's axis, 60 mm apart across the plate's middle: the middles of their
         // boxes at (±30, 0).
-        var countersinks = mount.Faces().Where(f => f.GeomType == GeomType.Cone).Select(f => f.Bounds()).OrderBy(b => b.Min.X).ToList();
+        var countersinks = mount.Faces().Where(f => f.GeomType == GeometryKind.Cone).Select(f => f.Bounds()).OrderBy(b => b.Minimum.X).ToList();
         Assert.Equal(2, countersinks.Count);
-        Assert.Equal(-30, (countersinks[0].Min.X + countersinks[0].Max.X) / 2, 6);
-        Assert.Equal(30, (countersinks[1].Min.X + countersinks[1].Max.X) / 2, 6);
-        Assert.All(countersinks, b => Assert.Equal(0, (b.Min.Y + b.Max.Y) / 2, 6));
+        Assert.Equal(-30, (countersinks[0].Minimum.X + countersinks[0].Maximum.X) / 2, 6);
+        Assert.Equal(30, (countersinks[1].Minimum.X + countersinks[1].Maximum.X) / 2, 6);
+        Assert.All(countersinks, b => Assert.Equal(0, (b.Minimum.Y + b.Maximum.Y) / 2, 6));
     }
 
     [Theory]
@@ -514,9 +514,9 @@ public sealed class SampleModelTests
         var lid = PartOf(s, "lid_on_box");
         foreach (var (x, y) in new[] { (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0) })
         {
-            var wall = box.Faces().Single(f => f.GeomType == GeomType.Plane && f.NormalAt() is var n && Near(n.X, -x) && Near(n.Y, -y) &&
+            var wall = box.Faces().Single(f => f.GeomType == GeometryKind.Plane && f.NormalAt() is var n && Near(n.X, -x) && Near(n.Y, -y) &&
                                                   x * f.Center().X + y * f.Center().Y > 0);
-            var plug = lid.Faces().Single(f => f.GeomType == GeomType.Plane && f.NormalAt() is var n && Near(n.X, x) && Near(n.Y, y) && f.Center().Z < 30);
+            var plug = lid.Faces().Single(f => f.GeomType == GeometryKind.Plane && f.NormalAt() is var n && Near(n.X, x) && Near(n.Y, y) && f.Center().Z < 30);
             var gap = Math.Abs(x * (wall.Center().X - plug.Center().X) + y * (wall.Center().Y - plug.Center().Y));
             Assert.Equal(0.2, gap, 6);
         }
@@ -524,7 +524,7 @@ public sealed class SampleModelTests
         // Held to the box's top, the lid follows the box when it is made taller: 50 mm, the lid's top at 53.
         var taller = Commands.SetArgument(s, Named(s.Graph, "height").Id, "value", new Literal(new NumberValue(50, Dimension.Length)));
         var moved = await Worked(taller.Graph);
-        Assert.Equal(53, PartOf(moved, "lid_on_box").Shape.Bounds().Max.Z, 6);
+        Assert.Equal(53, PartOf(moved, "lid_on_box").Shape.Bounds().Maximum.Z, 6);
         Assert.Equal(FitKind.Touching, Assert.Single(FitChecks.Run(moved, 0.2, cancellationToken: Token).Pairs).Kind);
     }
 }

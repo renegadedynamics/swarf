@@ -259,7 +259,7 @@ public static class Handles
     private static (Kerf.Modeling.Axis Axis, Argument Written) AxisThrough(Registry registry, string key, Point3D at, NumberUnit unit)
     {
         var standard = AxisValue.Named(key)!;
-        var axis = standard.Axis.WithPosition(at);
+        var axis = standard.Axis.WithOrigin(at);
         var off = key switch
         {
             "X" => Math.Abs(at.Y) + Math.Abs(at.Z),

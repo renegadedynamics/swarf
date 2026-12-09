@@ -446,7 +446,7 @@ public sealed class ThreadedHoleTests
         // the crest's short end where it meets a mouth's floor, P/16 inside the wall, is a face of its own, as at the top.
         foreach (var z in new[] { 12.0, 9, 3, 0 })
         {
-            var flat = part.Faces().Where(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - z) < 1e-6 && f.Area > 100).ToList();
+            var flat = part.Faces().Where(f => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().Z - z) < 1e-6 && f.Area > 100).ToList();
             Assert.True(flat.Count == 1, $"{flat.Count} faces at z = {z}");
             Assert.True(flat[0].Edges().Count <= 5, $"{flat[0].Edges().Count} edges on the face at z = {z}");
             var on = part.Faces().Where(f => f.Area < 0.05 && Math.Abs(f.Center().Z - z) < 1e-3).ToList();

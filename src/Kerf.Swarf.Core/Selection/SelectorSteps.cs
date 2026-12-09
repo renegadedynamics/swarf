@@ -158,7 +158,7 @@ public abstract record SelectorStep
 
 /// <summary>Those of one geometry type: straight edges, flat faces. <c>{"step": "type", "is": "line"}</c>. The type is
 /// a key, one of a fixed few, as a choice is.</summary>
-public sealed record TypeStep(GeomType Is) : SelectorStep
+public sealed record TypeStep(GeometryKind Is) : SelectorStep
 {
     public override string Write(Func<Argument, string> argument) => $"Where(GeomType.{Is})";
 }
@@ -366,15 +366,15 @@ public sealed record MadeByStep(Argument Node) : SelectorStep
 /// <summary>The keys the file holds for a step's geometry type and measure (D5): lower case, as choices' keys are.</summary>
 public static class SelectorKeys
 {
-    public static string Of(GeomType type) => Expectation.Key(type);
+    public static string Of(GeometryKind type) => Expectation.Key(type);
 
     public static string Of(ShapeKey measure) => measure.ToString().ToLowerInvariant();
 
-    public static GeomType? Type(string key) => Enum.GetValues<GeomType>().Cast<GeomType?>().FirstOrDefault(t => Of(t!.Value) == key);
+    public static GeometryKind? Type(string key) => Enum.GetValues<GeometryKind>().Cast<GeometryKind?>().FirstOrDefault(t => Of(t!.Value) == key);
 
     public static ShapeKey? Measure(string key) => Enum.GetValues<ShapeKey>().Cast<ShapeKey?>().FirstOrDefault(m => Of(m!.Value) == key);
 
-    public static string Types => string.Join(", ", Enum.GetValues<GeomType>().Select(Of));
+    public static string Types => string.Join(", ", Enum.GetValues<GeometryKind>().Select(Of));
 
     public static string Measures => string.Join(", ", Enum.GetValues<ShapeKey>().Select(Of));
 }
@@ -408,14 +408,14 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
 
     /// <summary>Kerf's own steps as Swarf's, or null if one is along an axis that isn't X, Y or Z (which Swarf doesn't
     /// yet write): what Kerf suggests for a pick.</summary>
-    public static SelectorSteps? From(IEnumerable<KerfSelector.Step> steps)
+    public static SelectorSteps? From(IEnumerable<KerfSelector.Stage> steps)
     {
         var list = new List<SelectorStep>();
         foreach (var step in steps)
         {
             SelectorStep? own = step switch
             {
-                KerfSelector.OfGeomType t => new TypeStep(t.GeomType),
+                KerfSelector.OfGeometryKind t => new TypeStep(t.GeometryKind),
                 KerfSelector.ParallelTo p when KeyOf(p.Axis) is { } key => new ParallelStep(SelectorStep.Axis(key)),
                 KerfSelector.GroupByAxis g when KeyOf(g.Axis) is { } key => GroupStep.AlongAxis(SelectorStep.Axis(key), g.Index),
                 KerfSelector.GroupByKey k => GroupStep.ByMeasure(k.Key, k.Index),
@@ -577,7 +577,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
                     Expect("(");
                     Expect("GeomType");
                     Expect(".");
-                    var type = Named<GeomType>(Word(), "geometry type");
+                    var type = Named<GeometryKind>(Word(), "geometry type");
                     Expect(")");
                     return (new TypeStep(type), null);
                 case "ParallelTo":
@@ -876,11 +876,11 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     /// <summary>The steps as Kerf's own, which Kerf applies. Every argument must be written in by now (the evaluator
     /// gives each its value first). An axis that isn't X, Y or Z is refused: no edit makes one yet, and it is never
     /// read as some other axis. A group's place that isn't a plain whole number is refused, saying what it is.</summary>
-    private static KerfSelector.Step[] Kerf(IEnumerable<SelectorStep> steps) => [.. steps.Select(Kerf)];
+    private static KerfSelector.Stage[] Kerf(IEnumerable<SelectorStep> steps) => [.. steps.Select(Kerf)];
 
-    private static KerfSelector.Step Kerf(SelectorStep step) => step switch
+    private static KerfSelector.Stage Kerf(SelectorStep step) => step switch
     {
-        TypeStep t => new KerfSelector.OfGeomType(t.Is),
+        TypeStep t => new KerfSelector.OfGeometryKind(t.Is),
         ParallelStep p => new KerfSelector.ParallelTo(AxisOf(p.To, p)),
         GroupStep { Along: { } along } g => new KerfSelector.GroupByAxis(AxisOf(along, g), PlaceOf(g)),
         GroupStep g => new KerfSelector.GroupByKey(g.By!.Value, PlaceOf(g)),
@@ -918,7 +918,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
             return new ShapeList<Shape>(numbers.Select(n => all[n].AsShape()));
         }
 
-        var type = of == Selects.Edges ? ShapeType.Edge : ShapeType.Face;
+        var type = of == Selects.Edges ? ShapeKind.Edge : ShapeKind.Face;
         if (!Steps.All(step => step.IsKerfs))
         {
             return Swarfs(part, of, all.Upcast());
@@ -967,7 +967,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     // Kerf can't apply a step to these shapes, such as grouping straight edges by radius: an error naming the step, which
     // Kerf gives as a number (modeling.selector-not-applicable's step, from Kerf 0.10.0: request 14), never read from its
     // sentence, with Kerf's words as the detail. Where Kerf doesn't say, it is found by applying the steps one more at a time.
-    private SelectorException NotApplied(ModelShape part, Selects of, ShapeType type, IReadOnlyList<KerfSelector.Step> kerf, global::Kerf.Diagnostic? said, string? detail)
+    private SelectorException NotApplied(ModelShape part, Selects of, ShapeKind type, IReadOnlyList<KerfSelector.Stage> kerf, global::Kerf.Diagnostic? said, string? detail)
     {
         var at = Steps.Count - 1;
         if (said is not null && said.Code == ModelingDiagnostics.SelectorNotApplicable &&
@@ -1064,7 +1064,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     }
 
     // A probe: its selection is thrown away, so anything Kerf warns in it isn't the node's (KerfWarnings.Probe).
-    private static bool Applies(ModelShape part, ShapeType type, IEnumerable<KerfSelector.Step> steps) => KerfWarnings.Probe(() =>
+    private static bool Applies(ModelShape part, ShapeKind type, IEnumerable<KerfSelector.Stage> steps) => KerfWarnings.Probe(() =>
     {
         try
         {

@@ -132,13 +132,13 @@ public sealed class OperationTests
     {
         var box = Box(30, 20, 10);
         var moved = PartOf(await Last(box, Node("op.move", ("shape", Up), ("by", Vector(10, 0, 5)))));
-        Assert.Equal(-5, moved.Shape.Bounds().Min.X, 6);
-        Assert.Equal(0, moved.Shape.Bounds().Min.Z, 6);
+        Assert.Equal(-5, moved.Shape.Bounds().Minimum.X, 6);
+        Assert.Equal(0, moved.Shape.Bounds().Minimum.Z, 6);
 
         var rotated = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Deg(90)))));
         var b = rotated.Shape.Bounds();
-        Assert.Equal(20, b.Max.X - b.Min.X, 6);
-        Assert.Equal(30, b.Max.Y - b.Min.Y, 6);
+        Assert.Equal(20, b.Maximum.X - b.Minimum.X, 6);
+        Assert.Equal(30, b.Maximum.Y - b.Minimum.Y, 6);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public sealed class OperationTests
         var top = Node("select.faces", ("select", Select("select.faces", Up, ".GroupBy(Axis.Z).Last()")));
         var extrusion = PartOf(await Last(box, top, Node("op.extrude", ("profile", Up), ("distance", Mm(5)))));
         Assert.Equal(30 * 20 * 5, extrusion.Volume, 6);
-        Assert.Equal(5, extrusion.Shape.Bounds().Min.Z, 6);
+        Assert.Equal(5, extrusion.Shape.Bounds().Minimum.Z, 6);
     }
 
     [Theory]

@@ -415,7 +415,7 @@ internal static partial class ExportSweep
         ChoiceValue c => ["text", c.Choice],
         VectorValue v => ["vector", v.X, v.Y, v.Z],
         PlaneValue p => Framed(p.Plane),
-        AxisValue x => ["axis", .. Point(x.Axis.Position), .. Direction(x.Axis.Direction)],
+        AxisValue x => ["axis", .. Point(x.Axis.Origin), .. Direction(x.Axis.Direction)],
         CurveValue c => Curved(c.Segments),
         EdgesValue e => ["edges", e.Edges.Count, e.Edges.Sum(x => x.Length)],
         FacesValue f => ["faces", f.Faces.Count, f.Faces.Sum(x => x.Area)],
@@ -442,7 +442,7 @@ internal static partial class ExportSweep
         string s => ["text", s],
         Vector3D v => ["vector", v.X, v.Y, v.Z],
         Plane p => Framed(p),
-        Axis x => ["axis", .. Point(x.Position), .. Direction(x.Direction)],
+        Axis x => ["axis", .. Point(x.Origin), .. Direction(x.Direction)],
         IEnumerable<Curve> c => Curved(c),
         ShapeList<Edge> e => ["edges", e.Count, e.Sum(x => x.Length)],
         ShapeList<Face> f => ["faces", f.Count, f.Sum(x => x.Area)],
@@ -475,14 +475,14 @@ internal static partial class ExportSweep
 
     private static double Round(double x) => Math.Round(x, 4);
 
-    private static Point3D Middle(BoundingBox box) => box.IsEmpty ? new Point3D(0, 0, 0) : new Point3D((box.Min.X + box.Max.X) / 2, (box.Min.Y + box.Max.Y) / 2, (box.Min.Z + box.Max.Z) / 2);
+    private static Point3D Middle(BoundingBox box) => box.IsEmpty ? new Point3D(0, 0, 0) : new Point3D((box.Minimum.X + box.Maximum.X) / 2, (box.Minimum.Y + box.Maximum.Y) / 2, (box.Minimum.Z + box.Maximum.Z) / 2);
 
     private static string Key(Point3D p) => FormattableString.Invariant($"{Round(p.X):F4} {Round(p.Y):F4} {Round(p.Z):F4}");
 
     // An empty shape (a sketch of nothing drawn, a solid that is empty) has no box, and is said so.
-    private static object[] Box(BoundingBox box) => box.IsEmpty ? ["no box"] : [.. Point(box.Min), .. Point(box.Max)];
+    private static object[] Box(BoundingBox box) => box.IsEmpty ? ["no box"] : [.. Point(box.Minimum), .. Point(box.Maximum)];
 
-    private static List<object> Framed(Plane plane) => ["plane", .. Point(plane.Origin), .. Direction(plane.ZDir), .. Direction(plane.XDir)];
+    private static List<object> Framed(Plane plane) => ["plane", .. Point(plane.Origin), .. Direction(plane.ZDirection), .. Direction(plane.XDirection)];
 
     private static List<object> Curved(IEnumerable<Curve> segments)
     {

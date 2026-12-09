@@ -549,7 +549,7 @@ public static partial class SketchCommands
     private const string CantCount = "Kerf can't count the freedoms here for certain";
 
     // Kerf's words where it says it can't count a solve's freedoms for certain (curves that only just touch), or null.
-    private static string? Ambiguous(SketchView v) => v.Solution.Issues.FirstOrDefault(i => i.Code == SketchCodes.Ambiguous)?.Message;
+    private static string? Ambiguous(SketchView v) => v.Solution.Diagnostics.FirstOrDefault(i => i.Code == SketchingDiagnostics.Ambiguous)?.Message;
 
     // Whether Kerf says so of either solve, the sketch before a change or after it.
     private static bool Uncertain(SketchView before, SketchView after) => Ambiguous(before) is not null || Ambiguous(after) is not null;
@@ -568,7 +568,7 @@ public static partial class SketchCommands
 
     // How many of each kind of warning a solve has.
     private static Dictionary<string, int> Warnings(SketchView v) =>
-        v.Solution.Issues.GroupBy(i => i.Code.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        v.Solution.Diagnostics.GroupBy(i => i.Code.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
     /// <summary>
     /// A sketch before and after a change, compared (<see cref="Judge"/>, and a dimension's value typed over): why the change
@@ -601,8 +601,8 @@ public static partial class SketchCommands
     // The redundancies Kerf finds after a change that it didn't before, and the last of them (the one to quote).
     private static (IReadOnlyList<Kerf.Diagnostic> All, Kerf.Diagnostic Last) NewRedundancies(SketchView before, SketchView after)
     {
-        var issues = after.Solution.Issues.Where(i => i.Code == SketchCodes.Redundant && !before.Solution.Issues.Contains(i)).ToList();
-        return (issues, issues.LastOrDefault() ?? after.Solution.Issues.Last(i => i.Code == SketchCodes.Redundant));
+        var issues = after.Solution.Diagnostics.Where(i => i.Code == SketchingDiagnostics.Redundant && !before.Solution.Diagnostics.Contains(i)).ToList();
+        return (issues, issues.LastOrDefault() ?? after.Solution.Diagnostics.Last(i => i.Code == SketchingDiagnostics.Redundant));
     }
 
     /// <summary>What adding a constraint does (<see cref="Judge"/>): why it's refused, or the lines to add, the constraints
@@ -616,7 +616,7 @@ public static partial class SketchCommands
     // How a refusal starts when the sketch with the change wouldn't solve; Kerf's words follow.
     private const string CantSolve = "the sketch couldn't be solved with it. ";
 
-    private static int Redundant(SketchView v) => v.Solution.Issues.Count(i => i.Code == SketchCodes.Redundant);
+    private static int Redundant(SketchView v) => v.Solution.Diagnostics.Count(i => i.Code == SketchingDiagnostics.Redundant);
 
     // The part of a constraint that isn't redundant where part of it is, as a constraint of its own, and why: Collinear on
     // lines that already share a point is Parallel, as a line through that point parallel to the other is in line with
@@ -651,7 +651,7 @@ public static partial class SketchCommands
     {
         SketchConstraintKind.HorizontalDistance => "hdistance",
         SketchConstraintKind.VerticalDistance => "vdistance",
-        SketchConstraintKind.Sweep => "arc-angle",
+        SketchConstraintKind.SweepAngle => "arc-angle",
         // A copy's hold is its pattern's or offset's (request 36), not a word of a drawing.
         SketchConstraintKind.Translated or SketchConstraintKind.Rotated or SketchConstraintKind.Offset => "copy",
         _ => kind.ToString().ToLowerInvariant(),
@@ -689,7 +689,7 @@ public static partial class SketchCommands
     private static Vector2? Direction(Kerf.Sketching.SketchEntity e) => e switch
     {
         SketchLine l => new Vector2((float)(l.End.X - l.Start.X), (float)(l.End.Y - l.Start.Y)),
-        SketchEllipse el => new Vector2((float)(el.Major.X - el.Center.X), (float)(el.Major.Y - el.Center.Y)),
+        SketchEllipse el => new Vector2((float)(el.MajorAxisEnd.X - el.Center.X), (float)(el.MajorAxisEnd.Y - el.Center.Y)),
         _ => null,
     };
 
