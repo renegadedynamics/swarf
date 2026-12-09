@@ -18,7 +18,7 @@ public sealed class KerfOffline8WordsTests
 
     private static Diagnostic Inexact(double? largest, double tolerance)
     {
-        var d = Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words.").WithValue("tolerance", tolerance);
+        var d = Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words.").WithValue("tolerance", tolerance);
         return largest is { } l ? d.WithValue("largest", l) : d;
     }
 
@@ -68,7 +68,7 @@ public sealed class KerfOffline8WordsTests
     [Fact]
     public void A_distance_whose_least_is_nought_may_even_meet()
     {
-        var warning = Diagnostic.Warning(Kerf.Measurement.MeasureOperations.DistanceUnproven, "Kerf's words.").WithValue("found", 0.0004).WithValue("lower", 0);
+        var warning = Diagnostic.Warning(Kerf.Measurement.MeasurementDiagnostics.DistanceUnproven, "Kerf's words.").WithValue("found", 0.0004).WithValue("lower", 0);
         Assert.Contains("it found 0.0004 mm, and they may even touch or overlap, so what was chosen", Said("op.pattern-line", "Pattern", warning).Message, StringComparison.Ordinal);
         Assert.Equal("they may even touch or overlap", new Core.Operations.Checks.Apart(0.0004, 0, false, 0.0004).Lowest);
     }

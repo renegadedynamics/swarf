@@ -179,7 +179,7 @@ public static class PrintFace
             found = carried;
         }
 
-        if (found.TryGetPlane is null)
+        if (!found.TryGetPlane(out _))
         {
             return PrintWayUp.AsDrawn with { Doubt = "The face chosen for the bed isn't flat now, so it can't lie on the bed." };
         }
@@ -298,7 +298,7 @@ public static class PrintFace
             var normal = transform.Direction((n.X, n.Y, n.Z));
             var area = face.Area * transform.Factor * transform.Factor;
             var scale = Math.Max(1, Math.Sqrt(area));
-            var match = result.Faces().Where(f => f.TryGetPlane is not null && f.NormalAt() is var fn &&
+            var match = result.Faces().Where(f => f.TryGetPlane(out _) && f.NormalAt() is var fn &&
                                                   fn.X * normal.X + fn.Y * normal.Y + fn.Z * normal.Z > 1 - 1e-6 &&
                                                   Math.Abs(f.Area - area) <= 1e-6 * Math.Max(1, area) &&
                                                   f.Center() is var fc && Math.Sqrt((fc.X - centre.X) * (fc.X - centre.X) + (fc.Y - centre.Y) * (fc.Y - centre.Y) +
@@ -309,7 +309,7 @@ public static class PrintFace
         // Any other step: the face on the same plane that overlaps the one carried.
         // Flat faces, which Kerf always bounds (C32).
         var box = Boxes.Of(face).Box;
-        var candidates = result.Faces().Where(f => f.TryGetPlane is not null && Same(f, face) && Overlap(box, Boxes.Of(f).Box)).ToList();
+        var candidates = result.Faces().Where(f => f.TryGetPlane(out _) && Same(f, face) && Overlap(box, Boxes.Of(f).Box)).ToList();
         if (candidates is not [var only])
         {
             return (default, candidates.Count == 0
@@ -527,7 +527,7 @@ public static class PrintFace
         }
 
         Face picked = all[faceIndex];
-        if (picked.TryGetPlane is null)
+        if (!picked.TryGetPlane(out _))
         {
             return s with { Refusal = "Only a flat face can lie on the bed: pick a flat one." };
         }

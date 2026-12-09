@@ -1,9 +1,11 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
+using Dimension = Kerf.Swarf.Core.Values.Dimension;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -164,7 +166,7 @@ public sealed class TakenWarningsTests
     // A box whose volume's measure warns, by a rule on this flow (Volumes.WarnsWhen), so the node that makes it says it.
     private static Node WarnedBox(double length, string words)
     {
-        Volumes.WarnsWhen.Value = (shape => shape.Shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9, [Warning(words)]);
+        Volumes.WarnsWhen.Value = (shape => shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9, [Warning(words)]);
         return Node.Create("part.box", Registry.Default.Find("part.box")!.Version, ("length", new Literal(new NumberValue(length, Dimension.Length))));
     }
 

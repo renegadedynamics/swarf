@@ -442,7 +442,7 @@ public static partial class BuiltIn
         Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
             solid => OffsetChecks.Rim(
                 Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
-                    new Kerf.Modeling.Operations.ModelOffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
+                    new Kerf.Modeling.ModelOffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
                 solid, i.Faces("openings").Faces, i.Choice("side") == "outside")),
         Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
                       $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",

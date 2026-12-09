@@ -221,7 +221,7 @@ public static class FeatureDepth
         var start = faces[0].Center();
         // How far is far enough only: a box that holds the target (Boxed.Holding), its note not carried.
         var box = Boxes.Of(target).Holding;
-        var reach = box.Diagonal + (box.Center() - start).Magnitude + 1;
+        var reach = box.Diagonal + (box.Center - start).Magnitude + 1;
         (both, behind) = (false, 0);
         // The prism in line with the profile, both ways, is part of the question too: its warnings kept once, and one leaves
         // the answer in doubt as the Boolean's does.

@@ -37,7 +37,7 @@ public static class Planes
     /// </summary>
     public static Plane? FrameOf(Face face)
     {
-        if (face.TryGetPlane is null)
+        if (!face.TryGetPlane(out _))
         {
             return null;
         }
@@ -135,7 +135,7 @@ public static class Planes
             return new AxisValue(Pointed(axis));
         }
 
-        return faces[0].TryGetPlane is not null
+        return faces[0].TryGetPlane(out _)
             ? new AxisValue(Pointed(new Axis(faces[0].Center(), faces[0].NormalAt())))
             : NotAnAxis(input, $"{Type(faces[0])} face, which has no one axis");
     }

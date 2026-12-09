@@ -26,7 +26,7 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
     private static Node Box(string name) => Op("part.box", name, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
 
     private static Diagnostic Inexact() =>
-        Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7);
+        Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7);
 
     private async Task<AppState> Worked(Graph graph)
     {
@@ -86,7 +86,7 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
         var state = await Cylinders();
         var warning = inexact
             ? Inexact()
-            : Diagnostic.Warning(Kerf.Measurement.MeasureOperations.DistanceUnproven, "Kerf's words.").WithValue("found", 0.6066).WithValue("lower", 0);
+            : Diagnostic.Warning(Kerf.Measurement.MeasurementDiagnostics.DistanceUnproven, "Kerf's words.").WithValue("found", 0.6066).WithValue("lower", 0);
         using (KerfSeam.Adding(warning))
         {
             var report = FitChecks.Run(state, 0, cancellationToken: Token);
@@ -189,7 +189,7 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
         // A Boolean Kerf proved wrong at first and made again exactly (its solids the other way round) is Kerf's checked
         // answer: it decides, and the warning is said with what wasn't checked, never dropped.
         var state = await Cubes(10);
-        using (KerfSeam.Booleans(null, Diagnostic.Warning(Kerf.Booleans.BooleanOperations.BuiltOtherWayRound, "Kerf's words: other way round.")))
+        using (KerfSeam.Booleans(null, Diagnostic.Warning(Kerf.Booleans.BooleanDiagnostics.RetriedWithInputsSwapped, "Kerf's words: other way round.")))
         {
             var report = FitChecks.Run(state, 0.2, cancellationToken: Token);
             var pair = Assert.Single(report.Pairs);
@@ -209,7 +209,7 @@ public sealed class KerfEntryPointFitTests(ITestOutputHelper output)
         foreach (var at in (double[])[10, 9])
         {
             var state = await Cubes(at);
-            using (KerfSeam.Booleans(null, Diagnostic.Warning(Kerf.Booleans.BooleanOperations.BuiltWithFuzzyValue, "Kerf's words: fuzzy.")))
+            using (KerfSeam.Booleans(null, Diagnostic.Warning(Kerf.Booleans.BooleanDiagnostics.RetriedWithFuzzyTolerance, "Kerf's words: fuzzy.")))
             {
                 var report = FitChecks.Run(state, 0.2, cancellationToken: Token);
                 output.WriteLine(FitChecks.Text(report, id => id.Value));

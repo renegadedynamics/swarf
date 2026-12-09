@@ -70,18 +70,18 @@ public static class StepImport
         // 0.10.0, its decision 4804): "" in FileUnits, its own warning (exchange.unit-unnamed), never a unit missing, so
         // "read as millimetres, Scale it by 25.4" is never said of it (it would make such a part 25.4 times too large). Where
         // some part has no unit at all, Kerf warns of that too, naming them; both are said.
-        var missing = read.Diagnostics.Any(d => d.Code == Kerf.Exchange.Step.UnitMissing);
+        var missing = read.Diagnostics.Any(d => d.Code == Kerf.Exchange.ExchangeDiagnostics.UnitMissing);
         var unit = Said(model.FileUnits);
         // Kerf warns of an unnamed unit once a size (an unnamed inch and an unnamed foot); Swarf says it once, counted, the
         // first size's, in Kerf's words, as the detail.
-        var unnamed = read.Diagnostics.Where(d => d.Code == Kerf.Exchange.Step.UnitUnnamed).ToList();
-        foreach (var d in read.Diagnostics.Where(d => d.Severity == Severity.Warning && (d.Code != Kerf.Exchange.Step.UnitUnnamed || ReferenceEquals(d, unnamed[0]))))
+        var unnamed = read.Diagnostics.Where(d => d.Code == Kerf.Exchange.ExchangeDiagnostics.UnitUnnamed).ToList();
+        foreach (var d in read.Diagnostics.Where(d => d.Severity == Severity.Warning && (d.Code != Kerf.Exchange.ExchangeDiagnostics.UnitUnnamed || ReferenceEquals(d, unnamed[0]))))
         {
             // Kerf's codes by its constants (Kerf.Exchange.Step's), never by their spelling. The parts Kerf names in its
             // words are the detail.
             warnings.Add(d.Code switch
             {
-                var c when c == Kerf.Exchange.Step.UnitUnnamed => new Notice("swarf.import-step-unit-unnamed", missing
+                var c when c == Kerf.Exchange.ExchangeDiagnostics.UnitUnnamed => new Notice("swarf.import-step-unit-unnamed", missing
                     ? $"Some of {file.Name}'s lengths are converted from a unit it doesn't name, so they are converted to mm as the file says, though which unit it was can't be said."
                     : $"{file.Name} converts its lengths from a unit it doesn't name, so they are converted to mm as the file says, though which unit it was can't be said.")
                 {
@@ -91,7 +91,7 @@ public static class StepImport
                     Detail = ErrorValue.Words(d.Message),
                     Count = unnamed.Count,
                 },
-                var c when c == Kerf.Exchange.Step.UnitMissing => unit is null
+                var c when c == Kerf.Exchange.ExchangeDiagnostics.UnitMissing => unit is null
                     ? new Notice("swarf.import-step-no-unit", $"{file.Name} doesn't say what unit its lengths are in, so they are read as millimetres.")
                     {
                         Try = "Check its size against the part (the inspector shows it). If it is wrong, Scale it (by 25.4 for inches), or export it again saying its unit.",
@@ -102,7 +102,7 @@ public static class StepImport
                         Try = "Check those parts' sizes against the rest (Kerf names them, below). If one is wrong, export the file again saying every part's unit.",
                         Detail = ErrorValue.Words(d.Message),
                     },
-                var c when c == Kerf.Exchange.Step.UnitsMixed => new Notice("swarf.import-step-units",
+                var c when c == Kerf.Exchange.ExchangeDiagnostics.UnitsMixed => new Notice("swarf.import-step-units",
                     $"{file.Name} uses more than one length unit ({unit ?? "several"}); Kerf converts each part from its own.")
                 {
                     Detail = ErrorValue.Words(d.Message),
@@ -110,7 +110,7 @@ public static class StepImport
                 // From Kerf 0.10.0-offline.21 (its decision 7005) a damaged colour, name or layer is skipped too, under the same
                 // code with no value to tell it from a shape: Kerf's words, the detail, list what was skipped and why. So the words
                 // say both, and that a colour, name or layer skipped loses no geometry.
-                var c when c == Kerf.Exchange.Step.EntitySkipped => new Notice("swarf.import-step-skipped",
+                var c when c == Kerf.Exchange.ExchangeDiagnostics.EntitySkipped => new Notice("swarf.import-step-skipped",
                     $"Kerf left part of {file.Name} out as it read it: what it couldn't read, and what refers to it. That may be a shape, or only a colour, " +
                     "name or layer, which loses no geometry; Kerf's words below list what it left out.")
                 {
@@ -118,7 +118,7 @@ public static class StepImport
                           "program that made it; saving it again as AP214 or AP242 may help.",
                     Detail = ErrorValue.Words(d.Message),
                 },
-                var c when c == Kerf.Exchange.Step.InvalidFace => new Notice("swarf.import-step-invalid-face", $"Some faces of {file.Name} are invalid as read: a cut, a fillet or a hole on them may fail.")
+                var c when c == Kerf.Exchange.ExchangeDiagnostics.InvalidFace => new Notice("swarf.import-step-invalid-face", $"Some faces of {file.Name} are invalid as read: a cut, a fillet or a hole on them may fail.")
                 {
                     Detail = ErrorValue.Words(d.Message),
                 },
@@ -126,7 +126,7 @@ public static class StepImport
                 // decision 12001): Kerf's edge builder refuses such a piece, where OCCT made it the whole curve unsaid, so the
                 // reader keeps the edge as the file gives it, and an operation on it may still take it for the whole curve or
                 // fail. Kerf carries no count as a value; its words, the detail, count the edges and name them by the file's numbers, which don't say whether an edge is on a solid Swarf imports or on a face it leaves out, so the words hold either way.
-                var c when c == Kerf.Construction.ShapeFactory.PieceTooShort => new Notice("swarf.import-step-piece-too-short",
+                var c when c == Kerf.Construction.ConstructionDiagnostics.PieceTooShort => new Notice("swarf.import-step-piece-too-short",
                     $"Some edges of {file.Name} are pieces of a circle or other closed curve too short for Kerf to tell from the whole curve. " +
                     "Kerf kept them as the file gives them; where one is on a solid imported, a cut, fillet or other operation that meets it may take it for the whole curve, or fail.")
                 {
@@ -185,7 +185,7 @@ public static class StepImport
             {
                 return ((Shape)solid).Volume;
             }
-            catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
+            catch (ModelingException e) when (e.Error.Code == MeasurementDiagnostics.AccuracyUnconfirmed)
             {
                 roughly.Add(i);
                 return ((Shape)solid).IntegrateVolume(new MassOptions { Tolerance = 0 });

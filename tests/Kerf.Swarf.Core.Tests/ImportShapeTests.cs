@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Imports;
 using Kerf.Swarf.Core.Operations;
@@ -96,7 +97,7 @@ public sealed class ImportShapeTests
     public async Task An_ELLIPSE_is_in_world_coordinates_too()
     {
         var e = Assert.IsType<SketchValue>(await DxfValue("0\r\nELLIPSE\r\n10\r\n20\r\n20\r\n0\r\n11\r\n6\r\n21\r\n0\r\n40\r\n0.5\r\n41\r\n0\r\n42\r\n6.283185307179586\r\n230\r\n-1\r\n"));
-        Assert.Equal(20, ((Shape)e.Sketch).Bounds().Center().X, 6);
+        Assert.Equal(20, ((Shape)e.Sketch).Bounds().Center.X, 6);
     }
 
     [Fact]

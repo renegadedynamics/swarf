@@ -1,4 +1,5 @@
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;

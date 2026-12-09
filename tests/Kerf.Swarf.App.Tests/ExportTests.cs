@@ -160,14 +160,14 @@ public sealed class ExportTests
         var s = await Evaluated(Graph.Of(plate, pin, holed), holed.Id);
         var shape = Shown.For(s)!.Shape;
         var faces = shape.Faces();
-        var top = Enumerable.Range(0, faces.Count).Single(i => faces[i].TryGetPlane is not null && faces[i].Center().Z > 4.9);
+        var top = Enumerable.Range(0, faces.Count).Single(i => faces[i].TryGetPlane(out _) && faces[i].Center().Z > 4.9);
         var picked = Commands.Pick(s, new HashSet<ElementRef> { new(holed.Id.Value, ElementKind.Face, top) });
         var file = Exports.Write(picked, ShapeFormat.Dxf, cancellationToken: Token);
         var dxf = System.Text.Encoding.UTF8.GetString(file.Data);
         Assert.Contains("CIRCLE", dxf); // the hole, as a circle
         Assert.Equal(holed.Id, file.Node);
 
-        var bore = Enumerable.Range(0, faces.Count).First(i => faces[i].TryGetPlane is null);
+        var bore = Enumerable.Range(0, faces.Count).First(i => !faces[i].TryGetPlane(out _));
         var curved = Commands.Pick(s, new HashSet<ElementRef> { new(holed.Id.Value, ElementKind.Face, bore) });
         var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(curved, ShapeFormat.Svg, cancellationToken: Token));
         Assert.Equal("swarf.export-face-not-flat", refused.Code);

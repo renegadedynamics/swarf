@@ -6,6 +6,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Text.RegularExpressions;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;

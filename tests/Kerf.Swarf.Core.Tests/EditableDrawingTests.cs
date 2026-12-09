@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Sketching;
 using Kerf.Swarf.Core.Evaluation;

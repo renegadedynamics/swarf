@@ -147,14 +147,14 @@ public sealed record BodyPrint(double Volume, Kerf.Geometry.Point3D Min, Kerf.Ge
             var m = solid.MatrixOfInertia;
             return new BodyPrint(solid.Volume, min, max, solid.Center()) { Counts = counts, Unbounded = unbounded, Inertia = (m[0][0], m[1][1], m[2][2], m[0][1], m[0][2], m[1][2]) };
         }
-        catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
+        catch (ModelingException e) when (e.Error.Code == MeasurementDiagnostics.AccuracyUnconfirmed)
         {
             // Kerf couldn't confirm the centre or the inertia to its precision for these (1e-9: NIST's CTC-02, whose volume
             // alone it confirms to 1e-10), and the throw took down every surface that lists bodies (the view, Check fit, the
             // print checks, an export) for a solid shown rightly everywhere else. A print is never shown, only compared with
             // another worked out the same way, so it needs the same figures each time, not confirmed ones: Kerf's fixed rule
             // gives them, all from one measure, for the same body in every result alike.
-            var rough = solid.MassProperties(Dimension.Volume, new MassOptions { Tolerance = 0 });
+            var rough = solid.Measure(Dimension.Volume, new MassOptions { Tolerance = 0 }).Value;
             var m = new double[9];
             rough.Inertia.CopyTo(m);
             return new BodyPrint(rough.Mass, min, max, rough.CenterOfMass) { Counts = counts, Unbounded = unbounded, Inertia = (m[0], m[4], m[8], m[1], m[2], m[5]) };

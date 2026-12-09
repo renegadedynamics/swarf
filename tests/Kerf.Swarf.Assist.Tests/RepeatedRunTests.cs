@@ -57,7 +57,7 @@ public sealed class RepeatedRunTests
         {
             var drawn = await Worked(graph);
             var part = PrintFace.Printed(drawn)!.Value.Shape;
-            var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane is not null).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
+            var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane(out _)).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
             var findings = PrintChecks.Run(await Worked(PrintFace.PutOnBed(drawn, part, top).Graph), Printer.Default, cancellationToken: Token).Findings;
 
             var holed = findings.Where(f => f.Code == "swarf.print-bridge-hole").OrderBy(f => f.Region!.Centre.X).ToList();
@@ -68,7 +68,7 @@ public sealed class RepeatedRunTests
 
             // Everything said, to the last digit, is what the first pass said.
             var found = string.Join("\n", findings.Select(f => $"{f.Code} {f.Region?.Area:R} {f.Region?.Figure:R} {f.Region?.Centre} {f.Region?.Box} {f.Message}"));
-            var now = (part.ComputeVolume(), part.Faces().Count, found);
+            var now = (part.Volume, part.Faces().Count, found);
             first ??= now;
             Assert.True(first == now, $"pass {pass} differs from the first:\n{now}\nagainst\n{first}");
         }

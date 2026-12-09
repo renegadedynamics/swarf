@@ -19,7 +19,7 @@ public static partial class Measuring
         public readonly Lazy<IReadOnlyList<Shape>> Faces = new(() => [.. shape.Faces().Select(f => f.AsShape())]);
         public readonly Lazy<IReadOnlyList<Shape>> Edges = new(() => [.. shape.Edges().Select(e => e.AsShape())]);
         public readonly Lazy<IReadOnlyList<Shape>> Vertices = new(() => [.. shape.Vertices().Select(v => v.AsShape())]);
-        public readonly Lazy<ShapeGraph?> Graph = new(() => shape.IsEmpty ? null : ShapeGraph.Of(shape.AsShape()));
+        public readonly Lazy<ShapeGraph?> Graph = new(() => shape.IsEmpty ? null : ShapeGraph.Of(shape.Shape));
         public readonly Dictionary<(ElementKind, int, string), (string Words, string? Why)> Words = [];
         private readonly Dictionary<ElementKind, Dictionary<Shape, int>> _index = [];
 

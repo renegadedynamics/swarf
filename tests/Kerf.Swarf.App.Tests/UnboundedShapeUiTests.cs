@@ -50,8 +50,8 @@ public sealed class UnboundedShapeUiTests
     // The damaged bowl's triangles at a thousandth of its edges' extent: what the view must draw, no coarser, no finer.
     private static int AtEdges(ModelShape bowl)
     {
-        var edges = bowl.AsShape().AllEdges().Aggregate(Kerf.Geometry.BoundingBox.Empty, (b, e) => b.Union(Boxes.Of((Shape)e).Box));
-        return bowl.Triangulate(new MeshOptions(edges.Diagonal * 0.1 / 100, 0.2)).TriangleCount;
+        var edges = bowl.Shape.AllEdges().Aggregate(Kerf.Geometry.BoundingBox.Empty, (b, e) => b.Union(Boxes.Of((Shape)e).Box));
+        return bowl.Triangulate(new MeshOptions { LinearDeflection = edges.Diagonal * 0.1 / 100, AngularDeflection = 0.2 }).TriangleCount;
     }
 
     private static Part Bowl() => new(DamagedShapes.UnboundedBowl().Solids().Select(s => (Shape)s));

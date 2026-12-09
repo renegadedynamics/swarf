@@ -35,7 +35,7 @@ public static class Pictures
             _ => throw new AssistException($"There is no view \"{view}\"; the views are {string.Join(", ", Views)}."),
         };
 
-        var s = shape.AsShape();
+        var s = shape.Shape;
         // Through the box seam (C32): Kerf's renderer's own fineness where Kerf can bound the shape; where it can't (a
         // damaged face's whole-space box, which meshed it at 3.5e97 mm, a few triangles), as fine as the view meshes it.
         MeshOptions options;

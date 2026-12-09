@@ -1404,7 +1404,7 @@ public static class FitChecks
     private static (double Area, Bounds? Box, IReadOnlyList<Vector3> Lines, bool Whole, bool Refused, bool Doubtful) Contact(Shape a, Shape b, string nameA, string nameB,
         List<FitLine> missed, int mostBooleans, ref int booleans, CancellationToken cancellationToken)
     {
-        var (fa, fb) = (a.Faces().Where(f => f.TryGetPlane is not null).ToList(), b.Faces().Where(f => f.TryGetPlane is not null).ToList());
+        var (fa, fb) = (a.Faces().Where(f => f.TryGetPlane(out _)).ToList(), b.Faces().Where(f => f.TryGetPlane(out _)).ToList());
         var area = 0.0;
         Bounds? box = null;
         var lines = new List<Vector3>();
@@ -1469,7 +1469,7 @@ public static class FitChecks
     // Why Kerf couldn't measure or intersect, where it is that a point couldn't be placed (Kerf 0.10.0, decision 9502): it
     // tells the maker the pair isn't broken, only too fine to judge where faces graze. Nothing for any other failure.
     private static string Undecided(IEnumerable<Kerf.Diagnostic> diagnostics) =>
-        diagnostics.Any(d => d.IsError && d.Code == Kerf.Measurement.MeasureOperations.ClassificationUnknown)
+        diagnostics.Any(d => d.IsError && d.Code == Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown)
             ? " (it couldn't tell whether some points lie inside them: they are too near a curved face)" : "";
 
     // One pair where a body is a mesh: on triangles (a solid meshed for it), within the mesh's tolerance; overlap said

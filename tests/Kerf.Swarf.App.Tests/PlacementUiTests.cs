@@ -3,6 +3,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Graphs;
@@ -12,6 +13,7 @@ using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Viewer;
 using Xunit;
+using Dimension = Kerf.Swarf.Core.Values.Dimension;
 
 namespace Kerf.Swarf.App.Tests;
 

@@ -117,7 +117,7 @@ public sealed class PrintPanelUiTests
         var end = GraphResult.Of(s)!.Id;
         var part = (Part)((PartValue)s.ResultOf(end)!).Part;
         // The block's −X side: its outward normal is −X.
-        var side = part.Faces().Select((f, i) => (f, i)).First(x => x.f.TryGetPlane is not null && Math.Abs(x.f.NormalAt().X + 1) < 1e-9).i;
+        var side = part.Faces().Select((f, i) => (f, i)).First(x => x.f.TryGetPlane(out _) && Math.Abs(x.f.NormalAt().X + 1) < 1e-9).i;
         view.Store.Dispatch(st => Commands.Pick(st, new HashSet<ElementRef> { new(end.Value, ElementKind.Face, side) }));
         await Settle(window, view);
         var picks = PicksPanel.Read(view.Store.State).Picks!;
@@ -194,7 +194,7 @@ public sealed class PrintPanelUiTests
         await Settle(window, view);
         var s = view.Store.State;
         var part = PrintFace.Printed(s)!.Value.Shape;
-        var side = part.Faces().Select((f, i) => (f, i)).First(x => x.f.TryGetPlane is not null && Math.Abs(x.f.NormalAt().X + 1) < 1e-9).i;
+        var side = part.Faces().Select((f, i) => (f, i)).First(x => x.f.TryGetPlane(out _) && Math.Abs(x.f.NormalAt().X + 1) < 1e-9).i;
         view.Store.Dispatch(st => PrintFace.PutOnBed(st, part, side));
         await Settle(window, view);
 

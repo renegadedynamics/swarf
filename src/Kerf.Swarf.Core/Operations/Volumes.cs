@@ -116,7 +116,7 @@ public static class Volumes
     /// carrying the precision asked (<c>asked</c>), the precision Kerf did confirm the figure shown to (<c>confirmed</c>; 0
     /// where it confirmed none) and what it measures (<c>dimension</c>: 3 a volume, 2 an area).
     /// </summary>
-    public static bool IsDoubt(Diagnostic warning) => warning.Code == MeasureOperations.Unconfirmed && warning.Severity == Severity.Warning;
+    public static bool IsDoubt(Diagnostic warning) => warning.Code == MeasurementDiagnostics.AccuracyUnconfirmed && warning.Severity == Severity.Warning;
 
     /// <summary>What a volume not yet measured finely is said as, where the app shows it.</summary>
     public const string Working = "volume: working…";
@@ -174,7 +174,7 @@ public static class Volumes
         {
             return standIn is null ? UsualFigure(shape, dimension) : standIn();
         }
-        catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
+        catch (ModelingException e) when (e.Error.Code == MeasurementDiagnostics.AccuracyUnconfirmed)
         {
             if (!retry)
             {
@@ -210,7 +210,7 @@ public static class Volumes
         {
             return UsualFigure(shape, dimension);
         }
-        catch (ModelingException e) when (e.Error.Code == MeasureOperations.Unconfirmed)
+        catch (ModelingException e) when (e.Error.Code == MeasurementDiagnostics.AccuracyUnconfirmed)
         {
             return Coarser(shape, dimension, e.Error, doubts);
         }
@@ -231,7 +231,7 @@ public static class Volumes
                 doubts.Add(Doubt(kerf, UsualPrecision, precision, dimension));
                 return figure;
             }
-            catch (ArithmeticException coarse) when (Diagnostic.FromException(coarse).Code == MeasureOperations.Unconfirmed)
+            catch (ArithmeticException coarse) when (Diagnostic.FromException(coarse).Code == MeasurementDiagnostics.AccuracyUnconfirmed)
             {
                 // Not confirmed at this precision either: the next, coarser.
             }
@@ -842,7 +842,7 @@ public static class Volumes
                     ? usual with
                     {
                         Confirmed = false,
-                        Warnings = [.. usual.Warnings, failed.Code == MeasureOperations.Unconfirmed ? Doubt(failed, Finer, UsualPrecision, 3) : failed with { Severity = Severity.Warning }],
+                        Warnings = [.. usual.Warnings, failed.Code == MeasurementDiagnostics.AccuracyUnconfirmed ? Doubt(failed, Finer, UsualPrecision, 3) : failed with { Severity = Severity.Warning }],
                     }
                     : usual;
             }

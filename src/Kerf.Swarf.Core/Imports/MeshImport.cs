@@ -177,7 +177,7 @@ public static class MeshImport
         // three numbers, a facet missing its lines, or text that ends inside a facet is refused naming its line
         // (exchange.malformed); a corner that isn't finite, naming its triangle (exchange.not-finite); text with no closing
         // "endsolid" is read with a warning (exchange.unterminated), said below.
-        var options = new ImportOptions { Limits = new ReadLimits(MaxBytes: ImportFiles.MaxBytes, MaxTriangles: MaxTriangles) };
+        var options = new ImportOptions { Limits = new ReadLimits { MaxBytes = ImportFiles.MaxBytes, MaxTriangles = MaxTriangles } };
         using var stream = new MemoryStream(bytes.ToArray(), writable: false);
         var read = Importers.ImportStl(stream, u.Unit, options, cancellationToken);
         if (!read.TryGetValue(out var model))
@@ -271,7 +271,7 @@ public static class MeshImport
         foreach (var d in diagnostics.Where(d => d.Severity == Severity.Warning))
         {
             double? Value(string key) => d.Values.Where(v => v.Name == key).Select(v => (double?)v.Value).FirstOrDefault();
-            if (d.Code == Kerf.Exchange.Stl.Unterminated)
+            if (d.Code == Kerf.Exchange.ExchangeDiagnostics.Unterminated)
             {
                 yield return new Notice("swarf.import-stl-truncated",
                     $"{name} ends before its closing \"endsolid\": it may be cut short, and its last triangles missing.")
@@ -280,7 +280,7 @@ public static class MeshImport
                     Detail = ErrorValue.Words(d.Message),
                 };
             }
-            else if (d.Code == Kerf.Exchange.Stl.TrianglesDropped)
+            else if (d.Code == Kerf.Exchange.ExchangeDiagnostics.TrianglesDropped)
             {
                 var count = Value("count") ?? 1;
                 var first = Value("triangle") is { } t ? Invariant($" (the first is triangle {t:N0})") : "";
@@ -293,7 +293,7 @@ public static class MeshImport
                     Detail = ErrorValue.Words(d.Message),
                 };
             }
-            else if (d.Code == Kerf.Exchange.Stl.TrailingData)
+            else if (d.Code == Kerf.Exchange.ExchangeDiagnostics.TrailingData)
             {
                 if (!saidExtra)
                 {
@@ -349,13 +349,13 @@ public static class MeshImport
     private static ErrorValue Unreadable(string name, string unit, double millimetres, Diagnostic? error, string where) =>
         error?.Code switch
         {
-            var c when c == Kerf.Exchange.Stl.NotFinite => new ErrorValue("swarf.import-stl-not-finite",
+            var c when c == Kerf.Exchange.ExchangeDiagnostics.NotFinite => new ErrorValue("swarf.import-stl-not-finite",
                 $"{name} has a corner{where} that isn't a finite number (NaN, infinity, or too large to be a number), so it can't be imported.")
             {
                 Try = "Export it again from the program that made it.",
                 Detail = ErrorValue.Words(error!.Message),
             },
-            var c when c == Kerf.Exchange.Stl.OutOfRange => new ErrorValue("swarf.import-stl-not-finite",
+            var c when c == Kerf.Exchange.ExchangeDiagnostics.OutOfRange => new ErrorValue("swarf.import-stl-not-finite",
                 Invariant($"{name} has a corner{where} more than {Kerf.Exchange.Stl.MaxCoordinate:N0} {unit} ({Kerf.Exchange.Stl.MaxCoordinate * millimetres / 1e6:N0} km) from the origin, so it can't be imported."))
             {
                 Try = "Check its unit, and export it again from the program that made it.",
@@ -376,7 +376,7 @@ public static class MeshImport
     /// </summary>
     public static Face? FaceOf(Triangles mesh, CancellationToken cancellationToken)
     {
-        var options = new ImportOptions { Limits = new ReadLimits(MaxBytes: long.MaxValue, MaxTriangles: MaxTriangles) };
+        var options = new ImportOptions { Limits = new ReadLimits { MaxBytes = long.MaxValue, MaxTriangles = MaxTriangles } };
         using var stream = new MemoryStream(Stl(mesh), writable: false);
         return Importers.ImportStl(stream, LengthUnit.Millimeter, options, cancellationToken).TryGetValue(out var model) ? model.SingleFace() : null;
     }

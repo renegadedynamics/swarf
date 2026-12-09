@@ -1,4 +1,5 @@
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Meshing;
 using Kerf.Modeling;
 using Kerf.Swarf.Tests;
@@ -43,7 +44,7 @@ public sealed class ViewTolerancesTests
     [Fact]
     public void A_shape_Kerf_cant_bound_is_meshed_by_its_edges_extent_and_said()
     {
-        var bowl = DamagedShapes.UnboundedBowl().AsShape();
+        var bowl = DamagedShapes.UnboundedBowl().Shape;
         // Kerf's box of the damaged bowl is the whole space, so its own tolerance is about 3.5e97 mm: the part was six
         // triangles in the view.
         Assert.True(bowl.Bounds().IsInfinite);
@@ -51,8 +52,8 @@ public sealed class ViewTolerancesTests
         Assert.False(bounded);
         // Its edges: the circles of radii 20 and 40 at y = 0 and 60, the top one moved 0.5 along z, and the Bézier side.
         var edges = bowl.AllEdges().Aggregate(BoundingBox.Empty, (b, e) => b.Union(((Shape)e).Bounds()));
-        Assert.Equal(edges.Diagonal * 0.1 / 100, tolerances.LinearDeflection);
-        Assert.InRange(tolerances.LinearDeflection, 0.12, 0.14);
+        Assert.Equal(edges.Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value);
+        Assert.InRange(tolerances.LinearDeflection!.Value, 0.12, 0.14);
         // Six triangles at Kerf's own tolerance; the face without its pcurve meshes coarsely whatever the tolerance (122
         // triangles in all, against 3,090 for the valid bowl).
         Assert.InRange(SceneItem.FromShape("bowl", bowl).TriangleCount, 100, 100_000);

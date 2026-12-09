@@ -543,7 +543,7 @@ public static class Checks
         {
             return ask(point);
         }
-        catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+        catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown)
         {
             throw new Refused(Undecided,
                 $"Kerf couldn't tell whether the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) is inside the shape: it lies too near a curved face to be sure, so it isn't taken as outside.",
@@ -566,7 +566,7 @@ public static class Checks
         {
             return measure();
         }
-        catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasureOperations.ClassificationUnknown || e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+        catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown)
         {
             throw new Refused(Undecided,
                 "Kerf couldn't measure how far apart two shapes are and be sure it is right: it couldn't tell whether a point lies inside one, as it is too near a curved face.",
@@ -658,12 +658,12 @@ public static class Checks
         var inexact = false;
         foreach (var diagnostic in measured.Diagnostics)
         {
-            if (diagnostic.Code == Kerf.Measurement.MeasureOperations.DistanceUnproven)
+            if (diagnostic.Code == Kerf.Measurement.MeasurementDiagnostics.DistanceUnproven)
             {
                 // Without its lower, nothing is proved but that the least is no less than nought.
                 lower = System.Math.Min(lower ?? double.PositiveInfinity, diagnostic.TryGetValue("lower", out var l) ? l : 0);
             }
-            else if (diagnostic.Code == Kerf.Geometry.GeometryOperations.ConversionInexact)
+            else if (diagnostic.Code == Kerf.Geometry.GeometryDiagnostics.ConversionInexact)
             {
                 inexact = true;
             }
@@ -723,7 +723,7 @@ public static class Checks
         // the check's to decide on (it makes the distance unproved too, Proof).
         if (measured.IsSuccess)
         {
-            Warned.KeepOnce(System.Linq.Enumerable.Where(measured.Diagnostics, d => d.Code != Kerf.Measurement.MeasureOperations.DistanceUnproven));
+            Warned.KeepOnce(System.Linq.Enumerable.Where(measured.Diagnostics, d => d.Code != Kerf.Measurement.MeasurementDiagnostics.DistanceUnproven));
         }
 
         return Proof(measured) ?? new Apart(Distance(() => a.DistanceTo(b)), 0, false, double.NaN);

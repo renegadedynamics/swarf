@@ -158,10 +158,10 @@ public static class Placing
     // On it, or flush with it.
     private static Landing Faces(Face mine, Face theirs, bool flush, double turn, double slideX, double slideY, double gap, bool flip)
     {
-        if (mine.TryGetPlane is null || theirs.TryGetPlane is null)
+        if (!mine.TryGetPlane(out _) || !theirs.TryGetPlane(out _))
         {
             throw new Refused("swarf.place-not-flat",
-                $"{(flush ? "Flush with it" : "On it")} puts a flat face against a flat face, and {(mine.TryGetPlane is null ? "the Face" : "the face it goes against")} is curved.",
+                $"{(flush ? "Flush with it" : "On it")} puts a flat face against a flat face, and {(!mine.TryGetPlane(out _) ? "the Face" : "the face it goes against")} is curved.",
                 "Pick flat faces; for round ones (a peg and a hole), choose Axes in line.");
         }
 

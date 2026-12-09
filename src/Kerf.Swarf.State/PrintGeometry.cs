@@ -306,7 +306,7 @@ public static class PrintGeometry
                     continue;
                 }
 
-                if (f.TryGetPlane is not null)
+                if (f.TryGetPlane(out _))
                 {
                     var n = mesh.CornerNormal(range.First, 0);
                     var s = Vector3.Dot(n, d);
@@ -463,7 +463,7 @@ public static class PrintGeometry
         var faces = shape.Faces();
         foreach (var (face, range) in mesh.Faces)
         {
-            if (range.Count == 0 || faces[face].TryGetPlane is not null)
+            if (range.Count == 0 || faces[face].TryGetPlane(out _))
             {
                 continue;
             }

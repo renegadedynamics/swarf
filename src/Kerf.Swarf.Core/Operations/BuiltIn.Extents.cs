@@ -125,7 +125,7 @@ public static partial class BuiltIn
             // Straight, as an Extrude always was: Kerf's own call, its result and warnings as they were.
             if (taper == 0)
             {
-                var options = new Kerf.Modeling.Operations.ModelExtrudeOptions { BothDirections = symmetric };
+                var options = new Kerf.Modeling.ModelExtrudeOptions { BothDirections = symmetric };
                 return Combined(i, "extrusion", i["profile"] is SketchValue sketch
                     ? Kerf.Modeling.Operations.Extrude(sketch.Sketch, distance, options)
                     : Kerf.Modeling.Operations.Extrude(faces, distance, options));

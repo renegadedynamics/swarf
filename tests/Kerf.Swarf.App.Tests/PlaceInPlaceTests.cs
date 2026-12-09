@@ -1,3 +1,4 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
@@ -8,6 +9,7 @@ using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 using Xunit;
+using Dimension = Kerf.Swarf.Core.Values.Dimension;
 
 namespace Kerf.Swarf.App.Tests;
 

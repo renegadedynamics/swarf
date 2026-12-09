@@ -237,7 +237,7 @@ public sealed class CeilingWithAHoleTests(ITestOutputHelper output)
         var graph = Graph.Of(plate, hole).WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, "M5")!);
         var drawn = await Worked(graph);
         var part = PrintFace.Printed(drawn)!.Value.Shape;
-        var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane is not null).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
+        var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane(out _)).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
         var report = PrintChecks.Run(await Worked(PrintFace.PutOnBed(drawn, part, top).Graph), Printer.Default, cancellationToken: Token);
         var holed = Assert.Single(report.Findings, f => f.Code == "swarf.print-bridge-hole");
         Assert.Contains("print it the other way up, or support it", holed.Message);

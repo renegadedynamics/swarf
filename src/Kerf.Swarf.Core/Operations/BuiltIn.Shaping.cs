@@ -109,7 +109,7 @@ public static partial class BuiltIn
         {
             var direction = i.Choice("direction");
             var amount = direction == "in" ? -i.Number("thickness") : i.Number("thickness");
-            var options = new Kerf.Modeling.Operations.ModelThickenOptions { BothDirections = direction == EachSide };
+            var options = new Kerf.Modeling.ModelThickenOptions { BothDirections = direction == EachSide };
             if (i["faces"] is SketchValue faceless && NoFaces(faceless.Sketch, "thicken") is { } none)
             {
                 return none;

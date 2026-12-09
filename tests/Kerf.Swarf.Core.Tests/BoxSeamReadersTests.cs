@@ -1,4 +1,5 @@
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
@@ -77,7 +78,7 @@ public sealed class BoxSeamReadersTests
             Assert.Empty(raised.Diagnostics);
         }
 
-        Assert.Equal(Kerf.Measurement.MeasureOperations.BoxFallback, Boxes.Of(bowl).Fallback?.Code);
+        Assert.Equal(Kerf.Measurement.MeasurementDiagnostics.BoxFallback, Boxes.Of(bowl).Fallback?.Code);
     }
 
     [Fact]
@@ -97,7 +98,7 @@ public sealed class BoxSeamReadersTests
         Assert.NotNull(kerfs.Reason);
         var boxed = Boxes.Of(face);
         Assert.False(boxed.IsKnown);
-        Assert.Equal(Kerf.Measurement.MeasureOperations.BoxFallback, boxed.Fallback?.Code);
+        Assert.Equal(Kerf.Measurement.MeasurementDiagnostics.BoxFallback, boxed.Fallback?.Code);
         Assert.Equal(Boxes.Code, Assert.Throws<Refused>(() => boxed.Box).Code);
         Assert.True(Boxes.Loose(face).TryGet(out var loose));
         Assert.Equal(tight, loose);
@@ -112,7 +113,7 @@ public sealed class BoxSeamReadersTests
         Assert.Equal(loose.Diagonal + 1, Holes.ThroughDepth(new Part(face)));
         var (view, known) = Boxes.ViewTolerances(face);
         Assert.False(known);
-        Assert.Equal(loose.Diagonal * 0.1 / 100, view.LinearDeflection, 12);
+        Assert.Equal(loose.Diagonal * 0.1 / 100, view.LinearDeflection!.Value, 12);
         // A box Kerf bounds says nothing.
         Assert.Null(Boxes.Of(new Box(10, 20, 30)).Fallback);
         Assert.Equal("", Boxes.Of(new Box(10, 20, 30)).Said);
@@ -139,7 +140,7 @@ public sealed class BoxSeamReadersTests
         Assert.True(boxed.IsMeasured);
         Assert.Null(boxed.Fallback);
         Assert.Equal("", boxed.Said);
-        Assert.Equal(Kerf.Measurement.MeasureOperations.BoxMeasured, boxed.Note?.Code);
+        Assert.Equal(Kerf.Measurement.MeasurementDiagnostics.BoxMeasured, boxed.Note?.Code);
         Assert.Equal(kerfs.Tolerance, boxed.Tolerance);
         Assert.InRange(boxed.Tolerance, 1e-6, 1e-3);
         Assert.StartsWith(Boxes.MeasuredWords + " ", boxed.Noted, StringComparison.Ordinal);
@@ -174,7 +175,7 @@ public sealed class BoxSeamReadersTests
         // A size, so the view draws it at Kerf's own fineness for that box, unmarked.
         var (view, known) = Boxes.ViewTolerances(face);
         Assert.True(known);
-        Assert.Equal(boxed.Box.Diagonal * 0.1 / 100, view.LinearDeflection, 15);
+        Assert.Equal(boxed.Box.Diagonal * 0.1 / 100, view.LinearDeflection!.Value, 15);
         // A hole through it reaches past it, by a box that holds it.
         Assert.True(Holes.ThroughDepth(new Part(face)) > boxed.Box.Diagonal);
     }

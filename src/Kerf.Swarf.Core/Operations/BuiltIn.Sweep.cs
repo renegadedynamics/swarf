@@ -114,7 +114,7 @@ public static partial class BuiltIn
                 sketch = path.LocationAt(0, frameMode: frenet ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet) * sketch;
             }
 
-            var options = new Kerf.Modeling.Operations.ModelSweepOptions { IsFrenet = frenet, Transition = TransitionOf(i.Choice("corners")) };
+            var options = new Kerf.Modeling.ModelSweepOptions { IsFrenet = frenet, Transition = TransitionOf(i.Choice("corners")) };
             return Combined(i, "sweep", Kerf.Modeling.Operations.Sweep(sketch, path, options));
         },
         Export = e =>

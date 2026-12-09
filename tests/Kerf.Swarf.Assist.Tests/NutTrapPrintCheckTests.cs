@@ -42,7 +42,7 @@ public sealed class NutTrapPrintCheckTests(ITestOutputHelper output)
     {
         var drawn = await Worked(Trapped(more));
         var part = PrintFace.Printed(drawn)!.Value.Shape;
-        var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane is not null)
+        var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane(out _))
             .OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
         return await Worked(PrintFace.PutOnBed(drawn, part, top).Graph);
     }
@@ -115,7 +115,7 @@ public sealed class NutTrapPrintCheckTests(ITestOutputHelper output)
                                    ("kind", Choice("nut")), ("nut", Choice(key)), ("bridging", Choice("stepped"))).WithName("trap");
             var drawn = await Worked(Graph.Of(plate, hole).WithRow(TableKind.Nuts, TableLibrary.Swarf.Row(TableKind.Nuts, key)!));
             var part = PrintFace.Printed(drawn)!.Value.Shape;
-            var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane is not null).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
+            var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane(out _)).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
             var findings = PrintChecks.Run(await Worked(PrintFace.PutOnBed(drawn, part, top).Graph), Printer.Default, cancellationToken: Token).Findings;
             var longest = findings.Where(f => f.Check == PrintCheck.Overhangs).Max(f => f.Region!.Figure);
             output.WriteLine($"{key}: longest bridge {longest:0.00} mm; {string.Join("; ", findings.Select(f => $"{f.Code} {f.Region?.Figure:0.00}"))}");
@@ -237,7 +237,7 @@ public sealed class NutTrapPrintCheckTests(ITestOutputHelper output)
                                       ("count", new Literal(new NumberValue(3, Dimension.None))), ("spacing", Mm(40)));
             var drawn = await Worked(Graph.Of(plate, hole, pattern).WithRow(TableKind.Nuts, TableLibrary.Swarf.Row(TableKind.Nuts, "M3")!));
             var part = PrintFace.Printed(drawn)!.Value.Shape;
-            var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane is not null).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
+            var top = part.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane(out _)).OrderByDescending(x => x.f.Area).First(x => x.f.NormalAt().Z > 0.999).i;
             var findings = Said($"pattern, pass {pass}", PrintChecks.Run(await Worked(PrintFace.PutOnBed(drawn, part, top).Graph), Printer.Default, cancellationToken: Token));
             var holed = findings.Where(f => f.Code == "swarf.print-bridge-hole").ToList();
             Assert.Equal(3, holed.Count);

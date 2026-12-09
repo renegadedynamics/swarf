@@ -40,7 +40,7 @@ public sealed class PlaneTests
 
     // The face of a solid whose outward normal is nearest a direction.
     private static Face Facing(Part part, double x, double y, double z) =>
-        part.Faces().Where(f => f.TryGetPlane is not null).OrderByDescending(f => f.NormalAt().X * x + f.NormalAt().Y * y + f.NormalAt().Z * z).First();
+        part.Faces().Where(f => f.TryGetPlane(out _)).OrderByDescending(f => f.NormalAt().X * x + f.NormalAt().Y * y + f.NormalAt().Z * z).First();
 
     private static Plane FrameOf(Face face) => Planes.FrameOf(face) ?? throw new Xunit.Sdk.XunitException("Not flat.");
 

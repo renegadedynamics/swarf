@@ -111,7 +111,7 @@ public sealed class OrbitSpeedTests
         {
             for (var j = 0; j < 20; j++)
             {
-                holes.Add((new Location(new Kerf.Geometry.Vector3D(-95 + i * 10, -95 + j * 10, 0)) * new Cylinder(3, 20)).AsShape());
+                holes.Add((new Location(new Kerf.Geometry.Vector3D(-95 + i * 10, -95 + j * 10, 0)) * new Cylinder(3, 20)).Shape);
             }
         }
 

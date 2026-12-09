@@ -393,7 +393,7 @@ public sealed class EllipseSplineTaperTests
         Core.Warned.Begin();
         var made = FeatureDepth.Tapered(blob, 4, false, -50);
         Assert.Empty(Core.Warned.Said);
-        Assert.Equal(Kerf.Modeling.Operations.Extrude(blob, 4, new Kerf.Modeling.Operations.ModelExtrudeOptions { Taper = -50 }).Value.Volume, made.Volume, 9);
+        Assert.Equal(Kerf.Modeling.Operations.Extrude(blob, 4, new Kerf.Modeling.ModelExtrudeOptions { Taper = -50 }).Value.Volume, made.Volume, 9);
     }
 
     // A letter's face, as Swarf's Text gives it at 10 mm.
@@ -554,7 +554,7 @@ public sealed class EllipseSplineTaperTests
             "rectangle, blob" => [LeftOfBlob(), KerfBlob(0)],
             _ => [KerfBlob(0), KerfBlob(60)],
         };
-        var options = new Kerf.Modeling.Operations.ModelExtrudeOptions { Taper = -20, MaxTaperDeviation = FeatureDepth.TaperLimit };
+        var options = new Kerf.Modeling.ModelExtrudeOptions { Taper = -20, MaxTaperDeviation = FeatureDepth.TaperLimit };
         var made = Kerf.Modeling.Operations.Extrude(faces, 4, options);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == Kerf.Modeling.ModelingDiagnostics.TaperApproximate);
         var blob = faces[0].Area < faces[^1].Area ? 0 : faces.Count - 1; // the blob, or the first of two

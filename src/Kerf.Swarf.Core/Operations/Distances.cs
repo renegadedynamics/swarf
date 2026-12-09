@@ -24,7 +24,7 @@ public static class Distances
     {
         var result = KerfSeam.With(a.Distance(b, options ?? new DistanceOptions(), cancellationToken));
         var said = result.IsSuccess
-            ? Explain.Notices("measure", null, null, Notice.Of(result.Diagnostics.Where(d => d.Code != MeasureOperations.DistanceUnproven)))
+            ? Explain.Notices("measure", null, null, Notice.Of(result.Diagnostics.Where(d => d.Code != MeasurementDiagnostics.DistanceUnproven)))
             : [];
         return new Taken(result, Checks.Proof(result), said);
     }

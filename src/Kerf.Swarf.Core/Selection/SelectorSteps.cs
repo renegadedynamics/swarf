@@ -930,7 +930,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         global::Kerf.Result<ShapeList<Shape>> applied;
         try
         {
-            applied = Values.KerfSeam.Planted("selector", new KerfSelector(type, kerf).Apply(part.AsShape()));
+            applied = Values.KerfSeam.Planted("selector", new KerfSelector(type, kerf).Apply(part.Shape));
         }
         catch (Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
@@ -1068,7 +1068,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
     {
         try
         {
-            var applied = Values.KerfSeam.Planted("selector", new KerfSelector(type, [.. steps]).Apply(part.AsShape()));
+            var applied = Values.KerfSeam.Planted("selector", new KerfSelector(type, [.. steps]).Apply(part.Shape));
             // A fault in Kerf is never a step that doesn't apply: it ends the search for the one that doesn't.
             return KerfFaults.Holds(applied.Diagnostics) ? throw KerfBug(applied.Diagnostics) : applied.IsSuccess;
         }

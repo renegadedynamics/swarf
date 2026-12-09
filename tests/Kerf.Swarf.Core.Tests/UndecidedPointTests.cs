@@ -28,7 +28,7 @@ public sealed class UndecidedPointTests
     public void An_undecided_point_is_refused_in_Swarfs_words_never_read_as_outside()
     {
         var point = new Point3D(1.5, -2, 0.25);
-        var refused = Assert.Throws<Refused>(() => Checks.Decided(_ => throw Thrown(ModelingDiagnostics.ClassificationUnknown, "Kerf's own words."), point));
+        var refused = Assert.Throws<Refused>(() => Checks.Decided(_ => throw Thrown(Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown, "Kerf's own words."), point));
         Assert.Equal(Checks.Undecided, refused.Code);
         Assert.Contains("(1.5, -2, 0.25)", refused.Said, StringComparison.Ordinal);
         Assert.Contains("isn't taken as outside", refused.Said, StringComparison.Ordinal);

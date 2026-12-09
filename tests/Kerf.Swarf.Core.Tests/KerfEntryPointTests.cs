@@ -24,8 +24,8 @@ public sealed class KerfEntryPointTests
 
     private static Diagnostic Inexact(double? largest = 0.001) =>
         largest is { } l
-            ? Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words: kept past it.").WithValue("largest", l).WithValue("tolerance", 1e-7)
-            : Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words: unconfirmed.").WithValue("tolerance", 1e-7);
+            ? Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words: kept past it.").WithValue("largest", l).WithValue("tolerance", 1e-7)
+            : Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words: unconfirmed.").WithValue("tolerance", 1e-7);
 
     private static readonly Part A = new Box(10, 10, 10);
 

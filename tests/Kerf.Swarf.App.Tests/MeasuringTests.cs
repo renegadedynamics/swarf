@@ -1,4 +1,5 @@
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
@@ -461,7 +462,7 @@ public sealed class MeasuringTests
         Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20);
         var hole = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
         var peg = Face(part, f => f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
-        using (Core.Values.KerfSeam.Adding(Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7)))
+        using (Core.Values.KerfSeam.Adding(Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7)))
         {
             var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
             var nearest = m.Readings.Single(r => r.Label == Measuring.Nearest);
@@ -532,7 +533,7 @@ public sealed class MeasuringTests
         var a = Corner(Block, p => Near(p.X, -20) && Near(p.Y, -15) && Near(p.Z, -10));
         var b = Corner(Block, p => Near(p.X, 20) && Near(p.Y, 15) && Near(p.Z, 10));
         var plain = Measuring.Picks(Block, [a, b], Mm, "the block");
-        using (Core.Values.KerfSeam.Adding(Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7)))
+        using (Core.Values.KerfSeam.Adding(Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7)))
         {
             var m = Measuring.Picks(Block, [a, b], Mm, "the block");
             static string Said(Reading r) => $"{r.Label}: {string.Join(", ", r.Figures.Select(f => $"{f.Prefix} {f.Text}"))} ({r.Note})";

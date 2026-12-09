@@ -54,7 +54,7 @@ public sealed class PrintCheckTests : IDisposable
     private static int FaceOf(AppState s, System.Numerics.Vector3 facing, double area)
     {
         var part = PrintFace.Printed(s)!.Value.Shape;
-        return part.Faces().Select((f, i) => (f, i)).First(x => x.f.TryGetPlane is not null && Math.Abs(x.f.Area - area) < 1e-6 &&
+        return part.Faces().Select((f, i) => (f, i)).First(x => x.f.TryGetPlane(out _) && Math.Abs(x.f.Area - area) < 1e-6 &&
                                                                    System.Numerics.Vector3.Distance(Normal(x.f), facing) < 1e-6f).i;
     }
 
@@ -453,7 +453,7 @@ public sealed class PrintCheckTests : IDisposable
             Assert.DoesNotContain(report.Findings, f => f.Region is { Kind: PrintRegionKind.ThinWall, Figure: < 0.05 });
 
             // A sample: the first three flat faces of each.
-            foreach (var face in printed.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane is not null).Take(3).Select(x => x.i))
+            foreach (var face in printed.Faces().Select((f, i) => (f, i)).Where(x => x.f.TryGetPlane(out _)).Take(3).Select(x => x.i))
             {
                 var put = PrintFace.PutOnBed(s, printed, face);
                 if (put.Refusal is not null)
@@ -552,7 +552,7 @@ public sealed class PrintCheckTests : IDisposable
         var s = await Read(graph);
         // The joined part's −Y side, picked on the node before the Rotate: no face of the result is that face.
         var middle = (PartValue)s.ResultOf(s.Graph.Nodes[3].Id)!;
-        var side = middle.Part.Faces().Select((f, i) => (f, i)).First(x => x.f.TryGetPlane is not null && Math.Abs(x.f.Area - 400) < 1e-6 &&
+        var side = middle.Part.Faces().Select((f, i) => (f, i)).First(x => x.f.TryGetPlane(out _) && Math.Abs(x.f.Area - 400) < 1e-6 &&
                                                                          System.Numerics.Vector3.Distance(Normal(x.f), -System.Numerics.Vector3.UnitY) < 1e-6f).i;
         var refused = PrintFace.PutOnBed(s, middle.Part, side);
         Assert.Contains("isn't on the finished part", refused.Refusal);
@@ -566,7 +566,7 @@ public sealed class PrintCheckTests : IDisposable
         Assert.True(Commands.Undo(put).Graph.Settings.Print.IsAsDrawn);
         // A curved face can't lie on the bed.
         var bracket = await Worked(Examples.Bracket());
-        var curved = PrintFace.Printed(bracket)!.Value.Shape.Faces().Select((f, i) => (f, i)).First(x => x.f.TryGetPlane is null).i;
+        var curved = PrintFace.Printed(bracket)!.Value.Shape.Faces().Select((f, i) => (f, i)).First(x => !x.f.TryGetPlane(out _)).i;
         Assert.NotNull(PrintFace.PutOnBed(bracket, PrintFace.Printed(bracket)!.Value.Shape, curved).Refusal);
     }
 

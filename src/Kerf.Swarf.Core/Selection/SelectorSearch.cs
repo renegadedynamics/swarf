@@ -197,7 +197,7 @@ public static class SelectorSearch
         IReadOnlyList<Kerf.Modeling.Selector> found;
         try
         {
-            found = Kerf.Modeling.Selector.For(part.AsShape(), target.Select(i => all[i]), count, maxSteps);
+            found = Kerf.Modeling.Selector.For(part.Shape, target.Select(i => all[i]), count, maxSteps);
         }
         catch (Exception e) when (KerfFaults.Catches(e, asWas: e is ArgumentException, out var threw))
         {

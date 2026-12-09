@@ -58,11 +58,11 @@ public sealed class RigidTransformTests
 
     // The chiral solid's faces by what they are: its bottom, its top, its −Y side; and a round one, for axes, on a chiral solid
     // with a boss.
-    private static Face Bottom(Part p) => p.Faces().Where(f => f.TryGetPlane is not null).MinBy(f => f.NormalAt().Z + 1e-3 * f.Center().Z)!;
+    private static Face Bottom(Part p) => p.Faces().Where(f => f.TryGetPlane(out _)).MinBy(f => f.NormalAt().Z + 1e-3 * f.Center().Z)!;
 
-    private static Face Top(Part p) => p.Faces().Where(f => f.TryGetPlane is not null && f.NormalAt().Z > 0.5).MaxBy(f => f.Area)!;
+    private static Face Top(Part p) => p.Faces().Where(f => f.TryGetPlane(out _) && f.NormalAt().Z > 0.5).MaxBy(f => f.Area)!;
 
-    private static Face Side(Part p) => p.Faces().Where(f => f.TryGetPlane is not null && f.NormalAt().Y < -0.5).MaxBy(f => f.Area)!;
+    private static Face Side(Part p) => p.Faces().Where(f => f.TryGetPlane(out _) && f.NormalAt().Y < -0.5).MaxBy(f => f.Area)!;
 
     private static Face Round(Part p) => p.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
 

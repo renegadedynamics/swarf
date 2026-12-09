@@ -1,5 +1,6 @@
 using System.Numerics;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Topology;
 using Xunit;
@@ -43,7 +44,7 @@ public sealed class SceneItemTests
         var part = Filleted();
         var mesh = part.Triangulate();
         var item = SceneItem.FromMesh("part", mesh);
-        var tolerance = mesh.Options.LinearDeflection * 2 + 1e-3;
+        var tolerance = mesh.Options.LinearDeflection!.Value * 2 + 1e-3;
 
         var faces = part.Faces();
         Assert.Equal(faces.Count, item.FaceCount);

@@ -122,7 +122,7 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         var apart = Assert.NotNull(Checks.Proof(measured));
         output.WriteLine($"found {apart.Found:R}, least {apart.Least:R}, proved {apart.Proved}");
         Assert.False(apart.Proved);
-        Assert.Contains(measured.Diagnostics, d => d.Code == MeasureOperations.DistanceUnproven);
+        Assert.Contains(measured.Diagnostics, d => d.Code == MeasurementDiagnostics.DistanceUnproven);
         Assert.InRange(apart.Least, 0.09, apart.Found);
         Assert.StartsWith("Kerf found them 0.0999", apart.Said);
         Assert.Contains("couldn't prove there is no nearer place: the least may be as little as 0.099", apart.Said);
@@ -141,7 +141,7 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
     [Fact]
     public void A_distance_an_operation_used_unproved_is_said_in_Swarfs_words_with_its_figures()
     {
-        var warning = Diagnostic.Warning(MeasureOperations.DistanceUnproven, "The distance 0.5 isn't proved the least.").WithValue("found", 0.5).WithValue("lower", 0.42);
+        var warning = Diagnostic.Warning(MeasurementDiagnostics.DistanceUnproven, "The distance 0.5 isn't proved the least.").WithValue("found", 0.5).WithValue("lower", 0.42);
         var said = Assert.Single(Explain.Notices("op.pattern-line", "Pattern", null, [Notice.From(warning)]));
         Assert.Equal("Kerf couldn't prove a distance it measured making the pattern is the least: it found 0.5 mm, and the least may be as little as 0.42 mm, " +
                      "so what was chosen by that distance (a selector's nearest step, say) may not be what is nearest.", said.Message);

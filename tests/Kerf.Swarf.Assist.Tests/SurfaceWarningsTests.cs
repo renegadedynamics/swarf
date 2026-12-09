@@ -37,7 +37,7 @@ public sealed class SurfaceWarningsTests : IDisposable
     private static Node WarnedBox(string name, double length, string words)
     {
         // On this flow and those it starts (the evaluation, the tools), so no other test's solids are touched.
-        Volumes.WarnsWhen.Value = (shape => shape.Shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9 && Math.Abs(b.Size.Y - 3.17) < 1e-9,
+        Volumes.WarnsWhen.Value = (shape => shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9 && Math.Abs(b.Size.Y - 3.17) < 1e-9,
                                    [Warning(words)]);
 
         return Op("part.box", name, ("length", Mm(length)), ("width", Mm(3.17)), ("height", Mm(2.9)));

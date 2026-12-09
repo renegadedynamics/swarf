@@ -567,7 +567,7 @@ public sealed class FileCompatibilityTests
         var s = Commands.WithResults(Commands.Opened(two, "print.swarf"), two, await new Evaluator().Evaluate(two, TestContext.Current.CancellationToken), evaluating: false);
         var printed = PrintFace.Printed(s)!.Value.Shape;
         var faces = printed.Faces();
-        var index = Enumerable.Range(0, faces.Count).First(i => faces[i].TryGetPlane is not null && faces[i].NormalAt().Y < -0.9);
+        var index = Enumerable.Range(0, faces.Count).First(i => faces[i].TryGetPlane(out _) && faces[i].NormalAt().Y < -0.9);
         var put = PrintFace.PutOnBed(s, printed, index);
         if (put.Refusal is { } refused)
         {
@@ -617,7 +617,7 @@ public sealed class FileCompatibilityTests
             Assert.True(part.Warnings.Count == 0, $"{id}: {string.Join("; ", part.Warnings.Select(w => w.Message))}");
             // A draft about its sides' middle keeps the volume and widens the box; anything else changes the volume.
             var (before, after) = (box.Part.Bounds(), part.Part.Bounds());
-            Assert.True(Math.Abs(box.Part.ComputeVolume() - part.Part.ComputeVolume()) > 1 || Math.Abs(before.Size.X - after.Size.X) > 1e-3, $"{id}: the box unchanged");
+            Assert.True(Math.Abs(box.Part.Volume - part.Part.Volume) > 1 || Math.Abs(before.Size.X - after.Size.X) > 1e-3, $"{id}: the box unchanged");
         }
     }
 

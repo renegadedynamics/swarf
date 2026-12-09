@@ -126,7 +126,7 @@ public static partial class Commands
                     return taken.Apart is { } apart && !apart.Within(1e-4, () => true);
                 });
             }
-            catch (ModelingException e) when (e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+            catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown)
             {
                 return false;
             }

@@ -32,7 +32,7 @@ public static class SwarfSteps
         {
             return shape.DistanceTo(point);
         }
-        catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasureOperations.ClassificationUnknown || e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+        catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown)
         {
             throw new SelectorException($"The step .{step} can't choose the nearest: Kerf couldn't tell whether the point is inside a solid, as it lies too near a curved face.")
             {

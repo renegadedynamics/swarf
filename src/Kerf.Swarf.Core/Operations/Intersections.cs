@@ -35,7 +35,7 @@ public static class Intersections
             return new Taken(result, [], false);
         }
 
-        var warnings = result.Diagnostics.Where(d => d.Severity == Severity.Warning && d.Code != BooleanOperations.EmptyResult).ToList();
+        var warnings = result.Diagnostics.Where(d => d.Severity == Severity.Warning && d.Code != BooleanDiagnostics.EmptyResult).ToList();
         var said = Explain.Notices("fit", null, null, Notice.Of(warnings), noun: noun);
         return new Taken(result, said, Checks.Doubts(warnings));
     }

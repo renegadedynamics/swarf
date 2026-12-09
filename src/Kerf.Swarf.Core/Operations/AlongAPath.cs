@@ -151,7 +151,7 @@ public static class AlongAPath
                     u = System.Math.Min(curve.ParameterAtLength(target - at, u), curve.Range.Maximum);
                 }
                 catch (System.Exception e) when (total - target <= AtTheEnd * System.Math.Max(1, total) && Kerf.Diagnostic.IsKernelFailure(e) &&
-                                                 Kerf.Diagnostic.FromException(e).Code == Kerf.Measurement.MeasureOperations.LengthPastEnd)
+                                                 Kerf.Diagnostic.FromException(e).Code == Kerf.Measurement.MeasurementDiagnostics.LengthPastEnd)
                 {
                     u = curve.Range.Maximum;
                 }

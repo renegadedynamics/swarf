@@ -152,7 +152,7 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
     private static Kerf.Topology.Shape Surface(AppState state, NodeId node)
     {
         var part = (PartValue)state.ResultOf(node)!;
-        return Kerf.Topology.Compound.Create([.. ((Kerf.Topology.Shape)part.Part.AsShape()).Faces().Select(f => (Kerf.Topology.Shape)f)]);
+        return Kerf.Topology.Compound.Create([.. ((Kerf.Topology.Shape)part.Part.Shape).Faces().Select(f => (Kerf.Topology.Shape)f)]);
     }
 
     // From a start between the two, the nearest point of the bolt to it, then of the hole to that, and back, until the

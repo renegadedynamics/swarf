@@ -1,4 +1,5 @@
 using Kerf.Booleans;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
@@ -6,6 +7,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Schematiq.Collections;
 using Xunit;
+using Dimension = Kerf.Swarf.Core.Values.Dimension;
 using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
@@ -23,7 +25,7 @@ public sealed class BooleansInNodesTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static Diagnostic Inexact() =>
-        Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words: kept past it.").WithValue("largest", 0.002).WithValue("tolerance", 1e-7);
+        Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words: kept past it.").WithValue("largest", 0.002).WithValue("tolerance", 1e-7);
 
     // Every Boolean a node asks a question of, warned.
     private static IDisposable Warning() => KerfSeam.Booleans(null, Inexact());
@@ -44,11 +46,11 @@ public sealed class BooleansInNodesTests
     {
         // Checks names Kerf's codes as text, as the exported code has no Kerf.Booleans of its own to name: they must be Kerf's.
         static bool Doubts(DiagnosticCode code) => Checks.Doubts([Diagnostic.Warning(code, "Kerf's words.")]);
-        Assert.False(Doubts(BooleanOperations.EmptyResult));
-        Assert.False(Doubts(BooleanOperations.BuiltOtherWayRound));
-        Assert.False(Doubts(BooleanOperations.BuiltWithCrossingsApart));
-        Assert.True(Doubts(BooleanOperations.BuiltWithFuzzyValue));
-        Assert.True(Doubts(Kerf.Geometry.GeometryOperations.ConversionInexact));
+        Assert.False(Doubts(BooleanDiagnostics.EmptyResult));
+        Assert.False(Doubts(BooleanDiagnostics.RetriedWithInputsSwapped));
+        Assert.False(Doubts(BooleanDiagnostics.RetriedWithSeparateCrossingVertices));
+        Assert.True(Doubts(BooleanDiagnostics.RetriedWithFuzzyTolerance));
+        Assert.True(Doubts(Kerf.Geometry.GeometryDiagnostics.ConversionInexact));
         Assert.True(Doubts(new DiagnosticCode("boolean.something-new")));
         Assert.False(Checks.Doubts([]));
     }

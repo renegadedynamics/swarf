@@ -21,7 +21,7 @@ public sealed class FeatureDepthQuestionsTests
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
     private static Diagnostic Inexact() =>
-        Diagnostic.Warning(Kerf.Geometry.GeometryOperations.ConversionInexact, "Kerf's words: kept past it.").WithValue("largest", 0.002).WithValue("tolerance", 1e-7);
+        Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words: kept past it.").WithValue("largest", 0.002).WithValue("tolerance", 1e-7);
 
     private static async Task<Value> Last(params Node[] nodes) => (await new Evaluator().Evaluate(Graph.Of(nodes), Token))[nodes[^1].Id];
 

@@ -448,7 +448,7 @@ public static class FreeCadDocument
     // (a copy of nothing), each giving the scale. A
     // shape FreeCAD places is rigid, so the shape is left out, said. Told by Kerf's code and its value, never its words.
     private static bool FreeCadScaledRoot(global::Kerf.Diagnostic e) =>
-        (e.Code.Value == global::Kerf.Exchange.Brep.RootScaled.Value || e.Code.Value == FreeCadLimitExceeded) && e.TryGetValue("scale", out _);
+        (e.Code.Value == global::Kerf.Exchange.ExchangeDiagnostics.RootScaled.Value || e.Code.Value == FreeCadLimitExceeded) && e.TryGetValue("scale", out _);
 
     // Whether Kerf refused a placement as one it can't hold rigidly: one that isn't rigid (a shear, a scale that differs
     // along its axes, given with how far it departs from a turn), or one below the root with a scale (given with the
