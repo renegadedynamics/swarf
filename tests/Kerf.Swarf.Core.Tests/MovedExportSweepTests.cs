@@ -398,13 +398,13 @@ public sealed class MovedExportWeldTests(ITestOutputHelper output)
             var settings = graph.Settings.Export;
             var options = new Kerf.Meshing.MeshOptions
             {
-                LinearDeflection = settings.Millimetres, AngularDeflection = settings.Degrees * Math.PI / 180, IsRelative = false, Parallel = true,
+                LinearDeflection = settings.Millimetres, AngularDeflection = Angle.FromRadians(settings.Degrees * Math.PI / 180), IsRelative = false, Parallel = true,
                 MaxTriangles = BodyMeshes.MaxTriangles,
             };
             foreach (var body in ShapeExport.BodiesOf(part.Part, null))
             {
                 bodies++;
-                var turned = body.Solid.Rotated(Axis.X, 90).Translated(new Vector3D(0, 0, 10));
+                var turned = body.Solid.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
                 var joined = Joined(turned);
                 foreach (var (how, shape) in new[] { ("as it is", (Shape?)body.Solid), ("turned and moved", turned), ("turned, moved and joined", joined) })
                 {

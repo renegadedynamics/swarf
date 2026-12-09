@@ -193,9 +193,9 @@ public static partial class BuiltIn
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i => i["shape"] is MeshValue mesh
-            ? MeshPlaced(mesh, s => s.Rotated(i.Axis("axis"), i.Number("angle")), p => i.Axis("axis") is var a
+            ? MeshPlaced(mesh, s => s.Rotated(i.Axis("axis"), Angle.FromDegrees(i.Number("angle"))), p => i.Axis("axis") is var a
                 ? Imports.MeshCheck.Turned(p, a.Origin.X, a.Origin.Y, a.Origin.Z, a.Direction.X, a.Direction.Y, a.Direction.Z, i.Number("angle")) : p)
-            : SameKind(i["shape"], i.Shape("shape").Rotated(i.Axis("axis"), i.Number("angle")), Planes.Turning(i.Axis("axis"), i.Number("angle"))),
+            : SameKind(i["shape"], i.Shape("shape").Rotated(i.Axis("axis"), Angle.FromDegrees(i.Number("angle"))), Planes.Turning(i.Axis("axis"), i.Number("angle"))),
         Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
         Rigid = ("shape", i => i.Axis("axis") is var a
             ? RigidTransform.Rotation((a.Origin.X, a.Origin.Y, a.Origin.Z), (a.Direction.X, a.Direction.Y, a.Direction.Z), i.Number("angle")) : null),

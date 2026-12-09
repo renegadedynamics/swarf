@@ -500,7 +500,7 @@ public static partial class BuiltIn
             var shape = i.Part("shape");
             var axis = i.Axis("axis");
             // The copies as they always were; their places, the same turns, only to tell where each is (Missed).
-            var copies = Enumerable.Range(1, count - 1).Select(n => (Shape)shape.Rotated(axis, n * step).Shape).ToList();
+            var copies = Enumerable.Range(1, count - 1).Select(n => (Shape)shape.Rotated(axis, Angle.FromDegrees(n * step)).Shape).ToList();
             var places = Enumerable.Range(1, count - 1).Select(n => (Location)new Rotation(axis, n * step)).ToList();
             return Patterned(i, shape, places, copies,
                 "Turn it about an axis away from the solid's middle: a round part turned about its own axis stays where it is. " +

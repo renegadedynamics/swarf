@@ -13,6 +13,7 @@ using Kerf.Swarf.Tests;
 using Kerf.Topology;
 using Schematiq.Collections;
 using Xunit;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -51,7 +52,7 @@ public sealed class UnboundedShapeUiTests
     private static int AtEdges(ModelShape bowl)
     {
         var edges = bowl.Shape.AllEdges().Aggregate(Kerf.Geometry.BoundingBox.Empty, (b, e) => b.Union(Boxes.Of((Shape)e).Box));
-        return bowl.Triangulate(new MeshOptions { LinearDeflection = edges.Diagonal * 0.1 / 100, AngularDeflection = 0.2 }).TriangleCount;
+        return bowl.Triangulate(new MeshOptions { LinearDeflection = edges.Diagonal * 0.1 / 100, AngularDeflection = Angle.FromRadians(0.2) }).TriangleCount;
     }
 
     private static Part Bowl() => new(DamagedShapes.UnboundedBowl().Solids().Select(s => (Shape)s));

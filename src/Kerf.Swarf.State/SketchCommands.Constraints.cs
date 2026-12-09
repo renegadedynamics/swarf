@@ -735,7 +735,7 @@ public static partial class SketchCommands
                 value = minor.MinorRadius;
                 break;
             case "arc-angle" when view.Solution.Entity(a) is SketchArc arc:
-                value = arc.SweepAngle;
+                value = arc.SweepAngle.Degrees;
                 break;
             default:
                 return s;

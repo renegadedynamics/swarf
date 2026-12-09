@@ -1774,7 +1774,7 @@ public static partial class SketchNodes
             SketchPoint p => [("at", P(p.Position))],
             SketchLine l => [("start", P(l.Start)), ("end", P(l.End)), ("length", L(Math.Sqrt(Math.Pow(l.End.X - l.Start.X, 2) + Math.Pow(l.End.Y - l.Start.Y, 2))))],
             SketchCircle c => [("center", P(c.Center)), ("radius", L(c.Radius))],
-            SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("angle", new NumberValue(a.SweepAngle, Dimension.Angle))],
+            SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("angle", new NumberValue(a.SweepAngle.Degrees, Dimension.Angle))],
             // Its points by Kerf's names, its radii, and which way its major axis points (from the sketch's X, counter-clockwise).
             SketchEllipse e => [("center", P(e.Center)), ("major", P(e.MajorAxisEnd)), ("major_radius", L(e.MajorRadius)), ("minor_radius", L(e.MinorRadius)),
                                 ("angle", new NumberValue(Math.Atan2(e.MajorAxisEnd.Y - e.Center.Y, e.MajorAxisEnd.X - e.Center.X) * 180 / Math.PI, Dimension.Angle))],

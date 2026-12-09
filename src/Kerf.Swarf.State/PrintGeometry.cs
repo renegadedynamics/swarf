@@ -4,6 +4,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Scene;
 using Kerf.Topology;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.State;
 
@@ -865,7 +866,7 @@ internal sealed class CheckMesh
     {
         var options = new MeshOptions
         {
-            LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = 15 * Math.PI / 180, IsRelative = false, Parallel = true,
+            LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = Angle.FromRadians(15 * Math.PI / 180), IsRelative = false, Parallel = true,
             MaxTriangles = PrintGeometry.MaxTriangles,
         };
         // As drawn, and moved by its placement, as the export's mesh is (SolidMesh): a part turned and moved is closed

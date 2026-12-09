@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -111,7 +112,7 @@ public sealed class NewStepTests
         // split where the corner touches), its hole's four. Joined by shared end points, the two became one loop and the
         // hole was outside; the face's own wires keep them apart at the corner where they touch.
         Part plate = new Kerf.Modeling.Box(40, 40, 5);
-        var diamond = new Location(new Kerf.Geometry.Point3D(10, 0, 0)) * ((Part)new Kerf.Modeling.Box(10 * Math.Sqrt(2), 10 * Math.Sqrt(2), 20)).Rotated(Kerf.Modeling.Axis.Z, 45);
+        var diamond = new Location(new Kerf.Geometry.Point3D(10, 0, 0)) * ((Part)new Kerf.Modeling.Box(10 * Math.Sqrt(2), 10 * Math.Sqrt(2), 20)).Rotated(Kerf.Modeling.Axis.Z, Angle.FromDegrees(45));
         var touched = plate.Subtract(diamond).Value;
         var top = touched.Faces().Single(f => f.GeomType == GeometryKind.Plane && Math.Abs(f.Center().Z - 2.5) < 1e-6);
         Assert.Equal(2, top.Wires().Count);

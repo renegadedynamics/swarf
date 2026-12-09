@@ -3,6 +3,7 @@ using Kerf.Meshing;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Export;
 
@@ -90,7 +91,7 @@ public static class BodyMeshes
         var options = new Kerf.Meshing.MeshOptions
         {
             LinearDeflection = settings.Millimetres,
-            AngularDeflection = settings.Degrees * Math.PI / 180,
+            AngularDeflection = Angle.FromRadians(settings.Degrees * Math.PI / 180),
             IsRelative = false,
             Parallel = true,
             MaxTriangles = MaxTriangles,
@@ -133,7 +134,7 @@ public static class BodyMeshes
         var options = new Kerf.Meshing.MeshOptions
         {
             LinearDeflection = Math.Max(settings.Millimetres, ExportSettings.Finest),
-            AngularDeflection = settings.Degrees * Math.PI / 180,
+            AngularDeflection = Angle.FromRadians(settings.Degrees * Math.PI / 180),
             IsRelative = false,
             MaxTriangles = MaxTriangles,
         };

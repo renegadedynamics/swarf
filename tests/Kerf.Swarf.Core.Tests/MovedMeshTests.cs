@@ -70,11 +70,11 @@ public sealed class MovedMeshTests
         var up = RigidTransform.Translation(0, 0, 10);
         return how switch
         {
-            "turned then moved" => (drawn.Rotated(Axis.X, 90).Translated(new Vector3D(0, 0, 10)), Then(x90, up)),
-            "moved then turned" => (drawn.Translated(new Vector3D(0, 0, 10)).Rotated(Axis.X, 90), Then(up, x90)),
-            "turned twice" => (drawn.Rotated(Axis.X, 90).Rotated(Axis.Z, 90), Then(x90, RigidTransform.Rotation((0, 0, 0), (0, 0, 1), 90))),
-            "a half turn then moved" => (drawn.Rotated(Axis.X, 180).Translated(new Vector3D(0, 0, 10)), Then(RigidTransform.Rotation((0, 0, 0), (1, 0, 0), 180), up)),
-            "turned about an axis beside it then moved" => (drawn.Rotated(Beside, 33).Translated(new Vector3D(5, 0, 1)),
+            "turned then moved" => (drawn.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10)), Then(x90, up)),
+            "moved then turned" => (drawn.Translated(new Vector3D(0, 0, 10)).Rotated(Axis.X, Angle.FromDegrees(90)), Then(up, x90)),
+            "turned twice" => (drawn.Rotated(Axis.X, Angle.FromDegrees(90)).Rotated(Axis.Z, Angle.FromDegrees(90)), Then(x90, RigidTransform.Rotation((0, 0, 0), (0, 0, 1), 90))),
+            "a half turn then moved" => (drawn.Rotated(Axis.X, Angle.FromDegrees(180)).Translated(new Vector3D(0, 0, 10)), Then(RigidTransform.Rotation((0, 0, 0), (1, 0, 0), 180), up)),
+            "turned about an axis beside it then moved" => (drawn.Rotated(Beside, Angle.FromDegrees(33)).Translated(new Vector3D(5, 0, 1)),
                                                              Then(RigidTransform.Rotation((3, 7, 2), (0, 1, 1), 33), RigidTransform.Translation(5, 0, 1))),
             "the two as one location" => (drawn.Moved(new Location(new Vector3D(0, 0, 10)) * new Location(Rotation(Axis.X, 90))), Then(x90, up)),
             _ => (drawn.Translated(new Vector3D(0.1, 0, 0)).Translated(new Vector3D(0.2, 0, 3)), RigidTransform.Translation(0.1 + 0.2, 0, 3)),
@@ -82,7 +82,7 @@ public sealed class MovedMeshTests
     }
 
     private static Transform3D Rotation(Axis axis, double degrees) =>
-        new Transform3D().WithRotation(new Axis3D(axis.Origin, new Direction3D(axis.Direction.X, axis.Direction.Y, axis.Direction.Z)), degrees * Math.PI / 180);
+        new Transform3D().WithRotation(new Axis3D(axis.Origin, new Direction3D(axis.Direction.X, axis.Direction.Y, axis.Direction.Z)), Angle.FromRadians(degrees * Math.PI / 180));
 
     // a, then b.
     private static RigidTransform Then(RigidTransform a, RigidTransform b)
@@ -127,7 +127,7 @@ public sealed class MovedMeshTests
             foreach (var (how, placed) in new[]
                      {
                          ("moved home", make(far).Translated(new Vector3D(-far, -far, 0))),
-                         ("moved home and turned", make(far).Translated(new Vector3D(-far, -far, 0)).Rotated(Axis.X, 90)),
+                         ("moved home and turned", make(far).Translated(new Vector3D(-far, -far, 0)).Rotated(Axis.X, Angle.FromDegrees(90))),
                      })
             {
                 var notices = new List<Notice>();
@@ -212,8 +212,8 @@ public sealed class MovedMeshTests
         // Kerf's mesh of the placed solid, its nodes welded by their single-precision values: open at six edges in Kerf
         // 0.9.0, closed from 0.10.0-offline.2 (Kerf's closed meshes, request 47); and Swarf's mesh, Kerf's shared points,
         // the same sixteen points.
-        var placed = Joined().Rotated(Axis.X, 90).Translated(new Vector3D(0, 0, 10));
-        var kerfs = placed.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = 15 * Math.PI / 180, IsRelative = false }, null, Token).Value;
+        var placed = Joined().Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
+        var kerfs = placed.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(15 * Math.PI / 180), IsRelative = false }, null, Token).Value;
         var positions = kerfs.NodePositions.Span;
         var points = new HashSet<(float, float, float)>();
         for (var n = 0; n < kerfs.NodeCount; n++)
@@ -235,7 +235,7 @@ public sealed class MovedMeshTests
     public void A_mirror_or_a_scale_of_a_turned_and_moved_part_meshes_closed()
     {
         // Kerf's Mirror and Scale copy the geometry but keep the placement they were given, so they mesh as drawn and moved too.
-        var turned = Joined().Rotated(Axis.X, 90).Translated(new Vector3D(0, 0, 10));
+        var turned = Joined().Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
         foreach (var shape in new[] { turned.Mirrored(Plane.YZ), turned.Scaled(2) })
         {
             var mesh = Mesh(shape, []);
@@ -251,8 +251,8 @@ public sealed class MovedMeshTests
         // result, whose own placement is none, so Kerf 0.9.0's faces rounded their shared points apart as drawn (Kerf
         // request 47); Kerf now shares them. The same parts joined where they were drawn and then turned and moved are the
         // same solid: the same triangles and volume.
-        var turn = (Shape s) => s.Rotated(Axis.X, 90).Translated(new Vector3D(0, 0, 10));
-        var unturn = (Shape s) => s.Translated(new Vector3D(0, 0, -10)).Rotated(Axis.X, -90);
+        var turn = (Shape s) => s.Rotated(Axis.X, Angle.FromDegrees(90)).Translated(new Vector3D(0, 0, 10));
+        var unturn = (Shape s) => s.Translated(new Vector3D(0, 0, -10)).Rotated(Axis.X, Angle.FromDegrees(-90));
         var block = Box(6, 8, 30, 15, -2, -4);
         foreach (var cut in new[] { false, true })
         {
@@ -275,7 +275,7 @@ public sealed class MovedMeshTests
     // Kerf's mesh of a shape, its points welded only where their single-precision places are equal, as 0.1's export did.
     private static int[] Kerfs(Shape shape)
     {
-        var mesh = shape.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = 15 * Math.PI / 180, IsRelative = false }, null, Token).Value;
+        var mesh = shape.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = Angle.FromRadians(15 * Math.PI / 180), IsRelative = false }, null, Token).Value;
         var positions = mesh.NodePositions.Span;
         var index = new Dictionary<(float, float, float), int>();
         var map = new int[mesh.NodeCount];

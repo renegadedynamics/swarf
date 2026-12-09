@@ -4,6 +4,7 @@
 // uses only Kerf and System, with names written in full where the exported file has no using for them.
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -179,7 +180,7 @@ public static class Checks
         /// the solid's box spans seen down the axis apart, the shorter way round, where that is less than half a turn (the
         /// box clear of the axis): each then lies in a wedge of its own.</summary>
         public static Spread Ring(Axis axis, double step, int count, bool whole) =>
-            new((p, s) => p.Rotated(axis, s), step, "°", "round the axis", p => Wedge(p, axis), true, whole ? count : 0);
+            new((p, s) => p.Rotated(axis, Angle.FromDegrees(s)), step, "°", "round the axis", p => Wedge(p, axis), true, whole ? count : 0);
 
         // The angle a solid's box spans about an axis, seen down it: its corners' angles about the axis, from the box's
         // middle's. A box on the axis spans all of it.
@@ -525,7 +526,7 @@ public static class Checks
             throw new Refused("swarf.zero-angle", NoAngle);
         }
 
-        return Warned.Kept(Kerf.Modeling.Operations.Draft(solid, faces, plane, angle)).Value;
+        return Warned.Kept(Kerf.Modeling.Operations.Draft(solid, faces, plane, Angle.FromDegrees(angle))).Value;
     }
 
     /// <summary>The code of a point Kerf couldn't place inside or outside a shape.</summary>

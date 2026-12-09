@@ -5,6 +5,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -86,7 +87,7 @@ public sealed class ErrorsAsDataTests
         var face = Kerf.Topology.Face.Make(Kerf.Topology.Wire.Make([
             Kerf.Topology.Edge.MakeLine(P(-10, 0), P(0, 0)), Kerf.Topology.Edge.MakeThreePointArc(On(0), On(Math.PI / 4), On(Math.PI / 2)),
             Kerf.Topology.Edge.MakeLine(On(Math.PI / 2), P(-10, On(Math.PI / 2).Y)), Kerf.Topology.Edge.MakeLine(P(-10, On(Math.PI / 2).Y), P(-10, 0))]));
-        var tapered = Kerf.Modeling.Operations.Extrude([face], 4, new Kerf.Modeling.ModelExtrudeOptions { Taper = 5 });
+        var tapered = Kerf.Modeling.Operations.Extrude([face], 4, new Kerf.Modeling.ModelExtrudeOptions { Taper = Angle.FromDegrees(5) });
         Assert.True(tapered.IsSuccess);
         Assert.DoesNotContain(tapered.Diagnostics, d => d.Severity == Kerf.Severity.Warning);
         var top = tapered.Value.Faces().Where(f => f.GeomType == Kerf.Modeling.GeometryKind.Plane).MaxBy(f => f.Center().Z)!;

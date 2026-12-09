@@ -3,6 +3,7 @@ using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Export;
 
@@ -690,7 +691,7 @@ public static class ShapeExport
     // A shape turned the way up the part prints and moved down by as much as the solids were set down.
     private static Shape Placed(Shape shape, (Kerf.Geometry.Vector3D Axis, double Degrees)? turn, double down)
     {
-        var turned = turn is var (axis, degrees) ? shape.Rotated(new Axis(Kerf.Geometry.Point3D.Origin, axis), degrees) : shape;
+        var turned = turn is var (axis, degrees) ? shape.Rotated(new Axis(Kerf.Geometry.Point3D.Origin, axis), Angle.FromDegrees(degrees)) : shape;
         return down != 0 ? turned.Translated(new Kerf.Geometry.Vector3D(0, 0, -down)) : turned;
     }
 
@@ -722,7 +723,7 @@ public static class ShapeExport
         if (target.Turn is var (axis, degrees))
         {
             var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
-            solids = [.. solids.Select(s => s.Rotated(turn, degrees))];
+            solids = [.. solids.Select(s => s.Rotated(turn, Angle.FromDegrees(degrees)))];
         }
 
         if (!SetDown(target))
@@ -748,8 +749,8 @@ public static class ShapeExport
         using var stream = new MemoryStream();
         var result = format == ShapeFormat.Stl
             ? Kerf.Exchange.Stl.Write(Kerf.Exchange.ModelNode.Assembly(parts), stream,
-                                      new Kerf.Exchange.StlWriteOptions { Producer = StlHeader, LinearDeflection = tolerance, AngularDeflection = angle }, cancellationToken)
-            : Kerf.Exchange.ThreeMf.Write(parts, stream, new Kerf.Exchange.ThreeMfWriteOptions { Producer = Mark, LinearDeflection = tolerance, AngularDeflection = angle }, cancellationToken);
+                                      new Kerf.Exchange.StlWriteOptions { Producer = StlHeader, LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(angle) }, cancellationToken)
+            : Kerf.Exchange.ThreeMf.Write(parts, stream, new Kerf.Exchange.ThreeMfWriteOptions { Producer = Mark, LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(angle) }, cancellationToken);
         if (result.IsFailure)
         {
             throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.", "swarf.export-kerf-refused")

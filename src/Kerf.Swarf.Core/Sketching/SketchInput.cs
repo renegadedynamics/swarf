@@ -773,10 +773,10 @@ public sealed partial class SketchInput
             "length" => value is { } v4 ? s.Length(id, a, v4) : s.Length(id, a),
             "radius" => value is { } v5 ? s.Radius(id, a, v5) : s.Radius(id, a),
             "diameter" => value is { } v6 ? s.Diameter(id, a, v6) : s.Diameter(id, a),
-            "angle" => value is { } v7 ? s.Angle(id, a, b, v7) : s.Angle(id, a, b),
+            "angle" => value is { } v7 ? s.Angle(id, a, b, Angle.FromDegrees(v7)) : s.Angle(id, a, b),
             "major-radius" => value is { } v9 ? s.MajorRadius(id, a, v9) : s.MajorRadius(id, a),
             "minor-radius" => value is { } v10 ? s.MinorRadius(id, a, v10) : s.MinorRadius(id, a),
-            _ => value is { } v8 ? s.SweepAngle(id, a, v8) : s.SweepAngle(id, a),
+            _ => value is { } v8 ? s.SweepAngle(id, a, Angle.FromDegrees(v8)) : s.SweepAngle(id, a),
         }, null);
     }
 }

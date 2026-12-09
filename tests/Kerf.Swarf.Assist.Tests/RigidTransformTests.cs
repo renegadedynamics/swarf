@@ -66,7 +66,7 @@ public sealed class RigidTransformTests
 
     private static Face Round(Part p) => p.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
 
-    private static Part TiltedTop() => new(Solid.MakeBox(60, 30, 8).Moved(new Location(new Vector3D(-30, -15, 0))).Rotated(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), 12));
+    private static Part TiltedTop() => new(Solid.MakeBox(60, 30, 8).Moved(new Location(new Vector3D(-30, -15, 0))).Rotated(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), Angle.FromDegrees(12)));
 
     private static Part Bore() => new(Solid.MakeBox(30, 30, 10).Moved(new Location(new Vector3D(50, 0, 0))) -
                                        Solid.MakeCylinder(4, 30).Moved(new Location(new Vector3D(65, 15, -10))));

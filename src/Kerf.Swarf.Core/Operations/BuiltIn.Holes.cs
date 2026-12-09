@@ -362,7 +362,7 @@ public static partial class BuiltIn
         var made = Warned.Kept(kind switch
         {
             "counterbored" => Kerf.Modeling.Operations.MakeCounterBoreHole(size.Radius, size.HeadRadius, size.BoreDepth, depth),
-            "countersunk" => Kerf.Modeling.Operations.MakeCounterSinkHole(size.Radius, size.HeadRadius, depth, size.Angle),
+            "countersunk" => Kerf.Modeling.Operations.MakeCounterSinkHole(size.Radius, size.HeadRadius, depth, Angle.FromDegrees(size.Angle)),
             _ => Kerf.Modeling.Operations.MakeHole(size.Radius, depth),
         });
         if (!made.TryGetValue(out var hole))

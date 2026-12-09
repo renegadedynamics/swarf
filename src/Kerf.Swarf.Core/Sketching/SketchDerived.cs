@@ -587,7 +587,7 @@ public static class SketchDerived
             sketch = t.Kind switch
             {
                 "translated" => sketch.Translated(t.Id, r[0], r[1], r[2], t.K),
-                "rotated" => sketch.Rotated(t.Id, r[0], r[1], r[2], t.Value, t.K),
+                "rotated" => sketch.Rotated(t.Id, r[0], r[1], r[2], Angle.FromDegrees(t.Value), t.K),
                 "offset" => sketch.Offset(t.Id, r[0], r[1], t.Value, t.Ends),
                 "coincident" => sketch.Coincident(t.Id, r[0], r[1]),
                 "on" => sketch.On(t.Id, r[0], r[1]),
@@ -596,7 +596,7 @@ public static class SketchDerived
                 "fix-at" => sketch.Fix(t.Id, r[0], new Point2D(0, 0)),
                 "fix-end" => sketch.Fix(t.Id, r[0], t.At),
                 "length" => sketch.Length(t.Id, r[0], t.Value),
-                "angle" => sketch.Angle(t.Id, r[0], r[1], t.Value),
+                "angle" => sketch.Angle(t.Id, r[0], r[1], Angle.FromDegrees(t.Value)),
                 _ => throw new System.ArgumentException($"Swarf adds no constraint of the kind {t.Kind}.", nameof(derived)),
             };
         }
@@ -649,12 +649,12 @@ public static class SketchDerived
             SketchConstraintKind.Length => v is { } l ? s.Length(id, r[0], l) : s.Length(id, r[0]),
             SketchConstraintKind.Radius => v is { } q ? s.Radius(id, r[0], q) : s.Radius(id, r[0]),
             SketchConstraintKind.Diameter => v is { } dd ? s.Diameter(id, r[0], dd) : s.Diameter(id, r[0]),
-            SketchConstraintKind.Angle => v is { } a ? s.Angle(id, r[0], r[1], a) : s.Angle(id, r[0], r[1]),
-            SketchConstraintKind.SweepAngle => v is { } w ? s.SweepAngle(id, r[0], w) : s.SweepAngle(id, r[0]),
+            SketchConstraintKind.Angle => v is { } a ? s.Angle(id, r[0], r[1], Angle.FromDegrees(a)) : s.Angle(id, r[0], r[1]),
+            SketchConstraintKind.SweepAngle => v is { } w ? s.SweepAngle(id, r[0], Angle.FromDegrees(w)) : s.SweepAngle(id, r[0]),
             SketchConstraintKind.MajorRadius => v is { } m ? s.MajorRadius(id, r[0], m) : s.MajorRadius(id, r[0]),
             SketchConstraintKind.MinorRadius => v is { } n ? s.MinorRadius(id, r[0], n) : s.MinorRadius(id, r[0]),
             SketchConstraintKind.Translated => s.Translated(id, r[0], r[1], r[2], c.Multiplier),
-            SketchConstraintKind.Rotated => s.Rotated(id, r[0], r[1], r[2], c.Value ?? 0, c.Multiplier),
+            SketchConstraintKind.Rotated => s.Rotated(id, r[0], r[1], r[2], Angle.FromDegrees(c.Value ?? 0), c.Multiplier),
             SketchConstraintKind.Offset => s.Offset(id, r[0], r[1], c.Value ?? 0, c.Ends),
             _ => throw new System.NotSupportedException($"A sketch with a {c.Kind} constraint can't be built again yet."),
         };

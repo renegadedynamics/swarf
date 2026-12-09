@@ -1171,7 +1171,7 @@ public static class FeatureDepth
         // what) and, both ways, its fuse of every face's two halves are that call's.
         var drafted = faces.All(f => f.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle));
         var approximate = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
-        var options = new ModelExtrudeOptions { BothDirections = both, Taper = taper, MaxTaperDeviation = TaperLimit };
+        var options = new ModelExtrudeOptions { BothDirections = both, Taper = Angle.FromDegrees(taper), MaxTaperDeviation = TaperLimit };
         try
         {
             var extruded = Warned.Kept(Extrude(faces, distance, options));
@@ -1674,7 +1674,7 @@ public static class FeatureDepth
                 // fault in Kerf is no face it can't taper (KerfFaults).
                 return !Warned.Trying(() =>
                 {
-                    var trial = Extrude([f], distance, new ModelExtrudeOptions { BothDirections = both, Taper = lean });
+                    var trial = Extrude([f], distance, new ModelExtrudeOptions { BothDirections = both, Taper = Angle.FromDegrees(lean) });
                     // <not-exported>
                     trial = Values.KerfSeam.Planted("taper-face", trial);
                     // </not-exported>
@@ -2107,7 +2107,7 @@ public static class FeatureDepth
     /// </summary>
     public static Result<Part> Chamfered(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, Face face, double length, double second, double? angle)
     {
-        var made = angle is { } a ? Chamfer(solid, edges, length, null, a, face) : Chamfer(solid, edges, length, second, null, face);
+        var made = angle is { } a ? Chamfer(solid, edges, length, null, Angle.FromDegrees(a), face) : Chamfer(solid, edges, length, second, null, face);
         // <not-exported>
         made = Values.KerfSeam.Planted("chamfer", made);
         // </not-exported>
@@ -2144,7 +2144,7 @@ public static class FeatureDepth
         // each figure advised is one a trial built.
         bool Works(double l, double s) => Warned.Trying(() =>
         {
-            var trial = angle is { } g ? Chamfer(solid, edges, l, null, g, face) : Chamfer(solid, edges, l, s, null, face);
+            var trial = angle is { } g ? Chamfer(solid, edges, l, null, Angle.FromDegrees(g), face) : Chamfer(solid, edges, l, s, null, face);
             // <not-exported>
             trial = Values.KerfSeam.Planted("chamfer", trial);
             // </not-exported>
@@ -2191,7 +2191,7 @@ public static class FeatureDepth
                 var most = Down(System.Math.Atan(fits / length) * 180 / System.Math.PI);
                 while (most > 0 && !Warned.Trying(() =>
                        {
-                           var trial = Chamfer(solid, edges, length, null, most, face);
+                           var trial = Chamfer(solid, edges, length, null, Angle.FromDegrees(most), face);
                            // <not-exported>
                            trial = Values.KerfSeam.Planted("chamfer", trial);
                            // </not-exported>

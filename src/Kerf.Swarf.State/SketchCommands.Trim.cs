@@ -54,7 +54,7 @@ public static partial class SketchCommands
     private static bool Within(SketchEntity e, Point2D p) => e switch
     {
         SketchLine l => Along(l, p) is var t && t >= -Near / Math.Max(l.Length, Near) && t <= 1 + Near / Math.Max(l.Length, Near),
-        SketchArc a => Round(a, p) is var u && (u <= a.SweepAngle * Math.PI / 180 + Near / a.Radius || u >= 2 * Math.PI - Near / a.Radius),
+        SketchArc a => Round(a, p) is var u && (u <= a.SweepAngle.Degrees * Math.PI / 180 + Near / a.Radius || u >= 2 * Math.PI - Near / a.Radius),
         SketchCircle => true,
         // Where an ellipse or a spline is met is found on it, within its ends (SketchGeometry.Crossing).
         SketchEllipse or SketchEllipseArc or SketchSpline => true,
@@ -151,7 +151,7 @@ public static partial class SketchCommands
     // How far a curve runs: a line 1, an arc its sweep, a circle all the way round.
     private static double Span(SketchEntity e) => e switch
     {
-        SketchArc a => a.SweepAngle * Math.PI / 180,
+        SketchArc a => a.SweepAngle.Degrees * Math.PI / 180,
         SketchCircle => 2 * Math.PI,
         _ => 1,
     };
@@ -597,7 +597,7 @@ public static partial class SketchCommands
                 {
                     var arc = (SketchArc)x;
                     var u = Round(arc, p); // from the start, counter-clockwise
-                    var sweep = arc.SweepAngle * Math.PI / 180;
+                    var sweep = arc.SweepAngle.Degrees * Math.PI / 180;
                     by = end == "end" ? u - sweep : 2 * Math.PI - u;
                     if (u <= sweep)
                     {

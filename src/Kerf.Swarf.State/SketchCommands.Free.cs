@@ -135,7 +135,7 @@ public static partial class SketchCommands
                         };
                         // Out from the centre, at the arc's middle or a circle's top right, where the radius would grow.
                         var angle = view.Solution.Entity(free.Id) is SketchArc arc
-                            ? Math.Atan2(arc.Start.Y - arc.Center.Y, arc.Start.X - arc.Center.X) + arc.SweepAngle * Math.PI / 360
+                            ? Math.Atan2(arc.Start.Y - arc.Center.Y, arc.Start.X - arc.Center.X) + arc.SweepAngle.Degrees * Math.PI / 360
                             : Math.PI / 4;
                         var d = new Point2D(Math.Cos(angle), Math.Sin(angle));
                         ways.Add(new SketchFreeWay(new Point2D(centre.X + d.X * radius, centre.Y + d.Y * radius), d, coordinate));

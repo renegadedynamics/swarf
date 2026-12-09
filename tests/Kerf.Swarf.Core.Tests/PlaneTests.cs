@@ -74,7 +74,7 @@ public sealed class PlaneTests
     {
         foreach (var turn in new[] { 0.0, 30, 90, 135, -60 })
         {
-            var box = new Box(30, 20, 10).Rotated(Axis.Z, turn);
+            var box = new Box(30, 20, 10).Rotated(Axis.Z, Angle.FromDegrees(turn));
             foreach (var face in box.Faces())
             {
                 var frame = FrameOf(face);
@@ -107,7 +107,7 @@ public sealed class PlaneTests
     {
         // A box tilted about Y: its top face's normal is the tilt from Z.
         // The face that was the top, its normal now (sin t, 0, cos t): a side may be nearer Z past 45°.
-        var top = Facing(new Box(30, 20, 10).Rotated(Axis.Y, tilt), Math.Sin(tilt * Math.PI / 180), 0, Math.Cos(tilt * Math.PI / 180));
+        var top = Facing(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(tilt)), Math.Sin(tilt * Math.PI / 180), 0, Math.Cos(tilt * Math.PI / 180));
         var frame = FrameOf(top);
         var n = frame.ZDirection;
         if (flat)
@@ -130,14 +130,14 @@ public sealed class PlaneTests
     public void A_top_face_tilted_by_a_hair_keeps_its_frame()
     {
         var level = FrameOf(Facing(new Box(30, 20, 10), 0, 0, 1));
-        var tilted = FrameOf(Facing(new Box(30, 20, 10).Rotated(Axis.Y, 0.01).Rotated(Axis.X, 0.01), 0, 0, 1));
+        var tilted = FrameOf(Facing(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(0.01)).Rotated(Axis.X, Angle.FromDegrees(0.01)), 0, 0, 1));
         Assert.True(Dot(level.XDirection, tilted.XDirection) > Math.Cos(0.05 * Math.PI / 180));
     }
 
     [Fact]
     public void On_a_tilted_and_turned_solid_the_frame_follows_the_rule()
     {
-        var part = new Box(30, 20, 10).Rotated(Axis.X, 20).Rotated(Axis.Z, 30);
+        var part = new Box(30, 20, 10).Rotated(Axis.X, Angle.FromDegrees(20)).Rotated(Axis.Z, Angle.FromDegrees(30));
         var top = FrameOf(Facing(part, 0, 0, 1));
         var n = top.ZDirection;
         // Nearer flat: X is the model's X dropped onto the plane, normalised.
@@ -455,7 +455,7 @@ public sealed class PlaneTests
         foreach (var (about, n) in new[] { (Axis.Y, (Math.Sin(t), 0.0, Math.Cos(t))), (Axis.X, (0.0, -Math.Sin(t), Math.Cos(t))) })
         {
             var sums = Planes.Frame(n.Item1, n.Item2, n.Item3, 0, 0, 0);
-            var face = FrameOf(Facing(new Box(30, 20, 10).Rotated(about, tilt), n.Item1, n.Item2, n.Item3));
+            var face = FrameOf(Facing(new Box(30, 20, 10).Rotated(about, Angle.FromDegrees(tilt)), n.Item1, n.Item2, n.Item3));
             foreach (var (frame, what) in new[] { (sums, "sums"), (face, "face") })
             {
                 var label = $"{tilt}° about {(about == Axis.Y ? "Y" : "X")}, {what}";
@@ -518,20 +518,20 @@ public sealed class PlaneTests
     {
         // The face that was the top, tilted by t about Y.
         static Expectation Top(Part part, double t = 0) => Expectation.Of(new ShapeList<Face>([Facing(part, Math.Sin(t * Math.PI / 180), 0, Math.Cos(t * Math.PI / 180))]), part);
-        var before = Top(new Box(30, 20, 10).Rotated(Axis.Y, 44), 44);
+        var before = Top(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(44)), 44);
         Assert.NotNull(before.FrameX);
         // Across 45° about Y the frame's X turns by a right angle: loud.
-        var across = before.Differences(Top(new Box(30, 20, 10).Rotated(Axis.Y, 46), 46), "faces");
+        var across = before.Differences(Top(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(46)), 46), "faces");
         Assert.NotNull(across);
         Assert.Contains("frame has turned by", across);
         // Tilting the same way without crossing, or turning the part about Z, carries the frame with it: quiet.
-        Assert.Null(before.Differences(Top(new Box(30, 20, 10).Rotated(Axis.Y, 40), 40), "faces"));
+        Assert.Null(before.Differences(Top(new Box(30, 20, 10).Rotated(Axis.Y, Angle.FromDegrees(40)), 40), "faces"));
         // (A part with one way round, a hole off its centre: a plain box turned a quarter is the same box turned over too,
         // so which face was its top can't be told, and that warns, D6.)
         Part holed = ((Part)new Box(30, 20, 10)).Subtract(new Location(new Point3D(8, 3, 0)) * new Cylinder(2, 20)).Value;
         var level = Top(holed);
-        Assert.Null(level.Differences(Top(holed.Rotated(Axis.Z, 90)), "faces"));
-        Assert.Contains("may not be what was chosen", Top(new Box(30, 20, 10)).Differences(Top(new Box(30, 20, 10).Rotated(Axis.Z, 90)), "faces"));
+        Assert.Null(level.Differences(Top(holed.Rotated(Axis.Z, Angle.FromDegrees(90))), "faces"));
+        Assert.Contains("may not be what was chosen", Top(new Box(30, 20, 10)).Differences(Top(new Box(30, 20, 10).Rotated(Axis.Z, Angle.FromDegrees(90))), "faces"));
         // And it survives the file: both directions are kept in the selector's "expect", as its frame.
         var graph = Linked(Box(30, 20, 10), Selecting("select.faces", Up, ".GroupBy(Axis.Z).Last()", before));
         var json = Files.GraphFile.Write(graph);

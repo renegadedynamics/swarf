@@ -190,13 +190,13 @@ public sealed class AlignedThreadProofTests(ITestOutputHelper output)
         Assert.InRange(moved, 5e-5, 5e-5 + 2e-12);
 
         const double theta = 8.7e-6;
-        var turned = FitChecks.Travel(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), theta), lo, hi);
+        var turned = FitChecks.Travel(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 0, 0)), Angle.FromRadians(theta)), lo, hi);
         var exact = 2 * Math.Sin(theta / 2) * Math.Sqrt(3 * 3 + 10 * 10);
         Assert.InRange(turned, exact, exact * (1 + 1e-6));
 
         // Turned about a pivot off the box (10 mm below it), the travel grows with the reach from it: never taken from the
         // box's middle.
-        var far = FitChecks.Travel(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, -10), new Direction3D(1, 0, 0)), theta), lo, hi);
+        var far = FitChecks.Travel(Transform3D.Rotation(new Axis3D(new Point3D(0, 0, -10), new Direction3D(1, 0, 0)), Angle.FromRadians(theta)), lo, hi);
         Assert.InRange(far, 2 * Math.Sin(theta / 2) * Math.Sqrt(3 * 3 + 20 * 20), 2 * Math.Sin(theta / 2) * Math.Sqrt(3 * 3 + 20 * 20) * (1 + 1e-6));
     }
     // ----- Each step decided on its own: how the proof falls back, and what is said (FitChecks.Moving, Bounded, Judged,

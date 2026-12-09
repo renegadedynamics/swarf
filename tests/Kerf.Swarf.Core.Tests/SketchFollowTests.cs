@@ -317,7 +317,7 @@ public sealed class SketchFollowTests
         var sketch = OnThePlate(0, new(0, 0), new(0.01, 0), s => s
             .Line("a", new(-25, 0), new(-5, 0)).Line("b", new(-5, 0), new(-5 + 10 * Math.Cos(Math.PI / 6), 5))
             .HorizontalDistance("hd", "left.start", "a.start", 5).VerticalDistance("vd", "left.start", "a.start", 20).Horizontal("h1", "a").Length("la", "a", 20)
-            .Coincident("c1", "a.end", "b.start").Length("lb", "b", 10).Angle("an", "a", "b", -30));
+            .Coincident("c1", "a.end", "b.start").Length("lb", "b", 10).Angle("an", "a", "b", Angle.FromDegrees(-30)));
         var solved = Quietly(sketch, "the corner typed the other way", 27);
         Near(new(-4.99 + 10 * Math.Cos(Math.PI / 6), -5), solved.Position("b.end"), "b's end");
     }

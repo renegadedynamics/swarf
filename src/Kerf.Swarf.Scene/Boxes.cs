@@ -317,7 +317,7 @@ static partial class Boxes
         var s = shape.AsShape();
         if (s.IsEmpty)
         {
-            return (new MeshOptions { LinearDeflection = Sizeless, AngularDeflection = Angular }, true);
+            return (new MeshOptions { LinearDeflection = Sizeless, AngularDeflection = Angle.FromRadians(Angular) }, true);
         }
 
         // A fineness only: a measured box's note isn't carried, as nothing is sized or placed by it.
@@ -343,7 +343,7 @@ static partial class Boxes
             throw new InvalidOperationException("Kerf can't bound the shape (a damaged face) or say how far its edges reach, so it can't be meshed to be drawn.");
         }
 
-        return (new MeshOptions { LinearDeflection = estimated, AngularDeflection = Angular }, false);
+        return (new MeshOptions { LinearDeflection = estimated, AngularDeflection = Angle.FromRadians(Angular) }, false);
     }
 
     /// <summary>The shape's mesh for viewing, at <see cref="ViewTolerances"/>.</summary>
@@ -365,5 +365,5 @@ static partial class Boxes
         return (options, Loose(shape).IsKnown);
     }
 
-    private static MeshOptions Fineness(double diagonal) => new() { LinearDeflection = diagonal > Constants.Tolerance ? diagonal * Deviation / 100 : Sizeless, AngularDeflection = Angular };
+    private static MeshOptions Fineness(double diagonal) => new() { LinearDeflection = diagonal > Constants.Tolerance ? diagonal * Deviation / 100 : Sizeless, AngularDeflection = Angle.FromRadians(Angular) };
 }

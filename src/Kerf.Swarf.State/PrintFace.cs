@@ -5,6 +5,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
+using Kerf.Geometry;
 using Face = Kerf.Topology.Face;
 
 namespace Kerf.Swarf.State;
@@ -216,9 +217,9 @@ public static class PrintFace
         }
 
         var turn = new Axis(Kerf.Geometry.Point3D.Origin, axis);
-        var turnedBox = Boxes.Of(shape.Shape.Rotated(turn, degrees));
+        var turnedBox = Boxes.Of(shape.Shape.Rotated(turn, Angle.FromDegrees(degrees)));
         return turnedBox.TryGet(out var turned)
-            ? (Boxes.Of(((Kerf.Topology.Shape)face).Rotated(turn, degrees)).Box.Minimum.Z - turned.Minimum.Z, "")
+            ? (Boxes.Of(((Kerf.Topology.Shape)face).Rotated(turn, Angle.FromDegrees(degrees))).Box.Minimum.Z - turned.Minimum.Z, "")
             : (null, turnedBox.Said);
     }
 

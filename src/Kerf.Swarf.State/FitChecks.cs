@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
+using Kerf.Geometry;
 using Checks = Kerf.Swarf.Core.Operations.Checks;
 using Volumes = Kerf.Swarf.Core.Operations.Volumes;
 using Distances = Kerf.Swarf.Core.Operations.Distances;
@@ -1577,7 +1578,7 @@ public static class FitChecks
     // gap is measured on the mesh.
     private static FitMesh MeshOf(Shape solid, string name, List<FitLine> missed, CancellationToken cancellationToken)
     {
-        var options = new MeshOptions { LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = 15 * Math.PI / 180, IsRelative = false, Parallel = true, MaxTriangles = PrintGeometry.MaxTriangles };
+        var options = new MeshOptions { LinearDeflection = PrintGeometry.MeshTolerance, AngularDeflection = Angle.FromRadians(15 * Math.PI / 180), IsRelative = false, Parallel = true, MaxTriangles = PrintGeometry.MaxTriangles };
         var taken = SolidMesh.Of(solid, options, cancellationToken: cancellationToken);
         if (!taken.Result.TryGetValue(out var mesh))
         {

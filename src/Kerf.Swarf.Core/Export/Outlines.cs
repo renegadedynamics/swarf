@@ -346,11 +346,11 @@ public static class Outlines
         var plane = new Plane(new Point3D(centre.X, centre.Y, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         if (sweep > 2 * Math.PI - 1e-9 && Near(arcs[0].From, arcs[^1].To))
         {
-            return (new Circle2D(centre, radius), Edge.MakeCircle(radius, plane, 360.0, 360.0), "circle", true);
+            return (new Circle2D(centre, radius), Edge.MakeCircle(radius, plane, Angle.FromDegrees(360.0), Angle.FromDegrees(360.0)), "circle", true);
         }
 
         var from = Math.Atan2(arcs[0].From.Y - centre.Y, arcs[0].From.X - centre.X) * 180 / Math.PI;
-        return (new Arc2D(centre, radius, arcs[0].From, arcs[^1].To, sweep), Edge.MakeCircle(radius, plane, from, from + sweep * 180 / Math.PI), "arc", true);
+        return (new Arc2D(centre, radius, arcs[0].From, arcs[^1].To, sweep), Edge.MakeCircle(radius, plane, Angle.FromDegrees(from), Angle.FromDegrees(from + sweep * 180 / Math.PI)), "arc", true);
     }
 
     /// <summary>

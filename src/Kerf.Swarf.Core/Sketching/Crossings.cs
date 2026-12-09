@@ -61,7 +61,7 @@ public static class Crossings
             c.Center.X - c.Radius, c.Center.Y - c.Radius, c.Center.X + c.Radius, c.Center.Y + c.Radius),
         // The whole circle's box: an arc's own is smaller, but this one is cheap and never too small.
         SketchArc a => new Curve(id, false, a.Start, a.End, a.Center, a.Radius, Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X),
-            Math.Clamp(a.SweepAngle * Math.PI / 180, 0, 2 * Math.PI),
+            Math.Clamp(a.SweepAngle.Degrees * Math.PI / 180, 0, 2 * Math.PI),
             a.Center.X - a.Radius, a.Center.Y - a.Radius, a.Center.X + a.Radius, a.Center.Y + a.Radius),
         // An ellipse or a spline: its ends where it has them (a closed one's are never used), its box round its curve.
         SketchEllipse or SketchEllipseArc or SketchSpline => General(id, entity),

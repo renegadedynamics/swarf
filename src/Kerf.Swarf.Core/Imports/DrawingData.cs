@@ -1937,7 +1937,7 @@ public static partial class DrawingSketch
     {
         var plane = new Plane(c.Centre.To3D(), new Vector3D(c.Axis.X, c.Axis.Y, 0), new Vector3D(0, 0, 1));
         var (from, to) = ConicAngles(c);
-        return IsCircle(c) ? Edge.MakeCircle(c.Major, plane, from, to) : Edge.MakeEllipse(c.Major, c.Minor, plane, from, to);
+        return IsCircle(c) ? Edge.MakeCircle(c.Major, plane, Angle.FromDegrees(from), Angle.FromDegrees(to)) : Edge.MakeEllipse(c.Major, c.Minor, plane, Angle.FromDegrees(from), Angle.FromDegrees(to));
     }
 
     // Points this far from the origin (a kilometre) aren't a drawing of a part.

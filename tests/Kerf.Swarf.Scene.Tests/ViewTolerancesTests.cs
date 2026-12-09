@@ -21,7 +21,7 @@ public sealed class ViewTolerancesTests
         "box" => new Box(10, 20, 30).Shape,
         "rounded rod" => Rounded(),
         "sphere" => new Sphere(5).Shape,
-        _ => new Torus(10, 3).Rotated(Axis.X, 22.5).Rotated(Axis.Y, 22).Shape,
+        _ => new Torus(10, 3).Rotated(Axis.X, Angle.FromDegrees(22.5)).Rotated(Axis.Y, Angle.FromDegrees(22)).Shape,
     };
 
     private static Shape Rounded()

@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using Kerf.Modeling;
 using Kerf.Swarf.Scene;
 using Xunit;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Show.Tests;
 
@@ -126,7 +127,7 @@ public sealed class ShowTests
         Assert.Null(bodies[1].Warning);
         // Meshed at a thousandth of its edges' extent, exactly as that tolerance meshes it.
         var edges = bowl.Edges().Aggregate(Kerf.Geometry.BoundingBox.Empty, (b, e) => b.Union(((Kerf.Topology.Shape)e).Bounds()));
-        Assert.Equal(bowl.Triangulate(new MeshOptions { LinearDeflection = edges.Diagonal * 0.1 / 100, AngularDeflection = 0.2 }).TriangleCount, bodies[0].Item!.TriangleCount);
+        Assert.Equal(bowl.Triangulate(new MeshOptions { LinearDeflection = edges.Diagonal * 0.1 / 100, AngularDeflection = Angle.FromRadians(0.2) }).TriangleCount, bodies[0].Item!.TriangleCount);
     }
 
     [Fact]

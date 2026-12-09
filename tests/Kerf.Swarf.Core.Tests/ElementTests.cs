@@ -490,9 +490,9 @@ public sealed class ElementTests
         var changed = new (string What, Part Part)[]
         {
             ("moved", new Location(new Point3D(30, -12, 40)) * plate),
-            ("turned about Z", plate.Rotated(Axis.Z, 90)),
-            ("turned about X", plate.Rotated(Axis.X, -90)),
-            ("turned about Y and moved", new Location(new Point3D(5, 5, 5)) * plate.Rotated(Axis.Y, 90)),
+            ("turned about Z", plate.Rotated(Axis.Z, Angle.FromDegrees(90))),
+            ("turned about X", plate.Rotated(Axis.X, Angle.FromDegrees(-90))),
+            ("turned about Y and moved", new Location(new Point3D(5, 5, 5)) * plate.Rotated(Axis.Y, Angle.FromDegrees(90))),
         };
         foreach (var (what, after) in changed)
         {
@@ -534,7 +534,7 @@ public sealed class ElementTests
         }
 
         // Turned about X, "the top edges" are other edges of the part: a rule that now selects them warns, as it should.
-        var turned = plate.Rotated(Axis.X, -90);
+        var turned = plate.Rotated(Axis.X, Angle.FromDegrees(-90));
         var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
         Warns(Expectation.Of(top.Edges(plate), plate), Expectation.Of(top.Edges(turned), turned));
     }
@@ -548,7 +548,7 @@ public sealed class ElementTests
         // rim for a bottom one among them; and so does each rim for itself, as which was meant can't be told (D6).
         Part plate = new Box(60, 60, 8);
         plate = plate.Subtract(new[] { (-20.0, -20.0), (-20.0, 20.0), (20.0, -20.0), (20.0, 20.0) }.Select(p => (Part)(new Location(new Point3D(p.Item1, p.Item2, 0)) * new Cylinder(4, 20)))).Value;
-        var turned = plate.Rotated(Axis.X, 90);
+        var turned = plate.Rotated(Axis.X, Angle.FromDegrees(90));
         var rims = plate.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeometryKind.Circle).Select(p => p.i).ToArray();
         Assert.Equal(8, rims.Length);
         foreach (var i in rims)
@@ -569,7 +569,7 @@ public sealed class ElementTests
         // What the rule can't give back, said loudly: a turn of 30° moves every place, and turns the box into one of other
         // sizes, so no frame carries the old places onto the new.
         Part plate = ((Part)new Box(60, 40, 8)).Subtract(new Location(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
-        var turned = plate.Rotated(Axis.Z, 30);
+        var turned = plate.Rotated(Axis.Z, Angle.FromDegrees(30));
         var rim = Assert.Single(Circles(plate, 15, 5, 4));
         Warns(Of(plate, Selects.Edges, [rim]), Of(turned, Selects.Edges, [rim]));
     }

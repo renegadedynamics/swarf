@@ -7,6 +7,7 @@ using Kerf.Swarf.Core.Values;
 using Edge = Kerf.Topology.Edge;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -176,11 +177,11 @@ public sealed class OutlineExportTests
     public void An_arc_knows_which_way_it_turns()
     {
         // A quarter of a circle counter-clockwise from 0° to 90°, and three quarters from 90° round to 0°.
-        var quarter = Edge.MakeCircle(10, Plane.XY, 0, 90);
+        var quarter = Edge.MakeCircle(10, Plane.XY, Angle.FromDegrees(0), Angle.FromDegrees(90));
         var (q, kind, exact) = Outlines.Segment(quarter, 0.01);
         Assert.Equal(("arc", true), (kind, exact));
         Assert.Equal(Math.PI / 2, Assert.IsType<Arc2D>(q).Sweep, 9);
-        var most = Edge.MakeCircle(10, Plane.XY, 90, 360);
+        var most = Edge.MakeCircle(10, Plane.XY, Angle.FromDegrees(90), Angle.FromDegrees(360));
         Assert.Equal(3 * Math.PI / 2, Assert.IsType<Arc2D>(Outlines.Segment(most, 0.01).Segment).Sweep, 9);
     }
 

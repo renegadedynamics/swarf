@@ -6,6 +6,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -379,7 +380,7 @@ public sealed class PlaceAgainstTests
                 {
                     (List<Kerf.Geometry.Point3D> Points, bool Over) At(double degrees)
                     {
-                        var box = new Box(40, 20, 10).Rotated(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), degrees);
+                        var box = new Box(40, 20, 10).Rotated(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), Angle.FromDegrees(degrees));
                         var theirs = box.Faces()[target];
                         var face = part.Faces()[mine];
                         var landing = Placing.Land(new ShapeList<Kerf.Topology.Face>([face]), new ShapeList<Kerf.Topology.Face>([theirs]), "on", 0, 0, 0, 0, 0, false);
@@ -420,7 +421,7 @@ public sealed class PlaceAgainstTests
         {
             foreach (var tilt in new[] { 0, 1e-7, 1e-5, 0.001, 0.1, 1, 15, 29, 30, 35, 37, 38, 45, 60 })
             {
-                var box = new Box(40, 20, 10).Rotated(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), tilt);
+                var box = new Box(40, 20, 10).Rotated(new Axis(new Kerf.Geometry.Point3D(0, 0, 0), about), Angle.FromDegrees(tilt));
                 var theirs = box.Faces()[topNumber];
                 var landing = Placing.Land(new ShapeList<Kerf.Topology.Face>([top]), new ShapeList<Kerf.Topology.Face>([theirs]), "on", 0, 0, 0, 0, 0, false);
                 // The tilted top's own X: the model's X turned with the box.

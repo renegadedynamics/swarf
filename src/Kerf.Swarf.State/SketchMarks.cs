@@ -232,7 +232,7 @@ public sealed record SketchView(
                     lines.AddRange(Arc(c.Center, c.Radius, 0, 360, kind));
                     break;
                 case SketchArc a:
-                    lines.AddRange(Arc(a.Center, a.Radius, Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X) * 180 / Math.PI, a.SweepAngle, kind));
+                    lines.AddRange(Arc(a.Center, a.Radius, Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X) * 180 / Math.PI, a.SweepAngle.Degrees, kind));
                     break;
                 case SketchPoint p:
                     var q = V(p.Position);
@@ -550,7 +550,7 @@ public sealed record SketchView(
     private static Point2D Along(SketchArc a, double t)
     {
         var start = Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X);
-        var angle = start + a.SweepAngle * Math.PI / 180 * t;
+        var angle = start + a.SweepAngle.Degrees * Math.PI / 180 * t;
         return new Point2D(a.Center.X + a.Radius * Math.Cos(angle), a.Center.Y + a.Radius * Math.Sin(angle));
     }
 

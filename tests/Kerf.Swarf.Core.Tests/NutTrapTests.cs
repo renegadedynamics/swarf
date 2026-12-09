@@ -443,7 +443,7 @@ public sealed class NutTrapTests
     {
         // A D-shaped bar, a Ø30 cylinder along Y cut flat at z = 5: from its round underside, and from the flat to the far
         // (round) side. The face curving away above the pocket's mouth isn't a side the nut breaks out of.
-        var bar = ((Part)new Cylinder(15, 40)).Rotated(Axis.X, 90);
+        var bar = ((Part)new Cylinder(15, 40)).Rotated(Axis.X, Angle.FromDegrees(90));
         var d = bar.Subtract(new Location(new Point3D(0, 0, 15)) * new Box(40, 50, 20)).Value;
         foreach (var (at, entry) in new[] { (new Point3D(0, 0, -15), NutTraps.FromFace), (new Point3D(0, 0, 5), NutTraps.FromFar) })
         {

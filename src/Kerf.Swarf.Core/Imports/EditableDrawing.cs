@@ -1060,7 +1060,7 @@ public static class EditableDrawing
     private static Point2D ArcAt(SketchArc a, double s)
     {
         var start = Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X);
-        var t = start + (s * a.SweepAngle * Math.PI / 180);
+        var t = start + (s * a.SweepAngle.Degrees * Math.PI / 180);
         return new(a.Center.X + (a.Radius * Math.Cos(t)), a.Center.Y + (a.Radius * Math.Sin(t)));
     }
 

@@ -114,9 +114,9 @@ public static class SketchGeometry
             case SketchArc a:
             {
                 var start = Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X);
-                var sweep = a.SweepAngle * Math.PI / 180;
+                var sweep = a.SweepAngle.Degrees * Math.PI / 180;
                 return new Curve(t => new Point2D(a.Center.X + a.Radius * Math.Cos(t), a.Center.Y + a.Radius * Math.Sin(t)), start, start + sweep, false,
-                    Math.Max(8, (int)Math.Ceiling(a.SweepAngle / 4)));
+                    Math.Max(8, (int)Math.Ceiling(a.SweepAngle.Degrees / 4)));
             }
 
             case SketchEllipse e:
@@ -277,7 +277,7 @@ public static class SketchGeometry
                     angle += 2 * Math.PI;
                 }
 
-                return angle * 180 / Math.PI <= a.SweepAngle ? Toward(a.Center, p, a.Radius) : null;
+                return angle * 180 / Math.PI <= a.SweepAngle.Degrees ? Toward(a.Center, p, a.Radius) : null;
             }
 
             case SketchEllipse or SketchEllipseArc or SketchSpline when Known(entity) is { Curve: { } c } worked:

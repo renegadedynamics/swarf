@@ -112,7 +112,7 @@ public static class Threads
         profile.AddRange(side);
         profile.Add((wall, pitch / 2));
         var centre = bottom + pitch / 2;
-        Edge Turn(double r, double z) => Edge.MakeHelix(pitch, pitch, r, new Point3D(0, 0, z), coneAngle: 0, leftHanded: leftHanded);
+        Edge Turn(double r, double z) => Edge.MakeHelix(pitch, pitch, r, new Point3D(0, 0, z), coneAngle: Angle.FromDegrees(0), leftHanded: leftHanded);
         Part made;
         try
         {
@@ -418,7 +418,7 @@ public static class Threads
     }
 
     // A tool turned about its own Z by an angle, in radians.
-    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotated(Axis.Z, angle * 180 / System.Math.PI).Shape;
+    private static Shape Turned(Shape tool, double angle) => new Part(tool).Rotated(Axis.Z, Angle.FromDegrees(angle * 180 / System.Math.PI)).Shape;
 
     /// <summary>
     /// A threaded hole's lead-in chamfer, in the hole's own frame: a 90° cone, a quarter pitch wider than the major
@@ -1274,7 +1274,7 @@ public static class Threads
             var e = pitch / 4;
             var ring = Kerf.Modeling.Operations.Revolve(
                 (Shape)Face.Make(Wire.MakePolygon([new Point3D(rMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - rMinor))])),
-                Axis.Z, 360);
+                Axis.Z, Angle.FromDegrees(360));
             var kept = Warned.Kept(ring);
             // <not-exported>
             kept = Values.KerfSeam.Planted("thread-chamfer", kept);

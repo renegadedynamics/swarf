@@ -1410,14 +1410,14 @@ public static class SketchFollow
                 SketchConstraintKind.Length => v is { } l ? made.Length(c.Id, r[0], l) : made.Length(c.Id, r[0]),
                 SketchConstraintKind.Radius => v is { } rr ? made.Radius(c.Id, r[0], rr) : made.Radius(c.Id, r[0]),
                 SketchConstraintKind.Diameter => v is { } dd ? made.Diameter(c.Id, r[0], dd) : made.Diameter(c.Id, r[0]),
-                SketchConstraintKind.Angle => v is { } a ? made.Angle(c.Id, r[0], r[1], a) : made.Angle(c.Id, r[0], r[1]),
-                SketchConstraintKind.SweepAngle => v is { } s ? made.SweepAngle(c.Id, r[0], s) : made.SweepAngle(c.Id, r[0]),
+                SketchConstraintKind.Angle => v is { } a ? made.Angle(c.Id, r[0], r[1], Angle.FromDegrees(a)) : made.Angle(c.Id, r[0], r[1]),
+                SketchConstraintKind.SweepAngle => v is { } s ? made.SweepAngle(c.Id, r[0], Angle.FromDegrees(s)) : made.SweepAngle(c.Id, r[0]),
                 SketchConstraintKind.MajorRadius => v is { } ma ? made.MajorRadius(c.Id, r[0], ma) : made.MajorRadius(c.Id, r[0]),
                 SketchConstraintKind.MinorRadius => v is { } mi ? made.MinorRadius(c.Id, r[0], mi) : made.MinorRadius(c.Id, r[0]),
                 // A pattern's or an offset's copy held to what it copies (request 36): its turn and its distance are fixed
                 // values, never followed from one to another.
                 SketchConstraintKind.Translated => made.Translated(c.Id, r[0], r[1], r[2], c.Multiplier),
-                SketchConstraintKind.Rotated => made.Rotated(c.Id, r[0], r[1], r[2], c.Value ?? 0, c.Multiplier),
+                SketchConstraintKind.Rotated => made.Rotated(c.Id, r[0], r[1], r[2], Angle.FromDegrees(c.Value ?? 0), c.Multiplier),
                 SketchConstraintKind.Offset => made.Offset(c.Id, r[0], r[1], c.Value ?? 0, c.Ends),
                 _ => throw new System.NotSupportedException($"A sketch with a {c.Kind} constraint can't follow its model edges yet."),
             };
@@ -1750,8 +1750,8 @@ public static class SketchFollow
                 var id = key[4..];
                 if (wholeTurns.TryGetValue(key, out var passed) && passed % 2 == 1 && s.Entity(id) is SketchArc now && begun.Entity(id) is SketchArc then)
                 {
-                    var through = then.SweepAngle > 180 ? "a whole turn" : "nothing";
-                    said.Add(new Trouble(Flipped, $"{id} now sweeps {Degrees(now.SweepAngle)}°, where it was drawn sweeping {Degrees(then.SweepAngle)}°: its end went past " +
+                    var through = then.SweepAngle.Degrees > 180 ? "a whole turn" : "nothing";
+                    said.Add(new Trouble(Flipped, $"{id} now sweeps {Degrees(now.SweepAngle.Degrees)}°, where it was drawn sweeping {Degrees(then.SweepAngle.Degrees)}°: its end went past " +
                         $"its start, its sweep through {through}, as the sketch followed its model edges", [id]));
                     runs.Add(id);
                 }
