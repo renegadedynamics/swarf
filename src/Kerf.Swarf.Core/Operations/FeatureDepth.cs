@@ -516,7 +516,7 @@ public static class FeatureDepth
     // outlines of the same shape compare equal. Corners, not edges: an offset may cut a circle or a smooth run of arcs into
     // other pieces without changing its shape, but a side shrinking to nothing, or a gap closing, takes corners away.
     private static System.Collections.Generic.List<string> ShapeOf(System.Collections.Generic.IEnumerable<Face> faces) =>
-        [.. faces.Select(f => string.Join(",", new[] { f.OuterWire().Value }.Concat(f.InnerWires()).Select(Corners).Order()))
+        [.. faces.Select(f => string.Join(",", new[] { Warned.Kept(f.OuterWire()).Value }.Concat(f.InnerWires()).Select(Corners).Order()))
                  .Order(System.StringComparer.Ordinal)];
 
     // The corners of a loop: its ends where the sides' tangents differ. Each side's ends and tangents are asked of Kerf
@@ -619,10 +619,10 @@ public static class FeatureDepth
         var amount = taper > 0 ? -by : by;
         var holes = faces.Sum(f => f.InnerWires().Count);
         // Which goes, shrinking: where the profile with its holes filled would still be whole, a hole closed it.
-        bool Filled() => holes > 0 && Asked(Offset(faces.Select(f => global::Kerf.Construction.ShapeFactory.FromWire(f.OuterWire().Value, planarOnly: true, fix: true).Value), amount, mitred)).TryGetValue(out var outline) &&
+        bool Filled() => holes > 0 && Asked(Offset(faces.Select(f => Warned.Kept(global::Kerf.Construction.ShapeFactory.FromWire(Warned.Kept(f.OuterWire()).Value, planarOnly: true, fix: true)).Value), amount, mitred)).TryGetValue(out var outline) &&
                          outline.Faces().Count >= faces.Count && outline.Faces().All(f => f.Area > Tolerance);
         // Its far area is the guard's only where Kerf's offset is exact (Approximate, read below): offset.approximate is read.
-        var offsetAll = Asked(Offset(faces, amount, mitred), "offset.approximate");
+        var offsetAll = Asked(Offset(faces, amount, mitred), "offset.approximated");
         if (!offsetAll.TryGetValue(out var all) || all.Faces().Count == 0)
         {
             // A profile of straight sides only is offset exactly without Kerf (Straight), where Kerf can't offset it even a
@@ -737,7 +737,7 @@ public static class FeatureDepth
     /// 0.10.0-offline.6, its decision 10202: a polyline stood in for a curve bending more tightly than the distance on the
     /// side offset to). Its area is then no figure to check a volume to a part in 10⁵ by.
     /// </summary>
-    private static bool Approximate<T>(global::Kerf.Result<T> offset) => offset.Diagnostics.Any(d => d.Code.Value == "offset.approximate");
+    private static bool Approximate<T>(global::Kerf.Result<T> offset) => offset.Diagnostics.Any(d => d.Code.Value == "offset.approximated");
 
     /// <summary>
     /// A result the judge of a taper only asks a question of (an offset of the outline: whether it keeps its shape, how much
@@ -813,7 +813,7 @@ public static class FeatureDepth
             {
                 var hole = Boxes.Of(holes[m]).Box;
                 var inner = $"a hole of {(faces.Count == 1 ? "the profile" : Name(face, faces))}";
-                if (Near(hole, Boxes.Of(face.OuterWire().Value).Box) && Checks.Within(holes[m], face.OuterWire().Value, Tolerance, "whether a hole of the profile touches its outer edge"))
+                if (Near(hole, Boxes.Of(Warned.Kept(face.OuterWire()).Value).Box) && Checks.Within(holes[m], Warned.Kept(face.OuterWire()).Value, Tolerance, "whether a hole of the profile touches its outer edge"))
                 {
                     return new Fault(Check.Touching, $"{inner} touches its outer edge in the profile, so leaning in, the hole grows through that edge from the start")
                     {
@@ -846,7 +846,7 @@ public static class FeatureDepth
         foreach (var f in faces)
         {
             var counts = new System.Collections.Generic.List<int>();
-            foreach (var loop in new[] { f.OuterWire().Value }.Concat(f.InnerWires()))
+            foreach (var loop in new[] { Warned.Kept(f.OuterWire()).Value }.Concat(f.InnerWires()))
             {
                 counts.Add(Corners(loop, out var bent, out var free));
                 curved |= bent;
@@ -860,7 +860,7 @@ public static class FeatureDepth
         return (shape, curved, freeCorner);
     }
 
-    private static int CornersOf(System.Collections.Generic.IEnumerable<Face> faces) => faces.Sum(f => new[] { f.OuterWire().Value }.Concat(f.InnerWires()).Sum(Corners));
+    private static int CornersOf(System.Collections.Generic.IEnumerable<Face> faces) => faces.Sum(f => new[] { Warned.Kept(f.OuterWire()).Value }.Concat(f.InnerWires()).Sum(Corners));
 
     // The area of the outline offset as the taper moves its sides, for the volume the profile describes: Kerf's offset, or
     // where it can't be made of straight sides that keep their shape, their own (Straight).
@@ -909,12 +909,12 @@ public static class FeatureDepth
         var across = System.Math.Sqrt(ux * ux + uy * uy + uz * uz);
         (ux, uy, uz) = (ux / across, uy / across, uz / across);
         var (vx, vy, vz) = (ny * uz - nz * uy, nz * ux - nx * uz, nx * uy - ny * ux);
-        var origin = faces[0].OuterWire().Value.Edges()[0].PositionAt(0);
+        var origin = Warned.Kept(faces[0].OuterWire()).Value.Edges()[0].PositionAt(0);
 
         var loops = new System.Collections.Generic.List<(double X, double Y)[]>();
         foreach (var face in faces)
         {
-            foreach (var (wire, hole) in new[] { (face.OuterWire().Value, false) }.Concat(face.InnerWires().Select(w => (w, true))))
+            foreach (var (wire, hole) in new[] { (Warned.Kept(face.OuterWire()).Value, false) }.Concat(face.InnerWires().Select(w => (w, true))))
             {
                 if (CornersOf(wire) is not { Count: >= 3 } corners)
                 {
@@ -1101,7 +1101,7 @@ public static class FeatureDepth
             return faces.Sum(f => f.Area);
         }
 
-        var made = Asked(Offset(faces, taper > 0 ? -by : by, new ModelOffsetOptions { Join = JoinKind.Intersection }), "offset.approximate");
+        var made = Asked(Offset(faces, taper > 0 ? -by : by, new ModelOffsetOptions { Join = JoinKind.Intersection }), "offset.approximated");
         approximate = made.IsSuccess && Approximate(made);
         return !approximate && made.TryGetValue(out var offset) && offset.Faces().Count > 0 ? offset.Faces().Sum(f => f.Area) : double.NaN;
     }
@@ -1355,7 +1355,7 @@ public static class FeatureDepth
         var allowance = 0.0;
         for (var k = 0; k < faces.Count; k++)
         {
-            var wires = new System.Collections.Generic.List<Wire> { faces[k].OuterWire().Value };
+            var wires = new System.Collections.Generic.List<Wire> { Warned.Kept(faces[k].OuterWire()).Value };
             wires.AddRange(faces[k].InnerWires());
             // The face's own warning (one, or none where its lofts are within Kerf's tolerance; both ways one a side, the
             // further taken for both, as each side's loft is the same length).
@@ -1458,7 +1458,7 @@ public static class FeatureDepth
     {
         try
         {
-            return System.Math.Abs(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true).Value.Area);
+            return System.Math.Abs(Warned.Kept(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true)).Value.Area);
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
@@ -1475,7 +1475,7 @@ public static class FeatureDepth
     {
         try
         {
-            return Asked(Offset(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true).Value, by, mitred)).TryGetValue(out var grown) && grown.Faces().Count > 0
+            return Asked(Offset(Warned.Kept(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true)).Value, by, mitred)).TryGetValue(out var grown) && grown.Faces().Count > 0
                 ? System.Math.Abs(grown.Faces().Sum(f => f.Area)) : null;
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
@@ -1996,7 +1996,7 @@ public static class FeatureDepth
         var loops = new System.Collections.Generic.List<(Wire Wire, int Face, bool Hole, BoundingBox Box)>();
         for (var k = 0; k < faces.Count; k++)
         {
-            loops.Add((faces[k].OuterWire().Value, k, false, Boxes.Of(faces[k].OuterWire().Value).Box));
+            loops.Add((Warned.Kept(faces[k].OuterWire()).Value, k, false, Boxes.Of(Warned.Kept(faces[k].OuterWire()).Value).Box));
             loops.AddRange(faces[k].InnerWires().Select(w => (w, k, true, Boxes.Of(w).Box)));
         }
 

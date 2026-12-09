@@ -462,7 +462,7 @@ public static class Planes
             /// <summary>One flat face's frame (Swarf's rule, D10 of its format-4 plan): the face's normal, out of the
             /// solid; the origin, the model's dropped onto the plane; X the model's X dropped onto it for a face nearer
             /// flat than upright, else Y the model's Z dropped onto it and X = Y × normal.</summary>
-            private static Plane FaceFrame(ShapeList<Face> faces)
+            private static Frame3D FaceFrame(ShapeList<Face> faces)
             {
                 Some(faces.Count, "faces");
                 if (faces.Count != 1)
@@ -470,7 +470,7 @@ public static class Planes
                     throw new Refused("swarf.not-a-plane", $"A plane is one flat face; {faces.Count} faces were given.");
                 }
 
-                if (faces[0].IsPlanar is null)
+                if (!faces[0].TryGetPlane(out _))
                 {
                     throw new Refused("swarf.not-a-plane", "A plane is a flat face, and this face isn't flat.");
                 }
@@ -480,7 +480,7 @@ public static class Planes
                 return Frame(n.X, n.Y, n.Z, p.X, p.Y, p.Z);
             }
 
-            private static Plane Frame(double nx, double ny, double nz, double px, double py, double pz)
+            private static Frame3D Frame(double nx, double ny, double nz, double px, double py, double pz)
             {
                 var length = Math.Sqrt(nx * nx + ny * ny + nz * nz);
                 (nx, ny, nz) = (nx / length, ny / length, nz / length);
@@ -497,31 +497,31 @@ public static class Planes
                 }
 
                 var x = Math.Sqrt(xx * xx + xy * xy + xz * xz);
-                return new Plane(new Point3D(nx * d, ny * d, nz * d), new Vector3D(xx / x, xy / x, xz / x), new Vector3D(nx, ny, nz));
+                return Frame3D.At(new Point3D(nx * d, ny * d, nz * d), new Vector3D(xx / x, xy / x, xz / x), new Vector3D(nx, ny, nz));
             }
 
             /// <summary>One flat face's frame, its origin moved to the face's centre.</summary>
-            private static Plane FaceCentre(ShapeList<Face> faces) => FaceFrame(faces).WithOrigin(faces[0].Center());
+            private static Frame3D FaceCentre(ShapeList<Face> faces) => FaceFrame(faces).WithOrigin(faces[0].Center());
 
             /// <summary>One straight edge's axis, pointed by Swarf's rule.</summary>
-            private static Axis EdgeAxis(ShapeList<Edge> edges) =>
-                Some(edges.Count, "edges") && edges.Count == 1 && edges[0].GeomType == GeomType.Line
-                    ? Pointed(new Axis(edges[0]))
+            private static Axis3D EdgeAxis(ShapeList<Edge> edges) =>
+                Some(edges.Count, "edges") && edges.Count == 1 && edges[0].GeomType == GeometryKind.Line
+                    ? Pointed(Axis3D.Of(edges[0]))
                     : throw new Refused("swarf.not-an-axis", "An axis is one straight edge.");
 
             /// <summary>One cylinder's or cone's axis, or one flat face's normal through its centre, pointed by Swarf's rule.</summary>
-            private static Axis FaceAxis(ShapeList<Face> faces) =>
-                Some(faces.Count, "faces") && faces.Count == 1 && faces[0].GeomType is GeomType.Cylinder or GeomType.Cone && faces[0].AxisOfRotation is { } axis
+            private static Axis3D FaceAxis(ShapeList<Face> faces) =>
+                Some(faces.Count, "faces") && faces.Count == 1 && faces[0].GeomType is GeometryKind.Cylinder or GeometryKind.Cone && faces[0].AxisOfRotation is { } axis
                     ? Pointed(axis)
-                    : faces.Count == 1 && faces[0].IsPlanar is not null
-                    ? Pointed(new Axis(faces[0].Center(), faces[0].NormalAt()))
+                    : faces.Count == 1 && faces[0].TryGetPlane(out _)
+                    ? Pointed(Axis3D.Through(faces[0].Center(), faces[0].NormalAt()))
                     : throw new Refused("swarf.not-an-axis", "An axis is one cylinder's or cone's face, or one flat face.");
 
             /// <summary>The plane midway between two parallel flat faces, facing as the first does (Swarf's frame rule).</summary>
-            private static Plane PlaneBetween(ShapeList<Face> faces)
+            private static Frame3D PlaneBetween(ShapeList<Face> faces)
             {
                 Some(faces.Count, "faces");
-                if (faces.Count != 2 || faces[0].IsPlanar is null || faces[1].IsPlanar is null)
+                if (faces.Count != 2 || !faces[0].TryGetPlane(out _) || !faces[1].TryGetPlane(out _))
                 {
                     throw new Refused("swarf.not-a-plane", "A plane between faces is between two flat faces.");
                 }
@@ -530,7 +530,7 @@ public static class Planes
                 var a = Frame(n.X, n.Y, n.Z, p.X, p.Y, p.Z);
                 var (m, q) = (faces[1].NormalAt(), faces[1].PositionAt(0.5, 0.5));
                 var b = Frame(m.X, m.Y, m.Z, q.X, q.Y, q.Z);
-                var (u, v) = (a.ZDir, b.ZDir);
+                var (u, v) = (a.ZDirection, b.ZDirection);
                 if (Math.Acos(Math.Clamp(Math.Abs(u.X * v.X + u.Y * v.Y + u.Z * v.Z), 0, 1)) * 180 / Math.PI > 1e-6)
                 {
                     throw new Refused("swarf.faces-not-parallel", "The two faces aren't parallel, so no one plane lies midway between them.");
@@ -542,65 +542,65 @@ public static class Planes
             }
 
             /// <summary>Which way an axis points, as a vector of length one: a line pattern's direction.</summary>
-            private static Vector3D DirectionOf(Axis axis) => new(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
+            private static Vector3D DirectionOf(Axis3D axis) => new(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
 
             /// <summary>A selection of none, refused as the graph's selector refuses it, before anything is made of it.</summary>
             private static bool Some(int count, string what) =>
                 count > 0 ? true : throw new Refused("swarf.selects-nothing", $"These {what} are none: the selector selects nothing.");
 
             /// <summary>The line through a point along a direction, refused where the direction is none, as the node refuses it.</summary>
-            private static Axis AxisAlong(Vector3D point, Vector3D direction) =>
+            private static Axis3D AxisAlong(Vector3D point, Vector3D direction) =>
                 System.Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y + direction.Z * direction.Z) < 1e-9
                     ? throw new Refused("swarf.no-direction", "The Direction is (0, 0, 0), which points no way.")
-                    : new(new Point3D(point.X, point.Y, point.Z), direction);
+                    : Axis3D.Through(new Point3D(point.X, point.Y, point.Z), direction);
 
             /// <summary>An axis from geometry pointed one stated way, not the way its history built it: up (+Z); for a
             /// level one, towards +X; else +Y. A positive angle turns anticlockwise seen from its tip.</summary>
-            private static Axis Pointed(Axis axis)
+            private static Axis3D Pointed(Axis3D axis)
             {
                 var d = axis.Direction;
                 var reversed = Math.Abs(d.Z) > 1e-9 ? d.Z < 0 : Math.Abs(d.X) > 1e-9 ? d.X < 0 : d.Y < 0;
-                return reversed ? axis.Reverse() : axis;
+                return reversed ? axis.Reversed() : axis;
             }
 
             /// <summary>An axis moved to pass through a point.</summary>
-            private static Axis AxisThrough(Axis axis, Vector3D point) => axis.WithPosition(new Point3D(point.X, point.Y, point.Z));
+            private static Axis3D AxisThrough(Axis3D axis, Vector3D point) => axis.WithOrigin(new Point3D(point.X, point.Y, point.Z));
 
             /// <summary>A sketch's own axis, from the plane it is drawn on: its vertical (the plane's Y through its
             /// origin) or its horizontal (X), so it follows the sketch onto any plane.</summary>
-            private static Axis SketchAxis(Plane plane, bool vertical)
+            private static Axis3D SketchAxis(Frame3D plane, bool vertical)
             {
-                var d = vertical ? plane.YDir : plane.XDir;
-                return new Axis(plane.Origin, new Vector3D(d.X, d.Y, d.Z));
+                var d = vertical ? plane.YDirection : plane.XDirection;
+                return Axis3D.Through(plane.Origin, new Vector3D(d.X, d.Y, d.Z));
             }
 
             /// <summary>A sketch's own plane once its points are mapped (moved, turned, placed): its origin and the tips
             /// of its X and Y mapped as its points are, so it stays on the sketch.</summary>
-            private static Plane FrameCarried(Plane frame, Func<Point3D, Point3D> map)
+            private static Frame3D FrameCarried(Frame3D frame, Func<Point3D, Point3D> map)
             {
-                var (o, x, y) = (frame.Origin, frame.XDir, frame.YDir);
+                var (o, x, y) = (frame.Origin, frame.XDirection, frame.YDirection);
                 var origin = map(o);
                 var xTip = map(new Point3D(o.X + x.X, o.Y + x.Y, o.Z + x.Z));
                 var yTip = map(new Point3D(o.X + y.X, o.Y + y.Y, o.Z + y.Z));
                 var (ax, ay, az) = (xTip.X - origin.X, xTip.Y - origin.Y, xTip.Z - origin.Z);
                 var (bx, by, bz) = (yTip.X - origin.X, yTip.Y - origin.Y, yTip.Z - origin.Z);
-                return new Plane(origin, new Vector3D(ax, ay, az), new Vector3D(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx));
+                return Frame3D.At(origin, new Vector3D(ax, ay, az), new Vector3D(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx));
             }
 
             /// <summary>A sketch's own plane once Place puts the sketch on another plane.</summary>
-            private static Plane FramePlaced(Plane frame, Plane onto) => FrameCarried(frame, p =>
-                new Point3D(onto.Origin.X + p.X * onto.XDir.X + p.Y * onto.YDir.X + p.Z * onto.ZDir.X,
-                            onto.Origin.Y + p.X * onto.XDir.Y + p.Y * onto.YDir.Y + p.Z * onto.ZDir.Y,
-                            onto.Origin.Z + p.X * onto.XDir.Z + p.Y * onto.YDir.Z + p.Z * onto.ZDir.Z));
+            private static Frame3D FramePlaced(Frame3D frame, Frame3D onto) => FrameCarried(frame, p =>
+                new Point3D(onto.Origin.X + p.X * onto.XDirection.X + p.Y * onto.YDirection.X + p.Z * onto.ZDirection.X,
+                            onto.Origin.Y + p.X * onto.XDirection.Y + p.Y * onto.YDirection.Y + p.Z * onto.ZDirection.Y,
+                            onto.Origin.Z + p.X * onto.XDirection.Z + p.Y * onto.YDirection.Z + p.Z * onto.ZDirection.Z));
 
             /// <summary>A sketch's own plane once Move moves the sketch.</summary>
-            private static Plane FrameMoved(Plane frame, Vector3D by) => FrameCarried(frame, p => new Point3D(p.X + by.X, p.Y + by.Y, p.Z + by.Z));
+            private static Frame3D FrameMoved(Frame3D frame, Vector3D by) => FrameCarried(frame, p => new Point3D(p.X + by.X, p.Y + by.Y, p.Z + by.Z));
 
             /// <summary>A sketch's own plane once Rotate turns the sketch about an axis, by degrees.</summary>
-            private static Plane FrameTurned(Plane frame, Axis axis, double degrees)
+            private static Frame3D FrameTurned(Frame3D frame, Axis3D axis, double degrees)
             {
                 var (c, s) = (Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180));
-                var (k, a) = (axis.Direction, axis.Position);
+                var (k, a) = (axis.Direction, axis.Origin);
                 return FrameCarried(frame, p =>
                 {
                     var (vx, vy, vz) = (p.X - a.X, p.Y - a.Y, p.Z - a.Z);
@@ -612,10 +612,10 @@ public static class Planes
 
             /// <summary>The target's own plane, where the tool's is the same plane; sketches on two planes combined lie on
             /// no one plane, so have no vertical to turn about.</summary>
-            private static Plane OnePlane(Plane target, Plane tool)
+            private static Frame3D OnePlane(Frame3D target, Frame3D tool)
             {
-                var (n, o, p) = (target.ZDir, target.Origin, tool.Origin);
-                var along = Math.Abs(n.X * tool.ZDir.X + n.Y * tool.ZDir.Y + n.Z * tool.ZDir.Z);
+                var (n, o, p) = (target.ZDirection, target.Origin, tool.Origin);
+                var along = Math.Abs(n.X * tool.ZDirection.X + n.Y * tool.ZDirection.Y + n.Z * tool.ZDirection.Z);
                 return Math.Abs(along - 1) < 1e-9 && Math.Abs((p.X - o.X) * n.X + (p.Y - o.Y) * n.Y + (p.Z - o.Z) * n.Z) < 1e-6
                     ? target
                     : throw new Refused("swarf.no-sketch-plane", "The sketches lie on different planes, so what they make has no plane of its own: it has no vertical to turn about.");

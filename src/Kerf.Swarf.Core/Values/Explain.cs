@@ -136,7 +136,7 @@ public static class Explain
         // A point Kerf couldn't place inside or outside (Kerf 0.10.0, its decision 9502): a Boolean, a distance, an offset
         // or a hole that classifies points fails rather than guess, so the result isn't shown as right. First, whatever else
         // the operation's errors say, as it is why the rest failed.
-        new([], ["measurement.classification-unknown", "modeling.classification-unknown"], c =>
+        new([], ["measurement.classification-unknown", "measurement.classification-unknown"], c =>
             ($"Kerf couldn't make the {c.Noun} and be sure it is right: it couldn't tell whether a point lies inside a solid, as it is too near a curved face (or the solid isn't valid).",
              "Move the parts a little (0.01 mm will do), so no face only just grazes a curved one; or check each solid is valid.")),
 
@@ -189,8 +189,8 @@ public static class Explain
         // shells a tapered extrusion exactly, its inside the taper's own sides moved in by the thickness, and refuses one
         // whose inside would lose a side or have a hole meet its outline, as the taper itself is refused, with the most
         // thickness that keeps its shape as its limit. Kerf's words, which say which, are the detail.
-        new(["op.shell"], ["modeling.taper-changes-shape", "modeling.taper-corner-unmet"], c =>
-            (c.Value("modeling.taper-changes-shape", DiagnosticValue.Limit) ?? c.Value("modeling.taper-corner-unmet", DiagnosticValue.Limit)) is { } most
+        new(["op.shell"], ["modeling.taper-changes-shape", "modeling.taper-corner-gap"], c =>
+            (c.Value("modeling.taper-changes-shape", DiagnosticValue.Limit) ?? c.Value("modeling.taper-corner-gap", DiagnosticValue.Limit)) is { } most
                 ? ($"The shell couldn't be made with walls {c.MmBeside("thickness", most)} thick: the solid is a taper, and its inside, the taper's sides moved in by the walls, " +
                    $"would cross itself (a side shrinks away, or a hole meets the outline), so {Room(most, "wall", "walls thinner than {1} keep its shape")}.",
                    Fits(most) is { } fits ? $"Make the walls {fits} thick or less." : "Make the taper smaller, or shell it before tapering.")
@@ -224,7 +224,7 @@ public static class Explain
         // that made the slanted edge, or the wall made another way (a Shell, whose corners are rounded; one solid less
         // another), where the corner comes out rounded or stepped. No case of Swarf's is known to meet it: a face thickened
         // alone has no neighbour to carry on to (a sphere cut by a slanted plane, thickened either way, builds).
-        new(["op.shell", "op.thicken"], ["offset.mitre-not-straight"], c =>
+        new(["op.shell", "op.thicken"], ["offset.miter-not-straight"], c =>
             ((c.Operation == "op.shell" ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: " : $"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {c.Mm("thickness")}: ") +
              $"{Faces(c.Where, "a face")} curves across an edge where its sharp corner must carry on straight, and Kerf can't build that exactly, so it refused it rather than build it approximately.",
              c.Operation == "op.shell"
@@ -241,7 +241,7 @@ public static class Explain
         // 3221 to 3223), and that one builds; any other solid is still shelled by Kerf's offset, which can still fail so.
         // Outside, the walls go round the solid, so its thinnest part doesn't limit them: where its surface curves inwards
         // (a hollow, a waist, an inside corner) more tightly than the thickness, the outward wall folds back on itself.
-        new(["op.shell"], ["result.invalid", "modeling.offset-failed", "offset.*"], c =>
+        new(["op.shell"], ["kerf.invalid-result", "modeling.offset-failed", "offset.*"], c =>
             ($"The shell couldn't be made with walls {c.Mm("thickness")} thick.",
              (TryInput(c, "side") is ChoiceValue { Choice: "outside" }
                  ? "Make the walls thinner: outside, they must turn round the solid's hollows and inside corners, where a wall thicker than the curve " +
@@ -254,7 +254,7 @@ public static class Explain
         // it (a free-form face's least bend, found at the points it sampled; from Kerf 0.10.0-offline.21, its decision
         // 6804, a pointed cone's side thickened towards its axis, past which its wide end crosses the axis), the bound is
         // said as what can't fit, never as what does.
-        new(["op.thicken"], ["result.invalid", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
+        new(["op.thicken"], ["kerf.invalid-result", "modeling.thicken-failed", "modeling.offset-failed", "offset.*"], c =>
             c.Value("offset.too-large", DiagnosticValue.Limit) is null && c.Value("offset.too-large", DiagnosticValue.Bound) is { } rim && rim > 0
                 && c.SizeAndBound("thickness", rim) is var (thick, past)
                 ? ($"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {thick}: {Faces(c.Where, c.Count("faces") == 1 ? "it" : "one of them")} can't be thickened towards the centre it curves about " +
@@ -312,7 +312,7 @@ public static class Explain
         // A result Kerf made and couldn't show right (from 0.10.0-offline.5 a cut by several tools is checked point by point,
         // its decisions 9602 and 9603: a thread of three starts is one), refused rather than given wrong, after every other
         // way Kerf tries.
-        new([.. Booleans.Except(Faceless)], ["result.invalid"], c =>
+        new([.. Booleans.Except(Faceless)], ["kerf.invalid-result"], c =>
             ($"Kerf couldn't {Verb(c.Operation)} these {(c.Sketches ? "sketches" : "solids")} and be sure the result is right: what it made failed its own check, so it was refused rather than given wrong.",
              "Move the tool a little (0.01 mm will do), so faces that only just touch or lie on each other clearly cross or part; or make the tool of fewer overlapping pieces.")),
         // Join, Cut and Intersect take two solids or two sketches (D12): which, by the target.
@@ -365,11 +365,11 @@ public static class Explain
         // A sharp corner the taper opens out whose sides, carried on along their circles of curvature, part (Kerf
         // 0.10.0-offline.8, its decision 3216): its bound is how far along. Kerf's words name the corner's point, which no
         // value carries, so they are the detail. Swarf's own taper (FeatureDepth) says it first; this is for any other way in.
-        new(["op.extrude"], ["modeling.taper-corner-unmet"], c =>
+        new(["op.extrude"], ["modeling.taper-corner-gap"], c =>
             ("The taper opens out a sharp corner of the profile where a curve meets another side, and the two sides, carried on past their ends along their own curves, " +
-             $"curve away from each other{(c.Value("modeling.taper-corner-unmet", DiagnosticValue.Bound) is { } parts ? $" {Operations.Checks.AtLeast(parts)} mm along" : "")}, " +
+             $"curve away from each other{(c.Value("modeling.taper-corner-gap", DiagnosticValue.Bound) is { } parts ? $" {Operations.Checks.AtLeast(parts)} mm along" : "")}, " +
              "so past there the taper has no sharp corner. " +
-             (c.Value("modeling.taper-corner-unmet", DiagnosticValue.Bound) is <= Operations.FeatureDepth.Soon ? "Beside a side curved as tightly as this, a sharp corner parts almost at once. " : "") +
+             (c.Value("modeling.taper-corner-gap", DiagnosticValue.Bound) is <= Operations.FeatureDepth.Soon ? "Beside a side curved as tightly as this, a sharp corner parts almost at once. " : "") +
              "Kerf's words below give the corner's place.",
              "Make the Distance shorter or the Taper smaller; or round that corner in the sketch, so no sharp corner meets the curve.")),
         new(["op.extrude"], ["modeling.taper-not-offset", "modeling.taper-inexact"], _ =>
@@ -379,7 +379,7 @@ public static class Explain
         new([Operations.Flow.Sketch], ["sketching.conflicting"], c =>
             ($"The sketch's constraints can't all hold{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))} conflict" : "")}.",
              "Remove or change one of the constraints named, or make one of the dimensions driven.")),
-        new([Operations.Flow.Sketch], ["sketching.not-converged", "numerics.not-converged"], _ =>
+        new([Operations.Flow.Sketch], ["sketching.not-converged", "kerf.not-converged"], _ =>
             ("The sketch couldn't be solved from where it's drawn.", "Draw the geometry nearer to what the dimensions say, then try again.")),
         new([Operations.Flow.Sketch], ["sketching.unsatisfied"], c =>
             ($"Some of the sketch's constraints aren't met{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
@@ -391,8 +391,8 @@ public static class Explain
             ($"The {c.Noun}'s curves enclose nothing.", "Close the outline: each line or arc must end where the next begins.")),
 
         // Text.
-        new(["sketch.text"], ["text.missing-glyph"], _ => ("The font has no shape for some of the characters.", "Choose a font that has them, or leave them out.")),
-        new(["sketch.text"], ["text.empty"], _ => ("The text has nothing to draw.", "Give it some letters.")),
+        new(["sketch.text"], ["font.missing-glyph"], _ => ("The font has no shape for some of the characters.", "Choose a font that has them, or leave them out.")),
+        new(["sketch.text"], ["font.text-empty"], _ => ("The text has nothing to draw.", "Give it some letters.")),
         new(["sketch.text"], ["font.*"], _ => ("The font can't be read.", "Choose another font.")),
 
         // A box Kerf couldn't measure to a usable size (Kerf 0.10.0-offline.24, its decision 5503, the owner's 1% rule):
@@ -420,7 +420,7 @@ public static class Explain
              "Change a size a little (0.01 mm will do), or make the shape from simpler curves (lines, arcs and circles), so that no approximation is needed.")),
 
         // A value Kerf refused, in any operation.
-        new([], ["kernel.invalid-argument", "input.invalid"], c =>
+        new([], ["kerf.invalid-argument", "kerf.invalid-input"], c =>
             ($"Kerf refused one of the {c.Noun}'s values.", "Check each size is more than 0, and that the inputs are the right nodes.")),
     ];
 
@@ -443,13 +443,13 @@ public static class Explain
         // A Boolean Kerf proved wrong at its first try and made again (its decision 2366; from 0.10.0-offline.5, its
         // decisions 9602 and 9603, a cut by several tools is checked too, as a thread's is): the result is right by Kerf's
         // check, but was made another way, which is said, as a near touch is what causes it.
-        new([], ["boolean.fuzzy-value"], c =>
+        new([], ["boolean.retried-with-fuzzy-tolerance"], c =>
             ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again, allowing faces a little apart to count as touching; Kerf's check finds this one right.",
              "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
-        new([], ["boolean.other-way-round"], c =>
+        new([], ["boolean.retried-with-inputs-swapped"], c =>
             ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again with the solids taken the other way round; Kerf's check finds this one right.",
              "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
-        new([], ["boolean.crossings-apart"], c =>
+        new([], ["boolean.retried-with-separate-crossing-vertices"], c =>
             ($"Kerf's first try at the {c.Noun} came out wrong, so it was made again, giving each place where edges cross near a corner a corner of its own; Kerf's check finds this one right.",
              "Look over the result where faces only just touch or lie on each other; moving the tool a little (0.01 mm will do), so they clearly cross or part, needs no second try.")),
         // What a Boolean's builders couldn't use (OCCT's face and solid builders, Kerf's BuilderFace and BuilderSolid):
@@ -525,13 +525,13 @@ public static class Explain
         // for it, and `largest` is the furthest of the quarter points of its edges Kerf sampled (10202), not a bound: said
         // rounded up as where it was sampled, never "up to". A taper says so where its checks were made
         // against such an offset of its outline (the solid is Kerf's, judged by its own measure, apart).
-        new(["op.extrude"], ["offset.approximate"], c =>
+        new(["op.extrude"], ["offset.approximated"], c =>
             ($"Kerf checked the taper against an offset of the profile's outline that isn't exact: where a curve bends more tightly than the taper moves it, Kerf offset short straight lines in its place" +
-             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset as far as {Operations.FeatureDepth.MillimetresAtMost(off)} where Kerf sampled them (they may stray further between the samples)." : "."),
+             (c.Value("offset.approximated", "largest") is { } off ? $", which stray from the true offset as far as {Operations.FeatureDepth.MillimetresAtMost(off)} where Kerf sampled them (they may stray further between the samples)." : "."),
              "Look over the tapered sides where the profile's curves are tightest; a smaller Taper or a shorter Distance moves them less.")),
-        new([], ["offset.approximate"], c =>
+        new([], ["offset.approximated"], c =>
             ($"The {c.Noun} is approximate: where a curve bends more tightly than the distance, Kerf offset short straight lines in its place" +
-             (c.Value("offset.approximate", "largest") is { } off ? $", which stray from the true offset as far as {Operations.FeatureDepth.MillimetresAtMost(off)} where Kerf sampled them (they may stray further between the samples)." : "."),
+             (c.Value("offset.approximated", "largest") is { } off ? $", which stray from the true offset as far as {Operations.FeatureDepth.MillimetresAtMost(off)} where Kerf sampled them (they may stray further between the samples)." : "."),
              "If that is too far for this part, offset by less, or draw the tightest curves with a larger radius.")),
         // A box Kerf held only by a coarser enclosure than asked (Kerf 0.10.0-offline.19, its decision 12701): the whole
         // space, or for a tight box a face's loose one, counted by `faces`. Swarf reads boxes through its seam, which takes
@@ -588,10 +588,10 @@ public static class Explain
         // A figure Kerf couldn't confirm to the precision asked, shown unconfirmed (Volumes.Confirmable): Kerf's error made a
         // warning, carrying what was asked, what Kerf did confirm the figure to (0: nothing, its fixed rule's figure) and
         // whether it is a volume or an area. Without those it is Kerf's own warning, said plainly.
-        new([], ["measurement.unconfirmed"], c => c.Value("measurement.unconfirmed", "asked") is not { } asked
+        new([], ["measurement.accuracy-unconfirmed"], c => c.Value("measurement.accuracy-unconfirmed", "asked") is not { } asked
             ? ($"Kerf couldn't confirm a measure of this {c.Noun}.", null)
-            : ($"Kerf couldn't confirm this {(c.Value("measurement.unconfirmed", "dimension") == 2 ? "area" : "volume")} to {Precision(asked)}, so it is shown unconfirmed: " +
-               (c.Value("measurement.unconfirmed", "confirmed") is > 0 and var confirmed
+            : ($"Kerf couldn't confirm this {(c.Value("measurement.accuracy-unconfirmed", "dimension") == 2 ? "area" : "volume")} to {Precision(asked)}, so it is shown unconfirmed: " +
+               (c.Value("measurement.accuracy-unconfirmed", "confirmed") is > 0 and var confirmed
                    ? $"Kerf confirms it only to {Precision(confirmed)}."
                    : "Kerf confirms it to no precision, and the figure is its fixed rule's, which can be several per cent out on a curved face."),
                "Where Kerf's words name a face, it is the one Kerf couldn't measure: if the part came from a file, look at that face in the program that made it.")),
@@ -621,13 +621,13 @@ public static class Explain
         // only a miss's own values (largest, tolerance and section together) are said as a miss; anything else under it,
         // an approximation's figures or a sweep Kerf couldn't measure among them, is said plainly, with Kerf's words.
         // Swarf's Sweep takes one profile, which Kerf doesn't measure; this is for any other way in.
-        new([], ["construction.sweep-misses-section", "modeling.sweep-warning"], c => MissesSection(c) ?? ($"Kerf warns about this {c.Noun}.", null)),
+        new([], ["construction.sweep-misses-section", "modeling.sweep-frame-changed"], c => MissesSection(c) ?? ($"Kerf warns about this {c.Noun}.", null)),
         // Kerf's mesh warning, said as BodyMeshes says an export's: "is" off only where Kerf proves a point is (`proven`,
         // Kerf 0.10.0-offline.8, its decision 11301), otherwise "may be", with the figures Kerf carries.
-        new([], ["meshing.deflection-exceeded"], c =>
-            (Export.BodyMeshes.OffTolerance(name => c.Value("meshing.deflection-exceeded", name), $"the {c.Noun}", Tolerance(c, "meshing.deflection-exceeded")),
+        new([], ["mesh.deflection-exceeded"], c =>
+            (Export.BodyMeshes.OffTolerance(name => c.Value("mesh.deflection-exceeded", name), $"the {c.Noun}", Tolerance(c, "mesh.deflection-exceeded")),
              "Check the result in a slicer before printing; a slightly different tolerance may mesh it within.")),
-        new([], ["meshing.*"], _ => ("Some faces are coarser than asked, or couldn't be meshed.", "Check the exported file in a slicer before printing.")),
+        new([], ["mesh.*"], _ => ("Some faces are coarser than asked, or couldn't be meshed.", "Check the exported file in a slicer before printing.")),
         // A part of an assembly that Kerf's writer can't write (from Kerf 0.10.0-offline.22, its decisions 5201 to 5203): a
         // sketch, a curve or a point, which a mesh file has no place for, or a part none of whose faces meshes; Kerf leaves
         // it out of the file and names it in its words, the detail.
@@ -817,7 +817,7 @@ public static class Explain
     private static (string Message, string? Try)? MissesSection(Case c)
     {
         const string kernel = "construction.sweep-misses-section";
-        var code = c.Has(kernel) ? kernel : "modeling.sweep-warning";
+        var code = c.Has(kernel) ? kernel : "modeling.sweep-frame-changed";
         if (c.Value(code, "tolerance") is null || (code != kernel && (c.Value(code, "largest") is null || c.Value(code, "section") is null)))
         {
             return null;

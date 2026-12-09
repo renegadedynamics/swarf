@@ -1434,7 +1434,7 @@ public static class CSharpExport
                     expressions.TryGetValue(name, out var expression) ? expression : throw new ExportException(ExportException.Unwritten, $"{where}: there's no value called {name}.");
                 UsesSketching = true;
                 // Drawn in its own XY, then put on its plane (D11), as the evaluator does: as it is on XY written in.
-                var plane = node.Arguments.ContainsKey("plane") ? Arg("plane") : "Plane.XY";
+                var plane = node.Arguments.ContainsKey("plane") ? Arg("plane") : "Frame3D.XY";
                 var literal = node.Arguments.GetValueOrDefault("plane") switch
                 {
                     Literal { Value: var v } => v,
@@ -2379,8 +2379,8 @@ public static class CSharpExport
         ChoiceValue c => c.Choice,
         VectorValue v => $"new Vector3D({Results.CSharp(v.X)}, {Results.CSharp(v.Y)}, {Results.CSharp(v.Z)})",
         // A standard plane or axis as Kerf names it (D10): the same normals, XZ's −Y among them.
-        PlaneValue { Key: { } plane } => $"Plane.{plane}",
-        AxisValue { Key: { } axis } => $"Axis.{axis}",
+        PlaneValue { Key: { } plane } => $"Frame3D.{plane}",
+        AxisValue { Key: { } axis } => $"Axis3D.{axis}Axis",
         // A file brought in (D19): its content, read where the program runs or written in.
         FileValue file => BuiltIn.FileCode(file),
         _ => throw new ExportException(ExportException.Unwritten, $"{where}: a {value.Kind} can't be written as a literal."),
@@ -2404,8 +2404,8 @@ public static class CSharpExport
         ValueKind.Faces => "ShapeList<Face>",
         ValueKind.List => "ImmutableList<object>",
         ValueKind.Group => "ImmutableDictionary<string, object>",
-        ValueKind.Plane => "Plane",
-        ValueKind.Axis => "Axis",
+        ValueKind.Plane => "Frame3D",
+        ValueKind.Axis => "Axis3D",
         ValueKind.File => "byte[]",
         ValueKind.Mesh => "SwarfMesh",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.

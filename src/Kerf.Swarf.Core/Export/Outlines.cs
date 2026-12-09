@@ -346,7 +346,7 @@ public static class Outlines
         var plane = Frame3D.At(new Point3D(centre.X, centre.Y, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
         if (sweep > 2 * Math.PI - 1e-9 && Near(arcs[0].From, arcs[^1].To))
         {
-            return (new Circle2D(centre, radius), global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(plane, radius), Angle.FromDegrees(360.0), Angle.FromDegrees(360.0)).Value).Value, "circle", true);
+            return (new Circle2D(centre, radius), global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(plane, radius)).Value, "circle", true);
         }
 
         var from = Math.Atan2(arcs[0].From.Y - centre.Y, arcs[0].From.X - centre.X) * 180 / Math.PI;

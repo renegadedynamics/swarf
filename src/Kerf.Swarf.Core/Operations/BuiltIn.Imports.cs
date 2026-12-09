@@ -304,7 +304,7 @@ public static partial class BuiltIn
         }
 
         var stl = MeshImport.Stl(mesh.Mesh);
-        return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}: to show, as STL; each body's, as read */ SwarfMesh.Of(Warned.Kept(Importers.ImportStl(new System.IO.MemoryStream({Base64Code(stl)}), Unit.Millimeter)).Value.SingleFace(),\n        " +
+        return $"/* the triangles Swarf read from {Export.CodeText.Comment(file.Name)}: to show, as STL; each body's, as read */ SwarfMesh.Of(Warned.Kept(Importers.ImportStl(new System.IO.MemoryStream({Base64Code(stl)}), Kerf.Exchange.LengthUnit.Millimeter)).Value.SingleFace(),\n        " +
                $"new[] {{ {string.Join(", ", read.Select(b => Base64Code(Doubles(b.Mesh.Positions))))} }},\n        new[] {{ {string.Join(", ", read.Select(b => Base64Code(Ints(b.Mesh.Corners))))} }}, {Results.String(file.Name)},\n        new[] {{ {string.Join(", ", mesh.Bodies.Select(b => Results.String(b.Name)))} }})";
     }
 
@@ -584,14 +584,14 @@ public static partial class BuiltIn
                 return new SwarfMesh(face, p, t, file, names);
             }
 
-            // Moved as Swarf's Move moves a mesh, its bodies' points by the same sums (only a Move makes a Location here).
-            public static SwarfMesh operator *(Location location, SwarfMesh mesh) =>
+            // Moved as Swarf's Move moves a mesh, its bodies' points by the same sums (only a Move makes a Placement here).
+            public static SwarfMesh operator *(Placement location, SwarfMesh mesh) =>
                 mesh.Points is null ? new(location * mesh.Face, null, null, mesh.File)
-                : location.Orientation.Magnitude != 0 ? throw new Refused("swarf.mesh-placing", "A mesh's bodies are only moved by a vector here, and this placing also turns them.")
-                : new(location * mesh.Face, mesh.Points.Select(p => MeshCheck.Moved(p, location.Position.X, location.Position.Y, location.Position.Z)).ToArray(), mesh.Corners, mesh.File, mesh.Names);
+                : location.Frame is var turned && (turned.XDirection.X != 1 || turned.ZDirection.Z != 1) ? throw new Refused("swarf.mesh-placing", "A mesh's bodies are only moved by a vector here, and this placing also turns them.")
+                : new(location * mesh.Face, mesh.Points.Select(p => MeshCheck.Moved(p, location.Origin.X, location.Origin.Y, location.Origin.Z)).ToArray(), mesh.Corners, mesh.File, mesh.Names);
 
-            public SwarfMesh Rotate(Axis axis, double angle) =>
-                new(Face.Rotate(axis, angle), Points?.Select(p => MeshCheck.Turned(p, axis.Position.X, axis.Position.Y, axis.Position.Z, axis.Direction.X, axis.Direction.Y, axis.Direction.Z, angle)).ToArray(), Corners, File, Names);
+            public SwarfMesh Rotated(Axis3D axis, Angle angle) =>
+                new(Face.Rotated(axis, angle), Points?.Select(p => MeshCheck.Turned(p, axis.Origin.X, axis.Origin.Y, axis.Origin.Z, axis.Direction.X, axis.Direction.Y, axis.Direction.Z, angle.Degrees)).ToArray(), Corners, File, Names);
         }
 
     """;
@@ -609,10 +609,10 @@ public static partial class BuiltIn
             {
                 var unit = units switch
                 {
-                    null or "mm" => Unit.Millimeter,
-                    "cm" => Unit.Centimeter,
-                    "m" => Unit.Meter,
-                    "in" => Unit.Inch,
+                    null or "mm" => Kerf.Exchange.LengthUnit.Millimeter,
+                    "cm" => Kerf.Exchange.LengthUnit.Centimeter,
+                    "m" => Kerf.Exchange.LengthUnit.Meter,
+                    "in" => Kerf.Exchange.LengthUnit.Inch,
                     _ => throw new Refused("swarf.mesh-unit-unknown", $"An STL's units are mm, cm, m or in, not \"{units}\"."),
                 };
                 var face = Warned.Kept(Importers.ImportStl(new System.IO.MemoryStream(file), unit)).Value.SingleFace();
@@ -623,7 +623,7 @@ public static partial class BuiltIn
                     var (lo, hi) = (new[] { double.MaxValue, double.MaxValue, double.MaxValue }, new[] { double.MinValue, double.MinValue, double.MinValue });
                     foreach (var f in shown.Faces)
                     {
-                        var p = f.Positions.ToArray();
+                        var p = f.NodePositions.ToArray();
                         for (var i = 0; i < p.Length; i++)
                         {
                             (lo[i % 3], hi[i % 3]) = (Math.Min(lo[i % 3], p[i]), Math.Max(hi[i % 3], p[i]));
@@ -705,7 +705,7 @@ public static partial class BuiltIn
                     faces.Add(triangles!.ToFace());
                 }
 
-                return faces.Count == 1 ? faces[0] : Compound.Make(faces);
+                return faces.Count == 1 ? faces[0] : Compound.Create(faces);
             }
 
             // How the node names a mesh it takes: "the mesh \"bracket\" (bracket.stl)".

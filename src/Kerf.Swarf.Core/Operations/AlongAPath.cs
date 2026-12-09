@@ -147,7 +147,7 @@ public static class AlongAPath
                 // second, a point somewhere short of the end that Kerf couldn't find: it goes on as thrown, for the node to
                 // say, never a copy put at the end unsaid. Told by Kerf's code alone, as any other failure goes on too.
                 // From Kerf 0.11.0 (its unit A1b-K) the refusal is the result's error, no longer an exception.
-                var placed = curve.ParameterAtLength(target - at, u);
+                var placed = Warned.Kept(curve.ParameterAtLength(target - at, u));
                 u = placed.TryGetValue(out var found) ? System.Math.Min(found, curve.Range.Maximum)
                     : total - target <= AtTheEnd * System.Math.Max(1, total) && placed.Error?.Code == Kerf.Measurement.MeasurementDiagnostics.LengthPastEnd
                         ? curve.Range.Maximum
@@ -184,7 +184,7 @@ public static class AlongAPath
             }
             else if (faces.Count == 1 && faces[0].InnerWires().Count == 0)
             {
-                curves = [faces[0].OuterWire().Value];
+                curves = [Warned.Kept(faces[0].OuterWire()).Value];
             }
             else
             {
@@ -226,7 +226,7 @@ public static class AlongAPath
             }
         }
 
-        var wires = global::Kerf.Modeling.Operations.ConnectEdges(curves).Value;
+        var wires = Warned.Kept(global::Kerf.Modeling.Operations.ConnectEdges(curves)).Value;
         if (wires.Count != 1)
         {
             throw new Refused("swarf.pattern-path", $"The path must join end to end into one; its {what} make {wires.Count} separate pieces.",

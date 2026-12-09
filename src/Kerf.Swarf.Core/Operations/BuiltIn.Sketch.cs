@@ -183,7 +183,7 @@ public static partial class BuiltIn
     /// <summary>A sketch's C# put on its plane, as <see cref="OnPlane(SketchValue, PlaneValue)"/> puts it: as it is on XY
     /// written in, else moved by the plane's location.</summary>
     public static string OnPlane(string sketch, string plane, Value? literal) =>
-        literal is PlaneValue { Key: "XY" } ? sketch : $"(new Location({plane}) * {sketch})";
+        literal is PlaneValue { Key: "XY" } ? sketch : $"(Placement.FromFrame({plane}) * {sketch})";
 
     private static string OnPlane(ExportInputs e, string sketch) => OnPlane(sketch, e["plane"], e.Literal("plane"));
 
@@ -381,7 +381,7 @@ public static partial class BuiltIn
         {
             Frame = (i["sketch"] as SketchValue)?.Frame is { } frame ? Planes.Carried(frame, Planes.Placing(i.Plane("plane"))) : null,
         },
-        Export = e => $"new Location({e["plane"]}) * {e["sketch"]}",
+        Export = e => $"Placement.FromFrame({e["plane"]}) * {e["sketch"]}",
     };
 
     // ----- Into solids
@@ -475,7 +475,7 @@ public static partial class BuiltIn
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
         Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? AxisRefused(i) ??
                         OffThePlane(i, Turned(i, Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), Angle.FromDegrees(i.Number("angle"))))),
-        Export = e => Combined(e, "revolution", $"Warned.Kept(Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]})).Value"),
+        Export = e => Combined(e, "revolution", $"Warned.Kept(Revolve({e["sketch"]}, {e["axis"]}, Angle.FromDegrees({e["angle"]}))).Value"),
     };
 
     /// <summary>The error of a revolve whose sketch's faces cross its axis.</summary>

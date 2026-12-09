@@ -1121,7 +1121,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
                         s.Clear().Append($"MadeBy({so}, Made{of}({argument(made.Node)}))");
                         break;
                     default:
-                        s.Append('.').Append(step.Write(argument));
+                        s.Append('.').Append(KerfText(step.Write(argument)));
                         break;
                 }
             }
@@ -1129,6 +1129,11 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
 
         return s.ToString();
     }
+
+    // Swarf's text for a Kerf step, in Kerf 0.11.0's names: GeometryKind for GeomType, Axis3D's for Axis.X, Y and Z
+    // (Kerf's units R1 and R2); Swarf's own text keeps the old words.
+    private static string KerfText(string text) =>
+        System.Text.RegularExpressions.Regex.Replace(text.Replace("(GeomType.", "(GeometryKind.", StringComparison.Ordinal), @"\bAxis\.([XYZ])\b", "Axis3D.$1Axis");
 
     public bool Equals(SelectorSteps? other) =>
         other is not null && Steps.SequenceEqual(other.Steps) && (Numbers ?? []).SequenceEqual(other.Numbers ?? []) && IsNumbered == other.IsNumbered;

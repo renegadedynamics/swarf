@@ -445,7 +445,7 @@ public static partial class BuiltIn
                     new Kerf.Modeling.ModelOffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
                 solid, i.Faces("openings").Faces, i.Choice("side") == "outside")),
         Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
-                      $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",
+                      $"new ModelOffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",
     };
 
     // ----- Selectors (C14; D4 of docs/format-4.md). A selector is an argument of its own kind (Graphs.Selector), worked

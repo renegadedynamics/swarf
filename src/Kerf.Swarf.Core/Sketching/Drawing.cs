@@ -762,7 +762,7 @@ public sealed partial class Drawing
         static string P(string text) => Point(text) is { } p ? $"new Point2D({N(p.X)}, {N(p.Y)})" : throw new InvalidOperationException(text);
         static string Q(string word) => $"\"{word}\"";
 
-        var code = new StringBuilder("new ConstrainedSketch(Plane.XY)");
+        var code = new StringBuilder("new ConstrainedSketch(Frame3D.XY)");
         if (UsesOrigin)
         {
             // The sketch's origin, as the solve is given it (SketchInput.Build): a point the solve never moves.
@@ -824,11 +824,17 @@ public sealed partial class Drawing
                 var said = w.Where((x, i) => !Keyword(line.Kind, i, x)).ToList();
                 var references = string.Join(", ", said.Select(x => x.StartsWith('(') ? P(x) : Q(x)));
                 var value = line.Value is { } v ? ", " + (Literal(v) is { } literal ? N(literal.Number) : node(v)) : "";
+                // An angle's value is an Angle from Kerf 0.11.0 (its unit ANG), written in degrees as the text has it.
+                if (value.Length > 0 && line.Kind is "angle" or "arc-angle")
+                {
+                    value = $", Angle.FromDegrees({value[2..]})";
+                }
+
                 var method = line.Kind switch
                 {
                     "hdistance" => "HorizontalDistance",
                     "vdistance" => "VerticalDistance",
-                    "arc-angle" => "Sweep",
+                    "arc-angle" => "SweepAngle",
                     "major-radius" => "MajorRadius",
                     "minor-radius" => "MinorRadius",
                     _ => char.ToUpperInvariant(line.Kind[0]) + line.Kind[1..],

@@ -166,7 +166,7 @@ public static partial class BuiltIn
         Evaluate = i => i["shape"] is MeshValue mesh
             ? MeshPlaced(mesh, s => Placement.Translation(i.Vector("by").ToVector()) * s, p => Imports.MeshCheck.Moved(p, i.Vector("by").X, i.Vector("by").Y, i.Vector("by").Z))
             : SameKind(i["shape"], Placement.Translation(i.Vector("by").ToVector()) * i.Shape("shape"), Planes.Moving(i.Vector("by").ToVector())),
-        Export = e => $"new Location({e["by"]}) * {e["shape"]}",
+        Export = e => $"Placement.Translation({e["by"]}) * {e["shape"]}",
         Rigid = ("shape", i => i.Vector("by") is var by ? RigidTransform.Translation(by.X, by.Y, by.Z) : null),
     };
 
@@ -197,7 +197,7 @@ public static partial class BuiltIn
             ? MeshPlaced(mesh, s => s.Rotated(i.Axis("axis"), Angle.FromDegrees(i.Number("angle"))), p => i.Axis("axis") is var a
                 ? Imports.MeshCheck.Turned(p, a.Origin.X, a.Origin.Y, a.Origin.Z, a.Direction.X, a.Direction.Y, a.Direction.Z, i.Number("angle")) : p)
             : SameKind(i["shape"], i.Shape("shape").Rotated(i.Axis("axis"), Angle.FromDegrees(i.Number("angle"))), Planes.Turning(i.Axis("axis"), i.Number("angle"))),
-        Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
+        Export = e => $"{e["shape"]}.Rotated({e["axis"]}, Angle.FromDegrees({e["angle"]}))",
         Rigid = ("shape", i => i.Axis("axis") is var a
             ? RigidTransform.Rotation((a.Origin.X, a.Origin.Y, a.Origin.Z), (a.Direction.X, a.Direction.Y, a.Direction.Z), i.Number("angle")) : null),
     };

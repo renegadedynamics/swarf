@@ -40,14 +40,14 @@ public sealed class Refused(string code, string said, string tryThis = "") : Sys
 public static class KerfFaults
 {
     /// <summary>Kerf's code for a bug in its engine.</summary>
-    public const string Fault = "engine.fault";
+    public const string Fault = "kerf.engine-fault";
 
     /// <summary>Swarf's notice that a step of its own search or judgement met a fault in Kerf.</summary>
     public const string Interrupted = "swarf.search-interrupted";
 
     // The notices, each followed by the fault's own entries: Kerf's two, and Swarf's. Listed, not matched by a pattern, so a
     // new code of Kerf's is never taken for one by its spelling.
-    private static readonly string[] Notices = ["fillet.interrupted", "modeling.fillet-interrupted", Interrupted];
+    private static readonly string[] Notices = ["fillet.interrupted-by-fault", "modeling.fillet-interrupted", Interrupted];
 
     /// <summary>Whether a code is the notice that a step after the figure asked met a fault.</summary>
     public static bool IsNotice(string code) => System.Array.IndexOf(Notices, code) >= 0;

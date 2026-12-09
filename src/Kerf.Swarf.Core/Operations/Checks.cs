@@ -807,7 +807,7 @@ public static class Checks
     // (the other way round, or each crossing near a vertex given its own), and checked.
     private const string EmptyResult = "boolean.empty-result";
 
-    private static readonly string[] MadeAgainExactly = ["boolean.other-way-round", "boolean.crossings-apart"];
+    private static readonly string[] MadeAgainExactly = ["boolean.retried-with-inputs-swapped", "boolean.retried-with-separate-crossing-vertices"];
 
     /// <summary>
     /// Whether any of Kerf's warnings on a Boolean leaves its answer in doubt: any but its empty result (the answer) and a

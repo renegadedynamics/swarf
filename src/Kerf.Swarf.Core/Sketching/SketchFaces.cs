@@ -115,7 +115,7 @@ public static class SketchFaces
                         "Move the curves apart where they cross, or choose Every region.");
                 }
 
-                var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(loop.Select(l => l.Edge)).Value, planarOnly: true, fix: true).Value;
+                var face = Warned.Kept(global::Kerf.Construction.ShapeFactory.FromWire(Warned.Kept(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(loop.Select(l => l.Edge))).Value, planarOnly: true, fix: true)).Value;
                 var b = Boxes.Of((Shape)face).Box;
                 faces.Add((face, (b.Minimum.X, b.Minimum.Y, b.Maximum.X, b.Maximum.Y)));
             }
@@ -342,7 +342,7 @@ public static class SketchFaces
         var (first, last) = forward ? (start, end) : (end, start);
         if (curve.TryGetLine(out _))
         {
-            return global::Kerf.Construction.ShapeFactory.Line(first, last).Value;
+            return Warned.Kept(global::Kerf.Construction.ShapeFactory.Line(first, last)).Value;
         }
 
         if (curve.TryGetCircle(out _))

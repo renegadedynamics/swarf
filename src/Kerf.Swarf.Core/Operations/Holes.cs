@@ -165,12 +165,12 @@ public static class Holes
 
             /// <summary>A hole's tool cut from the target at each place (Swarf's Hole node), the tool made once as the node makes it:
             /// what Kerf warns of the cut kept (Warned.Said), as the node keeps it.</summary>
-            private static Part Drilled(Part target, Location[] at, Part tool) =>
+            private static Part Drilled(Part target, Placement[] at, Part tool) =>
                 Warned.Kept(target.Subtract(at.Select(l => (Shape)(l * tool).Shape))).Value;
 
             /// <summary>Where a hole goes at each point (Swarf's Hole node): a sketch's points, a point, or a list of points; on
             /// the face of the solid the point is on, Z out of the solid, so the hole, which Kerf cuts down its own -Z, goes in.</summary>
-            private static Location[] HoleLocations(Part shape, object at)
+            private static Placement[] HoleLocations(Part shape, object at)
             {
                 System.Collections.Generic.List<Point3D> points = at switch
                 {
@@ -201,7 +201,7 @@ public static class Holes
                         throw new Refused("swarf.hole-point", $"Point {n + 1}, at {point}, is on an edge between faces, so which way to drill isn't clear.");
                     }
 
-                    return on[0].LocationAt(point);
+                    return on[0].PlacementAt(point);
                 }).ToArray();
             }
 

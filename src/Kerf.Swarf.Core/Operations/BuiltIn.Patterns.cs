@@ -180,7 +180,7 @@ public static partial class BuiltIn
         {
             var whole = (e.Literal("spacing-is") as ChoiceValue)?.Choice == "whole";
             var step = whole ? $"{e["spacing"]} / ({Count(e)} - 1)" : e["spacing"];
-            return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape)(new Location(DirectionOf({e["direction"]}) * " +
+            return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape)(Placement.Translation(DirectionOf({e["direction"]}) * " +
                                           $"(n * ({step}))) * {e["shape"]}).Shape){Spread(e, $"Checks.Spread.Line({e["direction"]}, {step})")})");
         },
     };
@@ -514,7 +514,7 @@ public static partial class BuiltIn
             // 360° all the way round: the step is a share of it; less, the first copy and the last are the angle apart.
             var round = e.Literal("angle") is NumberValue { Number: 360 or -360 };
             var step = e.Literal("angle") is NumberValue { Number: 360 or -360 } n ? $"{NumberValue.Format(n.Number)}.0 / {e["count"]}" : $"{e["angle"]} / ({e["count"]} - 1)";
-            return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape){e["shape"]}.Rotate({e["axis"]}, n * {step}).Shape)" +
+            return Combined(e, "pattern", $"Checks.Pattern({e["shape"]}, Enumerable.Range(1, {Count(e)} - 1).Select(n => (Shape){e["shape"]}.Rotated({e["axis"]}, Angle.FromDegrees(n * {step})).Shape)" +
                                           $"{Spread(e, $"Checks.Spread.Ring({e["axis"]}, {step}, {Count(e)}, {(round ? "true" : "false")})")})");
         },
     };

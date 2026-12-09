@@ -645,8 +645,8 @@ public static class SwarfSteps
                 var grouped = Enumerable.Range(0, boundary.Count).GroupBy(Loop).Select(g =>
                 {
                     var members = g.Select(i => boundary[i]).ToList();
-                    var min = new[] { members.Min(m => Boxes.Of(m.Edge).Box.Min.X), members.Min(m => Boxes.Of(m.Edge).Box.Min.Y), members.Min(m => Boxes.Of(m.Edge).Box.Min.Z) };
-                    var max = new[] { members.Max(m => Boxes.Of(m.Edge).Box.Max.X), members.Max(m => Boxes.Of(m.Edge).Box.Max.Y), members.Max(m => Boxes.Of(m.Edge).Box.Max.Z) };
+                    var min = new[] { members.Min(m => Boxes.Of(m.Edge).Box.Minimum.X), members.Min(m => Boxes.Of(m.Edge).Box.Minimum.Y), members.Min(m => Boxes.Of(m.Edge).Box.Minimum.Z) };
+                    var max = new[] { members.Max(m => Boxes.Of(m.Edge).Box.Maximum.X), members.Max(m => Boxes.Of(m.Edge).Box.Maximum.Y), members.Max(m => Boxes.Of(m.Edge).Box.Maximum.Z) };
                     return (Edges: members.Select(m => m.Edge).ToList(), Region: Root(members[0].Face), Extent: Math.Sqrt(Enumerable.Range(0, 3).Sum(i => Math.Pow(max[i] - min[i], 2))));
                 }).ToList();
                 var greatest = grouped.GroupBy(l => l.Region).ToDictionary(g => g.Key, g => g.Max(l => l.Extent));
@@ -692,7 +692,7 @@ public static class SwarfSteps
                 {
                     return shape.DistanceTo(point);
                 }
-                catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasureOperations.ClassificationUnknown || e.Error.Code == ModelingDiagnostics.ClassificationUnknown)
+                catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown)
                 {
                     throw new Refused("swarf.bad-selector", $"The nearest can't be chosen: Kerf couldn't tell whether the point is inside a solid, as it lies too near a curved face.");
                 }
@@ -735,15 +735,15 @@ public static class SwarfSteps
             private static ShapeList<T> Made<T>(ModelShape made, ShapeList<T> all, ShapeList<T> last, System.Func<int> otherLast) where T : IShape
             {
                 var record = made.History!;
-                var result = record.Brought.Count == 0 && record.Before.Count > 0 && record.Before.All(b => b.Solids().Count == 0) && made.Solids().Count > 0 ? all : last;
-                var before = record.TraceOf(record.Before);
+                var result = record.AddedInputs.Count == 0 && record.ExistingInputs.Count > 0 && record.ExistingInputs.All(b => b.Solids().Count == 0) && made.Solids().Count > 0 ? all : last;
+                var before = record.TraceOf(record.ExistingInputs);
                 if (result.Count > 0 && !ReferenceEquals(result, all) && !result.Any(s => !before.IsUntouched(s.AsShape()) && !before.IsModified(s.AsShape())))
                 {
                     throw new Refused("swarf.made-by-nothing", "It made none of its own: what it touched was all there before it, and it changed nothing.");
                 }
 
                 return result.Count > 0 ? result
-                    : record.Brought.Count == 0 && record.Before.Count > 0 && otherLast() == 0
+                    : record.AddedInputs.Count == 0 && record.ExistingInputs.Count > 0 && otherLast() == 0
                         ? throw new Refused("swarf.made-by-unrecorded", "Swarf can't say what it made: Kerf records its result as the solid it was given, rebuilt where it went.")
                         : throw new Refused("swarf.made-by-nothing", "It made none: everything of its result was there before it.");
             }

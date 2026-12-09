@@ -265,7 +265,7 @@ public static partial class BuiltIn
         var given = e.Literal("distance") is NumberValue { Number: not 0 } ? e["distance"] : $"Checks.NotZero({e["distance"]})";
         var distance = symmetric ? Halved(given) : Into(e) ? Negated(given) : given;
         return straight
-            ? Combined(e, "extrusion", $"Warned.Kept(Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")})).Value")
+            ? Combined(e, "extrusion", $"Warned.Kept(Extrude({e["profile"]}, {distance}{(symmetric ? ", new ModelExtrudeOptions { BothDirections = true }" : "")})).Value")
             : Combined(e, "extrusion", $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]})");
     }
 }

@@ -175,7 +175,7 @@ public sealed record PlaneValue(Frame3D Plane) : Value
     /// <summary>The standard plane with this key (<c>XY</c>, <c>XZ</c>, <c>YZ</c>), as a literal holds it; null for
     /// any other key.</summary>
     public static PlaneValue? Named(string key) =>
-        Standard.FirstOrDefault(s => s.Key == key) is { Plane: { } plane } ? new PlaneValue(plane) { Key = key } : null;
+        Standard.FirstOrDefault(s => s.Key == key) is { Key: not null, Plane: var plane } ? new PlaneValue(plane) { Key = key } : null;
 
     /// <summary>The standard plane's key, where this is one written in (a literal); null for a worked-out plane, which a
     /// file never holds.</summary>

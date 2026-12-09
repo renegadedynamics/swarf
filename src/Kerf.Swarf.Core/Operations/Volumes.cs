@@ -154,7 +154,21 @@ public static class Volumes
     // fixed rule, which confirms nothing.
     private static readonly double[] CoarserPrecisions = [1e-5, 1e-4, 1e-3];
 
-    private static double Fine(Part part) => ((Shape)part.Shape).IntegrateVolume(new MassOptions { Tolerance = Finer }).Value;
+    private static double Fine(Part part) => FigureOrRefusal(((Shape)part.Shape).IntegrateVolume(new MassOptions { Tolerance = Finer }));
+
+    /// <summary>
+    /// A measure's figure, or its failure thrown with Kerf's diagnostic (<see cref="KerfRefusal"/>): from Kerf 0.11.0 (its
+    /// unit A1b-K) Kerf's measures return a Result, and reading a failed one's Value throws an exception that carries no
+    /// diagnostic, so a failure Swarf reads by its code (measurement.accuracy-unconfirmed) would be said as a fault.
+    /// </summary>
+    public static double FigureOrRefusal(Result<double> measured) => measured.TryGetValue(out var figure) ? figure : throw new KerfRefusal(measured.Error!);
+
+    /// <summary>A failed measure of Kerf's, its diagnostic kept (<see cref="FigureOrRefusal"/>).</summary>
+    public sealed class KerfRefusal(Diagnostic error) : InvalidOperationException(error.ToString())
+    {
+        /// <summary>Kerf's error, as it gave it.</summary>
+        public Diagnostic Error { get; } = error;
+    }
 
     /// <summary>
     /// Kerf's usual figure for a shape's volume or area (Kerf.Modeling's <c>Volume</c> or <c>Area</c>, to 1e-6, bit for bit),
@@ -843,7 +857,7 @@ public static class Volumes
                 // Kerf's usual figure, unconfirmed, and why, in Kerf's words (they were dropped, so "(unconfirmed)" was said
                 // with no reason anywhere): where the usual figure is unconfirmed already, its own doubt says more.
                 var usual = UsualOf(entry, part, owed: null, out _, retry: true)!.Value;
-                var failed = Diagnostic.FromException(e);
+                var failed = e is KerfRefusal refusal ? refusal.Error : Diagnostic.FromException(e);
                 figure = usual.Confirmed
                     ? usual with
                     {

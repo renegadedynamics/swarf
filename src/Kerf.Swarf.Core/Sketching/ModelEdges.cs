@@ -344,7 +344,7 @@ public static class ModelEdges
     public const string CSharpHelper = """
 
             /// <summary>A sketch's model edge: its one edge, in the sketch's own coordinates (on XY written in, as it is).</summary>
-            private static Edge SketchEdge(ShapeList<Edge> edges, Plane? plane = null)
+            private static Edge SketchEdge(ShapeList<Edge> edges, Frame3D? plane = null)
             {
                 if (edges.Count != 1)
                 {
@@ -353,7 +353,7 @@ public static class ModelEdges
                         : new Refused("swarf.model-edge-not-one-edge", $"A model edge is one edge of the model, and its selector selects {edges.Count} edges.");
                 }
 
-                var edge = plane is null ? edges[0] : plane.ToLocalCoords(edges[0]);
+                var edge = plane is not { } frame ? edges[0] : frame.ToLocalCoordinates(edges[0]);
                 return SketchFollow.Seen(edge).Refused is { } refused ? throw new Refused(refused.Code, refused.Words) : edge;
             }
 
@@ -364,7 +364,7 @@ public static class ModelEdges
             /// app warns.</summary>
             private static ConstrainedSketch SketchModelEdge(ConstrainedSketch sketch, string id, Edge edge, SketchFollow.Was[] was)
             {
-                if (new ConstrainedSketch(Plane.XY).Project(id, edge).Entities.Single() is not SketchLine l)
+                if (new ConstrainedSketch(Frame3D.XY).Project(id, edge).Entities.Single() is not SketchLine l)
                 {
                     return sketch.Project(id, edge);
                 }

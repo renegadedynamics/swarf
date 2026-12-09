@@ -123,27 +123,27 @@ public static class Threads
                 var helices = side.Select(p => Turn(p.R, z + p.Z)).ToList();
                 for (var k = 0; k + 1 < helices.Count; k++)
                 {
-                    faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[k], helices[k + 1]).Value.Shape);
+                    faces.Add((Face)Warned.Kept(global::Kerf.Construction.Sweeps.Ruled(helices[k], helices[k + 1])).Value.Shape);
                 }
 
                 var low = Turn(wall, z - pitch / 2);
                 var high = Turn(wall, z + pitch / 2);
-                faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, high).Value.Shape);
+                faces.Add((Face)Warned.Kept(global::Kerf.Construction.Sweeps.Ruled(low, high)).Value.Shape);
                 if (t == 0)
                 {
-                    faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(low, helices[0]).Value.Shape);
+                    faces.Add((Face)Warned.Kept(global::Kerf.Construction.Sweeps.Ruled(low, helices[0])).Value.Shape);
                 }
 
                 if (t == turns - 1)
                 {
-                    faces.Add((Face)global::Kerf.Construction.Sweeps.Ruled(helices[^1], high).Value.Shape);
+                    faces.Add((Face)Warned.Kept(global::Kerf.Construction.Sweeps.Ruled(helices[^1], high)).Value.Shape);
                 }
             }
 
-            var end = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([.. profile.Select(p => new Point3D(p.R, 0, centre + p.Z))], closed: true).Value, planarOnly: true, fix: true).Value;
+            var end = Warned.Kept(global::Kerf.Construction.ShapeFactory.FromWire(Warned.Kept(global::Kerf.Construction.ShapeFactory.Polygon([.. profile.Select(p => new Point3D(p.R, 0, centre + p.Z))], closed: true)).Value, planarOnly: true, fix: true)).Value;
             faces.Add(end);
             faces.Add(end.Moved(Placement.Translation(new Vector3D(0, 0, turns * pitch))));
-            made = new Part(global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(f => (Shape)f), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape);
+            made = new Part(Warned.Kept(global::Kerf.Healing.HealingOperations.MakeSolid((Shell)Warned.Kept(global::Kerf.Healing.HealingOperations.Sew(faces.Select(f => (Shape)f), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 })).Value.Shape)).Value.Shape);
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
@@ -615,8 +615,8 @@ public static class Threads
                 continue;
             }
 
-            var along = (Shape)global::Kerf.Construction.ShapeFactory.Line(At(frame, 0, 0, from), At(frame, 0, 0, to)).Value;
-            var line = (Shape)global::Kerf.Construction.ShapeFactory.Line(At(frame, 0, 0, far), At(frame, 0, 0, -far)).Value;
+            var along = (Shape)Warned.Kept(global::Kerf.Construction.ShapeFactory.Line(At(frame, 0, 0, from), At(frame, 0, 0, to))).Value;
+            var line = (Shape)Warned.Kept(global::Kerf.Construction.ShapeFactory.Line(At(frame, 0, 0, far), At(frame, 0, 0, -far))).Value;
             var box = Boxes.Of(along).Box;
             Checks.Apart? unsure = null;
             void Unsure(Checks.Apart wall) => unsure = unsure is { } was && was.Found <= wall.Found ? was : wall;
@@ -878,11 +878,11 @@ public static class Threads
     {
         var frame = place.Frame;
         var far = Boxes.Enclosure(target).Holding.Diagonal + 1;
-        var line = (Shape)global::Kerf.Construction.ShapeFactory.Line(At(frame, 0, 0, far), At(frame, 0, 0, -far)).Value;
+        var line = (Shape)Warned.Kept(global::Kerf.Construction.ShapeFactory.Line(At(frame, 0, 0, far), At(frame, 0, 0, -far))).Value;
         var reach = radius + 0.01;
         var ends = new System.Collections.Generic.List<double>();
         var deepest = through ? far : depth + pitch / 2;
-        var along = (Shape)global::Kerf.Construction.ShapeFactory.Line(At(frame, 0, 0, 0.01), At(frame, 0, 0, -deepest - 0.01)).Value;
+        var along = (Shape)Warned.Kept(global::Kerf.Construction.ShapeFactory.Line(At(frame, 0, 0, 0.01), At(frame, 0, 0, -deepest - 0.01))).Value;
         var box = Boxes.Of(along).Box;
         var axisWay = frame.ZDirection.ToVector();
         var origin = new Vector3D(frame.Origin.X, frame.Origin.Y, frame.Origin.Z);
@@ -989,7 +989,7 @@ public static class Threads
             // Sewn, then the sleeves' end rings made one with the faces they lie in (Kerf's same-domain unify, as a Boolean's
             // result is cleaned): so the part's top is one face with the thread's mouth in it, as a cut gives, and a selector
             // of "the top face", a sketch or a Shell on it, finds one (the review: two faces broke the next step).
-            made = new Part(global::Kerf.Healing.HealingOperations.MakeSolid((Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(f => (Shape)f), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape).Value.Shape).Clean();
+            made = new Part(Warned.Kept(global::Kerf.Healing.HealingOperations.MakeSolid((Shell)Warned.Kept(global::Kerf.Healing.HealingOperations.Sew(faces.Select(f => (Shape)f), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 })).Value.Shape)).Value.Shape).Clean();
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false))
         {
@@ -1273,7 +1273,7 @@ public static class Threads
             // A 45° chamfer from the root at the end, out past the crests: a ring of a triangle turned round the axis.
             var e = pitch / 4;
             var ring = Kerf.Modeling.Operations.Revolve(
-                (Shape)global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(rMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - rMinor))], closed: true).Value, planarOnly: true, fix: true).Value,
+                (Shape)Warned.Kept(global::Kerf.Construction.ShapeFactory.FromWire(Warned.Kept(global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(rMinor - e, 0, e), new Point3D(wall + e, 0, e), new Point3D(wall + e, 0, e - (wall + 2 * e - rMinor))], closed: true)).Value, planarOnly: true, fix: true)).Value,
                 Axis3D.ZAxis, Angle.FromDegrees(360));
             var kept = Warned.Kept(ring);
             // <not-exported>

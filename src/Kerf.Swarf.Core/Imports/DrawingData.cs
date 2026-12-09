@@ -1600,7 +1600,7 @@ public static partial class DrawingSketch
         {
             case FaceOf f:
                 kerf.KerfCalls++;
-                return [Mended(global::Kerf.Construction.ShapeFactory.FromWires(wire(f.Outer), f.Holes.Select(wire), planarOnly: true, fix: true).Value)];
+                return [Mended(Warned.Kept(global::Kerf.Construction.ShapeFactory.FromWires(wire(f.Outer), f.Holes.Select(wire), planarOnly: true, fix: true)).Value)];
             case RegionsOf r:
                 kerf.KerfCalls++;
                 return Regions(r, plan, cancellationToken);
@@ -1677,10 +1677,10 @@ public static partial class DrawingSketch
     {
         if (pieces.All(p => p is LinePiece))
         {
-            return global::Kerf.Construction.ShapeFactory.Polygon([.. pieces.Select(p => p.Start.To3D())], closed: true).Value;
+            return Warned.Kept(global::Kerf.Construction.ShapeFactory.Polygon([.. pieces.Select(p => p.Start.To3D())], closed: true)).Value;
         }
 
-        var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(pieces.Select(EdgeOf)).Value;
+        var wire = Warned.Kept(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(pieces.Select(EdgeOf))).Value;
         return wire.IsClosed ? wire : throw new InvalidOperationException("Its pieces don't meet.");
     }
 
@@ -1718,7 +1718,7 @@ public static partial class DrawingSketch
 
     private static string RecipeCode(Recipe recipe, Planned plan) => recipe switch
     {
-        FaceOf f => $"Mended(Kerf.Construction.ShapeFactory.FromWires({WireCode(plan.Loops[f.Outer])}, new Wire[] {{ {string.Join(", ", f.Holes.Select(h => WireCode(plan.Loops[h])))} }}, planarOnly: true, fix: true).Value)",
+        FaceOf f => $"Mended(Warned.Kept(Kerf.Construction.ShapeFactory.FromWires({WireCode(plan.Loops[f.Outer])}, new Wire[] {{ {string.Join(", ", f.Holes.Select(h => WireCode(plan.Loops[h])))} }}, planarOnly: true, fix: true)).Value)",
         RegionsOf r => RegionsCode(r, plan),
         United u => $"DrawingUnited(new Shape[] {{ {string.Join(", ", u.Parts.Select(p => RecipeCode(p, plan)))} }})",
         _ => throw new Export.ExportException(Export.ExportException.Unwritten, "A drawing's face of a kind Swarf can't write."),
@@ -1736,12 +1736,12 @@ public static partial class DrawingSketch
     }
 
     private static string WireCode(IReadOnlyList<Piece> pieces) => pieces.All(p => p is LinePiece)
-        ? $"Kerf.Construction.ShapeFactory.Polygon(new[] {{ {string.Join(", ", pieces.Select(p => P(p.Start)))} }}, closed: true).Value"
-        : $"Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(new[] {{ {string.Join(", ", pieces.Select(EdgeCode))} }}).Value";
+        ? $"Warned.Kept(Kerf.Construction.ShapeFactory.Polygon(new[] {{ {string.Join(", ", pieces.Select(p => P(p.Start)))} }}, closed: true)).Value"
+        : $"Warned.Kept(Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(new[] {{ {string.Join(", ", pieces.Select(EdgeCode))} }})).Value";
 
     private static string EdgeCode(Piece piece) => piece switch
     {
-        LinePiece l => $"Kerf.Construction.ShapeFactory.Line({P(l.From)}, {P(l.To)}).Value",
+        LinePiece l => $"Warned.Kept(Kerf.Construction.ShapeFactory.Line({P(l.From)}, {P(l.To)})).Value",
         BezierPiece b => $"new Bezier(new[] {{ {string.Join(", ", b.Points.Select(P))} }}).Edge",
         ConicPiece c => ConicCode(c),
         SplinePiece s => $"new BSpline(new[] {{ {string.Join(", ", s.Control.Select(P))} }}, new[] {{ {string.Join(", ", s.Knots.Select(Operations.Results.CSharp))} }}, {s.Degree}" +
@@ -1758,19 +1758,19 @@ public static partial class DrawingSketch
         if (IsCircle(c))
         {
             var circle = $"new Circle3D({plane}, {N(c.Major)})";
-            return from == to ? $"Kerf.Construction.ShapeFactory.Circle({circle}).Value"
-                : $"Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc({circle}, Angle.FromDegrees({N(from)}), Angle.FromDegrees({N(to)})).Value).Value";
+            return from == to ? $"Warned.Kept(Kerf.Construction.ShapeFactory.Circle({circle})).Value"
+                : $"Warned.Kept(Kerf.Construction.ShapeFactory.FromCurve(Warned.Kept(TrimmedCurve3D.Arc({circle}, Angle.FromDegrees({N(from)}), Angle.FromDegrees({N(to)}))).Value)).Value";
         }
 
         var ellipse = $"Ellipse3D.FromRadii({plane}, {N(c.Major)}, {N(c.Minor)})";
         if (from == to)
         {
-            return $"Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D({ellipse})).Value";
+            return $"Warned.Kept(Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D({ellipse}))).Value";
         }
 
         const double degree = Math.PI / 180;
         var turned = c.Minor > c.Major ? 90 * degree : 0;
-        return $"Kerf.Construction.ShapeFactory.Arc({ellipse}, Angle.FromRadians({N(from * degree - turned)}), Angle.FromRadians({N(to * degree - turned)})).Value";
+        return $"Warned.Kept(Kerf.Construction.ShapeFactory.Arc({ellipse}, Angle.FromRadians({N(from * degree - turned)}), Angle.FromRadians({N(to * degree - turned)}))).Value";
     }
 
     private static string P(P2 p) => $"new Point3D({Operations.Results.CSharp(p.X)}, {Operations.Results.CSharp(p.Y)}, 0.0)";
@@ -1936,7 +1936,7 @@ public static partial class DrawingSketch
     /// <summary>A piece as Kerf's edge, of the same kind (an arc too short for Kerf to resolve, as its chord).</summary>
     public static Edge EdgeOf(Piece piece) => Resolvable(piece) switch
     {
-        LinePiece l => global::Kerf.Construction.ShapeFactory.Line(l.From.To3D(), l.To.To3D()).Value,
+        LinePiece l => Warned.Kept(global::Kerf.Construction.ShapeFactory.Line(l.From.To3D(), l.To.To3D())).Value,
         BezierPiece b => new Bezier([.. b.Points.Select(p => p.To3D())]).Edge,
         ConicPiece c => Conic(c),
         SplinePiece s => new BSpline(s.Control.Select(p => p.To3D()), s.Knots, s.Degree, s.Weights).Edge,
@@ -1958,19 +1958,19 @@ public static partial class DrawingSketch
         if (IsCircle(c))
         {
             var circle = new Circle3D(plane, c.Major);
-            return from == to ? global::Kerf.Construction.ShapeFactory.Circle(circle).Value
-                : global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(circle, Angle.FromDegrees(from), Angle.FromDegrees(to)).Value).Value;
+            return from == to ? Warned.Kept(global::Kerf.Construction.ShapeFactory.Circle(circle)).Value
+                : Warned.Kept(global::Kerf.Construction.ShapeFactory.FromCurve(Warned.Kept(TrimmedCurve3D.Arc(circle, Angle.FromDegrees(from), Angle.FromDegrees(to))).Value)).Value;
         }
 
         var ellipse = Ellipse3D.FromRadii(plane, c.Major, c.Minor);
         if (from == to)
         {
-            return global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(ellipse)).Value;
+            return Warned.Kept(global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(ellipse))).Value;
         }
 
         const double degree = Math.PI / 180;
         var turned = c.Minor > c.Major ? 90 * degree : 0;
-        return global::Kerf.Construction.ShapeFactory.Arc(ellipse, Angle.FromRadians(from * degree - turned), Angle.FromRadians(to * degree - turned)).Value;
+        return Warned.Kept(global::Kerf.Construction.ShapeFactory.Arc(ellipse, Angle.FromRadians(from * degree - turned), Angle.FromRadians(to * degree - turned))).Value;
     }
 
     // Points this far from the origin (a kilometre) aren't a drawing of a part.

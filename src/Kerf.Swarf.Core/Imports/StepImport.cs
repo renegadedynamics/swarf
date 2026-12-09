@@ -33,7 +33,7 @@ public static class StepImport
                 // From Kerf 0.10.0-offline.24 (its decisions 5703 and 5705) a reference is read whatever format it states, its
                 // file deciding by its content, so the files referred to may be other than STEP; read from bytes, as here,
                 // any reference is still refused.
-                "exchange.external-references" => new ErrorValue("swarf.import-step-references",
+                "exchange.external-references-not-read" => new ErrorValue("swarf.import-step-references",
                     $"{file.Name} refers to other files for some of its parts, which Swarf doesn't read: it reads only the file it is given.")
                 {
                     Try = "Export the assembly from its program as one STEP file holding every part (often called \"single file\" or \"no external references\").",

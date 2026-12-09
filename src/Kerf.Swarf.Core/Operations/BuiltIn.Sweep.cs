@@ -125,9 +125,9 @@ public static partial class BuiltIn
             var frenet = e["frenet"];
             var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "where-it-is"
                 ? e["sketch"]
-                : $"({path}.LocationAt(0, frameMethod: {frenet} ? FrameMethod.Frenet : FrameMethod.Corrected) * {e["sketch"]})";
+                : $"({path}.PlacementAt(0, frameMode: {frenet} ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet) * {e["sketch"]})";
             var corners = TransitionOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "transformed");
-            return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new SweepOptions {{ IsFrenet = {frenet}, Transition = Transition.{corners} }})).Value");
+            return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new ModelSweepOptions {{ IsFrenet = {frenet}, Transition = Kerf.Construction.TransitionMode.{corners} }})).Value");
         },
     };
 
