@@ -56,6 +56,24 @@ public sealed class BooleansInNodesTests
     }
 
     [Fact]
+    public void A_Boolean_made_again_to_close_its_gaps_is_no_doubt_only_where_Kerf_says_every_one_is_exact()
+    {
+        // Kerf 0.11's decision 3088: boolean.made-again-closed carries exact, 1 where the result is as sure as a Boolean
+        // never made again (its spheres turned too, where boolean.retried-with-spheres-turned says so); trust it only where
+        // none says 0.
+        static Diagnostic Closed(double? exact) =>
+            exact is { } e ? Diagnostic.Warning(BooleanDiagnostics.MadeAgainClosed, "Made again.").WithValue("exact", e) : Diagnostic.Warning(BooleanDiagnostics.MadeAgainClosed, "Made again.");
+        var turned = Diagnostic.Warning(BooleanDiagnostics.RetriedWithSpheresTurned, "Turned.");
+        Assert.False(Checks.Doubts([Closed(1)]));
+        Assert.False(Checks.Doubts([Closed(1), turned]));
+        Assert.True(Checks.Doubts([Closed(0)]));
+        Assert.True(Checks.Doubts([Closed(null)]));
+        Assert.True(Checks.Doubts([Closed(1), Closed(0)]));
+        Assert.True(Checks.Doubts([turned]));
+        Assert.True(Checks.Doubts([Closed(1), Diagnostic.Warning(BooleanDiagnostics.RetriedWithFuzzyTolerance, "Fuzzy.")]));
+    }
+
+    [Fact]
     public void An_answer_Kerf_failed_or_warned_of_is_never_sure_and_its_warning_is_kept()
     {
         Part a = new Kerf.Modeling.Box(10, 10, 10);

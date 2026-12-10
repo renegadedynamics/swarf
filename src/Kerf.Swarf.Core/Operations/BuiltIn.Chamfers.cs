@@ -27,10 +27,6 @@ public static partial class BuiltIn
     /// length goes on would be Kerf's guess.</summary>
     public const string ChamferEdgeOffFace = "swarf.chamfer-edge-off-face";
 
-    /// <summary>The warning of a chamfer by a length and an angle at an edge whose faces don't meet square: Kerf makes the
-    /// second length the first times the angle's tangent, which is that angle only where they do.</summary>
-    public const string ChamferNotSquare = "swarf.chamfer-not-square";
-
     private static Operation Chamfer() => new()
     {
         Id = "op.chamfer", DisplayName = "Chamfer", Category = "Features", Icon = "diamond", NameStem = "chamfer",
@@ -119,52 +115,8 @@ public static partial class BuiltIn
             return ErrorValue.From(failed) with { Message = tooLong.Said, Try = tooLong.Try, Unexplained = false };
         }
 
-        var result = Results.From(made);
-        return kind == LengthAndAngle && result is PartValue chamfered && NotSquare(solid, edges, face, length, i.Number("angle")) is { } warning
-            ? chamfered with { Warnings = [.. chamfered.Warnings, warning] }
-            : result;
-    }
-
-    /// <summary>
-    /// Where a chamfer by a length and an angle isn't at that angle: Kerf makes the second length the first times the
-    /// angle's tangent, which puts the bevel at the angle to the first face only where the two faces meet square. Where
-    /// they meet at θ, a bevel cutting back a along the first face and b along the other is at atan(b sin θ / (a − b cos θ))
-    /// to the first face, and the b that gives the angle α asked is a sin α / sin(θ + α). The first edge whose faces meet
-    /// otherwise, measured at its middle, is said with the bevel's real angle and the second length that gives the one asked.
-    /// </summary>
-    private static Notice? NotSquare(Part solid, IReadOnlyList<Edge> edges, Face first, double length, double angle)
-    {
-        for (var n = 0; n < edges.Count; n++)
-        {
-            var middle = edges[n].Center();
-            var beside = solid.Faces().Where(f => !f.IsSame(first) && f.Edges().Any(e => e.IsSame(edges[n]))).ToList();
-            if (beside.Count == 0)
-            {
-                continue;
-            }
-
-            var cos = Math.Clamp(first.NormalAt(middle).Dot(beside[0].NormalAt(middle)), -1, 1);
-            if (Math.Abs(cos) > 1e-6)
-            {
-                // The faces' outward normals at cos; the faces themselves meet at the supplement.
-                var meet = Math.PI - Math.Acos(cos);
-                var alpha = angle * Math.PI / 180;
-                var cut = length * Math.Tan(alpha);
-                var real = Math.Atan2(cut * Math.Sin(meet), length - cut * Math.Cos(meet)) * 180 / Math.PI;
-                var wanted = length * Math.Sin(alpha) / Math.Sin(meet + alpha);
-                static string D(double x) => NumberValue.Format(Math.Round(x, 2));
-                return new Notice(ChamferNotSquare,
-                    $"At edge {n} (numbered from 0) the faces meet at {D(meet * 180 / Math.PI)}°, not square, so the bevel is at {D(real)}° to the first " +
-                    $"face, not {NumberValue.Format(angle)}°: Kerf cuts back {NumberValue.Format(Math.Round(cut, 3))} mm along the other face, the length " +
-                    "times the angle's tangent, which gives the angle only where the faces meet square.")
-                {
-                    Try = wanted > 0
-                        ? $"For a bevel at {NumberValue.Format(angle)}° there, choose Two lengths with a Second length of {NumberValue.Format(Math.Round(wanted, 3))} mm."
-                        : "Choose Two lengths and give the length along each face.",
-                };
-            }
-        }
-
-        return null;
+        // From Kerf 0.11 a chamfer by a length and an angle is at that angle to the first face wherever its faces meet, or
+        // is refused (Kerf's modeling.no-solution): Swarf's warning that it was only so where they met square is gone.
+        return Results.From(made);
     }
 }

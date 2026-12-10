@@ -25,7 +25,7 @@ public sealed class BoxSeamReadersTests
     public void The_seam_gives_a_damaged_parts_box_as_unknown_and_its_figure_refuses()
     {
         var bowl = Bowl();
-        Assert.True(bowl.Shape.Bounds().Value.IsInfinite); // Kerf's own box: the whole space
+        Assert.Equal("measurement.box-unknown", bowl.Shape.Bounds().Error!.Code.Value); // Kerf's own box: unknown (its decision 3036)
         Assert.False(Boxes.Of(bowl).IsKnown);
         Assert.False(Boxes.Loose(bowl).IsKnown);
         Assert.Null(Boxes.Of(bowl).Known);

@@ -45,9 +45,9 @@ public sealed class ViewTolerancesTests
     public void A_shape_Kerf_cant_bound_is_meshed_by_its_edges_extent_and_said()
     {
         var bowl = DamagedShapes.UnboundedBowl().Shape;
-        // Kerf's box of the damaged bowl is the whole space, so its own tolerance is about 3.5e97 mm: the part was six
-        // triangles in the view.
-        Assert.True(bowl.Bounds().Value.IsInfinite);
+        // Kerf's box of the damaged bowl was the whole space, so its own tolerance was about 3.5e97 mm: the part was six
+        // triangles in the view. From Kerf 0.11 (its decision 3036) the box is refused as unknown.
+        Assert.Equal("measurement.box-unknown", bowl.Bounds().Error!.Code.Value);
         var (tolerances, bounded) = ViewTolerances.For(bowl);
         Assert.False(bounded);
         // Its edges: the circles of radii 20 and 40 at y = 0 and 60, the top one moved 0.5 along z, and the Bézier side.

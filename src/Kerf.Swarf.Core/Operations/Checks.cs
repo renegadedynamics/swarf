@@ -816,11 +816,25 @@ public static class Checks
     /// an overlap thinner than it may come out a touch, and a gap as thin a touch too; Kerf names the value only in its
     /// words (up to a thousand times the shapes' tolerance), so Swarf can't tell how thin. An approximation kept past its
     /// tolerance, pieces a builder left out, and any warning Swarf doesn't know are in doubt too. Check fit's intersections
-    /// and a node's questions alike.
+    /// and a node's questions alike. From Kerf 0.11 (its decision 3088) a Boolean made again to close its faces' gaps
+    /// (<c>boolean.made-again-closed</c>) says whether the result is exact (<c>exact</c> 1: made from the inputs as given, or
+    /// with their spheres turned where <c>boolean.retried-with-spheres-turned</c> says so, valid, checked, with no gap at all):
+    /// it, and the turned spheres it vouches for, are no doubt where every such warning says 1, as Kerf advises; one that says
+    /// 0, or says nothing, is.
     /// </summary>
-    public static bool Doubts(System.Collections.Generic.IEnumerable<Kerf.Diagnostic> warnings) =>
-        System.Linq.Enumerable.Any(warnings, d => d.Severity == Kerf.Severity.Warning && d.Code.Value != EmptyResult &&
-                                                  System.Array.IndexOf(MadeAgainExactly, d.Code.Value) < 0);
+    public static bool Doubts(System.Collections.Generic.IEnumerable<Kerf.Diagnostic> warnings)
+    {
+        var all = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(warnings, d => d.Severity == Kerf.Severity.Warning));
+        var closed = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(all, d => d.Code.Value == MadeAgainClosed));
+        var exact = closed.Count > 0 && System.Linq.Enumerable.All(closed, d => d.TryGetValue("exact", out var e) && e == 1);
+        return System.Linq.Enumerable.Any(all, d => d.Code.Value != EmptyResult && System.Array.IndexOf(MadeAgainExactly, d.Code.Value) < 0 &&
+                                                    !(exact && (d.Code.Value == MadeAgainClosed || d.Code.Value == SpheresTurned)));
+    }
+
+    // Kerf's codes for a Boolean made again to close its faces' gaps, and for one made again with its spheres turned
+    // (Kerf 0.11, its decisions 3022 and 3088).
+    private const string MadeAgainClosed = "boolean.made-again-closed";
+    private const string SpheresTurned = "boolean.retried-with-spheres-turned";
 
     /// <summary>Kerf's distance from a shape to a point as <see cref="Apart"/>, as <see cref="Measured(Kerf.Topology.Shape, Kerf.Topology.Shape)"/>.</summary>
     public static Apart Measured(Kerf.Topology.Shape a, Kerf.Geometry.Point3D point) => Measured(a, Kerf.Construction.ShapeFactory.VertexAt(point));

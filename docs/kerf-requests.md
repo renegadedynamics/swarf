@@ -1,7 +1,7 @@
 # Requests for Kerf
 
 *Kerf may be changed for Swarf's needs only by a reviewed pull request in Kerf's own repository, and Swarf builds only
-on a published Kerf (C5, owner, 19 November 2026; for the offline period, an unreleased one from a local folder, C5); either way, when Swarf needs something Kerf lacks, or finds Kerf
+on a published Kerf (C5, owner, 19 November 2026; during the offline period, 23 November to 10 December 2026, an unreleased one from a local folder, C5); either way, when Swarf needs something Kerf lacks, or finds Kerf
 doing something wrong, it asks Kerf's owner here: what, why, and a small example. The owner has said he'll make time for requests that
 make sense (15 November 2026). Mark a request done, with the Kerf version, rather than deleting it.*
 
@@ -80,7 +80,7 @@ What changed in Swarf:*
 
 *24 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 7b9cb8b6d, which adds K1a (closed
 meshes and the mesh writers) to offline.1. Swarf compiled unchanged (it sets neither writers' tolerances nor glTF's
-producer), and its kept files give what they gave. Three requests are answered, unreleased: **39** (Kerf reads the
+producer), and its kept files give what they gave. Three requests are answered, released by Kerf 0.11.0: **39** (Kerf reads the
 binary STL of 10,800 triangles), **40** (a STEP written "in inches" holds inches) and **47** (a turned and moved
 part's mesh is closed, its corners shared). The tests that pinned Kerf's old behaviour now pin the new; Swarf's own weld,
 STL reader and STEP unit reading stay until a lane of their own takes Kerf's in their place.*
@@ -89,7 +89,7 @@ STL reader and STEP unit reading stay until a lane of their own takes Kerf's in 
 
 *24 November 2026, for the offline period only (C5): Kerf's `integration/offline` at 947933aa8, which adds K2 (the
 classifier proves its crossings on B-spline faces, and an undecided point is `Containment.Unknown`) and the offline
-feed's own fixes to offline.2. Five requests are answered, unreleased: **16**, **39**, **40**, **43** and **47**. What
+feed's own fixes to offline.2. Five requests are answered, released by Kerf 0.11.0: **16**, **39**, **40**, **43** and **47**. What
 changed in Swarf:*
 
 - *Kerf's work is no longer done twice: `MeshFiles` (Swarf's STL and 3MF writers) and `SolidMesh`'s weld are deleted,
@@ -100,6 +100,44 @@ changed in Swarf:*
   Swarf asks `IsInside`; `Explain` says Kerf's `measurement.classification-unknown` and `modeling.classification-unknown`;
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
+
+## Taking Kerf 0.11.0
+
+*10 December 2026, `kerf/0.11.0`, from `kerf/0.11-early` (which took the pre-release `0.11.0-offline.1`): Kerf 0.11.0 is
+on nuget.org, and Swarf builds on it. The offline period is over for Kerf (C5): `nuget.config` is gone, and every
+request answered by an offline build is released by 0.11.0. Kerf 0.11.0 is its one rename before 1.0
+(`docs/name-map/renames/0.11.0.tsv` in Kerf); what it changed after offline.1, and what Swarf did:*
+
+- **Objects carry their warnings** (Kerf's unit ERR, decisions 3031 to 3036): Kerf's ambient capture
+  (`Warnings.Capture`, `WarningScope`) is gone. `KerfWarnings` keeps what Swarf's code gives `Warned.Kept`, as before,
+  and a node also says the warnings its value's objects carry that no node said before it (`KerfWarnings.Carried`, told
+  by Kerf's diagnostic itself, so a Move after a shell still says nothing of the shell's). A measure that warns now
+  throws the warning (decision 3031). This is the change C10's warnings paragraph waited for (Kerf's A5).
+- **Whose an exception is** (decision 3035): `Diagnostic.Whose` replaces `IsKernelFailure`, `IsKernelArgumentError`,
+  `IsKernelBug` and `FromException`. `KerfMarks` reads it, and the kernel's own argument errors, which Kerf now calls the
+  caller's (decision 3034) but which in Swarf are the maker's sizes refused, as before; one of a bug's kind (a colour's
+  component out of range) is still Kerf's bug (`kerf.engine-fault`), as `IsKernelBug` said. Kerf's expected failures (an
+  approximation kept unwatched, a point it can't decide) no longer escape a public member (decision 3010), so Swarf no
+  longer reads them by their internal types. Reading a failed result's value is the caller's (3034): where Swarf's code
+  can't go on without a Boolean of Kerf's, `Warned.Value` throws Kerf's own error as its refusal (`KerfRefused`).
+- **A split carries its Boolean's warnings** (decision 3033, gap G7): a face larger than the prism Up to a face splits
+  leaves its own surplus out (`boolean.solid-builder-unused-faces`) in every ordinary pocket. `FeatureDepth.UpTo` reads
+  it, and takes it as doubt only where the pieces don't hold the whole prism by volume.
+- **Kerf.Modeling's results carry every warning** (decision 3033): placing a box flush on the outside floor of the shelled
+  bowl, Kerf's Boolean comes out 71.4 mm³ short of the whole shell (7054.85 against 7126.2; the kernel's own Boolean gives
+  −71.4, in 0.11.0-offline.1 too), warned only `boolean.too-small-edge`, which Kerf.Modeling dropped before. Swarf said the
+  short figure; it now says the overlap isn't known. **To report to Kerf**: a wrong Boolean passed with a warning alone.
+- **One set of forms per operation** (OPS-A and OPS-B): `Upcast` is `AsShapes`; a chamfer is one of three forms; `Wedge`
+  takes its top corners as pairs; `Text.Make` takes `ModelTextOptions`; `ExportDxf` takes `DxfWriteOptions`; Booleans
+  on kernel shapes are the kernel's `BooleanOperations`, which return a result. Exported code follows.
+- **A chamfer by a length and an angle is at that angle** wherever its faces meet, or is refused
+  (`modeling.no-solution`): `swarf.chamfer-not-square` is gone.
+- **A Boolean made again to close its gaps says whether it is exact** (decision 3088): `Checks.Doubts` trusts
+  `boolean.made-again-closed` where every one says `exact` 1, answering the question SWA left for the owner.
+- **`GeomType` is `GeometryKind`** (decision 3144) on a shape, as on its enum: the C# property only; Swarf's saved
+  selector text keeps `GeomType.X`.
+- Kerf's decisions drafted with placeholder numbers were renumbered at the release (55101 is 3097, 7703 is 3022, and so
+  on); Swarf's citations follow.
 
 ## Taking Kerf 0.10.0-offline.25
 
@@ -528,7 +566,7 @@ S-19's). What changed in Swarf:*
 
 - *What the review of `kerf/offline-7` and `kerf/offline-8` asked of Kerf's distances between threads (Check fit said "at
   most 0.0999 mm … by construction" at M3 to M6, and couldn't check M8 to M12 to the end, `swarf.fit-unproven`) is
-  answered, unreleased: a bolt in step in its tapped hole is proved to 2e-7, about 5e-6 with a chamfered tip, and Check
+  answered, released by Kerf 0.11.0: a bolt in step in its tapped hole is proved to 2e-7, about 5e-6 with a chamfered tip, and Check
   fit settles the fit by that proof (C10, C30). A pair Kerf only searches (axes or pitches a little apart) is said with
   that cause.*
 - *A tapered Extrude shelled inwards is exact: Swarf's square and disc tapers of 5° and 10°, shelled 1 mm, hold their
@@ -592,13 +630,13 @@ S-19's). What changed in Swarf:*
   `Bounds(optimal: false)` are ±1e100, with no diagnostic; `Triangulate()` meshes it at 3.46e97 mm (six triangles), and
   `Renderer.DefaultMeshOptions` gives the same deflection.
 - *Raised 3 December 2026 (`kerf/offline-18`).*
-- *(a) answered, unreleased: 0.10.0-offline.19 (decision 12701).* Kerf says `measurement.box-fallback` wherever a box
+- *(a) answered, released by Kerf 0.11.0, first in 0.10.0-offline.19 (decision 12701).* Kerf says `measurement.box-fallback` wherever a box
   fell back, on `CheckedBoundingBox` (a `Result<BoundingBox>`) and raised by `Bounds()`; the seam reads the result, and
   the node's warning carries Kerf's words (C32, amended). The warning counts the faces but names none, so Swarf can't say
   which. Where a face's geometry itself reaches the whole space Kerf says nothing (request 68 found one); the seam still
   recognises that by its size. *(b) is open:* `MeshTolerances.For` and `Renderer.DefaultMeshOptions` still take a
   deflection from such a box; Swarf's seam keeps its own.
-- *(b) answered, unreleased: 0.10.0-offline.22 (decision 5052), taken by `kerf/offline-24`.* `MeshTolerances.For`,
+- *(b) answered, released by Kerf 0.11.0, first in 0.10.0-offline.22 (decision 5052), taken by `kerf/offline-24`.* `MeshTolerances.For`,
   `Renderer.DefaultMeshOptions` and `Mesher.EstimatedDeflection` take a deflection from the enclosure, else the edges'
   extent, saying so, or refuse (`meshing.deflection-unknown`); never from the whole space. The seam's own fineness rule
   is gone: the view and the pictures take Kerf's estimate, read as a result.
@@ -621,7 +659,7 @@ S-19's). What changed in Swarf:*
   `offset.too-large`, as it should. Swarf's `ShapingTests.A_cones_side_thickened_out_across_its_tip_is_said_as_Kerf_cant_bound_it`
   holds today's behaviour.
 - *Raised 4 December 2026 (`kerf/offline-19`).*
-- *Answered, unreleased: 0.10.0-offline.21 (decisions 6801 and 6804).* Outwards it is the thick cone with its sharp tip,
+- *Answered, released by Kerf 0.11.0, first in 0.10.0-offline.21 (decisions 6801 and 6804).* Outwards it is the thick cone with its sharp tip,
   1671.27663, bounded; inwards it is built up to where the wide end's rim reaches the axis, past which it fails with
   `offset.too-large` carrying that as a bound. A thickening is now checked against a reach worked out from its geometry.
   `ShapingTests.A_cones_side_thickened_across_its_tip_is_the_thick_cone_and_past_its_rim_is_refused_saying_how_far`
@@ -731,7 +769,7 @@ S-19's). What changed in Swarf:*
   z = 60 is a B-spline whose radius runs 42.233084 to 42.236068 (the tangent's 42.236068), where the bowl's own rim is a
   circle; a spline Loft shelled *inwards* reads 1867.2848 at 1e-6 and 1867.2997 at 1e-10 too.
 - *Raised 30 November 2026 (`kerf/offline-13`, round 2).*
-- *(a) answered, unreleased: 0.10.0-offline.24 (decisions 5401 to 5405).* `Volume` of the leaning bowl shelled outside
+- *(a) answered, released by Kerf 0.11.0, first in 0.10.0-offline.24 (decisions 5401 to 5405).* `Volume` of the leaning bowl shelled outside
   0.5 mm is 7126.212768, 1.1e-8 from the figure to 1e-10 (7126.212692), where it read 7115.37; Swarf's tests that held
   the usual figure off now hold it right (`RevolvedSplineShellTests`). Swarf's own measure to 1e-10 stays, unneeded now.
 
@@ -862,7 +900,7 @@ S-19's). What changed in Swarf:*
 ### 14. Failures and warnings Swarf can explain without reading Kerf's sentences
 
 *Answered on Kerf's `main`* (Kerf pull request 93, 20 November 2026): codes, shapes and limits as data, and the
-throws above made failed results. *Taken, unreleased* (23 November 2026, Kerf 0.10.0-offline.1, request 15): Swarf reads
+throws above made failed results. *Taken, released by Kerf 0.11.0* (23 November 2026, Kerf 0.10.0-offline.1, request 15): Swarf reads
 a capture scope's warnings with their codes (1), says a fillet's most that fits and a shell's thickest walls from
 `Diagnostic.Values` (2, 4), draws the edges a failed fillet names (3), lets a draft's and a loft's failures through as
 Kerf's codes (5, 6), and takes a failing selector step's number from Kerf (7), probing only where Kerf doesn't say.
@@ -972,7 +1010,7 @@ here is older than it: check them before sending. Each is short; the branch or c
 
 ### 15. A release of what Kerf's `main` has beyond 0.9.0
 
-*Done, unreleased: 0.10.0-offline* (23 November 2026). While GitHub is unavailable, Kerf's `integration/offline`
+*Done, released by Kerf 0.11.0, first in 0.10.0-offline* (23 November 2026). While GitHub is unavailable, Kerf's `integration/offline`
 (`main` at #97) is packed as 0.10.0-offline.1 into a folder on the owner's Mac, and Swarf builds on it (C5, for the
 offline period only; what to undo is listed there). The published release is still wanted: Swarf moves to it when
 GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of its own).
@@ -986,7 +1024,7 @@ GitHub is back. `CutHole` isn't taken yet (the hole construction is a lane of it
 
 ### 16. An export deflection in millimetres
 
-*Answered, unreleased: 0.10.0-offline.3* (24 November 2026, K1a): the writers' `Tolerance` is a distance in the model's
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.3* (24 November 2026, K1a): the writers' `Tolerance` is a distance in the model's
 units. Swarf meshes each body itself, at the document's tolerance in millimetres, to check the mesh before it is written,
 and gives Kerf's writers the meshes; it passes the same tolerance and angle to the writers, which mesh nothing then.
 
@@ -1061,7 +1099,7 @@ and gives Kerf's writers the meshes; it passes the same tolerance and angle to t
 
 ### 24. How close the nearest other answer of a sketch is
 
-*Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 12807 to 12810): `SketchSolveOptions.OtherAnswerWithin`,
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.19* (Kerf's decisions 12807 to 12810): `SketchSolveOptions.OtherAnswerWithin`,
 opt-in, and the warning `sketching.other-answer-near`. *Swarf's side built* (4 December 2026, the owner's ruling: only
 for sketches that follow model edges; C20's "as built (another answer near)"): asked within 0.01 mm of the answer
 following ends on, never of a step or a drag frame, and said in Swarf's words. Long driven rows and rows along a line in
@@ -1097,7 +1135,7 @@ never quietly either. A Kerf lane from here (C5).
 
 ### 27. What an operation made, followed through the operations after it
 
-*Partly answered, unreleased: 0.10.0-offline.5* (25 November 2026; Kerf's K7b, its decisions 32710 to 32712). A shell, a
+*Partly answered, released by Kerf 0.11.0, first in 0.10.0-offline.5* (25 November 2026; Kerf's K7b, its decisions 32710 to 32712). A shell, a
 Thicken one way, a Sweep of a face and a tapered Extrude whose sides are drafted now keep a record, checked piece by
 piece (a record that leaves a piece unnamed is dropped, so the answer is `modeling.no-history`, never a wrong list).
 Still none: a Thicken both ways, a taper Kerf lofts, a sweep of a curve or of several sections. Swarf's made-by step
@@ -1161,7 +1199,7 @@ reads them as built (F14); who a shell's inner walls belong to waits on the owne
 
 ### 31. A taper of faces whose sides are free-form curves
 
-*Answered, unreleased: 0.10.0-offline.5* (25 November 2026; Kerf's K3c, its decisions 3206 and 3207). Kerf measures a
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.5* (25 November 2026; Kerf's K3c, its decisions 3206 and 3207). Kerf measures a
 lofted taper on its sides: within its tolerance it is built; within `ExtrudeOptions.TaperDeviationLimit` it is built
 with `modeling.taper-approximate`, saying how far it strays; past it, or past a 0.1% volume error, it fails with
 `modeling.taper-inexact`, carrying the whole solid and true figures. Swarf passes Kerf's default limit (0.05 mm,
@@ -1267,7 +1305,7 @@ is the history.
   each a closed `Kerf.Sketching` ellipse edge; `MakeRegions` of the 100 edges gives 1123 faces in about 0.6 s.
 ### 36. An entity held as a moved, turned or offset image of another, in the solve
 
-*Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 12801 to 12806): `Translated`, `Rotated` and `Offset`, with
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.19* (Kerf's decisions 12801 to 12806): `Translated`, `Rotated` and `Offset`, with
 `SketchOffsetEnds`. *Swarf's side built* (4 December 2026, `feat/sketch-copies-in-the-solve`, draft 38; C20's "as built
 (copies in the solve)"): every pattern's and offset's copy is an entity held by these in one solve, a line pattern's
 spacing may be driven, and `swarf.copy-held-to-its-source` and `swarf.copies-not-settled` are retired.
@@ -1320,7 +1358,7 @@ in the solve before the format is frozen. A Kerf lane from here (C5), then Swarf
 
 ### 38. Booleans and measuring with a mesh
 
-*Answered, unreleased: 0.10.0-offline.19* (Kerf's decisions 3800 to 3809): a closed mesh takes part in Booleans as its
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.19* (Kerf's decisions 3800 to 3809): a closed mesh takes part in Booleans as its
 solid, checked exactly, `Operations.MeshToSolid` and `MakeMeshSolids`, and a mesh measured by its triangles. *Taken 4
 December 2026* (`feat/meshes-in-booleans`, C28 as the owner ruled that day): a closed mesh is a Cut's, Join's or
 Intersect's input, a Result's target, a pattern's or mirror's shape and a Hole's target as its solid, made by
@@ -1344,7 +1382,7 @@ work against. Built as a Kerf lane from here (C5).
 
 ### 39. A binary STL of 10,800 triangles reads as none (a bug)
 
-*Answered, unreleased: 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's workaround is gone:
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's workaround is gone:
 `MeshImport` gives Kerf the file once, and says Kerf's `exchange.not-finite` and `exchange.out-of-range` in its own words
 (`swarf.import-stl-not-finite`, naming the triangle); its retry through text is deleted, and
 `swarf.import-stl-kerf-refused` with it. Its reading of a text file's numbers stays until request 50 is answered.
@@ -1363,7 +1401,7 @@ work against. Built as a Kerf lane from here (C5).
 
 ### 40. A STEP written "in inches" holds the shape's millimetres labelled as inches
 
-*Answered, unreleased: 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's own reading of a
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's own reading of a
 STEP file's units (`StepImport.UnitOf`) is gone: Kerf's reader names the units it met (`ModelNode.FileUnits`) and warns
 of a part with none (`exchange.unit-missing`) or of several (`exchange.units-mixed`), which Swarf says in its words.
 Swarf reads through Kerf's `Step.Read` to have the units (request 49).
@@ -1407,7 +1445,7 @@ Swarf reads through Kerf's `Step.Read` to have the units (request 49).
 
 ### 43. A point a hundredth of a millimetre into a cut thread's groove is said to be in the solid (a bug)
 
-*Answered, unreleased: 0.10.0-offline.3* (24 November 2026, K2): Kerf proves a line's crossings with B-spline faces, and
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.3* (24 November 2026, K2): Kerf proves a line's crossings with B-spline faces, and
 where it can't decide a point says so (`Containment.Unknown`; `IsInside` throws `modeling.classification-unknown`; an
 operation fails with `measurement.classification-unknown`). Swarf never reads an undecided point as outside: its own
 `IsInside` calls go through `Checks.Decided` (`swarf.point-undecided`, in the graph and the exported code alike), Kerf's
@@ -1435,7 +1473,7 @@ failures are said by `Explain`, and Check fit and the print checks say such a pa
 
 ### 44. A cone and a helical solid cut in one go give an invalid result (a bug)
 
-*Answered, unreleased: 0.10.0-offline.5* (25 November 2026; Kerf's K5, its decisions 9601 to 9603). Kerf cuts a thread
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.5* (25 November 2026; Kerf's K5, its decisions 9601 to 9603). Kerf cuts a thread
 by several tools right, or fails with `result.invalid`. Swarf's workarounds are gone: a threaded hole's screw, core,
 bore and lead-in cone are cut in one cut, never tried again with another inner wall or the screws first, and a bolt's
 thread isn't tried again with its outer wall moved; a sleeve's volume check counts the cone (`Threads.LeadInTakes`).
@@ -1463,7 +1501,7 @@ What follows is the history.
 
 ### 47. Faces either side of an edge give its points apart, once a solid with placed faces is turned (a bug)
 
-*Answered, unreleased: 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's weld is gone:
+*Answered, released by Kerf 0.11.0, first in 0.10.0-offline.3* (24 November 2026; K1a, first packed in offline.2). Swarf's weld is gone:
 `SolidMesh` reads Kerf's shared points (`ShapeMesh.Points`, `NodePoints`) and Kerf's writers write the meshes
 (`MeshFiles` is deleted). What follows is the history.
 
@@ -1557,7 +1595,7 @@ What follows is the history.
 
 ### 65. A face's optimal box short where an edge's pcurve reaches past its 3D curve
 
-*Answered, unreleased, in Kerf 0.10.0-offline.16* (taken 2 December 2026, `kerf/offline-16`; its decision 12505): a
+*Answered, released by Kerf 0.11.0, first in Kerf 0.10.0-offline.16* (taken 2 December 2026, `kerf/offline-16`; its decision 12505): a
 face's optimal box reads its boundary both ways on every path that bounds a face, each edge's 3D curve and its pcurve's
 image on the surface (`Bounds.AddBoundaryOptimal`), so it holds both. Face 368's Max.Y is now 330.6087389, past the
 surface along edge 2's pcurve (330.6087382, sampled at 20,001 points an edge at the pcurve's own parameters). Each
@@ -1579,7 +1617,7 @@ two readings (C5's note on offline.16).
 
 ### 58. A shape's sub-shapes listed once each by identity, never by a hash alone (a bug)
 
-*Answered, unreleased, in Kerf 0.10.0-offline.11* (taken 29 November 2026, `kerf/offline-11`; its decision 11501):
+*Answered, released by Kerf 0.11.0, first in Kerf 0.10.0-offline.11* (taken 29 November 2026, `kerf/offline-11`; its decision 11501):
 `Edges()`, `Faces()`, `Vertices()`, `Wires()`, `Shells()` and `Solids()` list each sub-shape once by `IsSame`, the hash
 only finding the candidates, in the same order and orientation as before. `ListingTests` pins it: with two edges, two
 faces and two vertices of a box given one hash, Kerf lists all 12, 6 and 8, and Swarf's evaluation of the part rounds

@@ -846,24 +846,26 @@ public sealed class FeatureDepthReviewTests
         Assert.IsType<PartValue>(await Last(box, Chamfer("two-lengths", ("second", Mm(most)))));
 
         var angle = ErrorOf(await Last(box, Chamfer("angle", ("angle", Deg(89)))));
-        Assert.StartsWith("The Angle, 89°, makes the bevel cut back 114.58 mm", angle.Message, StringComparison.Ordinal);
+        Assert.StartsWith("The Angle, 89°, makes the bevel cut back further along the other face than fits", angle.Message, StringComparison.Ordinal);
         var steepest = double.Parse(System.Text.RegularExpressions.Regex.Match(angle.Try!, @"at most ([0-9.]+)°").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Assert.IsType<PartValue>(await Last(box, Chamfer("angle", ("angle", Deg(steepest)))));
     }
 
     [Fact]
-    public async Task An_angle_on_an_edge_not_square_gives_the_bevels_real_angle_and_the_length_to_type()
+    public async Task An_angle_on_an_edge_not_square_is_the_angle_asked()
     {
-        // A box whose sides are drafted 10° about its foot: they meet the bottom at 80°. 1 mm along the bottom at 45°:
-        // Kerf cuts back 1 along the side, a bevel at atan(sin 80° / (1 - cos 80°)) = 50°; 45° needs sin 45° / sin 125°.
+        // A box whose sides are drafted 10° about its foot: they meet the bottom at 80°. 1 mm along the bottom at 45°: from
+        // Kerf 0.11 the bevel is at 45° to the bottom (before, Kerf cut back 1 along the side, a bevel at 50°, which Swarf
+        // warned of).
         var box = Box(20, 20, 20);
         var drafted = Node("op.draft", ("faces", Select("select.faces", Ref(box), ".GroupBy(Axis.Z)[1]")), ("angle", Deg(10)), ("plane", PlaneOf("XY", -10)));
         var bottom = ".GroupBy(Axis.Z).First()";
         var chamfer = Node("op.chamfer", ("edges", Select("select.edges", Ref(drafted), bottom + ".GroupBy(Axis.Y).First()")), ("kind", Choice("angle")),
             ("length", Mm(1)), ("angle", Deg(45)), ("face", Select("select.faces", Ref(drafted), bottom)));
-        var warning = Assert.Single(Assert.IsType<PartValue>(await Last(box, drafted, chamfer)).Warnings, w => w.Code == BuiltIn.ChamferNotSquare);
-        Assert.Contains("the faces meet at 80°, not square, so the bevel is at 50° to the first face, not 45°", warning.Message, StringComparison.Ordinal);
-        Assert.Equal("For a bevel at 45° there, choose Two lengths with a Second length of 0.863 mm.", warning.Try);
+        var part = Assert.IsType<PartValue>(await Last(box, drafted, chamfer)).Part;
+        var bevel = Assert.Single(part.Faces().Select(f => Math.Acos(Math.Clamp(f.NormalAt(f.Center()).Dot(new Kerf.Geometry.Vector3D(0, 0, -1)), -1, 1)) * 180 / Math.PI),
+                                  a => a is > 30 and < 60);
+        Assert.Equal(45, bevel, 6);
     }
 
     // ----- B4: what the node refuses, the exported code throws, with its code

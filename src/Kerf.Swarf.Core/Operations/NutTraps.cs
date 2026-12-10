@@ -143,7 +143,7 @@ public static class NutTraps
     {
         var line = (Shape)Warned.Kept(global::Kerf.Construction.ShapeFactory.Line(from, from + direction * length)).Value;
         var found = new System.Collections.Generic.List<(double From, double To)>();
-        foreach (var piece in new[] { Warned.Kept(global::Kerf.Booleans.BooleanOperations.Intersect([(Shape)target.Shape], [line])).Value.Shape })
+        foreach (var piece in new[] { Warned.Value(global::Kerf.Booleans.BooleanOperations.Intersect([(Shape)target.Shape], [line])).Shape })
         {
             foreach (var edge in piece.Edges())
             {

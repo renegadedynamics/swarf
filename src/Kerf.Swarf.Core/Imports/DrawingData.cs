@@ -1952,7 +1952,7 @@ public static partial class DrawingSketch
     {
         var plane = Frame3D.At(c.Centre.To3D(), new Vector3D(c.Axis.X, c.Axis.Y, 0), new Vector3D(0, 0, 1));
         var (from, to) = ConicAngles(c);
-        // Kerf.Modeling's Edge.MakeCircle and MakeEllipse went in Kerf 0.11.0 (its decision 52003); written here as they made
+        // Kerf.Modeling's Edge.MakeCircle and MakeEllipse went in Kerf 0.11.0 (its decision 3039); written here as they made
         // them: a whole conic where the two angles are the same, else the arc counterclockwise from one to the other, an
         // ellipse whose y radius is the larger turned a quarter (Ellipse3D.FromRadii), its angles taken back by as much.
         if (IsCircle(c))

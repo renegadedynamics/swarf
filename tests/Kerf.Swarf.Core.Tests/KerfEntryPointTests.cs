@@ -70,7 +70,10 @@ public sealed class KerfEntryPointTests
     // called) inside a node's work: kept as a shape's Boolean is (S-21's review: only the shape's names were read there).
     private static readonly Regex NodeOperation = new(@"\bOperations\s*\.\s*(Split|Intersect)\s*\(|\b(CutHole|CutCounterBoreHole|CutCounterSinkHole|CutSheet)\s*\(");
 
-    private static readonly Regex Keeping = new(@"(\bWarned\s*\.\s*Kept|\bChecks\s*\.\s*Ask|(?<![\w.])Ask|\bResults\s*\.\s*From)\s*\(\s*$");
+    // A call of Kerf's Booleans' class, with the dot before the operation's name.
+    private static readonly Regex ClassCall = new(@"\bBooleanOperations\s*(?<dot>\.)\s*\w+\s*\(");
+
+    private static readonly Regex Keeping = new(@"(\bWarned\s*\.\s*(Kept|Value)|\bChecks\s*\.\s*Ask|(?<![\w.])Ask|\bResults\s*\.\s*From)\s*\(\s*$");
 
     // The folders of Swarf's core whose code runs as a node's work, whose Booleans keep their warnings for the node.
     private static readonly string[] NodeFolders = ["Operations", "Sketching", "Evaluation", "Selection"];
@@ -137,6 +140,15 @@ public sealed class KerfEntryPointTests
                     // In a node, a Boolean whose result goes straight to what keeps its warnings is kept: read back from the dot
                     // before its name, or where it is called bare, from its name.
                     if (name == "unkept" && Kept(text, Anchor(m)))
+                    {
+                        continue;
+                    }
+
+                    // In a node, Kerf's Booleans by their class (from Kerf 0.11.0 the only Booleans of a kernel shape, its
+                    // shapes' own gone) are kept as a shape's are: the call's result the first argument of what keeps its
+                    // warnings for the node.
+                    if (name == "boolean" && inNode && ClassCall.Match(text, m.Index) is { Success: true } byClass && byClass.Index == m.Index
+                        && Kept(text, byClass.Groups["dot"].Index))
                     {
                         continue;
                     }
@@ -231,6 +243,11 @@ public sealed class KerfEntryPointTests
             else if (char.IsLetterOrDigit(c) || c is '_' or '.' or '?' or '!')
             {
                 i--;
+            }
+            else if (c == ':' && i > 0 && code[i - 1] == ':')
+            {
+                // An alias's qualifier (global::).
+                i -= 2;
             }
             else
             {

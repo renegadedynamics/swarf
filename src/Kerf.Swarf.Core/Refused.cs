@@ -124,7 +124,7 @@ public static class KerfFaults
             return FaultOf.KerfBug;
         }
 
-        if (KerfMarks.Refusal(e) || KerfMarks.Argument(e))
+        if (KerfMarks.Refusal(e))
         {
             return FaultOf.KerfRefused;
         }
@@ -367,11 +367,17 @@ public static class KerfFaults
 /// </summary>
 public static class KerfMarks
 {
-    /// <summary>Kerf's refusal, by its own verdict: its failure thrown where no result could be returned.</summary>
-    public static bool Refusal(System.Exception e) => global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Refusal;
+    /// <summary>Kerf's refusal: by its own verdict, its failure thrown where no result could be returned; or one of the
+    /// kernel's argument errors not of a bug's kind (<see cref="Argument"/>), which Kerf 0.11 calls the caller's (its
+    /// decision 3034) and Swarf reads, as before 0.11, as Kerf refusing what the model asked of it.</summary>
+    public static bool Refusal(System.Exception e) =>
+        Unwrapped(e) is KerfRefused { Fault: false } || global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Refusal || Argument(e) && !BugKind(e);
 
-    /// <summary>A bug in Kerf, by its own verdict: its failure holding <c>kerf.engine-fault</c>, or an exception it marked.</summary>
-    public static bool Bug(System.Exception e) => global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Bug;
+    /// <summary>A bug in Kerf: by its own verdict, its failure holding <c>kerf.engine-fault</c>, an engine failure escaping
+    /// it, or an exception it marked; or one of the kernel's argument errors of a bug's kind (a value out of range Kerf
+    /// passed itself), as Kerf's own verdict was before 0.11 (<c>IsKernelBug</c>).</summary>
+    public static bool Bug(System.Exception e) =>
+        Unwrapped(e) is KerfRefused { Fault: true } || global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Bug || Argument(e) && BugKind(e);
 
     /// <summary>One of the kernel's own argument errors (its internal types, told by the interface they share), never .NET's
     /// own, which a fault inside Kerf may throw too.</summary>
@@ -389,7 +395,7 @@ public static class KerfMarks
             or System.ArgumentOutOfRangeException or System.DivideByZeroException;
 
     /// <summary>The exception as one of Kerf's diagnostics: its failure's error where it is Kerf's failure; otherwise an error
-    /// carrying its type and words, under <c>kerf.invalid-argument</c> for the kernel's argument error and
+    /// carrying its type and words, under <c>kerf.invalid-argument</c> for the kernel's argument error not of a bug's kind and
     /// <c>kerf.engine-fault</c> for anything else.</summary>
     public static global::Kerf.Diagnostic DiagnosticOf(System.Exception e)
     {
@@ -399,7 +405,12 @@ public static class KerfMarks
             return failure.Error;
         }
 
-        var code = Argument(inner) ? global::Kerf.DiagnosticCode.InvalidArgument : global::Kerf.DiagnosticCode.EngineFault;
+        if (inner is KerfRefused refused)
+        {
+            return refused.Error;
+        }
+
+        var code = Argument(inner) && !BugKind(inner) ? global::Kerf.DiagnosticCode.InvalidArgument : global::Kerf.DiagnosticCode.EngineFault;
         return global::Kerf.Diagnostic.Error(code, $"{inner.GetType().Name}: {inner.Message}");
     }
 
@@ -413,6 +424,25 @@ public static class KerfMarks
 
         return e;
     }
+}
+
+/// <summary>
+/// A failed result of Kerf's that the code can't go on without, thrown with Kerf's own error (<see cref="Warned.Value"/>):
+/// Kerf's refusal, or its bug where the error is <c>kerf.engine-fault</c>, as Kerf's own failure thrown is
+/// (<see cref="KerfMarks"/>). From Kerf 0.11 reading a failed result's value throws an exception Kerf doesn't mark (its
+/// decision 3034), which would be said as a failure Swarf doesn't expect.
+/// </summary>
+public sealed class KerfRefused(System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> diagnostics)
+    : System.InvalidOperationException(System.Linq.Enumerable.First(diagnostics, d => d.IsError).ToString())
+{
+    /// <summary>Kerf's diagnostics on the failure, its error among them.</summary>
+    public System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Diagnostics { get; } = diagnostics;
+
+    /// <summary>Kerf's error.</summary>
+    public global::Kerf.Diagnostic Error => System.Linq.Enumerable.First(Diagnostics, d => d.IsError);
+
+    /// <summary>Whether the error is Kerf's own fault (<c>kerf.engine-fault</c>).</summary>
+    public bool Fault => Error.Code == global::Kerf.DiagnosticCode.EngineFault;
 }
 
 /// <summary>Whose fault an exception is (<see cref="KerfFaults.Whose"/>).</summary>
@@ -567,6 +597,13 @@ public static class Warned
 
         return result;
     }
+
+    /// <summary>
+    /// The value of a result of Kerf's the code can't go on without, its warnings kept (<see cref="Kept"/>); a failure thrown
+    /// with Kerf's own error, as Kerf's refusal (<see cref="KerfRefused"/>), never as a failure Swarf doesn't expect.
+    /// </summary>
+    public static T Value<T>(global::Kerf.Result<T> result) =>
+        Kept(result).TryGetValue(out var value) ? value : throw new KerfRefused(result.Diagnostics);
 
     /// <summary>
     /// Kerf's warnings on a result the code goes on with, kept as <see cref="Kept"/> keeps them: for a result made once and

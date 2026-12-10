@@ -97,7 +97,7 @@ public sealed class UnconfirmedFigureTests
         Volumes.Figure volume = default, area = default;
         Unconfirmable(() => (volume, area) = (Volumes.Of(part), Volumes.AreaOf(part)));
         // Kerf's usual figure read after, not before: from Kerf 0.11.0 a solid keeps the volume measured once (its decision
-        // 55101), so one confirmed first would be what the unconfirmable measure reads.
+        // 3097), so one confirmed first would be what the unconfirmable measure reads.
         var usual = part.Volume;
         Assert.Equal(1006, usual, 1e-9);
 

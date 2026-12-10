@@ -107,6 +107,13 @@ public static class FeatureDepth
         "Up to a face judged which way the face is, and where the extrusion ends on it, from a prism or a split that Kerf gave a warning with, so it may be wrong " +
         "(Kerf's warning is shown with this node's): check in the view that it goes the way meant, and ends on the face.";
 
+    // Kerf's warning that its solid builder left faces out of every solid (a split's splitter past the part, among others).
+    private const string UnusedFaces = "boolean.solid-builder-unused-faces";
+
+    // Whether the pieces of a split hold the whole of what was split, by volume: nothing of it among the faces left out.
+    private static bool Whole(ModelShape pieces, Part split) =>
+        System.Math.Abs(pieces.Solids().Sum(x => x.Volume) - split.Volume) <= 1e-9 * System.Math.Max(1, split.Volume);
+
     /// <summary>The same, and whether a prism or a split it judged by was one Kerf warned of (<see cref="UpToUnsure"/>).</summary>
     public static Part UpTo(System.Collections.Generic.IReadOnlyList<Face> faces, Face face, bool into, double taper, out bool doubted)
     {
@@ -156,11 +163,21 @@ public static class FeatureDepth
             touched = true;
             // Kerf.Modeling's split by the face, which gives its result and warnings (the shape's own drops them): a face that
             // doesn't reach the prism's solid is the answer (modeling.not-split), read by what the pieces close off.
-            var split = Checks.Ask(Kerf.Modeling.Operations.Split(prism.Shape, face, Keep.All), out var splitDoubted, Kerf.Modeling.ModelingDiagnostics.NotSplit.Value);
+            // From Kerf 0.11 (its decision 3033, gap G7) the split carries its Boolean's warnings, and a face larger than the
+            // prism leaves its own surplus unused (boolean.solid-builder-unused-faces) in every ordinary Up to: read here,
+            // not taken as doubt, where the pieces hold the whole prism, so nothing of it was what went unused.
+            var split = Checks.Ask(Kerf.Modeling.Operations.Split(prism.Shape, face, Keep.All), out var splitDoubted, Kerf.Modeling.ModelingDiagnostics.NotSplit.Value, UnusedFaces);
             doubted |= splitDoubted && split.IsSuccess;
             if (!split.TryGetValue(out var parts))
             {
                 continue;
+            }
+
+            var unused = split.Diagnostics.Where(d => d.Severity == global::Kerf.Severity.Warning && d.Code.Value == UnusedFaces).ToList();
+            if (unused.Count > 0 && !Whole(parts, prism))
+            {
+                Warned.KeepOnce(unused);
+                doubted = true;
             }
 
             System.Collections.Generic.IReadOnlyList<Shape> pieces = [.. parts.Solids().Select(x => (Shape)x)];
@@ -2202,7 +2219,7 @@ public static class FeatureDepth
                 }
 
                 throw new Refused(ModelingDiagnostics.ChamferFailed.Value,
-                    $"The Angle, {F(given)}°, makes the bevel cut back {F(System.Math.Round(second, 3))} mm along the other face, more than fits: with a Length of " +
+                    $"The Angle, {F(given)}°, makes the bevel cut back further along the other face than fits: with a Length of " +
                     $"{F(length)} mm, the most angle that fits is {F(most)}°.",
                     $"Make the Angle at most {F(most)}°, or the Length smaller.");
             }

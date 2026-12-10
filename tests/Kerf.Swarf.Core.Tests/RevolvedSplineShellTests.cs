@@ -221,31 +221,53 @@ public sealed class RevolvedSplineShellTests
     [Fact]
     public async Task A_part_placed_into_the_shell_says_the_overlap_measured_finely()
     {
-        // A box 100 × 100 × 62 put on the floor of the leaning bowl shelled outside 0.5 mm and pushed up 62 mm (a gap of
-        // −62) takes in most of the shell: the overlap is said measured finely, never by Kerf's usual measure, which is off on
-        // the shell's offset faces (Placing.Overlap, as Swarf shows every volume: Volumes).
-        var sketch = Bowl(Leaning);
-        var turned = Node("op.revolve", ("sketch", Up));
-        var shell = Node("op.shell", ("openings", Select("select.faces", Ref(turned), ".GroupBy(Axis.Y).Last()")), ("thickness", Mm(0.5)), ("side", Choice("outside")));
-        var box = Box(100, 100, 62);
-        var place = Node(Operations.BuiltIn.PlaceAgainst, ("face", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")),
-                         ("against", Select("select.faces", Ref(shell), ".Where(GeomType.Plane).GroupBy(Axis.Y).First()")), ("gap", Mm(-62)));
-        var results = await new Evaluator().Evaluate(await Filled(Linked(sketch, turned, shell, box, place)), Token);
-        var placed = Assert.IsType<PartValue>(results[place.Id]);
-        Say(placed);
+        // A box 100 × 100 × 62 put on the floor of the leaning bowl shelled outside 0.5 mm and pushed up 50 mm (a gap of
+        // −50) takes in most of the shell: the overlap is said measured finely, never by Kerf's usual measure, which is off on
+        // the shell's offset faces (Placing.Overlap, as Swarf shows every volume: Volumes). Pushed up 62 mm, the box's
+        // face lies in the floor's plane, and Kerf's Boolean is short and warned (the next test): it was 62 until Kerf 0.11.
+        var (placed, bowl) = await PlacedIntoShell(-50);
         var overlap = Assert.Single(placed.Warnings, w => w.Code == Operations.Placing.Overlaps);
         // The overlap worked here: the placed box's common part with the shell, measured to 1e-10, and Kerf's usual figure.
-        var bowl = ((PartValue)results[shell.Id]).Part;
         var shared = placed.Part.Intersect(bowl).Value;
         var finer = ((Kerf.Topology.Shape)shared).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
         static string F(double x) => Math.Round(x, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         TestContext.Current.TestOutputHelper?.WriteLine($"overlap: to 1e-10 {finer}, Kerf's usual {shared.Volume}");
         // Kerf's usual figure was off on the shell's offset faces until Kerf 0.10.0-offline.24 (its decisions 5401 to 5405,
-        // Swarf's request 60 (a)); now the two agree to the three places the message gives (7054.8505 and 7054.8506), so
+        // Swarf's request 60 (a)); now the two agree to the three places the message gives (7054.8505 and 7054.8506 at a gap of −62), so
         // this test can no longer tell which figure the message took: it holds the usual figure right, and the message's
         // figure the fine one's at those places, and no more.
         Assert.InRange(shared.Volume, finer * (1 - 1e-6), finer * (1 + 1e-6));
         Assert.Contains($"overlaps the part it is placed against by {F(finer)} mm³", overlap.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_part_placed_with_its_face_in_the_shells_floor_is_said_as_an_overlap_not_known()
+    {
+        // Pushed up 62 mm, the box's face lies in the plane of the shell's floor, and the whole shell (7126.2 mm³) is inside
+        // the box; Kerf's Boolean that finds what they share succeeds 71.4 mm³ short (7054.85: the figure this test held
+        // until Kerf 0.11; the kernel's own Boolean gives −71.4), warned only that some edges are too small
+        // (boolean.too-small-edge; so in Kerf 0.11.0-offline.1 too, where Kerf.Modeling dropped the warning). From Kerf 0.11
+        // the result carries it (its unit ERR), and the overlap is said as not known, with Kerf's warning, never as a figure.
+        var (placed, _) = await PlacedIntoShell(-62);
+        var overlap = Assert.Single(placed.Warnings, w => w.Code == Operations.Placing.Overlaps);
+        Assert.StartsWith("Whether the placed part goes into the part it is placed against isn't known", overlap.Message, StringComparison.Ordinal);
+        Assert.Contains(placed.Warnings, w => w.Code == "boolean.too-small-edge");
+        Assert.DoesNotContain("mm³", overlap.Message, StringComparison.Ordinal);
+    }
+
+    // The leaning bowl shelled outside 0.5 mm, and a box 100 × 100 × 62 put on its floor and pushed up by the gap's negative.
+    private static async Task<(PartValue Placed, Part Shell)> PlacedIntoShell(double gap)
+    {
+        var sketch = Bowl(Leaning);
+        var turned = Node("op.revolve", ("sketch", Up));
+        var shell = Node("op.shell", ("openings", Select("select.faces", Ref(turned), ".GroupBy(Axis.Y).Last()")), ("thickness", Mm(0.5)), ("side", Choice("outside")));
+        var box = Box(100, 100, 62);
+        var place = Node(Operations.BuiltIn.PlaceAgainst, ("face", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")),
+                         ("against", Select("select.faces", Ref(shell), ".Where(GeomType.Plane).GroupBy(Axis.Y).First()")), ("gap", Mm(gap)));
+        var results = await new Evaluator().Evaluate(await Filled(Linked(sketch, turned, shell, box, place)), Token);
+        var placed = Assert.IsType<PartValue>(results[place.Id]);
+        Say(placed);
+        return (placed, ((PartValue)results[shell.Id]).Part);
     }
 
     [Fact]
@@ -277,7 +299,14 @@ public sealed class RevolvedSplineShellTests
         // cancellation, for a node superseded), the warm stops at once, nothing shown yet, never a wrong figure. Kerf's
         // integration of a face doesn't stop when cancelled (Kerf request 61; it ran its full 11 s when this test first
         // cancelled it directly), so the measure runs on to its end on its own task, and is kept for whoever asks next.
+        // Kerf 0.11 measures it in a quarter of a second (7.6 s before), so it is made as slow as it was, by a stand-in that
+        // doesn't stop when cancelled either.
         var shell = KerfBowlShell(-2);
+        Operations.Volumes.StandIns.Add(shell, () =>
+        {
+            Thread.Sleep(8000);
+            return ((Kerf.Topology.Shape)shell).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
+        });
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Assert.ThrowsAny<OperationCanceledException>(() => Operations.Volumes.Warm(shell, cancel.Token));

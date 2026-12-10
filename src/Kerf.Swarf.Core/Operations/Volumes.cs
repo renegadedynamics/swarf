@@ -234,7 +234,7 @@ public static class Volumes
     // it closes, nought where it closes none), at the first coarser precision Kerf confirms, and failing those its fixed rule.
     private static double Coarser(Shape shape, int dimension, Diagnostic kerf, List<Diagnostic> doubts)
     {
-        // From Kerf 0.11.0 (its unit A1b-K, decision 42001) Kerf's measures return a Result: a figure it can't confirm is the
+        // From Kerf 0.11.0 (its unit A1b-K, decision 3008) Kerf's measures return a Result: a figure it can't confirm is the
         // result's error (measurement.accuracy-unconfirmed), read here, no longer an exception to catch.
         Func<MassOptions, Result<double>> at = dimension == 2 ? o => shape.IntegrateArea(o)
             : shape.Type == ShapeKind.Shell ? o => shape.IsManifold ? ((Shape)global::Kerf.Healing.HealingOperations.MakeSolid(shape.As<Shell>()).Value.Shape).IntegrateVolume(o) : 0

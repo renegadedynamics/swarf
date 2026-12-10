@@ -20,22 +20,11 @@ namespace Kerf.Swarf.Core.Tests;
 /// </summary>
 public sealed class KerfCatchTests
 {
-    // Kerf's UnwatchedFitException, made as Kerf makes it (the type is internal, its constructor public).
-    private static Exception UnwatchedFit()
-    {
-        var type = Type.GetType("Kerf.Engine.Foundation.UnwatchedFitException, Kerf.Kernel.Foundation", throwOnError: true)!;
-        var made = type.GetConstructor([typeof(Kerf.Diagnostic)])!;
-        return (Exception)made.Invoke([Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("geometry.conversion-inexact"), "Planted.")
-            .WithValue("largest", 0.002).WithValue("tolerance", 1e-4)]);
-    }
-
     // Each kind of throw, as Kerf or Swarf would throw it at the read.
     private static Action Thrower(string kind) => kind switch
     {
         // Kerf's refusal it marks with its failure: a direction of no length.
         "refusal" => () => _ = new Direction3D(0, 0, 0),
-        // Kerf's refusal as an ArithmeticException carrying its code (geometry.conversion-inexact, its decision 5002).
-        "unwatched" => () => throw UnwatchedFit(),
         // A bug in Kerf by Kerf's own verdict (a colour's component out of range), and one told by where it was thrown.
         "bug" => () => _ = new Kerf.Color(2, 0, 0),
         "bug-unmarked" => Kerf.Testing.Inside.Thrower.Null,
@@ -54,7 +43,6 @@ public sealed class KerfCatchTests
 
     [Theory]
     [InlineData("refusal", KerfThrew.Refusal)]
-    [InlineData("unwatched", KerfThrew.Refusal)]
     [InlineData("bug", KerfThrew.Bug)]
     [InlineData("bug-unmarked", KerfThrew.Bug)]
     [InlineData("cast", KerfThrew.Bug)]
@@ -121,7 +109,6 @@ public sealed class KerfCatchTests
 
     [Theory]
     [InlineData("refusal")]
-    [InlineData("unwatched")]
     [InlineData("bug")]
     [InlineData("bug-unmarked")]
     [InlineData("cast")]
@@ -140,7 +127,7 @@ public sealed class KerfCatchTests
             var part = new Box(10, 20, 30);
             switch (kind)
             {
-                case "refusal" or "unwatched" or "refusal-unmarked":
+                case "refusal" or "refusal-unmarked":
                     // Kerf refused the box: no middle to put the handle by, so none, never a fault in Swarf. A refusal Kerf
                     // marks is an unknown box at the seam (Boxes.Refuses); one it doesn't, the handles' own catch.
                     Assert.Empty(TurnGrips(part));
@@ -165,7 +152,6 @@ public sealed class KerfCatchTests
 
     [Theory]
     [InlineData("refusal")]
-    [InlineData("unwatched")]
     [InlineData("bug")]
     [InlineData("bug-unmarked")]
     [InlineData("refusal-unmarked")]
@@ -182,7 +168,7 @@ public sealed class KerfCatchTests
         {
             switch (kind)
             {
-                case "refusal" or "unwatched" or "refusal-unmarked" or "swarf":
+                case "refusal" or "refusal-unmarked" or "swarf":
                     // Kerf refused the box (or Swarf's own, caught as before): no nearest rule; Kerf's are still offered.
                     var found = SelectorSearch.Suggest(box, Selects.Faces, top);
                     Assert.NotEmpty(found);
@@ -201,7 +187,6 @@ public sealed class KerfCatchTests
 
     [Theory]
     [InlineData("refusal")]
-    [InlineData("unwatched")]
     [InlineData("bug")]
     [InlineData("bug-unmarked")]
     [InlineData("cast")]
@@ -229,12 +214,6 @@ public sealed class KerfCatchTests
                     Assert.DoesNotContain("doesn't expect", error.Message, StringComparison.Ordinal);
                     Assert.False(FaultCodes.Of(error));
                     break;
-                case "unwatched":
-                    Assert.Contains("geometry.conversion-inexact", error.KerfCodes);
-                    Assert.DoesNotContain("doesn't expect", error.Message, StringComparison.Ordinal);
-                    Assert.Contains("within its tolerance of 0.0001", error.Message, StringComparison.Ordinal);
-                    Assert.False(FaultCodes.Of(error));
-                    break;
                 case "bug" or "bug-unmarked" or "cast":
                     // Marked or not: a null reference or a bad cast inside Kerf is Kerf's bug (the second review, S4).
                     Assert.Equal(KerfFaults.Fault, error.Code);
@@ -257,7 +236,6 @@ public sealed class KerfCatchTests
 
     [Theory]
     [InlineData("refusal")]
-    [InlineData("unwatched")]
     [InlineData("bug")]
     [InlineData("bug-unmarked")]
     [InlineData("refusal-unmarked")]
@@ -270,7 +248,7 @@ public sealed class KerfCatchTests
             var part = new Box(10, 20, 30);
             switch (kind)
             {
-                case "refusal" or "unwatched":
+                case "refusal":
                 {
                     var box = Boxes.Of(part);
                     Assert.False(box.IsKnown);
@@ -283,11 +261,6 @@ public sealed class KerfCatchTests
                     Assert.NotEmpty(box.Fallback.Message);
                     Assert.Equal(Boxes.Code, Assert.Throws<Refused>(() => box.Box).Code);
                     Assert.False(Boxes.Enclosure(new Box(1, 2, 3)).IsKnown);
-                    if (kind == "unwatched")
-                    {
-                        Assert.Equal("geometry.conversion-inexact", box.Fallback?.Code.Value);
-                    }
-
                     // A reader without a catch: Expectation's size of the shape is unknown, never thrown.
                     Part other = new Box(4, 5, 6);
                     var expect = Expectation.Of(other.Faces(), other);

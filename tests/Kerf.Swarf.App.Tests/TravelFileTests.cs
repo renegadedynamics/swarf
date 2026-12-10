@@ -63,16 +63,21 @@ public sealed class TravelFileTests
     // gained Boxed.Holding, a box read only as how far is far enough, which carries no note. Text only. All seven codes moved
     // on 9 December 2026 (kerf/0.11-early, on Kerf 0.11.0-offline.1): the exported code is written in Kerf 0.11.0's names
     // (R1, ANG, R2, D3) and keeps every Kerf result's warnings (A1b-K's Result, Warned.Kept); the files' figures held, so
-    // what each builds is as it was. Text only, worked out on LF text.
+    // what each builds is as it was. Text only, worked out on LF text. All seven codes moved again on 10 December 2026
+    // (kerf/0.11.0, on the released Kerf 0.11.0): the code they carry reads Kerf's refusals and bugs by Diagnostic.Whose
+    // and Kerf's failed results (KerfMarks, KerfRefused, Warned.Value; C10's *Changed*), the nut trap's and the holes'
+    // Booleans keep Kerf's result, and an Up-to-face split weighs the warning Kerf 0.11's split now carries
+    // (FeatureDepth.UpTo); the files' figures held, and the exported programs' sweeps build and run each, so what each
+    // builds is as it was. Text only, worked out on LF text.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("2E19878A856A0BB7", "4E2CDBEA69604476"),
-        ["constrained-link"] = ("4868D5322838EC2D", "4F408F78E163A0F0"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "D4641383E0EDC8AA"),
-        ["flange, the bolt holes suppressed"] = ("", "937A0CFAE0995E7C"),
-        ["hole-plate"] = ("271681622E0CE613", "451AA8C2107AA8F6"),
-        ["sketched-link"] = ("D594243C5B0E3BD1", "B83AB6D7E5BC1B4C"),
-        ["spacer"] = ("1318EA51B1C2CAD3", "72B4A0DF6E4D1B78"),
+        ["bracket"] = ("2E19878A856A0BB7", "533EC30CACC6D1B5"),
+        ["constrained-link"] = ("4868D5322838EC2D", "1A9A908507C889FC"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "1F87B84850343368"),
+        ["flange, the bolt holes suppressed"] = ("", "BA7487F8E8CE6100"),
+        ["hole-plate"] = ("271681622E0CE613", "BA1B67B57DC4831D"),
+        ["sketched-link"] = ("D594243C5B0E3BD1", "32D39957C759B331"),
+        ["spacer"] = ("1318EA51B1C2CAD3", "13FF3042B4A0DEB5"),
     };
 
     [Fact]
@@ -235,8 +240,8 @@ public sealed class TravelFileTests
     // code in Kerf 0.11.0's names, Kerf's results kept. Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "B437D5DBAD8873B9", ["constrained-link"] = "4F408F78E163A0F0", ["hole-plate"] = "451AA8C2107AA8F6",
-        ["sketched-link"] = "5AAE6BC7E94BC895", ["spacer"] = "CEC439E56DA8F3DC",
+        ["bracket"] = "437BD132CAF0560D", ["constrained-link"] = "1A9A908507C889FC", ["hole-plate"] = "BA1B67B57DC4831D",
+        ["sketched-link"] = "88AB7457E1E806D6", ["spacer"] = "32A36674B8F020E4",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

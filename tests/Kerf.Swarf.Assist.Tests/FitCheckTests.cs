@@ -340,10 +340,10 @@ public sealed class FitCheckTests(ITestOutputHelper output)
     {
         // The same bolt moved a quarter pitch (0.2 mm) along its axis: its flanks are 0.2 × cos 30° = 0.17 mm across a 0.1 mm
         // gap, so it meets the hole's. Kerf 0.9.0 may refuse that intersection (docs/kerf-requests.md, 43): then the pair is
-        // said as not checked, naming the thread. From Kerf 0.11.0 (its decision 7703, boolean.made-again-closed) Kerf may
-        // instead intersect them with a warning that it made the intersection again to close its faces' gaps, which Swarf takes
-        // as leaving it in doubt (Checks.Doubts): then the pair is said as not checked, the intersection in doubt. Either way
-        // it is loud, never the thread's fit and never clear.
+        // said as not checked, naming the thread. From Kerf 0.11.0 (its decision 3022, boolean.made-again-closed) Kerf may
+        // instead intersect them with a warning that it made the intersection again to close its faces' gaps; where that
+        // warning doesn't say the result is exact (decision 3088), Swarf takes it as leaving the intersection in doubt
+        // (Checks.Doubts): then the pair is said as not checked. Either way it is loud, never the thread's fit and never clear.
         var plate = Box(20, 20, 10, "plate");
         var hole = Node.Create("op.hole", Registry.Default.Find("op.hole")!.Version, ("at", Literals.Vector(0, 0, 10)), ("target", new NodeReference(plate.Id)),
             ("kind", Choice("threaded")), ("thread", Choice("M5"))).WithName("tapped");

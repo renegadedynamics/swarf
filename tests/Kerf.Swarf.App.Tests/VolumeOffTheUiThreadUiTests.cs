@@ -140,12 +140,19 @@ public sealed class VolumeOffTheUiThreadUiTests
     {
         // A node shown whose result is a solid never measured finely (the leaning bowl shelled inside 2 mm, some seconds to
         // measure): Measure's size of it waits for that volume. Overtaken by showing a box instead, it stops at once, under
-        // its own cancellation, and the box's size follows within a moment, not after the bowl's measure ends.
+        // its own cancellation, and the box's size follows within a moment, not after the bowl's measure ends. Kerf 0.11
+        // measures the bowl in a quarter of a second (7.6 s before), so its measure is made as slow as it was, by a stand-in
+        // that doesn't stop when cancelled, as Kerf's integration doesn't (Kerf request 61).
         var plate = Op("part.box", "plate", ("length", new Literal(new NumberValue(40, Dimension.Length))), ("width", new Literal(new NumberValue(30, Dimension.Length))),
                        ("height", new Literal(new NumberValue(10, Dimension.Length))));
         var slot = Op("part.box", "slot", ("length", new Literal(new NumberValue(4, Dimension.Length))), ("width", new Literal(new NumberValue(3, Dimension.Length))),
                       ("height", new Literal(new NumberValue(1, Dimension.Length))));
         var bowl = KerfBowlShell(-2);
+        Volumes.StandIns.Add(bowl, () =>
+        {
+            Thread.Sleep(8000);
+            return Kerf.Measurement.MeasureOperations.IntegrateVolume((Kerf.Topology.Shape)bowl.Shape, new Kerf.Measurement.MassOptions { Tolerance = 1e-10 }).Value;
+        });
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 1200, Content = view };
         window.Show();

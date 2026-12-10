@@ -133,7 +133,9 @@ static partial class Boxes
             // Kerf refused the box, and marked the refusal as its own: an unknown box, which every reader already says in
             // its own words (C32), never a fault in Swarf at whichever reader asked first. A bug in Kerf, or anything Kerf
             // doesn't mark, goes on as thrown, to be said as whose it is.
-            return Boxed.Refusal(((Kerf.ResultFailureException)Unwrapped(e)).Error);
+            return Boxed.Refusal(Unwrapped(e) is Kerf.ResultFailureException failure
+                ? failure.Error
+                : Kerf.Diagnostic.Error(Kerf.DiagnosticCode.InvalidArgument, $"{Unwrapped(e).GetType().Name}: {Unwrapped(e).Message}"));
         }
 
         // Kerf says itself whether the box is known (from Kerf 0.10.0-offline.22, its decision 5051), and so whether it is
@@ -148,11 +150,18 @@ static partial class Boxes
         };
     }
 
-    /// <summary>Whether an exception from Kerf's box is Kerf's own refusal by Kerf's own verdict (from Kerf 0.11,
-    /// <c>Diagnostic.Whose</c>, its decision 3035): its failure, thrown where no result could be returned, and not a bug.
-    /// Told by the exception alone, so the same in every build.</summary>
+    /// <summary>Whether an exception from Kerf's box is Kerf's own refusal: by Kerf's own verdict (from Kerf 0.11,
+    /// <c>Diagnostic.Whose</c>, its decision 3035) its failure, thrown where no result could be returned, and not a bug; or
+    /// one of the kernel's argument errors not of a bug's kind, which Kerf 0.11 calls the caller's (its decision 3034) and
+    /// Swarf reads, as before, as Kerf refusing what the model asked (as <c>KerfMarks.Refusal</c> does). Told by the
+    /// exception alone, so the same in every build.</summary>
     public static bool Refuses(System.Exception e) =>
-        e is not System.OperationCanceledException && Kerf.Diagnostic.Whose(e) == Kerf.Whose.Refusal;
+        e is not System.OperationCanceledException
+        && (Kerf.Diagnostic.Whose(e) == Kerf.Whose.Refusal || KernelArgument(Unwrapped(e)) && Unwrapped(e) is not System.ArgumentOutOfRangeException);
+
+    // One of the kernel's own argument errors (its internal types, told by the interface they share).
+    private static bool KernelArgument(System.Exception e) =>
+        e is System.ArgumentException && System.Linq.Enumerable.Any(e.GetType().GetInterfaces(), i => i.FullName == "Kerf.Engine.Foundation.IKernelArgumentError");
 
     // What a wrapper holds (a reflected call's, a task's of one), as Kerf's Whose reads it.
     private static System.Exception Unwrapped(System.Exception e)

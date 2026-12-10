@@ -34,6 +34,20 @@ how to use it all.
 - **On Linux, Use Swarf in Claude Code** gives the command for the `swarf` released on its own, as the one inside the
   AppImage moves each time it starts.
 
+### Kerf 0.11.0
+
+- **Swarf is built on Kerf 0.11.0,** Kerf's one rename before 1.0. The C# Swarf exports uses its names (`Angle` for
+  every angle, `Placement`, `Axis3D`, `GeometryKind`, `Text.Make` with `ModelTextOptions`, …), so a program exported by
+  an earlier Swarf needs those changes to build against it.
+- **A chamfer by a length and an angle is at that angle** to its first face wherever the faces meet, or Kerf says it
+  can't be made. Before, it was at that angle only where the faces met square, and Swarf warned elsewhere; the warning
+  has gone.
+- **Kerf's warnings travel with the shapes they're about,** so each is said once, by the node that met it, however the
+  shape is used after.
+- **Check fit trusts a Boolean Kerf made again and says is exact,** where before it called the pair not checked.
+- **Placing a part says the overlap isn't known where Kerf's Boolean warns,** as it now passes those warnings on: a box
+  placed flush on the outside floor of a shelled bowl was said to overlap 1% less than it did.
+
 ### Kerf 0.9.0
 
 - **Swarf is built on Kerf 0.9.0.** Thickening a curved face inwards past its centre, and extruding, revolving,

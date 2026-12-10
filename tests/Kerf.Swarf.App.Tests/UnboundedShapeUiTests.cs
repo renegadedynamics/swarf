@@ -143,7 +143,7 @@ public sealed class UnboundedShapeUiTests
 
             // The damaged bowl as the node's result, as a Kerf fault could give it.
             var bowl = Bowl();
-            Assert.True(bowl.Bounds().Value.IsInfinite);
+            Assert.Equal("measurement.box-unknown", bowl.Bounds().Error!.Code.Value); // from Kerf 0.11, its decision 3036
             store.Dispatch(s => Commands.Select(Commands.WithResults(s, s.Graph, new Dictionary<NodeId, Value>(s.Results) { [node.Id] = new PartValue(bowl) }, evaluating: false), node.Id));
             await Settle(view, () => view.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Name == "Property.Size"));
 

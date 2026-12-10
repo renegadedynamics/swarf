@@ -74,21 +74,23 @@ public sealed class ChamferAndScaleTests
         var down = 2 * Math.Tan(Math.PI / 6);
         Assert.Equal(8000 - 20 * down, cut.Volume, 6);
         Assert.Equal(10 - down, cut.Faces().GroupBy(Axis3D.YAxis).First().First().Bounds().Value.Maximum.Z, 6);
-        Assert.DoesNotContain(((PartValue)await Last(box, Chamfer(box, "angle", 2, Top, angle: 30))).Warnings, w => w.Code == BuiltIn.ChamferNotSquare); // a square edge
     }
 
     [Fact]
-    public async Task An_angle_where_the_faces_dont_meet_square_warns_with_the_angle_they_meet_at()
+    public async Task An_angle_where_the_faces_dont_meet_square_is_the_angle_asked()
     {
-        // A box whose sides are drafted 10° about its foot: they meet the top at 100°, and the angle can't be the bevel's.
+        // A box whose sides are drafted 10° about its foot: they meet the top at 100°. From Kerf 0.11 a chamfer by a length
+        // and an angle is at that angle to its first face wherever the faces meet (Kerf's decision on 3D chamfers by an
+        // angle), so Swarf no longer warns that it isn't: each bevel is at 30° to the top.
         var box = Box(20, 20, 20);
         var drafted = Node("op.draft", ("faces", Select("select.faces", Ref(box), ".GroupBy(Axis.Z)[1]")), ("angle", Deg(10)), ("plane", PlaneOf("XY", -10)));
         var chamfer = Node("op.chamfer", ("edges", Select("select.edges", Ref(drafted), Top)), ("kind", Choice("angle")), ("length", Mm(1)),
             ("angle", Deg(30)), ("face", Select("select.faces", Ref(drafted), Top)));
         var part = Assert.IsType<PartValue>(await Last(box, drafted, chamfer));
-        var warning = Assert.Single(part.Warnings, w => w.Code == BuiltIn.ChamferNotSquare);
-        Assert.Contains("the faces meet at 100°, not square", warning.Message, StringComparison.Ordinal);
-        Assert.StartsWith("For a bevel at 30° there, choose Two lengths with a Second length of", warning.Try, StringComparison.Ordinal);
+        var bevels = part.Part.Faces().Select(f => Math.Acos(Math.Clamp(f.NormalAt(f.Center()).Dot(new Kerf.Geometry.Vector3D(0, 0, 1)), -1, 1)) * 180 / Math.PI)
+                         .Where(a => a is > 20 and < 40).ToList();
+        Assert.Equal(4, bevels.Count);
+        Assert.All(bevels, a => Assert.Equal(30, a, 6));
     }
 
     [Fact]
