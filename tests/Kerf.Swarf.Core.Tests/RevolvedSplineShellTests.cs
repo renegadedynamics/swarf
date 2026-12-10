@@ -99,7 +99,7 @@ public sealed class RevolvedSplineShellTests
         Assert.InRange(shell.Volume, expected * (1 - 2e-7), expected * (1 + 2e-7));
 
         // The wall: the inside's offset face, at a grid of points, each the thickness from the side (r = √(x² + z²) about Y).
-        var inside = shell.Faces().Where(f => f.GeomType == GeometryKind.Offset).ToList();
+        var inside = shell.Faces().Where(f => f.GeometryKind == GeometryKind.Offset).ToList();
         Assert.NotEmpty(inside);
         var worst = 0.0;
         foreach (var face in inside)
@@ -197,7 +197,7 @@ public sealed class RevolvedSplineShellTests
         var last = results[nodes[^1].Id];
         Say(last);
         var made = Assert.IsType<PartValue>(last);
-        Assert.Contains(made.Part.Faces(), f => f.GeomType == GeometryKind.Offset);
+        Assert.Contains(made.Part.Faces(), f => f.GeometryKind == GeometryKind.Offset);
         // The figure shown is the fine one: the whole integrated to 1e-10, or, joined to a box apart (two bodies), the sum of
         // each's (Volumes): the shell's own 7126.212684 and the box's 1000, where the two integrated as one read 8126.212630
         // (6.6e-9 apart, both 2.6e-7 from Pappus; the sum is the shell's figure exactly).
@@ -304,7 +304,7 @@ public sealed class RevolvedSplineShellTests
         var side = Leaning.Select(p => P(p.R, p.Z)).ToList();
         var outline = new Curve().Add([new Bezier(side), new Polyline(side[^1], P(0, Height), P(0, 0), side[0])]).Value;
         var bowl = Kerf.Modeling.Operations.Revolve(Kerf.Modeling.Operations.FillOutline(outline).Value, Axis3D.YAxis, Angle.FromDegrees(360)).Value;
-        var top = bowl.Faces().Where(f => f.GeomType == GeometryKind.Plane).MaxBy(f => f.Center().Y)!;
+        var top = bowl.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Y)!;
         return Kerf.Modeling.Operations.Offset(bowl, t, new Kerf.Modeling.ModelOffsetOptions { Openings = [top] }).Value;
     }
 
@@ -318,7 +318,7 @@ public sealed class RevolvedSplineShellTests
         var shell = Node("op.shell", ("openings", Select("select.faces", Ref(round), ".GroupBy(Axis.Z).Last()")), ("thickness", Mm(2)), ("side", Choice("inside")));
         var results = await new Evaluator().Evaluate(await Filled(Graph.Of(box, round, shell)), Token);
         var made = Assert.IsType<PartValue>(results[shell.Id]);
-        Assert.DoesNotContain(made.Part.Faces(), f => f.GeomType == GeometryKind.Offset);
+        Assert.DoesNotContain(made.Part.Faces(), f => f.GeometryKind == GeometryKind.Offset);
         var shown = Operations.Volumes.Of(made.Part);
         Assert.True(shown.Confirmed);
         Assert.Equal(made.Part.Volume, shown.Value);
@@ -364,7 +364,7 @@ public sealed class RevolvedSplineShellTests
 
         if (value is PartValue p)
         {
-            o?.WriteLine(FormattableString.Invariant($"built: {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges, {p.Part.Volume:R} mm³, faces {string.Join(" ", p.Part.Faces().Select(f => f.GeomType))}"));
+            o?.WriteLine(FormattableString.Invariant($"built: {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges, {p.Part.Volume:R} mm³, faces {string.Join(" ", p.Part.Faces().Select(f => f.GeometryKind))}"));
         }
 
         foreach (var w in value.Warnings)

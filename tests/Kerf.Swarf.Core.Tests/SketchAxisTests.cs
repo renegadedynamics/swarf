@@ -142,7 +142,7 @@ public sealed class SketchAxisTests
         var graph = Linked(sketch, Revolve(Ref(sketch), null));
         var part = Assert.IsType<PartValue>((await Results(graph))[graph.Nodes[^1].Id]);
         Assert.Equal(AboutVertical, part.Part.Volume, 6);
-        var box = part.Part.Bounds();
+        var box = part.Part.Bounds().Value;
         Assert.Equal(5, box.Minimum.Z, 6); // along the axis, Z: the square's own y from 5 to 15
         Assert.Equal(15, box.Maximum.Z, 6);
         Assert.Equal(-20, box.Minimum.X, 3);
@@ -167,7 +167,7 @@ public sealed class SketchAxisTests
         var graph = Linked(sketch, placed, Revolve(Ref(placed), null));
         var part = Assert.IsType<PartValue>((await Results(graph))[graph.Nodes[^1].Id]);
         Assert.Equal(AboutVertical, part.Part.Volume, 6);
-        Assert.Equal(15, part.Part.Bounds().Maximum.Z, 6);
+        Assert.Equal(15, part.Part.Bounds().Value.Maximum.Z, 6);
 
         var offset = Node("op.offset", ("shape", Ref(sketch)), ("distance", Mm(-1)));
         var shrunk = Linked(sketch, offset, Revolve(Ref(offset), SketchFrame.Horizontal));
@@ -217,7 +217,7 @@ public sealed class SketchAxisTests
             Assert.Equal(part is null ? AboutVertical : AboutHorizontal, app.Part.Volume, 6);
             var exported = Assert.IsAssignableFrom<Part>(Run(code, tilt));
             Assert.Equal(app.Part.Volume, exported.Volume, 9);
-            var (a, b) = (app.Part.Bounds(), exported.Bounds());
+            var (a, b) = (app.Part.Bounds().Value, exported.Bounds().Value);
             Assert.True(Math.Abs(a.Minimum.Y - b.Minimum.Y) < 1e-6 && Math.Abs(a.Maximum.Z - b.Maximum.Z) < 1e-6 && Math.Abs(a.Minimum.X - b.Minimum.X) < 1e-6,
                 $"At a height of {tilt} mm: the app's bounds {a.Minimum}–{a.Maximum}, the export's {b.Minimum}–{b.Maximum}");
         }
@@ -246,6 +246,6 @@ public sealed class SketchAxisTests
         var app = Assert.IsType<PartValue>((await Results(graph))[graph.Nodes[^1].Id]);
         var exported = Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(graph)));
         Assert.Equal(app.Part.Volume, exported.Volume, 9);
-        Assert.Equal(app.Part.Bounds().Minimum.Y, exported.Bounds().Minimum.Y, 6);
+        Assert.Equal(app.Part.Bounds().Value.Minimum.Y, exported.Bounds().Value.Minimum.Y, 6);
     }
 }

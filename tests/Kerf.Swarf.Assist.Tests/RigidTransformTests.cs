@@ -64,7 +64,7 @@ public sealed class RigidTransformTests
 
     private static Face Side(Part p) => p.Faces().Where(f => f.TryGetPlane(out _) && f.NormalAt().Y < -0.5).MaxBy(f => f.Area)!;
 
-    private static Face Round(Part p) => p.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
+    private static Face Round(Part p) => p.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
 
     private static Part TiltedTop() => new(global::Kerf.Construction.Primitives.Box(60, 30, 8).Value.Shape.Moved(Placement.Translation(new Vector3D(-30, -15, 0))).Rotated(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)), Angle.FromDegrees(12)));
 

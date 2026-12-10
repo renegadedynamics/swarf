@@ -238,7 +238,7 @@ public sealed class ThreadTableTests(ITestOutputHelper output)
         var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
         var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, major)));
         var bolt = head.Add([shank.Shape]).Value;
-        var face = bolt.Faces().Where(f => f.GeomType == GeometryKind.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
+        var face = bolt.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
         var what = $"bolt {key} {(length > 0 ? $"{length:0.##} mm" : "whole")}, allowance {allowance}, {(left ? "left" : "right")}";
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try

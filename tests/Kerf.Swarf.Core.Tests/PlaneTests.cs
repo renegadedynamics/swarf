@@ -169,7 +169,7 @@ public sealed class PlaneTests
     public void A_curved_face_isnt_a_plane()
     {
         var cylinder = new Cylinder(5, 10);
-        Assert.Null(Planes.FrameOf(cylinder.Faces().First(f => f.GeomType == GeometryKind.Cylinder)));
+        Assert.Null(Planes.FrameOf(cylinder.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder)));
     }
 
     // ----- Conversion, in the graph
@@ -183,8 +183,8 @@ public sealed class PlaneTests
         var side = Select("select.faces", Up, ".GroupBy(Axis.X).Last()");
         var whole = PartOf(await Last(box, moved, Node("op.mirror", ("shape", Up), ("plane", side), ("result", Choice("join")), ("target", Ref(moved)))));
         Assert.Equal(320, whole.Volume, 6);
-        Assert.Equal(0, whole.Bounds().Minimum.X, 6);
-        Assert.Equal(20, whole.Bounds().Maximum.X, 6);
+        Assert.Equal(0, whole.Bounds().Value.Minimum.X, 6);
+        Assert.Equal(20, whole.Bounds().Value.Maximum.X, 6);
     }
 
     [Fact]
@@ -197,8 +197,8 @@ public sealed class PlaneTests
         var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up));
         var bore = Select("select.faces", Up, ".Where(GeomType.Cylinder)");
         var turned = PartOf(await Last(plate, drill, placed, bored, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(180)))));
-        Assert.Equal(5, turned.Bounds().Minimum.X, 6);
-        Assert.Equal(35, turned.Bounds().Maximum.X, 6);
+        Assert.Equal(5, turned.Bounds().Value.Minimum.X, 6);
+        Assert.Equal(35, turned.Bounds().Value.Maximum.X, 6);
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public sealed class PlaneTests
         var edge = Select("select.edges", Up, ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()");
         var turned = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", edge), ("angle", Deg(90)))));
         Assert.Equal(1000, turned.Volume, 6);
-        var b = turned.Bounds();
+        var b = turned.Bounds().Value;
         Assert.Equal(-5, b.Minimum.X, 6);
         Assert.Equal(5, b.Maximum.X, 6);
         Assert.Equal(5, b.Minimum.Z, 6);
@@ -322,7 +322,7 @@ public sealed class PlaneTests
         {
             var (nodes, bore) = Drilled(down);
             var bored = PartOf(await Last(nodes));
-            var face = bored.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
+            var face = bored.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
             raw.Add(face.AxisOfRotation!.Value.Direction.Z);
             Near([0, 0, 1], Given(Planes.AxisOfFaces(new ShapeList<Face>([face]), "Axis")).Direction, down ? "drilled down" : "drilled up");
             parts.Add(PartOf(await Last([.. nodes, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(90)))])));
@@ -334,7 +334,7 @@ public sealed class PlaneTests
         // y −23 to 7, both times.
         foreach (var turned in parts)
         {
-            var b = turned.Bounds();
+            var b = turned.Bounds().Value;
             Assert.Equal(-2, b.Minimum.X, 6);
             Assert.Equal(18, b.Maximum.X, 6);
             Assert.Equal(-23, b.Minimum.Y, 6);
@@ -347,7 +347,7 @@ public sealed class PlaneTests
     {
         var cylinder = new Cylinder(5, 10).Translated(new Vector3D(3, 4, 0));
         var mirrored = cylinder.Mirrored(Frame3D.XY);
-        Face Side(Part p) => p.Faces().First(f => f.GeomType == GeometryKind.Cylinder);
+        Face Side(Part p) => p.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
         Assert.True(Side(cylinder).AxisOfRotation!.Value.Direction.Z * Side(mirrored).AxisOfRotation!.Value.Direction.Z < 0, "the surfaces' own axes are opposite");
         var a = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(cylinder)]), "Axis"));
         var b = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(mirrored)]), "Axis"));
@@ -390,7 +390,7 @@ public sealed class PlaneTests
         // from above, towards +Y; negative towards −Y.
         var block = Node("op.move", ("shape", Up), ("by", Vector(10, 0, 0)));
         var pattern = PartOf(await Last(Box(2, 2, 2), block, Node("op.pattern-circle", ("shape", Up), ("count", Plain(3)), ("axis", AxisOf("Z")), ("angle", Deg(angle)))));
-        var b = pattern.Bounds();
+        var b = pattern.Bounds().Value;
         Assert.Equal(angle > 0 ? 11 : 1, b.Maximum.Y, 6);
         Assert.Equal(angle > 0 ? -1 : -11, b.Minimum.Y, 6);
 
@@ -398,7 +398,7 @@ public sealed class PlaneTests
         // square, below the axis in y, swings down in z; negative swings it up.
         var about = Call("axis.through", ("axis", AxisOf("X")), ("point", Vector(0, 5, 0)));
         var revolved = PartOf(await Last(Rect(2, 2), Node("op.revolve", ("sketch", Up), ("axis", about), ("angle", Deg(angle)))));
-        var r = revolved.Bounds();
+        var r = revolved.Bounds().Value;
         Assert.True(angle > 0 ? r.Maximum.Z < 1e-6 && r.Minimum.Z < -3 : r.Minimum.Z > -1e-6 && r.Maximum.Z > 3, $"z from {r.Minimum.Z} to {r.Maximum.Z}");
     }
 

@@ -233,7 +233,7 @@ public static partial class Measuring
 
         if (shape.TryAs<Edge>(out var edge))
         {
-            switch (edge.GeomType)
+            switch (edge.GeometryKind)
             {
                 case GeometryKind.Line:
                     return new Straight(shape, name, V.Of(edge.StartPoint()), V.Of(edge.EndPoint()));
@@ -248,17 +248,17 @@ public static partial class Measuring
         if (shape.TryAs<Face>(out var face))
         {
             var centre = V.Of(face.Center());
-            if (face.GeomType == GeometryKind.Plane)
+            if (face.GeometryKind == GeometryKind.Plane)
             {
                 return new Flat(shape, name, centre, V.Of(face.NormalAt()));
             }
 
-            if (face.GeomType == GeometryKind.Cylinder && face.AxisOfRotation is { } axis && face.Radius is { } r)
+            if (face.GeometryKind == GeometryKind.Cylinder && face.AxisOfRotation is { } axis && face.Radius is { } r)
             {
                 // The axis's point at the hole's top rim (the highest of its circles' centres), so a line drawn from it
                 // lies across the face a maker looks at rather than buried halfway down; or level with its middle.
                 var along = V.Of(axis.Direction);
-                var rims = face.Edges().Where(e => e.GeomType == GeometryKind.Circle).Select(e => e.ArcCenter).OfType<Point3D>().Select(p => V.Of(p)).ToList();
+                var rims = face.Edges().Where(e => e.GeometryKind == GeometryKind.Circle).Select(e => e.ArcCenter).OfType<Point3D>().Select(p => V.Of(p)).ToList();
                 var at = rims.Count > 0 ? rims.OrderByDescending(p => Math.Round(p.Z, 6)).ThenByDescending(p => p.Dot(along)).First() : Foot(centre, V.Of(axis.Origin), along);
                 return new Round(shape, name, at, along, r, true);
             }
@@ -391,18 +391,18 @@ public static partial class Measuring
             {
                 if (thing.Shape.TryAs<Edge>(out var edge))
                 {
-                    return new Measurement($"{title}, {Words(edge.GeomType)}", [new("Length", L(edge.Length))], $"{Capital(thing.Name)}: {L(edge.Length)} long");
+                    return new Measurement($"{title}, {Words(edge.GeometryKind)}", [new("Length", L(edge.Length))], $"{Capital(thing.Name)}: {L(edge.Length)} long");
                 }
 
                 var face = thing.Shape.As<Face>();
                 var readings = new List<Reading> { new("Area", Area(settings, face.Area)) };
-                if (face.GeomType == GeometryKind.Sphere && face.Radius is { } r)
+                if (face.GeometryKind == GeometryKind.Sphere && face.Radius is { } r)
                 {
                     readings.Insert(0, new Reading("Diameter", L(2 * r)));
                     readings.Insert(1, new Reading("Radius", L(r)));
                 }
 
-                return new Measurement($"{title}, {Words(face.GeomType)}", readings, $"{Capital(thing.Name)}: {Area(settings, face.Area)}");
+                return new Measurement($"{title}, {Words(face.GeometryKind)}", readings, $"{Capital(thing.Name)}: {Area(settings, face.Area)}");
             }
         }
     }
@@ -412,12 +412,12 @@ public static partial class Measuring
     private static Reading? Outline(Face face, Settings settings)
     {
         var edges = face.OuterWire().Value.Edges();
-        if (edges.Count == 1 && edges[0].GeomType == GeometryKind.Circle && edges[0].Radius is { } radius && Math.Abs(edges[0].Length - 2 * Math.PI * radius) < 1e-6 * Math.Max(1, edges[0].Length))
+        if (edges.Count == 1 && edges[0].GeometryKind == GeometryKind.Circle && edges[0].Radius is { } radius && Math.Abs(edges[0].Length - 2 * Math.PI * radius) < 1e-6 * Math.Max(1, edges[0].Length))
         {
             return new Reading("Outline, a circle", Length(settings, 2 * radius), "across");
         }
 
-        if (edges.Count != 4 || edges.Any(e => e.GeomType != GeometryKind.Line))
+        if (edges.Count != 4 || edges.Any(e => e.GeometryKind != GeometryKind.Line))
         {
             return null;
         }

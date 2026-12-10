@@ -297,7 +297,7 @@ public sealed class NumberUnitTests
         Assert.Equal("(wall × 2, 0.5 in, inputs.length − 1 in)", Expressions.Write(graph, moved.Id, graph[moved.Id].Arguments["by"]));
 
         var part = Assert.IsType<PartValue>((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[moved.Id]).Part;
-        var bounds = part.Bounds();
+        var bounds = part.Bounds().Value;
         Assert.Equal(4 - 12.7, bounds.Minimum.X, 6); // centred on the origin, then moved by 4 mm
         Assert.Equal(12.7 - 5, bounds.Minimum.Y, 6);
 

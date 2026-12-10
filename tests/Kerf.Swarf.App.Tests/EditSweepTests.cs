@@ -1374,7 +1374,7 @@ public sealed class EditSweepTests
         static string Shape(ModelShape shape)
         {
             var (faces, edges) = (shape.Faces().Count, shape.Edges().Count);
-            var bounds = shape.Bounds();
+            var bounds = shape.Bounds().Value;
             return faces == 0 && edges == 0 ? "empty"
                 : $"{faces}f {edges}e area {F(shape.Area)} from {F(bounds.Minimum.X)},{F(bounds.Minimum.Y)},{F(bounds.Minimum.Z)} " +
                   $"to {F(bounds.Maximum.X)},{F(bounds.Maximum.Y)},{F(bounds.Maximum.Z)}";

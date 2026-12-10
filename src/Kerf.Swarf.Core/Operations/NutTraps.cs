@@ -143,7 +143,7 @@ public static class NutTraps
     {
         var line = (Shape)Warned.Kept(global::Kerf.Construction.ShapeFactory.Line(from, from + direction * length)).Value;
         var found = new System.Collections.Generic.List<(double From, double To)>();
-        foreach (var piece in target.Shape.Intersect(new[] { line }))
+        foreach (var piece in new[] { Warned.Kept(global::Kerf.Booleans.BooleanOperations.Intersect([(Shape)target.Shape], [line])).Value.Shape })
         {
             foreach (var edge in piece.Edges())
             {
@@ -602,7 +602,7 @@ public static class NutTraps
             var unsure = false;
             foreach (var face in here.Faces())
             {
-                if (face.GeomType != GeometryKind.Plane)
+                if (face.GeometryKind != GeometryKind.Plane)
                 {
                     continue;
                 }
@@ -633,7 +633,7 @@ public static class NutTraps
                 {
                     // A plain rectangle or circle is its box; anything else may be narrower than its box.
                     var edges = face.Edges();
-                    var plain = edges.Count == 4 && edges.All(e => e.GeomType == GeometryKind.Line) || edges.All(e => e.GeomType == GeometryKind.Circle);
+                    var plain = edges.Count == 4 && edges.All(e => e.GeometryKind == GeometryKind.Line) || edges.All(e => e.GeometryKind == GeometryKind.Circle);
                     if (plain)
                     {
                         return (Open, large);
@@ -746,7 +746,7 @@ public static class NutTraps
         var point = At(frame, 0, 0, -depth);
         foreach (var face in target.Faces())
         {
-            if (face.GeomType != GeometryKind.Plane || !Checks.Within(face, point, 1e-4, "which face is the nut trap's floor"))
+            if (face.GeometryKind != GeometryKind.Plane || !Checks.Within(face, point, 1e-4, "which face is the nut trap's floor"))
             {
                 continue;
             }

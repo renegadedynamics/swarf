@@ -4,9 +4,9 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Kerf from NuGet (C5); collections (C15) -->
-    <PackageVersion Include="Kerf.Modeling" Version="0.11.0-offline.1" />
+    <PackageVersion Include="Kerf.Modeling" Version="0.11.0" />
     <!-- The constraint solver (C20), versioned with Kerf since 0.8.0 -->
-    <PackageVersion Include="Kerf.Sketching" Version="0.11.0-offline.1" />
+    <PackageVersion Include="Kerf.Sketching" Version="0.11.0" />
     <PackageVersion Include="Schematiq.Collections" Version="1.0.0-beta.1" />
     <!-- MCP, for assistants on the open sheet (C21): the official C# SDK, Apache 2.0 (C2) -->
     <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.0" />

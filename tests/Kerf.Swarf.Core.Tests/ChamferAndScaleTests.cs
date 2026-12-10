@@ -164,7 +164,7 @@ public sealed class ChamferAndScaleTests
         var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("align", Choice("centre")));
         var drilled = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(pin)));
         var big = PartOf(await Last(plate, pin, drilled, Scale(drilled, 3)));
-        Assert.Contains(big.Faces(), f => f.GeomType == GeometryKind.Cylinder);
+        Assert.Contains(big.Faces(), f => f.GeometryKind == GeometryKind.Cylinder);
         Assert.Equal(27 * (1600 - Math.PI * 4 * 4), big.Volume, 4);
 
         var square = Rect(10, 10).WithArgument("plane", PlaneOf("XY", 5));

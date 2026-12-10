@@ -625,10 +625,9 @@ public static class Choose
         _ => Core.KerfFaults.Whose(e) == Core.FaultOf.Unknown ? Core.FaultOf.Unknown : Core.FaultOf.Swarf,
     };
 
-    // Whether Kerf marked a refusal as its own: Kerf.Modeling's failure, or the kernel's failure or argument error. Kerf's
-    // diagnostic of one it doesn't mark would call it a fault (engine.fault), so it is never said as Kerf refusing.
-    private static bool MarkedRefusal(Exception e) =>
-        e is ModelingException || Kerf.Diagnostic.IsKernelFailure(e) || Kerf.Diagnostic.IsKernelArgumentError(e);
+    // Whether Kerf marked a refusal as its own: Kerf.Modeling's failure, or the kernel's argument error (Core.KerfMarks).
+    // One it doesn't mark would read as a fault (kerf.engine-fault), so it is never said as Kerf refusing.
+    private static bool MarkedRefusal(Exception e) => e is ModelingException || Core.KerfMarks.Marked(e);
 
     /// <summary>What the bar and the step's message say of a failed search, after "Swarf couldn't find the rule …": whose
     /// it is, and whether to report it (<see cref="Reported"/>).</summary>
@@ -657,7 +656,7 @@ public static class Choose
         {
             Core.KerfFaulted f => f.Faults.Count > 0 ? f.Faults : f.Diagnostics,
             ModelingException m => [.. m.Diagnostics.Where(d => d.IsError)],
-            _ => [Kerf.Diagnostic.FromException(e)],
+            _ => [Core.KerfMarks.DiagnosticOf(e)],
         };
         return string.Join(", ", said.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal));
     }

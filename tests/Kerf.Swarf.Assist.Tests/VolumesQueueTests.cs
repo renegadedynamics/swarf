@@ -25,7 +25,7 @@ public sealed class VolumesQueueTests
         Kerf.Geometry.Point3D[] side = [P(20, 0), P(35, 10), P(30, 40), P(40, 60)];
         var outline = new Curve().Add([new Bezier(side), new Polyline(side[^1], P(0, 60), P(0, 0), side[0])]).Value;
         var bowl = Kerf.Modeling.Operations.Revolve(Kerf.Modeling.Operations.FillOutline(outline).Value, Axis3D.YAxis, Angle.FromDegrees(360)).Value;
-        var turned = bowl.Faces().Single(f => f.GeomType == GeometryKind.Revolution);
+        var turned = bowl.Faces().Single(f => f.GeometryKind == GeometryKind.Revolution);
         return [.. thicknesses.Select(t => Kerf.Modeling.Operations.Thicken([turned], t).Value)];
     }
 

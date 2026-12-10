@@ -144,7 +144,7 @@ public sealed class NumberFileTests
 
         var part = Assert.IsType<PartValue>((await new Evaluator().Evaluate(read, Token))[read.Nodes[0].Id], exactMatch: true).Part;
         Assert.Equal(side * side * side, part.Volume, 6);
-        Assert.Equal(x - side / 2, part.Bounds().Minimum.X, 6);
+        Assert.Equal(x - side / 2, part.Bounds().Value.Minimum.X, 6);
         var preview = await new Evaluator().Preview(read, read.Functions[0], Token);
         Assert.Equal(side * side * side, Assert.IsType<PartValue>(preview[read.Functions[0].Body[^1].Id]).Part.Volume, 6);
 

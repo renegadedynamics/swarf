@@ -796,7 +796,7 @@ public sealed class MeasureUiTests
         view.Store.Dispatch(s => Commands.View(s, v => v with { Exploded = (list, 1f) }));
         await Settle(view);
         var shape = Shown.ShapeOf(view.Store.State.ResultOf(block.Id))!;
-        int Facing(double z) => shape.Faces().Select((f, i) => (f, i)).First(p => p.f.GeomType == GeometryKind.Plane && Math.Abs(p.f.NormalAt().Z - z) < 1e-9).i;
+        int Facing(double z) => shape.Faces().Select((f, i) => (f, i)).First(p => p.f.GeometryKind == GeometryKind.Plane && Math.Abs(p.f.NormalAt().Z - z) < 1e-9).i;
         view.Store.Dispatch(s => Commands.Pick(s, new HashSet<ElementRef> { new(block.Id.Value, ElementKind.Face, Facing(1)), new(block.Id.Value, ElementKind.Face, Facing(-1)) }));
         await Settle(view);
 

@@ -24,8 +24,8 @@ public sealed class KerfFaultTests
 
     private static Diagnostic Error(string code, string words) => Diagnostic.Error(new DiagnosticCode(code), words);
 
-    // A fault as Kerf gives it: engine.fault, from an exception of a bug's kind.
-    private static Diagnostic Fault() => Diagnostic.FromException(new NullReferenceException("planted in a test"));
+    // A fault as Swarf reads one Kerf let out unmarked: kerf.engine-fault, from an exception of a bug's kind (KerfMarks).
+    private static Diagnostic Fault() => Kerf.Swarf.Core.KerfMarks.DiagnosticOf(new NullReferenceException("planted in a test"));
 
     private const string Own = "The corner at (10, 0, 0) can't be filleted with a radius of 1E-09: its arc would be 1.57E-09 long, shorter than the tolerance of 1E-06.";
     private const string Notice = "While trying a larger radius (2E-06) at the corner at (10, 0, 0), the kernel met a fault (a bug); its details follow.";
@@ -37,7 +37,7 @@ public sealed class KerfFaultTests
     {
         // The code Swarf reads is the one Kerf gives a bug's exception, so planting one here is what Kerf would send.
         Assert.Equal(KerfFaults.Fault, Fault().Code.Value);
-        Assert.True(Diagnostic.IsKernelBug(new NullReferenceException()));
+        Assert.True(Kerf.Swarf.Core.KerfMarks.BugKind(new NullReferenceException()));
     }
 
     [Fact]

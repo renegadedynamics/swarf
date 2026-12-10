@@ -158,7 +158,7 @@ public static class FreeCadDocument
             // where Kerf marked it so: one thrown inside Kerf that Kerf doesn't mark may be a refusal or a bug, and goes on, to be
             // said as a fault in Swarf or Kerf, to report (C10, as the search for a pick's rule says it).
             KerfFaults.Caught(e, threw, $"reading {where[0]} of {fileName}", asked: true);
-            if (threw == KerfThrew.Refusal && !(e is global::Kerf.Modeling.ModelingException || global::Kerf.Diagnostic.IsKernelFailure(e) || global::Kerf.Diagnostic.IsKernelArgumentError(e)))
+            if (threw == KerfThrew.Refusal && !(e is global::Kerf.Modeling.ModelingException || KerfMarks.Marked(e)))
             {
                 System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e).Throw();
             }

@@ -113,7 +113,7 @@ public static class Planes
             return NotAnAxis(input, Count(edges.Count, "edge"));
         }
 
-        return edges[0].GeomType == GeometryKind.Line
+        return edges[0].GeometryKind == GeometryKind.Line
             ? new AxisValue(Pointed(Axis3D.Of(edges[0])))
             : NotAnAxis(input, $"{Type(edges[0])} edge, which isn't straight");
     }
@@ -130,7 +130,7 @@ public static class Planes
             return NotAnAxis(input, Count(faces.Count, "face"));
         }
 
-        if (faces[0].GeomType is GeometryKind.Cylinder or GeometryKind.Cone && faces[0].AxisOfRotation is { } axis)
+        if (faces[0].GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone && faces[0].AxisOfRotation is { } axis)
         {
             return new AxisValue(Pointed(axis));
         }
@@ -377,7 +377,7 @@ public static class Planes
         string type;
         try
         {
-            type = shape.AsShape().GeomType switch
+            type = shape.AsShape().GeometryKind switch
             {
                 GeometryKind.Plane => "flat",
                 GeometryKind.Line => "straight",
@@ -505,13 +505,13 @@ public static class Planes
 
             /// <summary>One straight edge's axis, pointed by Swarf's rule.</summary>
             private static Axis3D EdgeAxis(ShapeList<Edge> edges) =>
-                Some(edges.Count, "edges") && edges.Count == 1 && edges[0].GeomType == GeometryKind.Line
+                Some(edges.Count, "edges") && edges.Count == 1 && edges[0].GeometryKind == GeometryKind.Line
                     ? Pointed(Axis3D.Of(edges[0]))
                     : throw new Refused("swarf.not-an-axis", "An axis is one straight edge.");
 
             /// <summary>One cylinder's or cone's axis, or one flat face's normal through its centre, pointed by Swarf's rule.</summary>
             private static Axis3D FaceAxis(ShapeList<Face> faces) =>
-                Some(faces.Count, "faces") && faces.Count == 1 && faces[0].GeomType is GeometryKind.Cylinder or GeometryKind.Cone && faces[0].AxisOfRotation is { } axis
+                Some(faces.Count, "faces") && faces.Count == 1 && faces[0].GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone && faces[0].AxisOfRotation is { } axis
                     ? Pointed(axis)
                     : faces.Count == 1 && faces[0].TryGetPlane(out _)
                     ? Pointed(Axis3D.Through(faces[0].Center(), faces[0].NormalAt()))

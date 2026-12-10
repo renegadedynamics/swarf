@@ -730,7 +730,7 @@ public static partial class BuiltIn
 
             var starts = faces.Where(f => Checks.Decided(q => f.IsInside(q, Holes.OnFace), points[n])).ToList();
             var whole = false;
-            var region = starts.All(f => f.GeomType == GeometryKind.Plane) ? behind : WithoutSliver(behind, starts, locations[n], radius, length, out whole);
+            var region = starts.All(f => f.GeometryKind == GeometryKind.Plane) ? behind : WithoutSliver(behind, starts, locations[n], radius, length, out whole);
             if (region.Volume > 1e-9)
             {
                 holes.Add(n + 1);
@@ -790,7 +790,7 @@ public static partial class BuiltIn
         {
             var mouth = (start * new Cylinder(radius * 1.01 + 1e-3, 2 * length)).Shape;
             var down = start.Frame.ZDirection * -length;
-            var under = starts.SelectMany(f => f.Intersect([mouth])).SelectMany(p => p.Faces()).Select(p => (Shape)((Solid)global::Kerf.Construction.Sweeps.Extrude(p, down).Value.Shape)).ToList();
+            var under = starts.SelectMany(f => Warned.Kept(global::Kerf.Booleans.BooleanOperations.Intersect([(Shape)f], [mouth])).Value.Shape.Faces()).Select(p => (Shape)((Solid)global::Kerf.Construction.Sweeps.Extrude(p, down).Value.Shape)).ToList();
             // Where Kerf's answer is in doubt, the whole is counted, as where it can't be worked out. With no patch of the
             // start face inside the mouth, there is no sliver to take off, and what is behind is exact.
             if (under.Count == 0)

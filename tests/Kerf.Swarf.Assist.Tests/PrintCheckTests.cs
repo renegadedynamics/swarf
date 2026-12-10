@@ -330,7 +330,7 @@ public sealed class PrintCheckTests : IDisposable
         Assert.True(after.WayUp.Doubt is null, $"{why}: {after.WayUp.Doubt}");
         Assert.True(after.File.Turned, why);
         var down = after.Printed.Faces()[after.WayUp.Face!.Value];
-        Assert.True(down.Edges().Any(e => e.GeomType == GeometryKind.Circle), $"{why}: the face down has no mark");
+        Assert.True(down.Edges().Any(e => e.GeometryKind == GeometryKind.Circle), $"{why}: the face down has no mark");
         Assert.True(after.WayUp.Above <= PrintGeometry.OnBed, $"{why}: the face is {after.WayUp.Above} mm above the bed");
         Assert.Equal(0, Heights(after.File.Data).Item1, 3);
     }

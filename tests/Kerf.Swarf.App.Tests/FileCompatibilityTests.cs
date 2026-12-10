@@ -618,7 +618,7 @@ public sealed class FileCompatibilityTests
             var part = Assert.IsType<PartValue>(made);
             Assert.True(part.Warnings.Count == 0, $"{id}: {string.Join("; ", part.Warnings.Select(w => w.Message))}");
             // A draft about its sides' middle keeps the volume and widens the box; anything else changes the volume.
-            var (before, after) = (box.Part.Bounds(), part.Part.Bounds());
+            var (before, after) = (box.Part.Bounds().Value, part.Part.Bounds().Value);
             Assert.True(Math.Abs(box.Part.Volume - part.Part.Volume) > 1 || Math.Abs(before.Size.X - after.Size.X) > 1e-3, $"{id}: the box unchanged");
         }
     }

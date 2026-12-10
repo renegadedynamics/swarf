@@ -53,7 +53,7 @@ public sealed class HoleHereTests
     // Where the hole is: the centre of its rim, the smallest round edge.
     private static Vector2 HoleAt(Part drilled)
     {
-        var rim = drilled.Edges().Where(e => e.GeomType == GeometryKind.Circle).OrderBy(e => e.Radius).First();
+        var rim = drilled.Edges().Where(e => e.GeometryKind == GeometryKind.Circle).OrderBy(e => e.Radius).First();
         var c = rim.ArcCenter!.Value;
         return new Vector2((float)c.X, (float)c.Y);
     }
@@ -174,7 +174,7 @@ public sealed class HoleHereTests
     {
         var plate = Plate();
         var (_, solid, top) = await Shown(Graph.Of(plate), plate.Id);
-        var edge = solid.Faces()[top].Edges().Where(e => e.GeomType == GeometryKind.Line).OrderByDescending(e => e.Center().X).First();
+        var edge = solid.Faces()[top].Edges().Where(e => e.GeometryKind == GeometryKind.Line).OrderByDescending(e => e.Center().X).First();
         var middle = new Vector3((float)edge.Center().X, (float)edge.Center().Y, (float)edge.Center().Z);
         var near = middle + new Vector3(-1, 0.3f, 0);
         var spot = Assert.IsType<HoleSpot>(Commands.HoleSpotOn(solid, top, near, tolerance: 2));
@@ -217,7 +217,7 @@ public sealed class HoleHereTests
     {
         var post = Node.Create("part.cylinder", 1, ("diameter", Mm(20)), ("height", Mm(10)));
         var solid = Assert.IsType<PartValue>((await Evaluate(Graph.Of(post)))[post.Id]).Part;
-        var side = Enumerable.Range(0, solid.Faces().Count).Single(i => solid.Faces()[i].GeomType == GeometryKind.Cylinder);
+        var side = Enumerable.Range(0, solid.Faces().Count).Single(i => solid.Faces()[i].GeometryKind == GeometryKind.Cylinder);
         Assert.Null(Commands.HoleSpotOn(solid, side, Vector3.Zero, 1));
         Assert.Null(Commands.HoleSpotOn(solid, 99, Vector3.Zero, 1));
     }

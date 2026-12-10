@@ -27,7 +27,7 @@ public sealed class ViewTolerancesTests
     private static Shape Rounded()
     {
         Part rod = new Cylinder(10, 20);
-        return Operations.Fillet(rod, rod.Edges().Where(e => e.GeomType == GeometryKind.Circle), 2).Value.Shape;
+        return Operations.Fillet(rod, rod.Edges().Where(e => e.GeometryKind == GeometryKind.Circle), 2).Value.Shape;
     }
 
     [Theory]

@@ -521,7 +521,7 @@ public static class Exports
     {
         if (!face.TryGetPlane(out _))
         {
-            throw new ShapeExportException($"{label} isn't flat ({face.GeomType.ToString().ToLowerInvariant()}), so it has no true-size outline.",
+            throw new ShapeExportException($"{label} isn't flat ({face.GeometryKind.ToString().ToLowerInvariant()}), so it has no true-size outline.",
                                            "swarf.export-face-not-flat")
             {
                 Try = "Pick a flat face, or make a sketch on one and export the sketch.",

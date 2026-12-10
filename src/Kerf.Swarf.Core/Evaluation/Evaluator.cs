@@ -1930,7 +1930,7 @@ public sealed class Evaluator
                         continue;
                     }
 
-                    foreach (var edge in chosen.Edges.Where(e => e.GeomType == Kerf.Modeling.GeometryKind.Circle))
+                    foreach (var edge in chosen.Edges.Where(e => e.GeometryKind == Kerf.Modeling.GeometryKind.Circle))
                     {
                         if (edge.Radius is not { } r || edge.ArcCenter is not { } c)
                         {
@@ -2887,13 +2887,13 @@ public sealed class Evaluator
             return ErrorValue.Of(KerfFaults.Of(e, what, asked: true));
         }
 
-        if (KerfFaults.Threw(e) == KerfThrew.Refusal && Diagnostic.IsKernelFailure(e))
+        if (KerfFaults.Threw(e) == KerfThrew.Refusal && KerfMarks.Refusal(e))
         {
             // Kerf's refusal thrown bare, past Kerf.Modeling, and marked with its failure (from Kerf 0.10.0-offline.21 an
             // approximation it wouldn't keep unwatched, geometry.conversion-inexact, among them): an error carrying
             // Kerf's code, so Explain says it in Swarf's words. One Kerf doesn't mark carries no code worth saying
             // (Kerf's diagnostic of it would call it a fault), so it is said below.
-            return ErrorValue.From(Diagnostic.FromException(e));
+            return ErrorValue.From(KerfMarks.DiagnosticOf(e));
         }
 
         return new ErrorValue(FaultCodes.OperationFailed, $"{what} failed in a way Swarf doesn't expect.")

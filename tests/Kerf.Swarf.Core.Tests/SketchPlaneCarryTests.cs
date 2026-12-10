@@ -107,7 +107,7 @@ public sealed class SketchPlaneCarryTests
         var app = Assert.IsType<PartValue>((await Results(graph))[graph.Nodes[^1].Id]);
         var exported = Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(graph)));
         Assert.Equal(app.Part.Volume, exported.Volume, 9);
-        var (a, b) = (app.Part.Bounds(), exported.Bounds());
+        var (a, b) = (app.Part.Bounds().Value, exported.Bounds().Value);
         Assert.True(Math.Abs(a.Minimum.X - b.Minimum.X) < 1e-6 && Math.Abs(a.Maximum.Y - b.Maximum.Y) < 1e-6 && Math.Abs(a.Maximum.Z - b.Maximum.Z) < 1e-6, $"{a.Minimum}–{a.Maximum} against {b.Minimum}–{b.Maximum}");
     }
 

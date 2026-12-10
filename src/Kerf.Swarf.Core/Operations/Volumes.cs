@@ -481,10 +481,10 @@ public static class Volumes
         {
             case FaultOf.KerfBug:
                 var fault = (e switch { KerfFaulted f => f.Diagnostics, ModelingException m => m.Diagnostics, _ => [] }).FirstOrDefault(d => d.Code.Value == KerfFaults.Fault)
-                            ?? Diagnostic.FromException(e);
+                            ?? KerfMarks.DiagnosticOf(e);
                 return fault.Code.Value == KerfFaults.Fault ? fault with { Severity = Severity.Warning } : Warn(KerfFaults.Fault, fault.Message);
             case FaultOf.KerfRefused:
-                return Warn(KerfFailed, e is ModelingException modeling ? modeling.Error.ToString() : Diagnostic.FromException(e).ToString());
+                return Warn(KerfFailed, e is ModelingException modeling ? modeling.Error.ToString() : KerfMarks.DiagnosticOf(e).ToString());
             case FaultOf.Unknown:
                 return Warn(UnknownFault, $"{e.GetType().Name}: {e.Message}");
             case FaultOf.Swarf:
@@ -577,24 +577,14 @@ public static class Volumes
         return usual;
     }
 
-    /// <summary>
-    /// Begins listening for what Kerf warns in measuring a solid's usual figure elsewhere (a threaded hole's check measures
-    /// its result in its node's work), to be kept with the figure by <see cref="Seed"/>: the node still says the warnings, as
-    /// Kerf raises them into its scope too, and every later reader of the figure finds them on it.
-    /// </summary>
-    internal static KerfWarnings.Listening Seeding() => KerfWarnings.Listen();
-
-    /// <summary>Keeps Kerf's usual figure measured elsewhere (a threaded hole's check measures its result), with what Kerf
-    /// warned in measuring it (<paramref name="heard"/>, from <see cref="Seeding"/>), which stops listening.</summary>
-    internal static void Seed(ModelShape part, double volume, KerfWarnings.Listening heard)
+    /// <summary>Keeps Kerf's usual figure measured elsewhere (a threaded hole's check measures its result in its node's
+    /// work), with a test's warnings for it, given the node too, as Kerf would give them. From Kerf 0.11 a measure that warns
+    /// throws the warning (its decision 3031), so Kerf's own figure read there carries none.</summary>
+    internal static void Seed(ModelShape part, double volume)
     {
-        IReadOnlyList<Diagnostic> warnings;
-        using (heard)
-        {
-            var forced = WarnsOf(part, WarnsWhen.Value) ?? [];
-            Warned.Relay?.Invoke(forced); // as Kerf would raise a test's warning into the node's capture
-            warnings = [.. heard.Heard, .. forced];
-        }
+        var forced = WarnsOf(part, WarnsWhen.Value) ?? [];
+        Warned.Relay?.Invoke(forced);
+        IReadOnlyList<Diagnostic> warnings = forced;
 
         var entry = Find(part, -1, (Shape)part.Shape);
         lock (Gate)
@@ -857,7 +847,7 @@ public static class Volumes
                 // Kerf's usual figure, unconfirmed, and why, in Kerf's words (they were dropped, so "(unconfirmed)" was said
                 // with no reason anywhere): where the usual figure is unconfirmed already, its own doubt says more.
                 var usual = UsualOf(entry, part, owed: null, out _, retry: true)!.Value;
-                var failed = e is KerfRefusal refusal ? refusal.Error : Diagnostic.FromException(e);
+                var failed = e is KerfRefusal refusal ? refusal.Error : KerfMarks.DiagnosticOf(e);
                 figure = usual.Confirmed
                     ? usual with
                     {
@@ -1025,16 +1015,15 @@ public static class Volumes
 
         if (KerfWarnings.InNode)
         {
-            // No empty flow to be had (a browser without threads), inside a node's work: a capture of Kerf's own round the
-            // measure takes what Kerf raises for the entry, while Kerf raises it into the node's capture too (into every
-            // scope open, innermost first), so the node says it, and the caller doesn't give it the node again.
+            // No empty flow to be had (a browser without threads), inside a node's work: measured in place, and a test's
+            // warnings given the node as well as the entry, so the caller doesn't give them again. From Kerf 0.11 a measure
+            // that warns throws the warning (its decision 3031): there is no capture of Kerf's to read.
             using (Kerf.Cancellation.Use(token))
-            using (var scope = Kerf.Modeling.Warnings.Capture())
             {
                 var value = measure();
                 var forced = volume ? WarnsOf(part, when) ?? [] : [];
-                Warned.Relay?.Invoke(forced); // as Kerf would raise it into the node's capture
-                return (value, [.. scope.Diagnostics, .. forced], true);
+                Warned.Relay?.Invoke(forced);
+                return (value, forced, true);
             }
         }
 
@@ -1099,7 +1088,7 @@ public static class Volumes
             }
         }
 
-        var offset = part.Faces().Any(f => f.GeomType == GeometryKind.Offset);
+        var offset = part.Faces().Any(f => f.GeometryKind == GeometryKind.Offset);
         lock (Gate)
         {
             entry.Offset = offset;

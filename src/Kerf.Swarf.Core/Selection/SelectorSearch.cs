@@ -247,7 +247,7 @@ public static class SelectorSearch
                 }
 
                 // The face's own rule: a selector of faces of the same shape, which the node it is written in binds.
-                foreach (var rule in Kerfs(part, faces.Upcast(), [f], 1, maxSteps))
+                foreach (var rule in Kerfs(part, faces.AsShapes(), [f], 1, maxSteps))
                 {
                     yield return SelectorSteps.Of([new OfStep(new Selector(Selects.Faces, ThisShape, rule, null), loop)]);
                 }
@@ -315,7 +315,7 @@ public static class SelectorSearch
     {
         all ??= All(part, of);
         steps = steps.On(part);
-        var selection = of == Selects.Edges ? steps.Edges(part).Upcast() : steps.Faces(part).Upcast();
+        var selection = of == Selects.Edges ? steps.Edges(part).AsShapes() : steps.Faces(part).AsShapes();
         return [.. selection.Select(s => IndexOf(all, s)).Where(i => i >= 0).Distinct().Order()];
     }
 
@@ -395,7 +395,7 @@ public static class SelectorSearch
     {
         try
         {
-            return s.GeomType;
+            return s.GeometryKind;
         }
         catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
@@ -435,7 +435,7 @@ public static class SelectorSearch
         }
     }
 
-    private static ShapeList<Shape> All(ModelShape part, Selects of) => of == Selects.Edges ? part.Edges().Upcast() : part.Faces().Upcast();
+    private static ShapeList<Shape> All(ModelShape part, Selects of) => of == Selects.Edges ? part.Edges().AsShapes() : part.Faces().AsShapes();
 
     private static int IndexOf(ShapeList<Shape> all, Shape s)
     {

@@ -90,7 +90,7 @@ public sealed class ErrorsAsDataTests
         var tapered = Kerf.Modeling.Operations.Extrude([face], 4, new Kerf.Modeling.ModelExtrudeOptions { Taper = Angle.FromDegrees(5) });
         Assert.True(tapered.IsSuccess);
         Assert.DoesNotContain(tapered.Diagnostics, d => d.Severity == Kerf.Severity.Warning);
-        var top = tapered.Value.Faces().Where(f => f.GeomType == Kerf.Modeling.GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
+        var top = tapered.Value.Faces().Where(f => f.GeometryKind == Kerf.Modeling.GeometryKind.Plane).MaxBy(f => f.Center().Z)!;
         var shelled = Kerf.Modeling.Operations.Offset(tapered.Value, -0.5, new Kerf.Modeling.ModelOffsetOptions { Openings = [top] });
         TestContext.Current.TestOutputHelper?.WriteLine(shelled.IsSuccess ? $"shelled {shelled.Value.Volume}" : $"{shelled.Error!.Code}: {shelled.Error.Message}");
         Assert.True(shelled.IsSuccess);

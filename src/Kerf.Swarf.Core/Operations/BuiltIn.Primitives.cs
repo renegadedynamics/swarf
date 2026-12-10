@@ -166,9 +166,9 @@ public static partial class BuiltIn
         Chain = Chain.None,
         Evaluate = i => i.Number("top") > i.Number("length")
             ? new ErrorValue("swarf.wrong-argument", "The top can't be longer than the length.")
-            : new PartValue(new Kerf.Modeling.Wedge(i.Number("length"), i.Number("height"), i.Number("width"), 0, 0, i.Number("top"), i.Number("width"),
+            : new PartValue(new Kerf.Modeling.Wedge(i.Number("length"), i.Number("height"), i.Number("width"), (0, 0), (i.Number("top"), i.Number("width")),
                 Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)), Centred(i) ? AlignmentOf(true) : new Alignment(Align.Center, Align.Minimum, Align.Center))),
-        Export = e => $"new Wedge({e["length"]}, {e["height"]}, {e["width"]}, 0, 0, {e["top"]}, {e["width"]}, Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)), " +
+        Export = e => $"new Wedge({e["length"]}, {e["height"]}, {e["width"]}, (0, 0), ({e["top"]}, {e["width"]}), Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)), " +
                       $"{(Centred(e) ? AlignmentOf(e) : "new Alignment(Align.Center, Align.Minimum, Align.Center)")})",
     };
 

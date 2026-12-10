@@ -241,7 +241,7 @@ public sealed class ThreadMarkTests
         Assert.Equal(("M5", false), (mark.Size, mark.LeftHanded));
 
         var (from, to) = flip ? (110.0, 120.0) : (120.0, 130.0);
-        var thread = result.Part.Faces().Where(f => f.GeomType is not (GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone)).ToList();
+        var thread = result.Part.Faces().Where(f => f.GeometryKind is not (GeometryKind.Plane or GeometryKind.Cylinder or GeometryKind.Cone)).ToList();
         Assert.NotEmpty(thread);
         foreach (var v in thread.SelectMany(f => f.Vertices()))
         {

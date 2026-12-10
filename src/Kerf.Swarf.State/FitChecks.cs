@@ -1606,7 +1606,7 @@ public static class FitChecks
         var lines = new List<Vector3>();
         foreach (var e in shape.Edges().Take(400))
         {
-            var pieces = e.GeomType == GeometryKind.Line ? 1 : 12;
+            var pieces = e.GeometryKind == GeometryKind.Line ? 1 : 12;
             var last = V(e.PositionAt(0));
             for (var i = 1; i <= pieces; i++)
             {

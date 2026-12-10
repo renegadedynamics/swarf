@@ -43,8 +43,8 @@ public sealed class SketchTakesTests
         // XY written in, or no plane at all, leaves the solve's own sketch as it is: not moved by nothing.
         var plain = Assert.IsType<SketchValue>(await Last(Square()));
         var onXY = Assert.IsType<SketchValue>(await Last(Square(PlaneOf("XY"))));
-        Assert.Equal(plain.Sketch.Bounds().Minimum.X, onXY.Sketch.Bounds().Minimum.X);
-        Assert.Equal(0, onXY.Sketch.Bounds().Maximum.Z);
+        Assert.Equal(plain.Sketch.Bounds().Value.Minimum.X, onXY.Sketch.Bounds().Value.Minimum.X);
+        Assert.Equal(0, onXY.Sketch.Bounds().Value.Maximum.Z);
         Assert.True(BuiltIn.IsXY(onXY.Frame!.Value));
     }
 
@@ -59,7 +59,7 @@ public sealed class SketchTakesTests
     {
         // XZ's normal is −Y and YZ's +X, as Kerf has them; moved 5 mm along it.
         var sketch = SketchOf(await Last(Square(PlaneOf(key, 5))));
-        var b = sketch.Bounds();
+        var b = sketch.Bounds().Value;
         Assert.Equal(100, sketch.Area, 6);
         Assert.Equal(5, b.Minimum.X * nx + b.Minimum.Y * ny + b.Minimum.Z * nz, 9);
         Assert.Equal(5, b.Maximum.X * nx + b.Maximum.Y * ny + b.Maximum.Z * nz, 9);
@@ -73,7 +73,7 @@ public sealed class SketchTakesTests
         var box = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
         var square = Square(TopOf("select.faces", Ref(box)));
         var value = Assert.IsType<SketchValue>(await Last(box, square));
-        var b = value.Sketch.Bounds();
+        var b = value.Sketch.Bounds().Value;
         Near((-5, -5, 10), b.Minimum);
         Near((5, 5, 10), b.Maximum);
         Near((0, 0, 10), value.Frame!.Value.Origin);
@@ -85,7 +85,7 @@ public sealed class SketchTakesTests
         // The front face, upright (its normal −Y): Y up the model's Z and X along the model's X, its origin the model's
         // dropped onto it, so the square stands centred on (0, −10, 0), half of it below the bed.
         var front = Square(Select("select.faces", Ref(box), ".GroupBy(Axis.Y).First()"));
-        var upright = SketchOf(await Last(box, front)).Bounds();
+        var upright = SketchOf(await Last(box, front)).Bounds().Value;
         Near((-5, -10, -5), upright.Minimum);
         Near((5, -10, 5), upright.Maximum);
     }
@@ -227,7 +227,7 @@ public sealed class SketchTakesTests
         Assert.DoesNotContain("fix", text, StringComparison.Ordinal);
         var value = Assert.IsType<SketchValue>(await Last(Sketch(text)));
         Assert.Empty(value.Warnings);
-        var b = value.Sketch.Bounds();
+        var b = value.Sketch.Bounds().Value;
         Assert.Equal(0, (b.Minimum.X + b.Maximum.X) / 2, 9);
     }
 
@@ -248,10 +248,10 @@ public sealed class SketchTakesTests
     {
         var box = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
         var text = Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6)), ("plane", TopOf("select.faces", Ref(box))));
-        var on = SketchOf(await Last(box, text)).Bounds();
+        var on = SketchOf(await Last(box, text)).Bounds().Value;
         Assert.Equal(10, on.Minimum.Z, 9);
         Assert.Equal(10, on.Maximum.Z, 9);
-        var flat = SketchOf(await Last(Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6))))).Bounds();
+        var flat = SketchOf(await Last(Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6))))).Bounds().Value;
         Assert.Equal(flat.Maximum.X - flat.Minimum.X, on.Maximum.X - on.Minimum.X, 9);
     }
 

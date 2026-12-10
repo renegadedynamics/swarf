@@ -167,7 +167,7 @@ public sealed class ThreadCutOnceTests
         var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
         var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, major)));
         var bolt = head.Add([shank.Shape]).Value;
-        var face = bolt.Faces().Where(f => f.GeomType == GeometryKind.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
+        var face = bolt.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
         var threaded = Threads.Threaded(bolt, face, "M5", major, pitch, allowance, 2 * major, false, true, []);
         var (off, give) = ThreadVolumes.Judge(finer => ThreadVolumes.Bolt(major, pitch, allowance, major / 2, 4 * major, 2 * major, chamfer: true, finer));
         Assert.True(Math.Abs(bolt.Volume - threaded.Volume - off) <= give, $"took {bolt.Volume - threaded.Volume} against {off}, give or take {give}");
@@ -183,7 +183,7 @@ public sealed class ThreadCutOnceTests
         var head = new Cylinder(major, major, align: new Alignment(Align.Center, Align.Center, Align.Minimum));
         var shank = new Cylinder(major / 2, 4 * major, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, major)));
         var bolt = head.Add([shank.Shape]).Value;
-        var face = bolt.Faces().Where(f => f.GeomType == GeometryKind.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
+        var face = bolt.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder && Math.Abs((f.Radius ?? 0) - major / 2) < 1e-9).ToShapeList();
         var said = new List<Threads.Finding>();
         var cut = Threads.Threaded(bolt, face, "1/4-20", major, pitch, 0, null, false, true, said);
         Assert.True(((Kerf.Topology.Shape)cut.Shape).IsValid);

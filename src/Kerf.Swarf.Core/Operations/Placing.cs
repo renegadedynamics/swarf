@@ -238,7 +238,7 @@ public static class Placing
     // A round face's axis, pointed by Swarf's rule (D10: up, else towards +X, else +Y); null for any other face.
     private static (V Point, V Direction)? RoundAxis(Face face)
     {
-        if (face.GeomType is not (GeometryKind.Cylinder or GeometryKind.Cone) || face.AxisOfRotation is not { } axis)
+        if (face.GeometryKind is not (GeometryKind.Cylinder or GeometryKind.Cone) || face.AxisOfRotation is not { } axis)
         {
             return null;
         }
@@ -257,7 +257,7 @@ public static class Placing
         var points = new System.Collections.Generic.List<Point3D>();
         foreach (var edge in face.Edges())
         {
-            var steps = edge.GeomType == GeometryKind.Line ? 1 : 32;
+            var steps = edge.GeometryKind == GeometryKind.Line ? 1 : 32;
             for (var k = 0; k <= steps; k++)
             {
                 points.Add(edge.PositionAt((double)k / steps));
@@ -292,8 +292,8 @@ public static class Placing
     private static System.Collections.Generic.IReadOnlyList<double> EdgesInLine(Face mine, Face theirs, Turned unturned, V x, V y)
     {
         double Angle(V d) => System.Math.Atan2(d.Dot(y), d.Dot(x)) * 180 / System.Math.PI;
-        var placed = mine.Edges().Where(e => e.GeomType == GeometryKind.Line).Select(e => Angle(unturned.Apply(V.Of(e.PositionAt(1)) - V.Of(e.PositionAt(0))))).ToList();
-        var other = theirs.Edges().Where(e => e.GeomType == GeometryKind.Line).Select(e => Angle(V.Of(e.PositionAt(1)) - V.Of(e.PositionAt(0)))).ToList();
+        var placed = mine.Edges().Where(e => e.GeometryKind == GeometryKind.Line).Select(e => Angle(unturned.Apply(V.Of(e.PositionAt(1)) - V.Of(e.PositionAt(0))))).ToList();
+        var other = theirs.Edges().Where(e => e.GeometryKind == GeometryKind.Line).Select(e => Angle(V.Of(e.PositionAt(1)) - V.Of(e.PositionAt(0)))).ToList();
         var square = new System.Collections.Generic.List<double>();
         foreach (var p in placed)
         {
@@ -434,7 +434,7 @@ public static class Placing
     // A volume as Swarf shows it, with Kerf's own calls: to 1e-10 where a face is on an offset surface, Kerf's usual figure
     // otherwise (Volumes, which keeps it).
     private static double Fine(Part part) =>
-        part.Faces().Any(f => f.GeomType == GeometryKind.Offset)
+        part.Faces().Any(f => f.GeometryKind == GeometryKind.Offset)
             ? Warned.Kept(Kerf.Measurement.MeasureOperations.IntegrateVolume((Kerf.Topology.Shape)part.Shape, new Kerf.Measurement.MassOptions { Tolerance = 1e-10 })).Value
             : part.Volume;
 

@@ -312,7 +312,7 @@ public static class Threads
                 foreach (var face in target.Faces())
                 {
                     var (n, z0) = (face.NormalAt(), frame.ZDirection);
-                    if (face.GeomType != GeometryKind.Plane || System.Math.Abs(System.Math.Abs(n.X * z0.X + n.Y * z0.Y + n.Z * z0.Z) - 1) > 1e-9)
+                    if (face.GeometryKind != GeometryKind.Plane || System.Math.Abs(System.Math.Abs(n.X * z0.X + n.Y * z0.Y + n.Z * z0.Z) - 1) > 1e-9)
                     {
                         continue;
                     }
@@ -680,7 +680,7 @@ public static class Threads
     {
         var z = frame.ZDirection;
         double Dot(double x, double y, double w) => x * z.X + y * z.Y + w * z.Z;
-        if (face.GeomType == GeometryKind.Plane)
+        if (face.GeometryKind == GeometryKind.Plane)
         {
             var plane = Frame3D.Of(face);
             var nz = plane.ZDirection;
@@ -693,7 +693,7 @@ public static class Threads
             return System.Math.Abs((q.X - o.X) * nz.X + (q.Y - o.Y) * nz.Y + (q.Z - o.Z) * nz.Z);
         }
 
-        if (face.GeomType == GeometryKind.Cylinder && face.Radius is { } radius && face.AxisOfRotation is { } axis)
+        if (face.GeometryKind == GeometryKind.Cylinder && face.Radius is { } radius && face.AxisOfRotation is { } axis)
         {
             var d = axis.Direction;
             if (System.Math.Abs(System.Math.Abs(Dot(d.X, d.Y, d.Z)) - 1) > 1e-9)
@@ -898,7 +898,7 @@ public static class Threads
             // A flat face square to the axis, which the axis passes through: an end of the sleeve, or beyond a blind one.
             // Where Kerf can't prove a face's place against the sleeve, no sleeve: the thread is cut in the part itself.
             var unplaced = false;
-            if (face.GeomType == GeometryKind.Plane && Checks.Near(face, line, 1e-6, _ => unplaced = true))
+            if (face.GeometryKind == GeometryKind.Plane && Checks.Near(face, line, 1e-6, _ => unplaced = true))
             {
                 var plane = Frame3D.Of(face);
                 if (System.Math.Abs(System.Math.Abs(plane.ZDirection.ToVector().Dot(axisWay)) - 1) <= 1e-9)
@@ -955,7 +955,7 @@ public static class Threads
 
         bool Spent(Face f, Frame3D frame, SleeveCut sleeve)
         {
-            if (f.GeomType == GeometryKind.Cylinder && f.Radius is { } r && System.Math.Abs(r - sleeve.Radius) < 1e-7 && f.AxisOfRotation is { } axis)
+            if (f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && System.Math.Abs(r - sleeve.Radius) < 1e-7 && f.AxisOfRotation is { } axis)
             {
                 var gap = frame.Origin - axis.Origin;
                 var cross = gap.Cross(axis.Direction.ToVector());
@@ -963,7 +963,7 @@ public static class Threads
             }
 
             // A blind sleeve's bottom and its bore's floor: a disc on the axis at the sleeve's length.
-            if (f.GeomType == GeometryKind.Plane)
+            if (f.GeometryKind == GeometryKind.Plane)
             {
                 var c = f.Center();
                 var local = new Vector3D(c.X - frame.Origin.X, c.Y - frame.Origin.Y, c.Z - frame.Origin.Z);
@@ -1001,13 +1001,11 @@ public static class Threads
 
         using var parallel = Kerf.ParallelVolumes.Use(true);
         var expected = bored.Volume + sleeves.Sum(v => v.Volume);
-        // <not-exported>
-        // What Kerf warns in this measure is kept with the figure for its later readers, and is still the node's.
-        var seeding = Volumes.Seeding();
-        // </not-exported>
         var volume = made.Volume;
         // <not-exported>
-        Volumes.Seed(made, volume, seeding);
+        // Kept with the figure for its later readers. From Kerf 0.11 a measure that warns throws the warning (its decision
+        // 3031), so a figure read here was measured without one.
+        Volumes.Seed(made, volume);
         // </not-exported>
         return ((Shape)made.Shape).IsValid && System.Math.Abs(volume - expected) <= 1e-6 * System.Math.Max(1, expected) ? made : null;
     }
@@ -1168,7 +1166,7 @@ public static class Threads
                                 bool chamfer, System.Collections.Generic.List<Finding> said,
                                 System.Collections.Generic.List<(Placement Frame, double Phase, double Bottom, double From, double To, double Major, double Minor)>? where = null)
     {
-        if (faces.Count != 1 || faces[0].GeomType != GeometryKind.Cylinder || faces[0].AxisOfRotation is not { } axis || faces[0].Radius is not { } radius)
+        if (faces.Count != 1 || faces[0].GeometryKind != GeometryKind.Cylinder || faces[0].AxisOfRotation is not { } axis || faces[0].Radius is not { } radius)
         {
             throw new Refused("swarf.thread-face", faces.Count == 1 ? "A thread goes on a cylinder's round face, and this face isn't one."
                     : $"A thread goes on one round face; {faces.Count} faces are chosen.",

@@ -68,7 +68,7 @@ public sealed class GraveWarningUiTests
         var row = Op("op.pattern-line", ("shape", new NodeReference(cube.Id)), ("count", new Literal(new NumberValue(4, Dimension.None))), ("spacing", Mm(5)),
                      ("spacing-is", new Literal(new ChoiceValue("between"))), ("result", new Literal(new ChoiceValue("new"))));
         using (KerfSeam.Faults((site, n) => site == "boolean" && n == 1
-                   ? [Diagnostic.Error(new DiagnosticCode("boolean.failed"), "The Boolean failed."), Diagnostic.FromException(new NullReferenceException("planted in a test"))]
+                   ? [Diagnostic.Error(new DiagnosticCode("boolean.failed"), "The Boolean failed."), Kerf.Swarf.Core.KerfMarks.DiagnosticOf(new NullReferenceException("planted in a test"))]
                    : null))
         {
             var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());

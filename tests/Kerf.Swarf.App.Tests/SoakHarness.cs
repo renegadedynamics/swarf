@@ -96,7 +96,7 @@ internal static class SoakHarness
             return "[]";
         }
 
-        var b = shape.Bounds();
+        var b = shape.Bounds().Value;
         return $"[{P(b.Minimum)}..{P(b.Maximum)}]";
     }
 
@@ -131,7 +131,7 @@ internal static class SoakHarness
     // Where a part's holes and bosses are: the centres of its cylindrical faces' boxes, the first eight in order.
     internal static string Holes(Kerf.Modeling.Part part)
     {
-        var round = part.Faces().Where(f => f.GeomType == GeometryKind.Cylinder).Select(f => P(f.Bounds().Value.Center)).ToList();
+        var round = part.Faces().Where(f => f.GeometryKind == GeometryKind.Cylinder).Select(f => P(f.Bounds().Value.Center)).ToList();
         return round.Count == 0 ? "" : $" cyl={round.Count}[{string.Join(" ", round.Take(8))}]";
     }
 
@@ -306,7 +306,7 @@ internal static class SoakHarness
             var within = graph.AllNodes().FirstOrDefault(n => n.Name == held.Within);
             if (within is not null && outcome.Values.GetValueOrDefault(within.Id) is PartValue part)
             {
-                var box = part.Part.Bounds();
+                var box = part.Part.Bounds().Value;
                 if (p.X < box.Minimum.X || p.X > box.Maximum.X || p.Y < box.Minimum.Y || p.Y > box.Maximum.Y)
                 {
                     problems.Add($"{held.Entity}.{held.Point} at ({F(p.X)}, {F(p.Y)}) is off {held.Within}");

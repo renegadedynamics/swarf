@@ -42,13 +42,13 @@ internal sealed record El(GeometryKind Type, double[] Min, double[] Max, double 
     public static El Of(Edge e)
     {
         var b = e.Bounds().Value;
-        return new El(e.GeomType, [b.Minimum.X, b.Minimum.Y, b.Minimum.Z], [b.Maximum.X, b.Maximum.Y, b.Maximum.Z], e.Length);
+        return new El(e.GeometryKind, [b.Minimum.X, b.Minimum.Y, b.Minimum.Z], [b.Maximum.X, b.Maximum.Y, b.Maximum.Z], e.Length);
     }
 
     public static El Of(Face f)
     {
         var b = f.Bounds().Value;
-        return new El(f.GeomType, [b.Minimum.X, b.Minimum.Y, b.Minimum.Z], [b.Maximum.X, b.Maximum.Y, b.Maximum.Z], f.Area);
+        return new El(f.GeometryKind, [b.Minimum.X, b.Minimum.Y, b.Minimum.Z], [b.Maximum.X, b.Maximum.Y, b.Maximum.Z], f.Area);
     }
 
     public double Centre(int axis) => (Min[axis] + Max[axis]) / 2;
@@ -597,7 +597,7 @@ internal static class EarlyEdits
                 return "[]";
             }
 
-            var b = s.Bounds();
+            var b = s.Bounds().Value;
             return $"[{R(b.Minimum.X)},{R(b.Minimum.Y)},{R(b.Minimum.Z)}..{R(b.Maximum.X)},{R(b.Maximum.Y)},{R(b.Maximum.Z)}]";
         }
 
@@ -708,13 +708,13 @@ internal static class EarlyEdits
                 place = [.. place, o.X - along * dx, o.Y - along * dy, o.Z - along * dz, dx, dy, dz, f.Radius ?? 0];
             }
 
-            signature.Add(($"face {f.GeomType}", place));
+            signature.Add(($"face {f.GeometryKind}", place));
         }
 
         foreach (var e in s.Edges())
         {
             var b = e.Bounds().Value;
-            signature.Add(($"edge {e.GeomType}", [(b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2, b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z, e.Length]));
+            signature.Add(($"edge {e.GeometryKind}", [(b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2, b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z, e.Length]));
         }
 
         return signature;

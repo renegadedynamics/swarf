@@ -64,16 +64,9 @@ public sealed record SolidMesh(float[] Positions, int[] Triangles, IReadOnlyList
     /// </summary>
     public static Kerf.Modeling.ViewerMesh Triangulated(Shape shape)
     {
-        if (KerfWarnings.InNode)
-        {
-            var made = Boxes.Triangulated(shape);
-            Warned.KeepOnce(KerfSeam.Added); // a test's warning, which no scope of Kerf's saw
-            return made;
-        }
-
-        using var raised = Kerf.Modeling.Warnings.Capture();
+        // From Kerf 0.11 the mesh carries its warnings (its decision 3032), in a node's work or not.
         var mesh = Boxes.Triangulated(shape);
-        Warned.KeepOnce([.. raised.Diagnostics, .. KerfSeam.Added]);
+        Warned.KeepOnce([.. mesh.Warnings, .. KerfSeam.Added]);
         return mesh;
     }
 

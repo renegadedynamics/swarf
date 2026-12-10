@@ -359,7 +359,7 @@ public static class PrintGeometry
                 // A small round hole, at any tilt: a whole bore (a cylinder face all the way round its axis, leaving no gap over 45°, and
                 // hollow), up to the stated diameter. Its overhang is only its own roof, which prints as a slight droop. A
                 // cove or a groove (part of a round) is no hole, and is judged as any face is.
-                if (f.GeomType == GeometryKind.Cylinder && f.IsCircularConcave && f.Radius is { } r && 2 * r <= PrintLimits.SmallHole + 1e-9 &&
+                if (f.GeometryKind == GeometryKind.Cylinder && f.IsCircularConcave && f.Radius is { } r && 2 * r <= PrintLimits.SmallHole + 1e-9 &&
                     f.AxisOfRotation is { } bore && mesh.WholeRound(range, bore, r))
                 {
                     if (mesh.MaxSlope(range, d) >= limit)

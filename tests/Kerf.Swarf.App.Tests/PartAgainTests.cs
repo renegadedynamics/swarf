@@ -232,7 +232,7 @@ public sealed class PartAgainTests
         foreach (var id in new[] { joined.Id, notched.Id, moved.Id, turned.Id })
         {
             Assert.Equal(Assert.IsType<PartValue>(results[id]).Part.Volume, Assert.IsType<PartValue>(now[id]).Part.Volume, 6);
-            Assert.Equal(Assert.IsType<PartValue>(results[id]).Part.Bounds().Minimum.X, Assert.IsType<PartValue>(now[id]).Part.Bounds().Minimum.X, 6);
+            Assert.Equal(Assert.IsType<PartValue>(results[id]).Part.Bounds().Value.Minimum.X, Assert.IsType<PartValue>(now[id]).Part.Bounds().Value.Minimum.X, 6);
         }
     }
 

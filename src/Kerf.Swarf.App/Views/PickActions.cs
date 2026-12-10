@@ -199,7 +199,7 @@ public static class PickActions
             : Commands.PlacementSpot(s.Graph, pair.Placed.Source, pair.Against.Source).Problem;
         static bool Flat(PicksPanel.Picks p) => p.OneFlatFace;
         static bool Round(PicksPanel.Picks p) => p.Part is Part solid && p.Numbers is [var n] && n >= 0 && n < solid.Faces().Count &&
-                                                 solid.Faces()[n].GeomType is GeometryKind.Cylinder or GeometryKind.Cone;
+                                                 solid.Faces()[n].GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone;
         string? NotFlat() => Flat(pair.Placed) && Flat(pair.Against) ? null
             : $"The face on {(Flat(pair.Placed) ? against : placed)} is curved: this puts a flat face against a flat face. For a peg and a hole, Align axes.";
         string? NotRound() => Round(pair.Placed) && Round(pair.Against) ? null

@@ -264,7 +264,7 @@ internal static class Tutorials
 
         s = Commands.Select(s, outline);
         at["2"] = s;
-        var bounds = (await SketchOf(s.Graph, outline)).Bounds();
+        var bounds = (await SketchOf(s.Graph, outline)).Bounds().Value;
         page.States($"The slot is now 50 mm between its ends' centres and {Mm(Math.Round(bounds.Maximum.Y - bounds.Minimum.Y, 9))} wide");
         page.Figure(await Area(s.Graph), "mm²");
 
@@ -302,7 +302,7 @@ internal static class Tutorials
         s = Commands.SetArgument(s, boss, "plane", new NodeReference(selector));
         at["9"] = s;
         page.Node(Place(s.Graph, s.Graph[boss].Arguments["plane"]));
-        var onTop = (await SketchOf(s.Graph, boss)).Bounds();
+        var onTop = (await SketchOf(s.Graph, boss)).Bounds().Value;
         Assert.Equal(8, onTop.Minimum.Z, 9);
         Assert.Equal(0, (onTop.Minimum.X + onTop.Maximum.X) / 2, 9);
         page.States("The sketch is now drawn on the top face, its origin over the model's origin");
@@ -338,7 +338,7 @@ internal static class Tutorials
         var sketch = s.Selected!.Value;
         at["2"] = s;
         Assert.Empty(await Warnings(s.Graph, sketch));
-        var bounds = (await SketchOf(s.Graph, sketch)).Bounds();
+        var bounds = (await SketchOf(s.Graph, sketch)).Bounds().Value;
         var (width, height) = (bounds.Maximum.X - bounds.Minimum.X, bounds.Maximum.Y - bounds.Minimum.Y);
         page.States($"Add a Rectangle from the palette: a sketch of a {Math.Round(width, 9)} × {Mm(Math.Round(height, 9))} rectangle, already finished");
 
@@ -387,7 +387,7 @@ internal static class Tutorials
         Assert.Equal(length, Assert.IsType<NodeReference>(s.Graph[dimension.Id].Arguments["value"]).Node);
         page.States("Type length and press Enter. The sketch is now");
         at["6"] = s;
-        bounds = (await SketchOf(s.Graph, sketch)).Bounds();
+        bounds = (await SketchOf(s.Graph, sketch)).Bounds().Value;
         page.States($"The sketch is now {Mm(Math.Round(bounds.Maximum.X - bounds.Minimum.X, 9))} wide.");
 
         // Step 7: Finish, and an Extrude. Then length changed: the sketch and the solid follow.
@@ -396,7 +396,7 @@ internal static class Tutorials
         at["7"] = s;
         var before = await Volume(s.Graph);
         s = Type(Commands.Select(s, length), length, "value", "70");
-        bounds = (await SketchOf(s.Graph, sketch)).Bounds();
+        bounds = (await SketchOf(s.Graph, sketch)).Bounds().Value;
         Assert.Equal(70, bounds.Maximum.X - bounds.Minimum.X, 6);
         Assert.Equal(before * 70 / 50, await Volume(s.Graph), 6);
         page.States("Now select length, at the top, and change it to 70: the sketch and the solid follow.");

@@ -43,10 +43,10 @@ public sealed class MergedOperationTests
     {
         var moved = SketchOf(await Last(Rect(20, 10), Node("op.move", ("shape", Up), ("by", Vector(30, 0, 0)))));
         Assert.Equal(200, moved.Area, 6);
-        Assert.Equal(20, moved.Bounds().Minimum.X, 6);
+        Assert.Equal(20, moved.Bounds().Value.Minimum.X, 6);
 
         var turned = SketchOf(await Last(Rect(20, 10), Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Deg(90)))));
-        Assert.Equal(10, turned.Bounds().Maximum.X - turned.Bounds().Minimum.X, 6);
+        Assert.Equal(10, turned.Bounds().Value.Maximum.X - turned.Bounds().Value.Minimum.X, 6);
 
         Assert.Equal(6000, PartOf(await Last(Box(30, 20, 10), Node("op.move", ("shape", Up), ("by", Vector(5, 0, 0))))).Volume, 6);
     }

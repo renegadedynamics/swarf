@@ -115,6 +115,6 @@ public sealed class OrbitSpeedTests
             }
         }
 
-        return ($"a 200 mm plate of 400 holes (no {WingSwitch} given)", plate.Cut([.. holes]));
+        return ($"a 200 mm plate of 400 holes (no {WingSwitch} given)", plate - holes);
     }
 }

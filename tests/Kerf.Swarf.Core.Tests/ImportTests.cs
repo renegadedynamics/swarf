@@ -349,7 +349,7 @@ public sealed class ImportTests
         var sketch = await Drawing("tiny.dxf", Dxf(4, Square + tiny));
         Assert.Equal(4, sketch.Sketch.Area, 9);
         Assert.Equal(8, sketch.Sketch.Edges().Sum(e => e.Length), 9);
-        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.Circle);
+        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeometryKind == GeometryKind.Circle);
         // Dropped, it is said once, as an arc of no size.
         Assert.Contains("1 circles and arcs of no size", Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
 
@@ -358,7 +358,7 @@ public sealed class ImportTests
         var chord = await Drawing("far.dxf", Dxf(4, Square + far));
         Assert.Equal(4, chord.Sketch.Area, 9);
         var line = Assert.Single(chord.Sketch.Edges(), e => e.Center().X > 1000);
-        Assert.Equal(GeometryKind.Line, line.GeomType);
+        Assert.Equal(GeometryKind.Line, line.GeometryKind);
         Assert.Equal(5e-5, line.Length, 12);
 
         // Should a sketch or an import come to such a piece some other way, it is said as a curve drawn too short; any other
@@ -393,9 +393,9 @@ public sealed class ImportTests
         var value = await Imported(BuiltIn.ImportDrawingId, "edge.dxf", Encoding.UTF8.GetBytes(Dxf(4, Square + entity)));
         var sketch = Assert.IsType<SketchValue>(value);
         TestContext.Current.TestOutputHelper?.WriteLine(FormattableString.Invariant(
-            $"r {radius} span {span}: edges {string.Join(" ", sketch.Sketch.Edges().Select(e => $"{e.GeomType}:{e.Length:R}"))} | {string.Join(" | ", sketch.Warnings.Select(w => w.Code + ": " + w.Message))}"));
+            $"r {radius} span {span}: edges {string.Join(" ", sketch.Sketch.Edges().Select(e => $"{e.GeometryKind}:{e.Length:R}"))} | {string.Join(" | ", sketch.Warnings.Select(w => w.Code + ": " + w.Message))}"));
         Assert.Equal(4, sketch.Sketch.Area, 9);
-        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.Circle && e.Length > 2 * Math.PI * radius * 0.5);
+        Assert.DoesNotContain(sketch.Sketch.Edges(), e => e.GeometryKind == GeometryKind.Circle && e.Length > 2 * Math.PI * radius * 0.5);
         // The arc's place: 3.14 rad round its centre at (500, 0), far from the square at the origin.
         var at = (X: 500 + radius * Math.Cos(3.14), Y: radius * Math.Sin(3.14));
         var arc = sketch.Sketch.Edges().Where(e => Math.Abs(e.Center().X - at.X) < 1e-3 && Math.Abs(e.Center().Y - at.Y) < 1e-3).ToList();
@@ -403,19 +403,19 @@ public sealed class ImportTests
         {
             // Its chord: at a kilometre 9e-6 long, a line, the path nearly closed and said so; shorter than the 1e-6 a path
             // closes by, dropped and said as left out, never vanishing unsaid.
-            Assert.DoesNotContain(arc, e => e.GeomType == GeometryKind.Circle);
+            Assert.DoesNotContain(arc, e => e.GeometryKind == GeometryKind.Circle);
             if (radius * span < DrawingSketch.Closes)
             {
                 Assert.Contains("circles and arcs of no size", Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out").Message, StringComparison.Ordinal);
             }
             else
             {
-                Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeometryKind.Line).Length, 9);
+                Assert.Equal(radius * span, Assert.Single(arc, e => e.GeometryKind == GeometryKind.Line).Length, 9);
             }
         }
         else if (span > 1e-8 * 1.01 && radius * span > DrawingSketch.Closes)
         {
-            Assert.Equal(radius * span, Assert.Single(arc, e => e.GeomType == GeometryKind.Circle).Length, 9);
+            Assert.Equal(radius * span, Assert.Single(arc, e => e.GeometryKind == GeometryKind.Circle).Length, 9);
         }
 
         // Whatever came of it, something is said unless the arc is in the sketch.
@@ -677,7 +677,7 @@ public sealed class ImportTests
         // The ring between the circles is a hole; the small circle inside it a face again.
         Assert.Equal(800 - (9 * Math.PI) + Math.PI, sketch.Sketch.Area, 6);
         Assert.Equal(2, sketch.Sketch.Faces().Count);
-        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.Circle);
+        Assert.Contains(sketch.Sketch.Edges(), e => e.GeometryKind == GeometryKind.Circle);
     }
 
     [Fact]
@@ -760,7 +760,7 @@ public sealed class ImportTests
             Assert.Equal(a.Maximum.X, b.Maximum.X, 6);
             Assert.Equal(a.Maximum.Y, b.Maximum.Y, 6);
             Assert.Single(back.Sketch.Faces());
-            Assert.Contains(back.Sketch.Edges(), e => e.GeomType == GeometryKind.Circle); // arcs and the circle kept as such
+            Assert.Contains(back.Sketch.Edges(), e => e.GeometryKind == GeometryKind.Circle); // arcs and the circle kept as such
             Assert.DoesNotContain(back.Warnings, w => w.Code != "swarf.import-drawing-left-out");
         }
     }
@@ -793,7 +793,7 @@ public sealed class ImportTests
         var slot = "0\r\nLWPOLYLINE\r\n90\r\n4\r\n70\r\n1\r\n10\r\n0\r\n20\r\n0\r\n10\r\n10\r\n20\r\n0\r\n42\r\n1\r\n10\r\n10\r\n20\r\n4\r\n10\r\n0\r\n20\r\n4\r\n42\r\n1\r\n";
         var sketch = await Drawing("slot.dxf", Dxf(4, slot));
         Assert.Equal(40 + (Math.PI * 4), sketch.Sketch.Area, 6);
-        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeomType == GeometryKind.Circle));
+        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeometryKind == GeometryKind.Circle));
     }
 
     [Fact]
@@ -809,9 +809,9 @@ public sealed class ImportTests
         var sketch = await Drawing("kinds.dxf", Dxf(4, entities));
         Assert.Equal((25 * Math.PI) + (Math.PI * 6 * 3), sketch.Sketch.Area, 6);
         Assert.Equal(2, sketch.Sketch.Faces().Count);
-        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.Ellipse);
-        Assert.Contains(sketch.Sketch.Edges(), e => e.GeomType == GeometryKind.BSpline);
-        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeomType == GeometryKind.Circle));
+        Assert.Contains(sketch.Sketch.Edges(), e => e.GeometryKind == GeometryKind.Ellipse);
+        Assert.Contains(sketch.Sketch.Edges(), e => e.GeometryKind == GeometryKind.BSpline);
+        Assert.Equal(2, sketch.Sketch.Edges().Count(e => e.GeometryKind == GeometryKind.Circle));
         var left = Assert.Single(sketch.Warnings, w => w.Code == "swarf.import-drawing-left-out");
         Assert.Contains("1 text", left.Message, StringComparison.Ordinal);
         Assert.Contains("1 hatches and fills", left.Message, StringComparison.Ordinal);

@@ -231,7 +231,7 @@ public sealed class SketchTakesStateTests
         Assert.Contains("width: length bottom = 40 mm", SketchNodes.Text(s.Graph[sketch]).Text, StringComparison.Ordinal);
 
         // On the face: the box's front, y = −10, the rectangle centred on the model's origin dropped onto it.
-        var drawn = Assert.IsType<Core.Values.SketchValue>(s.ResultOf(sketch)).Sketch.Bounds();
+        var drawn = Assert.IsType<Core.Values.SketchValue>(s.ResultOf(sketch)).Sketch.Bounds().Value;
         Assert.Equal(-10, drawn.Minimum.Y, 6);
         Assert.Equal(-10, drawn.Maximum.Y, 6);
         Assert.Equal(0, (drawn.Minimum.X + drawn.Maximum.X) / 2, 6);
@@ -272,7 +272,7 @@ public sealed class SketchTakesStateTests
         var store = new PumpedStore();
         store.Dispatch(_ => s);
         await store.Settle();
-        var drawn = Assert.IsType<Core.Values.SketchValue>(store.State.ResultOf(sketch.Id)).Sketch.Bounds();
+        var drawn = Assert.IsType<Core.Values.SketchValue>(store.State.ResultOf(sketch.Id)).Sketch.Bounds().Value;
         Assert.Equal(10, drawn.Minimum.Z, 6);
         Assert.Equal(20, drawn.Maximum.X - drawn.Minimum.X, 6);
     }
@@ -361,7 +361,7 @@ public sealed class SketchTakesStateTests
 
         // The lowest of the plate's flat faces that face up, the bed's side not counted.
         static Kerf.Topology.Face LowestUp(Part part) =>
-            part.Faces().Where(f => f.GeomType == GeometryKind.Plane && f.NormalAt(0.5, 0.5).Z > 0.99).MinBy(f => f.Bounds().Value.Minimum.Z)!;
+            part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && f.NormalAt(0.5, 0.5).Z > 0.99).MinBy(f => f.Bounds().Value.Minimum.Z)!;
     }
 
     [Fact]

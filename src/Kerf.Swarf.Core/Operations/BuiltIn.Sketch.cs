@@ -122,8 +122,11 @@ public static partial class BuiltIn
         Chain = Chain.None,
         Evaluate = i =>
         {
-            var result = global::Kerf.Modeling.Text.Make(i.Text("text"), i.Number("size"), i.Text("font"), fontStyle: StyleOf(i.Choice("style")),
-                textAlign: (AlignOf(i.Choice("across")), AlignOf(i.Choice("down"))));
+            var result = global::Kerf.Modeling.Text.Make(i.Text("text"), i.Number("size"), new global::Kerf.Modeling.ModelTextOptions
+            {
+                Font = i.Text("font"), FontStyle = StyleOf(i.Choice("style")),
+                HorizontalAlignment = AlignOf(i.Choice("across")), VerticalAlignment = AlignOf(i.Choice("down")),
+            });
             if (!result.TryGetValue(out var sketch))
             {
                 return ErrorValue.From(result);
@@ -133,9 +136,10 @@ public static partial class BuiltIn
             // face whose selection changed, a plane node's own) are the text's too, as a Sketch's are.
             return OnPlane(new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) }, (PlaneValue)i["plane"]);
         },
-        Export = e => OnPlane(e, $"Warned.Kept(Text.Make({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
-                                 $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
-                                 $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)}))).Value"),
+        Export = e => OnPlane(e, $"Warned.Kept(Text.Make({e["text"]}, {e["size"]}, new ModelTextOptions {{ Font = {e["font"]}, " +
+                                 $"FontStyle = Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
+                                 $"HorizontalAlignment = Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
+                                 $"VerticalAlignment = Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)} }})).Value"),
     };
 
     /// <summary>
@@ -491,7 +495,7 @@ public static partial class BuiltIn
     private static Value Turned(Inputs i, Result<Part> revolved)
     {
         if (revolved.TryGetValue(out _) || i["sketch"] is not SketchValue sketch || !Planes.Touches(i.Axis("axis"), sketch) ||
-            sketch.Sketch.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle))
+            sketch.Sketch.Edges().All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle))
         {
             return Combined(i, "revolution", revolved);
         }

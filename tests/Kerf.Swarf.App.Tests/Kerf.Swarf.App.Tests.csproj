@@ -34,5 +34,7 @@
     <Compile Include="..\KerfConfirmsNothing.cs" Link="KerfConfirmsNothing.cs" />
     <!-- A solid Kerf can't bound (a damaged face), for the view's tolerances, shared (DamagedShapes.cs). -->
     <Compile Include="..\DamagedShapes.cs" Link="DamagedShapes.cs" />
+    <!-- Booleans on kernel shapes for fixtures, which Kerf 0.11 took off them, shared (KernelBooleans.cs). -->
+    <Compile Include="..\KernelBooleans.cs" Link="KernelBooleans.cs" />
   </ItemGroup>
 </Project>

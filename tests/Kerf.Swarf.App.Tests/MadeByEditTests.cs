@@ -305,7 +305,7 @@ public sealed class MadeByEditTests(ITestOutputHelper output)
 
         var part = ((PartValue)s.ResultOf(drilled.Id)!).Part;
         var all = part.Edges().ToList();
-        var rims = part.Edges(Select.Last).Value.Where(e => e.GeomType == GeometryKind.Circle).Select(e => all.FindIndex(a => a.IsSame(e))).ToList();
+        var rims = part.Edges(Select.Last).Value.Where(e => e.GeometryKind == GeometryKind.Circle).Select(e => all.FindIndex(a => a.IsSame(e))).ToList();
         Assert.Equal(2, rims.Count);
         // Each pick a command of its own, before the graph is worked out again (as a quick second click is); timed whole,
         // as the bar's pick is (printed, not judged: no test hangs on the machine's speed).
@@ -340,7 +340,7 @@ public sealed class MadeByEditTests(ITestOutputHelper output)
         var s = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
         var part = ((PartValue)s.ResultOf(moved.Id)!).Part;
         var all = part.Edges().ToList();
-        int[] rims = [.. part.Edges().Where(e => e.GeomType == GeometryKind.Circle).Select(e => all.FindIndex(a => a.IsSame(e))).Order()];
+        int[] rims = [.. part.Edges().Where(e => e.GeometryKind == GeometryKind.Circle).Select(e => all.FindIndex(a => a.IsSame(e))).Order()];
         var offered = Selectors.MadeByFirst(s, moved.Id, part, Selects.Edges, rims, SelectorSearch.Suggest(part, Selects.Edges, rims));
         Assert.DoesNotContain(offered, rule => rule.Steps.Any(step => step is MadeByStep));
     }

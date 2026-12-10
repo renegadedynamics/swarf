@@ -25,7 +25,7 @@ public sealed class GraveWarningTests
     [Fact]
     public async Task A_patterns_check_that_met_a_bug_is_said_as_seriously_as_an_error_in_every_word_surface()
     {
-        var fault = Diagnostic.FromException(new NullReferenceException("planted in a test"));
+        var fault = Kerf.Swarf.Core.KerfMarks.DiagnosticOf(new NullReferenceException("planted in a test"));
         var cube = Op("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)), ("align", new Literal(new ChoiceValue("centre"))));
         var row = Op("op.pattern-line", ("shape", new NodeReference(cube.Id)), ("count", new Literal(new NumberValue(4, Dimension.None))), ("spacing", Mm(5)),
                      ("spacing-is", new Literal(new ChoiceValue("between"))), ("result", new Literal(new ChoiceValue("new"))));
@@ -60,7 +60,7 @@ public sealed class GraveWarningTests
     {
         // The faulted pattern, joined to a box apart from it: the Join exported and fit-checked, and the whole model (its
         // result, the Join) exported. Each says the pattern's grave warning first, naming the pattern.
-        var fault = Diagnostic.FromException(new NullReferenceException("planted in a test"));
+        var fault = Kerf.Swarf.Core.KerfMarks.DiagnosticOf(new NullReferenceException("planted in a test"));
         var cube = Op("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)), ("align", new Literal(new ChoiceValue("centre"))));
         var row = Op("op.pattern-line", ("shape", new NodeReference(cube.Id)), ("count", new Literal(new NumberValue(4, Dimension.None))), ("spacing", Mm(5)),
                      ("spacing-is", new Literal(new ChoiceValue("between"))), ("result", new Literal(new ChoiceValue("new")))).WithName("row");
@@ -113,7 +113,7 @@ public sealed class GraveWarningTests
     [InlineData("group holding a list")]
     public async Task A_grave_warning_goes_through_what_holds_a_value_to_what_is_made_from_it(string holding)
     {
-        var fault = Diagnostic.FromException(new NullReferenceException("planted in a test"));
+        var fault = Kerf.Swarf.Core.KerfMarks.DiagnosticOf(new NullReferenceException("planted in a test"));
         var cube = Op("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)), ("align", new Literal(new ChoiceValue("centre"))));
         var row = FaultedRow(cube, "row");
         var other = Op("part.box", ("length", Mm(3)), ("width", Mm(3)), ("height", Mm(3)));
@@ -153,7 +153,7 @@ public sealed class GraveWarningTests
     public async Task Two_like_grave_warnings_raised_at_two_nodes_are_two_each_named()
     {
         // Two faulted patterns of like cubes, in the same words, joined: each origin is named, never merged into one.
-        var fault = Diagnostic.FromException(new NullReferenceException("planted in a test"));
+        var fault = Kerf.Swarf.Core.KerfMarks.DiagnosticOf(new NullReferenceException("planted in a test"));
         var cube = Op("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)), ("align", new Literal(new ChoiceValue("centre"))));
         var first = FaultedRow(cube, "first");
         var second = FaultedRow(cube, "second");

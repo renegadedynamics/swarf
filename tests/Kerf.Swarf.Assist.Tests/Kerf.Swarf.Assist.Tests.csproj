@@ -16,5 +16,7 @@
     <Compile Include="../InheritedScopeGuard.cs" Link="InheritedScopeGuard.cs" />
     <!-- A solid Kerf can't bound (a damaged face), for the box seam's readers (C32), shared (DamagedShapes.cs). -->
     <Compile Include="..\DamagedShapes.cs" Link="DamagedShapes.cs" />
+    <!-- Booleans on kernel shapes for fixtures, which Kerf 0.11 took off them, shared (KernelBooleans.cs). -->
+    <Compile Include="..\KernelBooleans.cs" Link="KernelBooleans.cs" />
   </ItemGroup>
 </Project>

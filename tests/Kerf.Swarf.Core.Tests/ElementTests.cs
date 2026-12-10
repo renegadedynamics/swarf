@@ -38,14 +38,14 @@ public sealed class ElementTests
 
     // The edges of a part that are circles centred at a point, of a radius if given: a hole's rim.
     private static int[] Circles(Part part, double x, double y, double z, double? radius = null) =>
-        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeometryKind.Circle && Near(At(p.e), x, y, z) &&
+        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeometryKind == GeometryKind.Circle && Near(At(p.e), x, y, z) &&
                                                              (radius is not { } r || Math.Abs(Size(p.e)[0] - 2 * r) < 1e-3)).Select(p => p.i)];
 
     private static int Rim(Part part, double x, double z, double? radius = null) => Assert.Single(Circles(part, x, 0, z, radius));
 
     // The edges of a part's top face's outer boundary, at a height: the lines there.
     private static int[] TopLines(Part part, double z) =>
-        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeometryKind.Line && Math.Abs(Size(p.e)[2]) < 1e-6 && Math.Abs(At(p.e)[2] - z) < 1e-3).Select(p => p.i)];
+        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeometryKind == GeometryKind.Line && Math.Abs(Size(p.e)[2]) < 1e-6 && Math.Abs(At(p.e)[2] - z) < 1e-3).Select(p => p.i)];
 
     private static Part Drilled(Part plate, params double[] xs)
     {
@@ -154,7 +154,7 @@ public sealed class ElementTests
         }
 
         static int Bore(Part part, double x) =>
-            Assert.Single(part.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeometryKind.Cylinder && Near(At(p.f), x, 0, 0)).Select(p => p.i));
+            Assert.Single(part.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeometryKind == GeometryKind.Cylinder && Near(At(p.f), x, 0, 0)).Select(p => p.i));
     }
 
     [Fact]
@@ -422,8 +422,8 @@ public sealed class ElementTests
     {
         var (before, after) = (Drilled(new Box(100, 50, 5), -50 + 30), Drilled(new Box(200, 50, 5), -100 + 30));
         Quiet(Of(before, Selects.Edges, [Rim(before, -20, 2.5)]), Of(after, Selects.Edges, [Rim(after, -70, 2.5)]));
-        Quiet(Of(before, Selects.Faces, [.. before.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeometryKind.Cylinder).Select(p => p.i)]),
-              Of(after, Selects.Faces, [.. after.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeometryKind.Cylinder).Select(p => p.i)]), "faces");
+        Quiet(Of(before, Selects.Faces, [.. before.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeometryKind == GeometryKind.Cylinder).Select(p => p.i)]),
+              Of(after, Selects.Faces, [.. after.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeometryKind == GeometryKind.Cylinder).Select(p => p.i)]), "faces");
     }
 
     [Theory]
@@ -458,12 +458,12 @@ public sealed class ElementTests
         // the boss 20 mm tall.
         static Part Bracket(double plate, double boss) =>
             ((Part)new Box(80, 50, plate)).Add(Placement.At(new Point3D(0, 0, boss / 2)) * new Cylinder(13, boss)).Value.Subtract(new Cylinder(7, 60)).Value;
-        static int[] Uprights(Part p) => [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeomType == GeometryKind.Line && Size(x.e)[0] < 1e-6 && Size(x.e)[1] < 1e-6).Select(x => x.i)];
+        static int[] Uprights(Part p) => [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeometryKind == GeometryKind.Line && Size(x.e)[0] < 1e-6 && Size(x.e)[1] < 1e-6).Select(x => x.i)];
         var before = Bracket(8, 14);
         foreach (var after in new[] { Bracket(12, 14), Bracket(8, 20) })
         {
             Quiet(Of(before, Selects.Edges, Uprights(before)), Of(after, Selects.Edges, Uprights(after)));
-            var top = Extent.Of(after.Bounds()).Centre[2] + Extent.Of(after.Bounds()).Size[2] / 2;
+            var top = Extent.Of(after.Bounds().Value).Centre[2] + Extent.Of(after.Bounds().Value).Size[2] / 2;
             Quiet(Of(before, Selects.Edges, [Assert.Single(Circles(before, 0, 0, 14, 13))]), Of(after, Selects.Edges, [Assert.Single(Circles(after, 0, 0, top, 13))]));
         }
 
@@ -472,7 +472,7 @@ public sealed class ElementTests
         static Part L(double wall) =>
             (Placement.At(new Point3D(0, 0, 2.5)) * (Part)new Box(60, 40, 5)).Add(Placement.At(new Point3D(-27.5, 0, 5 + wall / 2)) * new Box(5, 40, wall)).Value;
         static int[] Chosen(Part p, double wall) =>
-            [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeomType == GeometryKind.Line && Size(x.e)[1] > 39 &&
+            [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeometryKind == GeometryKind.Line && Size(x.e)[1] > 39 &&
                                                               (Near(At(x.e), -25, 0, 5) || Near(At(x.e), -25, 0, 5 + wall) || Near(At(x.e), -30, 0, 5 + wall))).Select(x => x.i)];
         Assert.Equal(3, Chosen(L(40), 40).Length);
         Quiet(Of(L(40), Selects.Edges, Chosen(L(40), 40)), Of(L(60), Selects.Edges, Chosen(L(60), 60)));
@@ -549,7 +549,7 @@ public sealed class ElementTests
         Part plate = new Box(60, 60, 8);
         plate = plate.Subtract(new[] { (-20.0, -20.0), (-20.0, 20.0), (20.0, -20.0), (20.0, 20.0) }.Select(p => (Part)(Placement.At(new Point3D(p.Item1, p.Item2, 0)) * new Cylinder(4, 20)))).Value;
         var turned = plate.Rotated(Axis3D.XAxis, Angle.FromDegrees(90));
-        var rims = plate.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeometryKind.Circle).Select(p => p.i).ToArray();
+        var rims = plate.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeometryKind == GeometryKind.Circle).Select(p => p.i).ToArray();
         Assert.Equal(8, rims.Length);
         foreach (var i in rims)
         {
@@ -683,7 +683,7 @@ public sealed class ElementTests
             return plate.Add(boss).Value.Subtract(new Cylinder(7, bore)).Value;
         }
 
-        static int Top(Part p) => p.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeomType == GeometryKind.Plane).MaxBy(x => Extent.Of(x.f.Bounds().Value).Centre[2]).i;
+        static int Top(Part p) => p.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeometryKind == GeometryKind.Plane).MaxBy(x => Extent.Of(x.f.Bounds().Value).Centre[2]).i;
         var (before, after) = (Bracket(60), Bracket(30));
         var then = Of(before, Selects.Faces, [Top(before)]);
         var difference = then.Differences(Of(after, Selects.Faces, [Top(after)]), "faces");

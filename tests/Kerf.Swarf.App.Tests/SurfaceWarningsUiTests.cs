@@ -30,7 +30,7 @@ public sealed class SurfaceWarningsUiTests
 
     private static Graph Moved(double length, string words)
     {
-        Volumes.WarnsWhen.Value = (shape => shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9 && Math.Abs(b.Size.Y - 3.19) < 1e-9,
+        Volumes.WarnsWhen.Value = (shape => shape.Bounds().Value is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9 && Math.Abs(b.Size.Y - 3.19) < 1e-9,
                                    [Warning(words)]);
 
         var box = Op("part.box", "box", ("length", Mm(length)), ("width", Mm(3.19)), ("height", Mm(2.9)));

@@ -83,16 +83,14 @@ public static class KerfFaults
     /// <summary>
     /// Whose fault an exception is: the one answer to the question for all of Swarf (C10).
     /// <list type="bullet">
-    /// <item><see cref="FaultOf.KerfBug"/>: a fault already met (<see cref="KerfFaulted"/>), Kerf's failure holding
-    /// <c>engine.fault</c>, or an exception of a kind Kerf calls a bug (<c>Diagnostic.IsKernelBug</c>: a null reference, a
-    /// bad cast, an index or argument out of range, a division by zero) thrown inside Kerf.</item>
-    /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>), a refusal Kerf marks as
-    /// its own (<c>Diagnostic.IsKernelFailure</c>, <c>IsKernelArgumentError</c>) and not of a bug's kind by Kerf's own
-    /// verdict, or any other exception thrown inside Kerf: a refusal of what it was asked, which a search may read as a
-    /// size or a shape. Among those Kerf marks are three <c>ArithmeticException</c>s: a measure it couldn't confirm, a
-    /// point it couldn't place, and, from Kerf 0.10.0-offline.21 (its decision 5002), an approximation kept past its
-    /// tolerance where nothing watched for it (<c>geometry.conversion-inexact</c>), which was an unmarked
-    /// <c>InvalidOperationException</c> told only by its frames.</item>
+    /// <item><see cref="FaultOf.KerfBug"/>: a fault already met (<see cref="KerfFaulted"/>), what Kerf itself calls its bug
+    /// (<see cref="KerfMarks.Bug"/>: its failure holding <c>kerf.engine-fault</c>, or an exception it marked), or an
+    /// exception of a bug's kind (<see cref="KerfMarks.BugKind"/>: a null reference, a bad cast, an index or argument out of
+    /// range, a division by zero) thrown inside Kerf and not one of the kernel's argument errors.</item>
+    /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>, <see cref="KerfMarks.Refusal"/>),
+    /// one of the kernel's argument errors (<see cref="KerfMarks.Argument"/>: a size out of range, refused before any
+    /// geometry, Kerf 0.11's decision 3034), or any other exception thrown inside Kerf: a refusal of what it was asked, which
+    /// a search may read as a size or a shape.</item>
     /// <item><see cref="FaultOf.Swarf"/>: anything thrown in Swarf's own code, a null reference among them, which is
     /// never put on Kerf nor read as a size or a shape.</item>
     /// <item><see cref="FaultOf.Unknown"/>: thrown where this build can't read the frames that would say whose it is: a
@@ -119,19 +117,23 @@ public static class KerfFaults
             return Holds(m.Diagnostics) ? FaultOf.KerfBug : FaultOf.KerfRefused;
         }
 
-        // Kerf's refusals carry their failure, and its argument errors are of its own types: told without the frames. Which
-        // is a bug is Kerf's own verdict (IsKernelBug, as its FromException says it): an argument error of a bug's kind, an
-        // index out of range in an internal check, is a fault, never a size that doesn't fit.
-        if (global::Kerf.Diagnostic.IsKernelFailure(e) || global::Kerf.Diagnostic.IsKernelArgumentError(e))
+        // Kerf's own verdict first (Diagnostic.Whose, Kerf 0.11's decision 3035), then the kernel's argument errors, which
+        // are of its own types: each told without the frames.
+        if (KerfMarks.Bug(e))
         {
-            return global::Kerf.Diagnostic.IsKernelBug(e) ? FaultOf.KerfBug : FaultOf.KerfRefused;
+            return FaultOf.KerfBug;
+        }
+
+        if (KerfMarks.Refusal(e) || KerfMarks.Argument(e))
+        {
+            return FaultOf.KerfRefused;
         }
 
         return ThrownIn(e) switch
         {
             FaultOf.Swarf => FaultOf.Swarf,
             FaultOf.Unknown => FaultOf.Unknown,
-            _ => global::Kerf.Diagnostic.IsKernelBug(e) ? FaultOf.KerfBug : FaultOf.KerfRefused,
+            _ => KerfMarks.BugKind(e) ? FaultOf.KerfBug : FaultOf.KerfRefused,
         };
     }
 
@@ -186,8 +188,7 @@ public static class KerfFaults
 
     // Whether Kerf marked it as its own: a fault already met, Kerf.Modeling's failure, or the kernel's failure or argument
     // error (Whose reads these before any frame).
-    private static bool Marked(System.Exception e) =>
-        e is KerfFaulted or global::Kerf.Modeling.ModelingException || global::Kerf.Diagnostic.IsKernelFailure(e) || global::Kerf.Diagnostic.IsKernelArgumentError(e);
+    private static bool Marked(System.Exception e) => e is KerfFaulted || KerfMarks.Marked(e);
 
     /// <summary>
     /// The filter of a catch around a call into Kerf (C10): Kerf's refusal and Kerf's bug, whatever type Kerf throws them
@@ -355,7 +356,63 @@ public static class KerfFaults
     // </not-exported>
     /// <summary>A bug in Kerf (<see cref="IsKerfBug"/>) as the fault it is, to end the work with.</summary>
     public static KerfFaulted Of(System.Exception e, string tried, bool asked = false) =>
-        e as KerfFaulted ?? new KerfFaulted(tried, e is global::Kerf.Modeling.ModelingException m ? m.Diagnostics : [global::Kerf.Diagnostic.FromException(e)], asked, e);
+        e as KerfFaulted ?? new KerfFaulted(tried, e is global::Kerf.Modeling.ModelingException m ? m.Diagnostics : [KerfMarks.DiagnosticOf(e)], asked, e);
+}
+
+/// <summary>
+/// What Kerf itself says of an exception (from Kerf 0.11, its decision 3035: <c>Diagnostic.Whose</c>, which replaced
+/// <c>IsKernelFailure</c>, <c>IsKernelArgumentError</c>, <c>IsKernelBug</c> and <c>FromException</c>), and the one mark
+/// Whose leaves out that Swarf reads: the kernel's argument errors. Kerf calls those the caller's, a precondition it could
+/// have checked (decision 3034); in Swarf the argument is the maker's size, so Kerf refusing it is a refusal, as it was.
+/// </summary>
+public static class KerfMarks
+{
+    /// <summary>Kerf's refusal, by its own verdict: its failure thrown where no result could be returned.</summary>
+    public static bool Refusal(System.Exception e) => global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Refusal;
+
+    /// <summary>A bug in Kerf, by its own verdict: its failure holding <c>kerf.engine-fault</c>, or an exception it marked.</summary>
+    public static bool Bug(System.Exception e) => global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Bug;
+
+    /// <summary>One of the kernel's own argument errors (its internal types, told by the interface they share), never .NET's
+    /// own, which a fault inside Kerf may throw too.</summary>
+    public static bool Argument(System.Exception e) =>
+        Unwrapped(e) is System.ArgumentException a &&
+        System.Linq.Enumerable.Any(a.GetType().GetInterfaces(), i => i.FullName == "Kerf.Engine.Foundation.IKernelArgumentError");
+
+    /// <summary>Whether Kerf marked the exception as its own, by any of the above.</summary>
+    public static bool Marked(System.Exception e) => Refusal(e) || Bug(e) || Argument(e);
+
+    /// <summary>An exception of a kind that, thrown inside Kerf and unmarked, is a bug: the kinds Kerf's own engine catches as
+    /// OCCT catches signals.</summary>
+    public static bool BugKind(System.Exception e) =>
+        Unwrapped(e) is System.NullReferenceException or System.InvalidCastException or System.IndexOutOfRangeException
+            or System.ArgumentOutOfRangeException or System.DivideByZeroException;
+
+    /// <summary>The exception as one of Kerf's diagnostics: its failure's error where it is Kerf's failure; otherwise an error
+    /// carrying its type and words, under <c>kerf.invalid-argument</c> for the kernel's argument error and
+    /// <c>kerf.engine-fault</c> for anything else.</summary>
+    public static global::Kerf.Diagnostic DiagnosticOf(System.Exception e)
+    {
+        var inner = Unwrapped(e);
+        if (inner is global::Kerf.ResultFailureException failure)
+        {
+            return failure.Error;
+        }
+
+        var code = Argument(inner) ? global::Kerf.DiagnosticCode.InvalidArgument : global::Kerf.DiagnosticCode.EngineFault;
+        return global::Kerf.Diagnostic.Error(code, $"{inner.GetType().Name}: {inner.Message}");
+    }
+
+    // What a wrapper holds (a reflected call's, a task's of one), as Kerf's Whose reads it.
+    private static System.Exception Unwrapped(System.Exception e)
+    {
+        while (e is System.Reflection.TargetInvocationException or System.AggregateException { InnerExceptions.Count: 1 } && e.InnerException is { } inner)
+        {
+            e = inner;
+        }
+
+        return e;
+    }
 }
 
 /// <summary>Whose fault an exception is (<see cref="KerfFaults.Whose"/>).</summary>

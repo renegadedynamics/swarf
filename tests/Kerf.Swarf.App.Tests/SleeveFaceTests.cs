@@ -177,7 +177,7 @@ public sealed class SleeveFaceTests
         var results = await Run(s.Graph, cut: false);
         s = Commands.WithResults(s, s.Graph, results, evaluating: false);
         var solid = Assert.IsType<PartValue>(results[hole.Id]).Part;
-        var top = Enumerable.Range(0, solid.Faces().Count).Single(i => solid.Faces()[i].GeomType == GeometryKind.Plane && Math.Abs(solid.Faces()[i].Center().Z - 10) < 1e-6);
+        var top = Enumerable.Range(0, solid.Faces().Count).Single(i => solid.Faces()[i].GeometryKind == GeometryKind.Plane && Math.Abs(solid.Faces()[i].Center().Z - 10) < 1e-6);
         var rule = SelectorSearch.Suggest(solid, Selects.Faces, [top], count: 1)[0];
         var spot = Assert.IsType<HoleSpot>(Commands.HoleSpotOn(solid, top, new System.Numerics.Vector3(12, 8, 10), tolerance: 1));
         var added = Commands.AddHoleHere(s, Registry, hole.Id, solid, top, rule, null, spot);

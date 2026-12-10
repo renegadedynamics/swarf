@@ -351,12 +351,12 @@ public static class SwarfSteps
     /// </summary>
     public static ShapeList<Shape> Made(ModelShape model, Selects of)
     {
-        var all = of == Selects.Edges ? model.Edges().Upcast() : model.Faces().Upcast();
+        var all = of == Selects.Edges ? model.Edges().AsShapes() : model.Faces().AsShapes();
         // A solid made from what held no solid: the rule is for a solid's result only, never a sketch's (a Round corners'
         // record is of the sketch it reshaped, and calling all of it made would count the lines it only trimmed).
         return model.History is { AddedInputs.Count: 0, ExistingInputs: { Count: > 0 } before } && before.All(b => b.Solids().Count == 0) && model.Solids().Count > 0
             ? all
-            : of == Selects.Edges ? Last(model.Edges(Select.Last)).Upcast() : Last(model.Faces(Select.Last)).Upcast();
+            : of == Selects.Edges ? Last(model.Edges(Select.Last)).AsShapes() : Last(model.Faces(Select.Last)).AsShapes();
     }
 
     // Kerf's record of what the operation made (Kerf 0.10.0 gives it as a result): it fails only where there is no record

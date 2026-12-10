@@ -922,7 +922,7 @@ public sealed class SelectorSteps : IEquatable<SelectorSteps>
         var type = of == Selects.Edges ? ShapeKind.Edge : ShapeKind.Face;
         if (!Steps.All(step => step.IsKerfs))
         {
-            return Swarfs(part, of, all.Upcast());
+            return Swarfs(part, of, all.AsShapes());
         }
 
         var kerf = Kerf(Steps);

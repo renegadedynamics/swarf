@@ -135,7 +135,7 @@ public static partial class Commands
         var candidates = new List<(HoleSpot Spot, int Order)>();
         var centre = f.Center();
         candidates.Add((new HoleSpot(HoleSnap.FaceCentre, new Vector3((float)centre.X, (float)centre.Y, (float)centre.Z)), 1));
-        foreach (var e in f.Edges().Where(e => e.GeomType == GeometryKind.Circle))
+        foreach (var e in f.Edges().Where(e => e.GeometryKind == GeometryKind.Circle))
         {
             if (IndexOf(e) is var index && index >= 0 && e.ArcCenter is { } c)
             {

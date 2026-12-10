@@ -232,7 +232,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     {
         try
         {
-            return Key(s.GeomType);
+            return Key(s.GeometryKind);
         }
         catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
@@ -488,7 +488,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         private Measures(ModelShape shape, bool faces)
         {
             (_shape, _faces) = (shape, faces);
-            _all = new(() => shape.IsEmpty ? [] : [.. (faces ? shape.Faces().Upcast() : shape.Edges().Upcast())]);
+            _all = new(() => shape.IsEmpty ? [] : [.. (faces ? shape.Faces().AsShapes() : shape.Edges().AsShapes())]);
             _index = new(() => _all.Value.Select((s, i) => (s, i)).GroupBy(p => p.s, ShapeComparer.Same).ToDictionary(g => g.Key, g => g.First().i, ShapeComparer.Same));
             // An edge's faces, from the shape's own topology: built once for the shape.
             _graph = new(() => faces || shape.IsEmpty ? null : ShapeGraph.Of(shape.Shape));
@@ -652,7 +652,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
         // A face's outward normal at a point on it: a flat face's is the same everywhere, so it needn't be found by
         // projecting the point onto the face, which is most of what measuring an element costs.
-        private static double[] NormalOf(Face face, Kerf.Geometry.Point3D at) => Unit(face.GeomType == GeometryKind.Plane ? face.NormalAt(0.5, 0.5) : face.NormalAt(at));
+        private static double[] NormalOf(Face face, Kerf.Geometry.Point3D at) => Unit(face.GeometryKind == GeometryKind.Plane ? face.NormalAt(0.5, 0.5) : face.NormalAt(at));
 
         private static double[] Unit(Kerf.Geometry.Vector3D v)
         {

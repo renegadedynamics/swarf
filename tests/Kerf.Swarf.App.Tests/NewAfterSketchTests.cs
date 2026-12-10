@@ -360,7 +360,7 @@ public sealed class NewAfterSketchTests
         var results = await new Evaluator().Evaluate(other.Graph, TestContext.Current.CancellationToken);
         var turned = Assert.IsType<PartValue>(results[paste.Id]);
         Assert.Equal(Ring, turned.Part.Volume, 3);
-        Assert.Equal(15, turned.Part.Bounds().Maximum.Z, 6); // about YZ's vertical, Z: the square's own y from 5 to 15
+        Assert.Equal(15, turned.Part.Bounds().Value.Maximum.Z, 6); // about YZ's vertical, Z: the square's own y from 5 to 15
     }
 
     [Fact]

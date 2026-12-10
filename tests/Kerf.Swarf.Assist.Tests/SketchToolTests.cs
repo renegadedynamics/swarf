@@ -59,7 +59,7 @@ public sealed class SketchToolTests : IDisposable
         var drawn = await tools.SketchAdd("boss", "circle c (2, 3) 4\ncoincident c.center origin\ndiameter c = 8 mm", Token);
         Assert.Contains("Sketch: Fully constrained.", drawn);
         var boss = w.State.Graph.Nodes[1];
-        var placed = Assert.IsType<SketchValue>(w.ResultOf(boss.Id)).Sketch.Bounds();
+        var placed = Assert.IsType<SketchValue>(w.ResultOf(boss.Id)).Sketch.Bounds().Value;
         Assert.Equal(10, placed.Minimum.Z, 9);
         Assert.Equal(0, (placed.Minimum.X + placed.Maximum.X) / 2, 9);
         Assert.Contains("coincident c.center origin", await tools.Sketch("boss", Token));
@@ -94,7 +94,7 @@ public sealed class SketchToolTests : IDisposable
         Assert.Contains("(a model edge, held where the model puts it: edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()))", report);
         Assert.Contains("model-edge left", report);
         var hole = Assert.IsType<SketchValue>(w.ResultOf(w.State.Graph.Nodes[1].Id));
-        Assert.Equal(-20, (hole.Sketch.Bounds().Minimum.X + hole.Sketch.Bounds().Maximum.X) / 2, 6);
+        Assert.Equal(-20, (hole.Sketch.Bounds().Value.Minimum.X + hole.Sketch.Bounds().Value.Maximum.X) / 2, 6);
 
         // The text form keeps it but can't make one.
         await Assert.ThrowsAsync<AssistException>(() => tools.SketchAdd("holes", "model-edge other", Token));

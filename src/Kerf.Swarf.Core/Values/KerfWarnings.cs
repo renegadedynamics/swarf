@@ -2,26 +2,32 @@ namespace Kerf.Swarf.Core.Values;
 
 /// <summary>
 /// Kerf's warnings about work that went ahead despite a problem (D17): kept on the value an operation gives (its error
-/// too, if it failed after warning), not dropped. Kerf gives a warning on the result that carries it alone (from its
-/// 0.10.0 offline.4, the one way to fail), and to a capture scope only what no result carries (a shorthand's, a mesh's);
-/// so a node's value has both: the scope's, and those of results Swarf's code went on with, given here by
-/// <see cref="Warned.Kept"/> (which the exported program shares, so one call serves both). Each keeps Kerf's code and shapes,
-/// so <see cref="Explain"/> says it in Swarf's words, with Kerf's as the detail.
+/// too, if it failed after warning), not dropped. From Kerf 0.11 (its unit ERR, decisions 3031 to 3036) Kerf has no
+/// ambient capture: a warning is on the result of the step that raised it and on the object that step made, and every
+/// object made from it carries it too; a warning with nowhere to go is thrown, as the failure it would otherwise hide. So a
+/// node's value has two kinds: those of results Swarf's code went on with, given here by <see cref="Warned.Kept"/> (which
+/// the exported program shares, so one call serves both), and those its value's objects carry that no node has said yet
+/// (<see cref="Carried"/>): what a shorthand or an operator raised, and what the node's inputs carried is theirs, said
+/// where they were made. Each keeps Kerf's code and shapes, so <see cref="Explain"/> says it in Swarf's words, with Kerf's
+/// as the detail.
 /// </summary>
 public static class KerfWarnings
 {
-    // The scope a piece of work runs in, the stretches of it raised while Swarf only probed (tried a call and threw its
-    // answer away), which aren't the node's, and the warnings of the results kept.
-    private sealed class Scope(Kerf.Modeling.WarningScope kerf, bool surface = false)
+    // The scope a piece of work runs in, and the warnings of the results kept in it (a probe's never reach it: Warned.Trying
+    // keeps none).
+    private sealed class Scope(bool surface = false)
     {
-        public Kerf.Modeling.WarningScope Kerf { get; } = kerf;
-
         // A surface's (Taken): it is given the warnings of every volume read in it too, as it shows those figures.
         public bool Surface { get; } = surface;
 
-        public List<(int From, int To)> Probed { get; } = [];
         public List<Kerf.Diagnostic> Kept { get; } = [];
     }
+
+    // Every warning a node has said, by Kerf's diagnostic itself: an object carries the warnings of every step before it,
+    // the same diagnostics, so a node says only those no node before it said (a Move after a shell says nothing of the
+    // shell's). Weak, so a warning goes when nothing holds it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Kerf.Diagnostic, object> Attributed = [];
+    private static readonly object SaidMark = new();
 
     private static readonly AsyncLocal<Scope?> Current = new();
 
@@ -46,13 +52,98 @@ public static class KerfWarnings
         }
     }
 
-    /// <summary>Runs <paramref name="work"/>, keeping the warnings Kerf raised in it on what it gives.</summary>
+    /// <summary>Runs <paramref name="work"/>, keeping the warnings Kerf gave in it on what it gives: those of the results it
+    /// went on with, and those its value's objects carry that no node has said (<see cref="Carried"/>).</summary>
     public static Value Around(Func<Value> work)
     {
-        // A node's work within another's (a sketch's solve in its node) gives its value outwards, and the outer scope's
-        // warnings, raised in both, are the same warnings as the value's (With tells them by their words), so said once.
+        // A node's work within another's (a sketch's solve in its node) says its own; the outer node's value, made from
+        // the inner's, carries the same diagnostics, which are said already, so said once.
         var (value, warnings) = Gather(work);
-        return With(value, warnings);
+        return With(value, Owned([.. warnings, .. Carried(value)]));
+    }
+
+    /// <summary>
+    /// The warnings Kerf's objects in <paramref name="value"/> carry (from Kerf 0.11 an object carries the warnings of every
+    /// step that made it and its inputs, its decision 3032): a solid's, a sketch's, a curve's, and those of every value in a
+    /// list or a group, each once.
+    /// </summary>
+    internal static IReadOnlyList<Kerf.Diagnostic> Carried(Value value)
+    {
+        var carried = new List<Kerf.Diagnostic>();
+        var seen = new HashSet<Kerf.Diagnostic>(ReferenceEqualityComparer.Instance);
+        void Add(IEnumerable<Kerf.Diagnostic> warnings)
+        {
+            foreach (var w in warnings)
+            {
+                if (w.Severity == Kerf.Severity.Warning && seen.Add(w))
+                {
+                    carried.Add(w);
+                }
+            }
+        }
+
+        var pending = new Stack<Value>([value]);
+        while (pending.Count > 0)
+        {
+            switch (pending.Pop())
+            {
+                case PartValue p:
+                    Add(p.Part.Warnings);
+                    break;
+                case SketchValue s:
+                    Add(s.Sketch.Warnings);
+                    break;
+                case CurveValue c:
+                    foreach (var segment in c.Segments)
+                    {
+                        Add(segment.Warnings);
+                    }
+
+                    break;
+                case ListValue l:
+                    foreach (var item in l.Items)
+                    {
+                        pending.Push(item);
+                    }
+
+                    break;
+                case GroupValue g:
+                    foreach (var named in g.Named.Values)
+                    {
+                        pending.Push(named);
+                    }
+
+                    if (g.Shape is { } shape)
+                    {
+                        pending.Push(shape);
+                    }
+
+                    break;
+            }
+        }
+
+        return carried;
+    }
+
+    // The warnings no node has said yet, each once, now said: a node says them, and none after it does.
+    private static IReadOnlyList<Kerf.Diagnostic> Owned(IEnumerable<Kerf.Diagnostic> warnings)
+    {
+        var owned = new List<Kerf.Diagnostic>();
+        var seen = new HashSet<Kerf.Diagnostic>(ReferenceEqualityComparer.Instance);
+        foreach (var w in warnings)
+        {
+            if (seen.Add(w) && !Attributed.TryGetValue(w, out _))
+            {
+                owned.Add(w);
+            }
+        }
+
+        foreach (var w in owned)
+        {
+            Attributed.AddOrUpdate(w, SaidMark);
+        }
+
+        return owned;
     }
 
     /// <summary>
@@ -81,8 +172,8 @@ public static class KerfWarnings
     /// <remarks>
     /// Within a node's work, or within another surface's taking (Check fit's measure of a print face), no second capture is
     /// opened and nothing is given: what Kerf raises is the outer scope's already, and given here too it would be said twice.
-    /// Kerf will one day carry a shape's warnings on the shape and drop its ambient capture (Kerf's A5); then this, alone,
-    /// changes.
+    /// From Kerf 0.11 there is no capture of Kerf's to open: what is given is what was kept, as Kerf puts each warning on a
+    /// result or an object, or throws it.
     /// </remarks>
     public static Taken<T> Taken<T>(Func<T> work)
     {
@@ -217,51 +308,29 @@ public static class KerfWarnings
     private static (T Value, IReadOnlyList<Kerf.Diagnostic> Warnings) Gather<T>(Func<T> work, bool surface = false)
     {
         var outer = Current.Value;
-        var scope = new Scope(Kerf.Modeling.Warnings.Capture(), surface);
+        var scope = new Scope(surface);
         Current.Value = scope;
         T value;
-        IReadOnlyList<Kerf.Diagnostic> raised;
         try
         {
             value = work();
         }
         finally
         {
-            raised = scope.Kerf.Diagnostics;
-            scope.Kerf.Dispose();
             Current.Value = outer;
         }
 
-        List<Kerf.Diagnostic> kept;
         lock (scope.Kept)
         {
-            kept = [.. scope.Kept];
+            return (value, [.. scope.Kept]);
         }
-
-        return (value, [.. raised.Where((_, i) => !scope.Probed.Any(p => i >= p.From && i < p.To)), .. kept]);
     }
 
     /// <summary>
     /// A call Swarf makes only to find something out and then throws away (trying a selector's steps one at a time to
     /// name the one that fails): whatever Kerf warns in it isn't about the node's result, so it isn't kept.
     /// </summary>
-    public static T Probe<T>(Func<T> work)
-    {
-        if (Current.Value is not { } scope)
-        {
-            return Warned.Trying(work);
-        }
-
-        var from = scope.Kerf.Diagnostics.Count;
-        try
-        {
-            return Warned.Trying(work);
-        }
-        finally
-        {
-            scope.Probed.Add((from, scope.Kerf.Diagnostics.Count));
-        }
-    }
+    public static T Probe<T>(Func<T> work) => Warned.Trying(work);
 
     // A probe is a trial (Warned.Trying), so synchronous only, for the same reason: what asynchronous work does after the
     // probe returns would be counted as the node's. Refused where it is written, as Warned.Trying refuses it.
@@ -287,25 +356,10 @@ public static class KerfWarnings
     public static IAsyncEnumerable<T> Probe<T>(Func<IAsyncEnumerable<T>> work) => throw new NotSupportedException(NotAsync);
 
     /// <summary>
-    /// Listens, inside a node's work, to what Kerf raises in one measure the node makes, so it can be kept beside the figure
-    /// (a threaded hole's own volume, seeded for its readers): Kerf still raises it into the node's scope, so the node says
-    /// it as before. Disposed, it stops listening.
-    /// </summary>
-    internal static Listening Listen() => new(Kerf.Modeling.Warnings.Capture());
-
-    /// <summary>What <see cref="Listen"/> heard.</summary>
-    internal sealed class Listening(Kerf.Modeling.WarningScope scope) : IDisposable
-    {
-        public IReadOnlyList<Kerf.Diagnostic> Heard => scope.Diagnostics;
-
-        public void Dispose() => scope.Dispose();
-    }
-
-    /// <summary>
     /// The value with Kerf's raised warnings added: one that is already a warning of the value's (Kerf gives a result's
     /// warning both ways) is the same warning, not another; one raised several times is one warning, counted. The same is
-    /// told by Kerf's words, not its code, as a sweep's result gives its warnings under <c>modeling.sweep-warning</c> and the
-    /// scope under the kernel's own code (Kerf's <c>WarningScope.Diagnostics</c>).
+    /// told by Kerf's words, not its code, as a value's own notices may carry a warning in Swarf's words under another code
+    /// with Kerf's as the detail.
     /// </summary>
     public static Value With(Value value, IReadOnlyList<Kerf.Diagnostic> raised)
     {

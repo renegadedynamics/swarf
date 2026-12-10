@@ -76,7 +76,7 @@ public sealed class TextTests
                              Node("op.extrude", ("profile", Up), ("distance", Mm(2))));
         var expected = ((PartValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id]).Part;
         var code = CSharpExport.Export(graph);
-        Assert.Contains("Text.Make(\"Kerf\", 12.0, \"Liberation Sans\", fontStyle: Kerf.Fonts.FontStyle.Bold", code);
+        Assert.Contains("Text.Make(\"Kerf\", 12.0, new ModelTextOptions { Font = \"Liberation Sans\", FontStyle = Kerf.Fonts.FontStyle.Bold", code);
         Assert.Equal(expected.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 9);
     }
 }

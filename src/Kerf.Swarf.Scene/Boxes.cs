@@ -133,7 +133,7 @@ static partial class Boxes
             // Kerf refused the box, and marked the refusal as its own: an unknown box, which every reader already says in
             // its own words (C32), never a fault in Swarf at whichever reader asked first. A bug in Kerf, or anything Kerf
             // doesn't mark, goes on as thrown, to be said as whose it is.
-            return Boxed.Refusal(Kerf.Diagnostic.FromException(e));
+            return Boxed.Refusal(((Kerf.ResultFailureException)Unwrapped(e)).Error);
         }
 
         // Kerf says itself whether the box is known (from Kerf 0.10.0-offline.22, its decision 5051), and so whether it is
@@ -148,13 +148,22 @@ static partial class Boxes
         };
     }
 
-    /// <summary>Whether an exception from Kerf's box is Kerf's own refusal by Kerf's marks: its failure
-    /// (<c>Diagnostic.IsKernelFailure</c>: from Kerf 0.10.0-offline.21 an approximation it wouldn't keep unwatched among
-    /// them) or one of its argument errors, and not of a bug's kind by Kerf's own verdict (<c>IsKernelBug</c>). Told by the
-    /// exception alone, so the same in every build.</summary>
+    /// <summary>Whether an exception from Kerf's box is Kerf's own refusal by Kerf's own verdict (from Kerf 0.11,
+    /// <c>Diagnostic.Whose</c>, its decision 3035): its failure, thrown where no result could be returned, and not a bug.
+    /// Told by the exception alone, so the same in every build.</summary>
     public static bool Refuses(System.Exception e) =>
-        e is not System.OperationCanceledException && (Kerf.Diagnostic.IsKernelFailure(e) || Kerf.Diagnostic.IsKernelArgumentError(e)) &&
-        !Kerf.Diagnostic.IsKernelBug(e);
+        e is not System.OperationCanceledException && Kerf.Diagnostic.Whose(e) == Kerf.Whose.Refusal;
+
+    // What a wrapper holds (a reflected call's, a task's of one), as Kerf's Whose reads it.
+    private static System.Exception Unwrapped(System.Exception e)
+    {
+        while (e is System.Reflection.TargetInvocationException or System.AggregateException { InnerExceptions.Count: 1 } && e.InnerException is { } inner)
+        {
+            e = inner;
+        }
+
+        return e;
+    }
 
     /// <summary>
     /// Kerf's box of a shape as Kerf knows it (from Kerf 0.10.0-offline.22, its decision 5051): known; measured from a fine

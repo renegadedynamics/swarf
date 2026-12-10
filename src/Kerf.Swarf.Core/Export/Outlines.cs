@@ -402,7 +402,7 @@ public static class Outlines
     {
         var start = Xy(edge.StartPoint());
         var end = Xy(edge.EndPoint());
-        switch (edge.GeomType)
+        switch (edge.GeometryKind)
         {
             case GeometryKind.Line:
                 return (new Line2D(start, end), "line", true);
@@ -441,12 +441,12 @@ public static class Outlines
             case GeometryKind.Hyperbola:
             case GeometryKind.Other:
             {
-                var kind = edge.GeomType == GeometryKind.Offset ? "offset curve" : edge.GeomType.ToString().ToLowerInvariant();
+                var kind = edge.GeometryKind == GeometryKind.Offset ? "offset curve" : edge.GeometryKind.ToString().ToLowerInvariant();
                 return (Flattened(edge, tolerance, kind), kind, false);
             }
 
             default:
-                throw new ShapeExportException($"An edge is a kind of curve Swarf doesn't know how to write ({edge.GeomType}), so nothing was written.",
+                throw new ShapeExportException($"An edge is a kind of curve Swarf doesn't know how to write ({edge.GeometryKind}), so nothing was written.",
                                                Values.FaultCodes.CurveUnknown)
                 {
                     Try = "This is a gap in Swarf: please report it with the file.",
@@ -541,7 +541,7 @@ public static class Outlines
     /// </summary>
     public static (byte[] Data, IReadOnlyList<Notice> Notes) Dxf(Outline outline, ExportSettings settings, CancellationToken cancellationToken = default)
     {
-        var dxf = new ExportDxf(DxfVersion.R2013, LengthUnit.Millimeter, tolerance: settings.Millimetres).WithLayer(Layer).WithShape(outline.Local, Layer);
+        var dxf = new ExportDxf(new DxfWriteOptions { Version = DxfVersion.R2013, Unit = LengthUnit.Millimeter, Tolerance = settings.Millimetres }).WithLayer(Layer).WithShape(outline.Local, Layer);
         using var stream = new MemoryStream();
         var result = dxf.Write(stream, cancellationToken);
         if (result.IsFailure)

@@ -61,24 +61,16 @@ public sealed class BoxSeamReadersTests
     [Fact]
     public void The_seam_raises_nothing_of_its_own_so_Kerfs_word_is_said_once_on_the_node()
     {
-        // Kerf's Bounds() raises measurement.box-fallback into whatever capture is open; a part's box is worked out once and
-        // kept, so read that way it would land on whichever node or surface asked first. The seam reads it as a result.
+        // From Kerf 0.11 (its unit ERR) there is no capture for Kerf to raise a warning into: Kerf.Modeling's Bounds() is a
+        // result, which for this bowl says the box isn't known itself. The seam reads Kerf's box as a value, and says Kerf's
+        // word as its own (Boxed.Fallback), once, on the node.
         var bowl = Bowl();
-        using (var raised = Kerf.Modeling.Warnings.Capture())
-        {
-            // Kerf.Modeling's form, on its own shape (from Kerf 0.11.0 the kernel's Bounds() on a kernel shape returns a Result,
-            // its warnings in it, unit R1).
-            _ = bowl.Bounds();
-            Assert.Equal("measurement.box-fallback", Assert.Single(raised.Diagnostics).Code.Value);
-        }
+        var kerfs = bowl.Bounds();
+        Assert.True(kerfs.IsFailure || kerfs.Diagnostics.Any(d => d.Code.Value.StartsWith("measurement.box-", StringComparison.Ordinal)), string.Join("; ", kerfs.Diagnostics));
 
-        using (var raised = Kerf.Modeling.Warnings.Capture())
-        {
-            Assert.False(Boxes.Of(bowl).IsKnown);
-            Assert.False(Boxes.Loose(bowl).IsKnown);
-            Assert.False(Boxes.ViewTolerances(bowl).Known);
-            Assert.Empty(raised.Diagnostics);
-        }
+        Assert.False(Boxes.Of(bowl).IsKnown);
+        Assert.False(Boxes.Loose(bowl).IsKnown);
+        Assert.False(Boxes.ViewTolerances(bowl).Known);
 
         Assert.Equal(Kerf.Measurement.MeasurementDiagnostics.BoxFallback, Boxes.Of(bowl).Fallback?.Code);
     }

@@ -221,7 +221,7 @@ public sealed partial class ModelView : UserControl
                         return ((SceneItem?)null, threw == Core.KerfThrew.Bug
                             ? $"Kerf met a fault of its own meshing them, a bug in Kerf, not a problem with the sketch; please report it ({Core.KerfFaults.Fault})."
                             : x is Kerf.Modeling.ModelingException m ? $"Kerf couldn't mesh them to draw ({m.Error.Code.Value})."
-                            : Kerf.Diagnostic.IsKernelFailure(x) || Kerf.Diagnostic.IsKernelArgumentError(x) ? $"Kerf couldn't mesh them to draw ({Kerf.Diagnostic.FromException(x).Code.Value})."
+                            : Core.KerfMarks.Marked(x) ? $"Kerf couldn't mesh them to draw ({Core.KerfMarks.DiagnosticOf(x).Code.Value})."
                             : "Kerf couldn't mesh them to draw.");
                     }
                 });

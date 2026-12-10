@@ -142,8 +142,8 @@ public static partial class Measuring
                 }
 
                 default:
-                    return (all[index].TryAs<Edge>(out var edge) ? $"{Plain(edge.GeomType)}, {L(edge.Length)} long"
-                        : all[index].TryAs<Face>(out var other) ? $"{Plain(other.GeomType)}, {Area(settings, other.Area)}"
+                    return (all[index].TryAs<Edge>(out var edge) ? $"{Plain(edge.GeometryKind)}, {L(edge.Length)} long"
+                        : all[index].TryAs<Face>(out var other) ? $"{Plain(other.GeometryKind)}, {Area(settings, other.Area)}"
                         : "not measured", null);
             }
         }
@@ -170,8 +170,8 @@ public static partial class Measuring
 
         return all[index] switch
         {
-            var s when s.TryAs<Face>(out var face) => face.GeomType switch { GeometryKind.Plane => "flat", GeometryKind.Cylinder => "round", var t => Plain(t) },
-            var s when s.TryAs<Edge>(out var edge) => edge.GeomType switch { GeometryKind.Line => "line", GeometryKind.Circle => "circle", var t => Plain(t) },
+            var s when s.TryAs<Face>(out var face) => face.GeometryKind switch { GeometryKind.Plane => "flat", GeometryKind.Cylinder => "round", var t => Plain(t) },
+            var s when s.TryAs<Edge>(out var edge) => edge.GeometryKind switch { GeometryKind.Line => "line", GeometryKind.Circle => "circle", var t => Plain(t) },
             _ => "vertex",
         };
     }

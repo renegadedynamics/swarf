@@ -129,7 +129,7 @@ public sealed class PlaneTextTests
         var rotated = Assert.IsType<PartValue>(w.ResultOf(turned));
         await tools.Set("turned", Args(("axis", "@pivot")), Token);
         await tools.Describe("turned", Token);
-        Assert.Equal(rotated.Part.Bounds(), Assert.IsType<PartValue>(w.ResultOf(turned)).Part.Bounds());
+        Assert.Equal(rotated.Part.Bounds().Value, Assert.IsType<PartValue>(w.ResultOf(turned)).Part.Bounds().Value);
     }
 
     [Fact]

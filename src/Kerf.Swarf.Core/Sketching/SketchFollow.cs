@@ -164,7 +164,7 @@ public static class SketchFollow
     {
         try
         {
-            return edge.GeomType == GeometryKind.Line;
+            return edge.GeometryKind == GeometryKind.Line;
         }
         catch (System.Exception e) when (KerfFaults.Catches(e, asWas: e is System.InvalidOperationException or System.ArgumentException or System.NotSupportedException, out var threw))
         {

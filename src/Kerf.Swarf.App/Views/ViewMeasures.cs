@@ -745,7 +745,7 @@ public sealed class ViewMeasures
     {
         try
         {
-            return shape.TryAs<Kerf.Topology.Vertex>(out _) ? "corner" : shape.GeomType.ToString();
+            return shape.TryAs<Kerf.Topology.Vertex>(out _) ? "corner" : shape.GeometryKind.ToString();
         }
         catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException, out var threw))
         {

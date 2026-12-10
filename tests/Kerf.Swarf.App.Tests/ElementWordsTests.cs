@@ -78,9 +78,9 @@ public sealed class ElementWordsTests
     public void A_hole_is_said_round_with_its_diameter_and_its_rims_as_circles_in_the_documents_unit()
     {
         Part drilled = new Box(40, 30, 20) - new Cylinder(6, 40);
-        var round = Index(drilled.Faces(), f => f.GeomType == GeometryKind.Cylinder);
+        var round = Index(drilled.Faces(), f => f.GeometryKind == GeometryKind.Cylinder);
         Assert.Equal("round, Ø12 mm", Measuring.ElementWords(drilled, ElementKind.Face, round, Mm));
-        var rim = Index(drilled.Edges(), e => e.GeomType == GeometryKind.Circle);
+        var rim = Index(drilled.Edges(), e => e.GeometryKind == GeometryKind.Circle);
         Assert.Equal("circle, Ø12 mm", Measuring.ElementWords(drilled, ElementKind.Edge, rim, Mm));
         Assert.StartsWith("circle, Ø0.47", Measuring.ElementWords(drilled, ElementKind.Edge, rim, Inch), StringComparison.Ordinal);
         // The top face, with the hole through it: its outline's four sides, and its hole, as Measure's title says it.
@@ -108,7 +108,7 @@ public sealed class ElementWordsTests
     {
         // Half a cylinder: its round edges are half circles, Ø12 mm, π × 6 long.
         Part half = new Cylinder(6, 10) - new Box(20, 20, 20).Moved(Placement.Translation(new Vector3D(10, 0, 0)));
-        var arc = Index(half.Edges(), e => e.GeomType == GeometryKind.Circle);
+        var arc = Index(half.Edges(), e => e.GeometryKind == GeometryKind.Circle);
         Assert.Equal("arc, \u00d812 mm, 18.8496 mm long", Measuring.ElementWords(half, ElementKind.Edge, arc, Mm));
     }
 

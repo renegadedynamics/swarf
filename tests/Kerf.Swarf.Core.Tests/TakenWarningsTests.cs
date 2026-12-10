@@ -10,10 +10,11 @@ using Dimension = Kerf.Swarf.Core.Values.Dimension;
 namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
-/// The one way a surface outside a node calls Kerf's measuring (<see cref="KerfWarnings.Taken{T}"/>): what Kerf raises in
-/// it, and what a volume it reads carries, is given back to say, each once; inside a node's work, or another surface's
-/// taking, nothing is given and the outer scope has it, once. A node's work never inherits another's scope
-/// (<see cref="KerfWarnings.ForNode"/>), and a threaded hole's seeded figure keeps its measure's warnings.
+/// The one way a surface outside a node calls Kerf's measuring (<see cref="KerfWarnings.Taken{T}"/>): what Kerf gave on the
+/// results it went on with, and what a volume it reads carries, is given back to say, each once; inside a node's work, or
+/// another surface's taking, nothing is given and the outer scope has it, once. A node's work never inherits another's scope
+/// (<see cref="KerfWarnings.ForNode"/>); a node says what its value's objects carry that no node said before it
+/// (<see cref="KerfWarnings.Carried"/>), and a threaded hole's seeded figure keeps its measure's warnings.
 /// </summary>
 public sealed class TakenWarningsTests
 {
@@ -21,8 +22,11 @@ public sealed class TakenWarningsTests
 
     private static Diagnostic Warning(string words) => Diagnostic.Warning(new DiagnosticCode("measurement.surface-test"), words);
 
-    // A real raise of Kerf's into the capture scopes open: text in a family no machine has falls back, warning.
-    private static void RaiseAsKerfDoes() => _ = new Kerf.Modeling.Text("A", 10, "No Such Family For Swarf's Tests");
+    // Text in a family no machine has, which falls back, warning: Kerf's own warning on its result and its object.
+    private static ModelTextOptions NoSuchFamily { get; } = new() { Font = "No Such Family For Swarf's Tests" };
+
+    // A real warning of Kerf's on a result the work goes on with (from Kerf 0.11 there is no capture for Kerf to raise into).
+    private static void RaiseAsKerfDoes() => _ = Warned.Kept(Kerf.Modeling.Text.Make("A", 10, NoSuchFamily)).Value;
 
     private static Task<Value> InNode(Func<Value> work) => Task.Run(() => KerfWarnings.Around(work), Token);
 
@@ -166,7 +170,7 @@ public sealed class TakenWarningsTests
     // A box whose volume's measure warns, by a rule on this flow (Volumes.WarnsWhen), so the node that makes it says it.
     private static Node WarnedBox(double length, string words)
     {
-        Volumes.WarnsWhen.Value = (shape => shape.Bounds() is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9, [Warning(words)]);
+        Volumes.WarnsWhen.Value = (shape => shape.Bounds().Value is var b && !b.IsEmpty && Math.Abs(b.Size.X - length) < 1e-9, [Warning(words)]);
         return Node.Create("part.box", Registry.Default.Find("part.box")!.Version, ("length", new Literal(new NumberValue(length, Dimension.Length))));
     }
 
@@ -203,15 +207,13 @@ public sealed class TakenWarningsTests
     [Theory]
     [InlineData(true, 13.53)]
     [InlineData(false, 13.54)]
-    public async Task An_evaluation_started_inside_a_bare_capture_of_Kerfs_says_its_warnings_once_as_its_own(bool oneThread, double length)
+    public async Task An_evaluation_started_off_the_apps_thread_says_its_warnings_once_as_its_own(bool oneThread, double length)
     {
-        var words = $"The box's measure warned ({oneThread}, in Kerf's capture).";
+        var words = $"The box's measure warned ({oneThread}, off the app's thread).";
         var box = WarnedBox(length, words);
         var results = await Task.Run(() =>
-        {
-            using var bare = Kerf.Modeling.Warnings.Capture(); // not Swarf's: the node's own nests in it, over-loud at worst
-            return new Evaluator(scheduler: oneThread ? Evaluator.OneThread : null).Evaluate(Graph.Of(box), Token).GetAwaiter().GetResult();
-        }, Token).WaitAsync(TimeSpan.FromSeconds(60), Token);
+            new Evaluator(scheduler: oneThread ? Evaluator.OneThread : null).Evaluate(Graph.Of(box), Token).GetAwaiter().GetResult(), Token)
+            .WaitAsync(TimeSpan.FromSeconds(60), Token);
 
         var made = Assert.IsType<PartValue>(results[box.Id]);
         Assert.Equal(1, Assert.Single(made.Warnings, w => w.Detail == words).Count);
@@ -235,9 +237,8 @@ public sealed class TakenWarningsTests
         Volumes.Warns.Add(box, [Warning("The seeded measure warned.")]);
         var value = await InNode(() =>
         {
-            var seeding = Volumes.Seeding();
             var volume = box.Volume;
-            Volumes.Seed(box, volume, seeding);
+            Volumes.Seed(box, volume);
             return new PartValue(box);
         }).WaitAsync(TimeSpan.FromSeconds(60), Token);
 
@@ -246,20 +247,19 @@ public sealed class TakenWarningsTests
     }
 
     [Fact]
-    public async Task A_seeded_figure_keeps_what_Kerf_really_raised_while_it_listened()
+    public async Task A_node_says_what_its_values_objects_carry_and_a_node_after_it_doesnt_say_it_again()
     {
-        Part box = new Box(13.45, 7.8, 4.0);
-        var value = await InNode(() =>
-        {
-            var seeding = Volumes.Seeding();
-            var volume = box.Volume;
-            RaiseAsKerfDoes(); // as if the measure had raised it
-            Volumes.Seed(box, volume, seeding);
-            return new PartValue(box);
-        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        // From Kerf 0.11 an object carries its step's warnings and its inputs' (decision 3032): the node that made it says
+        // them, and a node that only passes it on (a Move after it) says nothing of them.
+        Sketch made = new Kerf.Modeling.Text("A", 10, NoSuchFamily);
+        Assert.NotEmpty(made.Warnings);
+        var first = await InNode(() => new SketchValue(made)).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        Assert.Equal(made.Warnings.Length, first.Warnings.Sum(w => w.Count));
 
-        Assert.NotEmpty(Volumes.Of(box).Warnings);
-        Assert.Equal(Volumes.Of(box).Warnings.Count, value.Warnings.Sum(w => w.Count));
+        var moved = made.Moved(Kerf.Topology.Placement.Translation(new Kerf.Geometry.Vector3D(5, 0, 0)));
+        var after = await InNode(() => new SketchValue(moved)).WaitAsync(TimeSpan.FromSeconds(60), Token);
+        Assert.Equal(made.Warnings.Length, moved.Warnings.Length); // the copy carries them
+        Assert.Empty(after.Warnings);                               // but they were said already
     }
 
     [Fact]

@@ -54,7 +54,7 @@ public static class FeatureDepth
     /// <summary>The way the faces extrude, each along its plane's normal as Kerf does: one way for them all, or refused.</summary>
     public static Vector3D OneWay(System.Collections.Generic.IReadOnlyList<Face> faces, string doing)
     {
-        if (faces.Count == 0 || faces.Any(f => f.GeomType != GeometryKind.Plane))
+        if (faces.Count == 0 || faces.Any(f => f.GeometryKind != GeometryKind.Plane))
         {
             throw new Refused("swarf.profile-faces-differ", $"To {doing}, the profile must be flat faces, and these aren't.",
                 "Extrude a sketch, or flat faces of a solid.");
@@ -120,7 +120,7 @@ public static class FeatureDepth
         var normal = OneWay(faces, "go up to a face");
         var starts = faces.Select(f => f.Center()).ToList();
         var notInTheWay = "Pick a face that lies across the profile's path, or move the sketch so the face is in front of or behind it.";
-        if (face.GeomType == GeometryKind.Plane)
+        if (face.GeometryKind == GeometryKind.Plane)
         {
             var across = Frame3D.Of(face).ZDirection.ToVector().Dot(normal);
             if (System.Math.Abs(across) < 1e-9)
@@ -172,7 +172,7 @@ public static class FeatureDepth
             var closed = true;
             foreach (var piece in pieces)
             {
-                var foot = piece.Faces().Where(f => f.GeomType == GeometryKind.Plane && System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
+                var foot = piece.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
                                                     starts.Any(p => System.Math.Abs((f.Center() - p).Dot(normal)) < Tolerance)).ToList();
                 if (foot.Count == 0)
                 {
@@ -536,10 +536,10 @@ public static class FeatureDepth
         {
             ends.Add((e.PositionAt(0), e.TangentAt(0.0)));
             ends.Add((e.PositionAt(1), e.TangentAt(1.0)));
-            straight.Add(e.GeomType == GeometryKind.Line);
-            straight.Add(e.GeomType == GeometryKind.Line);
-            free.Add(e.GeomType is not GeometryKind.Line and not GeometryKind.Circle);
-            free.Add(e.GeomType is not GeometryKind.Line and not GeometryKind.Circle);
+            straight.Add(e.GeometryKind == GeometryKind.Line);
+            straight.Add(e.GeometryKind == GeometryKind.Line);
+            free.Add(e.GeometryKind is not GeometryKind.Line and not GeometryKind.Circle);
+            free.Add(e.GeometryKind is not GeometryKind.Line and not GeometryKind.Circle);
         }
 
         var corners = 0;
@@ -627,7 +627,7 @@ public static class FeatureDepth
         {
             // A profile of straight sides only is offset exactly without Kerf (Straight), where Kerf can't offset it even a
             // hair (the letter X's): its shape and its area known all the same, so it is judged, not left unchecked.
-            var straight = faces.All(f => f.Edges().All(e => e.GeomType == GeometryKind.Line));
+            var straight = faces.All(f => f.Edges().All(e => e.GeometryKind == GeometryKind.Line));
             if (quick && !straight)
             {
                 return CantOffset;
@@ -895,7 +895,7 @@ public static class FeatureDepth
     /// </summary>
     private static (Kept Kept, double Area)? Straight(System.Collections.Generic.IReadOnlyList<Face> faces, double t)
     {
-        if (faces.Count == 0 || faces.Any(f => f.Edges().Any(e => e.GeomType != GeometryKind.Line)))
+        if (faces.Count == 0 || faces.Any(f => f.Edges().Any(e => e.GeometryKind != GeometryKind.Line)))
         {
             return null;
         }
@@ -1169,7 +1169,7 @@ public static class FeatureDepth
         // they share. Only where solids meet is each face tapered in a call of its own (EachFace), as which solids are whose
         // is carried by no diagnostic. The whole profile is tapered in one call, as its result: Kerf's record of it (what made
         // what) and, both ways, its fuse of every face's two halves are that call's.
-        var drafted = faces.All(f => f.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle));
+        var drafted = faces.All(f => f.Edges().All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle));
         var approximate = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
         var options = new ModelExtrudeOptions { BothDirections = both, Taper = Angle.FromDegrees(taper), MaxTaperDeviation = TaperLimit };
         try
@@ -1276,7 +1276,7 @@ public static class FeatureDepth
         // share an end tried pairwise, boxes first.
         foreach (var off in both ? new[] { distance, -distance } : new[] { distance })
         {
-            foreach (var cap in made.Faces().Where(f => f.GeomType == GeometryKind.Plane && System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
+            foreach (var cap in made.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
                                                          System.Math.Abs((f.Center() - start).Dot(normal) - off) < 1e-6))
             {
                 // Each edge's ends and box asked of Kerf once.
@@ -1698,7 +1698,7 @@ public static class FeatureDepth
                 : $"{cannot.Count} of the profile's {faces.Count} faces (the {counted} from the left), among them {Name(cannot[0], faces)} and {Name(cannot[1], faces)},";
             // Free-form curves are blamed only where they are there: a face of lines and arcs alone, which Kerf drafts, is
             // said plainly, with Kerf's words beneath.
-            return cannot.All(f => f.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle))
+            return cannot.All(f => f.Edges().All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle))
                 ? new Refused("swarf.taper-not-built",
                     $"Kerf can't taper {named} leaning {(taper > 0 ? "in" : "out")}, however slightly: Kerf's draft of {(cannot.Count == 1 ? "its" : "their")} sides of lines and arcs fails.",
                     fault.KerfWords is null
@@ -1720,7 +1720,7 @@ public static class FeatureDepth
 
         if (fault.Check == Check.KerfInexact)
         {
-            return Inexact(fault, taper, over, faces.All(f => f.Edges().All(e => e.GeomType is GeometryKind.Line or GeometryKind.Circle)), both);
+            return Inexact(fault, taper, over, faces.All(f => f.Edges().All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle)), both);
         }
 
         if (!fault.InPlane)
@@ -2107,7 +2107,7 @@ public static class FeatureDepth
     /// </summary>
     public static Result<Part> Chamfered(Part solid, System.Collections.Generic.IReadOnlyList<Edge> edges, Face face, double length, double second, double? angle)
     {
-        var made = angle is { } a ? Chamfer(solid, edges, length, null, Angle.FromDegrees(a), face) : Chamfer(solid, edges, length, second, null, face);
+        var made = angle is { } a ? Chamfer(solid, edges, length, Angle.FromDegrees(a), face) : Chamfer(solid, edges, length, second, face);
         // <not-exported>
         made = Values.KerfSeam.Planted("chamfer", made);
         // </not-exported>
@@ -2144,7 +2144,7 @@ public static class FeatureDepth
         // each figure advised is one a trial built.
         bool Works(double l, double s) => Warned.Trying(() =>
         {
-            var trial = angle is { } g ? Chamfer(solid, edges, l, null, Angle.FromDegrees(g), face) : Chamfer(solid, edges, l, s, null, face);
+            var trial = angle is { } g ? Chamfer(solid, edges, l, Angle.FromDegrees(g), face) : Chamfer(solid, edges, l, s, face);
             // <not-exported>
             trial = Values.KerfSeam.Planted("chamfer", trial);
             // </not-exported>
@@ -2152,7 +2152,7 @@ public static class FeatureDepth
         });
         bool Pair(double l, double s) => Warned.Trying(() =>
         {
-            var trial = Chamfer(solid, edges, l, s, null, face);
+            var trial = Chamfer(solid, edges, l, s, face);
             // <not-exported>
             trial = Values.KerfSeam.Planted("chamfer", trial);
             // </not-exported>
@@ -2191,7 +2191,7 @@ public static class FeatureDepth
                 var most = Down(System.Math.Atan(fits / length) * 180 / System.Math.PI);
                 while (most > 0 && !Warned.Trying(() =>
                        {
-                           var trial = Chamfer(solid, edges, length, null, Angle.FromDegrees(most), face);
+                           var trial = Chamfer(solid, edges, length, Angle.FromDegrees(most), face);
                            // <not-exported>
                            trial = Values.KerfSeam.Planted("chamfer", trial);
                            // </not-exported>

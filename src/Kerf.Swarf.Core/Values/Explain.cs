@@ -1016,7 +1016,7 @@ public static class Explain
             if (shape.TryAs<Edge>(out var edge))
             {
                 var at = edge.Center();
-                var what = edge.GeomType switch
+                var what = edge.GeometryKind switch
                 {
                     GeometryKind.Line => $"a {Mm(edge.Length)} line",
                     GeometryKind.Circle when edge.Radius is { } r => $"an arc of radius {Mm(r)}, {Mm(edge.Length)} long",
@@ -1028,7 +1028,7 @@ public static class Explain
             if (shape.TryAs<Face>(out var face))
             {
                 var at = face.Center();
-                var what = face.GeomType switch
+                var what = face.GeometryKind switch
                 {
                     GeometryKind.Plane => $"a flat face of {NumberValue.Format(Math.Round(face.Area, 2))} mm²",
                     GeometryKind.Cylinder when face.Radius is { } r => $"a cylindrical face of radius {Mm(r)}",
