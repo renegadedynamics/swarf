@@ -174,6 +174,35 @@ public sealed class VolumeWarningsTests
     }
 
     [Fact]
+    public async Task A_decision_resting_on_a_cached_figure_says_its_warning_every_time_it_is_made()
+    {
+        // From Kerf 0.11 a node says only the warnings no node has said before it (KerfWarnings.Owned), told by the
+        // diagnostic itself. A cached figure gives every reader the same diagnostics, so the rule must not silence a node
+        // whose decision rests on the figure: the same node made again after an edit, or a second node resting on it.
+        Part target = new Box(12.13, 8.7, 4.3);
+        Volumes.Warns.Add(target, [Warning("The usual measure of the second target warned.")]);
+        Assert.Equal(["The usual measure of the second target warned."], Volumes.Of(target).Warnings.Select(w => w.Message));
+
+        async Task<Value> Placed(double by) => await InNode(() =>
+        {
+            var placed = target.Translated(new Vector3D(by, 0, 0));
+            Assert.NotNull(Placing.Overlap(placed, target)); // part of one inside the other: an overlap
+            return new PartValue(placed);
+        }).WaitAsync(TimeSpan.FromSeconds(60), Token);
+
+        // The Placing node, made; then made again, as an edit to its own gap makes it; then a second Placing node.
+        var first = await Placed(5);
+        var again = await Placed(6);
+        var second = await Placed(7);
+
+        // Each says it once: the count of times said, by the node first made, made again, and the second node.
+        int Said(Value made) => made.Warnings.Where(w => w.Detail == "The usual measure of the second target warned.").Sum(w => w.Count);
+        Assert.Equal([1, 1, 1], new[] { Said(first), Said(again), Said(second) });
+
+        GC.KeepAlive(target);
+    }
+
+    [Fact]
     public void A_compounds_figure_carries_each_parts_warnings()
     {
         Part a = new Box(3.31, 3.32, 3.33);
