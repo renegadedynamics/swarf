@@ -57,9 +57,11 @@ public static class KerfWarnings
     public static Value Around(Func<Value> work)
     {
         // A node's work within another's (a sketch's solve in its node) says its own; the outer node's value, made from
-        // the inner's, carries the same diagnostics, which are said already, so said once.
+        // the inner's, carries the same diagnostics, which are said already, so said once. What the node's own work kept
+        // is always its own to say, even where another node said the same diagnostic: a figure cached with its warnings
+        // gives every node whose decision rests on it the same objects, and each such node must say them.
         var (value, warnings) = Gather(work);
-        return With(value, Owned([.. warnings, .. Carried(value)]));
+        return With(value, Owned(warnings, Carried(value)));
     }
 
     /// <summary>
@@ -125,12 +127,21 @@ public static class KerfWarnings
         return carried;
     }
 
-    // The warnings no node has said yet, each once, now said: a node says them, and none after it does.
-    private static IReadOnlyList<Kerf.Diagnostic> Owned(IEnumerable<Kerf.Diagnostic> warnings)
+    // A node's warnings, each once, now said: all it kept itself, and of what its value's objects carry, those no node
+    // has said yet, so a node after it that only carries them doesn't say them again.
+    private static IReadOnlyList<Kerf.Diagnostic> Owned(IEnumerable<Kerf.Diagnostic> kept, IEnumerable<Kerf.Diagnostic> carried)
     {
         var owned = new List<Kerf.Diagnostic>();
         var seen = new HashSet<Kerf.Diagnostic>(ReferenceEqualityComparer.Instance);
-        foreach (var w in warnings)
+        foreach (var w in kept)
+        {
+            if (seen.Add(w))
+            {
+                owned.Add(w);
+            }
+        }
+
+        foreach (var w in carried)
         {
             if (seen.Add(w) && !Attributed.TryGetValue(w, out _))
             {
