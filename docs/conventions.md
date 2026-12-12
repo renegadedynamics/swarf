@@ -172,7 +172,7 @@ about 2.
 start `Kerf.Swarf`, so they sit beside Kerf's own (reserve the `Kerf.*` prefix on nuget.org if it isn't already
 reserved). The app is just "Swarf". Documents use British English, as Kerf's do.
 
-~~*For the offline period*~~ (**undone**, 10 December 2026: Kerf 0.11.0 is on nuget.org, and `nuget.config` is gone; C5) (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026): Kerf's unreleased packages came from a local folder (C5), and
+~~*For the offline period*~~ (**undone**, 10 December 2026, *settled* by the owner on 12 December 2026: Kerf 0.11.0 is on nuget.org, and `nuget.config` is gone; C5) (*settled* by use, owner, 6 December 2026; *proposed*, 23 November 2026): Kerf's unreleased packages came from a local folder (C5), and
 `nuget.config` maps only Kerf's own six names to it, never the whole `Kerf.*` prefix, which Swarf's `Kerf.Swarf.*`
 packages share. What must be undone when GitHub is back is listed under C5.
 
@@ -305,7 +305,7 @@ build.
   and with every check green, which the session directing the work may merge. Kerf's tags and releases stay the
   owner's. Swarf still builds only on a published version of Kerf, never on unreleased Kerf, and never depends on
   Bento (C1). *Settled.*
-- ~~*Changed for the offline period only*~~ **Undone, 10 December 2026** (`kerf/0.11.0`): Kerf 0.11.0, which carries
+- ~~*Changed for the offline period only*~~ **Undone, 10 December 2026** (`kerf/0.11.0`; *settled*, owner, 12 December 2026): Kerf 0.11.0, which carries
   #93 to #97 and every offline merge, is on nuget.org, and Swarf builds on it. Steps 1 to 5 below are done: `nuget.config`
   is deleted, `Directory.Packages.props` names 0.11.0, every test and the kept files' check ran against the published
   packages (a difference is a Kerf change, read against its changelog, and said in the change's notes), and the requests
@@ -1858,7 +1858,7 @@ never throws, so the maker never loses a correct result to it; the case is told 
 (`KerfWarnings.Inherited`, armed for every test of Core, App and Assist) it throws `InheritedScopeException`, which a
 strict store passes on to the test that caused it, and is recorded, so the run fails at its end even where a catch hid it. Nothing else of the flow is set aside, as
 a node needs the test seams and Kerf's other flowing settings, so a bare capture of Kerf's open where the work began
-likewise stays the parent of the node's and hears what Kerf raises in it too. Kerf will one day carry a shape's warnings on the shape (its A5); then `Taken` alone changes. *Changed* (*proposed*, 10 December 2026, `kerf/0.11.0`): **Kerf 0.11 carries them** (its unit ERR): an object carries the warnings of every step that made it and its inputs', a warning with nowhere to go is thrown, and Kerf's ambient capture is gone, so nothing is raised into any scope, Swarf's or a bare one. A node says what Swarf's code kept (`Warned.Kept`) and the warnings its value's objects carry that no node said before it (`KerfWarnings.Carried`, each told by Kerf's diagnostic itself, so a Move after a shell still says none of the shell's); `Taken` gives what was kept in it; a probe keeps nothing (`Warned.Trying`). An intermediate object a node makes and throws away without keeping its warnings (`Warned.Kept`) no longer has them said: each such site keeps them, or says why not.
+likewise stays the parent of the node's and hears what Kerf raises in it too. Kerf will one day carry a shape's warnings on the shape (its A5); then `Taken` alone changes. *Changed* (*settled*, owner, 12 December 2026; *proposed*, 10 December 2026, `kerf/0.11.0`): **Kerf 0.11 carries them** (its unit ERR): an object carries the warnings of every step that made it and its inputs', a warning with nowhere to go is thrown, and Kerf's ambient capture is gone, so nothing is raised into any scope, Swarf's or a bare one. A node says what Swarf's code kept (`Warned.Kept`) and the warnings its value's objects carry that no node said before it (`KerfWarnings.Carried`, each told by Kerf's diagnostic itself, so a Move after a shell still says none of the shell's); `Taken` gives what was kept in it; a probe keeps nothing (`Warned.Trying`). An intermediate object a node makes and throws away without keeping its warnings (`Warned.Kept`) no longer has them said: each such site keeps them, or says why not.
 *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 1 December 2026, `fix/a-volume-kerf-cannot-confirm`; the rest stands as settled): **a figure Kerf
 can't confirm is shown unconfirmed, with Kerf's words, never thrown, never quiet.** Where Kerf can't confirm even its
 usual figure of a solid's volume or area (`measurement.unconfirmed`: a face whose figures finer integrations don't agree
@@ -1946,7 +1946,7 @@ the fault's words dropped (the review of `kerf/offline-14`).
   (`Diagnostic.IsKernelFailure`) and its argument errors are of its own types (`IsKernelArgumentError`), and which of
   them is a bug is Kerf's own verdict (`IsKernelBug`, as its `FromException` says `engine.fault`): an argument error of
   a bug's kind (a colour's component out of range; an index past a sequence's end in an internal check) is **Kerf's
-  bug**, never a size that doesn't fit, and the rest **Kerf's refusal**. *Changed* (*proposed*, 10 December 2026,
+  bug**, never a size that doesn't fit, and the rest **Kerf's refusal**. *Changed* (*settled*, owner, 12 December 2026; *proposed*, 10 December 2026,
   `kerf/0.11.0`): Kerf 0.11 tells it by `Diagnostic.Whose` (its decision 3035), read by `KerfMarks`: Kerf's failure is
   its refusal, or its bug where it holds `kerf.engine-fault`, and an engine failure escaping Kerf is its bug; its argument
   errors, which Kerf now calls the caller's (3034), are read as before, by their own types, a bug's kind a bug. Its
@@ -9318,7 +9318,7 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   is needed (`swarf.chamfer-one-face`). Swapping the sides is swapping the two lengths. From Kerf 0.11 a chamfer by a
   length and an angle is at that angle to the first face wherever the faces meet, or Kerf refuses it
   (`modeling.no-solution`); until then Kerf made the second length the first times the angle's tangent, the angle only
-  where the faces met square, and Swarf warned elsewhere (`swarf.chamfer-not-square`, gone with Kerf 0.11, 10 December
+  where the faces met square, and Swarf warned elsewhere (`swarf.chamfer-not-square`, gone with Kerf 0.11, 10 December; *settled*, owner, 12 December
   2026). A second length, or an angle, too large for the other face is said by that
   figure, with the most that fits found by trying, rounded down; a Length too large keeps the plain chamfer's words.
 - **Scale** (`op.scale`): a solid or a sketch, by a Factor (2 by default) about a point (the origin by default), the same
