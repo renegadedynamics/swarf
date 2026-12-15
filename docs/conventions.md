@@ -5384,8 +5384,10 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   instance, their own code and the input they were put after, kept in a set, so a loop of thousands of passes carries in
   time in proportion. **The problems list folds a function's body by call:** one line at the body node for each thing
   said, "(in 25 calls)", opened to list each (`Problem.Instances`), never a line a call. **A note** (`Notice.Note`,
-  `ProblemKind.Note`; only `swarf.selection-not-checked`, C14) is said quieter than a warning, in a section of its own,
-  never counted as one, and never travels.
+  `ProblemKind.Note`; only `swarf.selection-not-checked`, C14; `swarf.mesh-faces-merged`, C28; and Kerf's
+  `boolean.made-again-closed` where its value `exact` is 1, a Boolean Kerf made again, closed and checked, *settled* by
+  the owner on 15 December 2026, who would have Kerf give it at an info level) is said quieter than a warning, in a
+  section of its own, never counted as one, and never travels. With `exact` 0, or none, it stays a warning.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and

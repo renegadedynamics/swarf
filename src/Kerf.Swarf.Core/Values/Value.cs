@@ -726,7 +726,15 @@ public sealed record Notice(string Code, string Message)
     public bool Note { get; init; }
 
     /// <summary>The codes that may be notes.</summary>
-    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) { "swarf.selection-not-checked", "swarf.mesh-faces-merged" };
+    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) { "swarf.selection-not-checked", "swarf.mesh-faces-merged", MadeAgainClosed };
+
+    // Kerf's Boolean made again to close its faces' gaps (its decisions 3022 and 3088): with its value `exact` 1, made
+    // valid, checked and with no gap, "as sure as a Boolean never made again", so a note (owner, 15 December 2026, who
+    // would have Kerf give it at an info level); with 0, or none, gaps may remain, and it stays a warning.
+    private const string MadeAgainClosed = "boolean.made-again-closed";
+
+    private static bool Exact(Diagnostic diagnostic) =>
+        diagnostic.Code.Value == MadeAgainClosed && diagnostic.TryGetValue("exact", out var exact) && exact == 1;
 
     /// <summary>
     /// The words a step made from where it was raised says it in, where they aren't the same as at that step (C24, 2 December
@@ -796,6 +804,7 @@ public sealed record Notice(string Code, string Message)
         Where = Place.Of(diagnostic.Shapes),
         KerfValues = [.. diagnostic.Values.Select(v => (v.Name, v.Value))],
         Unexplained = true,
+        Note = Exact(diagnostic),
     };
 
     /// <summary>

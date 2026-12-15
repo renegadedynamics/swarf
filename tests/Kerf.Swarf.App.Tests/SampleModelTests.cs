@@ -32,7 +32,9 @@ public sealed class SampleModelTests
         foreach (var (id, value) in results)
         {
             Assert.False(value is ErrorValue { Code: not "swarf.not-taken" }, $"node {id.Value}: {value.Summary}");
-            Assert.True(value.Warnings.Count == 0, $"node {id.Value}: {string.Join(" ", value.Warnings)}");
+            // A note is said quietly and asks nothing of the maker (C24), so "nothing to fix" allows one.
+            var warnings = value.Warnings.Where(w => !w.Note).ToList();
+            Assert.True(warnings.Count == 0, $"node {id.Value}: {string.Join(" ", warnings)}");
         }
 
         return Commands.WithResults(AppState.Empty with { Graph = graph }, graph, results, evaluating: false);

@@ -110,4 +110,23 @@ public sealed class KerfOffline12WordsTests
         Assert.Equal("0.2", Core.Operations.Checks.AtMost(0.2));
         Assert.Equal("0.2", Core.Operations.Checks.AtLeast(0.2));
     }
+
+    [Fact]
+    public void A_Boolean_Kerf_made_again_exactly_is_a_note_and_one_with_gaps_left_a_warning()
+    {
+        // The owner, 15 December 2026: with `exact` 1 Kerf made it valid, checked and with no gap, "as sure as a Boolean
+        // never made again", so it is a note, never counted as a warning; with 0, or no value, gaps may remain.
+        var code = new DiagnosticCode("boolean.made-again-closed");
+        var exact = Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.").WithValue("exact", 1).WithValue("gaps", 2).WithValue("gaps-left", 0));
+        Assert.True(exact.Note);
+        Assert.Equal("Kerf made this intersection a second way, to close tiny gaps where faces met, and checked it: it is exact.", exact.Message);
+        Assert.Equal("Kerf's words.", exact.Detail);
+
+        var gaps = Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.").WithValue("exact", 0).WithValue("gaps", 2).WithValue("gaps-left", 2));
+        Assert.False(gaps.Note);
+        Assert.Equal("This intersection may have tiny gaps where its faces meet (2 that Kerf couldn't close), so it may not be sound.", gaps.Message);
+        Assert.NotNull(gaps.Try);
+
+        Assert.False(Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.")).Note);
+    }
 }

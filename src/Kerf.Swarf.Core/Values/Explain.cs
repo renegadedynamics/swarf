@@ -474,6 +474,13 @@ public static class Explain
         new([], ["construction.non-manifold-wire"], _ =>
             ("Some edges branch: more than two meet at a point, so they don't make one outline.",
              "Draw each outline so that two edges meet at each corner.")),
+
+        // A Boolean Kerf made again to close tiny gaps where its faces met (Kerf 0.11, its decisions 3022 and 3088): with
+        // `exact` 1 it closed them and checked the result, a note (owner, 15 December 2026); else gaps may remain.
+        new([], ["boolean.made-again-closed"], c => c.Value("boolean.made-again-closed", "exact") == 1
+            ? ($"Kerf made this {c.Noun} a second way, to close tiny gaps where faces met, and checked it: it is exact.", null)
+            : ($"This {c.Noun} may have tiny gaps where its faces meet{(c.Value("boolean.made-again-closed", "gaps-left") is { } left && left > 0 ? $" ({NumberValue.Format(left)} that Kerf couldn't close)" : "")}, so it may not be sound.",
+               "Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part.")),
         new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),
         // A Boolean Kerf proved wrong at its first try and made again (its decision 2366; from 0.10.0-offline.5, its
         // decisions 9602 and 9603, a cut by several tools is checked too, as a thread's is): the result is right by Kerf's
