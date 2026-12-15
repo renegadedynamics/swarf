@@ -221,19 +221,22 @@ public sealed class RevolvedSplineShellTests
     [Fact]
     public async Task A_part_placed_into_the_shell_says_the_overlap_measured_finely()
     {
-        // A box 100 × 100 × 62 put on the floor of the leaning bowl shelled outside 0.5 mm and pushed up 50 mm (a gap of
-        // −50) takes in most of the shell: the overlap is said measured finely, never by Kerf's usual measure, which is off on
-        // the shell's offset faces (Placing.Overlap, as Swarf shows every volume: Volumes). Pushed up 62 mm, the box's
-        // face lies in the floor's plane, and Kerf's Boolean is short and warned (the next test): it was 62 until Kerf 0.11.
-        var (placed, bowl) = await PlacedIntoShell(-50);
+        // A box 100 × 100 × 62 put on the floor of the leaning bowl shelled outside 0.5 mm and pushed up 62 mm (a gap of
+        // −62): its face lies in the floor's plane, and the whole shell (7126.2 mm³) is inside it. The overlap is said
+        // measured finely, never by Kerf's usual measure, which was off on the shell's offset faces (Placing.Overlap, as Swarf
+        // shows every volume: Volumes). Until Kerf 0.12 this test pushed it up 50 mm, as Kerf's Boolean at 62 came out
+        // 71.4 mm³ short, warned only that some edges were too small; Kerf 0.12 gives the whole shell, unwarned, and at 50
+        // it now warns its own result may have gaps (the next test).
+        var (placed, bowl) = await PlacedIntoShell(-62);
         var overlap = Assert.Single(placed.Warnings, w => w.Code == Operations.Placing.Overlaps);
         // The overlap worked here: the placed box's common part with the shell, measured to 1e-10, and Kerf's usual figure.
         var shared = placed.Part.Intersect(bowl).Value;
         var finer = ((Kerf.Topology.Shape)shared).IntegrateVolume(new MassOptions { Tolerance = 1e-10 }).Value;
         static string F(double x) => Math.Round(x, 3).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         TestContext.Current.TestOutputHelper?.WriteLine($"overlap: to 1e-10 {finer}, Kerf's usual {shared.Volume}");
+        Assert.InRange(finer, 7126.2, 7126.3); // the whole shell
         // Kerf's usual figure was off on the shell's offset faces until Kerf 0.10.0-offline.24 (its decisions 5401 to 5405,
-        // Swarf's request 60 (a)); now the two agree to the three places the message gives (7054.8505 and 7054.8506 at a gap of −62), so
+        // Swarf's request 60 (a)); now the two agree to the three places the message gives, so
         // this test can no longer tell which figure the message took: it holds the usual figure right, and the message's
         // figure the fine one's at those places, and no more.
         Assert.InRange(shared.Volume, finer * (1 - 1e-6), finer * (1 + 1e-6));
@@ -241,17 +244,18 @@ public sealed class RevolvedSplineShellTests
     }
 
     [Fact]
-    public async Task A_part_placed_with_its_face_in_the_shells_floor_is_said_as_an_overlap_not_known()
+    public async Task A_part_placed_where_Kerfs_Boolean_leaves_gaps_is_said_as_an_overlap_not_known()
     {
-        // Pushed up 62 mm, the box's face lies in the plane of the shell's floor, and the whole shell (7126.2 mm³) is inside
-        // the box; Kerf's Boolean that finds what they share succeeds 71.4 mm³ short (7054.85: the figure this test held
-        // until Kerf 0.11; the kernel's own Boolean gives −71.4), warned only that some edges are too small
-        // (boolean.too-small-edge; so in Kerf 0.11.0-offline.1 too, where Kerf.Modeling dropped the warning). From Kerf 0.11
-        // the result carries it (its unit ERR), and the overlap is said as not known, with Kerf's warning, never as a figure.
-        var (placed, _) = await PlacedIntoShell(-62);
+        // Pushed up 50 mm, the box takes in most of the shell. Kerf 0.12's Boolean that finds what they share finds 2 gaps
+        // in its first result's faces where its inputs had none, makes it again four ways, closes none, and keeps the first
+        // (boolean.made-again-closed, its value exact 0, gaps-left 2; Kerf 0.11 gave the same figure, 5781.83 mm³, without
+        // a word). A result Kerf doesn't vouch for is in doubt (Checks.Doubts), so the overlap is said as not known, with
+        // Kerf's warning, never as a figure. (Until Kerf 0.12 this test held the box pushed up 62 mm, where Kerf's Boolean
+        // came out 71.4 mm³ short, warned only boolean.too-small-edge: right now, the test before.)
+        var (placed, _) = await PlacedIntoShell(-50);
         var overlap = Assert.Single(placed.Warnings, w => w.Code == Operations.Placing.Overlaps);
         Assert.StartsWith("Whether the placed part goes into the part it is placed against isn't known", overlap.Message, StringComparison.Ordinal);
-        Assert.Contains(placed.Warnings, w => w.Code == "boolean.too-small-edge");
+        Assert.Contains(placed.Warnings, w => w.Code == "boolean.made-again-closed");
         Assert.DoesNotContain("mm³", overlap.Message, StringComparison.Ordinal);
     }
 
@@ -357,13 +361,35 @@ public sealed class RevolvedSplineShellTests
     }
 
     [Fact]
-    public async Task A_bowl_too_thick_to_shell_outside_is_told_to_turn_round_its_hollows_not_to_fit_inside()
+    public async Task A_bowl_shelled_5_mm_outside_is_built_by_Kerf_0_12_and_its_rim_said_approximate()
     {
-        // At 5 mm outside Kerf's offset fails; what to try is an outward wall's, never "fit inside the solid's thinnest part".
+        // Kerf 0.11 refused it (modeling.offset-failed); Kerf 0.12 builds outward offsets of turned Bézier profiles right
+        // (its changes, 5). Checked on 15 December 2026: one valid solid, 5 mm below the floor and about 45.6 mm round at
+        // the rim (40 mm, and the wall square to the leaning side), its volume confirmed by the finer measure. The rim over
+        // the spline's faces is extended by an approximation, which Swarf says. This changes a saved model's result: such
+        // a shell was an error and is now a solid.
         var (value, _) = await Shelled(Leaning, false, 5, "outside");
         Say(value);
+        var made = Assert.IsType<PartValue>(value);
+        Assert.True(made.Part.IsValid);
+        Assert.Single(made.Part.Solids());
+        Assert.True(Operations.Volumes.Of(made.Part).Confirmed);
+        Assert.Equal(78713.6, made.Part.Volume, 0);
+        var box = made.Part.Shape.Bounds().Value;
+        Assert.Equal(-5, box.Minimum.Y, 3);
+        Assert.InRange(box.Maximum.X, 45, 46);
+        Assert.Contains(made.Warnings, w => w.Code == "swarf.shell-rim-approximate");
+    }
+
+    [Fact]
+    public async Task A_bowl_too_thick_to_shell_outside_is_told_to_turn_round_its_hollows_not_to_fit_inside()
+    {
+        // At 8 mm outside Kerf's offset fails (at 5 mm too until Kerf 0.12); what to try is an outward wall's, never "fit
+        // inside the solid's thinnest part".
+        var (value, _) = await Shelled(Leaning, false, 8, "outside");
+        Say(value);
         var refused = Assert.IsType<ErrorValue>(value);
-        Assert.Equal("The shell couldn't be made with walls 5 mm thick.", refused.Message);
+        Assert.Equal("The shell couldn't be made with walls 8 mm thick.", refused.Message);
         Assert.StartsWith("Make the walls thinner: outside, they must turn round the solid's hollows and inside corners", refused.Try, StringComparison.Ordinal);
         Assert.DoesNotContain("thinnest part", refused.Try, StringComparison.Ordinal);
     }
