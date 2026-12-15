@@ -580,6 +580,37 @@ S-19's). What changed in Swarf:*
 
 ## Open
 
+### 71. Two of Kerf's failures are no longer told as Kerf's (Swarf's release check fails on them)
+
+- **What:** either `Diagnostic.Whose` says `Refusal` for `UnconfirmedMeasureException` and `UnwatchedFitException`, or
+  Kerf confirms that neither escapes a public member any more (decisions 3008, 3010 and 3031 suggest so). Either way,
+  say which diagnostic code each carries in 0.11, so Swarf can explain it.
+- **Why:** before 0.11, `Diagnostic.IsKernelFailure` marked both as Kerf's, and Swarf said them as Kerf refusing. In 0.11
+  `Whose` says `NotKerfs` for both. On the desktop Swarf still tells them by the stack's frames. The browser's
+  ahead-of-time build keeps no frames, so there they are "a fault whose owner can't be told". `Boxes.Refuses` reads
+  only the exception, so an unconfirmed box is now said as a fault rather than as an unknown box (C32), on the desktop
+  too.
+- **Example:** `tools/trim-check/check.sh` (also run with `--aot`, and with `--threads`, now in headless Chrome) gives
+  `trim-probe: 2 of 12 cases wrong`: these two cases, in every build. That is the check Swarf runs before a tag.
+- *Raised 14 December 2026. The owner asked for it in Kerf 0.12.0 on 15 December, and Swarf doesn't tell the two
+  types by name meanwhile.*
+
+### 70. A public, trim-safe way to tell the kernel's argument errors
+
+- **What:** a public way to tell that an exception is one of the kernel's argument errors, which trimming can't break.
+  For example `Whose.Caller`, or `Diagnostic.IsArgumentError(Exception)` (it was `Diagnostic.IsKernelArgumentError`
+  until decision 3035).
+- **Why:** decision 3034 makes the kernel's argument errors the caller's, so `Diagnostic.Whose` says `NotKerfs` for
+  them. In Swarf the argument is the maker's size, so Swarf must still tell them, to say a refusal and not a bug. Swarf
+  did it by reflection: an `ArgumentException` whose type implements `Kerf.Engine.Foundation.IKernelArgumentError`,
+  matched by name. The trimmed browser builds refused that (IL2075 on `GetInterfaces()`), and a trimmed build could drop
+  the interface and quietly call a refusal a bug. Swarf now tells the three types by their full names (`KerfMarks.Argument`
+  in Core, `Boxes.KernelArgument` in Scene). `KernelArgumentErrorTests` holds the list to Kerf's marker interface, so a
+  change in Kerf fails loudly. But that is still Swarf reading Kerf's internal type names.
+- **Example:** `Kerf.Engine.Foundation.KernelArgumentOutOfRangeException` from a fillet radius too large for its edge:
+  `Diagnostic.Whose(e)` is `NotKerfs`, the same as a `NullReferenceException` in Swarf's own code.
+- *Raised 14 December 2026 (high priority: it blocked the 0.11.0 release until Swarf's change).*
+
 ### 69. Tighter curvature bounds for Angle and Length rows, so long rows of copies can be proved clear
 
 - **What:** in `SketchSolveOptions.OtherAnswerWithin`'s proof (request 24, diagnostics.md "Another answer near"), bounds on

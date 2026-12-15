@@ -497,9 +497,9 @@ public static class Selectors
     /// <summary>
     /// A graph evaluated whole, as what is owed is paid from: its nodes, every pass and every call of them told by way;
     /// and each function's body previewed with its root case (<see cref="Tree.RootWay"/>: its defaults where every input
-    /// has one, which is an instance of its own then, else its first call reached), which pays a sketch's snapshot in it
-    /// (one per sketch, the maker draws it once). That never depends on which call the maker happens to look at, so the app
-    /// and the assistants' tools pay the same.
+    /// has one, worked out for its snapshots and the selections written in it but never told as an instance, else its first
+    /// call reached), which pays a sketch's snapshot in it (one per sketch, the maker draws it once). That never depends on
+    /// which call the maker happens to look at, so the app and the assistants' tools pay the same.
     /// </summary>
     public static async Task<Evaluation> Evaluated(Graph graph, Evaluator evaluator, CancellationToken cancellationToken = default)
     {
