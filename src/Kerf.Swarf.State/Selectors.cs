@@ -526,6 +526,21 @@ public static class Selectors
             }
         }
 
+        // A function's defaults are an instance only where the maker previews them (C14: "the function's defaults
+        // previewed, is an instance with a case of its own"). Worked out here as the root case, for the snapshots and the
+        // selections written in its body, they are no instance reached: told as one, the store paid them a case whenever
+        // this run answered before the shown one, and not when it answered after, so what a file remembered hung on timing.
+        void SelectedWritten(SelectorResult r)
+        {
+            if (r.Shown)
+            {
+                lock (selections)
+                {
+                    selections[r.Place.Written] = r.Value;
+                }
+            }
+        }
+
         var results = new Dictionary<NodeId, Value>(await evaluator.Evaluate(graph, cancellationToken, null, c => calls[c.Way] = c, Selected, Drawn).ConfigureAwait(false));
         foreach (var function in graph.Functions)
         {
@@ -535,7 +550,8 @@ public static class Selectors
             }
 
             var given = calls.TryGetValue(root, out var found) ? found.Inputs : null;
-            foreach (var (id, value) in await evaluator.Preview(graph, function, given, cancellationToken, null, Selected, Drawn, given is null ? null : root).ConfigureAwait(false))
+            foreach (var (id, value) in await evaluator.Preview(graph, function, given, cancellationToken, null, given is null ? SelectedWritten : Selected, Drawn,
+                                                                 given is null ? null : root).ConfigureAwait(false))
             {
                 results[id] = value;
             }
@@ -593,10 +609,11 @@ public static class Selectors
     /// go. Each selector keeps a case for each instance the run reached (each place told with a way), up to the most a
     /// selector keeps (<see cref="CaseMap.Most"/>): the lowest ways, a pass by its number, so which instances are kept never
     /// depends on the order they were reached in, nor on the history before. A new instance with a good selection is paid
-    /// what it selected; one whose shape failed, or whose rule selects nothing, is paid nothing. With
-    /// <paramref name="prune"/>, an instance the run didn't reach is let go (a pass beyond the count, a call gone), but a
-    /// function's defaults' cases where the run didn't preview them; as is one kept beyond the most. Nothing lists ways:
-    /// only a run knows which there are.
+    /// what it selected; one whose shape failed, or whose rule selects nothing, is paid nothing. For a run that settled
+    /// (<paramref name="ended"/>), only what it shows no longer exists is let go: a pass beyond the end of a loop that ran
+    /// to its end; as is one kept beyond the most. A call taken out goes with the edit (Cases.Kept), not here. A function's
+    /// defaults are an instance only where previewed, so are paid only then (<see cref="Evaluated"/> works them out for
+    /// snapshots without telling them as reached). Nothing lists ways: only a run knows which there are.
     /// </summary>
     /// <param name="graph">The graph that was evaluated.</param>
     /// <param name="reached">What the selector at each place gave, by way, in that evaluation.</param>

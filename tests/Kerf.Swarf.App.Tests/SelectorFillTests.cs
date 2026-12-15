@@ -171,6 +171,25 @@ public sealed class SelectorFillTests
     }
 
     [Fact]
+    public async Task The_root_case_worked_out_with_the_defaults_pays_no_case_for_them()
+    {
+        // C14: a function's defaults are an instance only where the maker previews them. The paying run works its body out
+        // with its defaults as the root case (for a sketch's snapshot), and told that as an instance reached, so the store
+        // paid the defaults a case when that run answered before the shown one, and not when after (15 December 2026: the
+        // test below failed every time on one machine and passed on another). The tools' fill and the paying run alike
+        // pay only the call reached.
+        var body = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", new Input("height"))).WithName("body");
+        var round = N("op.fillet", ("edges", new Selector(Selects.Edges, Ref(body), SelectorSteps.Parse(".GroupBy(ShapeKey.Length).Last()"), null)), ("radius", Mm(1))).WithName("eased");
+        var function = new Function("fn.ease", "Ease", [new FunctionInput("height", ValueKind.Number, Dimension.Length, Default: Mm(10))], [body, round]);
+        var call = N("fn.ease", ("height", Mm(80))).WithName("called");
+        var graph = Graph.Of(call) with { Functions = [function] };
+
+        var evaluation = await Selectors.Evaluated(graph, new Core.Evaluation.Evaluator(), TestContext.Current.CancellationToken);
+        Assert.Equal([call.Id.Value], evaluation.Selections.Keys.Where(p => p.Node == round.Id && p.Way is not null).Select(p => p.Way));
+        Assert.Equal([call.Id.Value], Sel.In((await Selectors.Filled(graph, new Core.Evaluation.Evaluator(), TestContext.Current.CancellationToken)).Functions[0].Body[1]).Cases.Ways);
+    }
+
+    [Fact]
     public async Task Each_call_remembers_its_own_case_said_as_not_checked_until_remembered()
     {
         // C14 (the owner's decision of 3 December 2026): each call remembers its own, a new one filled from the run that
