@@ -287,6 +287,12 @@ public static class Explain
         new(["op.loft"], ["construction.loft-folds"], _ =>
             ("The loft folds back through itself between its sections, so its solid would be wrong, and it was refused.",
              "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or try it ruled.")),
+        // Kerf 0.12 finds sections on one plane sooner: one lies edge on to the loft's way there, so which way round it runs
+        // can't be told. Its value `section` and its words disagree on which (0 and "Section 1" for two circles on XY, in
+        // 0.12.0-preview.1), so no number is said until Kerf settles it: Kerf's words, shown beneath, still name one.
+        new(["op.loft"], ["modeling.loft-section-edge-on"], _ =>
+            ("A section lies edge on to the way the loft goes there, so the loft can't pass through it: it shares a plane with its neighbour, or is turned along the loft.",
+             "Check the sections are each on a plane of their own, apart along the loft (each Place's plane), and turned across it.")),
         new(["op.loft"], ["construction.no-volume"], _ =>
             ("The loft encloses no volume, so there is no solid to give.", "Check the sections are each on a plane of their own, apart along the loft, and each encloses a face.")),
         // A section at either end that isn't flat can't close the loft's end with a face (Kerf 0.10.0-offline.6, its
