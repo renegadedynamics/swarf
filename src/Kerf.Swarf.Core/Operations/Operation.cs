@@ -570,6 +570,9 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 {
     public string this[string name] => expressions.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No input {name}.");
 
+    /// <summary>Whether an input is given: an optional one left out isn't (the export writes it as not given).</summary>
+    public bool Given(string name) => expressions.ContainsKey(name);
+
     /// <summary>The solid a selection given for an input was selected of, as C# (D4 of docs/format-4.md): Kerf's Fillet
     /// takes the solid and its edges, and the graph's fillet takes only the edges, which know their solid.</summary>
     public string Of(string name) => shapes is not null && shapes.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No shape for the input {name}.");

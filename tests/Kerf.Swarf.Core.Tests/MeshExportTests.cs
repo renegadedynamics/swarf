@@ -305,7 +305,7 @@ public sealed class MeshExportTests
         static Kerf.Geometry.Point3D P(double x, double y, double z) => new(x, y, z);
         var fine = new ExportSettings(Mm(0.001), Deg(15));
 
-        var loft = Kerf.Modeling.Operations.Loft([(Shape)global::Kerf.Construction.ShapeFactory.FromWire(Closed(Bump(0, 0.05, 3), 0), planarOnly: true, fix: true).Value, (Shape)global::Kerf.Construction.ShapeFactory.FromWire(Closed(Bump(10, 0.5, 1), 10), planarOnly: true, fix: true).Value]).Value;
+        var loft = Kerf.Modeling.Operations.Loft([(Shape)global::Kerf.Construction.ShapeFactory.FromWire(Closed(Bump(0, 0.05, 3), 0), planarOnly: true, fix: true).Value, (Shape)global::Kerf.Construction.ShapeFactory.FromWire(Closed(Bump(10, 0.5, 1), 10), planarOnly: true, fix: true).Value]).Value.Part;
         var lofted = ShapeExport.Write(loft, new("n"), "The bump", ShapeFormat.Stl, fine, Token);
         var off = Assert.Single(lofted.Warnings, w => w.Code == "swarf.mesh-off-tolerance");
         Assert.Equal("Some of the bump's faces may be meshed further off the true surface than the tolerance of 0.001 mm: Kerf couldn't confirm they're within it. " +

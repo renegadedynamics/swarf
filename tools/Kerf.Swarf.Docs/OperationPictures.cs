@@ -94,7 +94,7 @@ public static class OperationPictures
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Circle(3));
             var circle = Last(s);
             s = Add(s, r, "curve.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("diameter", Mm(20)));
-            return Add(s, r, "op.sweep", ("sketch", new NodeReference(circle)), ("frenet", new Literal(new BooleanValue(true))));
+            return Add(s, r, "op.sweep", ("sketch", new NodeReference(circle)), ("up", new Literal(Core.Values.AxisValue.Named("Z")!)));
         },
     };
 

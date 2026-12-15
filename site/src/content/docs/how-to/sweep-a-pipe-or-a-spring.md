@@ -30,13 +30,13 @@ pipe, make the profile a **Cut** of a 4 mm circle from the 6 mm one before sweep
 3. Add a **Sweep** and set its Sketch to the circle.
 
 You should see four turns of 2 mm wire, its centre line 8 mm from the Z axis. Keep the pitch larger than the wire, or the turns run
-into each other. For a thread's profile, turn on **Turn with the path**, so the profile keeps facing the axis.
+into each other. For a thread's profile, set **Keep facing** to Z, the helix's axis, so the profile keeps facing it.
 
 ## Along a solid's edges
 
 Select a solid's node, click an edge in the view and **Shift**+click the others, then choose **Sweep along**. The new
-Sweep node's path is those edges; set its Sketch. Corners chooses how the profile goes round a sharp corner:
-stretched, rounded, or mitred square (**Right**).
+Sweep node's path is those edges; set its Sketch. Corners chooses how the profile goes round a sharp corner: turned
+round it (**Round**, the default), or mitred, the two stretches cut where they meet (**Mitred**).
 
 ## If it goes wrong
 

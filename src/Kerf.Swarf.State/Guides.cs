@@ -122,11 +122,11 @@ public static class Guides
                     _ => given,
                 }, solid, Literals.Value(Given(node, "reverse") ?? new Literal(new BooleanValue(false)), Registry.Default) is BooleanValue { Boolean: true });
                 var path = run.Path;
-                var tube = path.PlacementAt(0, frameMode: CurveFrameMode.CorrectedFrenet) * (Sketch)new Circle(thin);
+                var tube = path.PlacementAt(0, frameMode: CurveFrameMode.MinimalTwist) * (Sketch)new Circle(thin);
                 // An arrow at the run's start, along the way the copies go: where a sketch's line was drawn from, or where a
                 // closed path or a run of picked edges starts by its rule (AlongAPath.Started).
-                return Kerf.Modeling.Operations.Sweep(tube, path, new Kerf.Modeling.ModelSweepOptions { Transition = TransitionMode.RoundCorner }).TryGetValue(out var swept)
-                    ? WithArrow(swept, run.PointAt(0), run.WayAt(0), thin, head: false)
+                return Kerf.Modeling.Operations.Sweep(tube, path, new Kerf.Modeling.ModelSweepOptions { Corners = SweepCorners.Round }).TryGetValue(out var swept)
+                    ? WithArrow(swept.Shape, run.PointAt(0), run.WayAt(0), thin, head: false)
                     : null;
             }
         }

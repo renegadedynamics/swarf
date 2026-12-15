@@ -15,13 +15,14 @@ public static partial class BuiltIn
 {
     private static ChoiceOption[] Profiles => [new("at-start", "At the start"), new("where-it-is", "Where it is")];
 
-    private static ChoiceOption[] Corners => [new("transformed", "Transformed"), new("round", "Round"), new("right", "Right")];
+    // Kerf 0.12 dropped the transformed corner, which lost volume silently (half of it at a right angle), and refuses any
+    // corner unless told how to turn it; Swarf turns it round unless the maker says mitre (owner, 15 December 2026).
+    private static ChoiceOption[] Corners => [new("round", "Round"), new("mitred", "Mitred")];
 
-    private static TransitionMode TransitionOf(string key) => key switch
+    private static SweepCorners CornersOf(string key) => key switch
     {
-        "transformed" => TransitionMode.Transformed,
-        "round" => TransitionMode.RoundCorner,
-        "right" => TransitionMode.RightCorner,
+        "round" => SweepCorners.Round,
+        "mitred" => SweepCorners.Mitered,
         _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Not a way to turn a corner."),
     };
 
@@ -73,15 +74,20 @@ public static partial class BuiltIn
             {
                 Documentation = "Move the sketch to the path's start, facing along it, or leave it where it is (already placed there).",
             },
-            new Parameter("frenet", "Turn with the path", ValueKind.Boolean)
+            new Parameter("up", "Keep facing", ValueKind.Axis)
             {
-                Default = new BooleanValue(false),
-                Documentation = "Keep the profile turned towards the path's centre of curvature: on for a thread's profile on a helix, so " +
-                                "it keeps facing the axis. Off, it twists as little as it can.",
+                // Kerf 0.12 has no Frenet frame for a sweep: what the old switch was for, a thread's profile on a helix, is
+                // the profile keeping its attitude to the helix's axis (owner, 15 December 2026).
+                Default = null,
+                Optional = true,
+                NotGiven = "not given: it twists as little as it can",
+                Documentation = "An axis the profile keeps facing as it goes: the helix's axis (Z) for a thread's or a spring's profile, so it " +
+                                "keeps facing the axis. Not given, it twists as little as it can. The axis mustn't run along the path anywhere.",
             },
-            ChoiceOf("corners", "Corners", Corners, "transformed") with
+            ChoiceOf("corners", "Corners", Corners, "round") with
             {
-                Documentation = "How the profile turns a sharp corner of the path: stretched round it, rounded, or mitred square.",
+                Documentation = "How the profile turns a sharp corner of the path: rounded about the corner, or mitred, the two stretches cut where " +
+                                "they meet.",
             },
             .. Combining("sweep"),
         ],
@@ -102,7 +108,7 @@ public static partial class BuiltIn
             }
 
             var path = wires[0];
-            var frenet = ((BooleanValue)i["frenet"]).Boolean;
+            Kerf.Geometry.Axis3D? up = i.All.Any(kv => kv.Key == "up") ? i.Axis("up") : null;
             var sketch = i.Sketch("sketch");
             if (NoFaces(sketch, "sweep") is { } faceless)
             {
@@ -111,23 +117,31 @@ public static partial class BuiltIn
 
             if (i.Choice("profile") == "at-start")
             {
-                sketch = path.PlacementAt(0, frameMode: frenet ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet) * sketch;
+                // Placed in the frame the sweep starts in: the helix's own (Frenet) frame when it keeps facing an axis, which on a
+                // helix about that axis is the one Up carries it in; else the minimal twist.
+                sketch = path.PlacementAt(0, frameMode: up is null ? CurveFrameMode.MinimalTwist : CurveFrameMode.Frenet) * sketch;
             }
 
-            var options = new Kerf.Modeling.ModelSweepOptions { IsFrenet = frenet, Transition = TransitionOf(i.Choice("corners")) };
-            return Combined(i, "sweep", Kerf.Modeling.Operations.Sweep(sketch, path, options));
+            var options = new Kerf.Modeling.ModelSweepOptions
+            {
+                Frame = up is { } axis ? ModelSweepFrame.Up(axis.Direction) : ModelSweepFrame.MinimalTwist,
+                Corners = CornersOf(i.Choice("corners")),
+            };
+            return Combined(i, "sweep", Kerf.Modeling.Operations.Sweep(sketch, path, options).Map(swept => swept.Shape));
         },
         Export = e =>
         {
             // The path's one wire, written twice when the profile moves to its start: C# expressions only, as every export.
             // A sketch's open curves, else the curves as they are (a curve's segments, edges): known only as it runs.
             var path = $"ConnectEdges(((object){e["path"]}) switch {{ Sketch pathSketch => {Paths.CSharp("pathSketch")}.Cast<IShape1D>(), var curves => (System.Collections.Generic.IEnumerable<IShape1D>)curves }}).Value.Single()";
-            var frenet = e["frenet"];
+            // Not given, the up axis is left out of the inputs (an optional one), and the sweep twists as little as it can.
+            var up = e.Given("up") ? e["up"] : null;
             var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "where-it-is"
                 ? e["sketch"]
-                : $"({path}.PlacementAt(0, frameMode: {frenet} ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet) * {e["sketch"]})";
-            var corners = TransitionOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "transformed");
-            return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new ModelSweepOptions {{ IsFrenet = {frenet}, Transition = Kerf.Construction.TransitionMode.{corners} }})).Value");
+                : $"({path}.PlacementAt(0, frameMode: CurveFrameMode.{(up is null ? "MinimalTwist" : "Frenet")}) * {e["sketch"]})";
+            var frame = up is null ? "ModelSweepFrame.MinimalTwist" : $"ModelSweepFrame.Up(({up}).Direction)";
+            var corners = CornersOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "round");
+            return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners} }})).Value.Shape");
         },
     };
 

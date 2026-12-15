@@ -414,6 +414,13 @@ public static partial class BuiltIn
                 Default = new BooleanValue(false),
                 Documentation = "Straight sides between neighbouring sections.",
             },
+            ChoiceOf("joins", "Join corners", LoftJoins, "shape") with
+            {
+                // Kerf 0.12 matches corners by shape; the owner wants drawing order still to be had (15 December 2026).
+                Documentation = "How each section's corners join the next's: by shape (a corner to the one most like it, never a reflex corner to " +
+                                "a convex one, whichever vertex each was drawn from), or in drawing order (vertex to vertex from where each " +
+                                "outline starts, as Swarf joined them before 0.12).",
+            },
             .. Combining("loft"),
         ],
         Output = ValueKind.Part,
@@ -444,10 +451,32 @@ public static partial class BuiltIn
 
             // Sections with different numbers of holes, which a maker's sketches can easily have, are Kerf's failure,
             // construction.loft-sections-differ (Kerf 0.10.0; it threw with no code before), which Explain says.
-            return Combined(i, "loft", Kerf.Modeling.Operations.Loft(sections, ((BooleanValue)i["ruled"]).Boolean));
+            // Kerf 0.12's one loft (its controlled loft): smooth, or straight between sections for ruled, and its report
+            // (what was joined, and how far it strays) left aside for now.
+            var options = LoftOptions(((BooleanValue)i["ruled"]).Boolean, i.Choice("joins"));
+            return Combined(i, "loft", Kerf.Modeling.Operations.Loft(sections, options).Map(lofted => lofted.Part));
         },
         // Kerf's Loft: its failure is Kerf's, in the code as in the graph.
-        Export = e => Combined(e, "loft", $"Warned.Kept(Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]})).Value"),
+        Export = e =>
+        {
+            var joins = (e.Literal("joins") as ChoiceValue)?.Choice ?? "shape";
+            var pairing = joins == "drawn" ? "CornerPairing.DrawingOrder" : "CornerPairing.Matched";
+            var options = $"new ModelLoftOptions {{ Interpolation = {e["ruled"]} ? LoftInterpolation.Straight : LoftInterpolation.Smooth, CornerPairing = {pairing} }}";
+            return Combined(e, "loft", $"Warned.Kept(Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {options})).Value.Part");
+        },
+    };
+
+    private static ChoiceOption[] LoftJoins => [new("shape", "By shape"), new("drawn", "In drawing order")];
+
+    private static Kerf.Modeling.ModelLoftOptions LoftOptions(bool ruled, string joins) => new()
+    {
+        Interpolation = ruled ? Kerf.Modeling.LoftInterpolation.Straight : Kerf.Modeling.LoftInterpolation.Smooth,
+        CornerPairing = joins switch
+        {
+            "shape" => Kerf.Modeling.CornerPairing.Matched,
+            "drawn" => Kerf.Modeling.CornerPairing.DrawingOrder,
+            _ => throw new ArgumentOutOfRangeException(nameof(joins), joins, "Not a way to join a loft's corners."),
+        },
     };
 
     private static Operation Revolve() => new()
