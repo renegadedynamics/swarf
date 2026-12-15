@@ -199,11 +199,13 @@ public sealed class SampleModelTests
     [Fact]
     public async Task A_gridfinity_bin_1_unit_high_has_no_inside_and_says_so()
     {
-        // The floor is 7 mm up, a whole unit: the inside's loft would fold back on itself, and is refused, loudly.
+        // The floor is 7 mm up, a whole unit, level with the walls' top: the inside's loft has sections on one plane, and is
+        // refused, loudly. Kerf 0.12 says a section lies edge on to it (modeling.loft-section-edge-on); 0.11 said it folded
+        // back on itself (construction.loft-folds).
         var s = AppState.Empty with { Graph = Examples.GridfinityBin() };
         s = Commands.SetArgument(s, Named(s.Graph, "units_high").Id, "value", new Literal(new NumberValue(1, Dimension.None)));
         var results = await new Evaluator().Evaluate(s.Graph, Token);
-        Assert.Equal("construction.loft-folds", Assert.IsType<ErrorValue>(results[Named(s.Graph, "space").Id]).Code);
+        Assert.Equal("modeling.loft-section-edge-on", Assert.IsType<ErrorValue>(results[Named(s.Graph, "space").Id]).Code);
         Assert.IsType<ErrorValue>(results[s.Graph.Nodes[^1].Id]);
     }
 

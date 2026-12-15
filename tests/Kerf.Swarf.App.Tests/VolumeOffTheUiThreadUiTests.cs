@@ -102,7 +102,12 @@ public sealed class VolumeOffTheUiThreadUiTests
             Assert.DoesNotContain("working…", row, StringComparison.Ordinal);
             Assert.Contains(Texts(view), x => x.Contains(settings.Volume(fine.Value), StringComparison.Ordinal));
             Assert.Contains(Texts(view), x => x.Contains(row, StringComparison.Ordinal));
-            Assert.DoesNotContain(Texts(view), x => x.Contains(NumberValue.Format(part.Volume), StringComparison.Ordinal));
+            // Kerf's usual figure was off on the shell's offset faces until Kerf 0.12 (its changes 3.2); where it still
+            // differs from the fine one at the places shown, it is never shown.
+            if (NumberValue.Format(part.Volume) != NumberValue.Format(fine.Value))
+            {
+                Assert.DoesNotContain(Texts(view), x => x.Contains(NumberValue.Format(part.Volume), StringComparison.Ordinal));
+            }
 
             // The list's items, each said in the inspector with its fine figure.
             view.Store.Dispatch(s => Commands.Select(s, cups.Id));
