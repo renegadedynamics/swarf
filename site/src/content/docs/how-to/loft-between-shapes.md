@@ -34,8 +34,8 @@ neighbouring sections; with three or more sections the difference shows at the m
 curves through and a ruled one has a crease.
 
 **Join corners** says how each section's corners join the next's. **By shape**, the default, joins each corner to the
-one most like it, so the loft is the same whichever corner each outline was drawn from. **In drawing order** joins them
-from where each outline starts, round the way it was drawn.
+one most like it, so the loft is the same whichever corner each section was drawn from. **In drawing order** joins them
+from the corner each section was drawn from, round the way it was drawn.
 
 ## If it goes wrong
 

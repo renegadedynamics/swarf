@@ -418,8 +418,8 @@ public static partial class BuiltIn
             {
                 // Kerf 0.12 matches corners by shape; the owner wants drawing order still to be had (15 December 2026).
                 Documentation = "How each section's corners join the next's: by shape (a corner to the one most like it, never a reflex corner to " +
-                                "a convex one, whichever vertex each was drawn from), or in drawing order (vertex to vertex from where each " +
-                                "outline starts, as Swarf joined them before 0.12).",
+                                "a convex one, whichever vertex each was drawn from), or in drawing order (vertex to vertex from the vertex each " +
+                                "section was drawn from, as Swarf joined them before 0.12).",
             },
             .. Combining("loft"),
         ],

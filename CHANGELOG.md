@@ -21,7 +21,7 @@ Built on Kerf 0.12.0, tried so far on its first preview (0.12.0-preview.1).
 ### New
 
 - **Loft: Join corners.** By shape (the default) joins each section's corners to the ones most like them, whichever
-  corner each outline was drawn from; In drawing order joins them from where each outline starts, as before.
+  corner each section was drawn from; In drawing order joins them from the corner each was drawn from, as before.
 - Messages for Kerf 0.12's new refusals: a profile too large for a bend or corner of its path, a closed path with
   sharp corners, an axis to keep facing that runs along the path, a split that can't say which side a piece is on.
   New warnings: a profile tilted to its path by Keep facing, and a loft that bulges past its sections.
