@@ -159,9 +159,11 @@ static partial class Boxes
         e is not System.OperationCanceledException
         && (Kerf.Diagnostic.Whose(e) == Kerf.Whose.Refusal || KernelArgument(Unwrapped(e)) && Unwrapped(e) is not System.ArgumentOutOfRangeException);
 
-    // One of the kernel's own argument errors (its internal types, told by the interface they share).
+    // One of the kernel's own argument errors, told by its type's name: Kerf keeps them and the interface they share
+    // internal, and asking a type for its interfaces is reflection a trimmed build refuses (IL2075) and may answer wrongly.
     private static bool KernelArgument(System.Exception e) =>
-        e is System.ArgumentException && System.Linq.Enumerable.Any(e.GetType().GetInterfaces(), i => i.FullName == "Kerf.Engine.Foundation.IKernelArgumentError");
+        e is System.ArgumentException && e.GetType().FullName is "Kerf.Engine.Foundation.KernelArgumentException"
+            or "Kerf.Engine.Foundation.KernelArgumentNullException" or "Kerf.Engine.Foundation.KernelArgumentOutOfRangeException";
 
     // What a wrapper holds (a reflected call's, a task's of one), as Kerf's Whose reads it.
     private static System.Exception Unwrapped(System.Exception e)

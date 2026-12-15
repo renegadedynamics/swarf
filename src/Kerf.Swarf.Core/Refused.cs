@@ -379,11 +379,12 @@ public static class KerfMarks
     public static bool Bug(System.Exception e) =>
         Unwrapped(e) is KerfRefused { Fault: true } || global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Bug || Argument(e) && BugKind(e);
 
-    /// <summary>One of the kernel's own argument errors (its internal types, told by the interface they share), never .NET's
-    /// own, which a fault inside Kerf may throw too.</summary>
+    /// <summary>One of the kernel's own argument errors, never .NET's own, which a fault inside Kerf may throw too. Told by
+    /// the type's name: Kerf keeps the three types, and the interface they share, internal, and asking a type for its
+    /// interfaces is reflection a trimmed build refuses (IL2075) and may answer wrongly. A test holds the names to Kerf's.</summary>
     public static bool Argument(System.Exception e) =>
-        Unwrapped(e) is System.ArgumentException a &&
-        System.Linq.Enumerable.Any(a.GetType().GetInterfaces(), i => i.FullName == "Kerf.Engine.Foundation.IKernelArgumentError");
+        Unwrapped(e) is System.ArgumentException a && a.GetType().FullName is "Kerf.Engine.Foundation.KernelArgumentException"
+            or "Kerf.Engine.Foundation.KernelArgumentNullException" or "Kerf.Engine.Foundation.KernelArgumentOutOfRangeException";
 
     /// <summary>Whether Kerf marked the exception as its own, by any of the above.</summary>
     public static bool Marked(System.Exception e) => Refusal(e) || Bug(e) || Argument(e);
