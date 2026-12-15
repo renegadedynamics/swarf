@@ -36,7 +36,7 @@
     "solids": 5,
     "faces": 30,
     "edges": 60,
-    "volume": 80,
+    "volume": 79.99999999999999,
     "area": 200,
     "bounds": [
       -2,

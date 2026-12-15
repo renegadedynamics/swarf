@@ -995,6 +995,9 @@
         },
         "ruled": {
           "boolean": true
+        },
+        "joins": {
+          "choice": "drawn"
         }
       }
     },
@@ -2084,6 +2087,9 @@
         },
         "ruled": {
           "boolean": true
+        },
+        "joins": {
+          "choice": "drawn"
         }
       }
     },
