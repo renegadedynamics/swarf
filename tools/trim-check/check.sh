@@ -3,7 +3,8 @@
 #   1. publishes both browser heads trimmed, as CI and the deploy do (the web app, src/Kerf.Swarf.Browser, and the VS Code
 #      viewer, src/Kerf.Swarf.Show.Web), and fails on any trim or AOT warning (IL2xxx, IL3xxx): warnings are errors, but
 #      a trim warning that reached the build log is said here by name, not only as NETSDK1144;
-#   2. publishes the trim probe (Kerf.Swarf.TrimProbe, beside this script) the same way and runs it under Node, so whose
+#   2. publishes the trim probe (Kerf.Swarf.TrimProbe, beside this script) the same way and runs it under Node (run.mjs),
+#      or, multithreaded, in headless Chrome (run-browser.mjs: .NET's threaded WebAssembly refuses Node), so whose
 #      fault an exception is (KerfFaults.Whose) is checked as the trimmed build answers it. No test project can run
 #      trimmed: xUnit finds its tests by reflection, and dotnet test never trims.
 #
@@ -17,7 +18,8 @@
 # can fail at start-up), so it deletes theirs: run it alone in its worktree, with no other build of these projects there
 # (other worktrees are untouched). It keeps the machine's limits (the offline protocol): each publish waits until fewer
 # than two dotnet builds or test runs are going and the load is under 10, the managed heap is capped, MSBuild's worker
-# nodes exit with each publish, and no compiler server is started (so none is left, and none of another lane's stopped). Needs the wasm-tools workload and Node.
+# nodes exit with each publish, and no compiler server is started (so none is left, and none of another lane's stopped). Needs the wasm-tools workload and Node,
+# and for --threads Chrome (headless; CHROME names it where it isn't in the usual place, as tools/web/chrome.mjs says).
 # Writes under $TMPDIR (or /tmp). Exits non-zero on any failure.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
@@ -89,10 +91,16 @@ if [ "$heads" = true ]; then
 fi
 
 if publish probe tools/trim-check/Kerf.Swarf.TrimProbe.csproj; then
-  echo "== running the trim probe under Node"
   probeArgs=()
   [ "$aot" = true ] && probeArgs=(aot)
-  node "$here/run.mjs" "$out/probe" "${probeArgs[@]+"${probeArgs[@]}"}"
+  runner=run.mjs
+  if [ "$threads" = true ]; then
+    echo "== running the trim probe in headless Chrome (threaded: Node can't run it)"
+    runner=run-browser.mjs
+  else
+    echo "== running the trim probe under Node"
+  fi
+  node "$here/$runner" "$out/probe" "${probeArgs[@]+"${probeArgs[@]}"}"
   code=$?
   if [ $code -ne 0 ]; then
     echo "FAILED: the trim probe (exit $code)"
