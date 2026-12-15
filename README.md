@@ -12,9 +12,10 @@ on the node before it unless it names another, so a model reads top to bottom li
 it to. Because Kerf's values never change, every node's result is kept: you can look at the model as it was at any node,
 and editing a node recalculates only what depends on it. A graph can be exported as readable C# using Kerf.Modeling.
 
-**Status:** heading for 0.1.0, the first release ([docs/release-0.1.0.md](docs/release-0.1.0.md)); release
-candidates are on the [releases page](https://github.com/renegadedynamics/swarf/releases), and
-[CHANGELOG.md](CHANGELOG.md) says what's in them. The [user guide](https://renegadedynamics.github.io/swarf/) is for
+**Status:** heading for 0.11.0, the first release; Swarf's version follows Kerf's, so 0.11 is built on Kerf 0.11
+(0.1.0 and 0.2.0 were never released). Release candidates are on the
+[releases page](https://github.com/renegadedynamics/swarf/releases), and [CHANGELOG.md](CHANGELOG.md) says what's in
+them. The [user guide](https://renegadedynamics.github.io/swarf/) is for
 makers using Swarf. This README is for building it: start with [docs/vision.md](docs/vision.md), then
 [docs/conventions.md](docs/conventions.md) and [docs/roadmap.md](docs/roadmap.md).
 

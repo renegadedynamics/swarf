@@ -3,7 +3,11 @@
 What's new in each release of Swarf, newest first. The [user guide](https://renegadedynamics.github.io/swarf/) says
 how to use it all.
 
-## 0.2.0 (not yet released)
+## 0.11.0 (not yet released)
+
+The first release. Swarf's version now follows Kerf's: Swarf 0.11 is built on Kerf 0.11, and a later Swarf 0.11.x
+is a fix on the same Kerf. 0.1.0 and 0.2.0 were never released, so this one holds what they were to: 0.2.0's work
+first, then what the 0.1.0 candidates had.
 
 ### Where it runs
 
@@ -772,12 +776,12 @@ how to use it all.
   for rebuilding Swarf with a changed Kerf, and the licences. The web app now serves the LGPL 2.1 and the Open CASCADE
   exception, which cover Kerf's kernel, beside Swarf's licence and NOTICE.
 
-## 0.1.0 (not yet released)
+### What the 0.1.0 candidates had
 
-The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the first with every file attached.
-`v0.1.0-rc.1` was published empty and can't be filled, so ignore it.
+What the release candidates `v0.1.0-rc.1` and `v0.1.0-rc.2` (November 2026) held, all of it in 0.11.0 too, as changed
+above. `v0.1.0-rc.1` was published empty and can't be filled, so ignore it.
 
-### Where it runs
+#### Where it runs
 
 - **Windows x64**, with an installer. It installs just for you, with no administrator's prompt, and opens `.swarf`
   files when you double-click them. It isn't signed yet, so Windows SmartScreen warns the first time it runs:
@@ -792,7 +796,7 @@ The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the f
 - **The `swarf` command line**, for Windows, macOS and Linux. It comes with the desktop app, and is also on each
   release as its own download.
 
-### Modelling
+#### Modelling
 
 - **The sheet:** a model is a list of rows that reads from top to bottom. Every row's result is kept, so you can look
   at the model as it was at any row, and an edit works out again only the rows that depend on it.
@@ -811,7 +815,7 @@ The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the f
 - **Errors are loud:** a row that fails says why in red, and so do the rows that couldn't run after it. For example,
   a fillet too large for its edges says the most that fits, and a cut that leaves nothing is an error.
 
-### Files
+#### Files
 
 - **`.swarf` sheets** are plain text, so they work in Git. Sheets saved by 0.1 open in every 0.1 release. Swarf 0.2
   changes the file format (sheets become graphs, rows become nodes) and won't open 0.1's files.
@@ -819,7 +823,7 @@ The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the f
   Kerf.Modeling.
 - Swarf doesn't import STEP, STL or other CAD files yet.
 
-### Designing with Claude
+#### Designing with Claude
 
 - **The chat panel** on the desktop. It uses your own Anthropic API key, kept in the system's credential store, and
   you can change or forget the key. You can attach pictures and PDFs, and the selection follows what Claude is working
@@ -828,7 +832,7 @@ The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the f
   remove it, from the palette.
 - **The Swarf skill** for Claude Code, on each release.
 
-### Help
+#### Help
 
 - **The user guide:** getting started, six tutorials, how-to pages, concepts, a reference generated from the code, and
   help pages. The desktop app carries the guide, so **F1** works offline.

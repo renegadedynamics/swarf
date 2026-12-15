@@ -295,12 +295,13 @@ Later: holes (from a constrained sketch's points, once those are merged).
 
 ## Release 0.1.0
 
-*Planned:* see [release-0.1.0.md](release-0.1.0.md): a Windows installer, macOS on the MacBook, the multithreaded web
+*Never released* (owner, 12 December 2026): its candidates' work is in 0.11.0. *Planned:* see [release-0.1.0.md](release-0.1.0.md): a Windows installer, macOS on the MacBook, the multithreaded web
 app, and the command line, from one tag.
 
 ## Release 0.2.0
 
-*Planned:* see [release-0.2.0.md](release-0.2.0.md). `main` is 0.2.0 from 17 November 2026; 0.1.x is on
+*Released as 0.11.0* (owner, 12 December 2026: Swarf's version follows Kerf's from 0.11, and neither 0.1.0 nor 0.2.0
+is released). *Planned:* see [release-0.2.0.md](release-0.2.0.md). `main` is 0.2.0 from 17 November 2026; 0.1.x is on
 `release/0.1`. First: exploring a large sheet (collapsing, groups, what a parent row shows).
 
 ## Closing the gap, to 1.0 (owner, 19 November 2026)
@@ -1224,7 +1225,7 @@ part. Each is closed where the table says.
 | No interference or clearance check between parts | Phase 3: Check fit (C30, 23 November 2026) |
 | The browser build is 12 to 17 times slower than the desktop | Phase 1: the trial of ahead-of-time compilation |
 | Tutorials are the only way in | Phase 4: the guided first project |
-| An unsigned installer; the Linux and Intel Mac packages untried on real machines; 0.1.0 still a candidate | Phase 4, and the owner's certificates |
+| An unsigned installer; the Linux and Intel Mac packages untried on real machines; the first release, 0.11.0, not yet tagged | Phase 4, and the owner's certificates |
 | A file format that later versions can't open | Allowed until 1.0 by the owner's terms; the promise from 1.0 on |
 
 ## Later

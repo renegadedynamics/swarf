@@ -2,7 +2,7 @@
 
 *Written 19 November 2026, for release 0.3.0, whose big feature assemblies were to be (owner, 18 November 2026). The
 owner settled the four main decisions the same day (below). The rest are recommendations, for when the work starts.
-**When** (*settled*, owner, 4 December 2026): soon after 1.0, once one part is right, not in 0.3.0.*
+**When** (*settled*, owner, 4 December 2026): soon after 1.0, once one part is right, not in 0.3.0. (Swarf's version follows Kerf's from 0.11, owner, 12 December 2026, so there is no 0.3.0.)*
 
 ## What's agreed
 

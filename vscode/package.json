@@ -2,7 +2,7 @@
   "name": "swarf",
   "displayName": "Swarf viewer",
   "description": "See Kerf models from your C# programs beside the code: Viewer.Show(part).",
-  "version": "0.2.0",
+  "version": "0.11.0",
   "publisher": "renegadedynamics",
   "license": "Apache-2.0",
   "icon": "icon.png",

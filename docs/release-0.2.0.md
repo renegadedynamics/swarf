@@ -1,5 +1,7 @@
 # Plan: Swarf 0.2.0
 
+*Released as 0.11.0 (owner, 12 December 2026): Swarf's version follows Kerf's from 0.11, so 0.2.0 is never released.*
+
 *First written 17 November 2026, at the owner's request, as 0.1.0 went to its own branch. More will be added as it's
 decided.*
 

@@ -20,7 +20,7 @@ public sealed class AboutTests
     public void A_version_shows_its_commit_short()
     {
         // The version Directory.Build.props gives every build (a release's tag replaces it), and no raw "+commit".
-        Assert.StartsWith("0.2.0", About.Version, StringComparison.Ordinal);
+        Assert.StartsWith("0.11.0", About.Version, StringComparison.Ordinal);
         Assert.StartsWith("Swarf ", About.Text, StringComparison.Ordinal);
         // The Kerf the build was restored with, as Directory.Packages.props names it (a published version, or for the
         // offline period an offline build, C5), so the test needn't change with each Kerf.
