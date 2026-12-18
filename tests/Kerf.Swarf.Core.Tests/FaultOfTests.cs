@@ -103,11 +103,11 @@ public sealed class FaultOfTests
             Assert.Equal(FaultOf.Unknown, KerfFaults.Whose(across));
 
             // What Kerf marks needs no frames: its fault already met, its own refusal of an argument (a direction of no
-            // length, carrying its failure), and its argument error alone (a colour's component out of range), which is of
-            // a bug's kind, so Kerf's own verdict (IsKernelBug, FromException's engine.fault) makes it Kerf's bug.
+            // length, carrying its failure), and its bug by its own mark (from Kerf 0.12, a failed result holding
+            // kerf.engine-fault, read: its decision 3370).
             Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(new KerfFaulted("a trial", [], asked: false)));
             Assert.Equal(FaultOf.KerfRefused, KerfFaults.Whose(Caught(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0))));
-            Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(Caught(() => _ = new Kerf.Color(2, 0, 0))));
+            Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(Caught(() => _ = Kerf.Result<int>.Failure(Kerf.Diagnostic.Error(Kerf.DiagnosticCode.EngineFault, "A planted fault.")).Value)));
 
             // Never thrown, it was made by whoever holds it: Swarf, where the frames are kept; where they are dropped, a
             // thrown exception looks the same, so it can't be told either.
@@ -118,7 +118,7 @@ public sealed class FaultOfTests
         Assert.Equal(FaultOf.Swarf, KerfFaults.Whose(Caught(() => throw new NullReferenceException("Swarf's own."))));
         Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(Caught(Kerf.Testing.Inside.Thrower.Null)));
         Assert.Equal(FaultOf.KerfRefused, KerfFaults.Whose(Caught(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0))));
-        Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(Caught(() => _ = new Kerf.Color(2, 0, 0))));
+        Assert.Equal(FaultOf.KerfBug, KerfFaults.Whose(Caught(() => _ = Kerf.Result<int>.Failure(Kerf.Diagnostic.Error(Kerf.DiagnosticCode.EngineFault, "A planted fault.")).Value)));
     }
 
     [Fact]

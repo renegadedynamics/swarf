@@ -26,7 +26,9 @@ public sealed class KerfCatchTests
         // Kerf's refusal it marks with its failure: a direction of no length.
         "refusal" => () => _ = new Direction3D(0, 0, 0),
         // A bug in Kerf by Kerf's own verdict (a colour's component out of range), and one told by where it was thrown.
-        "bug" => () => _ = new Kerf.Color(2, 0, 0),
+        // A bug in Kerf by its own mark: a failed result holding kerf.engine-fault, read (Kerf 0.12, its decision 3370, says
+        // Whose.Bug of it). A colour out of range was one before 0.12, and is now the caller's (its decision 3368).
+        "bug" => () => _ = Kerf.Result<int>.Failure(Kerf.Diagnostic.Error(Kerf.DiagnosticCode.EngineFault, "A planted fault.")).Value,
         "bug-unmarked" => Kerf.Testing.Inside.Thrower.Null,
         // The other bug kinds Kerf doesn't mark, thrown inside Kerf: a bad cast, an index, a division by zero. Kerf refuses
         // nothing with them, so they are Kerf's bug at every catch (the second review, S4).

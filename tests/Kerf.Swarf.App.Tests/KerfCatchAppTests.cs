@@ -21,7 +21,9 @@ public sealed class KerfCatchAppTests
     private static Action Thrower(string kind) => kind switch
     {
         "refusal" => () => _ = new Kerf.Geometry.Direction3D(0, 0, 0),
-        "bug" => () => _ = new Kerf.Color(2, 0, 0),
+        // A bug in Kerf by its own mark: a failed result holding kerf.engine-fault, read (Kerf 0.12, its decision 3370, says
+        // Whose.Bug of it). A colour out of range was one before 0.12, and is now the caller's (its decision 3368).
+        "bug" => () => _ = Kerf.Result<int>.Failure(Kerf.Diagnostic.Error(Kerf.DiagnosticCode.EngineFault, "A planted fault.")).Value,
         "null" => Kerf.Testing.Inside.Thrower.Null,
         "cast" => Kerf.Testing.Inside.Thrower.Cast,
         "index" => Kerf.Testing.Inside.Thrower.Index,

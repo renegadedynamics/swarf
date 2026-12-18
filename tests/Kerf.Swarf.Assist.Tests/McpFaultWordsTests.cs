@@ -14,8 +14,9 @@ public sealed class McpFaultWordsTests
         const string Kerfs = "because of a fault in Kerf, the modelling library Swarf is built on (a bug in Kerf), not in the request";
 
         Assert.Contains(Kerfs, McpTools.Failed(new Core.KerfFaulted("a pick's box", [], asked: true)), StringComparison.Ordinal);
-        // Raw, as Kerf marks it (a colour out of range), and in a task's AggregateException.
-        Assert.Contains(Kerfs, McpTools.Failed(Assert.ThrowsAny<Exception>(() => _ = new Kerf.Color(2, 0, 0))), StringComparison.Ordinal);
+        // Raw, as Kerf marks it (a failed result holding kerf.engine-fault, read: from Kerf 0.12, its decision 3370), and in a
+        // task's AggregateException.
+        Assert.Contains(Kerfs, McpTools.Failed(Assert.ThrowsAny<Exception>(() => _ = Kerf.Result<int>.Failure(Kerf.Diagnostic.Error(Kerf.DiagnosticCode.EngineFault, "A planted fault.")).Value)), StringComparison.Ordinal);
         Assert.Contains(Kerfs, McpTools.Failed(new AggregateException(new Core.KerfFaulted("a pick's box", [], asked: true))), StringComparison.Ordinal);
 
         var ours = McpTools.Failed(new InvalidOperationException("Swarf's own."));
