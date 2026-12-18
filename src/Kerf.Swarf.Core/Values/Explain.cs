@@ -486,6 +486,18 @@ public static class Explain
             ? ($"Kerf made this {c.Noun} a second way, to close tiny gaps where faces met, and checked it: it is sound, the {NumberValue.Format(gapsLeft)} it left each well within the tolerance its corners are held to.", null)
             : ($"This {c.Noun} may have tiny gaps where its faces meet{(c.Value("boolean.made-again-closed", "gaps-left") is { } left && left > 0 ? $" ({NumberValue.Format(left)} that Kerf couldn't close)" : "")}, so it may not be sound.",
                "Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part.")),
+        // A fillet or chamfer wider than a face beside its edge (Kerf 0.12, its decision 3183), which Kerf refused before or
+        // built wrong: built as if the face went on, cut where the part is, the face gone where it ran past; `limit` is the
+        // largest size that keeps the face.
+        new([], ["fillet.past-face-end"], c =>
+            ($"The {c.Noun} is wider than a face beside its edge, so it runs past that face's end: the face is gone where it ran past, and the {c.Noun} meets the faces beyond at an edge, not smoothly.",
+             c.Value("fillet.past-face-end", "limit") is { } limit
+                 ? $"If you meant to keep the face, make it at most {Operations.FeatureDepth.Millimetres(limit)}."
+                 : "If you meant to keep the face, make it smaller.")),
+        // A fillet or chamfer wider than a wall beside its edge (Kerf 0.12, its decision 3179): it cuts through the wall.
+        new([], ["fillet.through-wall"], c =>
+            ($"The {c.Noun} is wider than a wall of the part beside its edge, so it cuts through the wall into the space behind.",
+             "Make it smaller to keep the wall closed.")),
         new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),
         // A Boolean Kerf proved wrong at its first try and made again (its decision 2366; from 0.10.0-offline.5, its
         // decisions 9602 and 9603, a cut by several tools is checked too, as a thread's is): the result is right by Kerf's

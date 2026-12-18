@@ -106,9 +106,17 @@ public sealed class ChamferAndScaleTests
         Assert.Equal(BuiltIn.ChamferEdgeOffFace, off.Code);
         Assert.StartsWith("Chamfer only edges round the first face", off.Try, StringComparison.Ordinal);
 
-        // Too long for the faces: Kerf's refusal, said as the chamfer's.
-        var tooLong = ErrorOf(await Last(box, Chamfer(box, "two-lengths", 2, Top, second: 25)));
+        // Too long for the faces round the top, whose corners can't be made: Kerf's refusal, said as the chamfer's.
+        var tooLong = ErrorOf(await Last(box, Chamfer(box, "two-lengths", 2, Top, second: 25, edges: ".GroupBy(Axis.Z).Last()")));
         Assert.Equal("modeling.chamfer-failed", tooLong.Code);
+
+        // On one edge, from Kerf 0.12 (its decision 3183), it runs past the side's end and is cut where the bottom is: 2 mm
+        // in at the top, 0.4 mm at the bottom, so 20 × 20 × (2 + 0.4) / 2 = 480 mm³ off. Built, and said.
+        var past = Assert.IsType<PartValue>(await Last(box, Chamfer(box, "two-lengths", 2, Top, second: 25)));
+        Assert.Equal(8000 - 480, past.Part.Volume, 6);
+        var said = Assert.Single(past.Warnings, w => w.Code == "fillet.past-face-end");
+        Assert.Equal("The chamfer is wider than a face beside its edge, so it runs past that face's end: the face is gone where it ran past, and the chamfer meets the faces beyond at an edge, not smoothly.", said.Message);
+        Assert.Equal("If you meant to keep the face, make it at most 20 mm.", said.Try);
     }
 
     [Fact]
