@@ -124,7 +124,7 @@ public static partial class Examples
             Cell("gridfinity.foot_upper_slope", "gridfinity.foot_lower_slope"),
             Cell("gridfinity.foot_upper_slope", "gridfinity.foot_lower_slope + gridfinity.foot_upright"),
             Cell("0 mm", "gridfinity.foot_height")).WithName("foot_profile");
-        var foot = Node("op.loft", ("sections", Ref(footProfile)), ("ruled", Yes(true)), ("joins", Choice("drawn"))).WithName("foot");
+        var foot = Node("op.loft", ("sections", Ref(footProfile)), ("ruled", Yes(true))).WithName("foot");
 
         // The tools for one cell's holes: four, one at each corner of the 26 mm square. Each goes as far below the bed as
         // above it, so it cuts cleanly out of the foot's underside.
@@ -161,7 +161,7 @@ public static partial class Examples
             Block.Of("else", List(
                 Bin("design.wall", "gridfinity.floor"),
                 Bin("design.wall", "size.top + 1 mm"))));
-        var space = Node("op.loft", ("sections", Ref(inside)), ("ruled", Yes(true)), ("joins", Choice("drawn"))).WithName("space");
+        var space = Node("op.loft", ("sections", Ref(inside)), ("ruled", Yes(true))).WithName("space");
         var hollow = Node("op.cut", ("target", Ref(lipped)), ("tool", Ref(space))).WithName("hollow");
 
         // Dividers, spread evenly across the inside, each standing on the floor to the shelf's top: drawn across the whole
