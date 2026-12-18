@@ -25,7 +25,10 @@ public static class Program
             // Kerf marks its own exceptions, so they are told in every build, a bug or a refusal by Kerf's own verdict.
             ("Kerf's own code refusing a direction of no length", () => Caught(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0)), FaultOf.KerfRefused),
             ("Kerf's refusal rethrown across a task", () => Across(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0)), FaultOf.KerfRefused),
-            ("Kerf's argument error alone, of a bug's kind (a colour out of range)", () => Caught(() => _ = new Kerf.Color(2, 0, 0)), FaultOf.KerfBug),
+            // From Kerf 0.12 an argument error Kerf threw is the caller's by its verdict (Whose.Caller, its decision 3368), in the
+            // kernel and in Kerf.Modeling alike, where Swarf read an out-of-range one as Kerf's bug and Kerf.Modeling threw .NET's.
+            ("Kerf's argument error, the caller's by its verdict (a colour out of range)", () => Caught(() => _ = new Kerf.Color(2, 0, 0)), FaultOf.KerfRefused),
+            ("Kerf.Modeling's argument error (a polyline of one point)", () => Caught(() => _ = new Kerf.Modeling.Polyline(new Kerf.Geometry.Point3D(0, 0, 0))), FaultOf.KerfRefused),
             ("Kerf's measure it couldn't confirm", () => Caught(ThrowUnconfirmed), FaultOf.KerfRefused),
             ("Kerf's approximation it wouldn't keep unwatched", () => Caught(ThrowUnwatchedFit), FaultOf.KerfRefused),
             ("a fault in Kerf already met", () => Task.FromResult<Exception>(new KerfFaulted("a trial", [], asked: false)), FaultOf.KerfBug),

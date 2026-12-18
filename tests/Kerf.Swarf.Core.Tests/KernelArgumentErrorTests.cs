@@ -1,24 +1,17 @@
-using System.Reflection;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 
 namespace Kerf.Swarf.Core.Tests;
 
 /// <summary>
-/// The kernel's own argument errors, told by their types' names (<see cref="KerfMarks.Argument"/>, and Boxes' own copy):
-/// asking a type for its interfaces is reflection the trimmed browser build refuses (IL2075, found by the trim check on
-/// 14 December 2026), so Swarf names Kerf's three types instead. These tests hold the names to Kerf's, so a type renamed,
-/// added or removed in Kerf fails here, not quietly in whose fault an error is said to be.
+/// Kerf's argument errors, told by Kerf's own verdict (from Kerf 0.12, <c>Whose.Caller</c>, its decision 3368, asked for
+/// by Swarf's requests 70, 80 and 81): <see cref="KerfMarks.Argument"/> and <see cref="Boxes.Refuses"/> read it, trim-safe
+/// and the same ahead of time. Before 0.12 Swarf told the kernel's three argument types by their names, as asking a type
+/// for its interfaces is reflection the trimmed browser build refuses (IL2075, found by the trim check on 14 December
+/// 2026), and Kerf.Modeling threw .NET's own, which no one could tell from Swarf's.
 /// </summary>
 public sealed class KernelArgumentErrorTests
 {
-    private static readonly string[] Named =
-    [
-        "Kerf.Engine.Foundation.KernelArgumentException",
-        "Kerf.Engine.Foundation.KernelArgumentNullException",
-        "Kerf.Engine.Foundation.KernelArgumentOutOfRangeException",
-    ];
-
     private static Exception Caught(Action action)
     {
         try
@@ -33,50 +26,51 @@ public sealed class KernelArgumentErrorTests
         throw new InvalidOperationException("Nothing was thrown.");
     }
 
-    [Fact]
-    public void The_names_Swarf_tells_them_by_are_Kerfs_argument_errors_all_and_only()
-    {
-        // Kerf's own marker, read by reflection here, where nothing is trimmed: every ArgumentException in the kernel's
-        // foundation that carries it.
-        var foundation = Caught(() => _ = new Kerf.Color(2, 0, 0)).GetType().Assembly;
-        var marker = foundation.GetType("Kerf.Engine.Foundation.IKernelArgumentError", throwOnError: true)!;
-        var kerfs = foundation.GetTypes()
-            .Where(t => typeof(ArgumentException).IsAssignableFrom(t) && marker.IsAssignableFrom(t) && !t.IsAbstract)
-            .Select(t => t.FullName!).Order(StringComparer.Ordinal);
-        Assert.Equal(Named, kerfs);
+    public static TheoryData<string> Refused => ["direction", "colour", "box", "cylinder", "sphere", "polyline"];
 
-        // And each, made, is told as one: by Swarf's reading and by Boxes' copy of it.
-        foreach (var type in Named.Select(n => foundation.GetType(n, throwOnError: true)!))
-        {
-            var made = (Exception)type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-                .Where(c => c.GetParameters().All(p => p.ParameterType == typeof(string)))
-                .OrderBy(c => c.GetParameters().Length)
-                .Select(c => c.Invoke(c.GetParameters().Select(_ => (object?)"a test's").ToArray()))
-                .First();
-            Assert.True(KerfMarks.Argument(made), type.Name);
-        }
+    private static Exception Thrown(string what) => what switch
+    {
+        // The kernel's own.
+        "direction" => Caught(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0)),
+        // Read as Kerf's bug before 0.12, as the kernel's index faults threw the same type; Kerf now marks those as its bug
+        // (its decision 3369) and this as the caller's.
+        "colour" => Caught(() => _ = new Kerf.Color(2, 0, 0)),
+        // Kerf.Modeling's, of its own types from 0.12 (.NET's before, told by no one).
+        "box" => Caught(() => _ = new Kerf.Modeling.Box(-1, 1, 1)),
+        "cylinder" => Caught(() => _ = new Kerf.Modeling.Cylinder(0, 5)),
+        "sphere" => Caught(() => _ = new Kerf.Modeling.Sphere(-1)),
+        "polyline" => Caught(() => _ = new Kerf.Modeling.Polyline(new Kerf.Geometry.Point3D(0, 0, 0))),
+        _ => throw new ArgumentOutOfRangeException(nameof(what)),
+    };
+
+    [Theory]
+    [MemberData(nameof(Refused))]
+    public void An_argument_Kerf_refused_is_its_refusal_by_Swarf_and_by_Boxes(string what)
+    {
+        var e = Thrown(what);
+        Assert.Equal(Kerf.Whose.Caller, Kerf.Diagnostic.Whose(e));
+        Assert.True(KerfMarks.Argument(e));
+        Assert.True(KerfMarks.Refusal(e));
+        Assert.False(KerfMarks.Bug(e));
+        Assert.True(Boxes.Refuses(e));
+        Assert.Equal(Kerf.DiagnosticCode.InvalidArgument, KerfMarks.DiagnosticOf(e).Code);
     }
 
     [Fact]
-    public void A_refused_argument_is_Kerfs_refusal_and_one_of_a_bugs_kind_Kerfs_bug_and_NETs_own_neither()
+    public void A_polyline_of_one_point_says_so_in_Kerfs_words()
     {
-        // A direction of no length: the kernel's argument error, a refusal of what it was asked, by Swarf and by Boxes.
-        var noLength = Caught(() => _ = new Kerf.Geometry.Direction3D(0, 0, 0));
-        Assert.True(KerfMarks.Argument(noLength));
-        Assert.True(KerfMarks.Refusal(noLength));
-        Assert.False(KerfMarks.Bug(noLength));
-        Assert.True(Boxes.Refuses(noLength));
+        Assert.StartsWith("A polyline needs at least two points.", Thrown("polyline").Message, StringComparison.Ordinal);
+    }
 
-        // A colour's component out of range: the kernel's argument error of a bug's kind.
-        var colour = Caught(() => _ = new Kerf.Color(2, 0, 0));
-        Assert.True(KerfMarks.Argument(colour));
-        Assert.True(KerfMarks.Bug(colour));
-        Assert.False(KerfMarks.Refusal(colour));
-        Assert.False(Boxes.Refuses(colour));
-
-        // .NET's own, which isn't the kernel's, whoever threw it.
-        var plain = new ArgumentException("Not Kerf's.");
-        Assert.False(KerfMarks.Argument(plain));
-        Assert.False(Boxes.Refuses(plain));
+    [Fact]
+    public void NETs_own_argument_errors_are_never_Kerfs_whoever_threw_them()
+    {
+        foreach (var plain in new Exception[] { new ArgumentException("Not Kerf's."), new ArgumentOutOfRangeException("x") })
+        {
+            Assert.Equal(Kerf.Whose.NotKerfs, Kerf.Diagnostic.Whose(plain));
+            Assert.False(KerfMarks.Argument(plain));
+            Assert.False(KerfMarks.Refusal(plain));
+            Assert.False(Boxes.Refuses(plain));
+        }
     }
 }
