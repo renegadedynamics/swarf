@@ -101,6 +101,22 @@ changed in Swarf:*
   Check fit says a pair Kerf couldn't measure or intersect for it as not checked, saying why, and a contact it couldn't
   intersect as unknown; the print checks say a nut trap whose pocket they can't place as not checked as the trap's.*
 
+## Taking Kerf 0.12.1
+
+*18 December 2026, `kerf/0.12.1`, from `kerf/0.12.0-preview.1`: from a local feed until it is on nuget.org. Kerf
+0.12.0 answers requests 70 to 82 and 67. What Swarf did:*
+
+- **Infos** (`Severity.Info`, request 76): a node says Kerf's infos as notes (C24), so a Boolean Kerf made again and
+  checked sound is a note whether it is exact or its gaps are within tolerance (request 75).
+- **Whose** (requests 70, 71, 80 and 81): Swarf reads `Whose.Caller` as Kerf refusing what the model asked, and
+  follows Kerf's `Bug` and `Refusal`; it no longer names Kerf's internal types. The trim probe gets all 13 cases right,
+  interpreted and ahead of time.
+- **Lofts** (requests 72, 73 and 74): the Gridfinity bin joins by shape again, its foot of planes, cones, lines and
+  circles; a section edge on is said by its number.
+- **The Mac hole test passes** (request 77).
+- **Boxes** (Kerf's decision 3170): a shelled turned bowl now carries a box warning, said as Kerf gives it (request
+  83).
+
 ## Taking Kerf 0.12.0-preview.1
 
 *15 December 2026, `kerf/0.12.0-preview.1`: not on nuget.org, so the branch builds from a local feed (its
@@ -598,11 +614,25 @@ S-19's). What changed in Swarf:*
 
 ## Open
 
-*Requests 70 to 82 are asked of Kerf 0.12.0 (owner, 15 December 2026: the faults found on 0.11.0 are fixed before
-0.12.0 is released). Each fault was checked again on 0.12.0-preview.1 on 15 December 2026 and is still there; 78 and
-82 are questions.*
+*Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
+
+### 83. A shell of a turned profile is boxed without a warning
+
+- **What:** prove the box of an offset face over a planar revolution whose extremes lie on its edges (a turned bowl's
+  wall, offset by a shell), so that an ordinary shell of a turned spline profile carries no box warning.
+- **Why:** Kerf 0.12.0 rightly stopped calling such boxes known (its decision 3170). But the shell's own size check
+  now reads them, so every such shell says `measurement.box-measured` (its size "sure to within 0.0113 mm … by points
+  sampled rather than proven") or `measurement.box-fallback` ("a face held by a coarser enclosure than asked"). Its
+  volume is right to about 1e-11. A maker turning a bowl and shelling it, a common first model, sees a warning they
+  can do nothing about.
+- **Example:** Swarf's `RevolvedSplineShellTests`: a cubic Bézier side revolved about Y (leaning, or waisted and open at
+  both ends), shelled 0.5, 2 or 5 mm. Kerf 0.12.0-preview.1 gave each with no warning. 0.12.1 gives five of the six a
+  box warning: box-fallback for the leaning bowl at 0.5 and 2 mm, box-measured for the waisted one at each thickness.
+- *Raised 18 December 2026.*
 
 ### 82. Confirm that a measure which would warn is meant to throw
+
+*Answered in Kerf 0.12.0 (its decisions 3031 and 3371): yes. Where nothing carries a diagnostic (a measure, a kernel shape asked alone) a warning is still thrown as a failure, and an info only traced.*
 
 - **What:** confirm that decision 3031 is meant for measures: a volume, area or centre that Kerf can't confirm now
   throws, where before 0.11 it gave the figure with a warning.
@@ -611,6 +641,8 @@ S-19's). What changed in Swarf:*
 - *Raised 14 December 2026. A question, not a fault.*
 
 ### 81. `Polyline` with one point throws a plain .NET `ArgumentException`
+
+*Answered in Kerf 0.12.0 (its decision 3368): Kerf.Modeling throws its own argument types, `Whose.Caller`, in Kerf's words ("A polyline needs at least two points."); KERF0004 covers the layers. Swarf's trim probe has the case.*
 
 - **What:** throw Kerf's own argument type there, in Kerf's words ("A polyline needs at least two points."). Extend
   `KernelArgumentErrorAnalyzer` to Kerf.Modeling, which it seems not to cover.
@@ -621,6 +653,8 @@ S-19's). What changed in Swarf:*
 - *Raised 14 December 2026.*
 
 ### 80. A caller's size out of range, and an index fault inside Kerf, are the same type
+
+*Answered in Kerf 0.12.0 (its decisions 3368 and 3369): a caller's argument is `Whose.Caller`, an index past the end of Kerf's own collections `Whose.Bug`. Swarf follows Kerf's verdict.*
 
 - **What:** tell a caller's precondition (a size that must be positive) apart from an internal fault. Either use a
   separate type, or give a `Whose` answer for each.
@@ -635,6 +669,8 @@ S-19's). What changed in Swarf:*
 
 ### 79. Reading a failed result's value throws an exception `Whose` doesn't mark
 
+*Answered in Kerf 0.12.0 (its decision 3370): a `ResultFailureException` carrying the result's diagnostics, which `Whose` reads as its error says.*
+
 - **What:** have that exception carry the result's error, and have `Whose` read it as that error says: a refusal or a
   bug.
 - **Why:** decision 3034 makes it the caller's. Swarf wraps it (`Warned.Value`, `KerfRefused`), but every Kerf user who
@@ -646,6 +682,8 @@ S-19's). What changed in Swarf:*
 
 ### 78. Is a carried warning the same `Diagnostic` instance on every object?
 
+*Answered in Kerf 0.12.0 (its decision 3372): the same instance, documented on `WarningHistory.Own` and `ModelShape.Warnings`.*
+
 - **What:** say in Kerf's documentation of decision 3032 whether a diagnostic carried from object to object stays the
   same instance. Or give it a stable identity, such as an id.
 - **Why:** so that a Move after a Shell doesn't repeat the Shell's warning, Swarf says a carried warning only at the
@@ -654,6 +692,8 @@ S-19's). What changed in Swarf:*
 - *Raised 14 December 2026, from Swarf's fix for warnings said only once (`VolumeWarningsTests`).*
 
 ### 77. A cut that cleans on Windows x64 fails to clean on macOS arm64
+
+*Answered in Kerf 0.12.0 (its decisions 3363, 3364 and 3366): the clean no longer depends on the platform's last bit, and Swarf's hole test passes on macOS. The Boolean before it can still say `boolean.made-again-closed` on one platform and not another at some angles (a 0.13.0 item).*
 
 - **What:** find why the same Boolean's face merge succeeds on Windows and fails on Apple silicon. Floating point in
   the merge is a likely suspect. A result that differs by platform is worth knowing about even when both are valid.
@@ -669,6 +709,8 @@ S-19's). What changed in Swarf:*
 
 ### 76. An "info" severity for what needs no attention
 
+*Answered in Kerf 0.12.0 (its decision 3371): `Severity.Info`. Swarf says Kerf's infos as notes (C24).*
+
 - **What:** a third severity below warning, for news that asks nothing of the caller. The first case is
   `boolean.made-again-closed` with `exact` 1: Kerf closed the gaps and checked the result, "as sure as a Boolean never
   made again".
@@ -678,6 +720,8 @@ S-19's). What changed in Swarf:*
 - *Raised 15 December 2026, by the owner.*
 
 ### 75. The leaning bowl's Boolean is now left with gaps
+
+*Answered in Kerf 0.12.0 (its decisions 3365 and 3373, the owner's ruling): the gaps are each within a tenth of their vertex's tolerance and the result is valid to the exact check, so it is an info (`gaps-left-within-tolerance`).*
 
 - **What:** say whether the result is right despite the gaps, in which case Kerf could vouch for it, or whether the
   gaps are real.
@@ -691,6 +735,8 @@ S-19's). What changed in Swarf:*
 
 ### 74. `modeling.loft-section-edge-on`: its value and its words disagree
 
+*Answered in Kerf 0.12.0 (its decision 3378): `section` counts from 0 and the words from 1, and both count a point given first. Swarf says the section's number.*
+
 - **What:** make the value `section` and the message name the same section.
 - **Why:** Swarf would say which section. Until this is settled it says "A section lies edge on…".
 - **Example:** two circles, both on XY, lofted: `section` is 0, and the message says "Section 1 lies edge on to the
@@ -699,6 +745,8 @@ S-19's). What changed in Swarf:*
 - *Raised 15 December 2026.*
 
 ### 73. A straight loft of lines and arcs makes B-spline edges and faces
+
+*Answered in Kerf 0.12.0 (its decision 3377): a straight loft's faces are planes, cylinders and cones where they lie on one, and its lines and arcs stay lines and circles.*
 
 - **What:** keep a straight (ruled) loft's section edges as they were given. Make a ruled face between two lines a
   plane, and one between two coaxial arcs a cone, where they are.
@@ -716,6 +764,8 @@ S-19's). What changed in Swarf:*
 
 ### 72. Matched pairing pairs smooth joins as it pairs corners
 
+*Answered in Kerf 0.12.0 (its decision 3376): Matched joins smooth sections vertex to vertex. The Gridfinity bin joins by shape again.*
+
 - **What:** have `CornerPairing.Matched` pair smooth joins (vertices where the sections are tangent) as it pairs
   corners, so that offset sections loft vertex to vertex where that matches them best.
 - **Why:** sections with no sharp corners, such as rounded squares, are now paired by arc length. So a straight loft
@@ -727,6 +777,8 @@ S-19's). What changed in Swarf:*
 - *Raised 15 December 2026, by the owner.*
 
 ### 71. Two of Kerf's failures are no longer told as Kerf's (Swarf's release check fails on them)
+
+*Answered in Kerf 0.12.0 (its decision 3367): Kerf's expected failures are `Whose.Refusal`, and none is known to escape. Swarf's trim probe gets all its cases right.*
 
 - **What:** either `Diagnostic.Whose` says `Refusal` for `UnconfirmedMeasureException` and `UnwatchedFitException`, or
   Kerf confirms that neither escapes a public member any more (decisions 3008, 3010 and 3031 suggest so). Either way,
@@ -742,6 +794,8 @@ S-19's). What changed in Swarf:*
   types by name meanwhile.*
 
 ### 70. A public, trim-safe way to tell the kernel's argument errors
+
+*Answered in Kerf 0.12.0 (its decision 3368): `Whose.Caller`, trim-safe. Swarf no longer reads Kerf's type names.*
 
 - **What:** a public way to tell that an exception is one of the kernel's argument errors, which trimming can't break.
   For example `Whose.Caller`, or `Diagnostic.IsArgumentError(Exception)` (it was `Diagnostic.IsKernelArgumentError`
@@ -843,6 +897,8 @@ S-19's). What changed in Swarf:*
   holds the answer.
 
 ### 67. A turned face read back from Kerf's own STEP file has a loose box short of its own optimal box
+
+*Answered in Kerf 0.12.0 (its decision 3379): a turned or extruded face's trimmed basis curve is written to STEP whole.*
 
 - **What:** the loose box (`Bounds(optimal: false)`) of a face of revolution whose meridian Kerf's STEP writer cut to
   its trim should hold the face, as its optimal box does.

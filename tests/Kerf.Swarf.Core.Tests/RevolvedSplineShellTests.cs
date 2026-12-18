@@ -78,7 +78,10 @@ public sealed class RevolvedSplineShellTests
         var (value, bowl) = await Shelled(side, bothEnds, t);
         Say(value);
         var made = Assert.IsType<PartValue>(value);
-        Assert.Empty(made.Warnings);
+        // From Kerf 0.12.0 (its decision 3170) the box of an offset face over a revolution whose extremes lie on its edges
+        // isn't called known, so the shell's size check says it measured its box or held a face loosely: right, and said,
+        // but asked of Kerf to prove (Swarf's request 83). Nothing else may be said.
+        Assert.All(made.Warnings, w => Assert.Contains(w.Code, (string[])["measurement.box-measured", "measurement.box-fallback"]));
         var shell = made.Part;
         Assert.True(shell.IsValid);
         Assert.Single(shell.Solids());

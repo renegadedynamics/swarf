@@ -5,7 +5,7 @@ how to use it all.
 
 ## 0.12.0 (not yet released)
 
-Built on Kerf 0.12.0, tried so far on its first preview (0.12.0-preview.1).
+Built on Kerf 0.12.1.
 
 ### Breaking
 
@@ -22,14 +22,26 @@ Built on Kerf 0.12.0, tried so far on its first preview (0.12.0-preview.1).
 
 - **Loft: Join corners.** By shape (the default) joins each section's corners to the ones most like them, whichever
   corner each section was drawn from; In drawing order joins them from the corner each was drawn from, as before.
+- **Notes from Kerf.** What Kerf says is worth knowing but needs no attention (its new "info") is shown as a note,
+  never a warning: first, a Boolean Kerf made a second way and checked sound.
 - Messages for Kerf 0.12's new refusals: a profile too large for a bend or corner of its path, a closed path with
   sharp corners, an axis to keep facing that runs along the path, a split that can't say which side a piece is on.
   New warnings: a profile tilted to its path by Keep facing, and a loft that bulges past its sections.
+
+- A loft refused because a section lies edge on says which section.
+
+### Changed
+
+- **A shelled turned part may say Kerf measured its box.** Kerf 0.12 no longer calls a box known where it can't prove
+  it, and a shell of a turned spline profile is such a case: the shell is right, and Swarf says what Kerf says about
+  its box. Kerf has been asked to prove these boxes.
+- A colour or size Kerf refuses is said as Kerf refusing it, as Kerf now says, not as a bug in Kerf.
 
 ### Fixed
 
 - **Up to a face** says Kerf's own refusal where splitting by the face fails, instead of saying the face doesn't lie
   across the profile's path.
+- **A hole into a bore's wall** on a Mac no longer says it couldn't check what lies behind it.
 
 ## 0.11.0 (not yet released)
 
