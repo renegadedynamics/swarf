@@ -80,11 +80,12 @@ public sealed class LoftTests
     {
         // Two circles both on XY. Kerf 0.10.0-offline.6 refused the loft as enclosing nothing (construction.no-volume),
         // which the guide's loft page names; Kerf 0.12 finds it sooner, the second section lying edge on to the loft's way
-        // (modeling.loft-section-edge-on). Which section isn't said: Kerf's value and words disagree on it.
+        // (modeling.loft-section-edge-on). From Kerf 0.12.0 its value and words agree (its decision 3378, Swarf's request
+        // 74): the first section, edge on to the way to the second.
         var wide = Disc(10);
         var narrow = Disc(5);
         var error = Assert.IsType<ErrorValue>(await Last(wide, narrow, Sections(At(wide, 0), At(narrow, 0)), LoftNode()));
-        Assert.Equal("A section lies edge on to the way the loft goes there, so the loft can't pass through it: it shares a plane with its neighbour, or is turned along the loft.", error.Message);
+        Assert.Equal("Section 1 lies edge on to the way the loft goes there, so the loft can't pass through it: it shares a plane with its neighbour, or is turned along the loft.", error.Message);
         Assert.Contains("on a plane of their own", error.Try, StringComparison.Ordinal);
         Assert.NotNull(error.Detail);
     }
