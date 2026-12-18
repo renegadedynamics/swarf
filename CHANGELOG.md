@@ -35,6 +35,9 @@ Built on Kerf 0.12.1.
 - **A shelled turned part may say Kerf measured its box.** Kerf 0.12 no longer calls a box known where it can't prove
   it, and a shell of a turned spline profile is such a case: the shell is right, and Swarf says what Kerf says about
   its box. Kerf has been asked to prove these boxes.
+- **A chamfer or fillet wider than a face beside its edge is made** where it was refused: it runs past the face's end,
+  cut where the part is, and says so, with the most that keeps the face. One wider than a wall cuts through it, and
+  says so too.
 - A colour or size Kerf refuses is said as Kerf refusing it, as Kerf now says, not as a bug in Kerf.
 
 ### Fixed
