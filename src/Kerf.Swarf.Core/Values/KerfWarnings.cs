@@ -35,6 +35,10 @@ public static class KerfWarnings
     /// (<see cref="Gathered{T}"/>), whose scope captures what Kerf raises.</summary>
     internal static bool InNode => Current.Value is not null;
 
+    /// <summary>Whether a node says this diagnostic of Kerf's: a warning, or an info (Kerf 0.12.0, its decision 3371), which
+    /// is said as a note (<see cref="Notice.Note"/>).</summary>
+    public static bool Said(Kerf.Diagnostic d) => d.Severity is Kerf.Severity.Warning or Kerf.Severity.Info;
+
     // Swarf's code gives the warnings of the Kerf results it goes on with to Warned.Kept, which passes them here: set
     // before the first scope is opened, as nothing is kept outside one.
     static KerfWarnings() => Warned.Relay = Keep;
@@ -47,7 +51,7 @@ public static class KerfWarnings
         {
             lock (scope.Kept)
             {
-                scope.Kept.AddRange(warnings.Where(d => d.Severity == Kerf.Severity.Warning));
+                scope.Kept.AddRange(warnings.Where(Said));
             }
         }
     }
@@ -77,7 +81,7 @@ public static class KerfWarnings
         {
             foreach (var w in warnings)
             {
-                if (w.Severity == Kerf.Severity.Warning && seen.Add(w))
+                if (Said(w) && seen.Add(w))
                 {
                     carried.Add(w);
                 }
@@ -304,7 +308,7 @@ public static class KerfWarnings
                                              IEnumerable<Notice>? already = null)
     {
         var said = (already ?? []).Select(n => n.Detail).OfType<string>().ToHashSet(StringComparer.Ordinal);
-        var fresh = warnings.Where(w => w.Warning.Severity == Kerf.Severity.Warning && ErrorValue.Words(w.Warning.Message) is { } words && !said.Contains(words))
+        var fresh = warnings.Where(w => Said(w.Warning) && ErrorValue.Words(w.Warning.Message) is { } words && !said.Contains(words))
                             .GroupBy(w => (w.Warning.Code.Value, w.Warning.Message))
                             .Select(g => Notice.From(g.First().Warning) with
                             {

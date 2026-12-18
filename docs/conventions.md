@@ -5384,10 +5384,12 @@ line's and the assistants' tools are unchanged but for `check`, which counts as 
   instance, their own code and the input they were put after, kept in a set, so a loop of thousands of passes carries in
   time in proportion. **The problems list folds a function's body by call:** one line at the body node for each thing
   said, "(in 25 calls)", opened to list each (`Problem.Instances`), never a line a call. **A note** (`Notice.Note`,
-  `ProblemKind.Note`; only `swarf.selection-not-checked`, C14; `swarf.mesh-faces-merged`, C28; and Kerf's
-  `boolean.made-again-closed` where its value `exact` is 1, a Boolean Kerf made again, closed and checked, *settled* by
-  the owner on 15 December 2026, who would have Kerf give it at an info level) is said quieter than a warning, in a
-  section of its own, never counted as one, and never travels. With `exact` 0, or none, it stays a warning.
+  `ProblemKind.Note`; only `swarf.selection-not-checked`, C14; `swarf.mesh-faces-merged`, C28; and every info of
+  Kerf's, `Severity.Info` from Kerf 0.12.0, whatever its code) is said quieter than a warning, in a section of its own,
+  never counted as one, and never travels. The owner settled on 15 December 2026 that a Boolean Kerf made again, closed
+  and checked (`boolean.made-again-closed`, `exact` 1) is a note, and asked Kerf for an info level; Kerf 0.12.0 gives
+  it as an info, and so too where every gap left is within tolerance, and Swarf now takes Kerf's severity (18 December
+  2026). With gaps left beyond that, it stays a warning.
 
 **C25. What's picked is measured, from the exact shape, and a pinned measurement never shows an old number.**
 *Settled* (20 November 2026, by the session directing "Closing the gap" under the owner's terms of 19 November, and

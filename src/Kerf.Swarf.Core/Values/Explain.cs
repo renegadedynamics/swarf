@@ -475,10 +475,14 @@ public static class Explain
             ("Some edges branch: more than two meet at a point, so they don't make one outline.",
              "Draw each outline so that two edges meet at each corner.")),
 
-        // A Boolean Kerf made again to close tiny gaps where its faces met (Kerf 0.11, its decisions 3022 and 3088): with
-        // `exact` 1 it closed them and checked the result, a note (owner, 15 December 2026); else gaps may remain.
+        // A Boolean Kerf made again to close tiny gaps where its faces met (Kerf 0.11, its decisions 3022 and 3088). From Kerf
+        // 0.12.0 an info, said as a note, where `exact` is 1 (no gap left) or every gap left is within a tenth of its
+        // corner's tolerance and the result checked valid (`gaps-left-within-tolerance` equal to `gaps-left`, its decisions
+        // 3365 and 3373); else a warning: gaps may remain.
         new([], ["boolean.made-again-closed"], c => c.Value("boolean.made-again-closed", "exact") == 1
             ? ($"Kerf made this {c.Noun} a second way, to close tiny gaps where faces met, and checked it: it is exact.", null)
+            : c.Value("boolean.made-again-closed", "gaps-left") is { } gapsLeft && gapsLeft > 0 && c.Value("boolean.made-again-closed", "gaps-left-within-tolerance") == gapsLeft
+            ? ($"Kerf made this {c.Noun} a second way, to close tiny gaps where faces met, and checked it: it is sound, the {NumberValue.Format(gapsLeft)} it left each well within the tolerance its corners are held to.", null)
             : ($"This {c.Noun} may have tiny gaps where its faces meet{(c.Value("boolean.made-again-closed", "gaps-left") is { } left && left > 0 ? $" ({NumberValue.Format(left)} that Kerf couldn't close)" : "")}, so it may not be sound.",
                "Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part.")),
         new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),

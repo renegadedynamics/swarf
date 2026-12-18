@@ -720,21 +720,13 @@ public sealed record Notice(string Code, string Message)
     /// <summary>
     /// Whether it is a note, not a warning (C14, 3 December 2026): something to look at that is not known to be wrong, as
     /// a selection remembered as its call or pass was made and not yet looked at (<c>swarf.selection-not-checked</c>). Said
-    /// quieter than a warning, never counted as one, never travelling, and never in place of a warning. Only the codes in
-    /// <see cref="Notes"/> may be notes.
+    /// quieter than a warning, never counted as one, never travelling, and never in place of a warning. Only Swarf's codes
+    /// in <see cref="Notes"/>, and Kerf's infos (<see cref="Severity.Info"/>, from Kerf 0.12.0), may be notes.
     /// </summary>
     public bool Note { get; init; }
 
-    /// <summary>The codes that may be notes.</summary>
-    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) { "swarf.selection-not-checked", "swarf.mesh-faces-merged", MadeAgainClosed };
-
-    // Kerf's Boolean made again to close its faces' gaps (its decisions 3022 and 3088): with its value `exact` 1, made
-    // valid, checked and with no gap, "as sure as a Boolean never made again", so a note (owner, 15 December 2026, who
-    // would have Kerf give it at an info level); with 0, or none, gaps may remain, and it stays a warning.
-    private const string MadeAgainClosed = "boolean.made-again-closed";
-
-    private static bool Exact(Diagnostic diagnostic) =>
-        diagnostic.Code.Value == MadeAgainClosed && diagnostic.TryGetValue("exact", out var exact) && exact == 1;
+    /// <summary>Swarf's own codes that may be notes; Kerf's infos are notes whatever their code.</summary>
+    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) { "swarf.selection-not-checked", "swarf.mesh-faces-merged" };
 
     /// <summary>
     /// The words a step made from where it was raised says it in, where they aren't the same as at that step (C24, 2 December
@@ -804,7 +796,9 @@ public sealed record Notice(string Code, string Message)
         Where = Place.Of(diagnostic.Shapes),
         KerfValues = [.. diagnostic.Values.Select(v => (v.Name, v.Value))],
         Unexplained = true,
-        Note = Exact(diagnostic),
+        // Kerf's info (its decision 3371, the owner's request of 15 December 2026): worth knowing, needing no attention, as
+        // a Boolean Kerf made again and checked sound; a note, never a warning.
+        Note = diagnostic.Severity == Severity.Info,
     };
 
     /// <summary>
@@ -819,9 +813,9 @@ public sealed record Notice(string Code, string Message)
     public static Notice Unchecked(KerfFaulted fault, string said) =>
         new(KerfFaults.Interrupted, said) { Grave = true, Try = KerfFaulted.UnknownTry, Detail = ErrorValue.Words(string.Join(' ', fault.Composed([]).Select(d => d.Message))) };
 
-    /// <summary>The warnings among Kerf's diagnostics.</summary>
+    /// <summary>The warnings and infos among Kerf's diagnostics, the infos as notes.</summary>
     public static IReadOnlyList<Notice> Of(IEnumerable<Diagnostic> diagnostics) =>
-        [.. diagnostics.Where(d => d.Severity == Severity.Warning).Select(From)];
+        [.. diagnostics.Where(KerfWarnings.Said).Select(From)];
 
     public override string ToString() => Message;
 }

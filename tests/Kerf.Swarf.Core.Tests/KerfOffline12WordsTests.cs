@@ -112,17 +112,23 @@ public sealed class KerfOffline12WordsTests
     }
 
     [Fact]
-    public void A_Boolean_Kerf_made_again_exactly_is_a_note_and_one_with_gaps_left_a_warning()
+    public void A_Boolean_Kerf_made_again_and_checked_sound_is_a_note_and_one_with_gaps_left_a_warning()
     {
         // The owner, 15 December 2026: with `exact` 1 Kerf made it valid, checked and with no gap, "as sure as a Boolean
-        // never made again", so it is a note, never counted as a warning; with 0, or no value, gaps may remain.
+        // never made again", so it is a note, never counted as a warning; with 0, or no value, gaps may remain. From Kerf
+        // 0.12.0 Kerf gives it as an info (its decision 3371), which is what makes it a note, and so too where every gap
+        // left is within tolerance (decision 3373).
         var code = new DiagnosticCode("boolean.made-again-closed");
-        var exact = Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.").WithValue("exact", 1).WithValue("gaps", 2).WithValue("gaps-left", 0));
+        var exact = Said("op.intersect", "Intersect", Diagnostic.Info(code, "Kerf's words.").WithValue("exact", 1).WithValue("gaps", 2).WithValue("gaps-left", 0));
         Assert.True(exact.Note);
         Assert.Equal("Kerf made this intersection a second way, to close tiny gaps where faces met, and checked it: it is exact.", exact.Message);
         Assert.Equal("Kerf's words.", exact.Detail);
 
-        var gaps = Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.").WithValue("exact", 0).WithValue("gaps", 2).WithValue("gaps-left", 2));
+        var within = Said("op.intersect", "Intersect", Diagnostic.Info(code, "Kerf's words.").WithValue("exact", 0).WithValue("gaps", 2).WithValue("gaps-left", 2).WithValue("gaps-left-within-tolerance", 2));
+        Assert.True(within.Note);
+        Assert.Equal("Kerf made this intersection a second way, to close tiny gaps where faces met, and checked it: it is sound, the 2 it left each well within the tolerance its corners are held to.", within.Message);
+
+        var gaps = Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.").WithValue("exact", 0).WithValue("gaps", 2).WithValue("gaps-left", 2).WithValue("gaps-left-within-tolerance", 1));
         Assert.False(gaps.Note);
         Assert.Equal("This intersection may have tiny gaps where its faces meet (2 that Kerf couldn't close), so it may not be sound.", gaps.Message);
         Assert.NotNull(gaps.Try);

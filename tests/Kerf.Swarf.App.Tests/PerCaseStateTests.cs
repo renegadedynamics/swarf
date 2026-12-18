@@ -343,9 +343,9 @@ public sealed class PerCaseStateTests
     {
         // The second (C28, 4 December 2026): flat triangles merged into faces within 0.001 mm of their planes, said quietly
         // with the figures in its detail, as the owner ruled; past 0.001 mm the same code is a warning.
-        // The third (15 December 2026): a Boolean Kerf made again to close tiny gaps and found exact (`exact` 1), as the
-        // owner ruled; with gaps left the same code is a warning.
-        Assert.Equal(["boolean.made-again-closed", "swarf.mesh-faces-merged", BuiltIn.SelectionNotChecked], Notice.Notes.Order(StringComparer.Ordinal));
+        // Beside them, from Kerf 0.12.0, every info of Kerf's (its decision 3371, the owner's request of 15 December 2026),
+        // whatever its code: Notice.From makes it a note.
+        Assert.Equal(["swarf.mesh-faces-merged", BuiltIn.SelectionNotChecked], Notice.Notes.Order(StringComparer.Ordinal));
     }
 
     // ----- The problems list folds a body's warnings by call
