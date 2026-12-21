@@ -1169,8 +1169,7 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
 
 0.12.0 ships first. Then everything a maker could use in Kerf 0.12.1 that Swarf doesn't offer comes before 1.0: lofts
 with end conditions and rails, surfaces, points and curves in space, more from the nodes there are, glTF and BREP
-files, and assemblies. The steps, their order and what's still to decide are in [kerf-features.md](kerf-features.md),
-*proposed*. The format freeze (F13), the vocabulary pass and translation follow it.
+files, and assemblies. They ship as 0.13.0. The steps and their order are in [kerf-features.md](kerf-features.md), *proposed*. The format freeze (F13), the vocabulary pass and translation follow it.
 
 ### Phase 4. Ship
 

@@ -15,25 +15,22 @@ below are the owner's.*
 - 0.12.0 ships with the box warning on shelled turned profiles (request 83), and unsigned on Windows. Windows signing
   is still planned before 1.0.
 
+The owner's answers to this plan's questions, the same day:
+
+- **Files saved by 0.12.0 needn't open in later versions.** D16 stands: a reader refuses every draft but its own, and
+  nothing is converted, until the format freezes for 1.0 (F13). Two things follow for 0.12.0, so that nobody is caught
+  out: its release notes and guide say that its files won't open in later versions before 1.0, and the refusal stops
+  saying that such a file "was made by a development build", which won't be true of a released version's.
+- **The features ship as 0.13.0,** for Kerf 0.13, gathering on `main` with tagged previews on the way. `release/0.12`
+  takes fixes only.
+- **A surface is a kind of value of its own, Surface:** faces that enclose nothing, shown and measured, accepted by
+  Thicken, Split and Enclose, and refused by name everywhere else. Its convention is written with step 13.
+- **1.0 doesn't wait for Kerf's joint solver** (request 13). Swarf places joints that branch out from one fixed part,
+  and refuses a closed loop, such as a four-bar linkage, naming the joints, until the solver comes.
+
 ## What needs deciding
 
-The first is needed before 0.12.0 is tagged; the others before the step named.
-
-1. **Do later versions open files saved by 0.12.0?** As things stand they won't: the file is at draft 39, a reader
-   refuses every other draft (D16), and most steps here raise it. The refusal would also tell a maker that their file
-   "was made by a development build". *Recommended:* from 0.12.0 on, every version opens drafts 39 and later. Nearly
-   everything here only adds nodes and inputs, so reading an older draft is mostly accepting it; a step that changes a
-   meaning brings its own conversion. This changes D16's "none is converted", so it's the owner's to make.
-2. **Which version do the features ship in?** Swarf's major and minor follow Kerf's, and `release/0.12` takes fixes
-   only. *Recommended:* they gather on `main` as 0.13.0, for Kerf 0.13, with tagged previews on the way.
-3. **Is a surface a kind of value?** (Before step 13.) Swarf's sketch is flat faces on a plane, and Kerf's surface lofts
-   and patches aren't flat. *Recommended:* a new kind, **Surface**: faces that enclose nothing, shown and measured,
-   accepted by Thicken, Split and Enclose, and refused by name everywhere else.
-4. **Does 1.0 wait for Kerf's joint solver?** (Before step 17.) Without it (request 13) Swarf can place joints that
-   branch out from one fixed part, but not a closed loop such as a four-bar linkage. *Recommended:* don't wait. Ship
-   with loops refused, naming the joints, and add them when the solver comes.
-
-The five recommendations in [assemblies.md](assemblies.md), "Decisions to come", are also needed before step 16.
+The five recommendations in [assemblies.md](assemblies.md), "Decisions to come", are needed before step 16.
 
 ## The steps
 
@@ -82,7 +79,7 @@ before them.
 | 12b | **What a loft follows:** rails and a centreline; a closed ring of sections | `Rails`, `Centerline`, `Closed` | L |
 | 12c | **What joins to what:** points joined by picking, seams, and **names on a sketch's points** that match across sections. A name lost before it reaches the loft is an error, never a guess | `Connectors`, `Seams`, `Tags` | L |
 | 12d | **What a loft did:** its report in the inspector (bulge, twist, distance from each rail, angle at each end) and its joins drawn in the view | `LoftReport` | M |
-| 13 | **Surfaces**, the new kind (decision 3): a loft through open or closed curves gives one. Shown, measured, thickened, split with, exported as STEP | `SurfaceLoft` | L |
+| 13 | **Surfaces**, the new kind: a loft through open or closed curves gives one. Shown, measured, thickened, split with, exported as STEP | `SurfaceLoft` | L |
 | 14 | **Patch** fills a loop of edges, tangent to the faces beside it and through points if asked, saying how close it came. **Enclose** closes faces into a solid; a gap is an error | `Patch`, `Enclose` | L |
 | 15 | **Sweep** through several sections, turned to face a rail, with its report | `Multisection`, `Rail`, `SweepReport` | M |
 
@@ -96,7 +93,7 @@ As [assemblies.md](assemblies.md) plans them, in its order:
 | 17 | **Joints:** frames from picks, kept as selectors; rigid, revolute, slider, cylindrical, planar and ball; values, limits, and what's still free. Loops refused by name. Likely two pull requests, the frames first | L |
 | 18 | **Clashes**, the **bill of materials**, exploding along joints | M |
 | 19 | **Sub-assemblies**, rigid | M |
-| 20 | **Loops**, and dragging parts in the view: when Kerf's solver arrives (decision 4) | L |
+| 20 | **Loops**, and dragging parts in the view: when Kerf's solver arrives, before 1.0 or after | L |
 
 ## The order
 
@@ -145,7 +142,7 @@ Drafts for [kerf-requests.md](kerf-requests.md), to be numbered from 84 once `ke
   extrusion, mirror or scale makes from it, or said to be lost. Today they warn `modeling.tag-not-carried`. *Why:*
   a maker could name a face once and select it by name after later edits. *Example:* a box's top face tagged `lid`, a
   hole cut through it, and `Selector.Tagged("lid")` finding the top with its hole.
-- **Already asked:** the joint solver (13) is now needed before 1.0, not after. The box of a shelled turned profile
+- **Already asked:** the joint solver (13) is now wanted before 1.0, though 1.0 won't wait for it. The box of a shelled turned profile
   (83) and tighter bounds on copied rows (69) are unchanged.
 
 ## Left out, and why
