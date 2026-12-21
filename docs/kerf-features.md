@@ -18,9 +18,9 @@ below are the owner's.*
 The owner's answers to this plan's questions, the same day:
 
 - **Files saved by 0.12.0 needn't open in later versions.** D16 stands: a reader refuses every draft but its own, and
-  nothing is converted, until the format freezes for 1.0 (F13). Two things follow for 0.12.0, so that nobody is caught
-  out: its release notes and guide say that its files won't open in later versions before 1.0, and the refusal stops
-  saying that such a file "was made by a development build", which won't be true of a released version's.
+  nothing is converted, until the format freezes for 1.0 (F13). Nobody else uses
+  Swarf yet, so its release notes needn't warn of it (owner). 0.12.0's refusal stops saying that such a file "was made by
+  a development build", which won't be true of a released version's.
 - **The features ship as 0.13.0,** for Kerf 0.13, gathering on `main` with tagged previews on the way. `release/0.12`
   takes fixes only.
 - **A surface is a kind of value of its own, Surface:** faces that enclose nothing, shown and measured, accepted by
