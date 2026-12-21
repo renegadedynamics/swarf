@@ -287,7 +287,7 @@ public sealed class StlUnitsTests
     {
         var older = GraphFile.Write(Meshes("mm", "in")).Replace($"\"draft\": {GraphFile.Draft}", "\"draft\": 35", StringComparison.Ordinal);
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(older));
-        Assert.StartsWith("This file was made by a development build of Swarf (format 4, draft 35)", e.Message, StringComparison.Ordinal);
+        Assert.StartsWith("This file was saved by another version of Swarf (format 4, draft 35)", e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

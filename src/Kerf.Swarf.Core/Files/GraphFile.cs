@@ -37,7 +37,7 @@ public static partial class GraphFile
 
     /// <summary>
     /// While format 4's changes are being made (docs/format-4.md), each pull request that changes the file raises this,
-    /// and a file of any other draft is refused: it was made by another development build, whose file may mean
+    /// and a file of any other draft is refused: it was saved by another version, 0.12.0 perhaps, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
     public const int Draft = 39;
@@ -1011,15 +1011,15 @@ public static partial class GraphFile
             if (!root.TryGetProperty("draft", out _))
             {
                 throw new GraphFileException(
-                    $"This file is in format {Version} as released, newer than this development build of Swarf reads (draft {Draft}). Update Swarf to open it.");
+                    $"This file is in format {Version} as released, newer than this Swarf reads (draft {Draft}). Update Swarf to open it.");
             }
 
             var draft = Int(root, "draft", "the file");
             if (draft != Draft)
             {
                 throw new GraphFileException(
-                    $"This file was made by a development build of Swarf (format {Version}, draft {draft}); this build reads draft {Draft} only. " +
-                    "Open it in the build that made it.");
+                    $"This file was saved by another version of Swarf (format {Version}, draft {draft}); this one reads draft {Draft} only. " +
+                    "Open it in the version that saved it.");
             }
 
             Fields(root, "the file", "format", "version", "draft", "settings", "tables", "nodes", "functions");

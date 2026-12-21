@@ -151,7 +151,7 @@ public sealed class FileTests
         var json = $$"""{ "format": "swarf", "version": 4, "draft": {{draft}}, {{FileSettings.Json}} "nodes": [] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
         Assert.Equal(
-            $"This file was made by a development build of Swarf (format 4, draft {draft}); this build reads draft {GraphFile.Draft} only. " +
+            $"This file was saved by another version of Swarf (format 4, draft {draft}); this one reads draft {GraphFile.Draft} only. " +
             "Open it in the build that made it.",
             e.Message);
     }
@@ -160,7 +160,7 @@ public sealed class FileTests
     public void Format_4_with_no_draft_is_refused_as_newer()
     {
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read("""{ "format": "swarf", "version": 4, "nodes": [] }"""));
-        Assert.Contains("format 4 as released, newer than this development build", e.Message);
+        Assert.Contains("format 4 as released, newer than this Swarf reads", e.Message);
     }
 
     [Theory]

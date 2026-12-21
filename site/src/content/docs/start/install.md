@@ -17,8 +17,8 @@ preview; a release marked **Pre-release** is a release candidate ([download](/sw
 |---|---|
 | Windows (x64) | `Swarf-win-Setup.exe` |
 | A Mac with Apple silicon (M1 or later) | `Swarf-osx-Setup.pkg` |
-| A Mac with an Intel processor (from 0.2.0) | `Swarf-osx-x64-Setup.pkg` |
-| Linux (x64, from 0.2.0) | `Swarf.AppImage` |
+| A Mac with an Intel processor | `Swarf-osx-x64-Setup.pkg` |
+| Linux (x64) | `Swarf.AppImage` |
 
 - **Windows:** the installer puts Swarf in your Start menu, for you alone, with no administrator's prompt. The first
   time, Windows may warn that it doesn't know the app ("Windows protected your PC"): choose **More info**, then **Run

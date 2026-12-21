@@ -103,7 +103,8 @@ changed in Swarf:*
 
 ## Taking Kerf 0.12.1
 
-*18 December 2026, `kerf/0.12.1`, from `kerf/0.12.0-preview.1`: from a local feed until it is on nuget.org. Kerf
+*18 December 2026, `kerf/0.12.1`, from `kerf/0.12.0-preview.1`: from a local feed until 21 December 2026, when it was on
+nuget.org, each of its six packages holding the same DLL as the feed's, and `nuget.config` went. Kerf
 0.12.0 answers requests 70 to 82 and 67. What Swarf did:*
 
 - **Infos** (`Severity.Info`, request 76): a node says Kerf's infos as notes (C24), so a Boolean Kerf made again and

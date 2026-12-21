@@ -292,7 +292,7 @@ corpus checks (the kept files rewritten and their results) always run. With the 
 minute in all) was the last class of a run and warned, so it is marked `[RunsLong]` too.
 
 **C5. Kerf from NuGet.** *Settled* (owner, 15 November 2026, in roadmap step 3; it was *proposed*). Swarf references the
-`Kerf.Modeling` package (0.11.0, from 10 December 2026; during the offline period, below, the `0.10.0-offline.N` and
+`Kerf.Modeling` package (0.12.1, from nuget.org since 21 December 2026; 0.11.0 from 10 December 2026; during the offline period, below, the `0.10.0-offline.N` and
 `0.11.0-offline.N` builds `Directory.Packages.props` named), with
 `Kerf.Sketching` at the same version, not Kerf's source. When Swarf needs something Kerf lacks, write it up as a request in [kerf-requests.md](kerf-requests.md) (what, why and a small example),
 whether or not the change is then made from here: it is how the owner sees what was asked and why. If
@@ -2475,8 +2475,9 @@ each older format version is kept, with tests.
   with them, as only 0.1's files held older operation versions. Operation versions stay (C11), for the next change.
 - *Changed* (owner's terms of 19 November 2026; the plan, `docs/format-4.md`, D16, pull request F1): **format 4, read
   strictly.** The file is format 4 and, while format 4's changes are being made, also carries `"draft": n`, raised by
-  each pull request that changes the file; a file of any other draft is refused, saying it was made by a development
-  build. Formats 1 to 3 are refused with one plain message, and nothing converts them (old files need not load; no
+  each pull request that changes the file; a file of any other draft is refused, saying it was saved by another
+  version of Swarf (from 0.12.0; "a development build" before. Files saved by 0.12.0 aren't opened by later versions
+  before the freeze: owner, 21 December 2026). Formats 1 to 3 are refused with one plain message, and nothing converts them (old files need not load; no
   migration is written). An unknown field, operation, parameter, choice key, block or setting is an error naming it
   and where it is: nothing is skipped quietly, since a file read with a part left out would be a different model shown
   as the same one. A node writes `version` only when it isn't 1 (C11). A parameter node is `"parameter": {}`, an

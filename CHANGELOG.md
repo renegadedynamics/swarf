@@ -5,9 +5,12 @@ how to use it all.
 
 ## 0.12.0 (not yet released)
 
-Built on Kerf 0.12.1.
+The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0.12 is built on Kerf 0.12, and a later
+Swarf 0.12.x is a fix on the same Kerf. 0.1.0, 0.2.0 and 0.11.0 were never released, so this one holds what they were
+to: what Kerf 0.12 changed first, then 0.11.0's and 0.2.0's work, then what the 0.1.0 candidates had. "Before" below
+means a development build or one of those candidates.
 
-### Breaking
+### Kerf 0.12: changed since development builds on Kerf 0.11
 
 - **Sweep: Turn with the path is gone.** Kerf 0.12 has no Frenet frame for a sweep. For a thread's or a spring's
   profile on a helix, set the new **Keep facing** to the helix's axis (Z), and the profile keeps facing it. Left
@@ -18,7 +21,7 @@ Built on Kerf 0.12.1.
 - **Loft: Kerf's new loft.** A loft of circles has two side faces where it had one, some lofts twist differently, and
   selections on a loft may need remembering again.
 
-### New
+### Kerf 0.12: new
 
 - **Loft: Join corners.** By shape (the default) joins each section's corners to the ones most like them, whichever
   corner each section was drawn from; In drawing order joins them from the corner each was drawn from, as before.
@@ -27,10 +30,9 @@ Built on Kerf 0.12.1.
 - Messages for Kerf 0.12's new refusals: a profile too large for a bend or corner of its path, a closed path with
   sharp corners, an axis to keep facing that runs along the path, a split that can't say which side a piece is on.
   New warnings: a profile tilted to its path by Keep facing, and a loft that bulges past its sections.
-
 - A loft refused because a section lies edge on says which section.
 
-### Changed
+### Kerf 0.12: changed
 
 - **A shelled turned part may say Kerf measured its box.** Kerf 0.12 no longer calls a box known where it can't prove
   it, and a shell of a turned spline profile is such a case: the shell is right, and Swarf says what Kerf says about
@@ -40,17 +42,11 @@ Built on Kerf 0.12.1.
   says so too.
 - A colour or size Kerf refuses is said as Kerf refusing it, as Kerf now says, not as a bug in Kerf.
 
-### Fixed
+### Kerf 0.12: fixed
 
 - **Up to a face** says Kerf's own refusal where splitting by the face fails, instead of saying the face doesn't lie
   across the profile's path.
 - **A hole into a bore's wall** on a Mac no longer says it couldn't check what lies behind it.
-
-## 0.11.0 (not yet released)
-
-The first release. Swarf's version now follows Kerf's: Swarf 0.11 is built on Kerf 0.11, and a later Swarf 0.11.x
-is a fix on the same Kerf. 0.1.0 and 0.2.0 were never released, so this one holds what they were to: 0.2.0's work
-first, then what the 0.1.0 candidates had.
 
 ### Where it runs
 
@@ -821,7 +817,7 @@ first, then what the 0.1.0 candidates had.
 
 ### What the 0.1.0 candidates had
 
-What the release candidates `v0.1.0-rc.1` and `v0.1.0-rc.2` (November 2026) held, all of it in 0.11.0 too, as changed
+What the release candidates `v0.1.0-rc.1` and `v0.1.0-rc.2` (November 2026) held, all of it in 0.12.0 too, as changed
 above. `v0.1.0-rc.1` was published empty and can't be filled, so ignore it.
 
 #### Where it runs

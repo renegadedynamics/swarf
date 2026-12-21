@@ -28,11 +28,10 @@ missing, and a missing input is written as what it was (`"length": { "missing": 
 that isn't there (one edited by hand, say) is refused on opening, naming the node and the input. A file that starts
 with a byte-order mark, which some Windows editors add, opens as it should; Swarf never writes one.
 
-**The file is format 4, and Swarf won't open earlier files.** A file saved by Swarf 0.1 (whose sheets of rows are now
-graphs of nodes) or by an earlier 0.2 build (format 3) is refused with a message saying which format it is, never
-opened wrongly; nothing converts it. Format 4 is being settled so that it can hold steady to 1.0. Until it's settled, a
-file also records which development build's draft of format 4 it is, and another build refuses it rather than read it
-wrongly.
+**The file is format 4, and Swarf won't open earlier files.** A file from before 0.12.0 in an older format (1 to 3)
+is refused with a message saying which format it is, never opened wrongly; nothing converts it. Format 4 is still being
+settled, and is fixed at 1.0. Until then a file also records which draft of format 4 it is, and a version of Swarf that
+reads another draft refuses it rather than read it wrongly.
 
 **Swarf reads a file strictly.** Anything in it Swarf doesn't know, such as an operation or a setting from a newer
 Swarf, or a misspelt field in a file edited by hand, is refused with a message naming it and where it is. Nothing is
@@ -91,7 +90,7 @@ selector, with the steps as text and what it selected often empty:
   "radius": { "number": 6, "unit": "mm" } }
 ```
 
-A file written that way is from an earlier development build, and is refused as any other draft is.
+A file written that way is from before 0.12.0, and is refused as any other draft is.
 
 A file in a newer format than your Swarf reads says so, and asks you to update, rather than opening wrongly.
 

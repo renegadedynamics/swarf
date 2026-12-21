@@ -27,7 +27,7 @@ On the [releases page](https://github.com/renegadedynamics/swarf/releases), open
 
 Swarf hasn't reached 1.0, so every release so far is a preview ([before 1.0](/swarf/download/#before-10)).
 
-The Intel package comes from 0.2.0 on: 0.1 releases have only the Apple silicon one. It has been tried only by the
+The Intel package has been tried only by the
 release's automatic checks, which start it through Rosetta, not yet on a real Intel Mac. On both kinds of Mac those
 checks can't see whether the 3D view draws, as the build machines have no OpenGL for it. If something is wrong, please
 [report it](/swarf/help/reporting-a-problem/).
