@@ -3,6 +3,12 @@
 What's new in each release of Swarf, newest first. The [user guide](https://renegadedynamics.github.io/swarf/) says
 how to use it all.
 
+## 0.13.0 (not yet released)
+
+More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.12.0 don't open: the file's draft is 40.
+
+### New
+
 ## 0.12.0 (not yet released)
 
 The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0.12 is built on Kerf 0.12, and a later
