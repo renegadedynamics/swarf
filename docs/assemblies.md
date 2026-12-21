@@ -2,7 +2,9 @@
 
 *Written 19 November 2026, for release 0.3.0, whose big feature assemblies were to be (owner, 18 November 2026). The
 owner settled the four main decisions the same day (below). The rest are recommendations, for when the work starts.
-**When** (*settled*, owner, 4 December 2026): soon after 1.0, once one part is right, not in 0.3.0. (Swarf's version follows Kerf's from 0.11, owner, 12 December 2026, so there is no 0.3.0.)*
+**When** (*settled*, owner, 21 December 2026): before 1.0, after 0.12.0, as steps 16 to 20 of
+[kerf-features.md](kerf-features.md). On 4 December 2026 the owner had put them soon after 1.0. (Swarf's version
+follows Kerf's from 0.11, owner, 12 December 2026, so there is no 0.3.0.)*
 
 ## What's agreed
 
@@ -126,7 +128,7 @@ the larger assembly) later, with the solver.
 
 ## Decisions to come
 
-Recommendations, for when the work starts (soon after 1.0):
+Recommendations, for when the work starts (before 1.0):
 
 1. **The first part is grounded,** unless another is set. *Recommended:* it's Fusion's default and what a maker
    expects of the first thing placed.

@@ -25,7 +25,7 @@ plate and its pattern shown together are two. Several solids inside one result a
 - *Why:* every face, edge and vertex the maker picks still carries Kerf's index in its own result (C17), so selectors
   from picks keep working, in a focused or exploded view as anywhere.
 - *What it costs:* a pattern's copies don't explode apart. Splitting one result into a body per solid would renumber
-  its faces, so a pick there couldn't become a selector on that result. That belongs with assemblies (soon after 1.0), where
+  its faces, so a pick there couldn't become a selector on that result. That belongs with assemblies (before 1.0), where
   parts are bodies in their own right.
 
 ## Section boxes
@@ -73,7 +73,7 @@ with only that face's plane cutting, then drawn only within the other five, so t
 Recommendations for the owner:
 
 1. **A body is a scene item**, not a solid within one result (above). *Recommended:* it keeps C17 and picking intact;
-   solids within a result explode with assemblies, soon after 1.0.
+   solids within a result explode with assemblies, before 1.0.
 2. **Section boxes square to the axes.** *Recommended:* it covers looking into a corner, a slot or a pocket; boxes at
    an angle need a way to set the angle that nobody has asked for yet.
 3. **Q for focus.** *Recommended:* it's free, next to the view's other keys, and F (fit) is taken. Shift+F was the
