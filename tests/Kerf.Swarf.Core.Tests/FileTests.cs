@@ -146,13 +146,13 @@ public sealed class FileTests
     [InlineData(34)]
     [InlineData(35)]
     [InlineData(99)]
-    public void Another_draft_is_refused_as_a_development_builds(int draft)
+    public void Another_draft_is_refused_as_another_versions(int draft)
     {
         var json = $$"""{ "format": "swarf", "version": 4, "draft": {{draft}}, {{FileSettings.Json}} "nodes": [] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
         Assert.Equal(
             $"This file was saved by another version of Swarf (format 4, draft {draft}); this one reads draft {GraphFile.Draft} only. " +
-            "Open it in the build that made it.",
+            "Open it in the version that saved it.",
             e.Message);
     }
 
