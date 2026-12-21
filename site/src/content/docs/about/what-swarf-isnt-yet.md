@@ -30,7 +30,7 @@ dashed, and [measuring](/swarf/start/the-window/#measuring) gives sizes.
 **What's missing:** several parts joined so that they move against each other (a hinge, a slider), with the parts kept
 as components you can reuse.
 
-**Why not yet:** one part has to be right first. Assemblies are planned with joints, each linking two parts and leaving
+**Why not yet:** one part had to be right first. Assemblies are planned with joints, each linking two parts and leaving
 them a set freedom (turning, sliding and so on). Parts joined in a closed loop, such as a lid with two hinges, will also
 need a solver for those joints from Kerf, the kernel Swarf is built on.
 
@@ -39,7 +39,7 @@ flush with it or with their axes in line, and keeps it there when the other chan
 overlap or are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view pulls the
 bodies apart to look at.
 
-**When:** soon after 1.0, once one part is right.
+**When:** before 1.0.
 
 ## Relief from an image
 
@@ -87,8 +87,8 @@ Among the things on the way, but not in Swarf yet:
 
 ## Planned after 1.0
 
-Besides assemblies, relief from an image, 2D drawings and a screen reader in the browser, the roadmap names these for
-soon after 1.0, with no dates:
+Besides relief from an image, 2D drawings and a screen reader in the browser, the roadmap names these for soon after
+1.0, with no dates:
 
 - a fit profile for your printer;
 - a model's parameters as a customiser, then a page to share one;

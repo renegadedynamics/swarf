@@ -141,7 +141,7 @@ filters, box selection (Shift and drag: left to right wholly inside, right to le
 in its colour, section planes across X, Y or Z with filled, hatched caps and a handle to drag, hidden edges dashed,
 and peeling, isolating and showing all (H, I, A). Hidden edges come from the GPU's depth test, not Kerf's hidden-line
 removal, so they keep up while orbiting; Kerf's can come for drawings. Section boxes, focus and exploded views came on 19 November 2026 (picking-and-seeing.md), for the bodies of a list or
-group shown together. Not yet: exploding the solids within one result, which waits for assemblies (soon after 1.0): one item
+group shown together. Not yet: exploding the solids within one result, which waits for assemblies (before 1.0): one item
 for each solid would break C17's "an index picked is Kerf's index", which selectors depend on.*
 
 - The list of everything under the cursor, selection filters and box selection.
@@ -912,7 +912,7 @@ Beside it, in the lanes it leaves free:
   its summary, out of date after an edit. Pairs are judged first by their boxes grown by the least gap; at most 100
   exact intersections and 500 distances a run, the rest said by name; a pair Kerf fails on is said, never clear; a mesh
   is checked on its triangles and said so. `swarf fit-check` and the assistants' `fit_check` say the same, and read
-  only. *Not yet:* whether parts can be put together (a path in), joints and motion (assemblies, soon after 1.0), a guide picture.
+  only. *Not yet:* whether parts can be put together (a path in), joints and motion (assemblies, before 1.0), a guide picture.
 - **Reaching things from where you are:** "Sketch here" and "Hole here" on a pick; a right-click menu; shortcuts for
   operations, shown and changeable; navigation presets; two-finger pan and pinch. *In (22 November 2026,
   conventions.md C15's "one command, many ways in", proposed):* a menu on a right-click (Ctrl+click on a Mac), the Menu
@@ -1165,6 +1165,13 @@ chosen. Where a convention governs an item, conventions.md has it in full.*
   - **Linux's display** (Wayland, fractional scaling): a written checklist for a real desktop now, and headless
     automation once CI returns, beside phase 4's Linux package and the packages not yet tried on real machines.
 
+### Kerf's features, before 1.0 (owner, 21 December 2026)
+
+0.12.0 ships first. Then everything a maker could use in Kerf 0.12.1 that Swarf doesn't offer comes before 1.0: lofts
+with end conditions and rails, surfaces, points and curves in space, more from the nodes there are, glTF and BREP
+files, and assemblies. The steps, their order and what's still to decide are in [kerf-features.md](kerf-features.md),
+*proposed*. The format freeze (F13), the vocabulary pass and translation follow it.
+
 ### Phase 4. Ship
 
 A first project guided in the app, on a real part (the tour grows out of it: "Switching, annoyances and reviewers",
@@ -1179,10 +1186,10 @@ warning, or whose fault an exception is answered wrongly in the trimmed build, s
 
 A printer's fit profile; parameters as a customiser, then a page to share one; deeper selectors and their repair;
 text on curved faces; splitting with connectors; a shared library of functions; variable fillets and per-face shells;
-variants; colour by body in 3MF; checks an assistant can assert; curated hardware; laser basics. Assemblies
-([assemblies.md](assemblies.md)) follow once one part is right. 2D drawings (a part's views, dimensions and tolerances
-for a workshop). Screen readers in the browser (C15's Pick by keys entry). The last three *settled*, owner, 4 December
-2026: assemblies soon after 1.0, once one part is right; drawings and the browser's screen readers after 1.0, listed
+variants; colour by body in 3MF; checks an assistant can assert; curated hardware; laser basics. (Assemblies
+([assemblies.md](assemblies.md)) moved before 1.0, owner, 21 December 2026.) 2D drawings (a part's views, dimensions
+and tolerances for a workshop). Screen readers in the browser (C15's Pick by keys entry). The last two *settled*,
+owner, 4 December 2026: drawings and the browser's screen readers after 1.0, listed
 here rather than under Later, as the owner's "after 1.0" puts them in the next step of work, not an open one. Sheet
 metal is in no list: neither planned nor ruled out.
 
@@ -1246,5 +1253,5 @@ part. Each is closed where the table says.
   (still being worked out, failed, or a sketch as a mesh) says why. STEP takes a sketch's faces too.
 - A 3D mouse on Windows and macOS, once the owner has read the spike's write-up and the vendor's terms (on Linux it
   comes before 1.0, in keys 3).
-- Assemblies: soon after 1.0, once one part is right (*settled*, owner, 4 December 2026; they had been 0.3.0's big
-  feature), planned in [assemblies.md](assemblies.md), with a 3D joint solver asked of Kerf (request 13).
+- Assemblies: before 1.0, after 0.12.0 (*settled*, owner, 21 December 2026; soon after 1.0 by the ruling of 4 December
+  2026), planned in [assemblies.md](assemblies.md), with a 3D joint solver asked of Kerf (request 13).
