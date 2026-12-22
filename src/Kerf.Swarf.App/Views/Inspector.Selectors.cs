@@ -219,11 +219,15 @@ public sealed partial class Inspector
 
         // A step above suppressed (D2, "Suppress"): still offered, as a maker may mean it, but said for what it is.
         var above = HandingOn.SuppressedAbove(S.Graph, node.Id) is { } root ? Telling.Name(S.Graph, root) : null;
-        var words = above is null ? "Remember this selection" : $"Remember this selection, of the model without {above}";
+        var took = selector.Selects != Selects.Places ? null : selected.Now?.Types is ["meetings"] ? "Remember this place" : "Remember where it starts";
+        var words = (took ?? "Remember this selection") + (above is null ? "" : $", of the model without {above}");
         var remember = Ui.Button(words, () => _store.Dispatch(s => Commands.Remember(s, node.Id, parameter)));
         remember.Name = $"Remember.{name}";
         remember.HorizontalAlignment = HorizontalAlignment.Left;
-        ToolTip.SetTip(remember, above is null
+        ToolTip.SetTip(remember, took is not null
+            ? above is null ? "Accept it as it is now, so the node warns only if it changes again."
+                : $"{above} is suppressed, so this is of the model without it. Remembered now, switching {above} back on will warn if it then differs."
+            : above is null
             ? "Accept what the selector selects now, so it warns only if it changes again."
             : $"{above} is suppressed, so this is what the selector selects of the model without it. Remembered now, switching {above} back on will warn, as what it selects then differs.");
         Named(remember, $"{Label(node, parameter)}: {char.ToLowerInvariant(words[0])}{words[1..]}");
@@ -231,7 +235,7 @@ public sealed partial class Inspector
         if (Commands.RememberedFrom(S, node.Id, parameter) is { } from)
         {
             // Inside a loop or a function: which pass or call it remembers for, as each remembers its own (C14).
-            var whence = Ui.Text($"It remembers what it selects {from}; each pass and call remembers its own.", Tokens.TextSmall, Tokens.Muted);
+            var whence = Ui.Text($"It remembers what it {(took is null ? "selects" : "takes")} {from}; each pass and call remembers its own.", Tokens.TextSmall, Tokens.Muted);
             whence.TextWrapping = TextWrapping.Wrap;
             whence.Name = $"Remember.{name}.from";
             panel.Children.Add(whence);
@@ -255,7 +259,7 @@ public sealed partial class Inspector
 
     // What a selector's controls are called for assistive technology: the node and the input it is written in.
     private string Label(Node node, string? parameter) =>
-        parameter is null
+        parameter is null or SelectorPlace.Taken
             ? node.Name ?? Tree.Label(S.Graph, node.Id)
             : $"{node.Name ?? Tree.Label(S.Graph, node.Id)}'s {Commands.OperationOf(S.Graph, Registry, node.Operation)?.Parameter(parameter)?.DisplayName.ToLowerInvariant() ?? parameter}";
 

@@ -388,6 +388,12 @@ public sealed partial class Inspector : UserControl
             _parameters.Children.Add(more);
         }
 
+        // What its own rule took, where that has changed (a curve's start, which meeting): said here, with the button that accepts it.
+        if (node.Taken is { } taken)
+        {
+            Remembered(_parameters, node, SelectorPlace.Taken, taken, Selectors.Selection(S, node.Id, SelectorPlace.Taken));
+        }
+
         // Sketch mode (part 3): drawing the sketch in the view, or finishing; from the sketch or any of its nodes. What's in
         // it, and how each part stands, is in the graph (docs/sketch-nodes.md), so the inspector lists none of it.
         if ((op.Id == Flow.Sketch ? node.Id : Tree.SketchOf(S.Graph, node.Id)) is { } sketchId)

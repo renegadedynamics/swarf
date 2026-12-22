@@ -185,6 +185,7 @@ public static class Selectors
     public static Selector? In(Node node, string? parameter) =>
         parameter is null
             ? BuiltIn.IsSelectorNode(node.Operation) ? node.Arguments.GetValueOrDefault("select") as Selector : null
+            : parameter == SelectorPlace.Taken ? node.Taken // what the node remembers of its own rule
             : PlaneArguments.SelectorIn(node.Arguments.GetValueOrDefault(parameter));
 
     /// <summary>A node with the selector it holds (see <see cref="In"/>) replaced, keeping any distance a plane is
@@ -196,7 +197,7 @@ public static class Selectors
             return null;
         }
 
-        return parameter is null
+        return parameter == SelectorPlace.Taken ? node with { Taken = selector } : parameter is null
             ? node.WithArgument("select", selector)
             : node.WithArgument(parameter, PlaneArguments.WithSelector(node.Arguments.GetValueOrDefault(parameter), selector));
     }
@@ -313,6 +314,22 @@ public static class Selectors
         {
             return null;
         }
+    }
+
+    /// <summary>What a node's own rule took (<see cref="Node.Taken"/>), in words: "a start at (0, 0, 10) mm", "place 2 of 3,
+    /// at (0, 0, 10) mm"; "nothing chosen" for a curve that starts where it was made from.</summary>
+    public static string Took(Expectation took)
+    {
+        if (took.Places is not { Count: > 0 } places)
+        {
+            return "nothing chosen (the curve starts where it was made or drawn from)";
+        }
+
+        var p = places[took.Chosen];
+        var at = string.Create(CultureInfo.InvariantCulture, $"({p[0]:0.####}, {p[1]:0.####}, {p[2]:0.####}) mm");
+        return took.Types is ["meetings"]
+            ? places.Count == took.Count ? $"place {(took.Chosen + 1).ToString(CultureInfo.InvariantCulture)} of {took.Count.ToString(CultureInfo.InvariantCulture)}, at {at}" : $"one of {took.Count.ToString(CultureInfo.InvariantCulture)} places, at {at}"
+            : $"a start at {at}";
     }
 
     // ----- What a selector is owed, and paying it (D6)
@@ -573,6 +590,8 @@ public static class Selectors
     /// </summary>
     public static async Task<Graph> Filled(Graph graph, Evaluator evaluator, CancellationToken cancellationToken = default)
     {
+        // A graph built in code holds nothing of what its nodes' own rules took: it is owed it, as an opened one is.
+        graph = Takings.Kept(null, graph, Registry.Default);
         // Only a run knows which passes and calls there are, so a graph with any selector in a loop or a function is run:
         // a pass gained owes, though nothing in the graph says so (the early edits: a count raised, filled with no store).
         if (!Owes(graph) && !Core.Sketching.Snapshot.Owing(graph).Any() && !InsideAny(graph))
