@@ -1688,7 +1688,7 @@ public sealed class Evaluator
             // A choice that decides which parameters are used, where it is driven (D15 of docs/format-4.md: a Choice node, a
             // function's input), is worked out first: what is used follows its value, not its literal.
             var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var deciding in operation.Parameters.SelectMany(p => p.OnlyWhen?.Any ?? []).Select(when => when.Choice).Distinct(StringComparer.Ordinal))
+            foreach (var deciding in operation.Parameters.SelectMany(p => p.OnlyWhen?.Every ?? []).Select(when => when.Choice).Distinct(StringComparer.Ordinal))
             {
                 if (arguments.GetValueOrDefault(deciding) is { } driven and not Literal and not Missing && operation.Parameter(deciding) is { } decider)
                 {
