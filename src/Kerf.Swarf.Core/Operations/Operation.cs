@@ -193,6 +193,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// </summary>
     public bool OfSolid { get; init; }
 
+    /// <summary>For edges or faces: the operation needs the shape they are of as well, a solid or a sketch, so the export
+    /// gives it (<see cref="ExportInputs.Of"/>): a Thicken judges a corner by the faces beside those picked.</summary>
+    public bool WithShape { get; init; }
+
     /// <summary>
     /// For edges or faces: the name of another selection parameter whose shape this one's may not be made from (Place
     /// against's Against, apart from its Face): a part placed against a part made from itself would be two parts each
@@ -576,6 +580,9 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
     /// <summary>The solid a selection given for an input was selected of, as C# (D4 of docs/format-4.md): Kerf's Fillet
     /// takes the solid and its edges, and the graph's fillet takes only the edges, which know their solid.</summary>
     public string Of(string name) => shapes is not null && shapes.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No shape for the input {name}.");
+
+    /// <summary>The same, or "null" where the input is no selection as far as the exporter can tell.</summary>
+    public string OfOrNull(string name) => shapes?.GetValueOrDefault(name) ?? "null";
 
     /// <summary>An input given as a literal (or its default), as a value rather than C#; null if it comes from a node.</summary>
     public Value? Literal(string name) => literals?.GetValueOrDefault(name);

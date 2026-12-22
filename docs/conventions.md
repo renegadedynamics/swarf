@@ -5626,6 +5626,14 @@ the choices are there for those who want them.
   (`swarf.export-turned-for-print`) and set down on Z = 0, unless its Turn exports is off, or written as drawn, said
   (`swarf.export-not-turned`), where the face chosen for the bed is in doubt; and an STL or 3MF of a part the print
   checks have a result for says its findings once (`swarf.export-print-findings`), or, quietly, that they haven't run.
+  *Changed* (*proposed*, 22 December 2026): **a STEP holds the sketches and curves shown beside the solids** also where a
+  body is hidden or the export is turned (it wrote the solids alone, unsaid). They are turned and set down with the
+  solids, and one then below the bed is said (`swarf.export-beside-below-bed`). A sketch's or a curve's eye off leaves it
+  out of a STEP, said as a hidden body is; an STL or 3MF says it holds none, hidden or not. With every solid hidden, a
+  STEP writes the sketches still shown, and is refused where only curves are. With no solid written, an export isn't
+  turned (`swarf.export-not-turned`), as there is no face to put down. A turned STEP is set down by its solids alone, as
+  an STL is, never by an imported mesh written beside them; a mesh then below the bed is said
+  (`swarf.export-mesh-below-bed`), and one above it isn't, as a mesh on top of a solid is a normal design.
 - **The tolerance is a distance** (D18 of docs/format-4.md, its meaning made true): no facet anywhere on the model
   stands further off the true surface than the document's tolerance, in millimetres, whatever the model's size. Swarf
   meshes each body with Kerf's mesher at the distance (`BodyMeshes`), checks the mesh, and gives it to Kerf's writers,
@@ -9007,6 +9015,8 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
   | A pattern's copies that overlap each other, unless Meant to overlap is on (a path's, 22 November 2026; a row's and a ring's, with how far, the owner's ruling, 24 November 2026) | `swarf.copies-overlap` | warning |
   | Copies joined to the solid they copy that touch neither it nor a copy joined to it (23 November 2026) | `swarf.join-apart` | warning |
+  | Faces thickened that meet at a corner, whose thicknesses part on the outside of it: a gap, a groove joined, a rib cut (22 December 2026) | `swarf.thicken-corner-open` | warning |
+  | A face thickened at a corner sharper than a right angle, whose end comes out through the face beside it (22 December 2026) | `swarf.thicken-corner-past` | warning |
   | Some of a pattern's count, cut from the target, that come up through its underside and stop inside it (23 November 2026) | `swarf.cut-blind` | warning |
   | A path too short for the copies; a closed path they come round onto; turning at a corner; not one path; a spacing of nothing | `swarf.path-too-short`, `swarf.path-wraps`, `swarf.path-corner`, `swarf.pattern-path`, `swarf.path-spacing` | error |
 
