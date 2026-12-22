@@ -136,12 +136,9 @@ default), so a model can build on one computer and be refused on a busier one. T
 
 ## To ask of Kerf
 
-Drafts for [kerf-requests.md](kerf-requests.md), to be numbered from 84 once `kerf/0.12.1` has merged.
+**Written up on 22 December 2026** as requests 84 (tags carried through operations) to 101, in
+[kerf-requests.md](kerf-requests.md). 85 to 89 matter most: each gives a wrong answer without saying so.
 
-- **Tags carried through operations.** *What:* a tag on a face, edge or vertex kept on what a Boolean, fillet,
-  extrusion, mirror or scale makes from it, or said to be lost. Today they warn `modeling.tag-not-carried`. *Why:*
-  a maker could name a face once and select it by name after later edits. *Example:* a box's top face tagged `lid`, a
-  hole cut through it, and `Selector.Tagged("lid")` finding the top with its hole.
 - **Already asked:** the joint solver (13) is now wanted before 1.0, though 1.0 won't wait for it. The box of a shelled turned profile
   (83) and tighter bounds on copied rows (69) are unchanged.
 
