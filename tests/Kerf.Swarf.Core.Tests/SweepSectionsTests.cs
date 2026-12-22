@@ -381,6 +381,119 @@ public sealed class SweepSectionsTests
             Wedge(10.7261, 3.1198, 3.033), Wedge(10.974, 1.6834, 1.3714), Wedge(13.2872, 1.6278, 1.6616));
     }
 
+    // Round and flared, where they are along a straight path: Kerf can't make a cone along a piece trimmed from a longer line if, run
+    // back to where that line starts, it would have come to a point. Each way round is the same solid, and never past its sections.
+    [Theory]
+    [InlineData("stem and base", new[] { 3.0, 3, 10, 10 }, new[] { 0.0, 50, 55, 60 })]
+    [InlineData("nozzle", new[] { 5.0, 5, 1, 1, 5 }, new[] { 0.0, 10, 12, 20, 25 })]
+    [InlineData("knob", new[] { 3.0, 3, 8, 10, 6 }, new[] { 0.0, 20, 22, 30, 36 })]
+    [InlineData("flared at once", new[] { 2.0, 2, 6 }, new[] { 0.0, 30, 32 })]
+    public async Task Flared_round_shapes_are_made_either_way_round(string which, double[] radii, double[] at)
+    {
+        async Task<double> Along(double[] radii, double[] at)
+        {
+            var discs = radii.Select(Disc).ToArray();
+            var (path, list) = (Straight(at[^1]), Listed([.. discs.Skip(1).Select((d, k) => At(d, at[k + 1]))]));
+            var made = await Made(double.NaN, [path, .. discs, list, Swept(path, discs[0], ("sections", Ref(list)), ("profile", Choice("where-it-is")))]);
+            Assert.Empty(made.Warnings);
+            return made.Part.Volume;
+        }
+
+        var one = await Along(radii, at);
+        var other = await Along([.. radii.Reverse()], [.. at.Reverse().Select(z => at[^1] - z)]);
+        Assert.True(Math.Abs(one / other - 1) < 1e-6, $"{which}: {one} and {other}");
+        // Between cones to each stretch's thinner end and to its thicker one.
+        double Of(Func<double, double, double> end) => Enumerable.Range(1, at.Length - 1).Sum(k => (at[k] - at[k - 1]) * Math.PI * Math.Pow(end(radii[k - 1], radii[k]), 2));
+        Assert.InRange(one, 0.98 * Of(Math.Min), 1.02 * Of(Math.Max));
+    }
+
+    [Fact]
+    public async Task Flared_tubes_are_made()
+    {
+        async Task Tube((double Outer, double Inner, double Aside)[] sections, double[] at, double outside, double inside)
+        {
+            var before = new List<Node>();
+            var tubes = sections.Select(s =>
+            {
+                var (outer, inner) = (Disc(s.Outer), Disc(s.Inner));
+                var aside = Moved(inner, s.Aside, 0);
+                before.AddRange([outer, inner, aside]);
+                return Holed(outer, aside);
+            }).ToArray();
+            before.AddRange(tubes);
+            var (path, list) = (Straight(at[^1]), Listed([.. tubes.Skip(1).Select((d, k) => At(d, at[k + 1]))]));
+            var made = await Made(double.NaN, [path, .. before, list, Swept(path, tubes[0], ("sections", Ref(list)), ("profile", Choice("where-it-is")))]);
+            Assert.Empty(made.Warnings);
+            Assert.InRange(made.Part.Volume, inside, outside);
+        }
+
+        await Tube([(3, 2, 0), (3, 2, 0), (10, 9, 0), (10, 9, 0)], [0, 50, 55, 60], Math.PI * 5 * (50 + 19 + 60), Math.PI * 5 * (50 + 5 + 19));
+        // Found by random thin sections: a tube whose bore is to one side.
+        (double, double, double) Of(double radius, double left, double right) => (radius, radius - (left + right) / 2, (left - right) / 2);
+        await Tube([Of(7.0724, 2.0077, 1.9504), Of(6.7196, 2.0651, 0.5093), Of(8.6715, 0.6403, 0.7922), Of(6.7222, 1.4632, 1.9338), Of(10.3308, 2.1575, 1.2311)],
+            [0, 6.863, 8.717, 13.76, 20.44], 2500, 500);
+    }
+
+    // Turned too far from one section to the next: said so, with the way out, and no bend blamed on a path that has none.
+    [Fact]
+    public async Task Sections_turned_too_far_are_refused_in_words_that_say_so()
+    {
+        async Task<(PartValue? Made, ErrorValue? Error)> Turning(Node path, params double[] turns)
+        {
+            var bar = Rect(20, 4);
+            var turned = turns.Select(t => t == 0 ? bar : Node("op.rotate", ("shape", Ref(bar)), ("axis", AxisOf("Z")), ("angle", Deg(t)))).ToArray();
+            var list = Listed(turned[1..]);
+            var (graph, results) = await Run([path, bar, list, Swept(path, bar, ("sections", Ref(list)))]);
+            var value = results[graph.Nodes[^1].Id];
+            return (value as PartValue, value as ErrorValue);
+        }
+
+        foreach (var turns in new[] { new double[] { 0, 40 }, [0, 30, 60] })
+        {
+            var error = (await Turning(Straight(), turns)).Error!;
+            Assert.Contains("turned too far from the one before", error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("bend", error.Message + error.Try, StringComparison.Ordinal);
+            Assert.StartsWith("Add a section between them, turned", error.Try, StringComparison.Ordinal);
+        }
+
+        Assert.NotNull((await Turning(Straight(), 0, 15, 30, 45, 60)).Made);
+    }
+
+    // A loop that starts where the maker says: the first section there and the rest evenly on from it, at a corner of a rounded frame's
+    // sides or part-way along one, which cuts that side in two, or part-way round a circle; and closed again.
+    [Theory]
+    [InlineData("part-way along a side", 5, -10, 1, 0)]
+    [InlineData("where a side meets a bend", 20, -10, 1, 0)]
+    [InlineData("part-way round a bend", 30, 0, 0, 1)]
+    public async Task A_loop_given_its_start_has_its_first_section_there(string which, double x, double y, double alongX, double alongY)
+    {
+        var frame = Sketch("""
+            line near (-20, -10) (20, -10)
+            arc right (20, 0) (20, -10) (20, 10)
+            line far (20, 10) (-20, 10)
+            arc left (-20, 0) (-20, 10) (-20, -10)
+            """);
+        var given = Vector(x, y, 0);
+        var curve = Node("curve.of-edges", ("edges", Ref(frame)), ("start", given));
+        var (thin, others) = (Disc(2), Listed(Disc(3), Disc(4)));
+        var made = await Made(double.NaN, frame, curve, thin, others, Swept(curve, thin, ("sections", Ref(others))));
+        Assert.DoesNotContain(made.Warnings, w => w.Code.StartsWith("swarf.sweep", StringComparison.Ordinal));
+
+        // Up through it, across the path, at the start, and just as far before the start as after it: thinnest at the start.
+        double Tall(double px, double py)
+        {
+            var post = new Part((Kerf.Topology.Placement.Translation(new Vector3D(px, py, 0)) * new Box(0.02, 0.02, 40)).Solids());
+            return made.Part.Intersect(post).Value.Volume / 0.0004;
+        }
+
+        Assert.Equal(4, Tall(x, y), 2);
+        // The next section, a third of the way round, is by its radius of 3 and nowhere else before it.
+        var run = SpaceCurves.CourseOf(((CurveValue)(await Run(frame, curve)).Results[curve.Id]).Segments);
+        Assert.True((run.At(0.01) - new Point3D(x, y, 0)).Dot(new Vector3D(alongX, alongY, 0)) > 0.0099, which);
+        var (second, third) = (run.At(run.Length / 3), run.At(run.Length * 2 / 3));
+        Assert.Equal((6, 8), (Tall(second.X, second.Y), Tall(third.X, third.Y)), (a, b) => Math.Abs(a.Item1 - b.Item1) < 0.01 && Math.Abs(a.Item2 - b.Item2) < 0.01);
+    }
+
     // Kerf's one curve through these crosses itself in the web, and it makes nothing; a stretch at a time, there is nothing to cross.
     [Fact]
     public async Task What_Kerf_folds_through_itself_is_made_a_stretch_at_a_time()
