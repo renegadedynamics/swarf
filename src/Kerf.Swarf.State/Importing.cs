@@ -155,7 +155,7 @@ public static class Importing
     /// Swarf knows (by its key or name), for an STL.</summary>
     public static string? UnitsRefused(string fileName, string units) =>
         !AsksUnits(fileName)
-            ? $"{fileName} isn't an STL: units are for an STL, which says none, and this file says its own size. Nothing was imported. (swarf.import-units-not-stl)"
+            ? $"{fileName} isn't an STL: units are for an STL, which says none, and {(ImportFiles.OperationFor(fileName) == BuiltIn.ImportBrepId ? "a BREP is always read as millimetres (Scale it where it isn't)" : "this file says its own size")}. Nothing was imported. (swarf.import-units-not-stl)"
             : MeshImport.UnitKey(units) != units
                 ? $"\"{units}\" isn't a unit an STL is read in: give {MeshImport.UnitKeysSaid}. Nothing was imported. (swarf.mesh-unit-unknown)"
                 : null;

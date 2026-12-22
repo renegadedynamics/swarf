@@ -22,7 +22,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Changed
 
-- An assistant's or the command line's import says a quiet note as `NOTE`, no longer as `WARNING`.
+- The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
 
 ## 0.12.0 (not yet released)
 

@@ -227,6 +227,30 @@ public sealed class ImportCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task Swarfs_own_glb_and_BREP_come_back_by_the_command_line_with_what_is_said_of_them()
+    {
+        var graph = File("plate.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["add", graph, "Box", "length=40 mm", "width=20 mm", "height=5 mm", "--name", "plate"], Data);
+        foreach (var format in new[] { "glb", "brep" })
+        {
+            await Program.Run(["export", graph, format, "--out", File($"plate.{format}")], Data);
+        }
+
+        var back = File("back.swarf");
+        await Program.Run(["new", back], Data);
+        var brep = await Program.Run(["import", back, File("plate.brep")], Data);
+        Assert.Contains("NOTE BREP says no unit, so plate.brep is read as millimetres (40 × 20 × 5 mm).", brep, StringComparison.Ordinal);
+        Assert.DoesNotContain("WARNING", brep, StringComparison.Ordinal);
+        var glb = await Program.Run(["import", back, File("plate.glb")], Data);
+        Assert.Contains("40 × 20 × 5 mm", glb, StringComparison.Ordinal);
+        Assert.DoesNotContain("WARNING", glb, StringComparison.Ordinal);
+        // Units are an STL's alone; a BREP isn't said to say its size, as it says none.
+        var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["import", back, File("plate.brep"), "--units", "in"], Data));
+        Assert.Contains("a BREP is always read as millimetres", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_assistants_tool_takes_units_and_keeps_an_STL_kept_by_path_in_them()
     {
         var workspace = new FileWorkspace(Core.Graphs.Graph.Empty);
