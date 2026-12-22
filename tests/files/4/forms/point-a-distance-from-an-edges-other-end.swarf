@@ -1,0 +1,98 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "f8mmx6estx",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "3daarkrgtq",
+      "operation": "point.along",
+      "arguments": {
+        "curve": {
+          "select": "edges",
+          "of": {
+            "node": "f8mmx6estx"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "X"
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Y"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "line"
+            ],
+            "shape": {"centre": [0, 0, 3], "size": [40, 20, 6], "mean": [0, 0, 3]},
+            "elements": [
+              {"type": "line", "at": [0, 10, 6], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
+            ]
+          }
+        },
+        "measured": {
+          "choice": "distance"
+        },
+        "distance": {
+          "number": 5,
+          "unit": "mm"
+        },
+        "reverse": {
+          "boolean": true
+        }
+      }
+    }
+  ]
+}

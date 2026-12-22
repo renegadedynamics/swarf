@@ -1,0 +1,107 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "cmrxgnjr2d",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "9vvaysjqiq",
+      "operation": "curve.line",
+      "arguments": {
+        "start": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": -20,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 15,
+              "unit": "mm"
+            }
+          }
+        },
+        "end": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 20,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 15,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "ic8u48ribs",
+      "operation": "point.meeting",
+      "arguments": {
+        "curve": {
+          "node": "9vvaysjqiq"
+        },
+        "face": {
+          "select": "faces",
+          "of": {
+            "node": "cmrxgnjr2d"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cylinder"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cylinder"
+            ],
+            "shape": {"centre": [0, 0, 15], "size": [8, 8, 30], "mean": [4, 0, 15]},
+            "elements": [
+              {"type": "cylinder", "at": [4, 0, 15], "size": [8, 8, 30], "measure": 753.9822, "facing": [[1, 0, 0]]}
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

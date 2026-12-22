@@ -1,0 +1,120 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "x4vjdy8hy3",
+      "operation": "curve.spline",
+      "arguments": {
+        "points": {
+          "list": [
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 0,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 20,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 5,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 30,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 30,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        },
+        "ends": {
+          "choice": "both"
+        },
+        "leaves": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 1,
+              "unit": "mm"
+            }
+          }
+        },
+        "arrives": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 1,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

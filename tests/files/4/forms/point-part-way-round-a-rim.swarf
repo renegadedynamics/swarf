@@ -1,0 +1,75 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "r77ih3x2m6",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "wqe5rfdb5s",
+      "operation": "point.along",
+      "arguments": {
+        "curve": {
+          "select": "edges",
+          "of": {
+            "node": "r77ih3x2m6"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "circle"
+            ],
+            "shape": {"centre": [0, 0, 15], "size": [8, 8, 30], "mean": [4, 0, 15]},
+            "elements": [
+              {"type": "circle", "at": [-4, 0, 30], "size": [8, 8, 0], "measure": 25.1327, "facing": [[-1, 0, 0], [0, 0, 1]]}
+            ]
+          }
+        },
+        "measured": {
+          "choice": "part"
+        },
+        "part": {
+          "number": 0.25
+        }
+      }
+    }
+  ]
+}
