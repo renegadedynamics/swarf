@@ -75,7 +75,7 @@ before them.
 
 | # | Step | From Kerf | Size |
 |---|---|---|---|
-| 12a | **How a loft leaves and arrives:** free, square to the section (with an angle), along a direction, or carrying on the faces beside it, matching direction or curvature too. A **point** as the first or last section. **Don't bulge** beside Smooth and Straight | `Start`, `End`, `Interpolation` | L |
+| 12a | *Built* (22 December 2026; [conventions.md](conventions.md)). **How a loft leaves and arrives:** free, square to the section (with an angle), along a direction, or carrying on the faces beside it, matching direction or curvature too. A **point** as the first or last section. **Don't bulge** beside Smooth and Straight | `Start`, `End`, `Interpolation` | L |
 | 12b | **What a loft follows:** rails and a centreline; a closed ring of sections | `Rails`, `Centerline`, `Closed` | L |
 | 12c | **What joins to what:** points joined by picking, seams, and **names on a sketch's points** that match across sections. A name lost before it reaches the loft is an error, never a guess | `Connectors`, `Seams`, `Tags` | L |
 | 12d | **What a loft did:** its report in the inspector (bulge, twist, distance from each rail, angle at each end) and its joins drawn in the view | `LoftReport` | M |
@@ -136,12 +136,9 @@ default), so a model can build on one computer and be refused on a busier one. T
 
 ## To ask of Kerf
 
-Drafts for [kerf-requests.md](kerf-requests.md), to be numbered from 84 once `kerf/0.12.1` has merged.
+**Written up on 22 December 2026** as requests 84 (tags carried through operations) to 102, in
+[kerf-requests.md](kerf-requests.md). 85 to 89 matter most: each gives a wrong answer without saying so.
 
-- **Tags carried through operations.** *What:* a tag on a face, edge or vertex kept on what a Boolean, fillet,
-  extrusion, mirror or scale makes from it, or said to be lost. Today they warn `modeling.tag-not-carried`. *Why:*
-  a maker could name a face once and select it by name after later edits. *Example:* a box's top face tagged `lid`, a
-  hole cut through it, and `Selector.Tagged("lid")` finding the top with its hole.
 - **Already asked:** the joint solver (13) is now wanted before 1.0, though 1.0 won't wait for it. The box of a shelled turned profile
   (83) and tighter bounds on copied rows (69) are unchanged.
 

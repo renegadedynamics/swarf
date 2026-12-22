@@ -590,6 +590,11 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// fit (<c>bound</c>), for <see cref="Values.Explain"/> to say as numbers, never read from Kerf's words.</summary>
     internal IReadOnlyList<(string Code, string Name, double Value)> KerfValues { get; init; } = [];
 
+    /// <summary>Whether it was refused only because Kerf ran out of the time it was given (a loft's proof, from Kerf's
+    /// <c>time-limit</c>): it says how busy the computer was, not what the inputs give, so it is never remembered as their
+    /// result (C12; <see cref="Evaluation.Evaluator.ForgetRanOut"/>).</summary>
+    public bool RanOutOfTime => KerfValues.Any(v => v.Name == "time-limit");
+
     /// <summary>Whether the message is still the general one <see cref="From(Diagnostic)"/> gives, waiting for
     /// <see cref="Values.Explain"/> to say it for the operation.</summary>
     internal bool Unexplained { get; init; }

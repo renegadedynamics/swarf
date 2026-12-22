@@ -445,12 +445,12 @@ public sealed class SpaceTakenTests
             return Polyline("closed", [.. new[] { (0.0, 0.0), (size, 0), (size * 1.2, size * 0.6), (0, size * 0.5) }.Select(p => (Math.Round((cos * p.Item1) - (sin * p.Item2), 6), Math.Round((sin * p.Item1) + (cos * p.Item2), 6), z))]);
         }
 
-        foreach (var ruled in new[] { true, false })
+        foreach (var between in new[] { "smooth", "no-bulge", "straight" })
         {
             var (low, high) = (Section(0, 30, 0), Section(20, 20, 0));
             var (lowRegions, highRegions) = (Node("sketch.regions", ("curves", Ref(low))), Node("sketch.regions", ("curves", Ref(high))));
             var sections = Node("value.list").WithBlocks(Graphs.Block.Of("items", Moved(lowRegions, 0, 0, 0), Moved(highRegions, 0, 0, 0)));
-            var loft = Node("op.loft", ("sections", Ref(sections)), ("ruled", new Literal(new BooleanValue(ruled))), ("result", Choice("new")));
+            var loft = Node("op.loft", ("sections", Ref(sections)), ("between", Choice(between)), ("result", Choice("new")));
             Node[] made = [low, high, lowRegions, highRegions, sections, loft, Along(Edges(loft, Top), 0)];
             Assert.Null(Said(await Edited(made, high, "points", Section(20, 45, 0).Arguments["points"])));
             foreach (var degrees in new[] { 90, 180 })

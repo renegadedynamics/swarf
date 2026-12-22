@@ -29,20 +29,62 @@ the order the solid runs, bottom to top here. Use **Alt+Up** and **Alt+Down** (*
 
 ## What you should see
 
-A solid rising from the square to the circle, its sides smooth. Turn on **Ruled** for straight sides between
-neighbouring sections; with three or more sections the difference shows at the middle ones, where a smooth loft
-curves through and a ruled one has a crease.
+A solid rising from the square to the circle, its sides smooth.
+
+**Between sections** says how it goes from each section to the next. With three or more, the difference shows:
+
+- **Smooth** curves through them all, and may bulge past them. The node warns when it does.
+- **Don't bulge** curves too, but keeps its sides between the sections.
+- **Straight** has straight sides, and a crease at each section in the middle.
 
 **Join corners** says how each section's corners join the next's. **By shape**, the default, joins each corner to the
 one most like it, so the loft is the same whichever corner each section was drawn from. **In drawing order** joins them
 from the corner each section was drawn from, round the way it was drawn.
 
+## Say how it leaves and arrives
+
+**Start** says how the loft leaves its first section, and **End** how it arrives at its last. Each is one of:
+
+- **Free:** as the sections alone shape it.
+- **Square to the section:** straight out of the section's plane. Its **taper**, under More options, leans the sides: a
+  positive angle leans them in, at either end.
+- **Along a direction:** all of it one way, along an axis, a straight edge or a face's normal.
+- **Carry on faces:** running on from the faces beside the section with no crease.
+- **Carry on faces, curvature too:** bending as they do as well, so a reflection runs on across the edge.
+
+The **weight** beside each says how far the loft goes on that way before it turns: 1 is its usual pace, 2 carries on
+twice as hard, 0.5 turns sooner. Leave it empty for the usual pace. Under 0.1 the loft turns so soon that the edge looks
+like a crease, and the node warns you.
+
+A Straight loft has no Start or End.
+
+### Grow a loft from a solid
+
+1. Sketch the first section on the solid's face, or place it there, so its outline runs along the edges of that face.
+2. Set **Start** to **Carry on faces**.
+3. For **Start faces**, choose **A selector**, then click the faces *beside* the section: a box's four sides, not the top
+   the section is drawn on. Faces the section doesn't touch are passed over.
+4. Set **Result** to **Join**, and its Target to the solid.
+
+If you change the solid later so that the selector finds different faces, the loft says so.
+
+## Close it to a point
+
+The first or last section can be a point. Add a **Vector** to the list's block, first or last, and give it the point's
+place; or use a sketch of one point. With that end **Free** the loft comes to a sharp tip. **Square to the section** or
+**Along a direction** rounds it into a nose, and the weight says how full the nose is. A section with a hole can't close
+to a point.
+
+**Square to the section** points the nose along the line from the middle of the section beside it to the point. If the point
+is off to one side, the nose leans that way, and the solid can reach a little past the point. To make the nose point
+straight up instead, choose **Along a direction** and set its direction to Z.
+
 ## If it goes wrong
 
 - **"A loft needs at least two sections; the list has 1":** add another placed sketch to the list's block.
-- **"Sections must all be sketches; item 1 is …":** an item in the list isn't a sketch. Items count from 0, so item 1
+- **"Sections must all be sketches, or a point first or last; item 1 is …":** an item in the list is neither. Items count from 0, so item 1
   is the second node in the block.
-- **"The sections can't be lofted":** every section must have the same number of holes. A square with a hole in it
+- **"The sections have different numbers of holes":** every section must have the same number of holes. A square with a hole in it
   can't loft to a plain circle. Kerf's words beneath the error say which.
 - **"A section lies edge on to the way the loft goes there":** a section shares a plane with its neighbour, so there
   is nothing between them. Give each section a plane of its own (check each Place's plane); Kerf's words beneath the
@@ -51,7 +93,22 @@ from the corner each section was drawn from, round the way it was drawn.
   section a plane of its own (check each Place's plane).
 - **"The loft folds back through itself between its sections":** the loft's surface would turn back on itself, so its
   solid would hold the wrong volume, and it is refused rather than shown. Add sections between the ones that change
-  most, turn the sections alike, or try Ruled.
+  most, turn the sections alike, or make it Straight between sections.
+- **"The loft goes on too far before it turns":** its weight, or its taper, is too much for the room there is. The node
+  says the most that builds.
+- **"The loft can't carry on the faces chosen":** part of the section's outline isn't on any of them. Choose every face
+  beside the section, and check the section lies along their edges.
+- **"Part of the section's outline … lies on none of the faces chosen but one in the section's own plane":** you chose the
+  face the section is drawn on, or part of the outline doesn't run along that face's edges. Choose the faces beside it, and
+  check the outline all the way round.
+- **"Kerf couldn't prove that the loft bends as the faces do":** this isn't about time. Choose **Carry on faces**,
+  without their curvature. Or draw the section exactly on the edges of the faces; if it is already, and it has a spline
+  with points crowded together, space them out.
+- **The loft strays past its sections, and it is already Don't bulge:** it can't always hold a loft whose sections turn,
+  move sideways or change shape. Make neighbouring sections more alike, add one where it strays, or choose Straight.
+- **"Kerf ran out of time":** Kerf proves that a loft carrying on curvature bends as the faces do, and gives up after
+  20 seconds. Choose a longer **Try for**, under More options. A busy computer takes longer, so a loft that built before may
+  be refused: when it is quieter, press **Try again** under the error.
 
 The [Loft reference](/swarf/reference/operations/features/op-loft/) lists every parameter;
 [List](/swarf/reference/operations/structure/value-list/) and

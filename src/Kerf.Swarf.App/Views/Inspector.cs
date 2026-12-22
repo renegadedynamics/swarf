@@ -819,6 +819,16 @@ public sealed partial class Inspector : UserControl
                     AddMissingRows(node);
                 }
 
+                // Refused for want of time, not for anything in the model: the same again may work (C12).
+                if (e.RanOutOfTime)
+                {
+                    var again = Ui.Button("Try again", () => _store.TryAgain());
+                    again.Name = "TryAgain";
+                    again.HorizontalAlignment = HorizontalAlignment.Left;
+                    ToolTip.SetTip(again, "Work it out again as it is: with the computer quieter, it may finish in time");
+                    _properties.Children.Add(again);
+                }
+
                 _properties.Children.Add(Property("Code", e.Code));
                 Warnings(node, e); // what Kerf warned before it failed
                 break;

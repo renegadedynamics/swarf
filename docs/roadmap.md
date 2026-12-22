@@ -268,7 +268,7 @@ run, and its loud cases. Those that make a solid take C22's Result and Target wh
    Result and Target; a new row joins the solid it copies. A grid is a line pattern of a line pattern. *Since (22
    November 2026, phase 3's feature depth):* a Mirror about any plane, a Pattern round any axis, a Pattern in a line
    along any direction by a spacing (its step is gone), and `op.pattern-path`, copies along a path.
-3. **Loft.** *Done:* `op.loft`, Kerf's Loft through a list of sketches placed one above another, smooth or ruled,
+3. **Loft.** *Done:* `op.loft`, Kerf's Loft through a list of sketches placed one above another, smooth or straight,
    with C22's Result and Target. Fewer than two sections, a solid among them, or sections with different numbers of
    holes are errors, in Kerf's words where they're Kerf's.
 4. **Text.** *Done:* `sketch.text`, Kerf's MakeText: the letters as a sketch (holes as holes), to extrude onto a face

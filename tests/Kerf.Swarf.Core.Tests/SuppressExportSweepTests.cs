@@ -23,6 +23,9 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
 
     private sealed record Case(string File, string Off, string Code, Value? Expected, IReadOnlySet<string> Warned);
 
+    private const string LidOfNothing =
+        "22 December 2026: the export refuses faces selected of a group with nothing in it by a code of its own (swarf.export-csharp-unwritten), where the graph gives a list whose item failed";
+
     /// <summary>Known faults of a step off, by file and step, each with its date; one mended fails the test (with the
     /// switch, where every file is swept) until it is taken off.</summary>
     private static readonly IReadOnlyDictionary<string, string> KnownSteps = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -30,6 +33,9 @@ public sealed class SuppressExportSweepTests(ITestOutputHelper output)
         // Reached once the file's export with nothing off refused with the graph's code, and so was swept.
         ["problems/made-by-a-step-before.swarf, op.fillet off"] =
             "22 November 2026: the export refuses a made-by step whose selector is of a step off, which the graph follows through it",
+        // Reached on 22 December 2026, when new kept files moved which one in eight is swept.
+        ["lidded-box.swarf, inputs off"] = LidOfNothing, ["lidded-box.swarf, length off"] = LidOfNothing, ["lidded-box.swarf, width off"] = LidOfNothing,
+        ["lidded-box.swarf, height off"] = LidOfNothing, ["lidded-box.swarf, block off"] = LidOfNothing,
     };
 
     [Fact]

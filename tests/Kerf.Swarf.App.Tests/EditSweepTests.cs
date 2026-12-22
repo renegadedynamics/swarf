@@ -89,11 +89,12 @@ public sealed class EditSweepTests
     };
 
     public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched",
-                                                "holed", "insert-mount", "curved"];
+                                                "holed", "insert-mount", "curved", "lofted"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "holed" => Holed(),
+        "lofted" => Lofted(),
         "planed" => Planed(),
         "curved" => Curved(),
         "sketched" => Sketched(),
@@ -432,6 +433,30 @@ public sealed class EditSweepTests
         var whole = N("op.join", ("target", Ref(soft)), ("tool", Ref(aside))).WithName("whole");
         var last = N("op.move", ("shape", Ref(whole)), ("by", Literals.Vector(0, 0, 1)));
         return Graph.Of(which, plate, corners, eased, lighter, aside, loop, soft, whole, last) with { Functions = [soften] };
+    }
+
+    /// <summary>A loft that carries on the sides of the box it is joined to and ends at a point, by its faces' selector: what
+    /// an edit does to those faces must be said on it (step 12a of docs/kerf-features.md).</summary>
+    public static Graph Lofted()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var tall = N("value.number", ("value", Mm(10))).WithName("tall");
+        var post = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Ref(tall))).WithName("post");
+        var square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20)).WithName("square");
+        var foot = N("op.move", ("shape", Ref(square)), ("by", new Call("value.vector", 1, Node.Args(("x", Mm(0)), ("y", Mm(0)), ("z", Ref(tall)))))).WithName("foot");
+        var tip = N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(40))).WithName("tip");
+        var through = N("value.list").WithName("through").WithBlocks(Block.Of("items", foot, tip));
+        var spire = N("op.loft", ("sections", Ref(through)), ("start", Choice("tangent")), ("start-faces", Sel.Faces(Ref(post), ".GroupBy(Axis.Z)[1]")),
+            ("result", Choice("join")), ("target", Ref(post))).WithName("spire");
+        // A run of its own that nothing else needs, so that runs can move past the loft.
+        var cap = N("part.box", ("length", Mm(6)), ("width", Mm(6)), ("height", Mm(2))).WithName("cap");
+        var eased = N("op.fillet", ("edges", Sel.Edges(Ref(cap), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(0.5))).WithName("eased");
+        var aside = N("op.move", ("shape", Ref(eased)), ("by", Literals.Vector(40, 0, 0))).WithName("aside");
+        return Graph.Of(tall, post, square, through, spire, cap, eased, aside);
     }
 
     /// <summary>

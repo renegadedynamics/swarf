@@ -2374,6 +2374,18 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   doesn't only grow. A run is one evaluation of the graph or one preview of a function. Every row's latest result is
   still kept by the app (the model at any row); only the evaluator's cache of past inputs is trimmed, and a forgotten
   result is worked out again, the same.
+- **A refusal that came of running out of time is never remembered as the inputs' result** (*proposed*, 22 December 2026,
+  with a loft's Try for): it says how busy the computer was, and a result depends on its inputs alone. Kerf marks one by
+  its value `time-limit` (`ErrorValue.RanOutOfTime`). It is kept only as the last try of the place that asked (the node,
+  in its pass or call): served while that place asks for the same thing, so an edit elsewhere doesn't usually spend the
+  limit again; forgotten as soon as the place asks for anything else, so changing an input and changing it back tries again,
+  or its node is deleted; and kept for a copy that still asks for it. An edit elsewhere can spend it again after a change
+  that was itself stopped, as a cancelled drag of one of its inputs: the place asked for something else meanwhile. A try
+  that every run has let go of, but that Kerf ends only later, says nothing: its refusal is dropped, never put over a newer
+  result. **Try again**, on the node in the inspector (`AppStore.TryAgain`), forgets every such refusal and works the graph
+  out again. It is no edit, may be pressed at any time, and holds nothing up. An assistant and the command line have no such
+  button, so each reply says what works there: asking again, for a file; changing an input and changing it back, for the
+  graph open in the app.
 - **On the desktop, Kerf's recommended runtime settings** (TieredPGO off, CallCountingDelayMs 0) **with the
   workstation garbage collector.** The server collector was faster in spike A, but Kerf's guide reports pauses of
   seconds on a machine other busy work shares, which a maker's desktop usually is.
@@ -9632,6 +9644,45 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   saying where). It is a curve, and right as one; a sweep along it is what fails, and Kerf refuses that: one that turns
   straight back on itself, naming where.
 - **A polyline keeps its corners:** one straight segment a leg, for the Sweep's Corners to join.
+
+*Proposed* (22 December 2026, step 12a of docs/kerf-features.md): **how a loft leaves its first section and arrives at its
+last.**
+
+- **One choice says how it goes between sections** (`between`: Smooth, Don't bulge, Straight), as Kerf's
+  `LoftInterpolation` is one. It takes the place of the yes-or-no Ruled, of which "no" would have hidden two ways. Draft 40
+  holds it; a file with `ruled` is from an earlier build.
+- **Start and End are alike** (`start`, `end`, each with its taper, direction, faces and weight): Free, Square to the
+  section, Along a direction, Carry on faces, Carry on faces with curvature. Only the inputs the choice uses are shown. A
+  Straight loft has no ends to shape, so it hides both, as Kerf refuses the two together. Rails, connectors and the rest
+  (12b to 12d) come as inputs beside these.
+- **A point is a section:** an item of the Sections list that is a vector, or a sketch of one point, first or last. It has no
+  input of its own, so its place in the order is seen in the list, and any node that gives a vector can be it.
+- **A direction is a line, not a way along it.** Only one way along it runs from the first section to the last, so whichever
+  way the line points, the loft goes that one.
+- **A positive taper leans the sides in, at both ends,** as an Extrude's does.
+- **The weight may be left out.** A curvature end with none is Kerf's own case, which it may shorten with a warning; a
+  weight given is kept, or refused with the most that builds.
+- **A weight under 0.1 is warned of, not refused** (`swarf.loft-end-abrupt`): the edge looks like a crease, though Kerf's
+  report rightly finds the end as asked at the section itself. Measured on lofts whose sides turn by 9°, 22° and 45°, at
+  two sizes 50 times apart: the turn tightens as the weight's square, whatever the size. A hundredth of the way up the
+  loft, a weight of 1 has made a tenth of the turn at most, 0.1 about half to three quarters, and 0.01 all but a few
+  hundredths. It isn't a minimum, because a long loft that leans hard builds only with a small weight (20 mm squares 200 mm
+  apart at a taper of 80°: 0.19 at most, and less as they part), and because a weight Kerf shortens itself is then said too.
+  For the same reason the warning names no weight to give: 0.1 may be refused. A weight is named only where Kerf gave it.
+- **Square at a point is square to nothing:** the nose points along the line from the middle of the section beside it, as
+  Kerf defines it, so it leans where the point is off that middle. The help and the guide say so, and name Along a direction.
+- **What a loft that strays is told to do is what would help it:** never the choice it already has, and a smaller weight
+  only for the end the loft strays beside, where Kerf's figure is less than the weight in use.
+- **An end not made as asked is refused** (`swarf.loft-end-missed`), measured by Kerf's `EndReport`, never shown as if it
+  were. A curvature end Kerf measured right but can't prove everywhere is made with a warning
+  (`swarf.loft-end-unproved`). The faces carried on are a selector, whose own warnings reach the loft. Faces chosen that
+  the section doesn't touch are passed over, so "the box's sides" can be chosen whole; a part of the section on none of
+  them is refused.
+- **Try for** (20 seconds, 2 or 10 minutes) is Kerf's time limit, shown only for a curvature end, the one thing Kerf
+  times. There is no "for ever", as Kerf's proof can't be stopped once begun. A loft that ran out is refused, saying so and
+  naming Try for. It isn't remembered as the loft's result: Try again, on the node, tries it as it is (C12).
+- **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
+- **Every loft goes through one class** (`Lofts`), the graph's and the exported C#'s, step for step, so both refuse alike.
 
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**

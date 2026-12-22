@@ -234,8 +234,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         if (p.OnlyWhen is { } when)
         {
-            parts.Add($"only when {when.Choice} is{(when.Unless ? " not" : "")} {string.Join(", ", when.Options.Select(k => op.Parameter(when.Choice)?.Option(k)?.Name ?? k))}" +
+            parts.Add($"only when {string.Join(", or ", when.Any.Select(w => $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"))}" +
                       (p.Kind == ValueKind.Part ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
+            if (p is { Optional: true, NotGiven: { } said })
+            {
+                parts.Add($"may be left out ({said})");
+            }
         }
         else if (p.Default is { } value)
         {
@@ -270,6 +274,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return string.Join("; ", parts);
     }
 
+    // Why an input isn't used, each choice that would use it: by its option, or, where that choice isn't used itself, why it
+    // isn't (a Straight loft keeps the Start it had, and its Start taper goes unused for being Straight, not for its Start).
+    private static IEnumerable<string> Unmet(Operation op, Parameter p, IReadOnlyDictionary<string, Argument> arguments) =>
+        p.OnlyWhen!.Any.SelectMany(w => op.Parameter(w.Choice) is { } choice && !op.Uses(choice, arguments) ? Unmet(op, choice, arguments)
+            : [$"{w.Choice} {(w.Unless ? "is" : "isn't")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"]);
+
     /// <summary>One node in full: what it does, each parameter and what it's given, its result in detail, and the nodes
     /// it can refer to.</summary>
     public async Task<string> Describe(string node, CancellationToken cancellationToken = default)
@@ -294,7 +304,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             if (!op.Uses(p, r.Arguments))
             {
                 text.AppendLine(CultureInfo.InvariantCulture,
-                    $"  {p.Name}: not used, as {p.OnlyWhen!.Choice} isn't {string.Join(", ", p.OnlyWhen.Options.Select(k => op.Parameter(p.OnlyWhen.Choice)?.Option(k)?.Name ?? k))}");
+                    $"  {p.Name}: not used, as {string.Join(" and ", Unmet(op, p, r.Arguments).Distinct(StringComparer.Ordinal))}");
                 continue;
             }
 
@@ -376,6 +386,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 if (v is ErrorValue e)
                 {
                     Explained(text, e.Try, e.Where, e.Detail, e.DetailCountsGiven, all: true);
+                    TryingAgain(text, e);
                 }
 
                 break;
@@ -423,6 +434,18 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
     }
 
+    // How to try the same again where Kerf ran out of time (C12), by what a reader of this reply can do: the app's Try again
+    // is a button under the error, which neither an assistant nor the command line has.
+    private void TryingAgain(StringBuilder text, Value? value)
+    {
+        if (value is ErrorValue { RanOutOfTime: true })
+        {
+            text.AppendLine(workspace.Afresh
+                ? "  To try the same again: ask again, as a file is worked out afresh each time."
+                : "  To try the same again: set one of its inputs in use to something else, then back (two edits); or ask the maker to choose Try again under the error, in the inspector.");
+        }
+    }
+
     private static string F(double x) => NumberValue.Format(Math.Round(x, 4));
 
     // ----- Checking
@@ -464,6 +487,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             text.AppendLine(CultureInfo.InvariantCulture, $"ERROR at {Named(problem.Node)}: {problem.Message} ({problem.Code})");
             Explained(text, problem.Try, problem.Where, problem.Detail, problem.DetailCountsGiven, all: false);
+            TryingAgain(text, s.ResultOf(problem.Node));
             // What waits on it: reachable from here, and not counted again.
             var notRun = problem.Waiting.Where(id => s.ResultOf(id) is ErrorValue { IsNotRun: true }).ToList();
             var failedToo = problem.Waiting.Where(id => s.ResultOf(id) is ErrorValue { IsNotRun: false }).ToList();
