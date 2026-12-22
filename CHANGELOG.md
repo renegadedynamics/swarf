@@ -30,6 +30,13 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   the section makes a rounded nose of it, and Along a direction one that points the way you say.
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
+- **Sweep through several sections.** Further sections, under a Sweep's More options, is a List of sketches it passes through
+  after the first: a duct that goes from square to round, a pipe that narrows. They are spaced along the path for you, or
+  left where you drew them. Holes are kept, and a sweep that bulges or pinches between its sections says so.
+- **Turn a sweep to face a rail**, a second curve beside the path: a twisted bar, a handrail that stays level. A rail that
+  isn't beside the whole path, or meets it, is refused or warned of.
+- **Such a sweep says what it did**, under Result: where its sections are, how far it turned and tilted, how the tightest bend
+  compares with the profile's reach, and how near the rail comes.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
   3MF's, each body with its name and a colour from the view's palette, sharp edges sharp and curved faces smooth, at its
   true size and the right way up. In the palette, `swarf export FILE gltf` and the assistants' `export`.
@@ -44,11 +51,13 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Changed
 
+- **An input that may be left out can be taken away again**: choose Not given in its list (a Sweep's Keep facing, for one).
 - The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
 - **A solid stored inside out in a FreeCAD document** is turned round and said, as in a BREP. It was left out. (Kerf turns
   a STEP's round itself as it reads it, and doesn't say so.)
 - **An imported solid whose faces don't close** (one is missing, say) is said to be so: a FreeCAD document's is left out
   and the rest brought in, where the whole document was called damaged, and a BREP is refused, saying which body it is.
+- **Exported C# sweeps along edges picked on a solid.** It built, then failed as it ran.
 - **Exported C# refuses a STEP that holds no solid**, as Import STEP does.
 
 ## 0.12.0 (not yet released)
