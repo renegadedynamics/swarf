@@ -378,6 +378,10 @@ public sealed class SpacePointTests
         Assert.True(await Warns((-10, 0, -8), (0, 0, 2), (10, 0, -8)));
         Assert.False(await Warns((-10, 0, 12), (0, 0, 2), (10, 0, -8)));
         Assert.False(await Warns((-10, 0, 12), (0, 0, 2))); // ends on it
+        // It touches there, goes round and comes back through the same point: one place, which it passes through; or touches again.
+        Assert.False(await Warns((-10, 0, 12), (0, 0, 2), (10, 0, 12), (10, 10, 12), (0, 0, 2), (0, -10, -8)));
+        Assert.False(await Warns((0, -10, -8), (0, 0, 2), (10, 10, 12), (10, 0, 12), (0, 0, 2), (-10, 0, 12)));
+        Assert.True(await Warns((-10, 0, 12), (0, 0, 2), (10, 0, 12), (10, 10, 12), (0, 0, 2), (0, -10, 12)));
         // A closed one that starts at the corner that touches.
         var loop = Polyline("closed", (0, 0, 2), (10, 0, 12), (-10, 0, 12));
         var closed = await Last(plate, loop, Meeting(Ref(loop), top));

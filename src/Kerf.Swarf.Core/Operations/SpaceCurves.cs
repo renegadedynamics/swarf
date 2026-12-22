@@ -455,7 +455,7 @@ public static class SpaceCurves
 
     /// <summary>
     /// Every place a course meets a face, in order from its start. A stretch that lies in the face is refused, as it has no
-    /// one point there; a join of two edges on the face, which each edge meets, is one place.
+    /// one point there; a point the curve comes to more than once, as each of two edges does where they join, is one place.
     /// </summary>
     public static System.Collections.Generic.IReadOnlyList<Met> Meetings(Course course, Face face)
     {
@@ -494,12 +494,19 @@ public static class SpaceCurves
         var places = new System.Collections.Generic.List<Met>();
         foreach (var met in found.OrderBy(m => m.Along))
         {
-            if (!places.Any(p => p.AtEnd && met.AtEnd && p.At.DistanceTo(met.At) < Join))
+            // Where two of its edges join, or a closed one was cut, each only ends on the face: whether the curve goes through
+            // there is seen from either side. At an end of the whole curve there is no other side to see.
+            var ends = !course.Closed && (met.Along < Join || met.Along > course.Length - Join);
+            var touches = met.AtEnd ? !ends && !GoesThrough(course, met, face) : met.Touches;
+            // One place, however often the curve comes to it: it goes through there if it does so any of the times.
+            var known = places.FindIndex(p => p.At.DistanceTo(met.At) < Join);
+            if (known < 0)
             {
-                // Where two of its edges join, or a closed one was cut, each only ends on the face: whether the curve goes
-                // through there is seen from either side. At an end of the whole curve there is no other side to see.
-                var ends = !course.Closed && (met.Along < Join || met.Along > course.Length - Join);
-                places.Add(met with { AtEnd = met.AtEnd, Touches = met.AtEnd ? !ends && !GoesThrough(course, met, face) : met.Touches });
+                places.Add(met with { Touches = touches });
+            }
+            else
+            {
+                places[known] = places[known] with { Touches = places[known].Touches && touches };
             }
         }
 
