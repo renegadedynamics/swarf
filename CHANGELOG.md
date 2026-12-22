@@ -9,6 +9,14 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **Points taken from geometry.** Point along a curve is part of the way, or a distance, along an edge or a curve. Point
+  where a curve meets a face is where an edge or a curve passes through one; where it does so more than once, it lists the
+  places until you choose which. Use either wherever a point goes: a Hole's At, a Move, an axis through a point.
+- **Curves in space.** Line in space, Polyline, and Curve through points (a spline, open or closed, its ends free or set
+  along a direction) give paths that needn't lie in a plane. Curve from edges makes picked edges one curve. Sweep along
+  them, put copies along them, or put points on them.
+- **Lists of points** are typed in the inspector, a row each: lengths, expressions, or a point from another node.
+
 ## 0.12.0 (not yet released)
 
 The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0.12 is built on Kerf 0.12, and a later

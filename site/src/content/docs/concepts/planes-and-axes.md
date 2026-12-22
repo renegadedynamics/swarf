@@ -1,6 +1,6 @@
 ---
-title: Planes and axes
-description: Mirror about a face, turn about a hole, sketch on a face or a work plane. What a plane or an axis can be, and how a face stands for one.
+title: Planes, axes and points
+description: Mirror about a face, turn about a hole, sketch on a face or a work plane, take a point from an edge. What a plane, an axis or a point can be, and how a face stands for one.
 sidebar:
   order: 7
 ---
@@ -76,6 +76,24 @@ line a negative Spacing.
 What can't stand for one is an error that says what it was given: a curved face where a plane goes, several faces, a
 circle's edge where an axis goes, a ball's face where an axis goes. A face or an edge that a change further up removed
 is its selector's error, never quietly replaced by a standard plane or axis.
+
+## Points taken from the model
+
+A point is three lengths from the model's origin. You can type one, or take it from geometry with a node, so it follows
+the model as it changes. Choose the node wherever a point goes: a [Hole](/swarf/reference/operations/features/op-hole/)'s
+At, a [Move](/swarf/reference/operations/placing/op-move/), an axis through a point, or a point of a
+[curve](/swarf/how-to/sweep-a-pipe-or-a-spring/). The view marks it with a ball while the node is selected.
+
+- **[Point along a curve](/swarf/reference/operations/planes-and-axes/point-along/):** pick an edge, or choose a curve or a
+  sketch. **Part** 0.5 is half way along its length; or set **Measured** to **A distance** from the start.
+- **[Point where a curve meets a face](/swarf/reference/operations/planes-and-axes/point-meeting/):** pick an edge or choose
+  a curve, then the face. If it meets the face more than once, the node is an error that lists the places, numbered from
+  the curve's start. Set **Which** to the first, the last, or a number. A curve lying in the face is refused, as it has no
+  one point there. One that only touches the face gives the point, with a warning.
+
+**Where a curve starts:** a curve or an open sketch starts where it was made or drawn from. An edge picked on a solid
+starts at its lower end; a level one, at the end towards −X, or else −Y. A closed loop starts at its point furthest towards
++X and runs anticlockwise seen from above. **From the other end** measures the other way.
 
 ## How a face stands for a plane
 

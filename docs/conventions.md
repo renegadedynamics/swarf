@@ -9431,6 +9431,40 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   by "Use for …". A new Mirror or pattern doesn't go straight to picking: its standard plane or axis is the simple case,
   which stays a one-step add.
 
+*Proposed* (22 December 2026, step 10 of docs/kerf-features.md): **a point is a vector, and can be taken from geometry.**
+
+- **No new kind.** `point.along` ("Point along a curve") and `point.meeting` ("Point where a curve meets a face") give a
+  Vector, from the model's origin, so every input that takes a vector takes one (a Move, a Hole's At, an axis through a
+  point, a list of points). The view marks one with a ball.
+- **Along a curve is by its true length,** as a part of it (0 to 1) or a distance, never by a curve's own parameter. Past
+  either end is refused (`swarf.past-the-end`), not held at the end.
+- **Which end is the start** is one rule (`SpaceCurves`), for points and for a Curve from edges. A made curve or a
+  sketch's open one runs as it was made. Edges picked on a solid start at the lower end (level, the end towards −X, else
+  −Y), D10's rule for an axis's way. A closed run starts at its point furthest towards +X (then +Y, then +Z) and goes
+  anticlockwise about its normal pointed by D10's rule, wherever Kerf put the seam. **From the other end** flips it. A loop
+  that faces no way is refused. A Pattern along a path still starts edges nearest its solid, having one to be near.
+- **Several meetings are never picked from in silence:** the node is an error listing each, numbered from the curve's
+  start, until **Which** says the first, the last or a number. A curve that lies in the face has no one point there and
+  is refused, whatever Which says; one that only touches it is used with a warning.
+
+*Proposed* (22 December 2026, step 11 of docs/kerf-features.md): **curves in space, and a list of points.**
+
+- **A curve is one connected run with a definite way** (`CurveValue`: its segments in order, each running on from the
+  last; its Start, End, Closed and Length). `curve.line`, `curve.polyline`, `curve.spline` ("Curve through points") and
+  `curve.of-edges` ("Curve from edges") give the kind a Helix gives, so a Sweep, a Pattern along a path and a point along
+  a curve take any, and a loft's rails and centreline will.
+- **A list of points is C10's list input, its items a declared parameter** (`Parameter.Item`): in the file
+  `{"list": [...]}`, each item whatever a vector argument may be (typed lengths, expressions, a node), or one node that
+  gives a list (a loop's). In C# it is an `ImmutableList`. The inspector has a row for each point, with Add, Remove, Up and
+  Down; the assistants write `[(0 mm, 0 mm, 0 mm), @corner, (width, 0 mm, 5 mm)]`. An item that isn't a point is named by
+  its place (`swarf.not-a-point`), and never dropped.
+- **Refused, by the points' numbers:** too few (`swarf.too-few-points`), two together that follow each other
+  (`swarf.points-together`, nearer than 0.0001 mm), a closed curve whose first point is given again, a polyline that ends
+  where it starts but is Open. Edges that don't join, or that branch, are refused saying where.
+- **Made, with a warning:** a curve that crosses, touches or doubles back over itself (`swarf.curve-crosses-itself`,
+  saying where). It is a curve, and right as one; a sweep along it is what fails, and Kerf refuses that.
+- **A polyline keeps its corners:** one straight segment a leg, for the Sweep's Corners to join.
+
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**
 

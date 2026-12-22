@@ -6,7 +6,8 @@ sidebar:
 ---
 
 A sweep moves a sketch (the profile) along a path and makes a solid of everywhere it goes. The path is a sketch of
-open curves (lines and arcs that enclose nothing), a helix, or edges picked on a solid.
+open curves (lines and arcs that enclose nothing), a curve in space such as a helix or a polyline, or edges picked on a
+solid.
 
 ## A bent pipe
 
@@ -31,6 +32,28 @@ pipe, make the profile a **Cut** of a 4 mm circle from the 6 mm one before sweep
 
 You should see four turns of 2 mm wire, its centre line 8 mm from the Z axis. Keep the pitch larger than the wire, or the turns run
 into each other. For a thread's profile, set **Keep facing** to Z, the helix's axis, so the profile keeps facing it.
+
+## A path that isn't flat
+
+A sketch lies in a plane. For a path that goes any way in space, use a curve node:
+
+1. Add a **Circle**, its `diameter` 6 mm.
+2. Add a **Polyline**. It starts with three points: (0, 0, 0), (0, 0, 20) and (20, 0, 20). In the inspector, press **Add
+   a point** and set the new one to (20, 30, 20).
+3. Add a **Sweep** and set its Sketch to the circle.
+
+You should see a 6 mm rod that goes up, across, then back. Each point can be lengths, expressions such as `width / 2`, or
+a [point taken from the model](/swarf/concepts/planes-and-axes/#points-taken-from-the-model).
+
+- **[Line in space](/swarf/reference/operations/curves/curve-line/)** joins two points.
+- **[Polyline](/swarf/reference/operations/curves/curve-polyline/)** goes straight from point to point, with a corner at
+  each.
+- **[Curve through points](/swarf/reference/operations/curves/curve-spline/)** goes smoothly through them. **Ends** sets the
+  way it starts or ends, or closes it into a loop.
+- **[Curve from edges](/swarf/reference/operations/curves/curve-of-edges/)** makes edges picked on a solid one curve, to use
+  in several places or to run the other way.
+
+A curve that crosses itself is made, with a warning saying where. A sweep along it fails there.
 
 ## Along a solid's edges
 
