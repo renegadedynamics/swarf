@@ -1251,7 +1251,7 @@ public sealed class FileCompatibilityTests
             yield return ($"{op[5..]}-part-turn", Graph.Of(N(op, ("angle", new Literal(new NumberValue(120, Dimension.Angle))))));
         }
 
-        yield return ("sphere-dome", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from", new Literal(new NumberValue(0, Dimension.Angle))))));
+        yield return ("sphere-dome", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from-latitude", new Literal(new NumberValue(0, Dimension.Angle))))));
 
         // An Extrude up to a solid's next and last face, and at a slant (docs/kerf-features.md, step 2).
         {
@@ -1910,7 +1910,7 @@ public sealed class FileCompatibilityTests
         }
 
         // A sphere with nothing between its latitudes (docs/kerf-features.md, step 4).
-        yield return ("sphere-between-no-latitudes", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from", Deg(45)), ("to", Deg(10)))));
+        yield return ("sphere-between-no-latitudes", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from-latitude", Deg(45)), ("to-latitude", Deg(10)))));
 
         // What an Extrude up to the next face, and a slanted one, can't do (docs/kerf-features.md, step 2).
         {
