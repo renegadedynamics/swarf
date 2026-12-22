@@ -9638,6 +9638,18 @@ nut a row of the document's nut table, and it prints.**
 - **The exported program** runs the same code (`NutTraps`, embedded and written into the exported class, as `Threads`
   is), refusing and warning as the node does.
 
+*Proposed* (22 December 2026; [kerf-features.md](kerf-features.md), step 5): **text along a path, and a font from a file.** Both
+are choices of the one Text node, whose defaults, and so every Text there was, are as they were.
+
+- **The path is a sketch**, whose plane says which way up the letters go; a solid's edges are Projected into one. Kerf lays
+  the letters out and Swarf puts each on the path (`Lettering`, C9), as Kerf puts those past a path's end somewhere without a
+  word. An open path runs as drawn. A closed one is read from its top, clockwise, letters outside; the other way, from its
+  bottom, letters inside, so either reads from left to right. Text that doesn't fit is **refused**, and letters that lie on one
+  another at a tight bend are joined and **warned** of.
+- **A font file is a file like an import's** (D19): in the document, or by path, with the same warnings and the same rule for
+  what is read (C28). Importing one makes a Text in it. A collection's font is chosen by its full name; with none named, its
+  first is used and that is **warned** of, with the names there are.
+
 *Proposed* (22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
 

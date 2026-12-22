@@ -463,7 +463,10 @@ radius left = 8 mm                            # or a value written here
   warns (`swarf.hole-cuts-behind`). Drill from the outside, or use a cylinder and a Cut there.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down, plane) gives the letters as a sketch: give it a face as its `plane` and extrude it with `result=Join` to
-  emboss, or `result=Cut` to engrave.
+  emboss, or `result=Cut` to engrave. `lies=Along a path` with `path` (a sketch: an open line or one closed shape) runs it
+  along that, `across` its start, middle or end (a closed one's top), `sits` on, astride or under it, `shift` further on,
+  `reverse` from the other end, or round the inside of a closed one from its bottom; text that doesn't fit is refused
+  (`swarf.text-past-path`). A font file is brought in with the import tool, as a Text in it (`source=A file`).
 - **Sketches:** every sketch is a `sketch.drawn`. Start one from a starter by name, its sizes as arguments:
   `Rectangle` (width, height), `Circle` (diameter), `Polygon` (sides, radius to its corners), `Slot` (centres, radius:
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), `Trapezoid` (width,

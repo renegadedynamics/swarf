@@ -21,6 +21,7 @@ undo takes it out again.
 | STL (`.stl`), 3MF (`.3mf`) | a mesh, with a report of its health | **Import mesh** |
 | SVG (`.svg`), DXF (`.dxf`) | a sketch, to extrude | **Import drawing** |
 | PNG (`.png`), JPEG (`.jpg`, `.jpeg`) | a picture to draw over, never part of the model | **Reference image** |
+| A font (`.ttf`, `.otf`, `.ttc`) | text in that font, [to emboss or engrave](/swarf/how-to/engrave-or-emboss-text/) | **Text** |
 
 A picture has a page of its own: [Draw over a picture](/swarf/how-to/draw-over-a-picture/).
 

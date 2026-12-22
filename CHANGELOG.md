@@ -9,6 +9,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **Text along a path, and in a font from a file.** A Text can follow a sketch's line, arc or spline, or go round a closed
+  shape: on it, astride it or under it, and on the inside, reading from left to right. Its font can be a file (.ttf, .otf or .ttc; drop one on
+  the window), kept in the document, so it looks the same on another computer and in the browser.
 - **More shapes in sketches.** **Chamfer corners** beside Round corners; a **Trapezoid** starter; **Superellipse**, a squircle;
   **Hull**, the shape a band stretched round everything drawn would make; **Full round**, the end of a shape rounded or
   scooped right across; and **Line to shape**, which gives lines and curves a width, with sharp or round corners and ends.
