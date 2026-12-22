@@ -117,7 +117,9 @@ far the profile reaches towards its inside, and how near the rail comes.
   start**.
 - **"The sections are drawn at different heights":** with **At the start**, the path says where each goes, so draw them all on
   XY. To put them where you drew them, choose **Where it is**.
-- **"Between sections 2 and 3 the sweep swells":** add a section between those two, or make them change more gradually.
+- **"Between sections 2 and 3 the sweep pinches in to 0.07 mm thick" (or swells):** add a section between those two, or make them change more gradually.
+- **"Section 2 is drawn the same way round as section 1":** with **Where it is** and a rail, turn each section as the rail turns
+  the profile there. **At the start** turns them for you.
 - **"The Rail doesn't run beside the whole path":** the rail stops short, runs past, or drifts ahead of the path. Make it a copy of the
   path moved square to it.
 
