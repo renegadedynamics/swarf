@@ -303,6 +303,12 @@ internal static partial class ExportSweep
             return kerf.Diagnostics.FirstOrDefault(d => d.IsError)?.Code.Value ?? kerf.Error.Code.Value;
         }
 
+        // Kerf's refusal as Swarf throws it (KerfRefused), whose type is the exported program's own copy.
+        if (e.GetType().Name == nameof(KerfRefused) && e.GetType().GetProperty(nameof(KerfRefused.Error))?.GetValue(e) is Kerf.Diagnostic error)
+        {
+            return error.Code.Value;
+        }
+
         return e is InvalidOperationException && KerfFailure().Match(e.Message) is { Success: true } m ? m.Groups[1].Value : null;
     }
 

@@ -22,11 +22,17 @@
       "id": "budghipqny",
       "operation": "op.loft",
       "arguments": {
-        "ruled": {
-          "boolean": false
+        "between": {
+          "choice": "smooth"
         },
         "joins": {
           "choice": "shape"
+        },
+        "start": {
+          "choice": "free"
+        },
+        "end": {
+          "choice": "free"
         },
         "result": {
           "choice": "new"

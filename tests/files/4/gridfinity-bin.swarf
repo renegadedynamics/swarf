@@ -993,8 +993,8 @@
         "sections": {
           "node": "v2hp2ce4zc"
         },
-        "ruled": {
-          "boolean": true
+        "between": {
+          "choice": "straight"
         }
       }
     },
@@ -2082,8 +2082,8 @@
         "sections": {
           "node": "v3gqbvn9cs"
         },
-        "ruled": {
-          "boolean": true
+        "between": {
+          "choice": "straight"
         }
       }
     },
