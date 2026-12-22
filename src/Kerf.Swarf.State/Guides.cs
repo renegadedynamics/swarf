@@ -51,42 +51,57 @@ public static class Guides
             return null;
         }
 
-        return Kept.GetValue(result, _ => new Made(Safely(() =>
+        object? along = result switch
         {
-            var box = Boxes.Of((Shape)shown.Shape).Box;
-            var (dx, dy, dz) = (box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y, box.Maximum.Z - box.Minimum.Z);
-            // Never so small that Kerf can't make it, where what's shown is a speck.
-            var thin = Math.Max(1e-3, Math.Sqrt(dx * dx + dy * dy + dz * dz) / 500);
-            var reverse = result is VectorValue && Literals.Value(Given(n, "reverse") ?? new Literal(new BooleanValue(false)), Registry.Default) is BooleanValue { Boolean: true };
-            object? along = result switch
+            CurveValue made => made.Segments,
+            _ => Value(s, node, n.Arguments.GetValueOrDefault("curve")) switch
             {
-                CurveValue made => made.Segments,
-                _ => Value(s, node, n.Arguments.GetValueOrDefault("curve")) switch
-                {
-                    CurveValue c => c.Segments,
-                    EdgesValue e => e.Edges,
-                    SketchValue k => k.Sketch,
-                    _ => null,
-                },
-            };
-            var parts = new List<Shape>();
-            if (along is not null)
-            {
-                var course = SpaceCurves.CourseOf(along, reverse);
-                var (start, next) = (course.At(0), course.At(Math.Min(course.Length, course.Length * 1e-4)));
-                var (h, way) = (Arrow * thin, new Vector3D(next.X - start.X, next.Y - start.Y, next.Z - start.Z));
-                var unit = way * (1 / Math.Sqrt(way.X * way.X + way.Y * way.Y + way.Z * way.Z));
-                var middle = new Point3D(start.X + unit.X * h / 2, start.Y + unit.Y * h / 2, start.Z + unit.Z * h / 2);
-                parts.Add((Shape)(Placement.FromFrame(Frame3D.At(middle, zDirection: unit)) * (Part)new Cone(4 * thin, 0, h)).Shape);
-            }
+                CurveValue c => c.Segments,
+                EdgesValue e => e.Edges,
+                SketchValue k => k.Sketch,
+                _ => null,
+            },
+        };
 
-            if (result is VectorValue at)
-            {
-                parts.Add((Shape)(Placement.Translation(at.ToVector()) * (Part)new Sphere(5 * thin)).Shape);
-            }
+        // Kept for the result while its curve and the shape it is shown on are the same: the mark is sized by that shape, and
+        // a selection may come in after the point that was taken from it.
+        if (!Marks.TryGetValue(result, out var kept) || !ReferenceEquals(kept.Along, along) || !ReferenceEquals(kept.On, shown))
+        {
+            kept = new Marked(Safely(() => Marking(n, result, along, shown)), along, shown);
+            Marks.AddOrUpdate(result, kept);
+        }
 
-            return new Part(parts);
-        }))).Part;
+        return kept.Part;
+    }
+
+    private sealed record Marked(Part? Part, object? Along, ModelShape On);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, Marked> Marks = new();
+
+    private static Part Marking(Node n, Value result, object? along, ModelShape shown)
+    {
+        var box = Boxes.Of((Shape)shown.Shape).Box;
+        var (dx, dy, dz) = (box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y, box.Maximum.Z - box.Minimum.Z);
+        // Never so small that Kerf can't make it, where what's shown is a speck.
+        var thin = Math.Max(1e-3, Math.Sqrt(dx * dx + dy * dy + dz * dz) / 500);
+        var reverse = result is VectorValue && Literals.Value(Given(n, "reverse") ?? new Literal(new BooleanValue(false)), Registry.Default) is BooleanValue { Boolean: true };
+        var parts = new List<Shape>();
+        if (along is not null)
+        {
+            var course = SpaceCurves.CourseOf(along, reverse);
+            var (start, next) = (course.At(0), course.At(course.Length * 1e-4));
+            var (h, way) = (Arrow * thin, new Vector3D(next.X - start.X, next.Y - start.Y, next.Z - start.Z));
+            var unit = way * (1 / Math.Sqrt(way.X * way.X + way.Y * way.Y + way.Z * way.Z));
+            var middle = new Point3D(start.X + unit.X * h / 2, start.Y + unit.Y * h / 2, start.Z + unit.Z * h / 2);
+            parts.Add((Shape)(Placement.FromFrame(Frame3D.At(middle, zDirection: unit)) * (Part)new Cone(4 * thin, 0, h)).Shape);
+        }
+
+        if (result is VectorValue at)
+        {
+            parts.Add((Shape)(Placement.Translation(at.ToVector()) * (Part)new Sphere(5 * thin)).Shape);
+        }
+
+        return new Part(parts);
     }
 
     // A guide that Kerf refuses to build (a path it can't sweep a tube along) is left undrawn: it is only a picture of an
