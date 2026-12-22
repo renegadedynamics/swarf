@@ -9563,14 +9563,17 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   - *Nothing false is stated.* That the start moved, and where the old one is now, is stated only where numbers and shape agree
     and no other reading fits. Else the warning says that whether it is the same can't be told: so for a turned
     rectangle, which looks the same from two corners.
-  - *Where the edges are numbered afresh* (a hole or a rounded corner added above), the start is the same only where the run is
-    plainly where it was, and is a shape that fits itself no other way; or where its edges are in the same order among
-    themselves and lie so and no other way. **Otherwise it says that it can't be told.** A rectangle fits itself turned by half, so a
-    hole put in a plain plate says it, though nothing moved: a plate turned by half and then given the hole looks just the
-    same, and a warning mustn't be cleared by an edit elsewhere.
-  - *It lasts until it is remembered anew.* A memory isn't renewed when a check passes, so what is compared is the model now with
-    the model as remembered, however many edits lie between. A bracket given a hole (nothing said), then made longer in a later
-    edit, says then that it can't be told.
+  - *A run that lies just where it was remembered is the one that was accepted* (owner's coordinator, 22 December 2026): every corner
+    in place, the same way round, from the same point. Then nothing is said, whatever the edges' numbers say, so a hole, a pocket or a
+    boss put in a plain plate is no warning: it is too common an edit, and a warning for nothing there teaches makers to pass over the
+    real ones. The same for a meeting where the curve, the places, their count and the number are as remembered. One exception, for a start: where the
+    edges are numbered as they were and show the part turned onto itself (a rectangle turned by half, and nothing else), it is still said.
+  - *Where the edges are numbered afresh* and the run doesn't lie so (a rounded corner, or a hole and then another size), the start is
+    the same only where the run is plainly where it was, and is a shape that fits itself no other way; or where its edges are in the
+    same order among themselves and lie so and no other way. **Otherwise it says that it can't be told.**
+  - *It lasts until it is remembered anew, or is again as it was.* A memory isn't renewed when a check passes, so what is compared is the
+    model now with the model as remembered, however many edits lie between. A plate given a hole (nothing said), then made longer in the
+    same edit or a later one, says then that it can't be told.
   - *A start part-way along an edge* (a slot's rounded end) slides as the part is turned. Up to a hundredth of the loop's length (or
     a quarter of the edge, if less) says nothing; more does.
   - *A loop of one edge* is told by how far round from the edge's own end it starts. A circle has no corner, so only the way it runs is
@@ -9588,8 +9591,11 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
     none silently; 2,036 didn't, of which 400 said "can't be told" and none that it moved. In those, all but
     16 list an outline's points afresh.
     Silent still:
-    - A block that looks the same turned round (a rectangle), made another way *and* turned by half or a quarter, where every edge gets the
-      number of the edge that was there before: 48 of 1,632 such edits. The new part lies just where the old one did.
+    - A block that looks the same turned round (a rectangle), made another way *and* turned by half or a quarter: 1,008 of 1,632 such
+      edits. The new part lies just where the old one did.
+    - A plate that looks the same turned round, turned by half (or a square one by a quarter) *and* given a hole: it lies just where it did
+      when it was accepted. The turn alone is said; the hole then takes the warning away.
+    - A meeting on a part turned onto itself, where every place is where one was and the one taken is where it was.
     - A round edge spun about its own axis: it starts at the same place in the model, on another part of the rim.
     - A typed comb moved by a pitch and a bit is, point for point, one that lost its first tooth, gained a last and moved by
       the bit. Moved by a pitch exactly, it is said; by a little more, it isn't. So such a warning, not yet accepted, goes if the comb itself is then moved.

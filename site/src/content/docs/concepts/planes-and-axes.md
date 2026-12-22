@@ -105,14 +105,15 @@ Moving a part, or changing its size, doesn't set this off unless the start reall
 move it: a box's top starts at another of its corners after a quarter or a half turn.
 
 **Sometimes it can't tell,** and says that too. Swarf knows a corner by the part's edges, and some edits number those afresh: a hole
-or a rounded corner added, a sketch's points listed in another order, a part made another way. The warning then says that whether
-the start is the same can't be told, even if nothing moved. It stays, through later edits, until you look and click **Remember
-where it starts**.
+added, a sketch's points listed in another order, a part made another way. While the curve lies just where it did, nothing is said. Once the
+part is resized too, in the same edit or a later one, the warning says that whether the start is the same can't be told. A corner rounded
+may say so at once. It stays until you look and click **Remember where it starts**, or put the part back.
 
 **What it doesn't see:**
 
 - A round edge has no corners. Spin a pin about its own axis, and its rim still starts at the point furthest towards +X.
-- A rectangular block remade another way and turned by half in one go may look just like the old one, and then nothing is said.
+- A rectangular plate turned by half and then drilled, or remade another way, lies just where the old one did, and then nothing is said. (The turn
+  alone is.)
 - A zigzag of typed points, moved along by a little more than its own spacing, crosses the face at the next tooth. Swarf takes it for the
   same tooth.
 - Where a curve meets a face more than 256 times, Swarf warns only if the number of places changes, or the number you chose. Check
