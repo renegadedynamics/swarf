@@ -30,11 +30,6 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   and the rest brought in, where the whole document was called damaged, and a BREP is refused, saying which body it is.
 - **Exported C# refuses a STEP that holds no solid**, as Import STEP does.
 
-### Fixed
-
-- **Exported C# that wouldn't compile outside Swarf's own tests.** Code for a graph whose selector remembers a face, or
-  that imports an STL with no unit chosen, named two things in Swarf itself.
-
 ## 0.12.0 (not yet released)
 
 The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0.12 is built on Kerf 0.12, and a later

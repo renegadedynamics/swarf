@@ -163,7 +163,7 @@ internal static partial class ExportSweep
     /// <see cref="InvalidProgramException"/> saying why.</summary>
     public static List<object?> Build(IReadOnlyList<string> programs) => Build(programs, null);
 
-    // What the programs are compiled against, every assembly the test process can load: read once, as reading them for
+    // What the programs are compiled against, .NET and Kerf alone (Alone): read once, as reading them for
     // each build churned about 500 MB of memory a build.
     internal static readonly Lazy<MetadataReference[]> References = new(() =>
         [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Where(Alone).Select(p => MetadataReference.CreateFromFile(p))]);
