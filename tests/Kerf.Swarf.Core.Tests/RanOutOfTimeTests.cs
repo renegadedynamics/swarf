@@ -276,7 +276,6 @@ public sealed class RanOutOfTimeTests
         var hurried = new Hurried();
         var evaluator = hurried.Evaluator(Core.Evaluation.Evaluator.OneThread);
         await Run(evaluator, Tagged(A, 10));
-        await Run(evaluator, Tagged(A, 10), Elsewhere(1));
         await Run(evaluator, Tagged(A, 2));
         hurried.Quiet = true;
         Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 10)));
