@@ -408,6 +408,7 @@ public sealed class LoftEndTests
         Assert.Equal("modeling.loft-not-proved", error.Code);
         Assert.StartsWith("Kerf ran out of time", error.Message, StringComparison.Ordinal);
         Assert.Contains("Choose a longer Try for", error.Try, StringComparison.Ordinal);
+        Assert.True(error.RanOutOfTime); // so it is never remembered as the loft's result (RanOutOfTimeTests)
         Assert.True(Lofts.Made(items, options with { TimeLimit = TimeSpan.FromSeconds(20) }).IsSuccess);
         var (longer, _) = await Made(FromABall("curvature", ("try-for", Choice("10-minutes"))));
         var (usual, _) = await Made(FromABall("curvature"));
@@ -543,5 +544,191 @@ public sealed class LoftEndTests
         var knob = grip.At(taper);
         double Out(Point3D p) => Math.Max(Math.Abs(p.X), Math.Abs(p.Y));
         Assert.Equal(10 - grip.Radius * Math.Sin(taper * Math.PI / 180), Out(knob), 6);
+    }
+
+    // How far a loft's side leans off square a hundredth of the way up it, over how far it leans half way up: near 1, all of
+    // the turn is made at once, which looks like a crease.
+    private static double TurnedAtOnce(Part part, double from, double height)
+    {
+        double Lean(double z)
+        {
+            var face = part.Faces().First(f => Math.Abs(f.NormalAt(0.4, 0.5).Z) < 0.99);
+            var up = face.PositionAt(0.4, 1).Z > face.PositionAt(0.4, 0).Z;
+            var (low, high) = (0.0, 1.0);
+            for (var n = 0; n < 60; n++)
+            {
+                var middle = (low + high) / 2;
+                (low, high) = face.PositionAt(0.4, up ? middle : 1 - middle).Z < z ? (middle, high) : (low, middle);
+            }
+
+            return Math.Asin(Math.Abs(face.NormalAt(0.4, up ? low : 1 - low).Z));
+        }
+
+        return Lean(from + height / 100) / Lean(from + height / 2);
+    }
+
+    [Theory]
+    [InlineData("square", "smooth")]
+    [InlineData("square", "no-bulge")]
+    [InlineData("tangent", "smooth")]
+    public async Task A_weight_too_small_to_see_is_said_to_look_like_a_crease(string kind, string between)
+    {
+        var (box, square, disc) = (Box(20, 20, 10), Rect(20, 20), Disc(6));
+        Node[] Nodes(double weight) => [box, square, disc, Sections(At(square, 5), At(disc, 30)), Loft([("between", Choice(between)), ("start", Choice(kind)), ("start-weight", Plain(weight)),
+            .. kind == "tangent" ? new (string, Argument)[] { ("start-faces", Select("faces", Ref(box), ".GroupBy(Axis.Z)[1]")) } : []])];
+        foreach (var weight in new[] { 1e-6, 0.001, 0.01 })
+        {
+            var (part, value) = await Made(Nodes(weight));
+            Assert.True(TurnedAtOnce(part, 5, 25) > 0.9);
+            var said = Assert.Single(value.Warnings, w => w.Code == Lofts.EndAbrupt);
+            Assert.False(said.Unexplained);
+            Assert.StartsWith($"With a weight of {NumberFormat(weight)}, the loft runs as asked at the first section for so short a way that any turn", said.Message, StringComparison.Ordinal);
+        }
+
+        foreach (var weight in new[] { 0.1, 0.5, 1 })
+        {
+            var (part, value) = await Made(Nodes(weight));
+            Assert.True(TurnedAtOnce(part, 5, 25) < 0.8);
+            Assert.DoesNotContain(value.Warnings, w => w.Code == Lofts.EndAbrupt);
+        }
+    }
+
+    private static string NumberFormat(double x) => x.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture);
+
+    [Fact]
+    public async Task A_nose_of_too_small_a_weight_is_said_to_be_as_good_as_sharp()
+    {
+        var disc = Disc(10);
+        var (_, value) = await Made(disc, Sections(At(disc, 0), Point(0, 0, 20)), Loft(("end", Choice("square")), ("end-weight", Plain(0.01))));
+        var said = Assert.Single(value.Warnings, w => w.Code == Lofts.EndAbrupt);
+        Assert.Contains("at the last section for so short a way that its nose is as good as sharp", said.Message, StringComparison.Ordinal);
+    }
+
+    private static Notice Bulging(Value value) => Assert.Single(value.Warnings, w => w.Code == "modeling.loft-overshoot");
+
+    [Fact]
+    public async Task A_loft_that_doesnt_bulge_and_strays_all_the_same_isnt_told_to_choose_that()
+    {
+        // The last two discs moved aside while the loft grows: Don't bulge strays, by Kerf's measure 26%.
+        var (small, wide) = (Disc(3), Disc(10));
+        var (up, top) = (At(wide, 10), At(wide, 30));
+        Node Aside(Node sketch) => Node("op.move", ("shape", Ref(sketch)), ("by", Vector(15, 0, 0)));
+        var (_, shifted) = await Made(small, wide, up, top, Sections(At(small, 0), Aside(up), Aside(top)), Loft(("between", Choice("no-bulge"))));
+        var said = Bulging(shifted).Try!;
+        Assert.DoesNotContain("choose Don't bulge", said, StringComparison.Ordinal);
+        Assert.Contains("Don't bulge can't always hold it", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("Start", said, StringComparison.Ordinal); // both ends are Free
+
+        // Leaning out by a negative taper, where the lean is what carries it out.
+        var square = Rect(20, 20);
+        var (_, leaning) = await Made(square, small, Sections(At(square, 0), At(small, 25)), Loft(("between", Choice("no-bulge")), ("start", Choice("square")), ("start-taper", Deg(-30))));
+        said = Bulging(leaning).Try!;
+        Assert.DoesNotContain("choose Don't bulge", said, StringComparison.Ordinal);
+        Assert.Contains("if Start is what carries it out", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_smaller_weight_is_advised_only_where_it_is_smaller_and_where_the_loft_strays_beside_that_end()
+    {
+        // The nose at the point is within its sections, and Kerf's figure for it (2.99) is more than the weight it has: what
+        // strays is between the first two sections.
+        var (big, small) = (Sketch(Sketching.Starters.RoundedRectangle(20, 20, 4)), Sketch(Sketching.Starters.RoundedRectangle(12, 12, 2)));
+        foreach (var weight in new double?[] { null, 2.99 })
+        {
+            var (_, value) = await Made(big, small, Sections(At(big, 0), At(small, 15), Point(0, 0, 20)),
+                Loft([("between", Choice("no-bulge")), ("end", Choice("square")), .. weight is { } w ? new (string, Argument)[] { ("end-weight", Plain(w)) } : []]));
+            Assert.DoesNotContain("a weight of", Bulging(value).Try, StringComparison.Ordinal);
+        }
+
+        // Where the weight is what does it, the figure is given, and it works.
+        var (square, disc) = (Rect(20, 20), Disc(6));
+        Node[] Nodes(double weight) => [square, disc, Sections(At(square, 0), At(disc, 25)), Loft(("between", Choice("no-bulge")), ("start", Choice("square")), ("start-weight", Plain(weight)))];
+        var figure = System.Text.RegularExpressions.Regex.Match(Bulging((await Made(Nodes(5))).Value).Try!, @"^Give Start a weight of ([\d.]+) or less");
+        Assert.True(figure.Success);
+        var (_, quiet) = await Made(Nodes(double.Parse(figure.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.DoesNotContain(quiet.Warnings, w => w.Code == "modeling.loft-overshoot");
+    }
+
+    [Fact]
+    public async Task Square_at_a_point_off_the_middle_leans_and_along_Z_doesnt_as_the_guide_says()
+    {
+        var disc = Disc(10);
+        async Task<Vector3D> Nose(string end)
+        {
+            var (part, _) = await Made(disc, Sections(At(disc, 0), Point(9, 0, 20)), Loft(("end", Choice(end))));
+            foreach (var face in part.Faces())
+            {
+                foreach (var v in new[] { 0.0, 1 })
+                {
+                    if (face.PositionAt(0.4, v) is var p && Math.Abs(p.X - 9) + Math.Abs(p.Y) + Math.Abs(p.Z - 20) < 1e-7)
+                    {
+                        return face.NormalAt(0.4, v == 0 ? 1e-6 : 1 - 1e-6);
+                    }
+                }
+            }
+
+            throw new Xunit.Sdk.XunitException("no nose");
+        }
+
+        // Along the line from the disc's middle to the point: (9, 0, 20) made one long.
+        var square = await Nose("square");
+        Assert.Equal(9 / Math.Sqrt(481), square.X, 3);
+        Assert.Equal(1, (await Nose("along")).Z, 5);
+        Assert.Contains("Along a direction, such as Z", Registry.Default["op.loft"].Parameter("end")!.Documentation, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_curvature_end_not_proved_for_a_reason_other_than_time_isnt_said_to_fold()
+    {
+        // A spline with three of its points crowded together, lofted up and then carried on from that very section: Kerf
+        // finds nothing wrong at any point it measures, but can't prove the curvature between them, however long it has.
+        Node[] Nodes(string spline, string start)
+        {
+            var (wave, disc) = (Sketch($"spline w {spline}\nline l (-10, 0) (10, 0)"), Disc(4));
+            var block = Sections(At(wave, 0), At(wave, 10));
+            var below = Node("op.loft", ("sections", Ref(block)), ("between", Choice("straight")));
+            return [wave, disc, block, below, Sections(At(wave, 10), Node("op.move", ("shape", Ref(disc)), ("by", Vector(0, 4, 20)))),
+                Loft(("start", Choice(start)), ("start-faces", Select("faces", Ref(below))))];
+        }
+
+        const string crowded = "(-10, 0) (-9.7, 7) (-9.6, 10) (-9.57, 4) (4, 7) (8, 5) (10, 0)";
+        var error = await Refused(Nodes(crowded, "curvature"));
+        Assert.Equal("modeling.loft-not-proved", error.Code);
+        Assert.DoesNotContain("fold", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Kerf couldn't prove that the loft bends as the faces do at the first section", error.Message, StringComparison.Ordinal);
+        Assert.False(error.RanOutOfTime);
+
+        // And both ways out it names build.
+        Assert.StartsWith("Make that end Carry on faces, without their curvature", error.Try, StringComparison.Ordinal);
+        await Made(Nodes(crowded, "tangent"));
+        Assert.Contains("points crowded together, space them out", error.Try, StringComparison.Ordinal);
+        await Made(Nodes("(-10, 0) (-9, 8) (0, 6) (9, 8) (10, 0)", "curvature"));
+    }
+
+    [Fact]
+    public async Task A_huge_weight_or_a_direction_all_but_in_the_plane_is_blamed_before_the_sections()
+    {
+        var (square, disc) = (Rect(20, 20), Disc(6));
+        var heavy = await Refused(square, disc, Sections(At(square, 0), At(disc, 25)), Loft(("start", Choice("square")), ("start-weight", Plain(1e6))));
+        Assert.Matches("^The Start weight of 1,?000,?000 carries the loft a long way before it turns, so it may fold", heavy.Message);
+        Assert.Contains("Make the Start weight much less", heavy.Try, StringComparison.Ordinal);
+
+        var angle = 0.08 * Math.PI / 180;
+        var flat = await Refused(disc, Sections(At(disc, 0), At(disc, 30)),
+            Loft(("end", Choice("along")), ("end-direction", Call("axis.along", ("point", Vector(0, 0, 0)), ("direction", Vector(Math.Cos(angle), 0, Math.Sin(angle))))), ("end-weight", Plain(0.5))));
+        Assert.StartsWith("The End direction is only 0.08° off the section's own plane", flat.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_outline_partly_off_the_sides_is_told_to_check_the_outline()
+    {
+        // Flush with the box on three sides, the fourth across its top.
+        var (box, half, disc) = (Box(20, 20, 10), Rect(10, 20), Disc(4));
+        var up = At(half, 5);
+        var error = await Refused(box, half, disc, up, Sections(Node("op.move", ("shape", Ref(up)), ("by", Vector(5, 0, 0))), At(disc, 25)),
+            Loft(("start", Choice("tangent")), ("start-faces", Select("faces", Ref(box)))));
+        Assert.Equal("modeling.loft-face-in-section", error.Code);
+        Assert.StartsWith("Part of the section's outline at the first section lies on none of the faces chosen but one in the section's own plane", error.Message, StringComparison.Ordinal);
+        Assert.Contains("check the whole outline runs along that face's edges", error.Try, StringComparison.Ordinal);
     }
 }

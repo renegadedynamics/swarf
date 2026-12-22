@@ -288,21 +288,30 @@ public static class Explain
         new(["op.loft"], ["modeling.loft-not-proved"], c =>
             c.Value("modeling.loft-not-proved", "time-limit") is { } limit
                 ? ($"Kerf ran out of time ({(limit < 60 ? $"{limit:0} seconds" : $"{limit / 60:0} minutes")}) proving that the loft bends as the faces do {AtSection(c, "modeling.loft-not-proved")}, so it was refused rather than shown unproved. Nothing was found wrong with it.",
-                   limit < 600 ? "Choose a longer Try for (under More options). A busy computer takes longer, so the same loft may build when it is quiet."
-                               : "Try again when the computer is quiet, or make that end Carry on faces, without their curvature, which needs no such proof.")
+                   limit < 600 ? "Choose a longer Try for (under More options). A busy computer takes longer, so the same loft may build when it is quiet: Try again, in the inspector, tries it as it is."
+                               : "When the computer is quiet, choose Try again in the inspector; or make that end Carry on faces, without their curvature, which needs no such proof.")
                 : Lighter(c, "modeling.loft-not-proved") is { } lighter
                     ? ("The loft goes on too far before it turns, so it may fold through itself, and it was refused.", lighter)
+                : c.Value("modeling.loft-not-proved", "section") is not null
+                    // The proof of a curvature end given up for a reason of its own (Kerf's decisions 3210 to 3218), never for
+                    // time: Kerf names the section only there, and a possible fold by its place. Nothing folds, so neither the
+                    // weight nor the other sections are to blame.
+                    ? ($"Kerf couldn't prove that the loft bends as the faces do {AtSection(c, "modeling.loft-not-proved")}, so it was refused rather than shown unproved. It found nothing wrong where it looked, and more time wouldn't help.",
+                       "Make that end Carry on faces, without their curvature, which needs no such proof. Or draw the section exactly on the edges of the faces it carries on; if it is, and a spline in it has points crowded together, space them out.")
+                : Overdone(c) is { } overdone
+                    ? ($"{overdone.Why}, so it may fold through itself, and it was refused.", overdone.Try)
                     : ("Kerf couldn't show that the loft doesn't fold through itself: somewhere it bends too sharply to tell. So it was refused, as its solid may be wrong.",
                        "Add a section between the ones that change most, turn the sections alike, or make it Straight between sections. Kerf's words below say near where.")),
         new(["op.loft"], ["construction.loft-folds"], c => Lighter(c, "construction.loft-folds") is { } lighter
             ? ("The loft goes on too far before it turns, so it folds back through itself, and it was refused.", lighter)
+            : Overdone(c) is { } overdone ? ($"{overdone.Why}, so it folds back through itself, and it was refused.", overdone.Try)
             : null),
         new(["op.loft"], ["modeling.loft-face-off-section"], c =>
             ($"The loft can't carry on the faces chosen {AtSection(c, "modeling.loft-face-off-section")}: part of the section's outline isn't on any of them{(c.Value("modeling.loft-face-off-section", "distance") is { } far ? $" (it is {Operations.FeatureDepth.Millimetres(far)} away at the nearest)" : "")}.",
              "Choose every face the section's outline lies along, and draw the section exactly on their edges, on the solid as it is now. Or make that end Square to the section, which needs no faces.")),
         new(["op.loft"], ["modeling.loft-face-in-section"], c =>
-            ($"The faces chosen lie in the section's own plane {AtSection(c, "modeling.loft-face-in-section")}, so carrying them on would take the loft out sideways, along the section.",
-             "Choose the faces round the outside of the section (the sides that meet it), not the face it is drawn on; and draw the section's outline along that face's edges, not inside them.")),
+            ($"Part of the section's outline {AtSection(c, "modeling.loft-face-in-section")} lies on none of the faces chosen but one in the section's own plane, and carrying that on would take the loft out sideways, along the section.",
+             "Choose the faces round the outside of the section (the sides that meet it), not the face it is drawn on; and check the whole outline runs along that face's edges, as a part inside them, or off them by a hair, has no side to carry on.")),
         new(["op.loft"], ["modeling.loft-faces-disagree"], c =>
             ($"Two of the faces chosen lie along the same part of the section {AtSection(c, "modeling.loft-faces-disagree")} and go different ways from it, so which one the loft should carry on can't be told.",
              "Choose only the face to carry on there, and leave the other out.")),
@@ -314,6 +323,7 @@ public static class Explain
              "Choose only the faces on the far side of the section from the loft.")),
         new(["op.loft"], ["modeling.loft-inexact"], c =>
             ($"The loft couldn't be made to run as asked {AtSection(c, "modeling.loft-inexact")} closely enough to be right, so it was refused.",
+             c.Number("start-weight") < 0.1 || c.Number("end-weight") < 0.1 ? "Give that end a weight of 0.1 or more: with less it turns too sharply to follow." :
              "Make that end Carry on faces without their curvature, or Square to the section; or draw the section with fewer, simpler curves.")),
         new(["op.loft"], ["modeling.loft-direction-not-along"], c =>
             ($"The direction given {AtSection(c, "modeling.loft-direction-not-along")} runs along the section, not out of it, so the loft can't go that way.",
@@ -512,8 +522,12 @@ public static class Explain
         // Its `largest` is a share of the largest section's size, not a length (it was once said here in millimetres).
         new(["op.loft"], ["modeling.loft-overshoot"], c =>
             ($"The loft strays past its sections between them{(c.Value("modeling.loft-overshoot", "largest") is { } l ? $", by {Share(l)} of the largest section's size" : "")}: its sides curve further out, or in, than the sections it was drawn through.",
-             (Eased(c, "start") ?? Eased(c, "end")) is { } eased ? $"Give {eased}, which keeps it between them, or make it Straight between sections."
-                 : "If that isn't meant, space the sections more evenly or add one where it strays; choose Don't bulge between sections, or Straight; or, where Start or End isn't Free, give that end a smaller weight.")),
+             NotStraying(c))),
+        // An end whose weight is too small to see (Lofts.Held says how small, and why it is warned of and not refused).
+        new(["op.loft"], [Operations.Lofts.EndAbrupt], c =>
+            ($"With a weight of {Weight(c.Value(Operations.Lofts.EndAbrupt, "weight") ?? 0)}, the loft runs as asked {AtSection(c, Operations.Lofts.EndAbrupt)} for so short a way that " +
+             (c.Value(Operations.Lofts.EndAbrupt, "point") is 1 ? "its nose is as good as sharp." : "any turn it makes there looks like a crease."),
+             "Give that end a weight of 0.1 or more; 1 is the usual pace.")),
         new(["op.loft"], ["modeling.loft-end-shortened"], c =>
             ($"Bending as the faces do at the usual pace would carry the loft far past its sections {AtSection(c, "modeling.loft-end-shortened")}, so it turns sooner there{(c.Value("modeling.loft-end-shortened", "weight") is { } w ? $", with a weight of {Weight(w)}" : "")}. It still bends as they do at the section.",
              "If the shape is right, nothing needs doing: giving that end that weight says it is meant. A weight of 1 makes the shape it would have had.")),
@@ -993,12 +1007,63 @@ public static class Explain
         };
     }
 
-    // The weight that keeps a loft that doesn't bulge between its sections, where Kerf gives one for this end.
+    // What carries a loft too far where Kerf offers no weight that builds (it stops looking when the search costs too much):
+    // a weight far past the usual, or a direction all but in the section's plane. Else null, and the sections are to blame.
+    private static (string Why, string Try)? Overdone(Case c)
+    {
+        foreach (var (end, name) in Ends)
+        {
+            if (c.Number($"{end}-weight") is { } w && w > 10)
+            {
+                return ($"The {name} weight of {NumberValue.Format(w)} carries the loft a long way before it turns", $"Make the {name} weight much less: 1 is the usual pace.");
+            }
+
+            if (TryInput(c, $"{end}-direction") is AxisValue { Axis.Direction: var d } && TryInput(c, "sections") is ListValue { Items: { Count: > 0 } items } &&
+                items[end == "start" ? 0 : ^1] is SketchValue { Sketch: var sketch } && sketch.Faces() is [var face] && face.NormalAt() is var n &&
+                Math.Asin(Math.Min(1, Math.Abs(d.X * n.X + d.Y * n.Y + d.Z * n.Z))) * 180 / Math.PI is var off && off < 1)
+            {
+                return ($"The {name} direction is only {off.ToString("0.##", CultureInfo.InvariantCulture)}° off the section's own plane, so the loft sets off almost sideways",
+                        "Choose a direction that crosses the section's plane more squarely: its normal, or a line leaning off that.");
+            }
+        }
+
+        return null;
+    }
+
+    private static readonly (string Key, string Name)[] Ends = [("start", "Start"), ("end", "End")];
+
+    // What keeps a loft between its sections: never the choice it already has, nor a weight that wouldn't change it.
+    private static string NotStraying(Case c)
+    {
+        if ((Eased(c, "start") ?? Eased(c, "end")) is { } eased)
+        {
+            return $"Give {eased}, which keeps it between them there, or make it Straight between sections.";
+        }
+
+        var ends = Ends.Where(e => TryInput(c, e.Key) is ChoiceValue { Choice: not "free" }).Select(e => e.Name).ToList();
+        var ease = ends.Count == 0 ? "" : $"; or, if {string.Join(" or ", ends)} is what carries it out, give that end a smaller weight or lean, or make it Free";
+        return (TryInput(c, "between") as ChoiceValue)?.Choice switch
+        {
+            "no-bulge" => $"Don't bulge can't always hold it where the sections turn, move sideways or change shape. If that isn't meant, make neighbouring sections more alike, add one where it strays, or choose Straight between sections{ease}.",
+            "straight" => "If that isn't meant, make neighbouring sections more alike, or add one where it strays.",
+            _ => $"If that isn't meant, space the sections more evenly or add one where it strays; choose Don't bulge between sections, or Straight{ease}.",
+        };
+    }
+
+    // The weight that keeps a loft that doesn't bulge between its sections, where Kerf gives one for this end, the straying is
+    // beside that end (Kerf gives a figure for each end, wherever the loft strays most) and its weight is more than that now.
     private static string? Eased(Case c, string end) =>
-        (c.Value("modeling.loft-overshoot", $"{end}-weight-proved-without-overshoot") ?? c.Value("modeling.loft-overshoot", $"largest-{end}-weight-without-overshoot")) is { } w && w >= 0.01
+        (c.Value("modeling.loft-overshoot", $"{end}-weight-proved-without-overshoot") ?? c.Value("modeling.loft-overshoot", $"largest-{end}-weight-without-overshoot")) is { } w && w >= 0.1 &&
+        w < (c.Number($"{end}-weight") ?? 1) && TryInput(c, "sections") is ListValue { Items.Count: var count } &&
+        c.Value("modeling.loft-overshoot", "span") is { } span && Math.Round(span) == (end == "start" ? 0 : count - 2)
             ? $"{(end == "start" ? "Start" : "End")} a weight of {Weight(w)} or less" : null;
 
-    private static string Weight(double w) => (Math.Floor(w * 100 + 1e-6) / 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    // A weight cut down, so that what is said builds, to hundredths, or to two figures where it is less than a tenth: never said as nought.
+    private static string Weight(double w)
+    {
+        var fine = w >= 0.1 || !(w > 0) ? 100 : Math.Pow(10, Math.Ceiling(-Math.Log10(w)) + 1);
+        return (Math.Floor(w * fine + 1e-6) / fine).ToString("0.################", CultureInfo.InvariantCulture);
+    }
 
     // A share as a maker reads it, never said as none: "22%", "0.3%", "less than 0.01%".
     private static string Share(double x) => x * 100 is var p && p < 0.01 ? "less than 0.01%"

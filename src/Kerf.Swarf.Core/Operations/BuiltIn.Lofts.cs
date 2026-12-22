@@ -71,7 +71,8 @@ public static partial class BuiltIn
                 OnlyWhen = new UsedWhen("start", [CurvatureEnd]) { Or = new UsedWhen("end", [CurvatureEnd]) },
                 Tucked = true,
                 Documentation = "How long Kerf may take to prove that the loft bends as the faces do. Most take a moment. One that runs out is " +
-                                "refused, never shown unproved; a busy computer takes longer, so try for longer if a loft that built is refused.",
+                                "refused, never shown unproved; a busy computer takes longer, so try for longer if a loft that built is refused, or " +
+                                "choose Try again on the node when the computer is quiet.",
             },
             .. Combining("loft"),
         ],
@@ -115,7 +116,8 @@ public static partial class BuiltIn
             Documentation = $"How the loft {does}. Free: as the sections alone shape it. Square to the section: straight out of its plane, or " +
                             "leaning by a taper. Along a direction: all of it one way. Carry on faces: running on from the faces beside the section " +
                             "with no crease, as a handle grows from a boss; or with their curvature too, so a reflection runs on across the edge. At a " +
-                            "point, Square or Along makes a rounded nose and Free a sharp tip.",
+                            "point, Free makes a sharp tip, and Square or Along a rounded nose: Square points it along the line from the middle of " +
+                            "the section beside it, so it leans where the point isn't over that middle; Along a direction, such as Z, points it that way.",
         },
         new Parameter($"{name}-taper", $"{display} taper", ValueKind.Number)
         {
@@ -143,7 +145,8 @@ public static partial class BuiltIn
             Dimension = Dimension.None, Minimum = 0, MinimumExclusive = true, Optional = true, EmptyIsDriven = true,
             NotGiven = "not given: 1, or less for a curvature end that would balloon, which the node says",
             Documentation = "How far the loft goes on that way before it turns towards the next section: 1 is its usual pace, 2 carries on twice as " +
-                            "hard, 0.5 turns sooner. At a point, how full the nose is. Too much folds the loft, and it is refused with the most that builds.",
+                            "hard, 0.5 turns sooner. At a point, how full the nose is. Too much folds the loft, and it is refused with the most that builds; " +
+                            "under 0.1 it turns so soon that the edge looks like a crease, and the node says so.",
         },
     ];
 

@@ -53,7 +53,8 @@ from the corner each section was drawn from, round the way it was drawn.
 - **Carry on faces, curvature too:** bending as they do as well, so a reflection runs on across the edge.
 
 The **weight** beside each says how far the loft goes on that way before it turns: 1 is its usual pace, 2 carries on
-twice as hard, 0.5 turns sooner. Leave it empty for the usual pace.
+twice as hard, 0.5 turns sooner. Leave it empty for the usual pace. Under 0.1 the loft turns so soon that the edge looks
+like a crease, and the node warns you.
 
 A Straight loft has no Start or End.
 
@@ -74,6 +75,10 @@ place; or use a sketch of one point. With that end **Free** the loft comes to a 
 **Along a direction** rounds it into a nose, and the weight says how full the nose is. A section with a hole can't close
 to a point.
 
+**Square to the section** points the nose along the line from the middle of the section beside it to the point. If the point
+is off to one side, the nose leans that way, and the solid can reach a little past the point. To make the nose point
+straight up instead, choose **Along a direction** and set its direction to Z.
+
 ## If it goes wrong
 
 - **"A loft needs at least two sections; the list has 1":** add another placed sketch to the list's block.
@@ -93,11 +98,17 @@ to a point.
   says the most that builds.
 - **"The loft can't carry on the faces chosen":** part of the section's outline isn't on any of them. Choose every face
   beside the section, and check the section lies along their edges.
-- **"The faces chosen lie in the section's own plane":** you chose the face the section is drawn on. Choose the faces
-  beside it.
+- **"Part of the section's outline … lies on none of the faces chosen but one in the section's own plane":** you chose the
+  face the section is drawn on, or part of the outline doesn't run along that face's edges. Choose the faces beside it, and
+  check the outline all the way round.
+- **"Kerf couldn't prove that the loft bends as the faces do":** this isn't about time. Choose **Carry on faces**,
+  without their curvature. Or draw the section exactly on the edges of the faces; if it is already, and it has a spline
+  with points crowded together, space them out.
+- **The loft strays past its sections, and it is already Don't bulge:** it can't always hold a loft whose sections turn,
+  move sideways or change shape. Make neighbouring sections more alike, add one where it strays, or choose Straight.
 - **"Kerf ran out of time":** Kerf proves that a loft carrying on curvature bends as the faces do, and gives up after
   20 seconds. Choose a longer **Try for**, under More options. A busy computer takes longer, so a loft that built before may
-  be refused.
+  be refused: when it is quieter, press **Try again** under the error.
 
 The [Loft reference](/swarf/reference/operations/features/op-loft/) lists every parameter;
 [List](/swarf/reference/operations/structure/value-list/) and

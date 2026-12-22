@@ -30,10 +30,20 @@ public static class Lofts
     /// <summary>The warning of a curvature end that was searched for a miss, not proved to have none.</summary>
     public const string EndUnproved = "swarf.loft-end-unproved";
 
+    /// <summary>The warning of an end whose weight is so small that it turns away at once, and looks like a crease.</summary>
+    public const string EndAbrupt = "swarf.loft-end-abrupt";
+
     // <exported>
     // Kerf holds a tangent, leaning or curvature end within 1e-7 rad of what is asked, and a curvature within 1e-6 of its
     // size: a report past these is an end not made, whatever Kerf says of the rest.
     private const double AngleHeld = 1e-6, CurvatureHeld = 2e-6;
+
+    // The least weight whose turn reads as a curve. Kerf holds an end at the section itself, however small its weight, but the
+    // turn away from it tightens as the weight's square, at any size of loft: measured on lofts turning by 9, 22 and 45
+    // degrees, at 1 a tenth of the turn or less is made within a hundredth of the loft's height, at 0.1 about half to three quarters, at
+    // 0.01 all but a few hundredths, which nobody can tell from a crease. It is a warning and not a refusal, as a long loft
+    // leaning hard builds only with a small weight.
+    private const double LeastWeight = 0.1;
 
     /// <summary>The loft through a list's items, as the node makes it before any target: sketches of one face each, and a
     /// point (a vector, or a sketch of one point alone) first or last, where the loft closes to a tip.</summary>
@@ -59,9 +69,13 @@ public static class Lofts
         var said = result.Diagnostics;
         foreach (var (end, first) in new[] { (lofted.Report.Start, true), (lofted.Report.End, false) })
         {
-            if (end is not null && Held(end, first) is { } unproved)
+            if (end is not null)
             {
-                said = said.Add(unproved);
+                var point = sections[first ? 0 : ^1].Type == ShapeKind.Vertex;
+                foreach (var warning in Held(end, first, point))
+                {
+                    said = said.Add(warning);
+                }
             }
         }
 
@@ -135,22 +149,36 @@ public static class Lofts
         end is SectionCondition.Along along ? new SectionCondition.Along(along.Direction * -1, along.Weight) : end;
 
     // An end held to what was asked of it, by Kerf's report of the surface it made: refused where it isn't; warned of where
-    // its curvature was only searched.
-    private static global::Kerf.Diagnostic? Held(LoftReport.EndReport end, bool first)
+    // its curvature was only searched, or its weight (the one it was made with, Kerf's own where none was given) is too small
+    // for anybody to see it.
+    private static System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> Held(LoftReport.EndReport end, bool first, bool point)
     {
+        if (end.Requested is SectionCondition.Free)
+        {
+            yield break;
+        }
+
         var which = first ? "leaves its first section" : "arrives at its last section";
-        if (end.Requested is not SectionCondition.Free &&
-            (end.AngleFromRequested is not { } off || !(off.Radians <= AngleHeld) ||
-             end.Requested is SectionCondition.Curvature && !(end.CurvatureFromRequested <= CurvatureHeld)))
+        if (end.AngleFromRequested is not { } off || !(off.Radians <= AngleHeld) ||
+            end.Requested is SectionCondition.Curvature && !(end.CurvatureFromRequested <= CurvatureHeld))
         {
             throw new Refused("swarf.loft-end-missed", $"The loft {which} otherwise than asked, by Kerf's own measure, so it was refused.",
                 "Make that end Free, or change its weight; and please report it, with the file.");
         }
 
-        return end.Requested is not SectionCondition.Curvature || end.Proved == true ? null
-            : global::Kerf.Diagnostic.Warning(new global::Kerf.DiagnosticCode("swarf.loft-end-unproved"),
+        if (end.Requested is SectionCondition.Curvature && end.Proved != true)
+        {
+            yield return global::Kerf.Diagnostic.Warning(new global::Kerf.DiagnosticCode("swarf.loft-end-unproved"),
                 $"The loft {which} bending as the faces do wherever it was measured, but Kerf can't prove it everywhere on a face of this kind.")
                 .WithValue("section", first ? 0 : 1);
+        }
+
+        if (end.Weight is { } weight && weight < LeastWeight)
+        {
+            yield return global::Kerf.Diagnostic.Warning(new global::Kerf.DiagnosticCode("swarf.loft-end-abrupt"),
+                $"The loft {which} as asked for so short a way, with a weight under {LeastWeight}, that {(point ? "its nose is as good as sharp" : "any turn there looks like a crease")}.")
+                .WithValue("section", first ? 0 : 1).WithValue("weight", weight).WithValue("point", point ? 1 : 0);
+        }
     }
     // </exported>
 }

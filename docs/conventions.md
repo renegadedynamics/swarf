@@ -9537,6 +9537,16 @@ last.**
 - **A positive taper leans the sides in, at both ends,** as an Extrude's does.
 - **The weight may be left out.** A curvature end with none is Kerf's own case, which it may shorten with a warning; a
   weight given is kept, or refused with the most that builds.
+- **A weight under 0.1 is warned of, not refused** (`swarf.loft-end-abrupt`): the edge looks like a crease, though Kerf's
+  report rightly finds the end as asked at the section itself. Measured on lofts whose sides turn by 9°, 22° and 45°, at
+  two sizes 50 times apart: the turn tightens as the weight's square, whatever the size. A hundredth of the way up the
+  loft, a weight of 1 has made a tenth of the turn at most, 0.1 about half to three quarters, and 0.01 all but a few
+  hundredths. It isn't a minimum, because a long loft that leans hard builds only with a small weight (20 mm squares 200 mm
+  apart at a taper of 80°: 0.19 at most, and less as they part), and because a weight Kerf shortens itself is then said too.
+- **Square at a point is square to nothing:** the nose points along the line from the middle of the section beside it, as
+  Kerf defines it, so it leans where the point is off that middle. The help and the guide say so, and name Along a direction.
+- **What a loft that strays is told to do is what would help it:** never the choice it already has, and a smaller weight
+  only for the end the loft strays beside, where Kerf's figure is less than the weight in use.
 - **An end not made as asked is refused** (`swarf.loft-end-missed`), measured by Kerf's `EndReport`, never shown as if it
   were. A curvature end Kerf measured right but can't prove everywhere is made with a warning
   (`swarf.loft-end-unproved`). The faces carried on are a selector, whose own warnings reach the loft. Faces chosen that
@@ -9544,7 +9554,7 @@ last.**
   them is refused.
 - **Try for** (20 seconds, 2 or 10 minutes) is Kerf's time limit, shown only for a curvature end, the one thing Kerf
   times. There is no "for ever", as Kerf's proof can't be stopped once begun. A loft that ran out is refused, saying so and
-  naming Try for. As every result it is kept until an input changes (C12), so trying again means changing Try for.
+  naming Try for. It isn't remembered as the loft's result: Try again, on the node, tries it as it is (C12).
 - **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
 - **Every loft goes through one helper** (`Lofts.Made`), the graph's and the exported C#'s, so both refuse alike.
 

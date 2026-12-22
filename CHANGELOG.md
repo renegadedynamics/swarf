@@ -11,9 +11,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 - **How a loft leaves its first section and arrives at its last.** Start and End: free, square to the section with a
   taper, along a direction, or carrying on the faces beside it with no crease, or with their curvature too. A weight
-  says how far it goes on that way. Kerf's proof of a curvature end has a time limit; Try for gives it longer.
+  says how far it goes on that way. Kerf's proof of a curvature end has a time limit; Try for gives it longer, and
+  Try again, on a node that ran out, tries it once more as it is. A weight too small to see (under 0.1) is warned of.
 - **A loft can close to a point:** put a vector, or a sketch of one point, first or last among its sections. Square to
-  the section makes a rounded nose of it.
+  the section makes a rounded nose of it, and Along a direction one that points the way you say.
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
