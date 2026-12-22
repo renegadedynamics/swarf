@@ -8629,7 +8629,19 @@ the Taper is 0 (and for Up to the next face and the last, which take no taper):
   loop, each the way it goes and with the corners it has, so where the sides would meet, the most taper and Distance
   advised, and the volume compared with Kerf's, are that choice's own. A rounded corner reaches a wall later than a
   sharp one; a hole that leans with the outside closes at half its own width, where the other way it runs into the wall.
-  The default's judgement is the one it was, untouched. Holes that touch the outline, or each other, can't lean with it.
+- **An offset Kerf couldn't make, or only approximated, says nothing of the taper** (for the defaults too). Swarf's rule
+  in the plane reads the outline from Kerf's offset, which fails or is approximate at some distances for no fault of the
+  outline (an 8 or an h of Liberation Sans leaning out 3°, a 4 of 40 mm at 5°). That was read as the outline changing
+  shape, so tapers Kerf builds rightly were refused, with a false limit. Now a profile of straight sides is settled by
+  Swarf's own exact offset (`Straight`), and any other is unknown: Kerf's own checks decide, and what it builds clean is
+  accepted with `swarf.taper-unchecked`. A refusal's limit is then the figure Kerf gives.
+- **Outlines that touch at a point** part or run into each other as the taper goes, and only the second is refused. A
+  hole and what it lies against (its face's edge, an island filling it) that would stay against each other all the way
+  is refused as well: nothing would be left between them.
+- **Whatever a refusal offers was built first, for every choice:** the most taper, the longest Distance, the other way to
+  lean, the other Corners. Where the Distance the limit gives doesn't build, what stopped that one is said instead, or a
+  shorter one that builds is offered, or none. This takes more builds than the three a plain refusal does
+  (`FeatureDepth.MostBuilds`), but only where the first figure failed or outlines touch.
 - **A choice that changed nothing is said as a note**, never a warning, as nothing is wrong with the solid: Rounded
   where no corner opens is `swarf.taper-rounds-nothing`, and With the outside where there is no hole
   `swarf.taper-no-holes`. The graph can't tell either before the profile is made, so the choices are shown for any
@@ -8639,6 +8651,9 @@ the Taper is 0 (and for Up to the next face and the last, which take no taper):
   one builds is offered Sharp.
 - **A Shell round the outside of a taper with rounded corners** fails in Kerf 0.12.1 with the Shell's own Corners
   Rounded, its default, and builds with Sharp, which its error suggests.
+- **The exported C# refuses a number of the wrong kind** (a length given for the Taper) as the graph does, where the
+  export can tell: a value written in, a Number node, or a sum of those. C#'s numbers are bare doubles, so 6 mm was
+  built as 6°. A function's input or a loop's number isn't known before the code runs, so isn't checked there.
 - A choice may be shown or hidden by a **number** as well as by another choice (`UsedWhen.NotNought`): "unless the Taper
   is 0". A number another node gives is read first, as a choice given so is.
 
@@ -9508,7 +9523,8 @@ its taper, a Chamfer's two lengths, and Scale,** each what Kerf 0.9.0 does exact
   the longest Distance) are searched on the outline in the plane alone, never by building: where loops move towards each
   other the half-gap between them is tried first, else the length is halved, at most 40 times. Each advised figure is
   rounded down and confirmed by one build; one not confirmed is left out, never searched again; so a refusal builds the
-  profile at most three times (`FeatureDepth.MostBuilds`). Where only the built solid could judge, what is true is said
+  profile at most three times (`FeatureDepth.MostBuilds`; more, from 22 December 2026, where the first figure doesn't
+  build: another that does is looked for, above). Where only the built solid could judge, what is true is said
   without figures. The figures are the Distance as the maker types it (Symmetric's whole length, both sides), and for
   Through, where no length is typed, the taper alone. Faces are named by which they are from the left, their area to a
   hundredth and where they are, and one sharing another's centre as the face inside it; no figure reads "-0". **Where
