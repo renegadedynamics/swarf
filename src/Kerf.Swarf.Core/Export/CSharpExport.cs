@@ -284,6 +284,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
         }
 
+        // The rules of points and curves in space: Swarf's own code, as Swarf runs it.
+        if (Calls("SpaceCurves."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.SpaceCurves.cs", "SpaceCurves", "Swarf's rules for points and curves in space (C9): where a curve starts, which way it goes.");
+        }
+
         // Place against's rules: Swarf's own code, as Swarf runs it.
         if (Calls("Placing."))
         {
@@ -432,7 +438,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name

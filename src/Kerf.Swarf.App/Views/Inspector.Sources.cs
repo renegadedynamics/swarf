@@ -135,8 +135,9 @@ public sealed partial class Inspector
         var sources = new List<Source>();
         // What an if or a loop works on is another node's result, never a value typed in.
         var literal = p.Kind is ValueKind.Number or ValueKind.Vector or ValueKind.Boolean or ValueKind.Any && !p.Optional;
-        // Edges or faces, or an input that takes faces besides its own kind: an Extrude's profile (D12).
-        var selector = p.Kind is ValueKind.Edges or ValueKind.Faces || p.Kind == ValueKind.Sketch && p.AlsoAccepts.Contains(ValueKind.Faces);
+        // Edges or faces, or an input that takes them besides its own kind: an Extrude's profile (D12), a sweep's path, the
+        // curve a point is along.
+        var selector = p.Kind is ValueKind.Edges or ValueKind.Faces || p.Kind == ValueKind.Curve && p.AlsoAccepts.Contains(ValueKind.Edges) || p.Kind == ValueKind.Sketch && p.AlsoAccepts.Contains(ValueKind.Faces);
         if (literal)
         {
             sources.Add(new Source("A value", () => Literals.Of(p.Default ?? p.Kind switch

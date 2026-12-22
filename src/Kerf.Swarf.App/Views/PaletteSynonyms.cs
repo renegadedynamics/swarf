@@ -83,6 +83,8 @@ public static class PaletteSynonyms
         ["plane.between"] = ["mid plane", "midplane", "middle plane", "symmetry plane", "datum plane", "centre plane", "center plane"],
         ["plane.of-sketch"] = ["sketch plane", "datum plane", "work plane"],
         ["axis.along"] = ["datum axis", "construction axis", "direction", "vector axis", "diagonal"],
+        ["point.along"] = ["datum point", "reference point", "midpoint", "mid point", "middle of an edge", "point on edge", "point on curve", "divide", "end of an edge"],
+        ["point.meeting"] = ["datum point", "reference point", "intersection", "intersection point", "intersect", "pierce", "where they cross", "edge and face"],
         ["axis.of-sketch"] = ["datum axis", "sketch axis", "centre line", "center line"],
         ["Rectangle"] = ["square", "rect"],
         ["Circle"] = ["disc", "disk"],
