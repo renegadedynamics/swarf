@@ -187,7 +187,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// Whether it is an option most nodes never change (an Extrude's Taper), kept out of the way so the simple case stays
     /// simple: a new node leaves it out, so it means its default; the inspector shows it under More options while it holds
     /// its default, and in its place once it doesn't; and a node's text says it only when it isn't the default. It must
-    /// have a default: the registry checks.
+    /// have a default, or be one that may be left out (<see cref="Optional"/>: a Sweep's Rail): the registry checks.
     /// </summary>
     public bool Tucked { get; init; }
 
@@ -195,7 +195,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// and kind, whatever its unit; the same choice).</summary>
     public bool IsDefault(Argument? argument) => argument switch
     {
-        null => HasDefault,
+        null => HasDefault || Optional,
         Literal { Value: NumberValue n } => Default is NumberValue d && n.Number == d.Number && n.Dimension == d.Dimension,
         Literal { Value: ChoiceValue c } => Default is ChoiceValue d && c.Choice == d.Choice,
         Literal { Value: var v } => Equals(v, Default),
@@ -403,6 +403,13 @@ public sealed record UsedWhen(string Choice, IReadOnlyList<string> Options)
 
     public bool Unless { get; init; }
 
+    /// <summary>Used only while another input, which may be left out, is: <paramref name="input"/> is its name, and it needn't be
+    /// a choice (a sweep's Corners, which have nothing to turn once it has Further sections).</summary>
+    public static UsedWhen NotGiven(string input) => new(input, []) { Without = true };
+
+    /// <summary>Whether it hangs from an input being left out (<see cref="NotGiven"/>), not from an option.</summary>
+    public bool Without { get; private init; }
+
     /// <summary>Another choice that uses it as well, on its own: a loft's Try for longer, for a curvature end at its start or at
     /// its end. Null for most, which hang from one choice.</summary>
     public UsedWhen? Or { get; init; }
@@ -579,6 +586,11 @@ public sealed class Operation
             return false;
         }
 
+        if (when.Without)
+        {
+            return !arguments.ContainsKey(when.Choice);
+        }
+
         var choice = arguments.GetValueOrDefault(when.Choice) switch
         {
             Literal { Value: var given } => Deciding(given),
@@ -599,7 +611,8 @@ public sealed class Operation
 
     /// <summary>When a parameter is used, for the maker: "Result is Join, Cut or Intersect".</summary>
     public string Describe(UsedWhen when) => string.Join(", or ", when.Any.Select(each => string.Join(" and ", each.All.Select(w =>
-        Parameter(w.Choice) is { } choice ? $"{choice.DisplayName} is{(w.Unless ? " not" : "")} {choice.ChoiceNames(w.Options)}"
+        w.Without ? $"{Parameter(w.Choice)?.DisplayName ?? w.Choice} is not given"
+        : Parameter(w.Choice) is { } choice ? $"{choice.DisplayName} is{(w.Unless ? " not" : "")} {choice.ChoiceNames(w.Options)}"
         : $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(" or ", w.Options)}"))));
 
     public override string ToString() => $"{Id} v{Version}";

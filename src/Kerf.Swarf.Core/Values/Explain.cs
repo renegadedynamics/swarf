@@ -474,9 +474,19 @@ public static class Explain
         new(["op.loft"], ["modeling.not-planar"], _ =>
             ("The loft's first or last section doesn't lie in one plane, so it can't close that end of the solid with a flat face.",
              "Draw the first and last sections each in one sketch, on one plane.")),
-        new(["op.sweep"], ["construction.sweep-folds"], _ =>
-            ("The sweep folds back through itself, so its solid would be wrong, and it was refused: the profile may be too large for the path's bends, or the path may cross itself.",
-             "Make the profile smaller than the path's tightest bend, or the bend gentler; and check the path doesn't cross itself.")),
+        // Through several sections it folds for another cause too: one turned far from the next is drawn through itself on the way.
+        // A straight path has no bend to blame.
+        new(["op.sweep"], ["construction.sweep-folds", "construction.no-volume", "construction.pipe-*", "construction.not-solid", "kerf.invalid-result"], c => TryInput(c, "sections") is not ListValue ? null :
+            ("The sweep can't pass through these sections without folding through itself, so it was refused: they change too much from one to the next, or one with corners is " +
+             "turned too far from the one before (30° can be too much for a slim one)" +
+             (StraightPath(c) ? "." : ", or a section is too large for the path's bend, or for how near the path comes back to itself."),
+             "Add a section between them, turned and sized part-way; or change or turn less from one to the next." + (StraightPath(c) ? "" : " And keep each smaller than the path's bend there."))),
+        new(["op.sweep"], ["construction.sweep-folds"], c => StraightPath(c)
+            ? ("The sweep folds back through itself, so its solid would be wrong, and it was refused. The path is straight, so no bend is the cause" +
+               (TryInput(c, "rail") is null ? "." : ": the Rail turns the profile too fast."),
+               TryInput(c, "rail") is null ? "Extrude the profile instead, which goes straight." : "Make the Rail go round the path more slowly, or the profile smaller.")
+            : ("The sweep folds back through itself, so its solid would be wrong, and it was refused: the profile may be too large for the path's bends, or the path may cross itself.",
+               "Make the profile smaller than the path's tightest bend, or the bend gentler; and check the path doesn't cross itself.")),
         // A curve given a Start a little way from a corner leaves a piece of its edge between the two too short for the corner's
         // turn (Kerf says which piece, how long, and how much the turn takes). Only where that edge whole has room for the turns at
         // both its ends, or starting at the corner wouldn't help either.
@@ -505,9 +515,9 @@ public static class Explain
              "Choose an axis that crosses the path everywhere (for a thread on a helix, the helix's own axis, Z), or leave Keep facing not given.")),
         new(["op.loft"], ["modeling.loft-failed", "construction.loft-*"], _ =>
             ("The sections can't be lofted.", "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.")),
-        new(["op.sweep"], ["construction.sweep-failed", "construction.pipe-*", "construction.not-solid", "construction.impossible-contact", "construction.plane-not-intersecting-guide"], _ =>
+        new(["op.sweep"], ["construction.sweep-failed", "construction.pipe-*", "construction.not-solid", "construction.impossible-contact", "construction.plane-not-intersecting-guide"], c =>
             ("The profile can't be swept along this path.",
-             "Make the profile smaller than the path's tightest bend, and start the path at the profile, square to it.")),
+             $"{(StraightPath(c) ? "Start" : "Make the profile smaller than the path's tightest bend, and start")} the path at the profile, square to it.")),
 
         // Nothing with faces given (Kerf 0.9.0).
         new(Faceless, ["modeling.no-faces"], c =>
@@ -950,8 +960,8 @@ public static class Explain
         // A sweep through two or more sections that passes further from one of them than its tolerance, or that couldn't
         // be measured against them (Kerf 0.10.0-offline.12, its decision 11801): Kerf keeps the sweep, so it is said with
         // how far and which section. (Kerf.Modeling's sweep-frame-changed, under which it was given until 0.12, is gone:
-        // 0.12 tries only the frame asked for.) Swarf's Sweep takes one profile, which Kerf doesn't measure; this is for
-        // any other way in.
+        // 0.12 tries only the frame asked for.) Kerf doesn't measure a sweep of one profile, so Swarf's Sweep says it only
+        // with Further sections, whose hole or outside it may be.
         new([], ["construction.sweep-misses-section"], c => MissesSection(c) ?? ($"Kerf warns about this {c.Noun}.", null)),
         // Kerf's mesh warning, said as BodyMeshes says an export's: "is" off only where Kerf proves a point is (`proven`,
         // Kerf 0.10.0-offline.8, its decision 11301), otherwise "may be", with the figures Kerf carries.
@@ -1379,6 +1389,25 @@ public static class Explain
             ? holes is 0 ? "its loft" : faces is { Count: 1 } ? "its outer outline's loft" : "the loft of an outer outline"
             : holes == 1 ? "its hole's loft"
             : faces is { Count: 1 } ? $"the loft of its hole {NumberValue.Format(Math.Round(w))}" : "the loft of one of its holes";
+    }
+
+    // Whether a Sweep's path is one straight run, so that nothing said of it speaks of a bend.
+    private static bool StraightPath(Case c)
+    {
+        IReadOnlyList<Edge> edges = TryInput(c, "path") switch
+        {
+            CurveValue v => [.. v.Segments.SelectMany(s => s.Edges())],
+            EdgesValue v => v.Edges,
+            SketchValue v => [.. Operations.Paths.LooseOf(v.Sketch)],
+            _ => [],
+        };
+        if (edges.Count == 0 || edges.Any(e => e.GeometryKind != GeometryKind.Line))
+        {
+            return false;
+        }
+
+        var way = edges[0].EndPoint() - edges[0].StartPoint();
+        return edges.All(e => way.Cross(e.EndPoint() - e.StartPoint()).Magnitude <= 1e-6 * way.Magnitude * e.Length);
     }
 
     private static Value? TryInput(Case c, string name)

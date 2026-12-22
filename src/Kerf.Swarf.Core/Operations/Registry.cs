@@ -43,9 +43,9 @@ public sealed class Registry
         CheckChoices(operation);
         CheckOutput(operation);
         // A tucked option is left out of a new node, so it must mean something when it is.
-        if (operation.Parameters.FirstOrDefault(p => p.Tucked && !p.HasDefault) is { } bare)
+        if (operation.Parameters.FirstOrDefault(p => p.Tucked && !p.HasDefault && !p.Optional) is { } bare)
         {
-            throw new ArgumentException($"{operation.Id}, {bare.Name}: a tucked parameter must have a default.", nameof(operation));
+            throw new ArgumentException($"{operation.Id}, {bare.Name}: a tucked parameter must have a default, or be optional.", nameof(operation));
         }
 
         if (!_operations.TryAdd(operation.Id, operation))
@@ -134,7 +134,8 @@ public sealed class Registry
                 }
             }
 
-            if (p.OnlyWhen is { } any && any.Every.Any(when => operation.Parameter(when.Choice) is not { } choice ||
+            if (p.OnlyWhen is { } any && any.Every.Any(when => when.Without ? operation.Parameter(when.Choice) is not { Optional: true, HasDefault: false }
+                : operation.Parameter(when.Choice) is not { } choice ||
                 (choice.Choices is null ? choice.Kind != Values.ValueKind.Number || when.Options.Any(k => !double.TryParse(k, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
                     : when.Options.Any(k => choice.Option(k) is null))))
             {

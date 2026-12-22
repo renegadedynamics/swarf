@@ -1462,6 +1462,31 @@ public sealed class FileCompatibilityTests
             yield return ("point-remembered-by-pass", Graph.Of(block, again.WithBlocks(Block.Of("body", corner, N("op.move", ("shape", Ref(again)), ("by", Ref(corner)))))));
         }
 
+        // A sweep through sections, spaced along a bend and left where they are, one with a hole in each; and beside a rail,
+        // sections and all (step 15, 22 December 2026).
+        {
+            static Node Round(double diameter) => Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(diameter));
+            var path = N("curve.spline", ("points", new ArgumentList([By(0, 0, 0), By(20, 5, 10), By(30, 0, 40)])), ("ends", Choice("open")));
+            var (wide, bore) = (Round(12), Round(6));
+            var pipe = N("op.cut", ("target", Ref(wide)), ("tool", Ref(bore)));
+            var (narrow, hole) = (Round(8), Round(4));
+            var list = N("value.list").WithBlocks(Block.Of("items", N("op.cut", ("target", Ref(narrow)), ("tool", Ref(hole)))));
+            yield return ("sweep-through-sections", Graph.Of(path, wide, bore, pipe, narrow, hole, list, N("op.sweep", ("path", Ref(path)), ("sketch", Ref(pipe)), ("sections", Ref(list)))));
+
+            var straight = N("curve.line", ("start", By(0, 0, 0)), ("end", By(0, 0, 30)));
+            var first = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(8, 4));
+            Node Raised(double height) => N("sketch.place", ("sketch", Ref(first)), ("plane", new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XY")!)), ("distance", Mm(height))))));
+            var placed = N("value.list").WithBlocks(Block.Of("items", Raised(10), Raised(30)));
+            var beside = N("curve.helix", ("pitch", Mm(120)), ("height", Mm(30)), ("diameter", Mm(30)));
+            yield return ("sweep-facing-a-rail", Graph.Of(straight, first, beside, N("op.sweep", ("path", Ref(straight)), ("sketch", Ref(first)), ("rail", Ref(beside)))));
+            yield return ("sweep-through-sections-where-they-are", Graph.Of(straight, first, placed, N("op.sweep", ("path", Ref(straight)), ("sketch", Ref(first)), ("profile", Choice("where-it-is")), ("sections", Ref(placed)))));
+
+            // Drawn in to one of them, and never past it: a stretch at a time.
+            var disc = Round(8);
+            var drawnIn = N("value.list").WithBlocks(Block.Of("items", Round(8), Round(8), Round(2), Round(8), Round(8)));
+            yield return ("sweep-kept-between-its-sections", Graph.Of(straight, disc, drawnIn, N("op.sweep", ("path", Ref(straight)), ("sketch", Ref(disc)), ("sections", Ref(drawnIn)))));
+        }
+
         // A loft's ends (step 12a, 22 December 2026): each way it leaves a section, a point at its end, and Don't bulge.
         {
             static Node At(Node sketch, double height) => N("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneAt(height)));
@@ -2371,6 +2396,31 @@ public sealed class FileCompatibilityTests
                     ("follow", new Literal(new ChoiceValue("centreline"))), ("centreline", Ref(slanted)))));
                 yield return ("loft-in-a-ring-of-two", Graph.Of(sheet, through, N("op.loft", ("sections", Ref(through)), ("ends", new Literal(new ChoiceValue("ring"))))));
                 yield return ("name-on-a-point-off-its-sketch", Graph.Of(Square("point mid (20, 10) construction\na: name mid")));
+            }
+
+            // A sweep (step 15): sections out of order, one with no hole, a rail that meets the path, one that stops half-way and one that leans.
+            {
+                static Node Round(double diameter) => Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(diameter));
+                static Node Line(double x, double top) => N("curve.line", ("start", Kerf.Swarf.Core.Operations.Literals.Vector(x, 0, 0)), ("end", Kerf.Swarf.Core.Operations.Literals.Vector(10, 0, top)));
+                static Node Raised(Node sketch, double height) => N("sketch.place", ("sketch", Ref(sketch)),
+                    ("plane", new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XY")!)), ("distance", Mm(height))))));
+                var spine = N("curve.line", ("start", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0)), ("end", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 30)));
+                var disc = Round(8);
+                Graph Through(string profile, params Node[] items)
+                {
+                    var list = N("value.list").WithBlocks(Block.Of("items", items));
+                    return Graph.Of(spine, disc, list, N("op.sweep", ("path", Ref(spine)), ("sketch", Ref(disc)), ("profile", Choice(profile)), ("sections", Ref(list))));
+                }
+
+                yield return ("sweep-sections-out-of-order", Through("where-it-is", Raised(disc, 30), Raised(disc, 10)));
+                var (bored, bore) = (disc, Round(4));
+                var pipe = N("op.cut", ("target", Ref(bored)), ("tool", Ref(bore)));
+                var solid = N("value.list").WithBlocks(Block.Of("items", Round(6)));
+                yield return ("sweep-hole-in-one-section", Graph.Of(spine, bored, bore, pipe, solid, N("op.sweep", ("path", Ref(spine)), ("sketch", Ref(pipe)), ("sections", Ref(solid)))));
+                foreach (var (name, rail) in new[] { ("sweep-rail-meets-the-path", Line(-10, 30)), ("sweep-rail-too-short", Line(10, 15)), ("sweep-rail-leaning", Line(10, 29)) })
+                {
+                    yield return (name, Graph.Of(spine, disc, rail, N("op.sweep", ("path", Ref(spine)), ("sketch", Ref(disc)), ("rail", Ref(rail)))));
+                }
             }
 
             // An axis along no direction.

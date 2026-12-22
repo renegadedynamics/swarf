@@ -26,8 +26,9 @@ public sealed partial class Inspector
     /// <see cref="KeepRow"/>. Documents holding the row keep it.</summary>
     public Action<TableKind, string>? ForgetRow { get; set; }
 
-    /// <summary>One entry of a choice's list: an option, by its key; or a Choice node that can drive it.</summary>
-    private sealed record ChoiceItem(string Text, Argument Argument)
+    /// <summary>One entry of a choice's list: an option, by its key; a Choice node that can drive it; or no argument, for one that
+    /// may be left out.</summary>
+    private sealed record ChoiceItem(string Text, Argument? Argument)
     {
         public override string ToString() => Text;
     }
@@ -42,6 +43,11 @@ public sealed partial class Inspector
         // A call's input that reaches a Hole's size inside the function is a size too (D18): its options are the rows.
         var reads = Rows.Reached(S.Graph, _store.Registry, node.Operation, p.Name);
         var items = new List<ChoiceItem>();
+        if (p.Optional && argument is not null)
+        {
+            items.Add(new ChoiceItem(NotGivenChoice, null)); // one given can be left out again (an STL's Unit)
+        }
+
         foreach (var option in p.Choices ?? reads?.Choices ?? [])
         {
             items.Add(new ChoiceItem(option.Name, new Literal(new ChoiceValue(option.Key))));
@@ -51,7 +57,7 @@ public sealed partial class Inspector
         {
             // The document's rows first: what it holds. Then Swarf's and the maker's it hasn't, copied in when chosen (D18).
             var held = S.Graph.Table(table)?.Rows.Select(r => r.Key).ToList() ?? [];
-            items.InsertRange(0, held.Select(k => new ChoiceItem(k, new Literal(new ChoiceValue(k)))));
+            items.InsertRange(items.FindIndex(i => i.Argument is not null) is var first and >= 0 ? first : items.Count, held.Select(k => new ChoiceItem(k, new Literal(new ChoiceValue(k)))));
             items.AddRange(S.Library.Rows(table).Where(r => !held.Contains(r.Key))
                 .Select(r => new ChoiceItem($"{r.Key} (from {(S.Library.IsMakers(table, r.Key) ? "your" : "Swarf's")} table)", new Literal(new ChoiceValue(r.Key)))));
         }
@@ -73,7 +79,7 @@ public sealed partial class Inspector
         }
 
         var given = argument ?? (p.Default is { } d ? new Literal(d) : null);
-        var current = items.FirstOrDefault(i => given is Input ? Equals(i.Argument, given) : Literals.Same(i.Argument, given));
+        var current = items.FirstOrDefault(i => i.Argument is { } offered && given is not null && (given is Input ? Equals(offered, given) : Literals.Same(offered, given)));
         if (current is null && given is Literal { Value: ChoiceValue missing })
         {
             // A key the list doesn't hold (a row the document hasn't): shown as it is, so the box never claims another.

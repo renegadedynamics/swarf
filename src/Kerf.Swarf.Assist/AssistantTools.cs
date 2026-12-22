@@ -234,7 +234,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         if (p.OnlyWhen is { } when)
         {
-            parts.Add($"only when {string.Join(", or ", when.Any.Select(each => string.Join(" and ", each.All.Select(w => $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"))))}" +
+            parts.Add($"only when {string.Join(", or ", when.Any.Select(each => string.Join(" and ", each.All.Select(w => w.Without ? $"{w.Choice} isn't given" : $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"))))}" +
                       (p == op.FilledTarget ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
             if (p is { Optional: true, NotGiven: { } said })
             {
@@ -257,6 +257,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 ? "a new node is given a selection of the nearest shape above it (the node before it, as a rule), unless you give another"
                 : "a new node is given the nearest node above it that fits (the node before it, as a rule), unless you give another");
         }
+        else if (p is { Optional: true, NotGiven: { } without })
+        {
+            parts.Add($"may be left out, or given \"default\" to take it away ({without})");
+        }
         else if (Commands.Swappable(op) is var (_, target) && target == p.Name)
         {
             parts.Add("a new node is given the nearest above it that the tool wasn't made from, unless you give another");
@@ -278,7 +282,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     // isn't (a Straight loft keeps the Start it had, and its Start taper goes unused for being Straight, not for its Start).
     private static IEnumerable<string> Unmet(Operation op, Parameter p, IReadOnlyDictionary<string, Argument> arguments) =>
         p.OnlyWhen!.Any.SelectMany(each => each.All.Where(w => each.And is null || !op.Meets(w, arguments))).SelectMany(w => op.Parameter(w.Choice) is { } choice && !op.Uses(choice, arguments) ? Unmet(op, choice, arguments)
-            : [$"{w.Choice} {(w.Unless ? "is" : "isn't")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"]);
+            : w.Without ? [$"{w.Choice} is given"] : [$"{w.Choice} {(w.Unless ? "is" : "isn't")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"]);
 
     /// <summary>One node in full: what it does, each parameter and what it's given, its result in detail, and the nodes
     /// it can refer to.</summary>
@@ -357,6 +361,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
                     : $"where it lies unknown ({boxed.Said})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"  {where}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
+                foreach (var figure in p.Figures)
+                {
+                    text.AppendLine(CultureInfo.InvariantCulture, $"  {figure.Name}: {figure.Text(settings.Show)}.");
+                }
+
                 break;
             }
 

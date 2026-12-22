@@ -372,6 +372,13 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
         }
 
+        // A sweep's rules through sections and beside a rail: Swarf's own code, as Swarf runs it. Before the curves' rules, which
+        // it calls for its rail.
+        if (Calls("Sweeping."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Sweeping.cs", "Sweeping", "Swarf's rules for a sweep through several sections, or turned to face a rail (C9): where each section goes, and what the sweep did.");
+        }
+
         // Loft's rules: Swarf's own code, as Swarf runs it. Before the curves', which its rails are read by.
         if (Calls("Lofts."))
         {
@@ -533,7 +540,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "Lofts", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "Lofts", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name

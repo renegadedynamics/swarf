@@ -328,6 +328,29 @@ public sealed class ImportUiTests
     }
 
     [AvaloniaFact]
+    public void An_STLs_unit_can_be_taken_away_again_in_the_inspector()
+    {
+        var (window, view) = Open();
+        var mesh = Core.Graphs.Node.Create(Core.Operations.BuiltIn.ImportMeshId, 1, ("file", new Core.Graphs.Literal(ImportFiles.Embedded("box.stl", Tetrahedron()))));
+        view.Store.Dispatch(_ => Commands.Opened(Core.Graphs.Graph.Of(mesh), "mesh.swarf"));
+        view.Store.Dispatch(s => Commands.Select(s, mesh.Id));
+        ComboBox Unit()
+        {
+            Dispatcher.UIThread.RunJobs();
+            return view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "Edit.unit");
+        }
+
+        Assert.DoesNotContain(Unit().Items, i => i!.ToString() == "Not given"); // the box says so already
+        view.Store.Dispatch(s => Commands.SetArgument(s, mesh.Id, "unit", new Core.Graphs.Literal(new ChoiceValue("in")), view.Store.Registry));
+        var box = Unit();
+        Assert.NotEqual("Not given", box.SelectedItem!.ToString());
+        box.SelectedItem = box.Items.Single(i => i!.ToString() == "Not given");
+        Assert.False(view.Store.State.Graph[mesh.Id].Arguments.ContainsKey("unit"));
+        Assert.Null(Unit().SelectedItem);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task A_sketch_with_a_pattern_exported_as_SVG_and_DXF_reads_back_with_every_copy()
     {
         // A hole of radius 3 and two copies 15 apart (C20): exported, the copies are written; read back, three discs of 9π.
