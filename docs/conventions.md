@@ -8634,7 +8634,9 @@ the Taper is 0 (and for Up to the next face and the last, which take no taper):
   outline (an 8 or an h of Liberation Sans leaning out 3°, a 4 of 40 mm at 5°). That was read as the outline changing
   shape, so tapers Kerf builds rightly were refused, with a false limit. Now a profile of straight sides is settled by
   Swarf's own exact offset (`Straight`), and any other is unknown: Kerf's own checks decide, and what it builds clean is
-  accepted with `swarf.taper-unchecked`. A refusal's limit is then the figure Kerf gives.
+  accepted with `swarf.taper-unchecked`. A refusal's limit is then the figure Kerf gives. With either choice made, the
+  same goes for a loop whose corners don't agree, where Kerf's offset adds or loses one without saying (rounded, beside a
+  slight corner; sharp, beside a free-form side).
 - **Outlines that touch at a point** part or run into each other as the taper goes, and only the second is refused. A
   hole and what it lies against (its face's edge, an island filling it) that would stay against each other all the way
   is refused as well: nothing would be left between them.
