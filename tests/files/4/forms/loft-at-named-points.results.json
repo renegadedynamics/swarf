@@ -46,7 +46,9 @@
       20,
       0
     ],
-    "warnings": []
+    "warnings": [
+      "swarf.point-names-dropped"
+    ]
   },
   "4": {
     "kind": "sketch",
