@@ -70,8 +70,8 @@ public sealed class Evaluator
     private readonly Dictionary<CacheKey, Computation> _running = [];
     // Each place whose last try ran out of time (ErrorValue.RanOutOfTime), with what it asked for. Such a refusal isn't the
     // inputs' result (C12), only the last try's: it is served while its place asks for the same thing, so an edit elsewhere
-    // doesn't spend the whole limit again, and forgotten as soon as the place asks for anything else, or the maker for
-    // another try (ForgetRanOut).
+    // doesn't spend the whole limit again, and forgotten as soon as the place asks for anything else or its node is gone, or
+    // the maker asks for another try (ForgetRanOut).
     private readonly Dictionary<SelectorPlace, CacheKey> _ranOut = [];
     private long _computations;
     private long _hits; // read and written under the lock
@@ -172,6 +172,35 @@ public sealed class Evaluator
         }
     }
 
+    // A node deleted from the graph asks for nothing, so a refusal only it was keeping goes, as when a place asks for
+    // something else.
+    private void ForgetGone(Graph graph)
+    {
+        lock (_lock)
+        {
+            if (_ranOut.Count == 0)
+            {
+                return;
+            }
+
+            var nodes = graph.EveryNode().Select(n => n.Id).ToHashSet();
+            foreach (var place in _ranOut.Keys.Where(p => !nodes.Contains(p.Node)).ToList())
+            {
+                LetGo(place);
+            }
+        }
+    }
+
+    // A place's last try is over: what it was refused is forgotten, unless another place (a copy) was refused the same and
+    // still asks for it. Call under the lock.
+    private void LetGo(SelectorPlace place)
+    {
+        if (_ranOut.Remove(place, out var tried) && !_ranOut.ContainsValue(tried))
+        {
+            _cache.Remove(tried);
+        }
+    }
+
     /// <summary>
     /// Evaluates every node, giving each result to <paramref name="onResult"/> as it arrives, and returns them all. A
     /// cancelled run throws <see cref="OperationCanceledException"/>; computations other runs still need carry on.
@@ -186,6 +215,7 @@ public sealed class Evaluator
         {
             OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses, OnEnded = onEnded,
         };
+        ForgetGone(graph);
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
         var results = new Dictionary<NodeId, Value>(run.Results);
@@ -328,6 +358,7 @@ public sealed class Evaluator
         // The instance previewed (C14): a call's, checked against what that call remembers, or the function's defaults,
         // under a way of their own; nested calls and passes are instances under it, as in the graph's run.
         var previewed = way ?? Ways.Defaults(function.Id);
+        ForgetGone(graph);
         await run.Block(new Scope
         {
             Nodes = function.Body, Inputs = inputs, Way = previewed,
@@ -2738,13 +2769,20 @@ public sealed class Evaluator
         lock (_lock)
         {
             // The place asks for something else than what ran out of time there: that try is over, so asking for it again
-            // tries again. Kept while another place (a copy) still asks for it.
-            if (place is { } moved && _ranOut.TryGetValue(moved, out var tried) && !tried.Equals(key))
+            // tries again. So is one still going, which a copy may still want: if it runs out, it isn't this place's.
+            if (place is { } moved)
             {
-                _ranOut.Remove(moved);
-                if (!_ranOut.ContainsValue(tried))
+                if (_ranOut.TryGetValue(moved, out var tried) && !tried.Equals(key))
                 {
-                    _cache.Remove(tried);
+                    LetGo(moved);
+                }
+
+                foreach (var (other, going) in _running)
+                {
+                    if (!other.Equals(key))
+                    {
+                        going.Places.Remove(moved);
+                    }
                 }
             }
 
@@ -2768,15 +2806,16 @@ public sealed class Evaluator
             }
             else
             {
-                computation = new Computation();
-                _running[key] = computation;
-                computation.Task = Start(what, work, explain, key, computation, run, own);
+                computation = _running[key] = new Computation();
             }
 
+            // Before it starts: on one thread it has finished by the time Start returns.
             if (place is { } waits)
             {
                 computation.Places.Add(waits);
             }
+
+            computation.Task ??= Start(what, work, explain, key, computation, run, own);
         }
 
         // This run stops wanting the result once it has it, or the moment it is cancelled (WaitAsync throws then); the
@@ -2856,8 +2895,16 @@ public sealed class Evaluator
             lock (_lock)
             {
                 Forget(key, computation);
+                var ranOut = value is ErrorValue { RanOutOfTime: true };
+                if (ranOut && computation.Interest == 0)
+                {
+                    // A try every run had let go of, whose work couldn't be stopped at once: it says nothing of a try made
+                    // since, whose result, or whose own refusal, stands.
+                    return value;
+                }
+
                 _cache[key] = (value, run);
-                if (value is ErrorValue { RanOutOfTime: true })
+                if (ranOut)
                 {
                     foreach (var place in computation.Places)
                     {

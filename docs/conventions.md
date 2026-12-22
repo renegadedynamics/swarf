@@ -2377,10 +2377,15 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
 - **A refusal that came of running out of time is never remembered as the inputs' result** (*proposed*, 22 December 2026,
   with a loft's Try for): it says how busy the computer was, and a result depends on its inputs alone. Kerf marks one by
   its value `time-limit` (`ErrorValue.RanOutOfTime`). It is kept only as the last try of the place that asked (the node,
-  in its pass or call): served while that place asks for the same thing, so an edit elsewhere never spends the limit
-  again; forgotten as soon as the place asks for anything else, so changing an input and changing it back tries again; and
-  kept for a copy that still asks for it. **Try again**, on the node in the inspector (`AppStore.TryAgain`), forgets every
-  such refusal and works the graph out again. It is no edit, may be pressed at any time, and holds nothing up.
+  in its pass or call): served while that place asks for the same thing, so an edit elsewhere doesn't usually spend the
+  limit again; forgotten as soon as the place asks for anything else, so changing an input and changing it back tries again,
+  or its node is deleted; and kept for a copy that still asks for it. An edit elsewhere can spend it again after a change
+  that was itself stopped, as a cancelled drag of one of its inputs: the place asked for something else meanwhile. A try
+  that every run has let go of, but that Kerf ends only later, says nothing: its refusal is dropped, never put over a newer
+  result. **Try again**, on the node in the inspector (`AppStore.TryAgain`), forgets every such refusal and works the graph
+  out again. It is no edit, may be pressed at any time, and holds nothing up. An assistant and the command line have no such
+  button, so each reply says what works there: asking again, for a file; changing an input and changing it back, for the
+  graph open in the app.
 - **On the desktop, Kerf's recommended runtime settings** (TieredPGO off, CallCountingDelayMs 0) **with the
   workstation garbage collector.** The server collector was faster in spike A, but Kerf's guide reports pauses of
   seconds on a machine other busy work shares, which a maker's desktop usually is.

@@ -21,26 +21,75 @@ public sealed class RanOutOfTimeTests
     {
         public bool Quiet { get; set; }
         public List<double> Tries { get; } = [];
-        /// <summary>Called as each try begins, on the thread that works it out.</summary>
-        public Action? Began { get; set; }
+        /// <summary>Called as each try begins, on the thread that works it out, with its tag; whether it is quiet was settled before.</summary>
+        public Action<double>? Began { get; set; }
 
-        public Evaluator Evaluator() => new(new Registry(BuiltIn.All.Append(new Operation
+        public Evaluator Evaluator(Scheduler? scheduler = null) => new(new Registry(BuiltIn.All.Append(new Operation
         {
             Id = "test.hurried", DisplayName = "Hurried", Category = "Test", NameStem = "hurried",
             Parameters = [new Parameter("tag", "Tag", ValueKind.Number) { Default = new NumberValue(0, Dimension.None) }],
             Output = ValueKind.Number, Chain = Chain.None, Export = e => e["tag"],
             Evaluate = i =>
             {
+                var quiet = Quiet;
                 lock (Tries)
                 {
                     Tries.Add(i.Number("tag"));
                 }
 
-                Began?.Invoke();
+                Began?.Invoke(i.Number("tag"));
 
-                return Quiet || i.Number("tag") < 1 ? i["tag"] : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20));
+                return quiet || i.Number("tag") < 1 ? i["tag"] : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20));
             },
-        })));
+        })), scheduler);
+    }
+
+    /// <summary>A pool whose work's results are put away before it says it ended (<see cref="Last"/>), and that never stops
+    /// work once begun, as Kerf's proof isn't stopped.</summary>
+    private sealed class Pool
+    {
+        private Task _last = Task.CompletedTask;
+
+        /// <summary>The work begun last: finished once its result has been put away.</summary>
+        public Task Last => Volatile.Read(ref _last);
+
+        public Task<Value> Run(Func<Value> work, CancellationToken token)
+        {
+            // What awaits this runs inside SetResult, so the evaluator has the result, or has dropped it, before this ends.
+            var given = new TaskCompletionSource<Value>();
+            Volatile.Write(ref _last, Task.Run(() =>
+            {
+                try
+                {
+                    given.SetResult(work());
+                }
+                catch (Exception e)
+                {
+                    given.SetException(e);
+                }
+            }, CancellationToken.None));
+            return given.Task;
+        }
+    }
+
+    // Starts a try and stops the run that wanted it while it is at work; what is given back lets the try end, refused.
+    private static async Task<Func<Task>> Stopped(Hurried hurried, Evaluator evaluator, Pool pool, params Node[] nodes)
+    {
+        var stop = new CancellationTokenSource();
+        var over = new ManualResetEventSlim();
+        hurried.Began = tag =>
+        {
+            _ = stop.CancelAsync(); // on another thread: what waits for the run goes on at once, and would go on in this one
+            over.Wait(TimeSpan.FromSeconds(30), CancellationToken.None);
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => evaluator.Evaluate(Graph.Of(nodes), stop.Token));
+        hurried.Began = null;
+        var going = pool.Last;
+        return async () =>
+        {
+            over.Set();
+            await going;
+        };
     }
 
     private static readonly NodeId A = NodeId.New(), B = NodeId.New(), Other = NodeId.New();
@@ -87,19 +136,12 @@ public sealed class RanOutOfTimeTests
     {
         // The maker waits half of a shorter limit and goes back: the shorter one's run never finished.
         var hurried = new Hurried();
-        var evaluator = hurried.Evaluator();
+        var pool = new Pool();
+        var evaluator = hurried.Evaluator(pool.Run);
         await Run(evaluator, Tagged(A, 10));
-        using var stopped = new CancellationTokenSource();
-        using var over = new ManualResetEventSlim();
-        hurried.Began = () =>
-        {
-            stopped.Cancel();
-            over.Wait(TimeSpan.FromSeconds(30), CancellationToken.None); // still at work when its run is stopped, however the threads fall
-        };
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => evaluator.Evaluate(Graph.Of(Tagged(A, 2)), stopped.Token));
-        hurried.Began = null;
+        var end = await Stopped(hurried, evaluator, pool, Tagged(A, 2));
         hurried.Quiet = true;
-        over.Set();
+        await end();
         await Run(evaluator, Tagged(A, 2));
         Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 10)));
     }
@@ -145,6 +187,129 @@ public sealed class RanOutOfTimeTests
         }
 
         Assert.Equal([0, 1, 7], hurried.Tries.Order()); // the loop stops at the pass that failed
+    }
+
+    [Fact]
+    public async Task A_stopped_try_that_runs_out_late_never_replaces_the_good_result_made_since()
+    {
+        var hurried = new Hurried();
+        var pool = new Pool();
+        var evaluator = hurried.Evaluator(pool.Run);
+        var end = await Stopped(hurried, evaluator, pool, Tagged(A, 10));
+        hurried.Quiet = true;
+        Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 10)));
+        await end();
+        Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 10), Elsewhere(1)));
+        Assert.Equal([10, 10], hurried.Tries);
+    }
+
+    [Fact]
+    public async Task A_stopped_try_that_runs_out_while_it_is_tried_again_isnt_shown_for_the_new_one()
+    {
+        var hurried = new Hurried();
+        var pool = new Pool();
+        var evaluator = hurried.Evaluator(pool.Run);
+        var end = await Stopped(hurried, evaluator, pool, Tagged(A, 10));
+        evaluator.ForgetRanOut();
+        hurried.Quiet = true;
+        using var working = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        hurried.Began = _ =>
+        {
+            working.Set();
+            go.Wait(TimeSpan.FromSeconds(30), CancellationToken.None);
+        };
+        var again = Run(evaluator, Tagged(A, 10));
+        Assert.True(working.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        await end();
+        var edited = Run(evaluator, Tagged(A, 10), Elsewhere(1));
+        go.Set();
+        Assert.IsType<NumberValue>(await edited);
+        Assert.IsType<NumberValue>(await again);
+        Assert.Equal([10, 10], hurried.Tries); // the edit's run waited for the new try, and began none of its own
+    }
+
+    [Fact]
+    public async Task A_stopped_try_that_runs_out_late_doesnt_keep_either_from_being_tried_again()
+    {
+        var hurried = new Hurried();
+        var pool = new Pool();
+        var evaluator = hurried.Evaluator(pool.Run);
+        var end = await Stopped(hurried, evaluator, pool, Tagged(A, 1));
+        await Run(evaluator, Tagged(A, 2));
+        await end();
+        hurried.Quiet = true;
+        Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 1)));
+        Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 2)));
+        Assert.Equal([1, 2, 1, 2], hurried.Tries);
+    }
+
+    [Fact]
+    public async Task A_try_a_copy_still_waits_for_isnt_the_place_that_moved_ons()
+    {
+        // Two copies ask for 5; one moves on to 6, which runs out first. Then 5 runs out, for the other alone.
+        var hurried = new Hurried();
+        var evaluator = hurried.Evaluator();
+        using var working = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        hurried.Began = tag =>
+        {
+            if (tag == 5)
+            {
+                working.Set();
+                go.Wait(TimeSpan.FromSeconds(30), CancellationToken.None);
+            }
+        };
+        var first = Run(evaluator, Tagged(A, 5), Tagged(B, 5));
+        Assert.True(working.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        await Run(evaluator, Tagged(A, 6));
+        go.Set();
+        await first;
+        await Run(evaluator, Tagged(A, 7), Tagged(B, 5));
+        hurried.Quiet = true;
+        Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 6), Tagged(B, 5)));
+    }
+
+    [Fact]
+    public async Task On_one_thread_changed_and_changed_back_it_is_tried_again()
+    {
+        var hurried = new Hurried();
+        var evaluator = hurried.Evaluator(Core.Evaluation.Evaluator.OneThread);
+        await Run(evaluator, Tagged(A, 10));
+        await Run(evaluator, Tagged(A, 10), Elsewhere(1));
+        await Run(evaluator, Tagged(A, 2));
+        hurried.Quiet = true;
+        Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 10)));
+        Assert.Equal([10, 2, 10], hurried.Tries);
+    }
+
+    [Fact]
+    public async Task A_deleted_copy_keeps_no_refusal()
+    {
+        var hurried = new Hurried();
+        var evaluator = hurried.Evaluator();
+        await Run(evaluator, Tagged(A, 5), Tagged(B, 5));
+        await Run(evaluator, Tagged(A, 5)); // B deleted
+        await Run(evaluator, Tagged(A, 6));
+        hurried.Quiet = true;
+        Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 5)));
+        Assert.Equal([5, 6, 5], hurried.Tries);
+    }
+
+    [Fact]
+    public async Task A_function_edited_keeps_its_bodys_last_try_through_edits_elsewhere()
+    {
+        // A body's node is in the graph as much as any: a preview's place isn't taken for a deleted node's.
+        var hurried = new Hurried();
+        var evaluator = hurried.Evaluator();
+        var function = new Function("fn.slowly", "Slowly", SchematiqList.Create<FunctionInput>(), SchematiqList.Create(Tagged(A, 4)));
+        for (var n = 0; n < 3; n++)
+        {
+            var graph = Graph.Of(Elsewhere(n)) with { Functions = SchematiqList.Create(function) };
+            Assert.IsType<ErrorValue>((await evaluator.Preview(graph, function, TestContext.Current.CancellationToken))[A]);
+        }
+
+        Assert.Equal([4], hurried.Tries);
     }
 
     [Fact]
