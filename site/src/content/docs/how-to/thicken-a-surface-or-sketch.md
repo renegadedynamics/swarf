@@ -44,7 +44,18 @@ along Z or a cylinder's side that goes more than half way round, is an error tha
 
 ![A cylinder's round face thickened 1 mm outwards as a new solid, a tube round the cylinder.](../../../assets/generated/screens/thickened-skin.png)
 
+## A surface made a solid
+
+A [Surface loft](/swarf/how-to/make-a-surface/) makes a surface with no thickness. Add a **Thicken** after it, and it takes the
+whole surface. **Out** is the side drawn plain in the view, and **In** is the darker, striped side.
+
 ## If it goes wrong
+
+- **"The surface has a corner in it at …, and a thickness on the outside of it would leave a gap along it":** choose the
+  other of **Out** and **In**, so the thickness goes to the inside of the corner. If the corners turn both ways, round them in the
+  curves the surface goes through.
+- **"The thickness is more than there is room for: two walls of the surface run into each other"** (a warning): use a
+  smaller Thickness, unless the walls are meant to join.
 
 - **"These faces are none: the selector selects nothing":** the Faces input selects no faces. Pick them again, or
   check the selector after a change above.

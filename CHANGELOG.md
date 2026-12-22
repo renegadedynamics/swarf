@@ -75,6 +75,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   drawing or a rounded sketch, pick the two edges that meet at the corner and choose **Name this corner**, which adds the
   new **Name a point** step. A step that makes a new sketch says which names it dropped, and a loft that can't find a name
   is an error.
+- **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges
+  picked on a solid, and makes a surface: a sail, a wing's skin, a curved lid's underside. **Thicken** makes it a solid,
+  and **Split** cuts a solid along it. It has no volume, so everything else that works on solids refuses it by name.
+  The view shows its back darker and striped. It exports as STEP or BREP; STL, 3MF and glTF say why they can't hold it.
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a

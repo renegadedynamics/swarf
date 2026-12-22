@@ -144,7 +144,8 @@ Blender open. It holds the same triangles as a 3MF, made to the same tolerance, 
 the view keeps a body's colour as you edit, so the two can differ. Sharp edges are drawn sharp and curved faces smooth;
 in an imported mesh, an edge is sharp where the surface turns by more than 30°. glTF is always in metres with Y up, and Swarf
 writes it so: the part opens at its true size, the right way up. It is for looking at: export 3MF to print and STEP to go
-on modelling. A sketch has no surface to show, so is refused, as for an STL.
+on modelling. A sketch has no surface to show, so is refused, as for an STL. A
+[surface](/swarf/how-to/make-a-surface/) is refused too, and by STL and 3MF: thicken it, or export it as STEP or BREP.
 
 ## As C# code
 
