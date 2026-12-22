@@ -347,7 +347,9 @@ public sealed class PerCaseStateTests
         // whatever its code: Notice.From makes it a note.
         // The third and fourth (C28, 22 December 2026): a BREP's millimetres and the size read, said each time as the format
         // names no unit, and a glTF's looks left out, which loses nothing of the shape.
-        Assert.Equal([Core.Imports.BrepImport.UnitAssumed, Core.Imports.GltfReader.LooksLeftOut, "swarf.mesh-faces-merged", BuiltIn.SelectionNotChecked], Notice.Notes.Order(StringComparer.Ordinal));
+        // The last two (22 December 2026): a taper's Corners or Holes that changed nothing, as the profile has none to change.
+        Assert.Equal([Core.Imports.BrepImport.UnitAssumed, Core.Imports.GltfReader.LooksLeftOut, "swarf.mesh-faces-merged", BuiltIn.SelectionNotChecked,
+            BuiltIn.TaperNoHoles, BuiltIn.TaperRoundsNothing], Notice.Notes.Order(StringComparer.Ordinal));
     }
 
     // ----- The problems list folds a body's warnings by call
