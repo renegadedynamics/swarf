@@ -248,6 +248,248 @@ public sealed class SketchShapesTests
         Assert.Equal(40 + 18, (await Made(tee, Band(tee, 2))).Sketch.Area, 6);
     }
 
+    // Arcs r 1 from 0 to an angle, and what a band of any width along it covers, worked by hand: the pen's outer half sweeps a
+    // sector, and where the width is more than the arc's own across, its inner half the opposite one, over what they share.
+    private static double Swept(double angle, double width)
+    {
+        var (outer, inner) = (1 + (width / 2), 1 - (width / 2));
+        return inner >= 0
+            ? ((outer * outer) - (inner * inner)) * angle / 2
+            : (outer * outer * angle / 2) + (inner * inner * Math.Min(angle, (2 * Math.PI) - angle) / 2);
+    }
+
+    [Theory]
+    [InlineData(1, 4, 9 * Math.PI)]
+    [InlineData(3, 8, 49 * Math.PI)]
+    [InlineData(0.5, 2, 2.25 * Math.PI)]
+    [InlineData(1, 2, 4 * Math.PI)]
+    [InlineData(10, 2, 40 * Math.PI)]
+    [InlineData(0.01, 0.05, 0.035 * 0.035 * Math.PI)]
+    [InlineData(500, 1200, 1100.0 * 1100 * Math.PI)]
+    public async Task A_circle_tighter_than_half_the_width_is_a_disc_of_the_right_size(double radius, double width, double area)
+    {
+        var disc = Disc(radius);
+        foreach (var corners in new[] { "sharp", "round" })
+        {
+            foreach (var ends in new[] { "flat", "round" })
+            {
+                var made = await Made(disc, Band(disc, width, corners, ends));
+                Assert.Equal(1, made.Sketch.Area / area, 9);
+                Assert.Single(made.Sketch.Faces());
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(250)]
+    [InlineData(340)]
+    public async Task An_arc_tighter_than_half_the_width_covers_what_the_pen_does(double degrees)
+    {
+        var angle = degrees * Math.PI / 180;
+        var arc = Sketch(FormattableString.Invariant($"arc a (0, 0) (1, 0) ({Math.Cos(angle):R}, {Math.Sin(angle):R})\nfix a"));
+        foreach (var width in new[] { 1.0, 2, 4, 7 })
+        {
+            var made = await Made(arc, Band(arc, width));
+            Assert.Equal(Swept(angle, width), made.Sketch.Area, 6);
+            // Less than half round, and cut square at both ends, its two sides meet at a point alone: right, and said.
+            var pinched = width > 2 && degrees < 180;
+            Assert.Equal(pinched, made.Warnings.Any(w => w.Code == SketchShapes.Pinched));
+            Assert.Equal(pinched ? 2 : 1, made.Sketch.Faces().Count);
+            var round = await Made(arc, Band(arc, width, "round", "round"));
+            Assert.Empty(round.Warnings);
+            Assert.Equal(1, round.Sketch.Area / Within(arc, width / 2), 2);
+        }
+    }
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(340)]
+    [InlineData(355)]
+    public async Task Round_ends_that_reach_over_each_other_are_joined_into_one_band(double degrees)
+    {
+        // Kerf leaves some of these as faces lying against each other, not joined (Kerf 0.12.1): the right area, but not one shape.
+        var (angle, across) = (degrees * Math.PI / 180, Math.Sin((360 - degrees) * Math.PI / 360));
+        var arc = Sketch(FormattableString.Invariant($"arc a (0, 0) (1, 0) ({Math.Cos(angle):R}, {Math.Sin(angle):R})\nfix a"));
+        foreach (var half in new[] { 0.25, 0.5, 0.75 })
+        {
+            var made = await Made(arc, Band(arc, 2 * half, "round", "round"));
+            var u = Math.Min(across, half);
+            var over = 2 * ((u * Math.Sqrt((half * half) - (u * u))) + (half * half * Math.Asin(u / half)));
+            Assert.Equal((2 * half * angle) + over, made.Sketch.Area, 6);
+            Assert.Single(made.Sketch.Faces());
+            Assert.Empty(made.Warnings);
+        }
+    }
+
+    [Theory]
+    [InlineData("sharp", "flat")]
+    [InlineData("round", "round")]
+    public async Task The_outline_of_text_is_one_band_round_each_letters_every_line(string corners, string ends)
+    {
+        // Its curves meet nearly in line, but not quite (half a degree out in the S), where Kerf's joins are weakest: each letter's band
+        // is one face, and what is in it is its outline's length by the width, but for the corners.
+        var text = Node("sketch.text", ("text", new Literal(new TextValue("Swarf"))), ("size", Mm(20)));
+        var made = await Made(text, Band(text, 0.4, corners, ends));
+        Assert.Equal(6, made.Sketch.Faces().Count); // the a has an outline inside as well
+        Assert.InRange(made.Sketch.Area, 122, 124);
+    }
+
+    // The area within a distance of what is drawn, by counting a fine grid: all that a round pen covers.
+    private static double Within(Node drawn, double far)
+    {
+        var sketch = ((SketchValue)new Evaluator().Evaluate(Linked(drawn), default).GetAwaiter().GetResult()[drawn.Id]).Sketch;
+        var lines = sketch.Edges().SelectMany(e =>
+        {
+            var ps = Enumerable.Range(0, 97).Select(i => e.PositionAt(i / 96.0)).ToArray();
+            return ps.Zip(ps.Skip(1));
+        }).ToArray();
+        var box = sketch.Bounds().Value;
+        var (x0, y0) = (box.Minimum.X - far, box.Minimum.Y - far);
+        var step = Math.Max(box.Maximum.X + far - x0, box.Maximum.Y + far - y0) / 500;
+        var hits = 0;
+        for (var i = 0; i <= 500; i++)
+        {
+            for (var j = 0; j <= 500; j++)
+            {
+                var (x, y) = (x0 + ((i + 0.5) * step), y0 + ((j + 0.5) * step));
+                hits += lines.Any(l =>
+                {
+                    var (dx, dy) = (l.Second.X - l.First.X, l.Second.Y - l.First.Y);
+                    var t = Math.Clamp((((x - l.First.X) * dx) + ((y - l.First.Y) * dy)) / ((dx * dx) + (dy * dy)), 0, 1);
+                    var (ex, ey) = (x - l.First.X - (t * dx), y - l.First.Y - (t * dy));
+                    return (ex * ex) + (ey * ey) <= far * far;
+                }) ? 1 : 0;
+            }
+        }
+
+        return hits * step * step;
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(6)]
+    public async Task A_slot_and_a_rounded_rectangle_with_tight_corners_are_bands_all_round(double width)
+    {
+        // Sides 10 apart and rounded by 1: grown by half the width outside, and shrunk inside to square corners once the
+        // width is past the rounding.
+        var half = width / 2;
+        static double Rounded(double x, double y, double r) => x <= 0 || y <= 0 ? 0 : (x * y) - ((4 - Math.PI) * r * r);
+        var slot = Sketch(Sketching.Starters.Slot(10, 1));
+        var box = Sketch(Sketching.Starters.RoundedRectangle(20, 10, 1));
+        foreach (var corners in new[] { "sharp", "round" })
+        {
+            var made = await Made(slot, Band(slot, width, corners));
+            var inside = half < 1 ? (20 * (1 - half)) + (Math.PI * (1 - half) * (1 - half)) : 0;
+            Assert.Equal((20 * (1 + half)) + (Math.PI * (1 + half) * (1 + half)) - inside, made.Sketch.Area, 6);
+            var round = await Made(box, Band(box, width, corners));
+            Assert.Equal(Rounded(20 + width, 10 + width, 1 + half) - Rounded(20 - width, 10 - width, Math.Max(0, 1 - half)), round.Sketch.Area, 6);
+            Assert.Empty(made.Warnings);
+            Assert.Empty(round.Warnings);
+        }
+    }
+
+    [Fact]
+    public async Task A_spline_is_a_band_until_it_bends_tighter_than_half_the_width_and_then_the_width_advised_works()
+    {
+        var spline = Sketch("spline s (0, 0) (10, 8) (11, 8) (20, 0)\nfix s");
+        var length = ((SketchValue)await Last(spline)).Sketch.Edges().Sum(e => e.Length);
+        Assert.Equal(1, (await Made(spline, Band(spline, 0.5))).Sketch.Area / (length * 0.5), 3);
+        foreach (var (corners, ends) in new[] { ("sharp", "flat"), ("round", "round") })
+        {
+            var refused = await Refuses(SketchShapes.TooTight, spline, Band(spline, 40, corners, ends));
+            Assert.Equal("sketch", refused.Input);
+            var advised = double.Parse(System.Text.RegularExpressions.Regex.Match(refused.Try!, @"width ([\d.]+) mm").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.InRange(advised, 0.5, 39.999);
+            Assert.True((await Made(spline, Band(spline, advised, corners, ends))).Sketch.Area > 0);
+        }
+
+        // One that crosses itself is there once where it does.
+        var loop = Sketch("spline s (0, 0) (20, 10) (10, 20) (0, 10) (20, 0)\nfix s");
+        var round = await Made(loop, Band(loop, 2, "round", "round"));
+        Assert.Equal(1, round.Sketch.Area / Within(loop, 1), 2);
+    }
+
+    [Theory]
+    [InlineData(179)]
+    [InlineData(90)]
+    [InlineData(30)]
+    [InlineData(10)]
+    [InlineData(2)]
+    public async Task A_sharp_corner_runs_on_until_its_sides_meet_and_says_so_where_that_is_far(double degrees)
+    {
+        var angle = degrees * Math.PI / 180;
+        var vee = Sketch(FormattableString.Invariant($"line a (200, 0) (0, 0)\nline b (0, 0) ({200 * Math.Cos(angle):R}, {200 * Math.Sin(angle):R})\nfix a\nfix b"));
+        // Two bands 200 × 2 whose shared part inside the corner is the same as what the sharp corner adds outside it.
+        var made = await Made(vee, Band(vee, 2));
+        Assert.Equal(800, made.Sketch.Area, 5);
+        Assert.Equal(degrees < 28, made.Warnings.Any(w => w.Code == SketchShapes.SharpLong));
+        Assert.Empty((await Made(vee, Band(vee, 2, "round"))).Warnings);
+    }
+
+    [Fact]
+    public async Task A_line_that_doubles_back_has_no_sharp_corner_and_has_a_round_one()
+    {
+        var back = Sketch("line a (20, 0) (0, 0)\nline b (0, 0) (20, 0.1)\nfix a\nfix b");
+        Assert.Contains("Round corners", (await Refuses(SketchShapes.SharpForever, back, Band(back, 2))).Try, StringComparison.Ordinal);
+        Assert.Single((await Made(back, Band(back, 2, "round"))).Sketch.Faces());
+    }
+
+    // ----- In a group, in a loop, turned off
+
+    public static TheoryData<string> Shapes() => new("superellipse", "chamfer-corners", "hull", "full-round", "line-to-shape");
+
+    private static Node[] Shape(string kind, Node on) => kind switch
+    {
+        "superellipse" => [Node("sketch.superellipse", ("width", Mm(8)), ("height", Mm(6)))],
+        "full-round" => [FullRound(on, ".GroupBy(Axis.X).Last()")],
+        "chamfer-corners" => [Of("sketch.chamfer-corners", on, ("length", Mm(1)))],
+        "line-to-shape" => [Band(on, 1)],
+        _ => [Of("sketch." + kind, on)],
+    };
+
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public async Task Each_works_in_a_group_and_in_a_loop_and_turned_off_makes_nothing(string kind)
+    {
+        var bar = Rect(8, 6);
+        var alone = (await Made([bar, .. Shape(kind, bar)])).Sketch.Area;
+
+        // A group's shape is its last node's.
+        var inside = Rect(8, 6);
+        var group = Node("value.group").WithBlocks(Block.Of("nodes", [inside, .. Shape(kind, inside)]));
+        var solid = Node("op.extrude", ("profile", Ref(group)), ("distance", Mm(2)), ("result", Choice("new")));
+        var graph = Linked(group, solid);
+        var made = (await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[solid.Id];
+        Assert.Equal(alone * 2, (made as PartValue ?? throw new Xunit.Sdk.XunitException($"{made}")).Part.Volume, 6);
+        Assert.Equal(alone * 2, Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(graph))).Volume, 6);
+
+        // Three of them, cut from a plate a pass at a time.
+        var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(20)), ("height", Mm(5)));
+        var loop = Node("flow.repeat", ("count", Plain(3)));
+        var step = Calc(new LoopVariable(loop.Id), "×", Mm(16));
+        var x = Calc(Ref(step), "−", Mm(16));
+        var by = Node("value.vector", ("x", Ref(x)));
+        var drawn = Rect(8, 6);
+        var shape = Shape(kind, drawn);
+        var pin = Node("op.extrude", ("profile", Ref(shape[^1])), ("distance", Mm(20)), ("result", Choice("new")));
+        var placed = Node("op.move", ("shape", Ref(pin)), ("by", Ref(by)));
+        var lowered = Node("op.move", ("shape", Ref(placed)), ("by", Vector(0, 0, -10)));
+        graph = Linked(plate, loop.WithBlocks(Block.Of("body", [step, x, by, drawn, .. shape, pin, placed, lowered, Node("op.cut", ("tool", Ref(lowered)), ("target", Ref(loop)))])));
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.Equal(6000 - (3 * 5 * alone), (results[loop.Id] as PartValue ?? throw new Xunit.Sdk.XunitException($"{results[loop.Id]}")).Part.Volume, 5);
+
+        // Turned off, nothing stands on it.
+        var off = Shape(kind, bar)[^1] with { Suppressed = true };
+        var on = Node("op.extrude", ("profile", Ref(off)), ("distance", Mm(2)), ("result", Choice("new")));
+        Assert.IsNotType<SketchValue>(await Last(bar, off));
+        Assert.True(await Last(bar, off, on) is not PartValue p || p.Part.Volume > 0, "a node turned off made an empty solid");
+    }
+
     [Fact]
     public async Task Points_alone_have_nothing_to_give_a_width()
     {

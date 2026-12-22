@@ -164,19 +164,24 @@ public static class Explain
             ($"The {c.Noun} was given a shape that mixes faces with loose points or curves.",
              "Make the points and open curves construction, or round a sketch of the faces alone.")),
 
-        // Every corner of a sketch at once (Round corners, Chamfer corners): one side too short for the two at its ends.
+        // Every corner of a sketch at once (Round corners, Chamfer corners): one side too short for the two at its ends; or a size
+        // under what Kerf tells two points apart by, whose failure has the same code.
         new(["sketch.round-corners", "sketch.chamfer-corners"], ["fillet.too-large", "modeling.fillet-failed", "modeling.chamfer-failed"], c =>
-            c.Operation == "sketch.round-corners"
-                ? ($"A rounding of radius {c.Mm("radius")} is too large for some of the sketch's corners: the sides beside them aren't long enough.",
-                   "Make the radius smaller: on a rectangle, no more than half its shorter side.")
-                : ($"A chamfer of {c.Mm("length")} is too large for some of the sketch's corners: the sides beside them aren't long enough.",
-                   "Make the length smaller: on a rectangle, no more than half its shorter side.")),
+        {
+            var round = c.Operation == "sketch.round-corners";
+            var (size, name) = round ? ("radius", "A rounding of radius") : ("length", "A chamfer of");
+            return c.Number(size) is { } x && Math.Abs(x) < 1e-5
+                ? ($"{name} {c.Mm(size)} is too small for Kerf to make.", $"Make the {size} larger.")
+                : ($"{name} {c.Mm(size)} is too large for some of the sketch's corners: the sides beside them aren't long enough.",
+                   $"Make the {size} smaller: on a rectangle, no more than half its shorter side.");
+        }),
         new(["sketch.full-round"], ["modeling.no-solution"], _ =>
             ("This edge has no full round: no arc inside the shape touches it and the edge on each side of it.",
              "Pick the edge across the end of a shape, with a longer edge on each side. For a hollow, the shape must be deeper than the scoop.")),
-        new(["sketch.line-to-shape"], ["kerf.invalid-result", "modeling.*", "construction.*"], c =>
-            ($"The band can't be made {c.Mm("width")} wide: it folds over itself, at a bend tighter than half the width or a piece of line shorter than it.",
-             "Make the width smaller, or choose Round for the corners.")),
+        // A bend too tight for a band is refused before Kerf is asked, with the width that would do (SketchShapes.Band).
+        new(["sketch.line-to-shape"], ["kerf.invalid-result", "modeling.*", "construction.*", "sweep.*", "boolean.*"], c =>
+            ($"Kerf couldn't make a band {c.Mm("width")} wide of these lines.",
+             "Try a slightly different width, or give some of the lines a Line to shape of their own.")),
 
         // A shell or thickening that can't be made. Faces that meet (Kerf 0.10.0) carry how thick a wall can be: a limit
         // where Kerf proved it, else a bound past which none can be, and less may still fail.

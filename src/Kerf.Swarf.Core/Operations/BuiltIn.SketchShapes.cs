@@ -102,10 +102,10 @@ public static partial class BuiltIn
         Parameters =
         [
             SketchInput("sketch", "Sketch") with { Documentation = "The lines, arcs and splines to give a width. A closed shape gives a band along its edges." },
-            Length("width", "Width", 2) with { Documentation = "The whole width, half to each side of the line." },
+            Length("width", "Width", 2) with { Documentation = "The whole width, half to each side of the line. Inside an arc tighter than that half, the band fills." },
             ChoiceOf("corners", "Corners", [new("sharp", "Sharp"), new("round", "Round")], "sharp") with
             {
-                Documentation = "Sharp: the sides run on until they meet. Round: the outside of each corner is rounded about it.",
+                Documentation = "Sharp: the sides run on until they meet, far past a narrow corner. Round: the outside of each corner is rounded about it.",
             },
             ChoiceOf("ends", "Ends", [new("flat", "Flat"), new("round", "Round")], "flat") with
             {
@@ -114,7 +114,16 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Sketch,
         Chain = Chain.Leads("sketch", carriesOn: "sketch"),
-        Evaluate = i => Shaped(i, "sketch", (sketch, frame) => SketchShapes.Widened(sketch, frame, i.Number("width"), i.Choice("corners") == "round", i.Choice("ends") == "round")),
+        Evaluate = i =>
+        {
+            System.Collections.Generic.IReadOnlyList<(string Code, string Said, string Try)> warnings = [];
+            var made = Shaped(i, "sketch", (sketch, frame) =>
+            {
+                (var band, warnings) = SketchShapes.Band(sketch, frame, i.Number("width"), i.Choice("corners") == "round", i.Choice("ends") == "round");
+                return band;
+            });
+            return made is SketchValue ? made with { Warnings = [.. warnings.Select(w => new Notice(w.Code, w.Said) { Try = w.Try })] } : made;
+        },
         Export = e => $"SketchShapes.Widened({e["sketch"]}, {e.Frame("sketch") ?? "null"}, {e["width"]}, roundCorners: {Said(e, "corners")}, roundEnds: {Said(e, "ends")})",
     };
 

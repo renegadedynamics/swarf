@@ -54,8 +54,11 @@ public sealed class KerfFaultTests
         Assert.Empty(kerf.Where);
 
         var said = Explain.Error("sketch.round-corners", "Round corners", null, kerf);
-        Assert.StartsWith("Kerf couldn't build this rounding. While this was looked into further, Kerf met a fault of its own, a bug in Kerf", said.Message, StringComparison.Ordinal);
-        Assert.Equal("Please report it, with the file: Kerf's words below are for the report.", said.Try);
+        // Its own failure in a maker's words, then the fault; and what to try about each.
+        Assert.StartsWith("A rounding of radius this is too large for some of the sketch's corners", said.Message, StringComparison.Ordinal);
+        Assert.Contains(" While this was looked into further, Kerf met a fault of its own, a bug in Kerf", said.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Make the radius smaller", said.Try, StringComparison.Ordinal);
+        Assert.Contains("report", said.Try, StringComparison.Ordinal);
         Assert.Equal(kerf.Detail, said.Detail);
     }
 

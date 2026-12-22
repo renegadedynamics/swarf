@@ -285,7 +285,7 @@ public static partial class BuiltIn
                 return points;
             }
 
-            var result = Kerf.Modeling.Operations.Fillet(sketch, SketchShapes.ToRound(sketch), i.Number("radius"));
+            var result = Kerf.Modeling.Operations.Fillet(sketch, sketch.Vertices(), i.Number("radius"));
             if (!result.TryGetValue(out var shape))
             {
                 return ErrorValue.From(result);
@@ -296,7 +296,7 @@ public static partial class BuiltIn
             // Kerf's warnings travel on its result alone (Kerf 0.10.0), so they are read from it.
             return shape is Sketch s ? new SketchValue(s) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) } : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
         },
-        Export = e => $"(Sketch)Warned.Kept(Fillet({e["sketch"]}, SketchShapes.ToRound({e["sketch"]}), {e["radius"]})).Value",
+        Export = e => $"(Sketch)Warned.Kept(Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]})).Value",
     };
 
     /// <summary>
