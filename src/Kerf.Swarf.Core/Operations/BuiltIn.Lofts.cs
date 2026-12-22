@@ -136,7 +136,7 @@ public static partial class BuiltIn
         {
             OnlyWhen = new UsedWhen(name, [TangentEnd, CurvatureEnd]), OfSolid = true, Picking = "the loft carries on",
             Documentation = "The faces beside the section that the loft carries on, whose edges the section lies along: the sides of the solid it " +
-                            "grows from. Every part of the section's outline must lie on one of them. Faces it doesn't touch are passed over.",
+                            "grows from. Every part of the section's edge must lie on one of them. Faces it doesn't touch are passed over.",
             WhenMissing = $"Choose A selector for its {display} faces, then click the faces beside the section, which the loft is to carry on.",
         },
         new Parameter($"{name}-weight", $"{display} weight", ValueKind.Number)

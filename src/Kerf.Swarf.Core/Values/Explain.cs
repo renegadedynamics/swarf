@@ -1037,7 +1037,8 @@ public static class Explain
     {
         if ((Eased(c, "start") ?? Eased(c, "end")) is { } eased)
         {
-            return $"Give {eased}, which keeps it between them there, or make it Straight between sections.";
+            // Kerf's figure is where the weight begins to carry it out, not a promise: the sections alone may stray too.
+            return $"Give {eased}: with more, that end alone carries it out. If it still strays, make neighbouring sections more alike, or choose Straight between sections.";
         }
 
         var ends = Ends.Where(e => TryInput(c, e.Key) is ChoiceValue { Choice: not "free" }).Select(e => e.Name).ToList();

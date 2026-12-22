@@ -630,15 +630,19 @@ public sealed class LoftEndTests
     [Fact]
     public async Task A_smaller_weight_is_advised_only_where_it_is_smaller_and_where_the_loft_strays_beside_that_end()
     {
-        // The nose at the point is within its sections, and Kerf's figure for it (2.99) is more than the weight it has: what
-        // strays is between the first two sections.
+        // What strays most is between the first two sections, for their shapes: not the nose at the point, whether its weight
+        // is under Kerf's figure for it (2.99) or over, nor the start, while its weight is under its own figure (2.88).
         var (big, small) = (Sketch(Sketching.Starters.RoundedRectangle(20, 20, 4)), Sketch(Sketching.Starters.RoundedRectangle(12, 12, 2)));
-        foreach (var weight in new double?[] { null, 2.99 })
+        async Task<string> Advice(string end, double? weight) => Bulging((await Made(big, small, Sections(At(big, 0), At(small, 15), Point(0, 0, 20)),
+            Loft([("between", Choice("no-bulge")), (end, Choice("square")), .. weight is { } w ? new (string, Argument)[] { ($"{end}-weight", Plain(w)) } : []]))).Value).Try!;
+        foreach (var (end, weight) in new (string, double?)[] { ("end", null), ("end", 2.99), ("end", 3.6), ("start", null), ("start", 2) })
         {
-            var (_, value) = await Made(big, small, Sections(At(big, 0), At(small, 15), Point(0, 0, 20)),
-                Loft([("between", Choice("no-bulge")), ("end", Choice("square")), .. weight is { } w ? new (string, Argument)[] { ("end-weight", Plain(w)) } : []]));
-            Assert.DoesNotContain("a weight of", Bulging(value).Try, StringComparison.Ordinal);
+            Assert.DoesNotContain("a weight of", await Advice(end, weight), StringComparison.Ordinal);
         }
+
+        // Past its figure the start carries it out too, and less would leave the sections' own straying: nothing is promised.
+        var past = await Advice("start", 3);
+        Assert.StartsWith("Give Start a weight of 2.88 or less: with more, that end alone carries it out. If it still strays", past, StringComparison.Ordinal);
 
         // Where the weight is what does it, the figure is given, and it works.
         var (square, disc) = (Rect(20, 20), Disc(6));
