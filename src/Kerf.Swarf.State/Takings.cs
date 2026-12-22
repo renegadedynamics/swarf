@@ -20,7 +20,7 @@ public static class Takings
         var changed = new List<Node>();
         foreach (var node in after.EveryNode())
         {
-            if (registry.Find(node.Operation) is not { Takes: { Count: > 0 } takes })
+            if (registry.Find(node.Operation) is not { Takes: { Count: > 0 } takes } operation)
             {
                 continue;
             }
@@ -30,7 +30,7 @@ public static class Takings
                 changed.Add(node with { Taken = Selector.OfPlaces() });
             }
             else if (before?.Find(node.Id) is { Node: var was } && !ReferenceEquals(was.Arguments, node.Arguments) &&
-                     takes.Any(name => Chosen(before, after, was.Arguments.GetValueOrDefault(name), node.Arguments.GetValueOrDefault(name))))
+                     takes.Any(name => Chosen(before, after, was.Arguments.GetValueOrDefault(name), node.Arguments.GetValueOrDefault(name), operation.Parameter(name)?.Default is not null)))
             {
                 changed.Add(node with { Taken = Selector.OfPlaces() });
             }
@@ -41,10 +41,13 @@ public static class Takings
 
     // Whether an input was chosen anew, and not only followed to where the edit moved what it uses: a rename, a step taking
     // its source's place, an input made of it, or its source deleted leave it the input it was.
-    private static bool Chosen(Graph before, Graph after, Argument? was, Argument? now) => (was, now) switch
+    private static bool Chosen(Graph before, Graph after, Argument? was, Argument? now, bool defaults) => (was, now) switch
     {
         _ when Equals(was, now) => false,
         (_, Missing) => false,
+        // Left with nothing, as deleting what it used leaves it: nothing is chosen until it is given something. Where the
+        // input has a default, taking it away chooses that.
+        (_, null) => defaults,
         // The same selector followed, or one that only remembers its selection anew: its edges are those it had.
         (Selector a, Selector b) => !ReferenceEquals(a.Owed, b.Owed) && !Selectors.SameButRemembered(b, a),
         (NodeReference a, NodeReference b) => before.Find(b.Node) is not null && after.Find(a.Node) is not null,
