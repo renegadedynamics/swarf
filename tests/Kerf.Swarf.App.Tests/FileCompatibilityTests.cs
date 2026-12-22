@@ -1448,6 +1448,14 @@ public sealed class FileCompatibilityTests
             yield return ("spline-closed", Graph.Of(N("curve.spline", ("points", Points(By(10, 0, 0), By(0, 10, 3), By(-10, 0, 0), By(0, -10, 3))), ("ends", Choice("closed")))));
             var block = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
             yield return ("curve-round-a-top", Graph.Of(block, N("curve.of-edges", ("edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()")), ("reverse", new Literal(new BooleanValue(true))))));
+            // Started where the maker picked (22 December 2026): at a corner, by the edge that ends there, for copies; at a point on a circle, for text.
+            var started = N("curve.of-edges", ("edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()")), ("start", Sel.Edges(Ref(block), ".ParallelTo(Axis.Z).GroupBy(Axis.X)[0].GroupBy(Axis.Y)[0]")));
+            var stud = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(12)));
+            yield return ("copies-from-a-picked-start", Graph.Of(block, started, stud, N("op.pattern-path", ("shape", Ref(stud)), ("path", Ref(started)), ("count", Plain(4)))));
+            var ring = Circle();
+            var quarter = N("point.along", ("curve", Ref(ring)), ("measured", Choice("part")), ("part", Plain(0.5)));
+            var from = N("curve.of-edges", ("edges", Ref(ring)), ("start", Ref(quarter)));
+            yield return ("text-from-a-picked-start", Graph.Of(ring, quarter, from, N("sketch.text", ("text", new Literal(new TextValue("I"))), ("size", Mm(2)), ("lies", Choice("path")), ("path", Ref(from)))));
             // In a loop, each pass remembers where the edge it was given starts.
             var again = N("flow.repeat", ("count", Plain(2)), ("from", Ref(block)));
             var corner = N("point.along", ("curve", Sel.Edges(Ref(again), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("measured", Choice("part")), ("part", Plain(0.25)));
@@ -2283,6 +2291,10 @@ public sealed class FileCompatibilityTests
                 static Selector Edges(Node of, string steps) => Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(steps), Ref(of));
                 var block = Box();
                 yield return ("curve-of-edges-apart", Graph.Of(block, N("curve.of-edges", ("edges", Edges(block, ".ParallelTo(Axis.Z)")))));
+                yield return ("curve-start-off-the-curve", Graph.Of(block, N("curve.of-edges", ("edges", Edges(block, ".GroupBy(Axis.Z).Last()")), ("start", At(0, 0, 0)))));
+                var side = Edges(block, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()");
+                var half = N("point.along", ("curve", side));
+                yield return ("curve-start-part-way-along-an-open-one", Graph.Of(block, half, N("curve.of-edges", ("edges", side), ("start", Ref(half)))));
                 yield return ("point-past-an-edges-end", Graph.Of(block, N("point.along", ("curve", Edges(block, ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")),
                     ("measured", Choice("distance")), ("distance", new Literal(new NumberValue(1000, Dimension.Length))))));
                 var post = N("part.cylinder", ("diameter", new Literal(new NumberValue(8, Dimension.Length))), ("height", new Literal(new NumberValue(30, Dimension.Length))));

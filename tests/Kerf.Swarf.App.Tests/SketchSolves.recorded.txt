@@ -2519,3 +2519,9 @@ centre geometry.point: {at=(0, 0, 0)}
 width dimension.length: 20 Length
 height dimension.length: 20 Length
 results for 17 nodes
+== kept 4/forms/text-from-a-picked-start.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 78.53981633974483, "sketch, 1 face, 78.5398 mm²" parts [circle={center=(0, 0, 0), radius=5 Length}, diameter=10 Length]
+circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
+- constraint.coincident: True
+diameter dimension.diameter: 10 Length
+results for 3 nodes
