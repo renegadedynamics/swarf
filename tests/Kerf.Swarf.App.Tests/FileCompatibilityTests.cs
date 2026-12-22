@@ -1216,6 +1216,15 @@ public sealed class FileCompatibilityTests
                 ("plane", Sel.Faces(Ref(step), ".Near(0, 0, 0, 2)")), ("keep", Choice("both")))));
         }
 
+        // A Shell's square corners, and a Thicken to one side (docs/kerf-features.md, step 3).
+        {
+            var box = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+            yield return ("shell-with-sharp-corners", Graph.Of(box, N("op.shell", ("openings", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).Last()")),
+                ("thickness", Mm(2)), ("side", Choice("outside")), ("corners", Choice("sharp")))));
+            yield return ("thicken-to-one-side", Graph.Of(box, N("op.thicken", ("faces", Sel.Faces(Ref(box), ".Near(0, 0, 5, 2)")), ("thickness", Mm(2)),
+                ("direction", Choice("one-side")), ("towards", new Literal(AxisValue.Named("Z")!)), ("result", Choice("new")))));
+        }
+
         foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
         {
             yield return ($"{op[5..]}-centred", Graph.Of(N(op, ("align", Choice("centre")))));
@@ -1749,6 +1758,13 @@ public sealed class FileCompatibilityTests
             var plate = N("part.box", ("length", Mm(100)), ("width", Mm(100)), ("height", Mm(2)));
             yield return ("split-by-faces-apart", Graph.Of(box, plate, N("op.split", ("shape", Ref(box)), ("plane", Sel.Faces(Ref(plate), ".Near(0, 0, 1, 2)")),
                 ("keep", new Literal(new ChoiceValue("both"))))));
+        }
+
+        {
+            // A face that lies along the way a Thicken to one side goes (docs/kerf-features.md, step 3).
+            var box = Box();
+            yield return ("thicken-with-no-side", Graph.Of(box, N("op.thicken", ("faces", Sel.Faces(Ref(box), ".GroupBy(Axis.X).Last()")), ("thickness", Mm(2)),
+                ("direction", new Literal(new ChoiceValue("one-side"))), ("result", new Literal(new ChoiceValue("new"))))));
         }
 
         {

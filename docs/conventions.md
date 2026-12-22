@@ -8417,6 +8417,15 @@ Kerf's split by a face or a shell: several are sewn edge to edge first, and ones
 were picked on, so the Top of a cut along a drum's round side is what lies outside the drum. Faces that stop short of the
 solid's sides are an error (Kerf's `modeling.not-split`, in words that speak of faces), never a cut carried on past them.
 
+*Proposed* (22 December 2026, step 3 of `docs/kerf-features.md`): **a Shell's Corners** (`corners`, a tucked choice:
+`rounded`, the default and what every Shell did, or `sharp`) is how its walls meet round an outside corner, Kerf's
+`ModelOffsetOptions.Join`; the export names it only where it is sharp. Kerf's third way, tangent, isn't offered.
+**Thicken's Direction gains To one side** (`one-side`) and **To the other side** (`other-side`), with **Towards**
+(`towards`, an axis, Z by default): every face goes the way the axis points, or against it, as a Thickness is never
+negative and an axis is never reversed. Here, unlike an Extrude's slant, which way the axis points
+is what is asked. Kerf turns each face by its normal at one point, so a face lying along the axis, or one that curves so
+far round that it faces both ways, would go a way nobody chose: it is `swarf.thicken-no-side`, naming the face.
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and

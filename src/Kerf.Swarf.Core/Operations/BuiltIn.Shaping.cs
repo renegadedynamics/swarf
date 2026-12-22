@@ -14,7 +14,15 @@ public static partial class BuiltIn
 {
     private static IEnumerable<Operation> Shaping() => [Draft(), Thicken(), Split()];
 
-    private static ChoiceOption[] Thickenings => [new("out", "Out"), new("in", "In"), new(EachSide, "Each side")];
+    private static ChoiceOption[] Thickenings => [new("out", "Out"), new("in", "In"), new(EachSide, "Each side"), new(OneSide, "To one side"), new(OtherSide, "To the other side")];
+
+    /// <summary>Thicken's choice that sends every face the same way, whichever way each faces (step 3 of
+    /// docs/kerf-features.md; proposed, 22 December 2026): the side its Towards points to.</summary>
+    public const string OneSide = "one-side";
+
+    /// <summary>The same, against the way Towards points: a Thickness is never negative, and an axis is never reversed, so
+    /// without it nothing could be sent down.</summary>
+    public const string OtherSide = "other-side";
 
     /// <summary>Thicken's choice that puts the whole thickness on each side of the faces: named for what it does (F10's
     /// review), where "both ways" sat beside Extrude's Symmetric, which puts half on each side.</summary>
@@ -85,8 +93,8 @@ public static partial class BuiltIn
     private static Operation Thicken() => new()
     {
         Id = "op.thicken", DisplayName = "Thicken", Category = "Features", Icon = "layers-2", NameStem = "thickened",
-        Documentation = "Makes faces solid by giving them a thickness, out along their normals, in against them, or the thickness on each " +
-                        "side (so twice as thick in all): a sketch made a plate, or a solid's faces, curved ones too, made a skin over it. A new solid, or joined to " +
+        Documentation = "Makes faces solid by giving them a thickness, out along their normals, in against them, the thickness on each " +
+                        "side (so twice as thick in all), or all to one side, whichever way each face faces: a sketch made a plate, or a solid's faces, curved ones too, made a skin over it. A new solid, or joined to " +
                         "the target, cut from it or intersected with it.",
         Parameters =
         [
@@ -99,7 +107,15 @@ public static partial class BuiltIn
             ChoiceOf("direction", "Direction", Thickenings, "out") with
             {
                 Documentation = "Out along the faces' normals (a sketch's up, a solid's outwards), in against them, or each side: the thickness " +
-                                "on each side, unlike Extrude's Symmetric, which puts half its distance on each side.",
+                                "on each side, unlike Extrude's Symmetric, which puts half its distance on each side. To one side sends every face " +
+                                "the way Towards points, so faces that face different ways (a plate's top and its bottom) all go the same way; To the other side, " +
+                                "against it.",
+            },
+            AxisInput("towards", "Towards", "Z") with
+            {
+                OnlyWhen = new UsedWhen("direction", [OneSide, OtherSide]),
+                Documentation = "The side they all go to: the way this axis points (up, for Z), or against it for To the other side. Each face still thickens square to itself, out or in, " +
+                                "whichever is nearer that way. A face that lies along it, or curves right round, has no such side, and is refused.",
             },
             .. Combining("thickening"),
         ],
@@ -108,12 +124,25 @@ public static partial class BuiltIn
         Evaluate = i =>
         {
             var direction = i.Choice("direction");
-            var amount = direction == "in" ? -i.Number("thickness") : i.Number("thickness");
-            var options = new Kerf.Modeling.ModelThickenOptions { BothDirections = direction == EachSide };
+            var amount = direction is "in" or OtherSide ? -i.Number("thickness") : i.Number("thickness");
             if (i["faces"] is SketchValue faceless && NoFaces(faceless.Sketch, "thicken") is { } none)
             {
                 return none;
             }
+
+            if (direction is OneSide or OtherSide)
+            {
+                try
+                {
+                    return Combined(i, "thickening", FaceRules.ThickenedTowards(i["faces"] is SketchValue drawn ? drawn.Sketch.Faces() : i.Faces("faces").Faces, amount, i.Axis("towards")));
+                }
+                catch (Refused refused)
+                {
+                    return Refusal(refused);
+                }
+            }
+
+            var options = new Kerf.Modeling.ModelThickenOptions { BothDirections = direction == EachSide };
 
             var thickened = i["faces"] switch
             {
@@ -125,17 +154,21 @@ public static partial class BuiltIn
         Export = e =>
         {
             var direction = (e.Literal("direction") as ChoiceValue)?.Choice ?? "out";
-            var amount = direction == "in" ? Negated(e["thickness"]) : e["thickness"];
+            var amount = direction is "in" or OtherSide ? Negated(e["thickness"]) : e["thickness"];
             // A sketch or faces, which C# tells apart when it runs: both are thickened face by face.
             // A switch expression keeps its pattern's name to itself, so two thickenings can share a statement.
             var faces = $"((object){e["faces"]} switch {{ Sketch sketch => (System.Collections.Generic.IEnumerable<Face>)sketch.Faces(), var faces => (System.Collections.Generic.IEnumerable<Face>)faces }})";
-            return Combined(e, "thickening", $"Warned.Kept(Thicken({faces}, {amount}, new ModelThickenOptions {{ BothDirections = {(direction == EachSide ? "true" : "false")} }})).Value");
+            return Combined(e, "thickening", direction is OneSide or OtherSide
+                ? $"Warned.Kept(FaceRules.ThickenedTowards({faces}, {amount}, {e["towards"]})).Value"
+                : $"Warned.Kept(Thicken({faces}, {amount}, new ModelThickenOptions {{ BothDirections = {(direction == EachSide ? "true" : "false")} }})).Value");
         },
     };
 
     /// <summary>
-    /// A solid cut in two by a plane, keeping one side or both: Kerf's Split. Nothing on the side kept is an error, not
-    /// an empty solid; a plane that doesn't cross the solid at all is a warning, as the whole solid comes back.
+    /// A solid cut in two by a plane, or along faces, keeping one side or both: Kerf's Split. Nothing on the side kept is an
+    /// error, not an empty solid; a plane that doesn't cross the solid at all is a warning, as the whole solid comes back. One
+    /// flat face is its whole plane, as it always was; a curved face, or several, cut where they are
+    /// (<see cref="FaceRules.SplitAlong"/>; step 1 of docs/kerf-features.md, proposed, 22 December 2026).
     /// </summary>
     private static Operation Split() => new()
     {

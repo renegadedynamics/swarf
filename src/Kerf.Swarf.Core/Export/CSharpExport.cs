@@ -227,10 +227,10 @@ public static class CSharpExport
                 "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
         }
 
-        // A Split by faces (docs/kerf-features.md, step 1).
+        // A Split by faces, and a Thicken to one side (docs/kerf-features.md, steps 1 and 3).
         if (Calls("FaceRules."))
         {
-            Nested("Kerf.Swarf.Core.Operations.FaceRules.cs", "FaceRules", "Swarf's rules for a Split by faces (C9).");
+            Nested("Kerf.Swarf.Core.Operations.FaceRules.cs", "FaceRules", "Swarf's rules for a Split by faces, and a Thicken of faces to one side (C9).");
         }
 
         // Threads (phase 3): their form, the tool that cuts them and its checks, Swarf's own code.

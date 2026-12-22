@@ -49,7 +49,7 @@ public static class PaletteSynonyms
         ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole", "tapped", "tapped hole", "threaded hole", "thread a hole", "heat-set insert", "insert", "brass insert", "nut trap", "captive nut", "hex nut", "nut pocket", "hex pocket", "nut"],
         ["op.thread"] = ["bolt", "external thread", "stud", "threaded rod", "screw thread", "threads", "threaded"],
         ["op.draft"] = ["taper", "draft angle", "mould", "mold", "demould"],
-        ["op.thicken"] = ["solidify", "plate", "skin", "offset surface"],
+        ["op.thicken"] = ["solidify", "plate", "skin", "offset surface", "thicken one way"],
         ["op.split"] = ["slice", "divide", "separate", "bisect", "lid", "in half", "split by face", "split body", "cut along a surface"],
         ["op.revolve"] = ["lathe", "spin", "rotate extrude", "rotate_extrude", "groove", "turned"],
         ["op.loft"] = ["blend", "transition", "morph"],

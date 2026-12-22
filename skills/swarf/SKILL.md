@@ -362,11 +362,11 @@ radius left = 8 mm                            # or a value written here
   `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the
   target, for `result=Cut` or `Intersect` only; `taper`, an angle, positive leaning the sides in as they go, not with
   Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
-  thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
+  thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
   plane: a new one's goes through the middle of the solid; or `faces(@drum: …)`, one flat face for its whole plane, or a curved
   face or several that join edge to edge, cut along where they are and reaching right through the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
-  Symmetric).
+  Symmetric; or `To one side`, every face the way the axis `towards` points, Z unless given, or `To the other side`, against it).
 - **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an
   Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), a
   step that does nothing (a Cut that removes nothing, `swarf.cut-nothing`; a Join whose tool lies wholly inside the

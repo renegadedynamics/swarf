@@ -12,6 +12,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Split by a face:** Split's Plane also takes a curved face, or several faces that join edge to edge, and cuts along
   them where they are. Keep's Top is the side the faces point to. Faces that don't join, or don't reach right through
   the solid, are errors that say so. One flat face still means its whole plane, as before.
+- **Shell: Corners.** With the walls Outside, the outside edges can be **Sharp** instead of **Rounded** (the default, as
+  before), under More options.
+- **Thicken: To one side.** A new Direction that sends every face the same way, the way its **Towards** axis points,
+  whichever way each face points; **To the other side** sends them against it. A face with no one side that way (one lying along it, or a cylinder's whole side) is an
+  error naming it.
 
 ## 0.12.0 (not yet released)
 

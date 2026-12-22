@@ -6,7 +6,7 @@ using Kerf.Swarf.Core.Values;
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// The rules of what works by faces and the side they face (docs/kerf-features.md, step 1), as one piece of code,
+/// The rules of what works by faces and the side they face (docs/kerf-features.md, steps 1 and 3), as one piece of code,
 /// which the nodes run and the C# export writes into the class it exports (C9: it runs without Swarf), so the graph and
 /// the code can't disagree: what the node refuses, the code throws, with the same code and words (<see cref="Refused"/>).
 /// Between the markers only Kerf, System and LINQ are used, and every type is written as the exported file's usings find it.
@@ -121,6 +121,65 @@ public static class FaceRules
 
         flipped = turned > 0;
         return shell;
+    }
+
+    /// <summary>The error of a Thicken to one side of a face that has no one side that way.</summary>
+    public const string ThickenNoSide = "swarf.thicken-no-side";
+
+    /// <summary>
+    /// Faces thickened all towards one side, the way <paramref name="towards"/> points, whichever way each faces: Kerf's
+    /// Thicken, its normal overridden. Kerf turns a face by the normal at its middle alone, so one that lies along the
+    /// direction would go the way a rounding chose, and one that curves right round (a cylinder's whole side) the way its
+    /// seam happens to lie: each is refused, naming it.
+    /// </summary>
+    public static Result<Part> ThickenedTowards(System.Collections.Generic.IEnumerable<Face> faces, double thickness, Axis3D towards)
+    {
+        var all = faces.ToList();
+        var up = towards.Direction.ToVector();
+        foreach (var face in all)
+        {
+            var middle = face.NormalAt().Dot(up);
+            if (face.TryGetPlane(out _))
+            {
+                if (System.Math.Abs(middle) < 1e-6)
+                {
+                    throw NoSide(face, "lies along that way, facing neither towards it nor away");
+                }
+
+                continue;
+            }
+
+            // How the face faces on the whole: its normals over an even grid of it, only where the face is.
+            var (sum, count) = (0.0, 0);
+            for (var u = 0; u < 9; u++)
+            {
+                for (var v = 0; v < 9; v++)
+                {
+                    var (s, t) = ((u + 0.5) / 9, (v + 0.5) / 9);
+                    if (face.IsInside(face.PositionAt(s, t), 1e-6))
+                    {
+                        sum += face.NormalAt(s, t).Dot(up);
+                        count++;
+                    }
+                }
+            }
+
+            var whole = count == 0 ? middle : sum / count;
+            if (System.Math.Abs(whole) < 0.05 || whole * middle <= 0)
+            {
+                throw NoSide(face, "curves round so far that it faces that way as much as away from it");
+            }
+        }
+
+        return Kerf.Modeling.Operations.Thicken(all, thickness, new ModelThickenOptions { NormalOverride = up });
+    }
+
+    private static Refused NoSide(Face face, string why)
+    {
+        static string F(double x) => (System.Math.Abs(x) < 5e-5 ? 0 : x).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        var c = face.Center();
+        return new Refused(ThickenNoSide, $"The face at ({F(c.X)}, {F(c.Y)}, {F(c.Z)}) has no side to thicken to: it {why}.",
+            "Choose another way for Towards, leave that face out, or choose Out or In for the Direction.");
     }
     // </exported>
 }
