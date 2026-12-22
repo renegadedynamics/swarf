@@ -464,6 +464,13 @@ public sealed class Operation
     public Parameter? Lead => Chain.Lead is { } name ? Parameter(name) : null;
 
     /// <summary>
+    /// The solid a new node is given besides its lead: the target it joins, cuts or intersects (C22), or a solid it always
+    /// works on, filled from its sketch (a hole's). Not any other solid a choice reveals (the one an Extrude goes up to the
+    /// next face of), which is the maker's to give.
+    /// </summary>
+    public Parameter? FilledTarget => Chain.Combining is { } combining ? Parameter(combining) : Parameters.FirstOrDefault(p => p.FilledFromSketch);
+
+    /// <summary>
     /// The base of a node with these arguments: the input whose shape its result carries on, if it has one as it is
     /// set. A feature has one only while it joins, cuts or intersects (its target); a mirror or a pattern that makes a
     /// new solid carries on its shape.
@@ -549,6 +556,9 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
 
     /// <summary>Every input given, in the parameters' order: the places an error names are numbered against them (D17).</summary>
     public IEnumerable<KeyValuePair<string, Value>> All => values;
+
+    /// <summary>Whether an input is given: an optional one left out, or one another choice makes unused, isn't.</summary>
+    public bool Given(string name) => values.ContainsKey(name);
 
     public double Number(string name) => ((NumberValue)this[name]).Number;
     public string Text(string name) => ((TextValue)this[name]).Text;

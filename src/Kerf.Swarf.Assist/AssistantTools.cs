@@ -228,7 +228,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         if (p.OnlyWhen is { } when)
         {
             parts.Add($"only when {when.Choice} is{(when.Unless ? " not" : "")} {string.Join(", ", when.Options.Select(k => op.Parameter(when.Choice)?.Option(k)?.Name ?? k))}" +
-                      (p.Kind == ValueKind.Part ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
+                      (p == op.FilledTarget ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
         }
         else if (p.Default is { } value)
         {

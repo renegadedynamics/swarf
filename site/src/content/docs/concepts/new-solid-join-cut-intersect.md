@@ -52,6 +52,23 @@ When the result is Cut or Intersect, the distance is a **depth**: the extrusion 
 faces' outward direction, or into the face a sketch is drawn on. So "Cut, 4 mm" on a top face makes a pocket 4 mm
 deep. A negative distance goes the other way, and a distance of zero is an error, since nothing would be made.
 
+## How far an Extrude goes
+
+Extrude's **Extent** says how far:
+
+- **One way** and **Symmetric** go a Distance.
+- **Up to a face** goes to the one face you pick.
+- **Up to the next face** goes until it meets a solid, or, if it starts inside one, until it comes out. **Up to the last
+  face** goes to where that solid ends for good. The solid is the Target, or another one you choose for **Of**; a new
+  solid has no Target, so it needs **Of**.
+- **Through** cuts right through the target.
+
+The solid must lie across the whole of the sketch's path for the next or the last face; if part of the sketch would go
+past it, the node says so.
+
+Under **More options**, **Direction** can be **Slanted**: the extrusion leans over along an axis you choose, and its
+Distance is measured along the slant, so it stands less high than it is long.
+
 ## When it doesn't do what you meant
 
 Each of these is a **warning** on the node, not a quiet result:

@@ -303,7 +303,7 @@ public static class Reference
             { Kind: ValueKind.Edges or ValueKind.Faces, OnlyWhen: not null } =>
                 $"none: choose A selector, of the nearest solid above it, and pick the {(p.Kind == ValueKind.Edges ? "edge" : "face")} in the view",
             { Kind: ValueKind.Edges or ValueKind.Faces } => $"a selector of the node before it, with no {what} chosen yet{offered}",
-            { OnlyWhen: not null } => "found for you",
+            { OnlyWhen: not null } when p == op.FilledTarget => "found for you",
             _ => "none: give one",
         };
     }

@@ -8435,6 +8435,26 @@ Centre put it where the whole one goes, but that part of a sphere stands by its 
 Centre keeps the whole ball's middle at the origin. Whole, each is made and exported exactly as before. The angle's ring in the view is shown on request while it is whole. A Torus's tube can't be part
 of a circle: Kerf offers it, and a Revolve of a sketched arc does it.
 
+*Proposed* (22 December 2026, step 2 of `docs/kerf-features.md`, in part): **an Extrude goes up to the next face or the
+last, and can slant.**
+
+- **Extent** gains **Up to the next face** (`up-to-next`) and **Up to the last face** (`up-to-last`), of the solid given
+  for **Of** (`of`, optional), or else the Target; a new solid with neither is `swarf.next-needs-a-solid`. *Next* goes until
+  the material begins, or, from inside it or from its face going in, until it ends. *Last* goes to where the solid ends
+  for good. Each ends on the surface where the surface is, several faces if they lie across the path, by Swarf's own rule
+  (`FeatureDepth.UpToNext`: the profile's prism cut by the solid), not Kerf's `Until`, which refuses the next face from a
+  profile on the solid's own face, and one narrower than the profile. It goes the way an Extrude goes,
+  into the material for a cut or an intersection, or the other way where the solid lies only there. A solid that isn't across the whole path is
+  `swarf.up-to-past-the-face`; one nowhere in the way `swarf.up-to-not-reached`; a profile half inside the solid, for
+  *next*, `swarf.starts-half-inside`. The Taper is hidden for both. (Up to a face still shows it and refuses it, as settled.)
+- **Direction** (`direction`, tucked): **Straight** (`straight`), or **Slanted** (`slanted`) with **Along** (`along`, an
+  axis, Z by default). The slant goes to the side the profile faces, whichever way the axis points, as an axis from an edge
+  points by a rule and not by choice. The Distance is along the slant, and its sign, Symmetric, and a cut's going into the
+  material are as without one. An axis within 1° of the profile's plane is `swarf.direction-in-the-plane`. A taper with a
+  slant is `swarf.taper-slanted`: Swarf's checks of a taper judge a straight one.
+- **Not built yet:** a taper's corners sharp or rounded, and holes tapering the other way. Swarf's checks of a taper
+  assume sharp corners and holes leaning as they do now, so each needs its own rule there first.
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and

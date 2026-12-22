@@ -1,0 +1,184 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "ftbmdixf4v",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 100,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 80,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 4,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "w35eppj8ei",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "ftbmdixf4v"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 20,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "f424gxj28q",
+      "operation": "op.join",
+      "arguments": {
+        "target": {
+          "node": "ftbmdixf4v"
+        },
+        "tool": {
+          "node": "w35eppj8ei"
+        }
+      }
+    },
+    {
+      "id": "gs7vf95553",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "qjmu2smfy4",
+              "name": "circle",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 5,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "4zbw5mvkcu",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "qjmu2smfy4"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "xay4beg9ez",
+              "name": "diameter",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "qjmu2smfy4"
+                },
+                "value": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nsg6aegm24",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "gs7vf95553"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 4,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "tzthkea8jp",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "nsg6aegm24"
+        },
+        "extent": {
+          "choice": "up-to-last"
+        },
+        "of": {
+          "node": "f424gxj28q"
+        },
+        "result": {
+          "choice": "new"
+        }
+      }
+    }
+  ]
+}

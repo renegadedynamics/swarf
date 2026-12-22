@@ -70,6 +70,31 @@ public static class FeatureDepth
         return normal;
     }
 
+    /// <summary>
+    /// The way a slanted extrusion goes (step 2 of docs/kerf-features.md): along an axis, to the side the profile faces,
+    /// whichever way the axis points, as an axis taken from an edge points by a rule and not by the maker's choice; so a
+    /// slant changes only the lean, and the Distance's sign and a cut's going into the material mean what they do without
+    /// one. An axis within a degree of the profile's own plane is refused: the sides would lie almost along the profile, a
+    /// solid of next to no thickness.
+    /// </summary>
+    public static Vector3D Slant(System.Collections.Generic.IReadOnlyList<Face> faces, Axis3D along)
+    {
+        var normal = OneWay(faces, "extrude at a slant");
+        var way = along.Direction.ToVector();
+        var across = way.Dot(normal);
+        if (System.Math.Abs(across) < System.Math.Sin(System.Math.PI / 180))
+        {
+            throw new Refused("swarf.direction-in-the-plane", "The Along axis lies in the profile's own plane (or within 1° of it), so extruding along it makes no solid.",
+                "Choose an axis that crosses the sketch's plane, or Straight for the Direction.");
+        }
+
+        return across < 0 ? -1 * way : way;
+    }
+
+    // Kerf's options for a way given; none, along the profile's normal, is Kerf's own default.
+    private static ModelExtrudeOptions? Going(Vector3D? along, bool both = false) =>
+        along is null && !both ? null : new ModelExtrudeOptions { Direction = along, BothDirections = both };
+
     // How far a shape reaches from the profile's plane, along a direction (and against it, as a negative least): its
     // tight box in the plane's own coordinates, and how far that box may lie outside the shape on each side (0 where Kerf
     // knows it exactly; a measured box's tolerance, from Kerf 0.10.0-offline.24, C32).
@@ -88,9 +113,9 @@ public static class FeatureDepth
     /// the sketch, the first face into a solid from a sketch on its top, or one in the middle of a solid is reached alike.
     /// A taper isn't Kerf's here, and is refused.
     /// </summary>
-    public static Part UpTo(System.Collections.Generic.IReadOnlyList<Face> faces, Face face, bool into, double taper)
+    public static Part UpTo(System.Collections.Generic.IReadOnlyList<Face> faces, Face face, bool into, double taper, Vector3D? along = null)
     {
-        var part = UpTo(faces, face, into, taper, out var doubted);
+        var part = UpTo(faces, face, into, taper, out var doubted, along);
         if (doubted)
         {
             Warned.Add(UpToUnsure, UpToUnsureSaid);
@@ -115,7 +140,7 @@ public static class FeatureDepth
         System.Math.Abs(pieces.Solids().Sum(x => x.Volume) - split.Volume) <= 1e-9 * System.Math.Max(1, split.Volume);
 
     /// <summary>The same, and whether a prism or a split it judged by was one Kerf warned of (<see cref="UpToUnsure"/>).</summary>
-    public static Part UpTo(System.Collections.Generic.IReadOnlyList<Face> faces, Face face, bool into, double taper, out bool doubted)
+    public static Part UpTo(System.Collections.Generic.IReadOnlyList<Face> faces, Face face, bool into, double taper, out bool doubted, Vector3D? along = null)
     {
         doubted = false;
         if (taper != 0)
@@ -125,12 +150,15 @@ public static class FeatureDepth
         }
 
         var normal = OneWay(faces, "go up to a face");
+        // The way it goes: along the normal, or at a slant, whose length runs further than it rises from the profile's plane.
+        var going = along ?? normal;
+        var rise = going.Dot(normal);
         var starts = faces.Select(f => f.Center()).ToList();
         var notInTheWay = "Pick a face that lies across the profile's path, or move the sketch so the face is in front of or behind it.";
         if (face.GeometryKind == GeometryKind.Plane)
         {
             var across = Frame3D.Of(face).ZDirection.ToVector().Dot(normal);
-            if (System.Math.Abs(across) < 1e-9)
+            if (System.Math.Abs(Frame3D.Of(face).ZDirection.ToVector().Dot(going)) < 1e-9)
             {
                 throw new Refused("swarf.up-to-not-reached", "The face lies along the way the profile goes, not across it, so the profile never ends on it.", notInTheWay);
             }
@@ -143,7 +171,7 @@ public static class FeatureDepth
 
         // Far enough to pass every point of the face either way, and 1 mm more.
         var (least, most, _) = Along(face, starts[0], normal);
-        var reach = System.Math.Max(System.Math.Abs(least), System.Math.Abs(most)) + starts.Max(p => System.Math.Abs((p - starts[0]).Dot(normal))) + 1;
+        var reach = (System.Math.Max(System.Math.Abs(least), System.Math.Abs(most)) + starts.Max(p => System.Math.Abs((p - starts[0]).Dot(normal)))) / rise + 1;
         var area = faces.Sum(f => f.Area);
         var touched = false;
         foreach (var sign in into ? new[] { -1.0, 1.0 } : new[] { 1.0, -1.0 })
@@ -152,7 +180,7 @@ public static class FeatureDepth
             // prism and its split are questions (Checks.Ask) as well as what a piece of the value is made of: what Kerf gives
             // decides which way the extrusion goes, so its warnings are kept once, and one that leaves the answer in doubt is
             // said (UpToUnsure), never a quiet turn the other way.
-            var extruded = Checks.Ask(Extrude(faces, sign * reach), out var prismDoubted);
+            var extruded = Checks.Ask(Extrude(faces, sign * reach, Going(along)), out var prismDoubted);
             doubted |= prismDoubted && extruded.IsSuccess;
             if (!extruded.TryGetValue(out var prism) ||
                 (!Checks.Within(prism.Shape, face, Tolerance, "whether the face is in the extrusion's way") && !face.Vertices().Select(v => v.Center()).Append(face.Center()).Any(p => Checks.Decided(q => prism.IsInside(q), p))))
@@ -212,7 +240,7 @@ public static class FeatureDepth
                 // be refused as not closed off, loudly, never accepted wrongly: so its tolerance isn't allowed here, as it
                 // is where a box that seemed short of its figure would refuse a sound result (a taper's reach, below).
                 var height = (foot[0].Center() - starts[0]).Dot(way);
-                if (Along(piece, starts[0], way).Most >= height + reach - 1e-4)
+                if (Along(piece, starts[0], way).Most >= height + reach * rise - 1e-4)
                 {
                     closed = false;
                 }
@@ -241,17 +269,18 @@ public static class FeatureDepth
     /// material lies; where it leaves nothing in line or fails, Through is refused (<see cref="ThroughUnjudged"/>), never
     /// said to miss.
     /// </summary>
-    public static double? ThroughDistance(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, out bool both, out double behind, out bool doubted)
+    public static double? ThroughDistance(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, out bool both, out double behind, out bool doubted, Vector3D? along = null)
     {
         var normal = OneWay(faces, "go through the target");
+        var rise = along?.Dot(normal) ?? 1;
         var start = faces[0].Center();
         // How far is far enough only: a box that holds the target (Boxed.Holding), its note not carried.
         var box = Boxes.Of(target).Holding;
-        var reach = box.Diagonal + (box.Center - start).Magnitude + 1;
+        var reach = (box.Diagonal + (box.Center - start).Magnitude) / rise + 1;
         (both, behind) = (false, 0);
         // The prism in line with the profile, both ways, is part of the question too: its warnings kept once, and one leaves
         // the answer in doubt as the Boolean's does.
-        var line = Checks.Ask(Extrude(faces, reach, new ModelExtrudeOptions { BothDirections = true }), out var lineDoubted).Value;
+        var line = Checks.Ask(Extrude(faces, reach, Going(along, both: true)), out var lineDoubted).Value;
         var asked = Checks.Ask(target.Intersect(line), target.Shape, line.Shape);
         doubted = asked.Doubtful || lineDoubted;
         var inLine = asked.Result.TryGetValue(out var shared) && shared.Solids().Count > 0 && shared.Volume > Tolerance ? shared : null;
@@ -268,7 +297,8 @@ public static class FeatureDepth
         }
 
         var (least, most, _) = Along(inLine.Shape, start, normal);
-        var (ahead, back) = (most, -least);
+        // How far along the way it goes, which at a slant is further than the material rises from the profile's plane.
+        var (ahead, back) = (most / rise, -least / rise);
         if (ahead > Tolerance && back > Tolerance)
         {
             (both, behind) = (true, back);
@@ -290,9 +320,9 @@ public static class FeatureDepth
         "leaves it in doubt (Kerf's warning is shown with this node's): check in the view that the cut goes right through, the way meant.";
 
     /// <summary>The Extrude through the target, as the node makes it (a cut or an intersection only).</summary>
-    public static Part Through(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, double taper, bool cutOrIntersect)
+    public static Part Through(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, double taper, bool cutOrIntersect, Vector3D? along = null)
     {
-        var part = Through(target, faces, taper, cutOrIntersect, out var warning, out _);
+        var part = Through(target, faces, taper, cutOrIntersect, out var warning, out _, along);
         if (warning is not null)
         {
             Warned.Add("swarf.taper-unchecked", warning);
@@ -309,7 +339,7 @@ public static class FeatureDepth
     /// material in line was judged, worked out once (the node says what it found from it: asking again would ask Kerf's
     /// Boolean again, and say its warning twice).</summary>
     public static Part Through(Part target, System.Collections.Generic.IReadOnlyList<Face> faces, double taper, bool cutOrIntersect, out string? warning,
-                               out ThroughJudged judged)
+                               out ThroughJudged judged, Vector3D? along = null)
     {
         warning = null;
         if (!cutOrIntersect)
@@ -318,13 +348,23 @@ public static class FeatureDepth
                 "Choose Cut (or Intersect) for the Result; or, for a new solid or a join, choose One way and give the distance, or Up to a face.");
         }
 
-        var distance = ThroughDistance(target, faces, out var both, out var behind, out var doubted)
+        if (along is not null)
+        {
+            Upright(taper);
+        }
+
+        var distance = ThroughDistance(target, faces, out var both, out var behind, out var doubted, along)
                        ?? throw new Refused("swarf.through-misses", "None of the target lies in line with the profile, either way, so going through it cuts nothing.",
                            "Move the sketch so the target lies across its path, or check the Target.");
         judged = new ThroughJudged(distance, both, behind, doubted);
         if (doubted)
         {
             Warned.Add(ThroughUnsure, ThroughUnsureSaid);
+        }
+
+        if (along is not null)
+        {
+            return Slanted(faces, distance, false, taper, along.Value);
         }
 
         // The taper is judged over the material really in line; the 1 mm past it, which only makes sure the cut leaves
@@ -346,6 +386,133 @@ public static class FeatureDepth
             s_judging--;
         }
     }
+
+    /// <summary>The error of a taper with a slanted Direction.</summary>
+    public const string TaperSlanted = "swarf.taper-slanted";
+
+    // A slanted extrusion has no taper: Kerf's taper moves the outline square to the profile's plane, and Swarf's checks of it
+    // judge that, so a slant's would be a solid nobody has checked.
+    private static void Upright(double taper)
+    {
+        if (taper != 0)
+        {
+            throw new Refused(TaperSlanted, $"A slanted extrusion can't be tapered: the Taper is {F(taper)}°, and the Direction is Slanted.",
+                "Set the Taper to 0°, or choose Straight for the Direction. For sides that lean by different amounts, Loft between two sketches.");
+        }
+    }
+
+    /// <summary>The faces extruded a distance at a slant (<see cref="Slant"/>), measured along the slant.</summary>
+    public static Part Slanted(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, Vector3D along)
+    {
+        Upright(taper);
+        return Warned.Value(Extrude(faces, distance, Going(along, both)));
+    }
+
+    /// <summary>The error of an Extrude up to a solid's next or last face with no solid to go up to.</summary>
+    public const string NextNeedsASolid = "swarf.next-needs-a-solid";
+
+    /// <summary>What stands for the solid to go up to where none is given: always the error.</summary>
+    public static Part NoSolid() => throw new Refused(NextNeedsASolid, "There is no solid whose next or last face to go up to.",
+        "Choose the solid to go up to for Of; or join, cut or intersect with a Target, whose faces it then goes up to.");
+
+    /// <summary>What <see cref="UpToUnsure"/> says of a next or a last face.</summary>
+    public const string NextUnsureSaid =
+        "Where the next or the last face lies was judged from Booleans that Kerf gave a warning with, so it may be wrong (Kerf's warning is shown with this node's): " +
+        "check in the view that the extrusion goes the way meant, and ends on the face.";
+
+    /// <summary>Up to the next or the last face, as the exported code calls it: what it is unsure of kept as a warning.</summary>
+    public static Part UpToNext(System.Collections.Generic.IReadOnlyList<Face> faces, Part solid, bool last, bool into, Vector3D? along = null)
+    {
+        var part = UpToNext(faces, solid, last, into, out var doubted, along);
+        if (doubted)
+        {
+            Warned.Add(UpToUnsure, NextUnsureSaid);
+        }
+
+        return part;
+    }
+
+    /// <summary>
+    /// Up to a solid's next face, or its last (step 2 of docs/kerf-features.md): the profile's prism, long enough to pass the
+    /// solid, cut by the solid itself. <b>Next</b> goes until the material begins, or, where the profile starts in the
+    /// material or on its face going in, until it ends: the piece of the prism outside the solid, or inside it, that holds
+    /// the profile. <b>Last</b> goes to where the solid ends for good: all the prism but what lies beyond the solid, open to
+    /// the prism's far end. So the face it stops on may be several (a step, a boss on a plate), it stops where they are, and
+    /// what doesn't reach across the profile's whole path is gone round, to what does; where nothing does, it is refused,
+    /// never carried on past the solid. It goes the way an Extrude goes (into the material for a cut or an intersection), or
+    /// the other way where the solid lies only there, as Up to a face does.
+    /// <para>
+    /// Not Kerf's own <c>Until</c>, which refuses what this does (probed on Kerf 0.12.1): the next face from a profile on the
+    /// solid's own face, and one narrower than the profile (a boss within the path), <c>modeling.extent-not-reached</c>.
+    /// </para>
+    /// </summary>
+    public static Part UpToNext(System.Collections.Generic.IReadOnlyList<Face> faces, Part solid, bool last, bool into, out bool doubted, Vector3D? along = null)
+    {
+        doubted = false;
+        var named = last ? "last" : "next";
+        var normal = OneWay(faces, $"go up to the {named} face");
+        var rise = along?.Dot(normal) ?? 1;
+        var starts = faces.Select(f => f.Center()).ToList();
+        var area = faces.Sum(f => f.Area);
+        // How far is far enough only: a box that holds the solid (Boxed.Holding), its note not carried.
+        var box = Boxes.Of(solid).Holding;
+        var reach = (box.Diagonal + starts.Max(p => (box.Center - p).Magnitude)) / rise + 1;
+
+        // The area of the profile a piece holds: its faces in a profile face's plane.
+        double Foot(Shape piece) => piece.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
+                                                             starts.Any(p => System.Math.Abs((f.Center() - p).Dot(normal)) < Tolerance)).Sum(f => f.Area);
+        bool All(double held) => System.Math.Abs(held - area) <= 1e-6 * System.Math.Max(1, area);
+
+        foreach (var sign in into ? new[] { -1.0, 1.0 } : new[] { 1.0, -1.0 })
+        {
+            var made = Checks.Ask(Extrude(faces, sign * reach, Going(along)), out var prismDoubted);
+            var prism = made.TryGetValue(out var whole) ? whole : throw new KerfRefused(made.Diagnostics);
+            var (inside, insideDoubted) = Pieces(Checks.Ask(prism.Intersect(solid), prism.Shape, solid.Shape));
+            if (inside.Sum(p => ((Solid)p).Volume) <= Tolerance)
+            {
+                doubted |= insideDoubted;
+                continue; // nothing of the solid this way
+            }
+
+            var (outside, outsideDoubted) = Pieces(Checks.Ask(prism.Subtract(solid), prism.Shape, solid.Shape));
+            doubted |= prismDoubted || insideDoubted || outsideDoubted;
+            // A piece open to the prism's far end, which lies beyond the solid: each profile face's own prism ends at its height.
+            bool Beyond(Shape piece) => starts.Any(p => piece.Faces().Any(f => f.GeometryKind == GeometryKind.Plane &&
+                System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 && System.Math.Abs((f.Center() - p).Dot(sign * normal) - reach * rise) < Tolerance));
+
+            var wider = new Refused("swarf.up-to-past-the-face",
+                $"The solid doesn't lie across the whole of the profile's path, so there is no {named} face to stop at: part of the profile goes past it.",
+                "Make the profile fit inside the solid where it meets it, or move it; or choose One way and give a distance.");
+            if (!last)
+            {
+                var (open, buried) = (outside.Where(p => Foot(p) > 0).ToList(), inside.Where(p => Foot(p) > 0).ToList());
+                var kept = All(open.Sum(Foot)) ? open : All(buried.Sum(Foot)) ? buried : throw new Refused("swarf.starts-half-inside",
+                    "Part of the profile starts inside the solid and part outside it, so the next face isn't the same for all of it.",
+                    "Move the sketch so the whole profile starts inside the solid or outside it; or choose Up to a face and pick the face to stop at.");
+                return kept.Any(Beyond) ? throw wider : new Part(new ShapeList<Shape>(kept).Solids());
+            }
+
+            var beyond = outside.Where(Beyond).ToList();
+            if (beyond.Any(p => Foot(p) > 0))
+            {
+                throw wider;
+            }
+
+            var past = new Part(new ShapeList<Shape>(beyond).Solids());
+            var (before, beforeDoubted) = Pieces(Checks.Ask(prism.Subtract(past), prism.Shape, past.Shape));
+            doubted |= beforeDoubted;
+            var held = before.Where(p => Foot(p) > 0).ToList();
+            return All(held.Sum(Foot)) ? new Part(new ShapeList<Shape>(held).Solids()) : throw wider;
+        }
+
+        throw new Refused("swarf.up-to-not-reached", "The solid is nowhere in the profile's way: extruded either way, the profile never meets it.",
+            "Move the sketch so the solid is in front of or behind it, or choose another solid to go up to.");
+    }
+
+    // The solids of a Boolean the way to a next face is judged by and made from: its warnings kept once, whether they leave it
+    // in doubt, and a failure Kerf's own refusal.
+    private static (System.Collections.Generic.List<Shape> Pieces, bool Doubted) Pieces(Checks.Asked asked) =>
+        asked.Result.TryGetValue(out var part) ? ([.. part.Solids().Select(s => (Shape)s)], asked.Doubtful) : throw new KerfRefused(asked.Result.Diagnostics);
 
     /// <summary>
     /// How long a tapered Through is built: the material in line, and up to 1 mm past it so the cut leaves no skin, the

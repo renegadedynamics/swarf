@@ -19,6 +19,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   error naming it.
 - **Part of a turn:** Cylinder, Cone, Sphere and Torus have an **Angle** under More options, 360° by default: 90° is a
   quarter, its axis still on Z. A Sphere also has **From latitude** and **To latitude**: 0° to 90° is a dome.
+- **Extrude up to the next face, or the last:** as far as where a solid begins (or, from inside it, ends), or to where it
+  ends for good. The solid is the Target, or any other given for **Of**.
+- **Extrude: Direction.** **Slanted** leans the whole extrusion over along an axis (**Along**), under More options. The
+  Distance is measured along the slant. It can't be tapered too.
 
 ## 0.12.0 (not yet released)
 

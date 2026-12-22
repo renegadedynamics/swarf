@@ -361,7 +361,9 @@ radius left = 8 mm                            # or a value written here
   edges; to swap the sides, swap the lengths);
   `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way, `extent=Up to a face` with
   `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the
-  target, for `result=Cut` or `Intersect` only; `taper`, an angle, positive leaning the sides in as they go, not with
+  target, for `result=Cut` or `Intersect` only, or `extent=Up to the next face` or `Up to the last face`, to where a
+  solid begins or ends: `of`, or the target if that is left out; `direction=Slanted` with `along`, an axis, leans the
+  extrusion over, the distance measured along the slant, and takes no taper; `taper`, an angle, positive leaning the sides in as they go, not with
   Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
   thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
   plane: a new one's goes through the middle of the solid; or `faces(@drum: …)`, one flat face for its whole plane, or a curved

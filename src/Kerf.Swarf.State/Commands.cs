@@ -1232,9 +1232,8 @@ public static partial class Commands
     private static Graph WithTarget(Graph graph, Registry registry, NodeId id, bool keepResult)
     {
         var node = graph[id];
-        var parameters = OperationOf(graph, registry, node.Operation)?.Parameters ?? [];
         // A target used only when combining (C22), or a solid that's always used, filled from the sketch (a hole node's).
-        var target = parameters.FirstOrDefault(p => p.OnlyWhen is not null && p.Kind == ValueKind.Part) ?? parameters.FirstOrDefault(p => p.FilledFromSketch);
+        var target = OperationOf(graph, registry, node.Operation)?.FilledTarget;
         if (target is null || node.Arguments.ContainsKey(target.Name))
         {
             return graph;
@@ -1289,9 +1288,7 @@ public static partial class Commands
             return arguments.SequenceEqual(boolean.Node.Arguments) ? s : Edit(s, Names.OnDemand(s.Graph.Replace(boolean.Node with { Arguments = arguments }), registry));
         }
 
-        if (s.Graph.Find(id) is not { } place || OperationOf(s.Graph, registry, place.Node.Operation)?.Parameters is not { } parameters ||
-            (parameters.FirstOrDefault(p => p.OnlyWhen is not null && p.Kind == ValueKind.Part) ?? parameters.FirstOrDefault(p => p.FilledFromSketch)) is not
-                { } target)
+        if (s.Graph.Find(id) is not { } place || OperationOf(s.Graph, registry, place.Node.Operation)?.FilledTarget is not { } target)
         {
             return s;
         }

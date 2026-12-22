@@ -211,6 +211,12 @@ public static class GripsOf
 
         var symmetric = i["extent"] is ChoiceValue { Choice: "symmetric" };
         var into = i["result"] is ChoiceValue { Choice: "cut" or "intersect" } && !symmetric;
+        // Slanted, the arrow leans with it, as the distance is measured along the slant.
+        if (i["direction"] is ChoiceValue { Choice: BuiltIn.Slanted } && i["along"] is AxisValue { Axis: var axis })
+        {
+            normal = FeatureDepth.Slant(faces, axis);
+        }
+
         return [new Grip(GripKind.Along, centre, into ? Times(normal, -1) : normal) { Per = symmetric ? 2 : 1 }];
     });
 

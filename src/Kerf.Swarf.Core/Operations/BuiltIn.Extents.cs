@@ -16,8 +16,27 @@ public static partial class BuiltIn
     public const string UpToFace = "up-to-face";
 
     /// <summary>How far an extrusion goes (D13), by key: the distance one way; symmetric, the distance in all, half on each
-    /// side; up to a face; or through, right through the target, as a Hole's Through goes.</summary>
-    public static ChoiceOption[] Extents => [new("distance", "One way"), new("symmetric", "Symmetric"), new(UpToFace, "Up to a face"), new(Through, "Through")];
+    /// side; up to a face; up to a solid's next or last face; or through, right through the target, as a Hole's Through goes.</summary>
+    public static ChoiceOption[] Extents =>
+    [
+        new("distance", "One way"), new("symmetric", "Symmetric"), new(UpToFace, "Up to a face"), new(UpToNextFace, "Up to the next face"),
+        new(UpToLastFace, "Up to the last face"), new(Through, "Through"),
+    ];
+
+    /// <summary>The Extent that goes until a solid begins, or, from inside it, until it ends (step 2 of docs/kerf-features.md;
+    /// proposed, 22 December 2026).</summary>
+    public const string UpToNextFace = "up-to-next";
+
+    /// <summary>The Extent that goes to where a solid ends for good (proposed, 22 December 2026).</summary>
+    public const string UpToLastFace = "up-to-last";
+
+    /// <summary>The way an extrusion goes: straight out of its profile, or slanted, along an axis (proposed, 22 December 2026).</summary>
+    public static ChoiceOption[] ExtrudeDirections => [new(StraightOut, "Straight"), new(Slanted, "Slanted")];
+
+    private const string StraightOut = "straight";
+
+    /// <summary>The Direction that goes along an axis, at a slant to the profile.</summary>
+    public const string Slanted = "slanted";
 
     /// <summary>The error of an Extrude up to a face that hasn't one face to go up to.</summary>
     public const string UpToOneFace = "swarf.up-to-one-face";
@@ -43,7 +62,8 @@ public static partial class BuiltIn
         Documentation = "Extrudes a sketch along its plane's normal, or faces picked on a solid along theirs: a new solid, or joined to the target, " +
                         "cut from it or intersected with it. Cutting or intersecting goes into the material; a negative distance goes the other " +
                         "way. Symmetric goes half the distance each way, so the solid is the distance long; Up to a face goes as far as a face you " +
-                        "pick; Through cuts right through the target. A taper leans the sides in or out as they go.",
+                        "pick; Up to the next face or the last goes to where a solid begins or ends; Through cuts right through the target. A taper " +
+                        "leans the sides in or out as they go, and a slanted Direction leans the whole extrusion over, along an axis.",
         Parameters =
         [
             new Parameter("profile", "Profile", ValueKind.Sketch)
@@ -54,12 +74,15 @@ public static partial class BuiltIn
             SignedLength("distance", "Distance", 10) with
             {
                 OnlyWhen = new UsedWhen("extent", ["distance", "symmetric"]), Grips = GripsOf.ExtrudeDistance,
-                Documentation = "How far, along the normal; negative goes the other way. Cut and intersect go into the material. Symmetric, the whole length.",
+                Documentation = "How far, along the normal; negative goes the other way. Cut and intersect go into the material. Symmetric, the whole length. " +
+                                "Slanted, it is measured along the slant, so the solid stands less high than it is long.",
             },
             ChoiceOf("extent", "Extent", Extents, "distance") with
             {
                 Documentation = "One way, the distance from the profile; symmetric, half the distance each side of it, so the solid is the distance long; " +
-                                "up to a face, as far as the face you pick, whichever way it is; or through, right through the target, for a cut.",
+                                "up to a face, as far as the face you pick, whichever way it is; up to the next face, until it meets a solid (or, starting " +
+                                "inside one, until it comes out); up to the last face, to where that solid ends for good; or through, right through " +
+                                "the target, for a cut.",
             },
             new Parameter("face", "Face", ValueKind.Faces)
             {
@@ -69,8 +92,29 @@ public static partial class BuiltIn
                                 "must lie across the whole of the profile's path: where the profile is wider than it, it says so.",
                 WhenMissing = "Choose A selector for its Face, then click the face to extrude up to in the view.",
             },
+            Solid("of", "Of") with
+            {
+                OnlyWhen = new UsedWhen("extent", [UpToNextFace, UpToLastFace]), Optional = true, NotGiven = "not given: the Target", MeshAsSolid = true,
+                Documentation = "The solid whose next or last face it goes up to. Left out, it is the Target it is joined to, cut from or intersected with; a " +
+                                "new solid has no Target, so it needs one here. The solid must lie across the whole of the profile's path.",
+            },
+            ChoiceOf("direction", "Direction", ExtrudeDirections, StraightOut) with
+            {
+                Tucked = true,
+                Documentation = "Straight goes square out of the profile. Slanted goes along an axis instead, so the sides lean over together and " +
+                                "the far end stays the same shape, moved across.",
+            },
+            AxisInput("along", "Along", "Z") with
+            {
+                OnlyWhen = new UsedWhen("direction", [Slanted]),
+                Documentation = "The axis a slanted extrusion runs along: X, Y or Z, an axis node, a straight edge, or a face. Only its lean counts: it goes to the " +
+                                "side the profile faces, whichever way the axis points, and a negative distance goes the other way. It must cross the " +
+                                "profile's plane.",
+            },
             new Parameter("taper", "Taper", ValueKind.Number)
             {
+                // Kerf tapers no extrusion that ends on a solid's next or last face, so there it is hidden, never ignored.
+                OnlyWhen = new UsedWhen("extent", [UpToNextFace, UpToLastFace]) { Unless = true },
                 Dimension = Dimension.Angle, Default = new NumberValue(0, Dimension.Angle), Minimum = -89, Maximum = 89, Tucked = true,
                 Documentation = "How far the sides lean as they go: a positive angle leans them in, so the solid narrows away from the profile (a " +
                                 "boss that comes out of a mould, a pocket narrower at the bottom); negative leans them out. Holes in the profile " +
@@ -96,7 +140,8 @@ public static partial class BuiltIn
     private static Value EvaluateExtrude(Inputs i)
     {
         var extent = i.Choice("extent");
-        var taper = i.Number("taper");
+        var next = extent is UpToNextFace or UpToLastFace;
+        var taper = next ? 0 : i.Number("taper");
         if (i["profile"] is SketchValue s && NoFaces(s.Sketch, "extrude") is { } empty)
         {
             return empty;
@@ -105,14 +150,20 @@ public static partial class BuiltIn
         var faces = ProfileOf(i);
         try
         {
+            Vector3D? along = i.Choice("direction") == Slanted ? FeatureDepth.Slant(faces, i.Axis("along")) : null;
+            if (next)
+            {
+                return UpToNext(i, faces, extent == UpToLastFace, along);
+            }
+
             if (extent == UpToFace)
             {
-                return UpTo(i, faces, taper);
+                return UpTo(i, faces, taper, along);
             }
 
             if (extent == Through)
             {
-                return ThroughTarget(i, faces, taper);
+                return ThroughTarget(i, faces, taper, along);
             }
 
             var symmetric = extent == "symmetric";
@@ -120,6 +171,11 @@ public static partial class BuiltIn
             if (NotZero(i, "distance") is { } zero)
             {
                 return zero;
+            }
+
+            if (along is { } slant)
+            {
+                return Combined(i, "extrusion", FeatureDepth.Slanted(faces, distance, symmetric, taper, slant));
             }
 
             // Straight, as an Extrude always was: Kerf's own call, its result and warnings as they were.
@@ -165,12 +221,12 @@ public static partial class BuiltIn
     /// target's own material in line with the profile (<see cref="FeatureDepth.ThroughDistance"/>). Where there is material
     /// on both sides of the sketch, it cuts the side the sketch faces and warns, saying how to cut the other or both.
     /// </summary>
-    private static Value ThroughTarget(Inputs i, IReadOnlyList<Face> faces, double taper)
+    private static Value ThroughTarget(Inputs i, IReadOnlyList<Face> faces, double taper, Vector3D? along)
     {
         // How the material in line was judged comes back with the cut, worked out once: judging it again would ask Kerf's
         // Boolean again, and say its warning twice.
         var made = FeatureDepth.Through(i.All.FirstOrDefault(v => v.Key == "target").Value is PartValue target ? target.Part : null!, faces, taper, Into(i), out var doubt,
-            out var judged);
+            out var judged, along);
         var result = Unchecked(Combined(i, "extrusion", made), doubt);
         if (result is ErrorValue)
         {
@@ -212,7 +268,7 @@ public static partial class BuiltIn
     }
 
     /// <summary>Up to a face (<see cref="FeatureDepth.UpTo"/>): one face of a solid, the prism between the profile and it.</summary>
-    private static Value UpTo(Inputs i, IReadOnlyList<Face> faces, double taper)
+    private static Value UpTo(Inputs i, IReadOnlyList<Face> faces, double taper, Vector3D? along)
     {
         var chosen = i.Faces("face");
         if (chosen.NoRule || chosen.Count != 1)
@@ -233,7 +289,7 @@ public static partial class BuiltIn
             };
         }
 
-        var made = FeatureDepth.UpTo(faces, chosen.Faces[0], Into(i), taper, out var doubted);
+        var made = FeatureDepth.UpTo(faces, chosen.Faces[0], Into(i), taper, out var doubted, along);
         var result = Combined(i, "extrusion", made);
         // Judged from a prism or a split Kerf left in doubt: made as judged, and said to be unsure.
         return !doubted || result is ErrorValue ? result : result with
@@ -242,29 +298,51 @@ public static partial class BuiltIn
         };
     }
 
+    /// <summary>Up to a solid's next or last face (<see cref="FeatureDepth.UpToNext"/>): the solid given for Of, or the Target.</summary>
+    private static Value UpToNext(Inputs i, IReadOnlyList<Face> faces, bool last, Vector3D? along)
+    {
+        var solid = i.Given("of") ? i.Part("of") : i.Given("target") ? i.Part("target") : FeatureDepth.NoSolid();
+        var made = FeatureDepth.UpToNext(faces, solid, last, Into(i), out var doubted, along);
+        var result = Combined(i, "extrusion", made);
+        return !doubted || result is ErrorValue ? result : result with
+        {
+            Warnings = [.. result.Warnings, new Notice(FeatureDepth.UpToUnsure, FeatureDepth.NextUnsureSaid) { Try = "Or choose One way and give the distance, which needs no judging." }],
+        };
+    }
+
     /// <summary>The Extrude as C#: Kerf's own call for a straight one, as it always was; up to a face, through and a taper
     /// by Swarf's own rules, written into the class (<see cref="FeatureDepth.ExportedCode"/>), which throw what the node refuses.</summary>
     private static string ExportExtrude(ExportInputs e)
     {
         var extent = (e.Literal("extent") as ChoiceValue)?.Choice ?? "distance";
-        var straight = e.Literal("taper") is NumberValue { Number: 0 };
         var faces = e.Kind("profile") == ValueKind.Faces ? e["profile"] : $"{e["profile"]}.Faces()";
         var into = Into(e) ? "true" : "false";
+        var slant = (e.Literal("direction") as ChoiceValue)?.Choice == Slanted ? $"FeatureDepth.Slant({faces}, {e["along"]})" : null;
+        var along = slant is null ? "" : $", {slant}";
+        if (extent is UpToNextFace or UpToLastFace)
+        {
+            var solid = e.Given("of") ? e["of"] : Into(e) || (e.Literal("result") as ChoiceValue)?.Choice == "join" ? e["target"] : "FeatureDepth.NoSolid()";
+            return Combined(e, "extrusion", $"FeatureDepth.UpToNext({faces}, {solid}, {(extent == UpToLastFace ? "true" : "false")}, {into}{along})");
+        }
+
+        var straight = e.Literal("taper") is NumberValue { Number: 0 };
         if (extent == UpToFace)
         {
-            return Combined(e, "extrusion", $"FeatureDepth.UpTo({faces}, {e["face"]}.First(), {into}, {e["taper"]})");
+            return Combined(e, "extrusion", $"FeatureDepth.UpTo({faces}, {e["face"]}.First(), {into}, {e["taper"]}{along})");
         }
 
         if (extent == Through)
         {
-            return Combined(e, "extrusion", $"FeatureDepth.Through({(Into(e) ? e["target"] : "default!")}, {faces}, {e["taper"]}, {into})");
+            return Combined(e, "extrusion", $"FeatureDepth.Through({(Into(e) ? e["target"] : "default!")}, {faces}, {e["taper"]}, {into}{along})");
         }
 
         var symmetric = extent == "symmetric";
         // A distance of 0 makes nothing: refused as the node refuses it, where it isn't a figure the export has seen.
         var given = e.Literal("distance") is NumberValue { Number: not 0 } ? e["distance"] : $"Checks.NotZero({e["distance"]})";
         var distance = symmetric ? Halved(given) : Into(e) ? Negated(given) : given;
-        return straight
+        return slant is not null
+            ? Combined(e, "extrusion", $"FeatureDepth.Slanted({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]}, {slant})")
+            : straight
             ? Combined(e, "extrusion", $"Warned.Kept(Extrude({e["profile"]}, {distance}{(symmetric ? ", new ModelExtrudeOptions { BothDirections = true }" : "")})).Value")
             : Combined(e, "extrusion", $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]})");
     }
