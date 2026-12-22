@@ -214,6 +214,86 @@ public sealed class GltfImportTests
         Assert.Contains((await Mesh(copied)).Warnings, w => w.Code == "swarf.import-gltf-copies");
     }
 
+    // A node the file hides hides all it holds (KHR_node_visibility), whichever way the file is kept and whether or not it
+    // says it can't be read without it; Kerf reads past it without a word.
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task What_the_file_hides_is_left_out_and_said(bool glb, bool required)
+    {
+        const string hide = """ "extensions":{"KHR_node_visibility":{"visible":false}} """;
+        JsonObject With(string nodes, string roots)
+        {
+            var document = Document(nodes.Replace("HIDE", hide, StringComparison.Ordinal), roots);
+            document["extensionsUsed"] = Json("""["KHR_node_visibility"]""");
+            if (required)
+            {
+                document["extensionsRequired"] = Json("""["KHR_node_visibility"]""");
+            }
+
+            return document;
+        }
+
+        async Task<Value> Read(JsonObject document) => glb ? await Imported(Glb(document)) : await Imported(Text(document), "part.gltf");
+
+        var one = Assert.IsType<MeshValue>(await Read(With("""[{"mesh":0,"name":"a"},{"mesh":0,"name":"b",HIDE}]""", "0,1")));
+        Assert.Equal(["a"], one.Bodies.Select(b => b.Name));
+        Assert.Equal(6000, one.Health.Volume!.Value, 2);
+        Assert.Contains("hides a part of its scene", Assert.Single(one.Warnings).Message, StringComparison.Ordinal);
+
+        // A group hidden takes what it holds, however deep, and one shown inside it too; a child hidden leaves its parent.
+        var deep = Assert.IsType<MeshValue>(await Read(With("""
+            [{"name":"g",HIDE,"children":[1,2]},{"mesh":0,"name":"b","children":[3]},{"mesh":0,"name":"c","extensions":{"KHR_node_visibility":{"visible":true}}},{"mesh":0,"name":"d"},
+             {"mesh":0,"name":"e","children":[5,6],"translation":[1,0,0]},{"mesh":0,"name":"f",HIDE},{"mesh":0,"name":"h","translation":[0,1,0]}]
+            """, "0,4")));
+        // The parent (a node of a mesh and of others goes by its mesh's name, as Kerf gives it) and the child still shown.
+        Assert.Equal(["box", "h"], deep.Bodies.Select(b => b.Name).Order());
+        Assert.Contains("hides 4 parts of its scene", Assert.Single(deep.Warnings, w => w.Code == GltfReader.HiddenLeftOut).Message, StringComparison.Ordinal);
+
+        // A file of no scenes: a hidden child is no root of its own.
+        var bare = With("""[{"mesh":0,"name":"a","children":[1]},{"mesh":0,"name":"b",HIDE}]""", "0");
+        bare.Remove("scenes");
+        bare.Remove("scene");
+        Assert.Equal("a", Assert.Single(Assert.IsType<MeshValue>(await Read(bare)).Bodies).Name);
+
+        var none = Assert.IsType<ErrorValue>(await Read(With("""[{"mesh":0,HIDE}]""", "0")));
+        Assert.Equal("swarf.import-gltf-empty", none.Code);
+        Assert.Contains("hides every part", none.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_extension_used_that_isnt_of_its_looks_is_named_as_not_read()
+    {
+        async Task<IReadOnlyList<Notice>> Using(params string[] extensions)
+        {
+            var document = Document();
+            document["extensionsUsed"] = new JsonArray([.. extensions.Select(e => (JsonNode)e)]);
+            return (await Mesh(document)).Warnings;
+        }
+
+        Assert.Contains("(MSFT_lod)", Assert.Single(await Using("MSFT_lod", "KHR_materials_unlit")).Message, StringComparison.Ordinal);
+        var many = Assert.Single(await Using("A", "B\n", "C", "D", "E", "F", "G"));
+        Assert.Equal((GltfReader.ExtensionUnread, false), (many.Code, many.Note));
+        Assert.Contains("(A, B", many.Message, StringComparison.Ordinal);
+        Assert.Contains("and 2 more)", many.Message, StringComparison.Ordinal);
+        Assert.Empty(await Using("KHR_node_visibility", "KHR_texture_transform", "KHR_lights_punctual", "KHR_draco_mesh_compression", "KHR_xmp_json_ld"));
+    }
+
+    [Fact]
+    public async Task A_data_address_in_capitals_is_read_and_what_cant_be_never_repeats_it()
+    {
+        var document = Document();
+        var uri = document["buffers"]![0]!["uri"]!.GetValue<string>();
+        document["buffers"]![0]!["uri"] = "DATA" + uri[4..];
+        Assert.Equal((10, 20, 30), Size(await Mesh(document)));
+        document["buffers"]![0]!["uri"] = "DATA:" + new string('A', 200_000);
+        var error = Assert.IsType<ErrorValue>(await Imported(Text(document), "part.gltf"));
+        Assert.Equal("swarf.import-gltf-unreadable", error.Code);
+        Assert.InRange((error.Message + error.Try + error.Detail).Length, 1, 1000);
+    }
+
     [Fact]
     public async Task Lines_beside_triangles_are_left_out_and_said_and_lines_alone_are_nothing_to_import()
     {

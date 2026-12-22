@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Kerf.Exchange;
 using Kerf.Geometry;
 using Kerf.Swarf.Core.Values;
@@ -48,6 +49,26 @@ public static class GltfReader
     /// <summary>The warning that a file's size is far from a maker's part's, as where its program wrote millimetres as metres.</summary>
     public const string SizeUnlikely = "swarf.import-gltf-size";
 
+    /// <summary>The warning that parts the file hides are left out.</summary>
+    public const string HiddenLeftOut = "swarf.import-gltf-hidden";
+
+    /// <summary>The warning that the file uses extensions of glTF Swarf doesn't read, which may change what it shows.</summary>
+    public const string ExtensionUnread = "swarf.import-gltf-extension-unread";
+
+    // The extension that places copies of a node's mesh, which Swarf doesn't read.
+    private const string Instancing = "EXT_mesh_gpu_instancing";
+
+    // The extension that hides a node and all it holds (visible: false), which Swarf reads.
+    private const string Visibility = "KHR_node_visibility";
+
+    // The extensions of a file's looks and of notes about it, by how their names begin: what the parts are is the same
+    // without them. The compressions are here too: where one isn't required, the file holds the same triangles uncompressed.
+    private static readonly string[] LooksAlone =
+    [
+        "KHR_materials_", "EXT_materials_", "ADOBE_materials_", "MSFT_packing_", "KHR_texture_", "EXT_texture_", "MSFT_texture_", "KHR_lights_", "EXT_lights_", "KHR_xmp", "KHR_animation_",
+        "KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression",
+    ];
+
     private static readonly string[] Compressed = ["KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression", "KHR_mesh_quantization"];
 
     /// <summary>
@@ -68,7 +89,12 @@ public static class GltfReader
             var json = Json(bytes, fileName);
             Count(json.Span, fileName, bounds, cancellationToken);
             using var document = JsonDocument.Parse(json);
-            new Scan(document.RootElement, fileName, bounds, notes, cancellationToken).Run();
+            var scan = new Scan(document.RootElement, fileName, bounds, notes, cancellationToken);
+            scan.Run();
+            if (scan.Rewritten)
+            {
+                bytes = Rewritten(bytes, json, scan);
+            }
         }
         catch (Exception e) when (e is not (ImportException or OperationCanceledException))
         {
@@ -91,7 +117,7 @@ public static class GltfReader
                 : new ImportException("swarf.import-gltf-unreadable", $"{fileName} is glTF, but Kerf can't read what it holds: it is damaged, or kept in a way Kerf doesn't know.",
                     "Export it again from the program that made it, as a .glb without compression, or as STL or 3MF.")
                 {
-                    Detail = ErrorValue.Words(read.Error?.Message),
+                    Detail = Words(read.Error?.Message),
                 };
         }
 
@@ -137,6 +163,84 @@ public static class GltfReader
         return span[16..20].SequenceEqual("JSON"u8) ? bytes.Slice(20, (int)length) : throw Damaged(name);
     }
 
+    // The file as Kerf is given it where it says something Kerf doesn't read and Swarf does: the nodes it hides taken out of
+    // what places them (a node hides all it holds), and a data URI's scheme in small letters, which Kerf looks for (a scheme
+    // is the same in any case). Everything else, the triangles among it, is as the file has it.
+    private static byte[] Rewritten(ReadOnlyMemory<byte> bytes, ReadOnlyMemory<byte> json, Scan scan)
+    {
+        var root = JsonNode.Parse(json.Span)!.AsObject();
+        foreach (var buffer in (root["buffers"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (buffer["uri"] is JsonValue value && value.TryGetValue(out string? uri) && uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            {
+                buffer["uri"] = string.Concat("data:", uri.AsSpan(5));
+            }
+        }
+
+        if (scan.Hidden.Count > 0)
+        {
+            foreach (var node in (root["nodes"] as JsonArray ?? []).OfType<JsonObject>())
+            {
+                if (node["children"] is JsonArray children)
+                {
+                    var kept = children.Select(c => c!.GetValue<int>()).Where(c => !scan.Hidden.Contains(c)).Select(c => (JsonNode)c).ToArray();
+                    if (kept.Length == 0)
+                    {
+                        node.Remove("children"); // glTF has no empty list of them
+                    }
+                    else
+                    {
+                        node["children"] = new JsonArray(kept);
+                    }
+                }
+            }
+
+            // One scene, of what is shown: a node taken from its parent would otherwise be one of its own in a file of none.
+            root["scenes"] = new JsonArray(new JsonObject { ["nodes"] = new JsonArray([.. scan.Roots.Where(r => !scan.Hidden.Contains(r)).Select(r => (JsonNode)r)]) });
+            root["scene"] = 0;
+        }
+
+        if (root["extensionsRequired"] is JsonArray required)
+        {
+            var kept = required.Select(r => r!.GetValue<string>()).Where(r => r != Visibility).Select(r => (JsonNode)r).ToArray();
+            root.Remove("extensionsRequired");
+            if (kept.Length > 0)
+            {
+                root["extensionsRequired"] = new JsonArray(kept);
+            }
+        }
+
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        {
+            root.WriteTo(writer);
+        }
+
+        var text = stream.ToArray();
+        if (!bytes.Span.StartsWith("glTF"u8))
+        {
+            return text;
+        }
+
+        // A .glb: its header, its JSON padded with spaces to four bytes, and its other chunks as they are.
+        var padded = (text.Length + 3) / 4 * 4;
+        var rest = bytes.Span[(20 + json.Length)..];
+        var whole = new byte[20 + padded + rest.Length];
+        bytes.Span[..20].CopyTo(whole);
+        BinaryPrimitives.WriteUInt32LittleEndian(whole.AsSpan(8), (uint)whole.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(whole.AsSpan(12), (uint)padded);
+        whole.AsSpan(20, padded).Fill((byte)' ');
+        text.CopyTo(whole.AsSpan(20));
+        rest.CopyTo(whole.AsSpan(20 + padded));
+        return whole;
+    }
+
+    // A name or an address from the file as a message holds it: a line of it, no more.
+    private static string Cut(string text) => new string([.. text.Take(60).Select(c => char.IsControl(c) ? ' ' : c)]) + (text.Length > 60 ? "…" : "");
+
+    // Kerf's words as a detail, held to a length: they can repeat what the file holds.
+    private static string? Words(string? kerfs) => ErrorValue.Words(kerfs is { Length: > 400 } ? kerfs[..400] + "…" : kerfs);
+
     // The JSON's values counted before they are held: a value takes two bytes to write and a dozen to hold.
     private static void Count(ReadOnlySpan<byte> json, string name, GltfLimits limits, CancellationToken token)
     {
@@ -180,7 +284,7 @@ public static class GltfReader
         {
             return new Notice("swarf.import-gltf-not-triangles", $"{name} holds points or lines beside its triangles: they are left out, as a mesh is triangles.")
             {
-                Detail = ErrorValue.Words(d.Message),
+                Detail = Words(d.Message),
             };
         }
 
@@ -192,7 +296,7 @@ public static class GltfReader
                 : Invariant($"{name} has {count:N0} triangles with two corners at one point: they have no area, so they were left out."))
             {
                 Try = "Nothing is lost from the surface. If the mesh isn't closed without them, repair it in a mesh program and import it again.",
-                Detail = ErrorValue.Words(d.Message),
+                Detail = Words(d.Message),
             };
         }
 
@@ -347,6 +451,16 @@ public static class GltfReader
     // The file's own JSON, looked through before Kerf reads it.
     private sealed class Scan(JsonElement root, string name, GltfLimits limits, List<Notice> notes, CancellationToken token)
     {
+        /// <summary>The nodes the file hides that something shown would place, by number.</summary>
+        public HashSet<int> Hidden { get; } = [];
+
+        /// <summary>The nodes its scene stands on.</summary>
+        public List<int> Roots { get; private set; } = [];
+
+        /// <summary>Whether Kerf is given the file rewritten: it hides something, or says it can't be read without what hides
+        /// it, or spells a data URI in a way Kerf doesn't read.</summary>
+        public bool Rewritten { get; private set; }
+
         public void Run()
         {
             if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("asset", out var asset) || Text(asset, "version") is not { } version)
@@ -369,15 +483,16 @@ public static class GltfReader
             }
 
             // One it says it can't be read without, that isn't of its looks alone (which Kerf reads it without, and says).
-            if (required.FirstOrDefault(e => !e.StartsWith("KHR_materials_", StringComparison.Ordinal) && !e.StartsWith("KHR_texture_", StringComparison.Ordinal)) is { } unknown)
+            if (required.FirstOrDefault(e => !e.StartsWith("KHR_materials_", StringComparison.Ordinal) && !e.StartsWith("KHR_texture_", StringComparison.Ordinal) && e != Visibility) is { } unknown)
             {
-                var said = new string([.. unknown.Take(60).Select(c => char.IsControl(c) ? ' ' : c)]);
-                throw new ImportException("swarf.import-gltf-extension", $"{name} needs an extension of glTF that Swarf doesn't read ({said}), so it can't be shown as it is meant.",
+                throw new ImportException("swarf.import-gltf-extension", $"{name} needs an extension of glTF that Swarf doesn't read ({Cut(unknown)}), so it can't be shown as it is meant.",
                     "Export it again from the program that made it without that extension, or as STL or 3MF.");
             }
 
+            Rewritten = required.Contains(Visibility);
             Placed();
-            Looks(required);
+            Rewritten |= Hidden.Count > 0 || Items(root, "buffers").Any(b => Text(b, "uri") is { } uri && uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) && !uri.StartsWith("data:", StringComparison.Ordinal));
+            Looks(required.Where(e => e != Visibility).ToList());
         }
 
         // A buffer kept in another file: never opened (C28), whatever it names.
@@ -387,8 +502,7 @@ public static class GltfReader
             {
                 if (Text(buffer, "uri") is { } uri && !uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                 {
-                    var said = new string([.. uri.Take(60).Select(c => char.IsControl(c) ? ' ' : c)]) + (uri.Length > 60 ? "…" : "");
-                    throw new ImportException("swarf.import-gltf-outside-file", $"{name} keeps its triangles in another file ({said}), which Swarf doesn't read: it reads only the file it is given.",
+                    throw new ImportException("swarf.import-gltf-outside-file", $"{name} keeps its triangles in another file ({Cut(uri)}), which Swarf doesn't read: it reads only the file it is given.",
                         "Export it as a .glb, which holds everything in one file.");
                 }
             }
@@ -418,9 +532,13 @@ public static class GltfReader
                 roots = shown >= 0 && shown < scenes.Count ? Items(scenes[shown], "nodes").Select(Number) : throw Damaged(name);
             }
 
+            Roots = [.. roots];
             // Each node once (glTF gives a node one parent, and Kerf refuses more), its depth held to what Kerf's model holds.
+            // One the file hides takes all it holds with it, so only what is shown is counted and placed.
             var seen = new HashSet<int>();
-            var pending = new Stack<(int Node, int Depth)>(roots.Select(r => (r, 1)));
+            var pending = new Stack<(int Node, int Depth, bool Hidden)>(Roots.Select(r => (r, 1, false)));
+            var hiddenMeshes = new HashSet<int>();
+            var hiddenParts = 0;
             long triangles = 0, vertices = 0;
             var bodies = 0;
             var usedMeshes = new HashSet<int>();
@@ -439,6 +557,13 @@ public static class GltfReader
                 }
 
                 var node = nodes[at.Node];
+                var hidden = at.Hidden;
+                if (!hidden && node.TryGetProperty("extensions", out var extended) && extended.ValueKind == JsonValueKind.Object &&
+                    extended.TryGetProperty(Visibility, out var shows) && shows.ValueKind == JsonValueKind.Object && shows.TryGetProperty("visible", out var visible) && visible.ValueKind == JsonValueKind.False)
+                {
+                    hidden = Hidden.Add(at.Node);
+                }
+
                 if (Whole(node, "mesh") is { } mesh)
                 {
                     if (mesh < 0 || mesh >= meshes.Count)
@@ -446,18 +571,26 @@ public static class GltfReader
                         throw Damaged(name);
                     }
 
-                    if (sizes[mesh].Sparse)
+                    if (hidden)
+                    {
+                        hiddenMeshes.Add(mesh);
+                        hiddenParts++;
+                    }
+                    else if (sizes[mesh].Sparse)
                     {
                         throw new ImportException("swarf.import-gltf-sparse", $"{name} keeps some of its points as changes to others (sparse accessors), which Swarf doesn't read.",
                             "Export it again from the program that made it, as a plain mesh, or as STL or 3MF.");
                     }
 
-                    usedMeshes.Add(mesh);
-                    triangles += sizes[mesh].Triangles;
-                    vertices += sizes[mesh].Vertices;
-                    bodies++;
-                    posed |= node.TryGetProperty("skin", out _) || sizes[mesh].Morphs;
-                    copied |= node.TryGetProperty("extensions", out var more) && more.ValueKind == JsonValueKind.Object && more.TryGetProperty("EXT_mesh_gpu_instancing", out _);
+                    if (!hidden)
+                    {
+                        usedMeshes.Add(mesh);
+                        triangles += sizes[mesh].Triangles;
+                        vertices += sizes[mesh].Vertices;
+                        bodies++;
+                        posed |= node.TryGetProperty("skin", out _) || sizes[mesh].Morphs;
+                        copied |= node.TryGetProperty("extensions", out var more) && more.ValueKind == JsonValueKind.Object && more.TryGetProperty(Instancing, out _);
+                    }
                 }
 
                 if (triangles > limits.MaxTriangles || vertices > limits.MaxVertices || bodies > limits.MaxBodies)
@@ -469,14 +602,25 @@ public static class GltfReader
 
                 foreach (var child in Items(node, "children"))
                 {
-                    pending.Push((Number(child), at.Depth + 1));
+                    pending.Push((Number(child), at.Depth + 1, hidden));
                 }
             }
 
             if (bodies == 0)
             {
-                throw Nothing(name);
+                throw hiddenParts == 0 ? Nothing(name) : new ImportException("swarf.import-gltf-empty", $"{name} hides every part of its scene, so there is nothing to import: Swarf imports what a glTF shows.",
+                    "Show the parts you need in the program that made it, and export it again.");
             }
+
+            if (hiddenParts > 0)
+            {
+                notes.Add(new Notice(HiddenLeftOut, $"{name} hides {(hiddenParts == 1 ? "a part" : Invariant($"{hiddenParts:N0} parts"))} of its scene, left out, as Swarf imports what a glTF shows.")
+                {
+                    Try = "To bring one in, show it in the program that made the file, and export it again.",
+                });
+            }
+
+            usedMeshes.UnionWith(hiddenMeshes);
 
             var left = new List<string>();
             if (scenes.Count > 1)
@@ -499,9 +643,21 @@ public static class GltfReader
 
             if (copied)
             {
-                notes.Add(new Notice("swarf.import-gltf-copies", $"{name} makes copies of a part by an extension Swarf doesn't read (EXT_mesh_gpu_instancing), so one of each is imported, where its own node is.")
+                notes.Add(new Notice("swarf.import-gltf-copies", $"{name} makes copies of a part by an extension Swarf doesn't read ({Instancing}), so one of each is imported, where its own node is.")
                 {
                     Try = "Export it again without instancing, or repeat the part in Swarf.",
+                });
+            }
+
+            // Any other extension the file uses is named, as what it adds isn't read: Kerf reads past one without a word.
+            var unread = Items(root, "extensionsUsed").Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!)
+                .Where(e => e != Visibility && !(copied && e == Instancing) && !LooksAlone.Any(l => e.StartsWith(l, StringComparison.Ordinal))).Distinct(StringComparer.Ordinal).ToList();
+            if (unread.Count > 0)
+            {
+                var one = unread.Count == 1;
+                notes.Add(new Notice(ExtensionUnread, $"{name} uses {(one ? "an extension" : "extensions")} of glTF that Swarf doesn't read ({string.Join(", ", unread.Take(5).Select(Cut))}{(unread.Count > 5 ? Invariant($" and {unread.Count - 5:N0} more") : "")}), so what {(one ? "it adds or changes" : "they add or change")} isn't shown.")
+                {
+                    Try = $"Check the parts against the program that made the file; if something is missing or extra, export it again without {(one ? "that extension" : "those extensions")}, or as STL or 3MF.",
                 });
             }
 
