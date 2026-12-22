@@ -1,3 +1,4 @@
+using Kerf.Construction;
 using Kerf.Geometry;
 using Kerf.Measurement;
 using Kerf.Modeling;
@@ -6,6 +7,7 @@ using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
 
@@ -325,17 +327,180 @@ public sealed class SketchShapesTests
         }
     }
 
+    // Straight at the rules, of edges as an import may give them.
+    private static Sketch Straight(double width, bool round, params Edge[] edges)
+    {
+        var (made, warnings) = SketchShapes.Band(new Sketch(edges.Select(e => (Shape)e)), Frame3D.XY, width, round, round);
+        Assert.Empty(warnings);
+        return made;
+    }
+
+    private static Edge Arc(double radius, double from, double sweep) =>
+        ShapeFactory.Arc(new Circle3D(Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), radius), Angle.FromRadians(from), Angle.FromRadians(from + sweep)).Value;
+
+    private static Edge Straight(double x, double y, double u, double v) => ShapeFactory.Line(new Point3D(x, y, 0), new Point3D(u, v, 0)).Value;
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(10)]
+    [InlineData(200)]
+    public void Round_ends_close_a_gap_of_a_micron_or_so_and_square_ones_leave_it(double radius)
+    {
+        foreach (var gap in new[] { 0.0005, 0.001, 0.01, 0.03 })
+        {
+            foreach (var half in new[] { radius / 4, radius * 0.75 })
+            {
+                var sweep = (2 * Math.PI) - (gap / radius);
+                var u = radius * Math.Sin(gap / radius / 2);
+                var tube = 2 * half * radius * sweep;
+                // The gap itself is 2 × half × gap: to a thousandth of that, and to Kerf's own measuring.
+                var close = (2 * half * gap * 1e-3) + (tube * 1e-10);
+                var ring = Straight(2 * half, true, Arc(radius, 0.3, sweep));
+                Assert.InRange(ring.Area - tube - (2 * ((u * Math.Sqrt((half * half) - (u * u))) + (half * half * Math.Asin(u / half)))), -close, close);
+                Assert.Single(Assert.Single(ring.Faces()).Wires(), w => w.Length < 2 * Math.PI * radius); // a hole: a ring, not a C
+                var open = Straight(2 * half, false, Arc(radius, 0.3, sweep));
+                Assert.InRange(open.Area - tube, -close, close);
+                Assert.Single(Assert.Single(open.Faces()).Wires());
+            }
+        }
+    }
+
+    [Fact]
+    public async Task The_ring_a_hair_from_closed_is_a_ring_from_the_node_and_when_extruded()
+    {
+        // 0.001 mm apart at 10 mm from the middle: 100π, where the slit left out 0.005.
+        var angle = (2 * Math.PI) - 0.0001;
+        var arc = Sketch(FormattableString.Invariant($"arc a (0, 0) (10, 0) ({10 * Math.Cos(angle):R}, {10 * Math.Sin(angle):R})\nfix a"));
+        var band = Band(arc, 5, "round", "round");
+        Assert.Equal(100 * Math.PI, (await Made(arc, band)).Sketch.Area, 1e-6);
+        var solid = Assert.IsType<PartValue>(await Last(arc, band, Solid(band))).Part;
+        Assert.Equal(300 * Math.PI, solid.Volume, 1e-5);
+        Assert.Equal(2, Assert.Single(solid.Faces(), f => f.NormalAt() is { Z: > 0.9 }).Wires().Count);
+    }
+
+    [Theory]
+    [InlineData(36, 12)]
+    [InlineData(72, 12)]
+    [InlineData(144, 12)]
+    [InlineData(1000, 12)]
+    [InlineData(100, 0.4)]
+    public void Many_short_lines_are_a_band_in_seconds_however_wide_the_pen(int sides, double width)
+    {
+        // A regular polygon of radius 5: grown by half the width with sharp corners, less what is left inside, if anything is.
+        Point3D At(int i) => new(5 * Math.Cos(2 * Math.PI * (i % sides) / sides), 5 * Math.Sin(2 * Math.PI * (i % sides) / sides), 0);
+        var edges = Enumerable.Range(0, sides).Select(i => ShapeFactory.Line(At(i), At(i + 1)).Value).ToArray();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var made = Straight(width, false, edges);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+        double Area(double inradius) => sides * inradius * inradius * Math.Tan(Math.PI / sides);
+        var middle = 5 * Math.Cos(Math.PI / sides);
+        // The far side of a pen wider than the shape reaches back over the middle, but never past the outside.
+        Assert.Equal(1, made.Area / (Area(middle + (width / 2)) - Area(Math.Max(0, middle - (width / 2)))), 9);
+        Assert.Single(made.Faces());
+    }
+
+    [Fact]
+    public void More_lines_than_can_be_worked_out_in_seconds_are_refused()
+    {
+        var edges = Enumerable.Range(0, 2001).Select(i => Straight(i, 0, i + 1, i % 2)).ToArray();
+        var refused = Assert.Throws<Refused>(() => Straight(1, false, edges));
+        Assert.Equal(SketchShapes.TooMany, refused.Code);
+        Assert.NotEmpty(refused.Try);
+    }
+
+    [Fact]
+    public void Random_chains_of_lines_and_arcs_cover_what_the_pen_does_and_no_more()
+    {
+        // Each point of a grid is in the band just where it is square across from some point of a line or an arc by half the width or
+        // less, or within that of any point of them, with round corners and ends.
+        for (var seed = 0; seed < 40; seed++)
+        {
+            var random = new Random(seed);
+            var (x, y, way, edges) = (0.0, 0.0, random.NextDouble() * 6, new List<Edge>());
+            for (var i = 0; i < 6; i++)
+            {
+                way += random.Next(3) == 0 ? 0 : (random.NextDouble() - 0.5) * 5;
+                if (random.Next(2) == 0)
+                {
+                    var length = 0.3 + (random.NextDouble() * 8);
+                    var (u, v) = (x + (length * Math.Cos(way)), y + (length * Math.Sin(way)));
+                    edges.Add(Straight(x, y, u, v));
+                    (x, y) = (u, v);
+                    continue;
+                }
+
+                var (radius, sweep) = (0.2 + (random.NextDouble() * 4), 0.2 + (random.NextDouble() * 5.5));
+                var (cx, cy) = (x - (radius * Math.Sin(way)), y + (radius * Math.Cos(way)));
+                var at = Frame3D.At(new Point3D(cx, cy, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+                edges.Add(ShapeFactory.Arc(new Circle3D(at, radius), Angle.FromRadians(way - (Math.PI / 2)), Angle.FromRadians(way - (Math.PI / 2) + sweep)).Value);
+                way += sweep;
+                (x, y) = (cx + (radius * Math.Sin(way)), cy - (radius * Math.Cos(way)));
+            }
+
+            var half = 0.1 + (random.NextDouble() * 2);
+            var made = Straight(2 * half, true, [.. edges]);
+            var faces = made.Faces().ToList();
+            var points = edges.SelectMany(e => Enumerable.Range(0, 1201).Select(i => e.PositionAt(i / 1200.0))).ToArray();
+            for (var i = 0; i < 400; i++)
+            {
+                var near = points[random.Next(points.Length)];
+                var p = new Point3D(near.X + ((random.NextDouble() - 0.5) * 5 * half), near.Y + ((random.NextDouble() - 0.5) * 5 * half), 0);
+                var far = points.Min(q => q.DistanceTo(p));
+                if (Math.Abs(far - half) > 0.01)
+                {
+                    Assert.True(faces.Count(f => f.IsInside(p, 1e-7)) == (far < half ? 1 : 0), $"chain {seed}, at {p}, {far} from it with half the width {half}");
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task The_width_advised_is_that_of_the_tightest_bend_of_all()
+    {
+        for (var seed = 0; seed < 25; seed++)
+        {
+            // A spline and an ellipse's arc apart from one another, in either order: whichever bends tighter.
+            var random = new Random(seed);
+            var points = Enumerable.Range(0, 4).Select(i => $"({i * 6}, {random.Next(-60, 60) / 10.0})");
+            var spline = ((SketchValue)(await new Evaluator().Evaluate(Linked(Sketch($"spline s {string.Join(" ", points)}\nfix s")), TestContext.Current.CancellationToken)).Values.First(v => v is SketchValue)).Sketch.Edges();
+            var (wide, high) = (2 + (random.NextDouble() * 5), 1 + (random.NextDouble() * 5));
+            var frame = Frame3D.At(new Point3D(0, 30, 0), wide > high ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0), new Vector3D(0, 0, 1));
+            var ellipse = ShapeFactory.Arc(new Ellipse3D(frame, Math.Max(wide, high), Math.Min(wide, high)), Angle.FromDegrees(-20), Angle.FromDegrees(160)).Value;
+            var sketch = new Sketch((seed % 2 == 0 ? spline.Append(ellipse) : spline.Prepend(ellipse)).Select(e => (Shape)e));
+            var refused = Assert.Throws<Refused>(() => SketchShapes.Band(sketch, Frame3D.XY, 500, false, false));
+            Assert.Equal(SketchShapes.TooTight, refused.Code);
+            var advised = double.Parse(System.Text.RegularExpressions.Regex.Match(refused.Try, @"width ([\d.]+) mm").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(SketchShapes.Band(sketch, Frame3D.XY, advised, false, false).Sketch.Area > 0);
+            Assert.Throws<Refused>(() => SketchShapes.Band(sketch, Frame3D.XY, advised * 1.01, false, false));
+        }
+
+        // A bend no pen worth having goes round: no width is advised, only another way.
+        var needle = new Sketch(ShapeFactory.Arc(new Ellipse3D(Frame3D.XY, 10, 0.2), Angle.FromDegrees(-60), Angle.FromDegrees(60)).Value);
+        Assert.StartsWith("Draw that bend with arcs", Assert.Throws<Refused>(() => SketchShapes.Band(needle, Frame3D.XY, 1, false, false)).Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_corner_inside_a_spline_is_a_corner()
+    {
+        // As a drawing may give an outline: one spline of straight pieces, (0, 0) to (10, 0) to (10, 10).
+        var bent = new BSplineCurve3D(new Point3D[] { new(0, 0, 0), new(10, 0, 0), new(10, 10, 0) }, new double[] { 0, 1, 2 }, new[] { 2, 1, 2 }, 1, false, default);
+        var edge = ShapeFactory.FromCurve(bent).Value;
+        Assert.Equal(40, Straight(2, false, edge).Area, 6);
+        Assert.Equal(39 + (Math.PI / 4) + Math.PI, Straight(2, true, edge).Area, 6);
+    }
+
     [Theory]
     [InlineData("sharp", "flat")]
     [InlineData("round", "round")]
     public async Task The_outline_of_text_is_one_band_round_each_letters_every_line(string corners, string ends)
     {
-        // Its curves meet nearly in line, but not quite (half a degree out in the S), where Kerf's joins are weakest: each letter's band
-        // is one face, and what is in it is its outline's length by the width, but for the corners.
+        // Its curves meet nearly in line, but not quite (half a degree out in the S), where Kerf's own joins leave gaps: each letter's band
+        // is one face with nothing to warn of, and what is in it is its outline's length by the width, but for the corners.
         var text = Node("sketch.text", ("text", new Literal(new TextValue("Sa"))), ("size", Mm(20)));
         var made = await Made(text, Band(text, 0.4, corners, ends));
         Assert.Equal(3, made.Sketch.Faces().Count); // the a has an outline inside as well
         Assert.InRange(made.Sketch.Area, 57.5, 58.1);
+        Assert.Empty(made.Warnings);
     }
 
     // The area within a distance of what is drawn, by counting a fine grid: all that a round pen covers.

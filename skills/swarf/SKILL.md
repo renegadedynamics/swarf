@@ -371,7 +371,8 @@ radius left = 8 mm                            # or a value written here
   `sketch.hull` goes round everything in the sketch, points too; `sketch.line-to-shape` (width, the whole of it; `corners`
   and `ends`, `Sharp`/`Flat` or `Round`) makes bands of its lines and curves, open or closed, for ribs and channels;
   arcs may bend tighter than half the width, a spline that does is refused with the width that works
-  (`swarf.band-bend-too-tight`), and `swarf.sharp-corner-long` says a narrow corner runs on far, `Round` stops it;
+  (`swarf.band-bend-too-tight`), over 2000 lines and curves are refused (`swarf.band-too-many-lines`), and
+  `swarf.sharp-corner-long` says a narrow corner runs on far, `Round` stops it;
   `sketch.superellipse` (width, height, order, plane) is a squircle.
 - **Sketches from solids:** `sketch.section` (shape, plane: a new one's goes through the middle; the cut as faces on the
   plane, holes as holes; `swarf.section-misses` says how far off the plane is, `swarf.section-touches` that it only

@@ -9668,12 +9668,15 @@ sketch's plane (D10), and carries the sketch on (lead and base) where it is a ne
 - **Hull** goes round everything drawn, loose points among it. **Line to shape** uses every curve, open or closed, and says
   its corners and its ends apart. Both check what Kerf made against what was drawn (`SketchShapes`, C9).
 - **A band is all a pen of its width passes over**, square across the line as it goes along it, so at a bend tighter
-  than half the width the inside fills. Kerf's own trace folds over itself there and counts the fold twice, so Swarf
-  makes the band of exact pieces, each of a known area, and checks what they are joined into on both sides of every
-  piece's edge, and that faces which touch are joined, not only side by side; it tries a few ways to join them and
-  refuses if none is right. Arcs may be as tight as you like; any other curve tighter than half the width is
-  **refused**, with the width that would do. An arc of less than half a turn, that tight and cut square at both ends,
-  narrows to a point at its middle, and is **warned** of.
+  than half the width the inside fills. Kerf's own trace folds over itself there, and joining many pieces with Kerf
+  leaves gaps or never ends, so neither is used. Swarf works the outline out itself (`Covering`, C9): the band is simple
+  pieces, a bar or a ring's part for each line or arc and a wedge or a disc for each corner and end, and its outline is
+  every stretch of their sides that no other piece covers. Lines and arcs stay exact; a spline's side is drawn within a
+  hundred-thousandth of a millimetre. The outline's area must be the area Kerf measures of the faces made of it, or the
+  band is **refused**. Past 2000 lines and curves it is refused at once (`swarf.band-too-many-lines`), as the time goes by
+  their square. Arcs may be as tight as you like; any other curve tighter than half the width is **refused**, with the
+  width that would do for the tightest bend in the whole sketch. An arc of less than half a turn, that tight and cut
+  square at both ends, narrows to a point at its middle, and is **warned** of.
 - **A sharp corner has no limit short of one degree**, where it is **refused**; one that runs on more than twice the width
   (narrower than about 29°) is **warned** of, with how far. No bevel is put there unasked, as that is neither choice.
 

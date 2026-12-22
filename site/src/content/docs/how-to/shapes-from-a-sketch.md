@@ -41,6 +41,8 @@ If it goes wrong:
 - **"The band narrows to a point"**: a short, tight arc is cut square at both ends. Choose Round ends, or carry the arc on
   with a line.
 - **"The sketch doubles back on itself"**: sharp sides would never meet there. Choose Round corners.
+- **"The sketch has … lines and curves, and a band is made of at most 2000"**: an imported drawing is often made of very many
+  tiny lines. Draw it with fewer, or give each part of it a Line to shape of its own.
 
 ## A squircle
 

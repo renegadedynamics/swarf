@@ -110,17 +110,9 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
             "asked only whether a character draws anything, to tell which shape is which character's: the shapes, and what Kerf warned of them, are TextShapes.Make's, kept",
         ["Projections.RegionsOf: a trial gives back what may hold a Kerf result or a shape (Kerf.Result<Kerf.Modeling.Sketch>): Warned.Trying(() => Kerf.Modeling.Operations.FindRegions(lines.Select(e => (IShape)e), Frame3D.XY))"] =
             "asked what areas some lines enclose: of its warnings, that lines enclosing nothing were left out is what is asked for, and the areas chosen are checked and joined after",
-        ["SketchShapes.Joined: a trial gives back what may hold a Kerf result or a shape (Kerf.Result<Kerf.Modeling.Sketch>): Warned.Trying(make)"] =
-            "one of a few ways to join a band: what Kerf warned of the way chosen is given back beside the sketch, and SketchShapes.Band keeps it (Warned.KeepOnce); the others are superseded",
-        ["SketchShapes.Joined: given back by work that isn't tried: AtOnce(corners)"] = JoinedLater,
-        ["SketchShapes.Joined: given back by work that isn't tried: AtOnce(discs)"] = JoinedLater,
-        ["SketchShapes.Joined: given back by work that isn't tried: Kerf.Modeling.Operations.Trace(edges.Select(e => (IShape)e), 2 * half)"] = JoinedLater,
-        ["SketchShapes.Joined: given back by work that isn't tried: so.Add(new Sketch(new[] { (Shape)part }))"] = JoinedLater,
         ["SketchFollow.Follow: its warnings aren't kept: trial.Solve()"] =
             "a step of following's search, given back in Followed.Solved only where it is the one following ends on, kept by SketchFollow.Solve",
     };
-
-    private const string JoinedLater = "a way to join a band, run only within Joined's trial (Warned.Trying(make)), which reads its warnings";
 
     // The same, wherever in a program the site is (a step of the model's, or of a function's method): by why and the call.
     private static readonly Dictionary<string, string> AllowedAnywhere = new(StringComparer.Ordinal);

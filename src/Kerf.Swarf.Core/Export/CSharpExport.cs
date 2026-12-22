@@ -214,6 +214,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.SketchShapes.cs", "SketchShapes", "Swarf's rules for the shapes it makes of a sketch's curves (C9).");
         }
 
+        // The outline of a line given a width, worked out: Swarf's own code. After the shapes, whose code runs it.
+        if (Calls("Covering."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Covering.cs", "Covering", "Swarf's outline of all that a band's pieces cover (C9).");
+        }
+
         // Section and Project: Swarf's own code. Before a sketch's faces, some of whose code Project runs.
         if (Calls("Sections."))
         {
@@ -455,7 +461,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "Lettering", "AlongAPath", "SketchShapes", "Sections", "Projections", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "Lettering", "AlongAPath", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
