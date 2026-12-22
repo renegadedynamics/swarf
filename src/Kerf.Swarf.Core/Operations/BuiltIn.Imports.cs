@@ -640,8 +640,10 @@ public static partial class BuiltIn
                 var face = Warned.Kept(Importers.ImportStl(new System.IO.MemoryStream(file), unit)).Value.SingleFace();
                 if (units is null)
                 {
-                    // Its size as Swarf says it: the extent of the triangles shown, each axis's.
-                    var shown = Kerf.Swarf.Core.Export.SolidMesh.Triangulated((Kerf.Topology.Shape)face);
+                    // Its size as Swarf says it: the extent of its triangles, each axis's (its own, whatever the tolerance: Kerf
+                    // gives a face read as triangles back as them).
+                    var shown = ((Kerf.Topology.Shape)face).Triangulate(0.1);
+                    Warned.KeepOnce(shown.Warnings);
                     var (lo, hi) = (new[] { double.MaxValue, double.MaxValue, double.MaxValue }, new[] { double.MinValue, double.MinValue, double.MinValue });
                     foreach (var f in shown.Faces)
                     {
