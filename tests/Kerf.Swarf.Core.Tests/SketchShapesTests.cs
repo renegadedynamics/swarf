@@ -581,6 +581,96 @@ public sealed class SketchShapesTests
     }
 
     [Theory]
+    [InlineData("(0, 0) (5, 5) (10, -5) (15, 5) (20, 0)", 1, "flat")]
+    [InlineData("(0, 0) (5, 5) (10, -5) (15, 5) (20, 0)", 1, "round")]
+    [InlineData("(0, 0) (10, 2) (20, 1) (30, 0)", 2, "flat")]
+    [InlineData("(0, 0) (10, 2) (20, 1) (30, 0)", 2, "round")]
+    public async Task A_splines_band_is_offset_and_tapered_as_any_other_shape(string through, double width, string ends)
+    {
+        // Kerf gives up on a spline with the least kink in it, a hundredth of a billionth of a radian.
+        var spline = Sketch($"spline s {through}\nfix s");
+        var band = Band(spline, width, "round", ends);
+        var length = ((SketchValue)await Last(spline)).Sketch.Edges().Sum(e => e.Length);
+        // The band grown by so much all round: a square end stays square under a taper, and has its corners rounded by an offset.
+        double Grown(double by) => ends == "round" ? (length * (width + (2 * by))) + (Math.PI * ((width / 2) + by) * ((width / 2) + by)) : (length + (2 * by)) * (width + (2 * by));
+        foreach (var by in new[] { 0.1, 0.3 })
+        {
+            Assert.Equal(1, (await Made(spline, band, Node("op.offset", ("shape", Ref(band)), ("distance", Mm(by))))).Sketch.Area / (Grown(by) - (ends == "round" ? 0 : (4 - Math.PI) * by * by)), 5);
+        }
+
+        foreach (var degrees in new[] { 1.0, 3, -3 })
+        {
+            var solid = Node("op.extrude", ("profile", Ref(band)), ("distance", Mm(3)), ("taper", Deg(degrees)), ("result", Choice("new")));
+            var by = -3 * Math.Tan(degrees * Math.PI / 180);
+            Assert.Equal(1, Assert.IsType<PartValue>(await Last(spline, band, solid)).Part.Volume / ((Grown(0) + (4 * Grown(by / 2)) + Grown(by)) / 2), 4);
+        }
+    }
+
+    [Theory]
+    [InlineData("sharp", "flat")]
+    [InlineData("round", "round")]
+    public async Task Parts_that_only_touch_are_joined_at_that_point_and_a_hole_there_stays_a_hole(string corners, string ends)
+    {
+        // A ring from 2 to 4 out, and a line's band whose side runs past at y = 4: alone, two shapes that touch at (0, 4).
+        var ring = "circle c (0, 0) 3\nfix c";
+        var past = Sketch($"line a (-10, 5) (10, 5)\nfix a\n{ring}");
+        var round = ends == "round" ? Math.PI : 0;
+        var apart = await Made(past, Band(past, 2, corners, ends));
+        Assert.Equal((12 * Math.PI) + 40 + round, apart.Sketch.Area, 6);
+        Assert.Equal(2, apart.Sketch.Faces().Count);
+
+        // Joined round by the left, what lies between is a hole that comes to a point on the outline.
+        var joined = Sketch($"line a (10, 5) (-10, 5)\nline b (-10, 5) (-10, 0)\nline d (-10, 0) (-3, 0)\nfix a\nfix b\nfix d\n{ring}");
+        var band = Band(joined, 2, corners, ends);
+        var made = await Made(joined, band);
+        var over = Math.Sqrt(15) + (16 * Math.Asin(0.25)) - 6; // of the line across the ring's own width
+        var area = (12 * Math.PI) + 64 - over + (ends == "round" ? (Math.PI / 2) - (2 * (1 - (Math.PI / 4))) : 0);
+        Assert.Equal(area, made.Sketch.Area, 6);
+        Assert.Equal(3, Assert.Single(made.Sketch.Faces()).Wires().Count);
+        Assert.Equal(3 * area, Assert.IsType<PartValue>(await Last(joined, band, Solid(band))).Part.Volume, 5);
+    }
+
+    [Fact]
+    public void Rings_a_hair_from_touching_far_from_the_origin_keep_both_their_areas()
+    {
+        Edge Ring(double radius) => ShapeFactory.Circle(new Circle3D(Frame3D.At(new Point3D(10000, -10000, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), radius)).Value;
+        foreach (var inner in new[] { 4, 4 - 1e-9, 4 - 1e-8, 4 - 1e-7 })
+        {
+            Assert.Equal(18 * Math.PI, Straight(1, false, Ring(5), Ring(inner)).Area, 1e-5);
+        }
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(400)]
+    public void A_very_wide_band_of_a_spline_has_its_round_ends(double width)
+    {
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var random = new Random(seed);
+            var poles = Enumerable.Range(0, 6).Select(i => new Point3D(width * 6 * i, width * 6 * random.NextDouble(), 0)).ToArray();
+            var spline = ShapeFactory.FromCurve(new BSplineCurve3D(poles, new double[] { 0, 1, 2, 3 }, new[] { 4, 1, 1, 4 }, 3, false, default)).Value;
+            Assert.Equal(1, Straight(width, true, spline).Area / ((spline.Length * width) + (Math.PI * width * width / 4)), 6);
+        }
+    }
+
+    [Fact]
+    public void Lines_that_cross_too_often_to_be_made_in_seconds_are_refused_in_seconds()
+    {
+        foreach (var lines in new[] { 144, 600, 2000 })
+        {
+            var random = new Random(5);
+            Edge[] edges = [.. Enumerable.Range(0, lines).Select(_ => (A: random.NextDouble() * 2 * Math.PI, B: random.NextDouble() * 2 * Math.PI))
+                .Select(l => Straight(50 * Math.Cos(l.A), 50 * Math.Sin(l.A), 50 * Math.Cos(l.B), 50 * Math.Sin(l.B)))];
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var refused = Assert.Throws<Refused>(() => Straight(0.01, false, edges));
+            Assert.InRange(clock.Elapsed.TotalSeconds, 0, 20);
+            Assert.Equal(SketchShapes.TooMany, refused.Code);
+            Assert.Contains("cross", refused.Said, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
     [InlineData(179)]
     [InlineData(90)]
     [InlineData(30)]

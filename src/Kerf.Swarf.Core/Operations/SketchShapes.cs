@@ -278,8 +278,10 @@ public static class SketchShapes
             }
         }
 
-        var made = Covering.Of(pieces) ?? throw new Refused(MadeWrong, "The outline of this band couldn't be worked out so that it closes, so it isn't shown.",
-            "Try a slightly different width, or give some of the lines a Line to shape of their own; and please report it, with the file.");
+        var made = Covering.Of(pieces, out var touching) ?? throw (touching is { } point ? new Refused(OnlyTouches,
+            $"Two parts of the band only just touch, at {Place(point)}, where it would hold together by a single point.",
+            "Make the width a little more or less (0.01 mm will do), so that they clearly join or clearly part.") : new Refused(MadeWrong, "The outline of this band couldn't be worked out so that it closes, so it isn't shown.",
+            "Try a slightly different width, or give some of the lines a Line to shape of their own; and please report it, with the file."));
         foreach (var (middle, one, other) in pinches)
         {
             var step = half * 1e-3;
@@ -292,6 +294,9 @@ public static class SketchShapes
 
         return (Placement.FromFrame(plane) * made, warnings);
     }
+
+    /// <summary>A band whose sides touch at a point, and do no more, where Kerf can't hold the shape.</summary>
+    public const string OnlyTouches = "swarf.band-only-touches";
 
     /// <summary>More lines and curves than a band is made of.</summary>
     public const string TooMany = "swarf.band-too-many-lines";
@@ -348,7 +353,12 @@ public static class SketchShapes
             : [];
         var stops = corners.Prepend(range.Minimum).Append(range.Maximum).ToList();
         // Each part a curve of its own, as at a corner the whole has only the way out of it.
-        return stops.Zip(stops.Skip(1)).Select(s => new Strand(stops.Count > 2 && curve is BSplineCurve3D whole ? whole.Segmented(s.First, s.Second, hair) : curve, new Interval(s.First, s.Second), curve.Evaluate(s.First), curve.Evaluate(s.Second), Way(s.First + hair), Way(s.Second - hair), 0));
+        return stops.Zip(stops.Skip(1)).Select(s =>
+        {
+            var part = curve is BSplineCurve3D whole && (stops.Count > 2 || range.Minimum > whole.Range.Minimum + hair || range.Maximum < whole.Range.Maximum - hair) ? whole.Segmented(s.First, s.Second, hair) : curve;
+            Vector3D Along(double u) => part.Derivative(u, 1) is var d && System.Math.Sqrt((d.X * d.X) + (d.Y * d.Y)) is var speed ? new Vector3D(d.X / speed, d.Y / speed, 0) : default;
+            return new Strand(part, new Interval(s.First, s.Second), part.Evaluate(s.First), part.Evaluate(s.Second), Along(s.First), Along(s.Second), 0);
+        });
     }
 
     // One strand's band, in pieces none of which lies on itself.

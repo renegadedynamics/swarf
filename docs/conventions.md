@@ -9676,9 +9676,16 @@ sketch's plane (D10), and carries the sketch on (lead and base) where it is a ne
   leaves gaps or never ends, so neither is used. Swarf works the outline out itself (`Covering`, C9): the band is simple
   pieces, a bar or a ring's part for each line or arc and a wedge or a disc for each corner and end, and its outline is
   every stretch of their sides that no other piece covers. Lines and arcs stay exact; a spline's side is drawn within a
-  hundred-thousandth of a millimetre. The outline's area must be the area Kerf measures of the faces made of it, or the
-  band is **refused**. Past 2000 lines and curves it is refused at once (`swarf.band-too-many-lines`), as the time goes by
-  their square. Arcs may be as tight as you like; any other curve tighter than half the width is **refused**, with the
+  hundred-thousandth of a millimetre, bending as smoothly as the spline does, as Kerf's offsets and tapers of it give up at
+  the least kink; and where one closes on itself it is three edges, never two, for Kerf's sake (Round corners, above). The
+  outline's area must be the area Kerf measures of the faces made of it, or the
+  band is **refused**. Past 2000 lines and curves it is refused at once (`swarf.band-too-many-lines`), and so is one whose
+  lines cross so often that it has more than 2000 holes, as Kerf's time to make a face goes by the square of them.
+- **Parts of a band that only touch**, at a point, are what they look like: two outlines that touch there stay two faces,
+  and a hole that touches the outline or another hole stays a hole, both joined at a point of no width. Kerf makes no face of
+  such outlines directly, so the holes are cut out of the whole instead. No shape is known that this doesn't make; one that
+  Kerf couldn't hold would be **refused** (`swarf.band-only-touches`), with where.
+- **How tight a band may bend.** Arcs may be as tight as you like; any other curve tighter than half the width is **refused**, with the
   width that would do for the tightest bend in the whole sketch. An arc of less than half a turn, that tight and cut
   square at both ends, narrows to a point at its middle, and is **warned** of.
 - **A sharp corner has no limit short of one degree**, where it is **refused**; one that runs on more than twice the width

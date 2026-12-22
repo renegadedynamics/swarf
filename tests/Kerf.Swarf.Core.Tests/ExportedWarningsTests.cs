@@ -108,6 +108,8 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
             "following's last step, asked whether another answer lies near (request 24): given back in Followed.Solved where following ends on it, kept by SketchFollow.Solve",
         ["Lettering.Letters: its warnings aren't kept: font.Outline(font.GlyphIndex(c))"] =
             "asked only whether a character draws anything, to tell which shape is which character's: the shapes, and what Kerf warned of them, are TextShapes.Make's, kept",
+        ["Covering.CutOut: a trial gives back what may hold a Kerf result or a shape (Kerf.Result<Kerf.Modeling.Sketch>): Warned.Trying(() => new Sketch(new[] { Whole(outline) }).Subtract(new Sketch(holes.Select(Whole))))"] =
+            "taken only where Kerf warned of nothing and the area is that worked out: with any warning it isn't used, and the band is tried otherwise or refused",
         ["Projections.RegionsOf: a trial gives back what may hold a Kerf result or a shape (Kerf.Result<Kerf.Modeling.Sketch>): Warned.Trying(() => Kerf.Modeling.Operations.FindRegions(lines.Select(e => (IShape)e), Frame3D.XY))"] =
             "asked what areas some lines enclose: of its warnings, that lines enclosing nothing were left out is what is asked for, and the areas chosen are checked and joined after",
         ["SketchFollow.Follow: its warnings aren't kept: trial.Solve()"] =

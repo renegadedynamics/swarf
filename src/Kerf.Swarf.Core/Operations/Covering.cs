@@ -62,6 +62,26 @@ public static class Covering
             : Radius > 0 ? (Radius - Far(p, Middle)) * System.Math.Sign(Sweep)
             : (((End.X - Start.X) * (p.Y - Start.Y)) - ((End.Y - Start.Y) * (p.X - Start.X))) / Length;
 
+        /// <summary>The place on the whole line, circle or spline's side that is nearest a point: from 0 to 1 where that is on this part of it.</summary>
+        public double Nearest(Point3D p)
+        {
+            if (Of is { } strip)
+            {
+                return (strip.Nearest(p) - Low) / (High - Low);
+            }
+
+            if (Straight)
+            {
+                return (((p.X - Start.X) * (End.X - Start.X)) + ((p.Y - Start.Y) * (End.Y - Start.Y))) / (Length * Length);
+            }
+
+            // Of the turns about the middle that come to the point, the one nearest the arc's own.
+            var turn = (System.Math.Atan2(p.Y - Middle.Y, p.X - Middle.X) - From) / Sweep;
+            var whole = Turn / System.Math.Abs(Sweep);
+            turn -= System.Math.Floor(turn / whole) * whole;
+            return turn > (1 + whole) / 2 ? turn - whole : turn;
+        }
+
         /// <summary>The same side, from one place along it to another.</summary>
         public Side Part(double a, double b) => (a, b) == (0, 1) ? this : this with
         {
@@ -102,6 +122,14 @@ public static class Covering
         /// <summary>How far a point is to the left of the spline, from the nearest place on it; past an end, of the line it leaves by.</summary>
         public double Across(Point3D p)
         {
+            var u = Nearest(p);
+            var (at, way) = (_curve.Evaluate(u), Way(_curve, u));
+            return (way.X * (p.Y - at.Y)) - (way.Y * (p.X - at.X));
+        }
+
+        /// <summary>The place on the spline a point is square across from, or the end it is past.</summary>
+        public double Nearest(Point3D p)
+        {
             var near = 0;
             for (var (i, least) = (0, double.MaxValue); i <= Steps; i++)
             {
@@ -120,9 +148,7 @@ public static class Covering
 
             var (low, high) = (_at[System.Math.Max(0, near - 1)], _at[System.Math.Min(Steps, near + 1)]);
             var (a, b) = (Past(low), Past(high));
-            var u = a <= 0 ? low : b >= 0 ? high : Crossing(Past, low, high, a, b);
-            var (at, way) = (_curve.Evaluate(u), Way(_curve, u));
-            return (way.X * (p.Y - at.Y)) - (way.Y * (p.X - at.X));
+            return a <= 0 ? low : b >= 0 ? high : Crossing(Past, low, high, a, b);
         }
     }
 
@@ -148,15 +174,19 @@ public static class Covering
     /// what is to the left of every one of its sides. How near two sides must be to be one is tried a few ways, as rounding, or a
     /// drawing whose ends don't quite meet, may leave two a hair apart that are meant to be the same.
     /// </summary>
-    public static Sketch? Of(System.Collections.Generic.List<System.Collections.Generic.List<Side>> pieces)
+    public static Sketch? Of(System.Collections.Generic.List<System.Collections.Generic.List<Side>> pieces, out Point3D? touching)
     {
         // Doubles hold about 16 figures: at 10 m from the origin, a hundred-millionth of a millimetre is still a thousand of the last.
         var reach = pieces.Max(piece => piece.Max(s => System.Math.Max(System.Math.Abs(s.Start.X), System.Math.Abs(s.Start.Y))));
+        touching = null;
         foreach (var same in new[] { 1e-8, 1e-9, 1e-7, 1e-6 }.Select(s => System.Math.Max(s, reach * 1e-13)))
         {
             try
             {
-                if (Loops(Outside(pieces, same), System.Math.Max(2e-7, 10 * same)) is { } loops && Filled(loops) is { } made)
+                var hair = System.Math.Max(2e-7, 10 * same);
+                var (outside, touches) = Parted(Outside(pieces, same), hair);
+                touching ??= touches.Count > 0 ? touches[0] : null;
+                if (Loops(outside, hair) is { } loops && Filled(loops) is { } made)
                 {
                     return made;
                 }
@@ -209,6 +239,10 @@ public static class Covering
                 }
 
                 left.AddRange(open.Select(o => side.Part(o.From, o.To)));
+                if (left.Count > MostSides)
+                {
+                    throw TooManyCrossings();
+                }
             }
         }
 
@@ -345,6 +379,88 @@ public static class Covering
         }
 
         return found.Where(t => t is > 0 and < 1);
+    }
+
+    // The sides, each in two wherever another only touches it, so that an outline that touches itself there is known to; and where.
+    private static (System.Collections.Generic.List<Side> Sides, System.Collections.Generic.List<Point3D> Touches) Parted(System.Collections.Generic.List<Side> sides, double hair)
+    {
+        var (stops, touches) = (sides.Select(_ => new System.Collections.Generic.List<double>()).ToList(), new System.Collections.Generic.List<Point3D>());
+        bool Stop(int i, double t, Point3D p)
+        {
+            // At an end there is a joint already.
+            if (t * sides[i].Length <= 2 * hair || (1 - t) * sides[i].Length <= 2 * hair || Far(sides[i].At(t), p) > hair)
+            {
+                return false;
+            }
+
+            stops[i].Add(t);
+            return true;
+        }
+
+        // Only sides whose boxes meet, from left to right.
+        var boxes = sides.Select(s => Box([s], hair)).ToList();
+        var order = Enumerable.Range(0, sides.Count).OrderBy(i => boxes[i].X0).ToList();
+        for (var a = 0; a < order.Count; a++)
+        {
+            for (var b = a + 1; b < order.Count && boxes[order[b]].X0 <= boxes[order[a]].X1; b++)
+            {
+                var (i, k) = (order[a], order[b]);
+                if (boxes[i].Y0 > boxes[k].Y1 || boxes[i].Y1 < boxes[k].Y0)
+                {
+                    continue;
+                }
+
+                foreach (var p in Meetings(sides[i], sides[k]).Append(sides[i].Start).Append(sides[i].End).Append(sides[k].Start).Append(sides[k].End))
+                {
+                    var (t, u) = (sides[i].Nearest(p), sides[k].Nearest(p));
+                    if (t is >= 0 and <= 1 && u is >= 0 and <= 1 && Far(sides[i].At(t), p) <= hair && Far(sides[k].At(u), p) <= hair && (Stop(i, t, p) | Stop(k, u, p)))
+                    {
+                        touches.Add(p);
+                    }
+                }
+            }
+        }
+
+        return ([.. sides.SelectMany((side, i) => stops[i].Append(0).Append(1).Order().ToList() is var at
+            ? at.Zip(at.Skip(1)).Where(s => (s.Second - s.First) * side.Length > hair).Select(s => side.Part(s.First, s.Second)) : [])], touches);
+    }
+
+    // Where two sides may run alongside one another at a point: the only places they can touch but their ends.
+    private static System.Collections.Generic.IEnumerable<Point3D> Meetings(Side one, Side other)
+    {
+        if (one.Of is not null || other.Of is not null)
+        {
+            var (side, wall) = one.Of is not null ? (one, other) : (other, one);
+            var steps = 32;
+            var lefts = Enumerable.Range(0, steps + 1).Select(i => System.Math.Abs(wall.Left(side.At(i / (double)steps)))).ToArray();
+            for (var i = 1; i < steps; i++)
+            {
+                if (lefts[i] > lefts[i - 1] || lefts[i] > lefts[i + 1] || lefts[i] > side.Length / steps)
+                {
+                    continue;
+                }
+
+                var (low, high) = ((i - 1) / (double)steps, (i + 1) / (double)steps);
+                for (var n = 0; n < 60 && (high - low) * side.Length > 1e-9; n++)
+                {
+                    var (p, q) = (low + ((high - low) / 3), high - ((high - low) / 3));
+                    (low, high) = System.Math.Abs(wall.Left(side.At(p))) < System.Math.Abs(wall.Left(side.At(q))) ? (low, q) : (p, high);
+                }
+
+                yield return side.At((low + high) / 2);
+            }
+        }
+        else if (one.Straight != other.Straight)
+        {
+            var (line, arc) = one.Straight ? (one, other) : (other, one);
+            yield return line.At(line.Nearest(arc.Middle));
+        }
+        else if (!one.Straight && Far(one.Middle, other.Middle) is > 0 and var apart)
+        {
+            var (x, y) = ((other.Middle.X - one.Middle.X) / apart * one.Radius, (other.Middle.Y - one.Middle.Y) / apart * one.Radius);
+            yield return new Point3D(one.Middle.X + x, one.Middle.Y + y, 0);
+            yield return new Point3D(one.Middle.X - x, one.Middle.Y - y, 0);
+        }
     }
 
     // Where a function crosses nought between two places whose values have different signs: false position, the end that stays put
@@ -530,12 +646,21 @@ public static class Covering
     private static Sketch? Filled(System.Collections.Generic.List<System.Collections.Generic.List<Side>> loops)
     {
         var areas = loops.Select(Area).ToList();
+        if (areas.Count(a => a < 0) > MostHoles)
+        {
+            throw TooManyCrossings();
+        }
+
         var outer = Enumerable.Range(0, loops.Count).Where(i => areas[i] > 0).ToList();
+        var boxes = loops.Select(l => Box(l, 0)).ToList();
+        // Whether one loop goes round another: round most of three places on the other's longest side, as one of them may be just where the
+        // two touch, which is neither in nor out. At uneven places, as what is drawn by whole numbers touches at even ones.
+        bool Within(int i, int o) => loops[i].MaxBy(s => s.Length)! is var side && new[] { 0.2713, 0.4391, 0.6177 }.Select(side.At).Count(p =>
+            p.X >= boxes[o].X0 && p.X <= boxes[o].X1 && p.Y >= boxes[o].Y0 && p.Y <= boxes[o].Y1 && Holds(loops[o], p)) > 1;
         var holes = outer.ToDictionary(i => i, _ => new System.Collections.Generic.List<int>());
         foreach (var hole in Enumerable.Range(0, loops.Count).Where(i => areas[i] < 0))
         {
-            var p = loops[hole].MaxBy(s => s.Length)!.At(0.5);
-            var round = outer.Where(i => areas[i] > -areas[hole] && System.Math.Abs(loops[i].Sum(s => Swept(p, s, 0, 1, 40))) > System.Math.PI).ToList();
+            var round = outer.Where(i => areas[i] > -areas[hole] && Within(hole, i)).ToList();
             if (round.Count == 0)
             {
                 return null;
@@ -544,7 +669,9 @@ public static class Covering
             holes[round.MinBy(i => areas[i])].Add(hole);
         }
 
-        if (outer.Count == 0)
+        // An outline inside another and in none of its holes is one whose hole was lost: a side of each lay just where rounding hid one
+        // and not the other.
+        if (outer.Count == 0 || outer.Any(i => outer.Any(o => areas[o] > areas[i] && Within(i, o) && !holes[o].Any(h => Within(i, h)))))
         {
             return null;
         }
@@ -552,19 +679,38 @@ public static class Covering
         var faces = new System.Collections.Generic.List<Shape>();
         foreach (var i in outer)
         {
-            var made = global::Kerf.Construction.ShapeFactory.FromWires(Closed(loops[i]), holes[i].Select(h => Closed(loops[h])), planarOnly: true, fix: true);
-            var face = Warned.Value(made);
+            var (outline, gone) = (Closed(loops[i]), holes[i].Select(h => Closed(loops[h])).ToList());
             var (area, around) = (areas[i] + holes[i].Sum(h => areas[h]), loops[i].Concat(holes[i].SelectMany(h => loops[h])).Sum(s => s.Length));
-            if (System.Math.Abs(face.Area - area) > (1e-9 * area) + (1e-7 * around))
+            var made = global::Kerf.Construction.ShapeFactory.FromWires(outline, gone, planarOnly: true, fix: true);
+            var parts = made.TryGetValue(out var face) ? [Warned.Value(made)] : gone.Count > 0 ? CutOut(outline, gone) : [];
+            if (System.Math.Abs(parts.Sum(f => f.Area) - area) > (1e-9 * area) + (1e-7 * around))
             {
                 return null;
             }
 
-            faces.Add(face.NormalAt().Z < 0 ? face.Reversed() : face);
+            faces.AddRange(parts.Select(f => (Shape)(f.NormalAt().Z < 0 ? f.Reversed() : f)));
         }
 
         return new Sketch(faces);
     }
+
+    // A face with holes that touch its outline or one another at a point, which Kerf won't make of their wires, but makes, sound, by
+    // cutting the holes out of the whole; none, where it has any doubt of that.
+    private static System.Collections.Generic.IReadOnlyList<Face> CutOut(Wire outline, System.Collections.Generic.IReadOnlyList<Wire> holes)
+    {
+        static Shape Whole(Wire wire) => Warned.Value(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true));
+        var cut = Warned.Trying(() => new Sketch(new[] { Whole(outline) }).Subtract(new Sketch(holes.Select(Whole))));
+        return cut.TryGetValue(out var made) && !cut.Diagnostics.Any(d => d.Severity != global::Kerf.Severity.Info) && ((Shape)made.Shape).IsValid ? [.. made.Faces()] : [];
+    }
+
+    // Known before Kerf is asked, whose time to make a face goes as the square of its holes: some five seconds for this many, and
+    // minutes for ten times it. The sides are those of so many holes and as many again, to stop before every crossing is found.
+    private const int MostHoles = 2000, MostSides = 16000;
+
+    private static Refused TooManyCrossings() => new("swarf.band-too-many-lines", $"The lines cross one another so often that the band would have more than {MostHoles} holes, and would take minutes to make.",
+        "Draw fewer lines across one another, or make the width larger, so that the gaps between them fill.");
+
+    private static bool Holds(System.Collections.Generic.List<Side> loop, Point3D p) => System.Math.Abs(loop.Sum(s => Swept(p, s, 0, 1, 40))) > System.Math.PI;
 
     // The angle a side sweeps, seen from a point: its chord's, once the point is further from that than the side ever is.
     private static double Swept(Point3D p, Side side, double from, double to, int left)
@@ -595,72 +741,126 @@ public static class Covering
         return [Warned.Value(whole ? global::Kerf.Construction.ShapeFactory.Circle(circle) : global::Kerf.Construction.ShapeFactory.Arc(circle, Angle.FromRadians(low), Angle.FromRadians(high)))];
     }
 
-    // A side of a spline's band drawn as a spline of its own: cubic pieces that leave and reach points on it the way it does, as few as keep
-    // it as near as it is asked to be to the true one, as Kerf's work on it goes by how many there are, and a spline drawn through hundreds of
-    // points needs no such number. And twice the area between it and its chord.
+    // A side of a spline's band drawn as a spline of its own, which leaves and arrives the way the true side does and bends smoothly
+    // between, as Kerf's offsets and tapers give up at the least kink and work by how many times the bend changes: only at the spline's own
+    // joints, and not there either where fewer pieces do without them. And twice the area between it and its chord.
     private static (Edge[] Edges, double Bulge) Drawn(Side side)
     {
-        var (curve, low, high) = (side.Of!.Curve, System.Math.Min(side.Low, side.High), System.Math.Max(side.Low, side.High));
-        var knots = curve is BSplineCurve3D spline ? spline.Knots.Where(k => k > low && k < high).ToList() : [];
-        var (within, hair) = (System.Math.Min(Drawing, System.Math.Abs(side.Off) * 1e-4), (high - low) * 1e-12);
-        var across = side.Of;
-        (Point3D At, Vector3D Way) Along(double u)
+        var (strip, curve, low, high) = (side.Of!, side.Of!.Curve, System.Math.Min(side.Low, side.High), System.Math.Max(side.Low, side.High));
+        var (within, inside) = (System.Math.Min(Drawing, System.Math.Abs(side.Off) * 1e-4), (high - low) * 1e-12);
+
+        // The side's own derivative by the spline's parameter: the spline's, shorter or longer as the side is inside or outside the bend. The
+        // way is the spline's at the place, and the bend that of the piece it is seen from, as at a joint it may change at once.
+        Vector3D Slope(double u, double from)
         {
-            // The side's own derivative by the spline's parameter: the spline's, shorter or longer as the side is inside or outside the bend.
-            var (one, two) = (curve.Derivative(u, 1), curve.Derivative(u, 2));
+            var (one, two, way) = (curve.Derivative(from, 1), curve.Derivative(from, 2), Way(curve, u));
             var speed = System.Math.Sqrt((one.X * one.X) + (one.Y * one.Y));
-            var share = 1 - (side.Off * ((one.X * two.Y) - (one.Y * two.X)) / (speed * speed * speed));
-            return (across.Beside(u, side.Off), new Vector3D(one.X * share, one.Y * share, 0));
+            var share = speed * (1 - (side.Off * ((one.X * two.Y) - (one.Y * two.X)) / (speed * speed * speed)));
+            return new Vector3D(way.X * share, way.Y * share, 0);
         }
 
-        var poles = new System.Collections.Generic.List<Point3D> { Along(low).At };
-        var stops = new System.Collections.Generic.List<double> { low };
-        void Add(double a, double b, int left)
+        // One stretch as so many cubics of equal parameter, through points on the side; none where they stray too far from it between.
+        System.Collections.Generic.List<Cubic>? Stretch(double a, double b, int pieces, bool must)
         {
-            // Just inside each end: at a knot the bend may change at once, and each piece has its own side's.
-            var ((p, _), (q, _), (_, v), (_, w)) = (Along(a), Along(b), Along(a + hair), Along(b - hair));
-            var third = (b - a) / 3;
-            var (one, two) = (new Point3D(p.X + (third * v.X), p.Y + (third * v.Y), 0), new Point3D(q.X - (third * w.X), q.Y - (third * w.Y), 0));
-            // How far out it is, at places all along it and at each knot of the spline's between, where it is likeliest to be.
-            var at = Enumerable.Range(1, 7).Select(i => i / 8.0).Concat(knots.Where(k => k > a && k < b).Select(k => (k - a) / (b - a)));
-            var wide = at.Max(t =>
+            var h = (b - a) / pieces;
+            var at = Enumerable.Range(0, pieces + 1).Select(i => i == pieces ? b : a + (h * i)).ToArray();
+            var p = at.Select(u => strip.Beside(u, side.Off)).ToArray();
+            // The slopes at which the bend is the same each side of every point between: each has to do with its neighbours' alone, so they
+            // follow from the ends' in one pass each way.
+            var (slopes, shares) = (new Vector3D[pieces + 1], new double[pieces + 1]);
+            (slopes[0], slopes[pieces]) = (Slope(a, a + inside), Slope(b, b - inside));
+            for (var i = 1; i < pieces; i++)
             {
-                double Mix(double c0, double c1, double c2, double c3) => ((1 - t) * (1 - t) * (1 - t) * c0) + (3 * t * (1 - t) * (1 - t) * c1) + (3 * t * t * (1 - t) * c2) + (t * t * t * c3);
-                return Far(new Point3D(Mix(p.X, one.X, two.X, q.X), Mix(p.Y, one.Y, two.Y, q.Y), 0), Along(a + (t * (b - a))).At);
-            });
-            if (wide > within && left > 0)
-            {
-                // At the knot nearest the middle, if there is one near it: past it the curve may bend otherwise.
-                var middle = (a + b) / 2;
-                var cut = knots.Where(k => System.Math.Abs(k - middle) < (b - a) / 4).DefaultIfEmpty(middle).MinBy(k => System.Math.Abs(k - middle));
-                Add(a, cut, left - 1);
-                Add(cut, b, left - 1);
-                return;
+                shares[i] = 1 / (4 - shares[i - 1]);
+                slopes[i] = new Vector3D(
+                    ((3 * (p[i + 1].X - p[i - 1].X) / h) - slopes[i - 1].X) * shares[i], ((3 * (p[i + 1].Y - p[i - 1].Y) / h) - slopes[i - 1].Y) * shares[i], 0);
             }
 
-            poles.AddRange([one, two, q]);
-            stops.Add(b);
+            for (var i = pieces - 1; i > 0; i--)
+            {
+                slopes[i] = new Vector3D(slopes[i].X - (shares[i] * slopes[i + 1].X), slopes[i].Y - (shares[i] * slopes[i + 1].Y), 0);
+            }
+
+            var third = h / 3;
+            var run = Enumerable.Range(0, pieces).Select(i => new Cubic(p[i],
+                new Point3D(p[i].X + (third * slopes[i].X), p[i].Y + (third * slopes[i].Y), 0),
+                new Point3D(p[i + 1].X - (third * slopes[i + 1].X), p[i + 1].Y - (third * slopes[i + 1].Y), 0), p[i + 1], i == 0)).ToList();
+            return must || !Enumerable.Range(0, pieces).Any(i => new[] { 0.25, 0.5, 0.75 }.Any(t => Far(run[i].At(t), strip.Beside(at[i] + (t * (at[i + 1] - at[i])), side.Off)) > within)) ? run : null;
         }
 
-        Add(low, high, 16);
+        // One edge, or three where the side closes on itself: each edge has two ends then, and Kerf neither rounds nor tapers an outline of
+        // two edges rightly where only one of the two places they meet is a corner.
+        var parts = Far(strip.Beside(low, side.Off), strip.Beside(high, side.Off)) <= 1e-6 ? 3 : 1;
+        var made = Enumerable.Range(0, parts).Select(part =>
+        {
+            // From joint to joint of the spline's; then over them all where that takes fewer, as of a spline drawn through hundreds of points.
+            var (from, to) = (low + ((high - low) * part / parts), part == parts - 1 ? high : low + ((high - low) * (part + 1) / parts));
+            var joints = (curve is BSplineCurve3D spline ? spline.Knots.Where(k => k > from && k < to) : []).Prepend(from).Append(to).ToList();
+            var run = joints.Zip(joints.Skip(1)).SelectMany(s =>
+            {
+                for (var pieces = 1; ; pieces *= 2)
+                {
+                    if (Stretch(s.First, s.Second, pieces, pieces >= 4096) is { } made)
+                    {
+                        return made;
+                    }
+                }
+            }).ToList();
+            for (var pieces = 1; pieces < run.Count; pieces *= 2)
+            {
+                run = Stretch(from, to, pieces, false) ?? run;
+            }
+
+            return run;
+        }).ToList();
 
         // Each cubic's own share of the area about the first point, exactly.
-        double Cross(Point3D a, Point3D b) => ((a.X - poles[0].X) * (b.Y - poles[0].Y)) - ((a.Y - poles[0].Y) * (b.X - poles[0].X));
-        var bulge = Enumerable.Range(0, stops.Count - 1).Sum(i =>
+        var o = made[0][0].A;
+        double Cross(Point3D a, Point3D b) => ((a.X - o.X) * (b.Y - o.Y)) - ((a.Y - o.Y) * (b.X - o.X));
+        var bulge = made.SelectMany(run => run).Sum(r => ((6 * Cross(r.A, r.B)) + (3 * Cross(r.A, r.C)) + Cross(r.A, r.D) + (3 * Cross(r.B, r.C)) + (3 * Cross(r.B, r.D)) + (6 * Cross(r.C, r.D))) / 10)
+            - Cross(o, made[^1][^1].D);
+        return ([.. made.Select(Joined)], side.High > side.Low ? bulge : -bulge);
+    }
+
+    // Cubics end to end as one edge. At a joint each piece's share of the parameter is such that the curve goes on at one speed past it,
+    // which then needs no point of its own: it is on the line between the points each side of it, so there is no kink there, not even
+    // rounding's. Where the bend goes on as well one point does for the two, where the lines through them meet. The shares are of few
+    // figures, so that halving a stretch, as Kerf does to follow it, comes on its pieces' ends exactly, not a rounding to one side.
+    private static Edge Joined(System.Collections.Generic.List<Cubic> run)
+    {
+        var (points, at, turns) = (new System.Collections.Generic.List<Point3D> { run[0].A, run[0].B }, new System.Collections.Generic.List<double> { 0 }, new System.Collections.Generic.List<int> { 4 });
+        var share = 1.0;
+        for (var i = 0; i < run.Count; i++)
         {
-            var (a, b, c, d) = (poles[3 * i], poles[(3 * i) + 1], poles[(3 * i) + 2], poles[(3 * i) + 3]);
-            return ((6 * Cross(a, b)) + (3 * Cross(a, c)) + Cross(a, d) + (3 * Cross(b, c)) + (3 * Cross(b, d)) + (6 * Cross(c, d))) / 10;
-        }) - Cross(poles[0], poles[^1]);
-        // Cut in two where it closes on itself, so that each edge has two ends.
-        var whole = Far(poles[0], poles[^1]) <= 1e-6 && stops.Count > 2;
-        var cuts = whole ? new[] { 0, (stops.Count - 1) / 2, stops.Count - 1 } : [0, stops.Count - 1];
-        var edges = cuts.Zip(cuts.Skip(1)).Select(cut =>
+            var (now, next) = (run[i], i < run.Count - 1 ? run[i + 1] : null);
+            at.Add(at[^1] + share);
+            turns.Add(next is null ? 4 : next.Joint ? 2 : 1);
+            if (next is null || next.Joint)
+            {
+                points.Add(now.C);
+                points.AddRange(next is null ? [] : [next.B]);
+                share *= next is null ? 1 : Far(next.A, next.B) / Far(now.C, now.D);
+                var figures = System.Math.ScaleB(1, 24 - System.Math.ILogB(share));
+                share = System.Math.Round(share * figures) / figures;
+            }
+            else
+            {
+                points.Add(new Point3D((2 * now.C.X) - now.B.X, (2 * now.C.Y) - now.B.Y, 0));
+            }
+        }
+
+        points.Add(run[^1].D);
+        return Warned.Value(global::Kerf.Construction.ShapeFactory.FromCurve(new BSplineCurve3D(points.ToArray(), at.ToArray(), turns.ToArray(), 3, false, default)));
+    }
+
+    // One cubic of a spline's side, over so much of the spline's parameter, and whether the spline's bend may change at its start.
+    private sealed record Cubic(Point3D A, Point3D B, Point3D C, Point3D D, bool Joint)
+    {
+        public Point3D At(double t)
         {
-            var (from, to) = cut;
-            var turns = Enumerable.Range(from, to - from + 1).Select(i => i == from || i == to ? 4 : 3).ToArray();
-            return Warned.Value(global::Kerf.Construction.ShapeFactory.FromCurve(new BSplineCurve3D(poles.GetRange(3 * from, (3 * (to - from)) + 1).ToArray(), stops.GetRange(from, to - from + 1).ToArray(), turns, 3, false, default)));
-        }).ToArray();
-        return (edges, side.High > side.Low ? bulge : -bulge);
+            var (a, b, c, d) = ((1 - t) * (1 - t) * (1 - t), 3 * t * (1 - t) * (1 - t), 3 * t * t * (1 - t), t * t * t);
+            return new Point3D((a * A.X) + (b * B.X) + (c * C.X) + (d * D.X), (a * A.Y) + (b * B.Y) + (c * C.Y) + (d * D.Y), 0);
+        }
     }
 
     // How far a spline's side may be drawn from where it truly is, in millimetres; and a whole turn.

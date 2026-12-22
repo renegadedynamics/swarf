@@ -43,6 +43,8 @@ If it goes wrong:
 - **"The sketch doubles back on itself"**: sharp sides would never meet there. Choose Round corners.
 - **"The sketch has … lines and curves, and a band is made of at most 2000"**: an imported drawing is often made of very many
   tiny lines. Draw it with fewer, or give each part of it a Line to shape of its own.
+- **"The lines cross one another so often…"**: a fine mesh of more than 2000 holes would take minutes to make. Use fewer
+  lines, or a width that closes the smallest gaps.
 
 ## A squircle
 
