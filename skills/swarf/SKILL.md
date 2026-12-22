@@ -365,7 +365,8 @@ radius left = 8 mm                            # or a value written here
   thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
   plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
-  Symmetric).
+  Symmetric; faces that meet at a corner leave a gap outside it, `swarf.thicken-corner-open`: fillet the corner first, and
+  thicken its round face too).
 - **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an
   Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), a
   step that does nothing (a Cut that removes nothing, `swarf.cut-nothing`; a Join whose tool lies wholly inside the

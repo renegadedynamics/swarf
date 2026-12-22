@@ -92,7 +92,7 @@ public static partial class BuiltIn
         [
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                AlsoAccepts = [ValueKind.Sketch], NothingChosen = "nothing is thickened", Picking = "to thicken",
+                AlsoAccepts = [ValueKind.Sketch], NothingChosen = "nothing is thickened", Picking = "to thicken", WithShape = true,
                 Documentation = "A sketch, or faces picked on a solid.",
             },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; with Each side, this much on each side." },
@@ -120,16 +120,36 @@ public static partial class BuiltIn
                 SketchValue s => Kerf.Modeling.Operations.Thicken(s.Sketch.Shape, amount, options),
                 var f => Kerf.Modeling.Operations.Thicken(((FacesValue)f).Faces, amount, options),
             };
-            return Combined(i, "thickening", thickened);
+            var combined = Combined(i, "thickening", thickened);
+            if (i["faces"] is not FacesValue picked || combined is not PartValue made)
+            {
+                return combined;
+            }
+
+            // Where picked faces meet at a corner, what was built may have a gap in it, or run out through a face.
+            var how = i.Choice("result");
+            var corners = ThickenedFaces.Corners(picked.Faces, picked.Of, amount, options.BothDirections, how,
+                how == NewSolid ? null : i.Part("target"), made.Part).Select(c => new Notice(c.Code, c.Said) { Try = c.Try }).ToList();
+            return corners.Count == 0 ? combined : combined with { Warnings = [.. combined.Warnings, .. corners] };
         },
         Export = e =>
         {
             var direction = (e.Literal("direction") as ChoiceValue)?.Choice ?? "out";
             var amount = direction == "in" ? Negated(e["thickness"]) : e["thickness"];
-            // A sketch or faces, which C# tells apart when it runs: both are thickened face by face.
-            // A switch expression keeps its pattern's name to itself, so two thickenings can share a statement.
-            var faces = $"((object){e["faces"]} switch {{ Sketch sketch => (System.Collections.Generic.IEnumerable<Face>)sketch.Faces(), var faces => (System.Collections.Generic.IEnumerable<Face>)faces }})";
-            return Combined(e, "thickening", $"Warned.Kept(Thicken({faces}, {amount}, new ModelThickenOptions {{ BothDirections = {(direction == EachSide ? "true" : "false")} }})).Value");
+            if (e.Kind("faces") != ValueKind.Sketch)
+            {
+                // Faces picked on a shape, whose corners are judged as the node judges them; or what C# tells when it runs.
+                var rest = $"{e["faces"]}, {e.OfOrNull("faces")}, {amount}, {(direction == EachSide ? "true" : "false")}";
+                return (e.Literal("result") as ChoiceValue)?.Choice switch
+                {
+                    "join" => $"ThickenedFaces.Combined(\"join\", {e["target"]}, {rest}, Booleans.Join)",
+                    "cut" => $"ThickenedFaces.Combined(\"cut\", {e["target"]}, {rest}, Booleans.Cut)",
+                    "intersect" => $"ThickenedFaces.Combined(\"intersect\", {e["target"]}, {rest}, Booleans.Intersect)",
+                    _ => $"ThickenedFaces.New({rest})",
+                };
+            }
+
+            return Combined(e, "thickening", $"Warned.Kept(Thicken({e["faces"]}.Faces(), {amount}, new ModelThickenOptions {{ BothDirections = {(direction == EachSide ? "true" : "false")} }})).Value");
         },
     };
 

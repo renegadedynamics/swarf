@@ -9007,6 +9007,8 @@ soak of the shipped models): **what was quiet and wrong after a change of size i
   | A pattern of Count 1; copies that all land on the solid; a mirror that is the solid | `swarf.pattern-one`, `swarf.pattern-same`, `swarf.mirror-same` | warning |
   | A pattern's copies that overlap each other, unless Meant to overlap is on (a path's, 22 November 2026; a row's and a ring's, with how far, the owner's ruling, 24 November 2026) | `swarf.copies-overlap` | warning |
   | Copies joined to the solid they copy that touch neither it nor a copy joined to it (23 November 2026) | `swarf.join-apart` | warning |
+  | Faces thickened that meet at a corner, whose thicknesses part on the outside of it: a gap, a groove joined, a rib cut (22 December 2026) | `swarf.thicken-corner-open` | warning |
+  | A face thickened at a corner sharper than a right angle, whose end comes out through the face beside it (22 December 2026) | `swarf.thicken-corner-past` | warning |
   | Some of a pattern's count, cut from the target, that come up through its underside and stop inside it (23 November 2026) | `swarf.cut-blind` | warning |
   | A path too short for the copies; a closed path they come round onto; turning at a corner; not one path; a spacing of nothing | `swarf.path-too-short`, `swarf.path-wraps`, `swarf.path-corner`, `swarf.pattern-path`, `swarf.path-spacing` | error |
 

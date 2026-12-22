@@ -605,6 +605,10 @@ means a development build or one of those candidates.
   assistants' describe and check, each once, in Swarf's words with Kerf's code and words. A volume Kerf warned in
   measuring reads "(Kerf warned)" where it is summarised, and a graph row's figure so is marked, with Kerf's words on
   hover, though its node said nothing.
+- **Thicken says where a corner comes out wrong.** Faces that meet at a corner are each thickened square to themselves.
+  On the outside of the corner that leaves a gap: separate solids that only touch, a groove when joined, or a rib when
+  cut. At a corner sharper than a right angle, a face's thickness comes out through the face beside it. Both were made
+  without a word, and are now warnings, in the exported C# too. No model changes: the solids are what they were.
 
 ### Editing a sketch in the view
 
