@@ -370,6 +370,10 @@ public static class KerfWarnings
     [Obsolete(NotAsync, error: true)]
     public static IAsyncEnumerable<T> Probe<T>(Func<IAsyncEnumerable<T>> work) => throw new NotSupportedException(NotAsync);
 
+    private static bool MayHaveGaps(Kerf.Diagnostic warning) => warning.Code.Value == "boolean.made-again-closed" && warning.Severity == Kerf.Severity.Warning;
+
+    private static double Gaps(Kerf.Diagnostic warning) => warning.Values.Where(v => v.Name == "gaps-left").Select(v => v.Value).FirstOrDefault();
+
     /// <summary>
     /// The value with Kerf's raised warnings added: one that is already a warning of the value's (Kerf gives a result's
     /// warning both ways) is the same warning, not another; one raised several times is one warning, counted. The same is
@@ -396,6 +400,13 @@ public static class KerfWarnings
             }
 
             var at = more.FindIndex(m => m.Warning.Code == warning.Code && m.Warning.Message == words);
+            // Several steps of one node that may each have left tiny gaps say one thing of what it made: the most of them.
+            if (at < 0 && MayHaveGaps(warning) && more.FindIndex(m => MayHaveGaps(m.Warning)) is >= 0 and var other)
+            {
+                more[other] = Gaps(warning) > Gaps(more[other].Warning) ? (warning, 1) : more[other];
+                continue;
+            }
+
             if (at >= 0)
             {
                 more[at] = (more[at].Warning, more[at].Count + 1);

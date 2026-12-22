@@ -505,7 +505,10 @@ public static class Explain
             : c.Value("boolean.made-again-closed", "gaps-left") is { } gapsLeft && gapsLeft > 0 && c.Value("boolean.made-again-closed", "gaps-left-within-tolerance") == gapsLeft
             ? ($"Kerf made this {c.Noun} a second way, to close tiny gaps where faces met, and checked it: it is sound, the {NumberValue.Format(gapsLeft)} it left each well within the tolerance its corners are held to.", null)
             : ($"This {c.Noun} may have tiny gaps where its faces meet{(c.Value("boolean.made-again-closed", "gaps-left") is { } left && left > 0 ? $" ({NumberValue.Format(left)} that Kerf couldn't close)" : "")}, so it may not be sound.",
-               "Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part.")),
+               // A node that makes a sketch has no tool to move.
+               c.Operation.StartsWith("sketch.", StringComparison.Ordinal) || c.Operation == "op.offset"
+                   ? "Make one of its sizes slightly different (0.01 mm will do), so what only grazes clearly crosses or clearly parts."
+                   : "Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part.")),
         // A fillet or chamfer wider than a face beside its edge (Kerf 0.12, its decision 3183), which Kerf refused before or
         // built wrong: built as if the face went on, cut where the part is, the face gone where it ran past; `limit` is the
         // largest size that keeps the face.
