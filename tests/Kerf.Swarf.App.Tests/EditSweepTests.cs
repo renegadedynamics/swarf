@@ -331,7 +331,11 @@ public sealed class EditSweepTests
         var half = N("point.along", ("curve", Ref(rail)), ("measured", new Literal(new ChoiceValue("distance"))), ("distance", Mm(20))).WithName("half");
         var pin = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(6)));
         var placed = N("op.move", ("shape", Ref(pin)), ("by", Ref(half)));
-        return Graph.Of(reach, block, corner, line, out_, path, disc, rod, rail, half, pin, placed);
+        // Through a second section, beside a rail (step 15): the list, its sketch and the rail are each deleted and moved.
+        var level = N("curve.line", ("start", Literals.Vector(15, 0, -5)), ("end", Literals.Vector(15, 0, 40))).WithName("level");
+        var tapers = N("value.list").WithBlocks(Block.Of("items", Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(1)))).WithName("tapers");
+        var spike = N("op.sweep", ("path", Ref(line)), ("sketch", Ref(disc)), ("sections", Ref(tapers)), ("rail", Ref(level)), ("result", new Literal(new ChoiceValue("new"))));
+        return Graph.Of(reach, block, corner, line, out_, path, disc, rod, rail, half, pin, placed, level, tapers, spike);
     }
 
     /// <summary>

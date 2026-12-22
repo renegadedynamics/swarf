@@ -1,0 +1,54 @@
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.Core.Operations;
+
+/// <summary>
+/// What a sweep through sections, or beside a rail, says of itself in a maker's words: how far it turned, how nearly it bends
+/// sharper than its profile can go round, where its sections are and how near the rail comes. Only what can be acted on, and only
+/// where such a sweep is made: a plain one says what it always has.
+/// </summary>
+internal static class SweepFigures
+{
+    public static IReadOnlyList<Figure> Of(Sweeping.Swept swept)
+    {
+        var report = swept.Report;
+        var figures = new List<Figure>();
+        static NumberValue Length(double mm) => new(Math.Round(mm, 2), Dimension.Length);
+        static NumberValue Degrees(double degrees) => new(Math.Round(degrees, 1), Dimension.Angle);
+
+        if (swept.Places.Count > 1)
+        {
+            var said = string.Join(", ", swept.Places.Select((_, k) => $"{{{k}}}"));
+            figures.Add(new Figure("Sections", $"{swept.Places.Count}, at {said} along the path", [.. swept.Places.Select(p => Length(p.At))]));
+            var leaning = Enumerable.Range(0, swept.Places.Count).MaxBy(k => swept.Places[k].Lean);
+            if (swept.Places[leaning].Lean > 0.1)
+            {
+                figures.Add(new Figure("Section lean", $"section {leaning + 1} leans {{0}} from square to the path", Degrees(swept.Places[leaning].Lean)));
+            }
+        }
+
+        // How far the profile turned about the path, in all.
+        figures.Add(report.LargestTwist.Degrees < 0.05
+            ? new Figure("Turn", "none about the path")
+            : new Figure("Turn", "as much as {0} about the path", Degrees(report.LargestTwist.Degrees)));
+        if (report.LargestTilt.Degrees > 0.1)
+        {
+            figures.Add(new Figure("Tilt", "as much as {0} off square to the path", Degrees(report.LargestTilt.Degrees)));
+        }
+
+        // Past where its reach is the bend's radius the profile folds, which Kerf refuses: how near it is, is the news.
+        if (double.IsFinite(report.TightestRadius) && report.TightestRadius < 1e6 && report.TightestExtent > 0)
+        {
+            figures.Add(new Figure("Tightest bend", "radius {0}, and the profile reaches {1} towards its inside", Length(report.TightestRadius), Length(report.TightestExtent)));
+        }
+
+        if (swept.Rail is { } rail)
+        {
+            figures.Add(rail.Furthest - rail.Nearest < 0.005
+                ? new Figure("Rail", "{0} from the path all the way", Length(rail.Nearest))
+                : new Figure("Rail", "{0} from the path at its nearest, {1} along it, and {2} at its furthest", Length(rail.Nearest), Length(rail.At), Length(rail.Furthest)));
+        }
+
+        return figures;
+    }
+}

@@ -1,0 +1,179 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "y584m6p8xr",
+      "operation": "curve.line",
+      "arguments": {
+        "start": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        },
+        "end": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 30,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "g8txh4xgud",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "qj3kvwtb2q",
+              "name": "circle",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "9k2affg8sw",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "qj3kvwtb2q"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "eu55ykiktd",
+              "name": "diameter",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "qj3kvwtb2q"
+                },
+                "value": {
+                  "number": 8,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "puyijvvgny",
+      "operation": "curve.line",
+      "arguments": {
+        "start": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 10,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        },
+        "end": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 10,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 29,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "b4cj4ppy62",
+      "operation": "op.sweep",
+      "arguments": {
+        "path": {
+          "node": "y584m6p8xr"
+        },
+        "sketch": {
+          "node": "g8txh4xgud"
+        },
+        "rail": {
+          "node": "puyijvvgny"
+        }
+      }
+    }
+  ]
+}

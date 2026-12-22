@@ -68,6 +68,12 @@ public sealed partial class Inspector
             sources.Add(new Source(key, () => new Literal(standard), null, null, new Literal(standard)));
         }
 
+        // One that may be left out (a Sweep's Keep facing) can be again once it is given.
+        if (p.Optional && argument is not null)
+        {
+            sources.Add(new Source(NotGivenChoice, () => null, null));
+        }
+
         // Picking starts with nothing picked: the input waits for the maker's pick, given from the picks panel.
         var picking = new Source(plane ? "A face, picked in the view" : "An edge or a face, picked in the view", null, null);
         sources.Add(picking);
@@ -101,6 +107,12 @@ public sealed partial class Inspector
             }
 
             _picking.Remove((node.Id, p.Name));
+            if (chosen.Label == NotGivenChoice)
+            {
+                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, null, _store.Registry));
+                return;
+            }
+
             Argument made = chosen.Node is { } target
                 ? chosen.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)
                 : chosen.Make!()!;

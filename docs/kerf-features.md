@@ -81,7 +81,7 @@ before them.
 | 12d | **What a loft did:** its report in the inspector (bulge, twist, distance from each rail, angle at each end) and its joins drawn in the view | `LoftReport` | M |
 | 13 | *Built* (22 December 2026; [conventions.md](conventions.md)), but for rails, a centreline and a closed ring, which come with 12b. **Surfaces**, the new kind: a loft through open or closed curves gives one. Shown, measured, thickened, split with, exported as STEP | `SurfaceLoft` | L |
 | 14 | **Patch** fills a loop of edges, tangent to the faces beside it and through points if asked, saying how close it came. **Enclose** closes faces into a solid; a gap is an error | `Patch`, `Enclose` | L |
-| 15 | **Sweep** through several sections, turned to face a rail, with its report | `Multisection`, `Rail`, `SweepReport` | M |
+| 15 | *Built* (22 December 2026; [conventions.md](conventions.md)). **Sweep** through several sections, turned to face a rail, with its report | `Multisection`, `Rail`, `SweepReport` | M |
 
 ### F. Assemblies
 
@@ -136,8 +136,9 @@ default), so a model can build on one computer and be refused on a busier one. T
 
 ## To ask of Kerf
 
-**Written up on 22 December 2026** as requests 84 (tags carried through operations) to 107, in
-[kerf-requests.md](kerf-requests.md). 85 to 89 and 103 to 105 matter most: each gives a wrong answer without saying so.
+**Written up on 22 December 2026** as requests 84 (tags carried through operations) to 130, in
+[kerf-requests.md](kerf-requests.md). 85 to 88, 102 to 105, 108 to 117, 119 and 120 matter most: each gives a wrong
+answer without saying so.
 
 - **Already asked:** the joint solver (13) is now wanted before 1.0, though 1.0 won't wait for it. The box of a shelled turned profile
   (83) and tighter bounds on copied rows (69) are unchanged.

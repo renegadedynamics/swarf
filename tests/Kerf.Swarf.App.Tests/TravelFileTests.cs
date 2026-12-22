@@ -85,9 +85,8 @@ public sealed class TravelFileTests
     // next/0.13's: those lines alone. Text only.
     // Where the two met (next/0.13) the codes that carry an Expectation moved to a figure of their own: hole-plate, which carries
     // none, has the second's, and every code without its Expectation held.
-    // The five that carry an Expectation moved again that day with next/0.13's (feat/where-a-curve-starts): it can tell a run whose
-    // start the maker gave, which none of these models has. The files' figures and every code without its Expectation held.
-    // Text only.
+    // The five with an Expectation moved again on 22 December 2026 (feat/where-a-curve-starts): it can also remember a start the
+    // maker gave a curve, which none of these models has. Every code without its Expectation held. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
         ["bracket"] = ("83A492D1E6E7FEBB", "516FFA111E3B1272"),

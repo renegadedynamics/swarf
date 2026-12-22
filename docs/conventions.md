@@ -9922,6 +9922,66 @@ last.**
 - **Two names may share a corner,** which opens to two on the next section. Another point of that outline must then be
   named (`swarf.loft-names-share`), as the loft can't start where two joins meet.
 
+*Proposed* (22 December 2026, step 15 of docs/kerf-features.md): **a sweep through several sections, and turned to face a
+rail.**
+
+- **Two more inputs on Sweep, both left out of a new one** and shown under More options until given (`sections`, `rail`): a
+  sweep of one profile looks, saves and builds as it did. An input that may be left out can now be tucked, and one that was
+  given can be taken away again: Not given in its list, or, for a number, by emptying its box.
+- **The Sketch is section 1** and Further sections, a List of sketches, follow it in order. A message says a section by that
+  number.
+- **Profile says where they go,** as it does for one. *At the start:* the last goes to the path's end and those between are
+  spaced evenly by length (round a loop, evenly all the way round), each turned as the sweep would have carried the Sketch
+  there, so sections drawn alike give exactly the sweep of one. *Where it is:* each stays where it was drawn, across the path.
+- **At the start, sections are taken as drawn on XY,** and the height of the plane they share makes no difference. A sketch
+  doesn't keep the plane it was drawn on, only its shape in space, so a plane that leans or sections at several heights can't
+  be put right: they are refused, pointing to Where it is (`swarf.sweep-section-plane`), as is
+  one that faces the other way. It holds for one sketch and a rail
+  too. A sweep with neither input takes its Sketch as it always has.
+- **Corners isn't shown with further sections**, as such a sweep goes round no sharp corner (`UsedWhen.NotGiven`: an input
+  used only while another isn't given).
+- **Where it is, the sections must run in order, from the path's start to its end.** Kerf puts them in order itself and runs on
+  past the first and the last of them, both without a word; Swarf refuses, saying where along the path each is
+  (`swarf.sweep-sections-order`, `swarf.sweep-sections-ends`), as it does one the path never crosses or that lies along it
+  (`swarf.sweep-section-off-path`). Round a loop, the first may be anywhere, and the sweep starts there.
+- **A sharp corner in the path is refused with several sections** (`swarf.sweep-sections-corner`), as Kerf can't carry a
+  change of shape round one.
+- **Every section has as many holes as the first.** Kerf's sweep through sections drops holes silently, so Swarf sweeps each
+  hole and cuts it out, the same hole in each section told by where it is and never by drawing order. Where it is, is as the
+  sweep turns the profile (its own way, facing an axis or a rail), and then the holes swept are looked at along the path: one
+  that isn't between where its own sections put it is refused, as are holes that can't be told apart, or that break out between
+  sections (`swarf.sweep-holes`).
+- **A sweep keeps between its sections.** Kerf runs one smooth curve through three or more, which swings past them: a web of
+  3, 3, 0.5, 0.5 and 3 mm came down to 0.07. So Swarf works out a way that doesn't, and there is no choice of one that does.
+  Every place on the outline goes from section to section along a cubic, with no crease at a section. Its slope there is the
+  smooth curve's own, less by one share for the whole section, and no more is taken off than it needs for one rule to hold: **the
+  distance between any two places on the outlines, holes and all, stays within 1% of what a straight blend of the two sections
+  has.** With no slope left the sweep is that blend, eased in and out, so a share that holds is always found. One share, and
+  not each place kept in range by itself (the loft's Don't bulge), because two sides each in range can still meet.
+- **Where Kerf's own curve is already that way it is kept,** as one surface along each side: a cone, or sections alike. Else each
+  stretch between two sections is swept by itself, through sections Swarf puts between them, and joined on. Its curved sides then have
+  an edge at each section, smooth across. A sweep that Kerf's one curve would fold through itself is made this way too.
+- **What was made is held to the same rule** at 15 places between each two sections, with 5% for 1%, and said where it isn't
+  (`swarf.sweep-strays`), as is a solid that can't be measured. It is a guard for where Kerf can't make a stretch, and seldom
+  met. A loop then left with its sides meeting at more than 5° where it closes is warned of (`swarf.sweep-crease`).
+- **A circle starts where the sweep has it, not where it was drawn.** Kerf joins two circles where each starts, and a rail that
+  turned one 30° from the other drew the sweep in by a twentieth. So each round outline or hole is turned about its own middle.
+- **A rail turns the profile and never stretches it.** At the start, the Sketch's own X points at it. Which way along it runs
+  doesn't matter, nor where a loop starts. It is refused with Keep facing, which answers the same question
+  (`swarf.sweep-rail-and-facing`); where it meets the path (`swarf.sweep-rail-meets-path`); and where it doesn't keep beside
+  the whole of it (`swarf.sweep-rail-short`). Kerf pairs the two by how far along each is, as a part of its length, and leans
+  the profile where the pair aren't side by side, without a word: over 1° is warned of, as for Keep facing, and over 45°
+  refused. A rail that comes within the profile's reach and spins it a quarter turn there within its own size is warned of
+  (`swarf.sweep-rail-spins`); an even twist, however quick, isn't.
+- **Where it is, a section must be drawn turned as the rail, or Keep facing, turns the profile there.** One drawn the same way
+  round as the section before it, where the profile has turned, is made as drawn, twisting back, with a warning
+  (`swarf.sweep-section-unturned`): it may be meant, but its holes may run to one another's places. A round one has no way
+  round to be wrong.
+- **The node's result says what a maker can act on** (`PartValue.Figures`, which a loft's report can use too): where the
+  sections are, the turn, the tilt, the tightest bend beside the profile's reach, and how far the rail is. Only with one of
+  these inputs, on this node alone, in the document's unit; the assistants and the command line say the same.
+- **One class** (`Sweeping`) makes such a sweep in the graph and in the exported C#.
+
 *Proposed* (22 December 2026, step 12b of docs/kerf-features.md): **what a loft follows.**
 
 - **Two choices, both under More options,** so a plain loft looks as it did: Ends (`ends`: Open, Joined in a ring) and

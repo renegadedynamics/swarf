@@ -1,6 +1,6 @@
 ---
 title: Sweep a pipe or a spring
-description: Move a sketch along a path to make a bent pipe, a frame round a solid's edges, or a spring along a helix.
+description: Move a sketch along a path to make a bent pipe, a spring, a duct that changes shape, or a twisted bar.
 sidebar:
   order: 3
 ---
@@ -67,6 +67,44 @@ If the profile isn't the same both ways round, put a **Curve from edges** betwee
 edit makes the edges start at another corner or run the other way, which a Sweep given the edges directly doesn't. Its **Start** lets you
 [choose the corner](/swarf/concepts/planes-and-axes/#choosing-where-a-curve-starts) the profile starts at.
 
+## A shape that changes along the path
+
+A sweep can pass through more sketches after the first, such as a duct that goes from square to round:
+
+1. Add a **Sketch** and draw a rectangle 20 mm by 20 mm about the origin.
+2. Add a **List** (under Structure) and, in its block, a **Circle**, its `diameter` 16 mm. The list holds every section after
+   the first, in order.
+3. Add a **Sketch** for the path: an arc from (0, 0) to (40, 40) about (0, 40).
+4. Add a **Sweep**. Set its Path to the arc and its Sketch to the square. Open **More options** and choose the List as its
+   **Further sections**.
+
+You should see a duct that starts 20 mm square and ends 16 mm round. With Profile at **At the start**, draw each section on
+XY, about the origin: the last goes to the path's end and the rest are spaced evenly along it. With **Where it is**, put each across
+the path yourself, the first at its start and the last at its end.
+
+Each section is one shape, and all have the same number of holes. The path must have no sharp corner, so round any first.
+Through three sections or more the sweep curves smoothly from one to the next, and never swells or pinches more than 1% past
+them. Where it curves you may see an edge at a section, with no crease there. Between just two sections, on a path that
+isn't a loop, it runs straight.
+
+## Turn the profile to face a rail
+
+A rail is a second curve beside the path. The profile turns to face it as it goes, and is never stretched. For a bar with a
+quarter twist:
+
+1. Add a **Sketch** and draw a rectangle 12 mm by 6 mm about the origin.
+2. Add a **Line in space** from (0, 0, 0) to (0, 0, 60): the path.
+3. Add a **Helix**: Pitch 240 mm, Height 60 mm, Diameter 30 mm. That is a quarter of a turn about the path.
+4. Add a **Sweep**. Set its Path to the line and its Sketch to the rectangle. Under **More options**, choose the helix as its
+   **Rail**.
+
+With Profile at **At the start**, the sketch's own X points at the rail. The rail must run beside the path all the way, never
+meeting it. A copy of the path moved square to it always does: straight up, for a path drawn flat on XY, which keeps a
+handrail level.
+
+Under **Result**, the Sweep then says how far the profile turned and tilted, the radius of the path's tightest bend beside how
+far the profile reaches towards its inside, and how near the rail comes.
+
 ## If it goes wrong
 
 - **"The path must join end to end into one; it makes 4 separate pieces":** the edges or curves don't join, such as
@@ -75,6 +113,17 @@ edit makes the edges start at another corner or run the other way, which a Sweep
   enclose nothing.
 - **An error that the profile is edge-on:** with Profile set to **Where it is**, the sketch lies in a plane along the
   path, so it sweeps no area. Use **At the start**, or place the sketch across the path.
+- **"The path starts … before the first section" or "The sections aren't in order along the path":** with **Where it is**, put
+  the first section at the path's start and the last at its end, and the list in the order the path meets them. Or use **At the
+  start**.
+- **"The sections are drawn at different heights":** with **At the start**, the path says where each goes, so draw them all on
+  XY. To put them where you drew them, choose **Where it is**.
+- **"Between sections 2 and 3 two places on its sides come to 0.07 mm apart":** the sweep couldn't be kept between those two.
+  Add a section between them, or make them change more gradually.
+- **"Section 2 is drawn the same way round as section 1":** with **Where it is** and a rail, turn each section as the rail turns
+  the profile there. **At the start** turns them for you.
+- **"The Rail doesn't run beside the whole path":** the rail stops short, runs past, or drifts ahead of the path. Make it a copy of the
+  path moved square to it.
 
 The [Sweep](/swarf/reference/operations/features/op-sweep/) and [Helix](/swarf/reference/operations/curves/curve-helix/)
 reference pages list every parameter.

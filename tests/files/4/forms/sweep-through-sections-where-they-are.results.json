@@ -1,0 +1,44 @@
+{
+  "1": {
+    "kind": "curve",
+    "count": 1,
+    "warnings": []
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 32,
+    "bounds": [
+      -4,
+      -2,
+      0,
+      4,
+      2,
+      0
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "list",
+    "count": 2,
+    "warnings": []
+  },
+  "4": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 960.0000000000001,
+    "area": 783.9999999999998,
+    "bounds": [
+      -4.0000001,
+      -2.0000001,
+      -1E-07,
+      4.0000001,
+      2.0000001,
+      30.0000001
+    ],
+    "warnings": []
+  }
+}

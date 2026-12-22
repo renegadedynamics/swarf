@@ -205,26 +205,25 @@ public sealed class SurfaceSweepTests(ITestOutputHelper output)
     // The choices set so that the input is used at all.
     private static void Used(Operation operation, Parameter parameter, Dictionary<string, Argument> arguments)
     {
-        if (parameter.OnlyWhen is not { } when)
+        // One used while another input is left out needs nothing of it.
+        foreach (var when in (parameter.OnlyWhen?.All ?? []).Where(w => !w.Without))
         {
-            return;
-        }
-
-        var choice = operation.Parameter(when.Choice)!;
-        if (choice.Kind == ValueKind.Choice)
-        {
-            var option = when.Unless ? choice.Choices!.Select(o => o.Key).FirstOrDefault(o => !when.Options.Contains(o)) : when.Options[0];
-            if (option is not null)
+            var choice = operation.Parameter(when.Choice)!;
+            if (choice.Kind == ValueKind.Choice)
             {
-                arguments[choice.Name] = Choice(option);
+                var option = when.Unless ? choice.Choices!.Select(o => o.Key).FirstOrDefault(o => !when.Options.Contains(o)) : when.Options[0];
+                if (option is not null)
+                {
+                    arguments[choice.Name] = Choice(option);
+                }
             }
-        }
-        else
-        {
-            arguments[choice.Name] = choice.Default is NumberValue { Dimension: var dimension } ? new Literal(new NumberValue(1, dimension)) : Mm(1);
-        }
+            else
+            {
+                arguments[choice.Name] = choice.Default is NumberValue { Dimension: var dimension } ? new Literal(new NumberValue(1, dimension)) : Mm(1);
+            }
 
-        Used(operation, choice, arguments);
+            Used(operation, choice, arguments);
+        }
     }
 
     private static Argument? Filling(Parameter p, Node box, Node sketch, Node list) => p.Kind switch

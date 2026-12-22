@@ -367,6 +367,13 @@ public sealed record PartValue(Part Part) : Value
     public IReadOnlyList<NutPlace> NutTraps { get; init; } = [];
 
     /// <summary>
+    /// What the node that made this solid found of it that a maker can act on (a sweep's turn, its tightest bend), a line each,
+    /// for the inspector and the assistants to say with the result; on that node's own result only. Empty for most. Never part of
+    /// what the value is.
+    /// </summary>
+    public IReadOnlyList<Figure> Figures { get; init; } = [];
+
+    /// <summary>
     /// For a pattern's result, where each copy of its Shape went beside the solid itself (each a rigid move of it), so what
     /// the shape holds is carried to each copy exactly, by the evaluator's one rule. Empty for any other. Never part of what
     /// the value is.
@@ -382,6 +389,19 @@ public sealed record PartValue(Part Part) : Value
 
     public bool Equals(PartValue? other) => other is not null && ReferenceEquals(Part, other.Part);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Part);
+}
+
+/// <summary>
+/// One line of what a node found of what it made (<see cref="PartValue.Figures"/>): what it is of, and its words, whose lengths
+/// and angles are kept as numbers, so each place that says it says them in the document's unit.
+/// </summary>
+/// <param name="Name">What it is of ("Tightest bend").</param>
+/// <param name="Said">Its words, with {0}, {1} where the numbers go.</param>
+/// <param name="Numbers">The numbers.</param>
+public sealed record Figure(string Name, string Said, params IReadOnlyList<NumberValue> Numbers)
+{
+    /// <summary>Its words, each number as <paramref name="show"/> says it.</summary>
+    public string Text(Func<Value, string> show) => string.Format(System.Globalization.CultureInfo.InvariantCulture, Said, [.. Numbers.Select(show)]);
 }
 
 /// <summary>A sketch (C20): faces on a plane, as Kerf's Sketch. Equality by identity, as a solid's.</summary>

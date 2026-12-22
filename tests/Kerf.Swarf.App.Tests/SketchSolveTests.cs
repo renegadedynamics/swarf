@@ -422,6 +422,8 @@ public sealed partial class SketchSolveTests
     // (22 December 2026, the sketch shapes and text: eight sketches added, recorded from the nodes and checked by hand: five
     // kept files' 40 × 20 plates, of 800 mm² or drawn as open lines, circles of radius 4 and 20 (50.27 and 1256.64 mm²), and
     // the Trapezoid starter, 40 along the bottom and 24 along the top, 20 high (640 mm²).)
+    // (22 December 2026, a sweep's sections and rail, step 15: nineteen sketches of the kept sweeps added, recorded from the
+    // nodes and checked by hand: discs about the origin, πr² each, and two rectangles of 8 × 4, 32 mm².)
     // (22 December 2026, a taper's corners and holes: two kept files added, recorded from the nodes and checked by hand: in
     // each, a 20 mm square about the origin, 400 mm², and the 8 mm one cut from it, 64 mm².)
     // (22 December 2026, surfaces: three kept files added, recorded from the nodes and checked by hand: a half circle of radius 10

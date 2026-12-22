@@ -97,6 +97,14 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   were left out without a word. A list of curves alone is no longer refused as "hidden".
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
+- **Sweep through several sections.** Further sections, under a Sweep's More options, is a List of sketches it passes through
+  after the first: a duct that goes from square to round, a pipe that narrows. They are spaced along the path for you, or
+  left where you drew them. Holes are kept, and it never swells or pinches more than 1% past its sections, down to a thin
+  web or wall.
+- **Turn a sweep to face a rail**, a second curve beside the path: a twisted bar, a handrail that stays level. A rail that
+  isn't beside the whole path, or meets it, is refused or warned of.
+- **Such a sweep says what it did**, under Result: where its sections are, how far it turned and tilted, how the tightest bend
+  compares with the profile's reach, and how near the rail comes.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
   3MF's, each body with its name and a colour from the view's palette, sharp edges sharp and curved faces smooth, at its
   true size and the right way up. In the palette, `swarf export FILE gltf` and the assistants' `export`.
@@ -113,11 +121,14 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 - **An edit elsewhere no longer starts a slow step again.** A long loft or Boolean the edit doesn't touch carries on, where
   each quick edit stopped it and began another, and several copies could run at once and slow each other.
+- **An input that may be left out can be taken away again**: choose Not given in its list (a Sweep's Keep facing, an
+  STL's unit), or empty a number's box (a reference image's distance).
 - The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
 - **A solid stored inside out in a FreeCAD document** is turned round and said, as in a BREP. It was left out. (Kerf turns
   a STEP's round itself as it reads it, and doesn't say so.)
 - **An imported solid whose faces don't close** (one is missing, say) is said to be so: a FreeCAD document's is left out
   and the rest brought in, where the whole document was called damaged, and a BREP is refused, saying which body it is.
+- **Exported C# sweeps along edges picked on a solid.** It built, then failed as it ran.
 - **Exported C# refuses a STEP that holds no solid**, as Import STEP does.
 - **Exported C#: a Split that misses says so,** as the node does: an error where nothing is on the side kept, a warning
   where nothing was split off.
