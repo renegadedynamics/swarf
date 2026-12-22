@@ -73,16 +73,17 @@ public sealed class TravelFileTests
     // browser build refuses (IL2075; KerfMarks.Argument, Boxes' KernelArgument). The files' figures held. Text only. The
     // codes carrying KerfMarks or the box seam (the bracket's, the sketched link's, the spacer's, the enclosure's and the flange's) moved
     // again on 18 December 2026 (kerf/0.12.1): they read Kerf 0.12's own verdict, Whose.Caller, where they named the types.
-    // The files' figures held. Text only.
+    // The files' figures held. Text only. The file figures moved on 22 December 2026 with the draft alone, 39 to 40 (0.13.0's
+    // first batch), and every code figure held.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("2E19878A856A0BB7", "D038270C71839BA2"),
-        ["constrained-link"] = ("4868D5322838EC2D", "1A9A908507C889FC"),
+        ["bracket"] = ("83A492D1E6E7FEBB", "D038270C71839BA2"),
+        ["constrained-link"] = ("9685E10010B55553", "1A9A908507C889FC"),
         ["enclosure, the box 30 → 40 tall"] = ("", "84C42C36FC9239B1"),
         ["flange, the bolt holes suppressed"] = ("", "C465C1F78AA94959"),
-        ["hole-plate"] = ("271681622E0CE613", "BA1B67B57DC4831D"),
-        ["sketched-link"] = ("D594243C5B0E3BD1", "616B23FF4863EC5D"),
-        ["spacer"] = ("1318EA51B1C2CAD3", "A34A98AB17FA80BC"),
+        ["hole-plate"] = ("4F96B2355EB602AF", "BA1B67B57DC4831D"),
+        ["sketched-link"] = ("BB1A958C8F14CC14", "616B23FF4863EC5D"),
+        ["spacer"] = ("0A811681EC061B25", "A34A98AB17FA80BC"),
     };
 
     [Fact]
