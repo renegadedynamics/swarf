@@ -9577,10 +9577,13 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
 - **Refused, by the points' numbers:** too few (`swarf.too-few-points`), two together that follow each other
   (`swarf.points-together`, nearer than 0.0001 mm), a closed curve whose first point is given again, a polyline that ends
   where it starts but is Open. Edges that don't join, or that branch, are refused saying where.
-- **A two-point curve with one end given a way** has its free end left straight, as a free end of more points is. Kerf
-  0.12.1 gives that end no way at all (a zero derivative), which no sweep can start or end on, and the limit along the curve
-  isn't one a sweep takes; so Swarf gives Kerf the way there that makes the end free (three times the chord less the given
-  way, at the chord's length).
+- **A two-point curve with one end given a way** has its free end left straight (no bend there), as a free end of more points
+  has. Kerf 0.12.1 gives that end no way at all (a zero derivative), which no sweep can start or end on, and the limit along
+  the curve isn't one a sweep takes; so Swarf gives Kerf the way there that makes the end free: three times the chord, less
+  how fast the curve leaves the given end, which is asked of Kerf. (It was taken to leave at the chord's length, which Kerf
+  does only along an axis, so the end was straight only for some ways.)
+- **Known fault, Kerf's:** how far a spline given a way bulges depends on how it lies to the model's axes (Kerf request 84). It
+  goes through its points along its ways, but the same curve turned 20° isn't the same shape.
 - **A Sweep starts where the curve says,** in Kerf's wire too: joined in the curve's own order, not as Kerf's joining finds
   its edges, which starts a cut rim at its seam.
 - **Made, with a warning:** a curve that crosses, touches or doubles back over itself (`swarf.curve-crosses-itself`,

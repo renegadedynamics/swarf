@@ -617,6 +617,20 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
+### 84. A spline given a tangent changes shape when it is turned (a bug)
+
+- **What:** scale a `SplineTangent.Along` by lengths, so that `Spline.Make` of points and directions turned together is the
+  same curve turned. Kerf 0.12.1 seems to scale the direction by the sums of its parts, |x| + |y| + |z|, not by its length.
+- **Why:** how fast a spline leaves its end decides how far it bulges, so the same bent pipe is another length when its sketch
+  is turned, with nothing said. A model turned as a whole should be the same model. (If OCCT does the same, it's wrong there
+  too.) Swarf can't correct it, as the tangent takes a direction only.
+- **Example:** the points (0, 0, 0), (10, 0, 0) and (20, 5, 0), the first along (0, 1, 0), give a curve 23.178303 mm long
+  that leaves with a derivative of length 1.2610. Points and direction all turned about Z give, at 20°, 22.575085 mm and
+  0.9514; at 45°, 22.759240 and 1.0498; at 70°, 22.950714 and 1.1483. With no direction given, all four are 21.357436 mm.
+  Between two points 10 mm apart along X, both ends given a way and the last along X, a first way at 45° gives the
+  derivative (0.5, 0.5), not (0.7071, 0.7071); at 30°, (0.6340, 0.3660).
+- *Raised 22 December 2026.*
+
 ### 83. A shell of a turned profile is boxed without a warning
 
 - **What:** prove the box of an offset face over a planar revolution whose extremes lie on its edges (a turned bowl's

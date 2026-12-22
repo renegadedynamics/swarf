@@ -49,7 +49,9 @@ a [point taken from the model](/swarf/concepts/planes-and-axes/#points-taken-fro
 - **[Polyline](/swarf/reference/operations/curves/curve-polyline/)** goes straight from point to point, with a corner at
   each.
 - **[Curve through points](/swarf/reference/operations/curves/curve-spline/)** goes smoothly through them. **Ends** sets the
-  way it starts or ends, or closes it into a loop.
+  way it starts or ends, or closes it into a loop. A curve given a way bulges a little more or less depending on how it lies to
+  the X, Y and Z axes, so the same points and ways turned by 20° make a slightly different curve. Add a point where the shape
+  matters.
 - **[Curve from edges](/swarf/reference/operations/curves/curve-of-edges/)** makes edges picked on a solid one curve, to use
   in several places or to run the other way.
 

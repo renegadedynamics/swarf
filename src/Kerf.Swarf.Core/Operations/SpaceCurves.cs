@@ -777,9 +777,14 @@ public static class SpaceCurves
         {
             // Between two points with one end given a way, the free end takes the way that leaves the curve straight there, as a
             // free end of more points does: said to Kerf, which would stop dead at that end instead, with no way to sweep along.
-            var (chord, way) = (at[1] - at[0], (leaves ?? arrives)!.Value);
-            var free = chord * 3 - way * (chord.Magnitude / way.Magnitude);
-            through[leaves.HasValue ? 1 : 0] = new SplinePoint(at[leaves.HasValue ? 1 : 0]).With(new SplineTangent.Along(free));
+            // It is worked out from how fast Kerf leaves the given end, which depends on more than the way (docs/kerf-requests.md,
+            // 84): so Kerf is asked first, with the free end along the chord, which doesn't change the given one.
+            var (given, free) = leaves.HasValue ? (0, 1) : (1, 0);
+            var chord = at[1] - at[0];
+            through[free] = new SplinePoint(at[free]).With(new SplineTangent.Along(chord));
+            var trial = Kerf.Modeling.Spline.Make(through, false).Value.Edges()[0].AsCurve();
+            var leaving = trial.Derivative(given == 0 ? trial.Range.Minimum : trial.Range.Maximum, 1) * (trial.Range.Maximum - trial.Range.Minimum);
+            through[free] = new SplinePoint(at[free]).With(new SplineTangent.Along(chord * 3 - leaving));
         }
 
         Curve made = Warned.Kept(Kerf.Modeling.Spline.Make(through, closed)).Value;

@@ -161,6 +161,8 @@ public sealed class SpaceCurveTests
     [InlineData(0, 0, 0.01)]
     [InlineData(0, 700, 0)]
     [InlineData(-1, 1, 0)]
+    [InlineData(0.866, 0.5, 0)]
+    [InlineData(1, 2, -3)]
     public async Task Two_points_and_one_end_given_a_way_make_a_curve_that_can_be_swept(double x, double y, double z)
     {
         var size = Math.Sqrt((x * x) + (y * y) + (z * z));
@@ -172,6 +174,11 @@ public sealed class SpaceCurveTests
             Near(new Point3D(30, 0, 0), curve.End);
             var way = curve.Segments[0].TangentAt(leaves ? 0 : 1);
             Assert.True(Math.Abs(way.X - (x / size)) + Math.Abs(way.Y - (y / size)) + Math.Abs(way.Z - (z / size)) < 1e-6, $"{way}");
+            // The other end is straight: its bend there, of a curve by u, is |C' x C''| / |C'|^3.
+            var along = curve.Segments[0].Edges()[0].AsCurve();
+            var end = leaves ? along.Range.Maximum : along.Range.Minimum;
+            var (first, second) = (along.Derivative(end, 1), along.Derivative(end, 2));
+            Assert.True(first.Cross(second).Magnitude / Math.Pow(first.Magnitude, 3) < 1e-9, $"It bends at its free end: {first}, {second}");
             if (y == 0 && z == 0)
             {
                 Assert.Equal(30, curve.Length, 1e-6);
