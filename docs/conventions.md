@@ -1267,6 +1267,10 @@ or a Join of a list of sketches; the graph gives all of these.
 *Changed* (*settled* by use, owner, 6 December 2026; *proposed*, 22 November 2026, the lane "the exported code refuses where the app does"): **the promise is
 checked over every kept file, and exported code refuses and warns where the app does, by the app's own code.**
 
+- **Compiled as whoever runs it would** (*added* 22 December 2026, *proposed*): every test that compiles exported code
+  gives it .NET and Kerf's packages alone (`ExportSweep.References`), never Swarf's assemblies or the tests'. They were
+  given all the test process had loaded, which hid that a remembered face's check and an STL's size named Swarf's own
+  code by its full name, so those programs compiled only here.
 - **One sweep** (`ExportSweepTests`) exports every kept file under `tests/files/4`, compiles all the programs at once,
   runs each, and measures what it gives against the graph's result the same way for every kind (`ExportSweep.Same`): a
   solid by its volume, solids, faces and box; a sketch by its area, faces and box; a curve by its length and ends; a
@@ -5979,7 +5983,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   is said as `swarf.import-step-unit-unnamed`, once however many sizes Kerf warns of, and a part with no unit at all is
   Kerf's `exchange.unit-missing`, said as `swarf.import-step-no-unit` beside it, as before. What isn't a
   solid is left out, by kind and count (`swarf.import-step-left-out`); an assembly is flattened into its placed solids,
-  said (`swarf.import-step-flattened`); a solid Kerf finds invalid, or inside out, is said. A file of no solid is an error.
+  said (`swarf.import-step-flattened`); a solid Kerf finds invalid is said (one inside out Kerf turns round itself: below). A file of no solid is an error.
 - **STL** gives a **mesh**, a kind of value of its own, a solid only where an input takes it as one (below): shown (the view's note says "a mesh, not a
   solid", every time), placed (Move, Rotate), measured whole (a picked face of it is refused, as Kerf's area of a face of
   triangles isn't the mesh's), its health reported in its summary and as warnings: closed or with holes
@@ -6423,14 +6427,26 @@ node after the selected one, named after the file, one undo step. Every head imp
   Swarf and written into the program, `ImportedBrep(file, "part.brep")`): what the node refuses the program throws, with
   its code and words, and what the node warns of the program keeps. A STEP of no solid is thrown there too
   (`ImportedStep(file, "part.step")`).
-- **A solid stored inside out** (*added* by the first review, *proposed*, 22 December 2026) comes in **turned round and
-  said**, by one rule for STEP, BREP and FreeCAD (`ExactSolids`; `swarf.import-step-inside-out`,
-  `swarf.import-brep-inside-out`, `swarf.import-freecad-inside-out`): its faces are where they should be and only its
-  sense is wrong, which FreeCAD's Reverse shapes leaves. Before, a BREP took it with a negative volume, so beside a
-  sound solid it was subtracted, and one that outweighed the rest was refused as of no volume; a FreeCAD document left it
-  out. A BREP's solid placed by a mirror has the mirror worked into its faces first, a quiet matter, as it is the shape
-  the file says; one with a single face mirrored within it is refused (`swarf.import-brep-mirrored`). A FreeCAD document's
-  mirrored shape is still left out (below), as FreeCAD never writes one.
+- **A solid stored inside out** (*added* by the first review, *proposed*, 22 December 2026) comes in **turned round**, by
+  one rule for STEP, BREP and FreeCAD (`ExactSolids`): its faces are where they should be and only its sense is wrong,
+  which FreeCAD's Reverse shapes leaves. A BREP's and a FreeCAD document's is **said** (`swarf.import-brep-inside-out`,
+  `swarf.import-freecad-inside-out`). **A STEP's isn't**: Kerf's reader turns it round itself, rightly, and doesn't say so
+  (*corrected* by the second review); the rule would say one that reached it (`swarf.import-step-inside-out`). Before, a BREP took it
+  with a negative volume, so beside a sound solid it was subtracted, and one that outweighed the rest was refused as of
+  no volume; a FreeCAD document left it out. *Changed* by the second review:
+  - **A mirror is judged by the faces**, by all the placements above each together. None mirrored (a mirror within a
+    mirror too): the solid is as sound as any. Every one: a BREP's has the mirror worked into its faces, a quiet matter, as
+    it is the shape the file says. Only some: refused (`swarf.import-brep-mirrored`). A FreeCAD document's with any mirrored
+    face is still left out (below), as FreeCAD never writes one.
+  - **Whether it is valid is asked as stored and as taken:** two shells that don't agree, the larger facing in, pass as
+    valid once turned round, though the smaller then faces in.
+  - **A volume Kerf can't confirm** decides which way the solid faces by Kerf's fixed rule, so it is said whichever way
+    that says (`…-volume-unsure`), and Kerf's own warnings on that figure, on the mirror worked in and on the reading are kept
+    on the node and in the program.
+  - **One whose faces don't close** (one missing) has no volume by any rule: a BREP is refused, naming it by its number
+    (`swarf.import-brep-open`), and a FreeCAD document's is left out by name, the rest brought in
+    (`swarf.import-freecad-open`). Kerf reads a STEP's as loose faces, left out and said as those are.
+    It was said as a Kerf failure, or as the whole document damaged.
   **What is left out beside solids** is counted by what lies outside them, so a solid listed beside its own face or
   edge leaves nothing out and says nothing.
 - **A FreeCAD document** (*settled*, owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers"; built 5
