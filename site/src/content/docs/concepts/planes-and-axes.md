@@ -95,11 +95,23 @@ At, a [Move](/swarf/reference/operations/placing/op-move/), an axis through a po
 starts at its lower end; a level one, at the end towards −X, or else −Y. A closed loop starts at its point furthest towards
 +X and runs anticlockwise seen from above. **From the other end** measures the other way.
 
-**If an edit changes that,** the node says so. Tip a sloping edge the other way, and its lower end is its other end; add a
-wall before the place you chose, and the second meeting is another one. The node still gives the point by its rule, with a
-warning that says where it was and where it is. If it's right, click **Remember where it starts** (or **Remember this
-place**) in the inspector. If not, turn on **From the other end**, or choose another place with **Which**. Moving a part,
-resizing it or turning it by a quarter doesn't set this off unless the edge really does start at its other end.
+**If an edit changes that,** the node says so. Tip a sloping edge the other way, and its lower end is its other end. Make a
+bracket's lower arm longer than its upper, and the loop round it starts at the lower arm's corner. Add a wall before the place
+you chose, and the second meeting is another one. The node still gives the point by its rule, with a warning that says
+where it was and where it is. If it's right, click **Remember where it starts** (or **Remember this place**) in the
+inspector. If not, turn on **From the other end**, or choose another place with **Which**.
+
+Moving a part, or changing its size, doesn't set this off unless the start really is another corner. Turning a part often does
+move it: a box's top starts at another of its corners after a quarter or a half turn. If you add a feature and resize the part
+in one edit, Swarf may say it can't tell whether the start is the same.
+
+**What it doesn't see:**
+
+- A round edge has no corners. Spin a pin about its own axis, and its rim still starts at the point furthest towards +X.
+- Where a curve meets a face more than 256 times, Swarf warns only if the number of places changes. Check the place yourself after
+  an edit.
+- Edges given straight to a Sweep or a Pattern along a path aren't remembered this way. Put a
+  [Curve from edges](/swarf/reference/operations/curves/curve-of-edges/) between them, and it is.
 
 ## How a face stands for a plane
 

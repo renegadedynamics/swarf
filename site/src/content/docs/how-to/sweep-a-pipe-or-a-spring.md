@@ -63,6 +63,9 @@ Select a solid's node, click an edge in the view and **Shift**+click the others,
 Sweep node's path is those edges; set its Sketch. Corners chooses how the profile goes round a sharp corner: turned
 round it (**Round**, the default), or mitred, the two stretches cut where they meet (**Mitred**).
 
+If the profile isn't the same both ways round, put a **Curve from edges** between the edges and the Sweep. It warns you if an
+edit makes the edges start at another corner or run the other way, which a Sweep given the edges directly doesn't.
+
 ## If it goes wrong
 
 - **"The path must join end to end into one; it makes 4 separate pieces":** the edges or curves don't join, such as

@@ -1109,13 +1109,17 @@ step 10 of docs/kerf-features.md):* a node of an operation whose rule takes some
 "taken": {
   "expect": {
     "count": 1, "types": ["open"], "shape": { "centre": [0, 0, 0], "size": [40, 20, 10], "mean": [0, 0, 0] },
-    "places": [[-20, 10, 5], [-10, 10, 5], [0, 10, 5], [10, 10, 5], [20, 10, 5]], "chosen": 0 } }
+    "places": [[-20, 10, 5], [-10, 10, 5], [0, 10, 5], [10, 10, 5], [20, 10, 5]], "chosen": 0,
+    "run": [-6], "on": [[0, 0]] } }
 ```
 
 It is an `expect` (or `"unset"`) and `cases` as a selector's are, with `places` and `chosen` where a selection has its
 elements. The one type says of what: `open`, five places an even share along a run, from its start; `closed`, eight round a
 loop; `meetings`, every place the curve meets the face (`count` of them, `chosen` the one taken, from 0; beyond 256 the one
-taken alone); or `made`, none, where nothing was chosen. A file whose node of such an operation has no `taken` is read as
+taken alone); or `made`, none, where nothing was chosen. `run` is the curve's edges in order from its start, each its number in
+the shape it was picked on, from 1, negative where the curve goes against the edge's own way (a made curve's segments, counted;
+empty for `made`); and `on`, for a run's start or for each meeting, which of `run` it is on, from 0, and what part of the way along
+it. A file whose node of such an operation has no `taken` is read as
 remembering nothing, which is owed and said. Such an operation can't be written inside another argument as a `call`, which has
 nowhere to remember.
 

@@ -9545,20 +9545,35 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
     meeting depends on the curve and the face both. In the file it is the node's `taken`: `expect` (or `unset`) and `cases`,
     an expectation holding `places` and which was `chosen`.
   - *A new choice is remembered afresh:* another edge, another face, **From the other end**, **Which** or its number
-    (`Operation.Takes`). A reference only followed to where an edit moved it isn't one.
-  - *A flip is told from a move by the whole run, not by where its start is.* Places an even share along it are remembered
-    (five for an open run, eight round a loop). They are compared with the run as it is now, and with the run as it would be
-    the other way round, or started from each other place or corner: each taken about its own middle and stretched along each
-    axis as fits best, never turned over. Moved, resized or stretched, a run still fits itself best and nothing is said;
-    flipped, it fits its reverse. Where its shape was turned a quarter turn, the places are turned with it first. An open run
-    turned so far that neither way is plainly it says that it can't be told.
-  - *Read as turned:* a loop whose two sides change places exactly (40 by 20 made 20 by 40) can't be told from one turned a
-    quarter, which starts at another corner of the part, so it says so, as a selector's elements are read then (D6).
-  - *Not seen:* a level run turned half a turn, or a round loop spun, starts at the place in the model that it did, on
-    another part of the edge, and says nothing: the rule is about the model, and it gave the same answer.
-  - *Meetings* warn whenever there are more or fewer than there were; and, with as many, when the one taken isn't nearest to
-    where the one of its number was, and the other way about, once the face's shape is followed. Beyond 256, only how many
-    there were is remembered.
+    (`Operation.Takes`), one chosen out of a group too. A reference only followed to where an edit moved it, or renamed,
+    isn't one.
+  - *Why the start isn't held to its corner instead* (considered and turned down, 22 December 2026, after the second
+    review). The rule would have to read the memory to give its result. But a memory is only ever a check: filling or renewing
+    it changes no result (C14), and it is let go when a loop makes fewer passes, and starts afresh in another document. So
+    the same graph could give two models, by what was done to it before, against C12. A start that stays put has to be
+    an input the maker can see (a corner picked to start from), which isn't built.
+  - *Which corner the start is on is told by the edges, not by measuring.* The run's edges are remembered by number, in order
+    from the start (`run`, negative where it goes against the edge's own way), with where on the first the start is (`on`). An
+    edit of a size, a move or a turn leaves a solid's edges numbered as they were, so the same numbers in the same order are
+    the same start and way; anything else names the corner it was on. One edge, or two that close, are told by the edges' own
+    ways. Lengths and places can't tell it: the edit that moves a start changes those too. (The first build compared shapes,
+    and the review found 1,364 of 1,604 moved starts of C-shaped plates silent.) `SpaceStartSweepTests` tries some thousands
+    of edits against the true corner.
+  - *Where the edges are numbered afresh* (a hole or a rounded corner added above), the start is the same only where the run,
+    by places an even share along it, is plainly where it was, or is the same shape and fits itself no other way, or has
+    its edges in the same order among themselves and fits best so. **Otherwise it says that it can't be told.** So adding a
+    feature warns only where the part is resized or turned in the same edit.
+  - *A start part-way along an edge* (a slot's rounded end) slides as the part is turned. Up to a hundredth of the loop's length (or
+    a quarter of the edge, if less) says nothing; more does.
+  - *Read as turned:* a loop whose two sides change places exactly (40 by 20 made 20 by 40) keeps its edges' order but has the
+    shape of one turned a quarter. The two disagree, so it says it can't be told.
+  - *Not seen:* a round edge (one closed edge) has no corner, so one spun about its own axis starts at the same place in the
+    model, on another part of the rim, and says nothing. That the edges picked are the same ones is their selector's to say.
+  - *Meetings* are remembered by where on the curve's edges each is (`on`), as well as their places. They warn whenever there are
+    more or fewer than there were; and, with as many, when the one taken isn't the one it was: on the same part of the curve,
+    or, where it is the face that moved, on the same part of the face. So a pin moved along a wall says nothing, and a number
+    from a parameter that changes does. A curve typed as points, moved so that one meeting is just where another was, is
+    said, as it can't be told from one whose first point was taken out. Beyond 256, only how many there were is checked.
   - *Nothing chosen, nothing said:* a curve that was made or drawn, and Which **The only one**, hold `made`.
   - *Not yet:* a Sweep or a Pattern along a path given edges straight from a solid doesn't remember their start. A Curve from
     edges between them does.
