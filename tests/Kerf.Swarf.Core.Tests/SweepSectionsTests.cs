@@ -364,6 +364,28 @@ public sealed class SweepSectionsTests
     }
 
     [Fact]
+    public async Task The_guides_duct_and_twisted_bar_are_made_as_it_says()
+    {
+        var (square, bend, round) = (Rect(20, 20), Sketch("""
+            arc round (0, 40) (0, 0) (40, 40)
+            fix round.start
+            fix round.end
+            fix round.center
+            """), Listed(Disc(8)));
+        var duct = await Made(double.NaN, square, bend, round, Swept(bend, square, ("sections", Ref(round))));
+        Assert.Empty(duct.Warnings);
+        var ends = duct.Part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).Select(f => f.Area).Order().ToList();
+        Assert.Contains(ends, a => Math.Abs(a - 400) < 1e-6);
+        Assert.Contains(ends, a => Math.Abs(a - Math.PI * 64) < 1e-6);
+
+        var (bar, path) = (Rect(12, 6), Straight(60));
+        var rail = Node("curve.helix", ("pitch", Mm(240)), ("height", Mm(60)), ("diameter", Mm(30)));
+        var twisted = await Made(72 * 60, bar, path, rail, Swept(path, bar, ("rail", Ref(rail))));
+        Assert.Empty(twisted.Warnings);
+        Assert.Equal("as much as 90° about the path", twisted.Figures.Single(f => f.Name == "Turn").Text(v => v.Summary));
+    }
+
+    [Fact]
     public async Task A_sweep_with_neither_exports_as_it_always_did()
     {
         var (path, bar) = (Straight(), Rect(6, 4));

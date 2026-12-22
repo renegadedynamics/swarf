@@ -272,7 +272,7 @@
                           ]
                         },
                         "radius": {
-                          "number": 1.5,
+                          "number": 1,
                           "unit": "mm"
                         }
                       }
@@ -305,7 +305,131 @@
                           "node": "beak3yj9c5"
                         },
                         "value": {
-                          "number": 3,
+                          "number": 2,
+                          "unit": "mm"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "mx86vfuznb",
+              "operation": "sketch.drawn",
+              "arguments": {},
+              "blocks": [
+                {
+                  "name": "nodes",
+                  "nodes": [
+                    {
+                      "id": "kkdm57gk3y",
+                      "name": "circle",
+                      "operation": "geometry.circle",
+                      "arguments": {
+                        "center": {
+                          "point": [
+                            0,
+                            0
+                          ]
+                        },
+                        "radius": {
+                          "number": 4,
+                          "unit": "mm"
+                        }
+                      }
+                    },
+                    {
+                      "id": "7kqygix4hu",
+                      "operation": "constraint.coincident",
+                      "arguments": {
+                        "a": {
+                          "path": {
+                            "root": {
+                              "node": "kkdm57gk3y"
+                            },
+                            "steps": [
+                              "center"
+                            ]
+                          }
+                        },
+                        "b": {
+                          "sketch": "origin"
+                        }
+                      }
+                    },
+                    {
+                      "id": "spt5k3v57w",
+                      "name": "diameter",
+                      "operation": "dimension.diameter",
+                      "arguments": {
+                        "curve": {
+                          "node": "kkdm57gk3y"
+                        },
+                        "value": {
+                          "number": 8,
+                          "unit": "mm"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "id": "j4q7pqi9fy",
+              "operation": "sketch.drawn",
+              "arguments": {},
+              "blocks": [
+                {
+                  "name": "nodes",
+                  "nodes": [
+                    {
+                      "id": "zfq3ej773n",
+                      "name": "circle",
+                      "operation": "geometry.circle",
+                      "arguments": {
+                        "center": {
+                          "point": [
+                            0,
+                            0
+                          ]
+                        },
+                        "radius": {
+                          "number": 4,
+                          "unit": "mm"
+                        }
+                      }
+                    },
+                    {
+                      "id": "f73btbs473",
+                      "operation": "constraint.coincident",
+                      "arguments": {
+                        "a": {
+                          "path": {
+                            "root": {
+                              "node": "zfq3ej773n"
+                            },
+                            "steps": [
+                              "center"
+                            ]
+                          }
+                        },
+                        "b": {
+                          "sketch": "origin"
+                        }
+                      }
+                    },
+                    {
+                      "id": "vgdzwauc39",
+                      "name": "diameter",
+                      "operation": "dimension.diameter",
+                      "arguments": {
+                        "curve": {
+                          "node": "zfq3ej773n"
+                        },
+                        "value": {
+                          "number": 8,
                           "unit": "mm"
                         }
                       }
@@ -319,7 +443,7 @@
       ]
     },
     {
-      "id": "mx86vfuznb",
+      "id": "3khei4x7kd",
       "operation": "op.sweep",
       "arguments": {
         "path": {

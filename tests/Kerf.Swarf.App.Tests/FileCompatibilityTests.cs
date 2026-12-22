@@ -2190,7 +2190,7 @@ public sealed class FileCompatibilityTests
                 }
 
                 yield return ("sweep-sections-out-of-order", Through("where-it-is", Raised(disc, 30), Raised(disc, 10)));
-                yield return ("sweep-swinging-past-its-sections", Through("at-start", Round(8), Round(8), Round(3)));
+                yield return ("sweep-swinging-past-its-sections", Through("at-start", Round(8), Round(8), Round(2), Round(8), Round(8)));
                 var (bored, bore) = (disc, Round(4));
                 var pipe = N("op.cut", ("target", Ref(bored)), ("tool", Ref(bore)));
                 var solid = N("value.list").WithBlocks(Block.Of("items", Round(6)));

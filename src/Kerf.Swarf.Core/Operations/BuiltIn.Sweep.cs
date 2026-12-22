@@ -87,7 +87,7 @@ public static partial class BuiltIn
             ChoiceOf("corners", "Corners", Corners, "round") with
             {
                 Documentation = "How the profile turns a sharp corner of the path: rounded about the corner, or mitred, the two stretches cut where " +
-                                "they meet.",
+                                "they meet. A path with no sharp corner, as one with Further sections must be, has nothing for it to turn.",
             },
             new Parameter("sections", "Further sections", ValueKind.List)
             {
@@ -104,7 +104,7 @@ public static partial class BuiltIn
                 Optional = true, Tucked = true,
                 NotGiven = "not given: nothing turns it but the path, or the axis it keeps facing",
                 Documentation = "A second curve beside the path, which the profile turns to face as it goes: At the start, the sketch's own X points " +
-                                "at it. It must run beside the path from its start to its end without meeting it: a copy of the path moved square to " +
+                                "at it; Where it is, it keeps the angle to it that it was placed at. It must run beside the path from its start to its end without meeting it: a copy of the path moved square to " +
                                 "it always does. It turns the profile and never stretches it. Not with Keep facing, which says the same thing another way.",
             },
             .. Combining("sweep"),
