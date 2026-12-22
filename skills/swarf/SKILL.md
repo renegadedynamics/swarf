@@ -488,7 +488,10 @@ radius left = 8 mm                            # or a value written here
   `leaves`, `arrives`, `both` or `closed`, with directions `leaves` and `arrives`), `curve.of-edges` (edges; `reverse`),
   `curve.helix`. Each is a path for `op.sweep` and `op.pattern-path`. Points are a list, `points=[(0 mm, 0 mm, 0 mm),
   @corner, (width, 0 mm, 5 mm)]`, or a node that gives a list; don't give the first again to close one. Picked edges
-  start at the lower end (level, towards −X, else −Y).
+  start at the lower end (level, towards −X, else −Y). The node remembers which end that was, and `point.meeting` which
+  place it took of how many: where an edit above changes it, it warns (`swarf.selection-changed`: "The curve now runs the
+  other way along its edges …") and still gives the point by its rule. If it's right, `remember` the node; if not, set
+  `reverse`, `which` or `number`, which is a new choice.
 - **Join, cut or intersect in the same node:** `op.extrude` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the

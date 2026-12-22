@@ -149,7 +149,11 @@ public static class McpTools
         holes from one end grown by a pitch or a symmetric part turned, it warns that this may not be what was chosen,
         never guessing; look (`picture`, `describe`), and if the
         new selection is right, say so with `remember`, whose reply says what changed (remembered anew: 5 edges where
-        it remembered 4). Nothing else replaces what a selector remembers. edges(@plate: unset) is a selector with
+        it remembered 4). Nothing else replaces what a selector remembers. A point.along or a curve.of-edges on picked
+        edges remembers in the same way where it starts and which way it runs, and a point.meeting which place it took and
+        of how many: an edit above that flips the edge, or adds a meeting before it, warns with the same code, though a part
+        moved, resized or turned a quarter doesn't; accept it with `remember`, or mend it with reverse, which or number,
+        each of which is a new choice and remembered as one. edges(@plate: unset) is a selector with
         no rule yet, which is not all of them: a Fillet, a Chamfer, a Shell or a Draft then gives its solid unchanged
         and warns (swarf.nothing-chosen), and anything else says it needs them. `selection` gives selectors for what
         the maker has picked in Swarf's view.
@@ -272,7 +276,7 @@ public static class McpTools
                 Run(live, dataFolder, file, t => t.Set(node, arguments)));
         Add("remember", "Remembers anew what a node's selector selects now: the one way to accept a selection that has changed (swarf.selection-changed), once you have looked and it is right. Use it at the node that says swarf.selection-changed or swarf.selection-cases-full: a node that says swarf.made-from-changed-selection or swarf.made-from-unchecked-selection is made from that one, and is cleared by remembering there, never by remembering its own selectors. Inside a loop or a function each pass and call remembers its own: name the case (a call or a loop by name, every pass or call through it; \"defaults\"; or a way as check prints it), or give a call's or a loop's own node to remember every instance under it; that also clears swarf.selection-not-checked, the note on what was remembered as a call or pass was made. The reply says what changed: \"remembered anew: 5 edges where it remembered 4\". Setting a selector again as printed never does this.",
             ([Description("The node: its name, or its place.")] string node,
-             [Description("The input whose selector to remember (edges, openings, plane); leave out for every selector the node holds.")] string? parameter = null,
+             [Description("The input whose selector to remember (edges, openings, plane); \"taken\" for where a curve starts or which meeting a point takes; leave out for all the node holds.")] string? parameter = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null,
              [Description("Inside a loop or a function, which pass or call: a call or a loop by name (every instance through it), \"defaults\", or a way as check prints it.")] string? @case = null) =>
                 Run(live, dataFolder, file, t => t.Remember(node, parameter, @case: @case)));
