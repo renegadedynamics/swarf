@@ -42,7 +42,7 @@ an input or two on an existing node, M a new node or several inputs, L a new kin
 | # | Step | From Kerf | Size |
 |---|---|---|---|
 | 1 | **Split by a face.** Split's Plane also takes picked faces, curved ones included. Keep's top is the side the face points to. A face that doesn't divide the solid is an error (Kerf's `modeling.not-split`) | `Split(part, face, keep)` | S |
-| 2 | **Extrude:** a **Direction** (an axis) for a slanted extrusion; **Up to the next face** and **the last face** beside "Up to a face"; with a taper, corners sharp or rounded, and holes tapering the other way | `ModelExtrudeOptions`, `Until` | M |
+| 2 | *Built* (22 December 2026; [conventions.md](conventions.md)). **Extrude:** a **Direction** (an axis) for a slanted extrusion; **Up to the next face** and **the last face** beside "Up to a face"; with a taper, corners sharp or rounded, and holes tapering the other way | `ModelExtrudeOptions`, `Until` | M |
 | 3 | **Shell and Thicken:** a shell's outside corners sharp or rounded; Thicken sending faces that point different ways to the same side | `ModelOffsetOptions.Join`, `NormalOverride` | S |
 | 4 | **Part-turn primitives:** angles on Sphere, Torus, Cone and Cylinder, whole by default | the shapes' arc angles | S |
 | 5 | **Text:** along a path, starting where you choose; a font from a file, kept as an import's file is | `ModelTextOptions` | M |

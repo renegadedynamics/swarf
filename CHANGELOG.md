@@ -40,6 +40,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   overhangs may take before it is refused, and Try again tries it once more, as for a loft.
 - **Extrude: Direction.** **Slanted** leans the whole extrusion over along an axis (**Along**), under More options. The
   Distance is measured along the slant. It can't be tapered too.
+- **Extrude: Corners and Holes, with a Taper.** Under More options, once there is a Taper. **Corners** Rounded rounds
+  each corner the taper opens, more the further it goes; Sharp, the default, is as before. It also builds some letters a
+  sharp taper can't, and the error for those now offers it. **Holes** can Lean with the outside, so a funnel's walls
+  keep their thickness, where they always leaned the other way, as a mould needs. How far a taper can go is worked out
+  for the choices made, and a choice that changed nothing says so.
 - **How a loft leaves its first section and arrives at its last.** Start and End: free, square to the section with a
   taper, along a direction, or carrying on the faces beside it with no crease, or with their curvature too. A weight
   says how far it goes on that way. Kerf's proof of a curvature end has a time limit; Try for gives it longer, and
