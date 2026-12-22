@@ -586,7 +586,7 @@ public sealed class ExportTests
     public async Task Every_format_says_what_is_suppressed_and_a_body_handed_on_is_named_for_what_made_it()
     {
         var (graph, plate, round, outline) = Suppressed();
-        foreach (var format in new[] { ShapeFormat.Stl, ShapeFormat.ThreeMf, ShapeFormat.Step })
+        foreach (var format in new[] { ShapeFormat.Stl, ShapeFormat.ThreeMf, ShapeFormat.Gltf, ShapeFormat.Step, ShapeFormat.Brep })
         {
             var file = Exports.Write(await Evaluated(graph, round.Id), format, cancellationToken: Token);
             Assert.Equal(HandingOn.SuppressedCode, file.Warnings[0].Code);

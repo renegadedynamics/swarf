@@ -66,7 +66,7 @@ it. A tighter printer may want 0.1 mm; a looser one 0.3 mm or more.
   bolt and the hole are on one axis and the bolt hasn't been moved along it by other than whole pitches.
 - **"… weren't checked: the check stops after 100 exact intersections …":** a large model has more pairs that meet
   than the check will measure in one go. Pick faces on the parts that matter and check again.
-- **An imported mesh (STL or 3MF)** is checked on its triangles, and said so: an overlap with a mesh has no volume,
+- **An imported mesh (STL, 3MF or glTF)** is checked on its triangles, and said so: an overlap with a mesh has no volume,
   as a mesh is no solid. **Mesh to solid** makes it one, for exact figures. A mesh with holes in it has no inside, so
   whether another part lies within it is said as not checked. A mesh in a List beside solids isn't checked yet (nor shown
   among them), and that is said: check the mesh's own node, or make it a solid in the List.

@@ -48,11 +48,7 @@ public sealed record ViewerColours
 
     /// <summary>The bodies' colours, where several are shown (<see cref="ItemBodies"/>), in turn; the first is
     /// <see cref="Face"/>, so the first body looks as a lone one does.</summary>
-    public IReadOnlyList<Vector3> Bodies { get; init; } =
-    [
-        new(0.62f, 0.68f, 0.76f), new(0.55f, 0.72f, 0.58f), new(0.82f, 0.71f, 0.5f), new(0.7f, 0.6f, 0.8f),
-        new(0.5f, 0.74f, 0.76f), new(0.82f, 0.6f, 0.62f), new(0.68f, 0.7f, 0.46f), new(0.47f, 0.5f, 0.55f),
-    ];
+    public IReadOnlyList<Vector3> Bodies { get; init; } = BodyPalette.Colours;
 
     /// <summary>A body's colour by its place among those shown, the palette's in turn; <see cref="Face"/> for -1.</summary>
     public Vector3 Body(int colour) => colour < 0 || Bodies.Count == 0 ? Face : Bodies[colour % Bodies.Count];

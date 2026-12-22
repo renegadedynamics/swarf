@@ -321,14 +321,6 @@ public static class Explain
         new(["op.sweep"], ["modeling.sweep-up-along-path"], _ =>
             ("The axis the profile keeps facing runs along the path somewhere, so there is no way for the profile to face it there.",
              "Choose an axis that crosses the path everywhere (for a thread on a helix, the helix's own axis, Z), or leave Keep facing not given.")),
-        new(["op.sweep"], ["modeling.sweep-tilted"], c =>
-            ($"The profile keeps facing its axis, so where the path's slope changes it is tilted to the path{(c.Value("modeling.sweep-tilted", "degrees") is { } d ? $", by as much as {NumberValue.Format(Math.Round(d, 1))}°" : "")}, and the solid is thinner across the path there than the profile drawn.",
-             "Leave Keep facing not given, so the profile stays square to the path; Keep facing suits a path of constant slope, such as a helix about that axis.")),
-        // Kerf 0.12's loft strays past its sections (a vase's bulge, unevenly spaced sections): lofts that built silently
-        // in 0.11 warn of it. The shape is as before; straight lofts stray least.
-        new(["op.loft"], ["modeling.loft-overshoot"], c =>
-            ($"The loft bulges past its sections between them{(c.Value("modeling.loft-overshoot", "largest") is { } l ? $", by as much as {Operations.FeatureDepth.Millimetres(l)}" : "")}: its sides curve further out than the sections it was drawn through.",
-             "Space the sections more evenly, or add one where it bulges; or make it ruled, which runs straight between them.")),
         new(["op.loft"], ["modeling.loft-failed", "construction.loft-*"], _ =>
             ("The sections can't be lofted.", "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.")),
         new(["op.sweep"], ["construction.sweep-failed", "construction.pipe-*", "construction.not-solid", "construction.impossible-contact", "construction.plane-not-intersecting-guide"], _ =>
@@ -488,6 +480,15 @@ public static class Explain
     // The warnings, as the errors.
     private static readonly Row[] Warnings =
     [
+        new(["op.sweep"], ["modeling.sweep-tilted"], c =>
+            ($"The profile keeps facing its axis, so where the path's slope changes it is tilted to the path{(c.Value("modeling.sweep-tilted", "degrees") is { } d ? $", by as much as {NumberValue.Format(Math.Round(d, 1))}°" : "")}, and the solid is thinner across the path there than the profile drawn.",
+             "Leave Keep facing not given, so the profile stays square to the path; Keep facing suits a path of constant slope, such as a helix about that axis.")),
+        // Kerf 0.12's loft strays past its sections (a vase's bulge, unevenly spaced sections): lofts that built silently
+        // in 0.11 warn of it. The shape is as before; straight lofts stray least. `largest` is a share of the largest
+        // section's size, not a length.
+        new(["op.loft"], ["modeling.loft-overshoot"], c =>
+            ($"The loft bulges past its sections between them{(c.Value("modeling.loft-overshoot", "largest") is { } l ? $", by as much as {Share(l)} of the largest section's size" : "")}: its sides curve further out than the sections it was drawn through.",
+             "Space the sections more evenly, or add one where it bulges; or make it ruled, which runs straight between them.")),
         new([], ["fillet.creased"], _ => ("The fillet's surface has a crease, where its radius changes at a corner.", "Use one radius along the edges that meet there.")),
         new([], ["offset.join-changed"], _ => ("Round corners couldn't be made at a point, so the corners there are mitred.", null)),
         // Kerf 0.10.0 checks an offset's result for a face left out, and says where it couldn't.
@@ -683,6 +684,10 @@ public static class Explain
                    ? $"Kerf confirms it only to {Precision(confirmed)}."
                    : "Kerf confirms it to no precision, and the figure is its fixed rule's, which can be several per cent out on a curved face."),
                "Where Kerf's words name a face, it is the one Kerf couldn't measure: if the part came from a file, look at that face in the program that made it.")),
+        // A figure by Kerf's fixed rule on faces it can be some per cent out on (its decision 3092): Swarf asks for one only
+        // where Kerf confirms no better, to tell which way an imported solid faces (ExactSolids).
+        new([], ["measurement.accuracy-unchecked"], c =>
+            ($"Kerf measured this {c.Noun} by its quicker rule, which it doesn't check and which can be several per cent out on a curved face.", null)),
         // An approximation Kerf kept further from what it stands for than its tolerance, with no exact form to fall back on
         // (Kerf 0.10.0-offline.8, its decisions 11303 and 11306): `largest` a bound on how far it may be off, proved, and
         // `tolerance` what was asked; with no `largest`, Kerf couldn't prove any bound. A fillet's or chamfer's is the filling
@@ -919,6 +924,10 @@ public static class Explain
                 $"further than its tolerance of {tolerance}, so it doesn't pass through that section as drawn; Kerf kept it as made.",
                 "Look over the result beside that section before printing; if it is too far for this part, make the sections more alike.");
     }
+
+    // A share as a maker reads it, never said as none: "22%", "0.3%", "less than 0.01%".
+    private static string Share(double x) => x * 100 is var p && p < 0.01 ? "less than 0.01%"
+        : p.ToString(p < 1 ? "0.##" : p < 10 ? "0.#" : "0", System.Globalization.CultureInfo.InvariantCulture) + "%";
 
     private static (string Message, string? Try)? Say(Row[] rows, Case c)
     {

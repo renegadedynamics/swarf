@@ -21,16 +21,16 @@ don't need it to use Swarf.
 ## What is Kerf?
 
 [Kerf](https://github.com/renegadedynamics/kerf) is the CAD engine underneath Swarf: the part that actually makes the
-solids, works out fillets and cuts, and writes STL, 3MF and STEP files. It's a C# library, a port of build123d and of
+solids, works out fillets and cuts, and writes STL, 3MF, glTF, STEP and BREP files. It's a C# library, a port of build123d and of
 the Open CASCADE kernel. Swarf's graph is a friendly way to drive it, and the
 [C# export](/swarf/concepts/files/#exporting-as-c) gives you the same model as Kerf code. When an operation fails,
 Swarf says why in its own words, with Kerf's own beneath, marked "Kerf:".
 
 ## Can I import STEP or STL files?
 
-Yes: **Import…** in the palette, or drop the file on the window. STEP comes in as solids you can cut and fillet; STL as
-a mesh, shown with a report of its health, which is cut and joined as the solid it bounds where it is closed; SVG and DXF as a
-sketch to extrude. See [importing](/swarf/how-to/importing/).
+Yes: **Import…** in the palette, or drop the file on the window. STEP and BREP come in as solids you can cut and
+fillet; STL, 3MF and glTF as a mesh, shown with a report of its health, which is cut and joined as the solid it bounds
+where it is closed; SVG and DXF as a sketch to extrude. See [importing](/swarf/how-to/importing/).
 
 ## Where are my files?
 

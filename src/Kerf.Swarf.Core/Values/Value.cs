@@ -751,7 +751,10 @@ public sealed record Notice(string Code, string Message)
     public bool Note { get; init; }
 
     /// <summary>Swarf's own codes that may be notes; Kerf's infos are notes whatever their code.</summary>
-    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) { "swarf.selection-not-checked", "swarf.mesh-faces-merged" };
+    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) 
+    {
+        "swarf.selection-not-checked", "swarf.mesh-faces-merged", Imports.BrepImport.UnitAssumed, Imports.GltfReader.LooksLeftOut,
+    };
 
     /// <summary>
     /// The words a step made from where it was raised says it in, where they aren't the same as at that step (C24, 2 December

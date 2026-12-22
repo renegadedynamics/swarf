@@ -280,7 +280,7 @@ public sealed partial class Inspector
         var export = S.Graph.Settings.Export;
         foreach (var (name, label, tip, value, dimension) in new[]
                  {
-                     ("tolerance", "Export tolerance", "How far an STL's or a 3MF's facets may stand off the true surface. Smaller is smoother and larger.",
+                     ("tolerance", "Export tolerance", "How far an STL's, a 3MF's or a glTF's facets may stand off the true surface. Smaller is smoother and larger.",
                       export.Tolerance, Dimension.Length),
                      ("angle", "Export angle", "The most the facets turn from one to the next along a curve.", export.Angle, Dimension.Angle),
                  })

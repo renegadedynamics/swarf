@@ -583,6 +583,8 @@ public sealed class SelectorTextTests
         Assert.Equal([Pass(0), Pass(1)], Eased().Cases.Ways);
         Assert.Equal([30, 20, 0], Eased().Cases[Pass(0)]!.Expect.Around.Size);
         Assert.Equal([28, 18, 0], Eased().Cases[Pass(1)]!.Expect.Around.Size);
+        Assert.Contains("not checked yet", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("nothing wrong", said, StringComparison.Ordinal);
         Assert.Contains("NOTES", said, StringComparison.Ordinal); // remembered as made: not checked yet, a note
 
         // One more pass, the commonest edit a loop has: the new pass is its own, filled, and nothing warns.

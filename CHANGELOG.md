@@ -19,6 +19,26 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   start and which way they run, and Point where a curve meets a face remembers which place it took, of how many. An edit
   that changes either gives a warning naming both places, with a button to accept it, and so does the exported C#.
 - **Lists of points** are typed in the inspector, a row each: lengths, expressions, or a point from another node.
+- **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
+  3MF's, each body with its name and a colour from the view's palette, sharp edges sharp and curved faces smooth, at its
+  true size and the right way up. In the palette, `swarf export FILE gltf` and the assistants' `export`.
+- **Export as BREP** (`.brep`), Open CASCADE's own exact format, for FreeCAD, build123d and CadQuery. It holds no unit,
+  names or colours, and the export says so.
+- **Import BREP** (`.brep`, `.brp`): its solids, each a body, read as millimetres, with a note of the size read, as the
+  format says no unit.
+- **Import glTF** (`.glb`, or a `.gltf` that holds its own data) as a mesh, as a 3MF's: each part a body, named and
+  placed as the file's scene has it, turned Z up and converted from metres. Swarf warns where the size is unlikely for a
+  part, and refuses a file compressed or kept in several, saying how to export it instead. Parts the file hides are left out
+  and said, and an extension Swarf doesn't read is named.
+
+### Changed
+
+- The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
+- **A solid stored inside out in a FreeCAD document** is turned round and said, as in a BREP. It was left out. (Kerf turns
+  a STEP's round itself as it reads it, and doesn't say so.)
+- **An imported solid whose faces don't close** (one is missing, say) is said to be so: a FreeCAD document's is left out
+  and the rest brought in, where the whole document was called damaged, and a BREP is refused, saying which body it is.
+- **Exported C# refuses a STEP that holds no solid**, as Import STEP does.
 
 ## 0.12.0 (not yet released)
 

@@ -26,7 +26,7 @@ public sealed class ThreeMfReviewTests(ITestOutputHelper output)
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
 
-    private static ThreeMfModel Read(byte[] bytes, ThreeMfLimits? limits = null, string name = "part.3mf") => ThreeMfReader.Read(bytes, name, Token, limits);
+    private static MeshFileModel Read(byte[] bytes, ThreeMfLimits? limits = null, string name = "part.3mf") => ThreeMfReader.Read(bytes, name, Token, limits);
 
     private static Value Imported(byte[] bytes) => MeshImport.ReadThreeMf(ImportFiles.Embedded("part.3mf", bytes), bytes, "mm", Token);
 

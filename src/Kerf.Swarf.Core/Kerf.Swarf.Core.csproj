@@ -32,6 +32,8 @@
     <EmbeddedResource Include="Imports/MeshCheck.cs" LogicalName="Kerf.Swarf.Core.Imports.MeshCheck.cs" />
     <EmbeddedResource Include="Imports/MeshSolids.cs" LogicalName="Kerf.Swarf.Core.Imports.MeshSolids.cs" />
     <EmbeddedResource Include="Imports/FreeCadDocument.cs" LogicalName="Kerf.Swarf.Core.Imports.FreeCadDocument.cs" />
+    <EmbeddedResource Include="Imports/BrepFile.cs" LogicalName="Kerf.Swarf.Core.Imports.BrepFile.cs" />
+    <EmbeddedResource Include="Imports/ExactSolids.cs" LogicalName="Kerf.Swarf.Core.Imports.ExactSolids.cs" />
     <EmbeddedResource Include="Imports/ImportNames.cs" LogicalName="Kerf.Swarf.Core.Imports.ImportNames.cs" />
     <EmbeddedResource Include="Operations/Booleans.cs" LogicalName="Kerf.Swarf.Core.Operations.Booleans.cs" />
     <EmbeddedResource Include="Operations/SketchBooleans.cs" LogicalName="Kerf.Swarf.Core.Operations.SketchBooleans.cs" />

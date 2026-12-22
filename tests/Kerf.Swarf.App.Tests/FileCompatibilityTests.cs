@@ -880,6 +880,17 @@ public sealed class FileCompatibilityTests
         var bodies = N(BuiltIn.ImportMeshId, ("file", File("pair.3mf", threeMf)));
         yield return ("3mf-two-bodies-made-solids", Graph.Of(bodies, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(bodies.Id)))));
 
+        // The same plate as a BREP, which says no unit, its hole's edges filleted; and the pair as a glTF by Swarf's own export
+        // (metres, Y up), its bodies' names kept, each made a solid.
+        var brep = N(BuiltIn.ImportBrepId, ("file", File("plate.brep", Core.Export.ShapeExport.Write(new Part(plate), new NodeId("plate"), "plate", Core.Export.ShapeFormat.Brep, settings).Data)));
+        yield return ("brep-plate-filleted", Graph.Of(brep,
+            N("op.fillet", ("edges", new Selector(Selects.Edges, new NodeReference(brep.Id), SelectorSteps.Parse(".Where(GeomType.Circle)"), null)),
+              ("radius", new Literal(new NumberValue(1, Dimension.Length))))));
+        var glb = Core.Export.ShapeExport.Write(new Core.Export.ExportTarget(new NodeId("pair"), "pair", pair, [new("base", pair.Solids()[0]), new("lid", pair.Solids()[1])]),
+                                                 Core.Export.ShapeFormat.Gltf, settings).Data;
+        var scene = N(BuiltIn.ImportMeshId, ("file", File("pair.glb", glb)));
+        yield return ("glb-two-bodies-made-solids", Graph.Of(scene, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(scene.Id)))));
+
         // A 3MF written as a soup (every triangle its own three points, as many programs write one), moved and turned, then
         // made a solid: its points at one place are one (C28), in the graph and the exported code alike.
         var soup = N(BuiltIn.ImportMeshId, ("file", File("soup.3mf", SoupThreeMf())));
