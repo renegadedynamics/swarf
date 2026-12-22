@@ -9858,8 +9858,8 @@ last.**
 - **A ring needs three sections or more,** none a point, the first given once (`swarf.loft-ring`). Kerf's ring has no ends and
   follows nothing, so Start, End and Follow are hidden. Don't bulge is refused with a ring, in words: it is one of the ways between
   sections, and hiding one option of a choice isn't something Swarf does.
-- **In a ring the last section is joined to the first as any two neighbours are:** by name too, checked on the solid. A name that
-  comes back to another corner is refused.
+- **In a ring the last section is joined to the first as any two neighbours are:** by name too, checked on the solid. Joins
+  that, followed round, don't come back to where they started are Kerf's to refuse, and are said in words.
 - **With a centreline a weight is hidden,** as Kerf allows only its own. Carrying on curvature, or a point that isn't Free, is
   refused with it in words; so is carrying on curvature with rails.
 - **An input can need two choices at once** (`UsedWhen.And`), as Start needs both a loft with curved sides and open ends.
