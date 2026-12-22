@@ -93,6 +93,7 @@ public static partial class BuiltIn
         [
             new Parameter("list", "List", ValueKind.List)
             {
+                KeepsItems = true,
                 Documentation = "The list to add to: in a loop that builds one, the loop itself, for its running list.",
             },
             new Parameter("item", "Item", ValueKind.Any) { Documentation = "The value added at the end of the list." },
@@ -112,7 +113,7 @@ public static partial class BuiltIn
     {
         Id = "list.count", DisplayName = "Count", Category = "Lists", Icon = "hash", NameStem = "count",
         Documentation = "How many items a list has.",
-        Parameters = [new Parameter("list", "List", ValueKind.List) { Documentation = "The list whose items are counted." }],
+        Parameters = [new Parameter("list", "List", ValueKind.List) { KeepsItems = true, Documentation = "The list whose items are counted." }],
         Output = ValueKind.Number,
         Chain = Chain.Leads("list", carriesOn: null),
         Evaluate = i => new NumberValue(((ListValue)i["list"]).Items.Count, Dimension.None),

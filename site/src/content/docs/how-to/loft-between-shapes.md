@@ -198,6 +198,9 @@ end. A ring has no Start or End, and can't follow rails or a centreline.
   20 seconds. Choose a longer **Try for**, under More options. A busy computer takes longer, so a loft that built before may
   be refused: when it is quieter, press **Try again** under the error.
 
+For a surface through open curves, such as a sail or a curved lid's underside, see
+[Make a surface through curves](/swarf/how-to/make-a-surface/).
+
 The [Loft reference](/swarf/reference/operations/features/op-loft/) lists every parameter;
 [List](/swarf/reference/operations/structure/value-list/) and
 [Place](/swarf/reference/operations/sketches/sketch-place/) and

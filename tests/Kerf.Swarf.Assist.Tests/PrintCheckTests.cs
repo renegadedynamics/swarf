@@ -450,7 +450,16 @@ public sealed class PrintCheckTests : IDisposable
             }
 
             // No wall of no thickness: an edge's thin material is said as the edge's, never as a wall of 0 mm.
-            var report = PrintChecks.Run(s, Printer.Default, cancellationToken: Token);
+            PrintReport report;
+            try
+            {
+                report = PrintChecks.Run(s, Printer.Default, cancellationToken: Token);
+            }
+            catch (ShapeExportException e) when (e.Code == ShapeExport.SurfaceNotWritten)
+            {
+                continue; // a surface beside the solid: the file leaves it out by name, and the checks refuse it
+            }
+
             Assert.DoesNotContain(report.Findings, f => f.Region is { Kind: PrintRegionKind.ThinWall, Figure: < 0.05 });
 
             // A sample: the first three flat faces of each.

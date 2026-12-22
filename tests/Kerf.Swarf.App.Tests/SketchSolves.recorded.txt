@@ -2686,3 +2686,19 @@ circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
 - constraint.coincident: True
 diameter dimension.diameter: 10 Length
 results for 3 nodes
+== kept 4/forms/surface-mirrored-and-thickened.swarf: sketch 1
+sketch: sketch 0 faces, 1 edges, area 0, "sketch, 1 open curve" parts [a={angle=180 Angle, center=(0, 0, 0), end=(-10, 0, 0), radius=10 Length, start=(10, 0, 0)}]
+a geometry.arc: {angle=180 Angle, center=(0, 0, 0), end=(-10, 0, 0), radius=10 Length, start=(10, 0, 0)}
+- constraint.fix: True
+results for 2 nodes
+== kept 4/forms/surface-thickened.swarf: sketch 1
+sketch: sketch 0 faces, 1 edges, area 0, "sketch, 1 open curve" parts [a={angle=180 Angle, center=(0, 0, 0), end=(-10, 0, 0), radius=10 Length, start=(10, 0, 0)}]
+a geometry.arc: {angle=180 Angle, center=(0, 0, 0), end=(-10, 0, 0), radius=10 Length, start=(10, 0, 0)}
+- constraint.fix: True
+results for 2 nodes
+== kept 4/problems/surface-closed-on-itself.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 78.53981633974483, "sketch, 1 face, 78.5398 mm²" parts [circle={center=(0, 0, 0), radius=5 Length}, diameter=10 Length]
+circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
+- constraint.coincident: True
+diameter dimension.diameter: 10 Length
+results for 3 nodes

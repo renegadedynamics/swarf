@@ -1,0 +1,42 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 3999.9999999999995,
+    "area": 1600,
+    "bounds": [
+      -10,
+      -10,
+      0,
+      10,
+      10,
+      10
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "list",
+    "count": 2,
+    "warnings": []
+  },
+  "3": {
+    "kind": "surface",
+    "faces": 1,
+    "edges": 4,
+    "open": 4,
+    "area": 529.0809393104383,
+    "bounds": [
+      -10.0000001,
+      -10.0000001,
+      9.9999999,
+      10.0000001,
+      5.0000001,
+      30.0000001
+    ],
+    "warnings": [
+      "modeling.loft-overshoot"
+    ]
+  }
+}

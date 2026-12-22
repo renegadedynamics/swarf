@@ -487,7 +487,7 @@ public sealed partial class Inspector : UserControl
             case ValueKind.Boolean when p.Condition:
                 return ExpressionEditor(node, p, argument); // a condition: yes, no, or worked out (docs/expressions.md, part 2)
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Edges or ValueKind.Faces
-                or ValueKind.Boolean or ValueKind.Any or ValueKind.Mesh
+                or ValueKind.Boolean or ValueKind.Any or ValueKind.Mesh or ValueKind.Surface
                 or ValueKind.List or ValueKind.Group:
                 return SourcedEditor(node, p, argument);
             default:
@@ -583,6 +583,7 @@ public sealed partial class Inspector : UserControl
         ValueKind.Part => "a solid",
         ValueKind.Sketch => "a sketch",
         ValueKind.Curve => "a curve",
+        ValueKind.Surface => "a surface",
         ValueKind.Edges => "edges",
         ValueKind.Faces => "faces",
         ValueKind.Vector => "a vector",
@@ -854,6 +855,20 @@ public sealed partial class Inspector : UserControl
                                                       : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(boxed)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
+                break;
+            }
+
+            case SurfaceValue surface:
+            {
+                // No volume: said, as a missing one would read as not worked out yet.
+                var all = surface.Shown;
+                _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(surface.Area)}, of one side"));
+                _properties.Children.Add(Property("Size", Boxes.Of(all) is var around && around.Known is not { } b ? $"unknown: {around.Said}"
+                                                      : S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(around)));
+                _properties.Children.Add(Property("Faces, edges", $"{all.Faces().Count}, {all.Edges().Count}"));
+                _properties.Children.Add(Property("Open boundary", S.Graph.Settings.Show(new NumberValue(surface.Boundary.Sum(e => e.Length), Dimension.Length))));
+                _properties.Children.Add(Property("Volume", "none: a surface encloses nothing"));
+                Warnings(node, surface);
                 break;
             }
 

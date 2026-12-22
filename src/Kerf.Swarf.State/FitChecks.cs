@@ -308,6 +308,7 @@ public static class FitChecks
         var missed = new List<FitLine>();
         var left = 0;
         var sketches = 0;
+        var surfaces = new List<string>();
         foreach (var item in items)
         {
             // Named as the view's list of bodies names them, so the words and the list agree.
@@ -332,6 +333,12 @@ public static class FitChecks
                     bodies.Add(new Checked(new FitBody(name, item.Id, item.Node, true) { Box = new Bounds(F(fit.Min), F(fit.Max)) }, (fit.Min, fit.Max), null, () => fit, [], []));
                 }
 
+                continue;
+            }
+
+            if (SurfaceValue.IsSurface(item.Shape))
+            {
+                surfaces.Add(label);
                 continue;
             }
 
@@ -373,13 +380,18 @@ public static class FitChecks
         if (bodies.Count == 0)
         {
             throw left > 0
-                ? new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden") { Try = "Show a body (its eye in the list of bodies, or Show all) and check again." }
+                ? new ShapeExportException($"Every body of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden") { Try = "Show a body (its eye in the list of bodies, or Show all) and check again." }
                 : new ShapeExportException($"{what} is no solid, so there are no bodies to check.", "swarf.export-not-a-solid");
         }
 
         if (left > 0)
         {
             missed.Add(new FitLine("swarf.fit-left-out", $"{(left == 1 ? "1 body" : $"{left} bodies")} hidden in the view {(left == 1 ? "isn't" : "aren't")} checked: what is shown is what is checked, as it is what is exported."));
+        }
+
+        if (surfaces.Count > 0)
+        {
+            missed.Add(new FitLine("swarf.fit-left-out", $"{(surfaces.Count == 1 ? $"The surface {surfaces[0]} isn't" : $"The surfaces {string.Join(", ", surfaces)} aren't")} checked: a surface has no volume to overlap."));
         }
 
         if (sketches > 0)

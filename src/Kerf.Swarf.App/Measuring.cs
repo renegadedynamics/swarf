@@ -885,6 +885,32 @@ public static partial class Measuring
     // ----- Nothing picked: the whole shape
 
     /// <summary>
+    /// What a surface has to measure besides its size and area (docs/kerf-features.md, step 13): that it has no volume, said
+    /// rather than left out, as a missing figure and a nought would each read as a fault; how many edges; and how long its
+    /// open boundary is.
+    /// </summary>
+    private static IEnumerable<Reading> OfSurface(SurfaceValue surface, Settings settings)
+    {
+        yield return new Reading("Volume", "none", "a surface has no thickness and encloses nothing");
+        var edges = surface.Shown.Edges().Count;
+        yield return new Reading("Edges", edges.ToString(CultureInfo.InvariantCulture), $"{surface.Boundary.Count} of them open: with a face on one side only");
+        yield return new Reading("Open boundary", Length(settings, surface.Boundary.Sum(e => e.Length)), "the length of its open edges");
+    }
+
+    // The volume of shapes shown together with surfaces among them and no mesh: the solids', said to be theirs alone.
+    private static Reading BesideSurfaces(IReadOnlyList<ModelShape> parts, Settings settings)
+    {
+        var solids = parts.OfType<Part>().Select(Core.Operations.Volumes.Of).ToList();
+        if (solids.Count == 0)
+        {
+            return new Reading("Volume", "none", "a surface has no thickness and encloses nothing, and there is no solid among them");
+        }
+
+        var all = new Core.Operations.Volumes.Figure(solids.Sum(v => v.Value), solids.All(v => v.Confirmed)) { Unbounded = solids.Any(v => v.Unbounded) };
+        return new Reading("Volume", all.Said(Volume(settings, all.Value)), "of the solids alone: a surface encloses nothing");
+    }
+
+    /// <summary>
     /// The volume of shapes shown together with an imported mesh among them: the solids' exactly and the meshes' by their
     /// triangles, each said, as they are measured differently; not given where a mesh isn't closed (it has no inside), said.
     /// </summary>
@@ -922,7 +948,8 @@ public static partial class Measuring
         var all = new Core.Operations.Volumes.Figure(solids + meshes, confirmed) { Unbounded = unbounded };
         return new Reading("Volume", all.Said(Volume(settings, all.Value)),
                            $"{(all with { Value = solids }).Said(Volume(settings, solids))} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles" +
-                           (turned.Count == 0 ? "" : $", Kerf having turned some round to face out ({string.Join("; ", turned)})"));
+                           (turned.Count == 0 ? "" : $", Kerf having turned some round to face out ({string.Join("; ", turned)})") +
+                           (parts.Any(SurfaceValue.IsSurface) ? "; a surface encloses nothing" : ""));
     }
 
     /// <summary>
@@ -936,8 +963,9 @@ public static partial class Measuring
         try
         {
             // Shapes shown together with an imported mesh among them (an assembly, Shown.Combined): Kerf's box of the whole
-            // passes over a mesh's face of triangles, so the box is each shape's own together, a mesh's by its triangles.
-            var parts = shape is Assembly { Children.Count: > 0 } together && together.Children.Any(MeshValue.IsMesh) ? together.Children : null;
+            // passes over a mesh's face of triangles, so the box is each shape's own together, a mesh's by its triangles. With a
+            // surface among them, each is taken for what it is too, so its nothing isn't added to the solids' volume unsaid.
+            var parts = shape is Assembly { Children.Count: > 0 } together && together.Children.Any(c => MeshValue.IsMesh(c) || SurfaceValue.IsSurface(c)) ? together.Children : null;
             // Through the box seam (C32): a shape Kerf can't bound has its size said unknown, as the inspector says it, and
             // its volume and area measured as ever.
             var boxed = parts is null ? [Boxes.Of(shape)] : parts.Select(c => MeshValue.Of(c) is { } m ? new Boxed(new BoundingBox(m.Box.Min, m.Box.Max)) : Boxes.Of(c)).ToList();
@@ -962,7 +990,11 @@ public static partial class Measuring
             }
             else if (parts is not null)
             {
-                readings.Add(Together(parts, settings));
+                readings.Add(parts.Any(MeshValue.IsMesh) ? Together(parts, settings) : BesideSurfaces(parts, settings));
+            }
+            else if (SurfaceValue.Of(shape) is { } surface)
+            {
+                readings.AddRange(OfSurface(surface, settings));
             }
             else if (Core.Values.MeshValue.Of(shape) is { } mesh)
             {
@@ -978,7 +1010,7 @@ public static partial class Measuring
             // A figure not measured is said, as not measured and why, never left out (a fault offers Report a problem…).
             if (area.Value > 0 || area.Failed)
             {
-                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : null) { Fault = area.Faulted });
+                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : SurfaceValue.IsSurface(shape) ? "of one side" : null) { Fault = area.Faulted });
             }
 
             if (!known)

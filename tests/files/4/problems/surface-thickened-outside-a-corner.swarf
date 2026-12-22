@@ -1,0 +1,184 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "x2tgpbmcy2",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "gtsdbfdan3",
+              "operation": "curve.polyline",
+              "arguments": {
+                "points": {
+                  "list": [
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 0,
+                          "unit": "mm"
+                        }
+                      }
+                    },
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 10,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 0,
+                          "unit": "mm"
+                        }
+                      }
+                    },
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 10,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 10,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 0,
+                          "unit": "mm"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "qxgxifasde",
+              "operation": "curve.polyline",
+              "arguments": {
+                "points": {
+                  "list": [
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 20,
+                          "unit": "mm"
+                        }
+                      }
+                    },
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 10,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 20,
+                          "unit": "mm"
+                        }
+                      }
+                    },
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 10,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 10,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 20,
+                          "unit": "mm"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wswejg93hs",
+      "operation": "op.surface-loft",
+      "arguments": {
+        "sections": {
+          "node": "x2tgpbmcy2"
+        },
+        "between": {
+          "choice": "straight"
+        }
+      }
+    },
+    {
+      "id": "bsdkuazju3",
+      "operation": "op.thicken",
+      "arguments": {
+        "faces": {
+          "node": "wswejg93hs"
+        },
+        "thickness": {
+          "number": 1,
+          "unit": "mm"
+        },
+        "direction": {
+          "choice": "each-side"
+        }
+      }
+    }
+  ]
+}

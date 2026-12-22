@@ -103,8 +103,8 @@ public static class Chains
     public static bool Fits(Operation operation, Parameter lead, ValueKind gives) =>
         lead.Kind is ValueKind.Edges or ValueKind.Faces
             ? gives == lead.Kind && !BuiltIn.IsSelectorNode(operation.Id) || gives is ValueKind.Part or ValueKind.Any ||
-              gives == ValueKind.Sketch && operation.Chain.Base != lead.Name
-        : lead.Kind == ValueKind.Any ? !Flow.TakesFrom(operation.Id) || gives is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.List or ValueKind.Any
+              gives == ValueKind.Sketch && operation.Chain.Base != lead.Name || gives == ValueKind.Surface && lead.AlsoAccepts.Contains(gives)
+        : lead.Kind == ValueKind.Any ? !Flow.TakesFrom(operation.Id) || gives is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Surface or ValueKind.List or ValueKind.Any
         : gives == ValueKind.Any || lead.Accepts(gives) || SelectsFaces(lead, gives);
 
     /// <summary>Whether a lead that takes faces besides its own kind (an Extrude's profile, a sketch or faces: D12) is given

@@ -89,6 +89,10 @@ public enum ValueKind
     /// <summary>A mesh of triangles (an STL's, <see cref="MeshValue"/>): shown, measured and placed, never a solid.</summary>
     Mesh,
 
+    /// <summary>A surface (<see cref="SurfaceValue"/>): faces joined edge to edge with no thickness, enclosing nothing.
+    /// Shown, measured, thickened and split with; refused by name everywhere else.</summary>
+    Surface,
+
     /// <summary>A reference image (<see cref="PictureValue"/>): a picture on a plane to draw over, never part of the model.</summary>
     Picture,
 }

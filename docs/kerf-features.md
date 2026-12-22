@@ -24,7 +24,7 @@ The owner's answers to this plan's questions, the same day:
 - **The features ship as 0.13.0,** for Kerf 0.13, gathering on `main` with tagged previews on the way. `release/0.12`
   takes fixes only.
 - **A surface is a kind of value of its own, Surface:** faces that enclose nothing, shown and measured, accepted by
-  Thicken, Split and Enclose, and refused by name everywhere else. Its convention is written with step 13.
+  Thicken, Split and Enclose, placed by Move, Rotate and Mirror (owner, 22 December 2026), and refused by name everywhere else. Its convention is written with step 13.
 - **1.0 doesn't wait for Kerf's joint solver** (request 13). Swarf places joints that branch out from one fixed part,
   and refuses a closed loop, such as a four-bar linkage, naming the joints, until the solver comes.
 
@@ -79,7 +79,7 @@ before them.
 | 12b | *Built* (22 December 2026; [conventions.md](conventions.md)). **What a loft follows:** rails and a centreline; a closed ring of sections | `Rails`, `Centerline`, `Closed` | L |
 | 12c | *Built* (22 December 2026; [conventions.md](conventions.md)). **What joins to what:** points joined by picking, seams, and **names on a sketch's points** that match across sections. A name lost before it reaches the loft is an error, never a guess | `Connectors`, `Seams`, `Tags` | L |
 | 12d | **What a loft did:** its report in the inspector (bulge, twist, distance from each rail, angle at each end) and its joins drawn in the view | `LoftReport` | M |
-| 13 | **Surfaces**, the new kind: a loft through open or closed curves gives one. Shown, measured, thickened, split with, exported as STEP | `SurfaceLoft` | L |
+| 13 | *Built* (22 December 2026; [conventions.md](conventions.md)), but for rails, a centreline and a closed ring, which come with 12b. **Surfaces**, the new kind: a loft through open or closed curves gives one. Shown, measured, thickened, split with, exported as STEP | `SurfaceLoft` | L |
 | 14 | **Patch** fills a loop of edges, tangent to the faces beside it and through points if asked, saying how close it came. **Enclose** closes faces into a solid; a gap is an error | `Patch`, `Enclose` | L |
 | 15 | *Built* (22 December 2026; [conventions.md](conventions.md)). **Sweep** through several sections, turned to face a rail, with its report | `Multisection`, `Rail`, `SweepReport` | M |
 

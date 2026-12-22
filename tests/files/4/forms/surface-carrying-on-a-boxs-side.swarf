@@ -1,0 +1,185 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "2d9g4cihfm",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "75aygtutee",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "j3fyag29xa",
+              "operation": "select.edges",
+              "arguments": {
+                "select": {
+                  "select": "edges",
+                  "of": {
+                    "node": "2d9g4cihfm"
+                  },
+                  "steps": [
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Y"
+                      },
+                      "take": {
+                        "number": 0
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "line"
+                    ],
+                    "shape": {"centre": [0, 0, 5], "size": [20, 20, 10], "mean": [0, 0, 5]},
+                    "elements": [
+                      {"type": "line", "at": [0, -10, 10], "size": [20, 0, 0], "measure": 20, "facing": [[0, -1, 0], [0, 0, 1]]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "2742ia89xd",
+              "operation": "curve.line",
+              "arguments": {
+                "start": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": -10,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 5,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 30,
+                      "unit": "mm"
+                    }
+                  }
+                },
+                "end": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 10,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 5,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 30,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nk5e6cuq86",
+      "operation": "op.surface-loft",
+      "arguments": {
+        "sections": {
+          "node": "75aygtutee"
+        },
+        "start": {
+          "choice": "tangent"
+        },
+        "start-faces": {
+          "select": "faces",
+          "of": {
+            "node": "2d9g4cihfm"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Y"
+              },
+              "take": {
+                "number": 0
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 5], "size": [20, 20, 10], "mean": [0, 0, 5]},
+            "elements": [
+              {"type": "plane", "at": [0, -10, 5], "size": [20, 0, 10], "measure": 200, "facing": [[0, -1, 0]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                -1,
+                0
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

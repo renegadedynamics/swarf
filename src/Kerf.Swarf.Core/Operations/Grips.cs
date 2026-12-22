@@ -155,10 +155,11 @@ public static class GripsOf
     // Read through the box seam (C32): a shape Kerf can't bound has no middle or size to put a handle by, so none.
     private static BoundingBox? BoundsOf(Value? shape) => shape switch
     {
-        PartValue or SketchValue or MeshValue => Kept.GetValue(shape, v => new StrongBox((v switch
+        PartValue or SketchValue or MeshValue or SurfaceValue => Kept.GetValue(shape, v => new StrongBox((v switch
         {
             PartValue p => Boxes.Of(p.Part),
             SketchValue s => Boxes.Of((Shape)s.Sketch.Shape),
+            SurfaceValue s => Boxes.Of((Shape)s.Shell),
             _ => Boxes.Of((Shape)((MeshValue)v).Shape),
         }).TryGet(out var box) ? box : null)).Box,
         _ => null,

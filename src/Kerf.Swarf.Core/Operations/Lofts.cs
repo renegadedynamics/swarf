@@ -486,15 +486,17 @@ public static class Lofts
         PointEnds(sections, options);
         // The sketches themselves where the loft joins at their names, which are the sketch's, not its bare shape's.
         var result = tagged is null ? global::Kerf.Modeling.Operations.Loft(sections, options) : global::Kerf.Modeling.Operations.Loft(tagged, options);
-        return turned < 2 && Backwards(result) is { } at
-            ? Lofted(sections, at == 0 ? options with { Start = Turned(options.Start) } : options with { End = Turned(options.End) }, turned + 1, tagged)
-            : result;
+        return turned < 2 && TurnedRound(result.Diagnostics, options) is { } round ? Lofted(sections, round, turned + 1, tagged) : result;
     }
 
     /// <summary>Both ends, the rails and the centreline held to what was asked of them, refused where one isn't so; and what there
     /// is to warn of.</summary>
     public static System.Collections.Generic.List<global::Kerf.Diagnostic> Held(LoftedPart lofted, System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options) =>
-        [.. Followed(lofted, sections, options), .. new[] { (End: lofted.Report.Start, First: true), (End: lofted.Report.End, First: false) }
+        [.. Followed(lofted, sections, options), .. Held(lofted.Report, sections)];
+
+    /// <summary>Both ends alone, from Kerf's report, which a surface's loft gives too.</summary>
+    public static System.Collections.Generic.List<global::Kerf.Diagnostic> Held(LoftReport report, System.Collections.Generic.IReadOnlyList<Shape> sections) =>
+        [.. new[] { (End: report.Start, First: true), (End: report.End, First: false) }
             .SelectMany(e => e.End is null ? [] : Held(e.End, e.First, sections[e.First ? 0 : ^1].Type == ShapeKind.Vertex))];
 
     /// <summary>What Kerf is given for a list's items: sketches of one face each, and a point (a vector, or a sketch of one
@@ -771,7 +773,7 @@ public static class Lofts
     private static Shape At(Point3D p) => global::Kerf.Construction.ShapeFactory.VertexAt(p);
 
     // What an end asks that a point hasn't got, said as that before Kerf refuses it as options that conflict.
-    private static void PointEnds(System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options)
+    public static void PointEnds(System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options)
     {
         foreach (var (section, end, name) in new[] { (sections[0], options.Start, "first"), (sections[^1], options.End, "last") })
         {
@@ -789,6 +791,11 @@ public static class Lofts
         }
     }
 
+    /// <summary>The options with the end whose direction points back against the loft turned round, where that is all Kerf
+    /// refused; null where it isn't.</summary>
+    public static ModelLoftOptions? TurnedRound(System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> said, ModelLoftOptions options) =>
+        Backwards(said) is not { } at ? null : at == 0 ? options with { Start = Turned(options.Start) } : options with { End = Turned(options.End) };
+
     // A place, in millimetres, to four figures after the point.
     private static string Figures(Point3D p)
     {
@@ -802,8 +809,8 @@ public static class Lofts
     }
 
     // Which end's direction points back against the loft (0 the first), where that is all Kerf refused.
-    private static int? Backwards(global::Kerf.Result<LoftedPart> result) =>
-        result.Diagnostics.FirstOrDefault(d => d.IsError) is { } refused && refused.Code.Value == "modeling.loft-direction-not-along" &&
+    private static int? Backwards(System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> said) =>
+        said.FirstOrDefault(d => d.IsError) is { } refused && refused.Code.Value == "modeling.loft-direction-not-along" &&
         refused.TryGetValue("cosine", out var cosine) && cosine < -1e-3 && refused.TryGetValue("section", out var section) ? (int)section : null;
 
     private static SectionCondition Turned(SectionCondition end) =>

@@ -44,13 +44,32 @@ along Z or a cylinder's side that goes more than half way round, is an error tha
 
 ![A cylinder's round face thickened 1 mm outwards as a new solid, a tube round the cylinder.](../../../assets/generated/screens/thickened-skin.png)
 
+## A surface made a solid
+
+A [Surface loft](/swarf/how-to/make-a-surface/) makes a surface with no thickness. Add a **Thicken** after it, and it takes the
+whole surface. **Out** is the side drawn plain in the view, and **In** is the darker, striped side.
+
 ## If it goes wrong
 
+- **"The thickness is more than there is room for: two walls of the surface run into each other"** (a warning): use a
+  smaller Thickness, unless the walls are meant to join. Swarf says the same of **"a curved wall of the surface"** that bends
+  too tightly for its thickness: use a smaller Thickness, or make the bend wider.
 - **"These faces are none: the selector selects nothing":** the Faces input selects no faces. Pick them again, or
   check the selector after a change above.
 - **"The thickening doesn't touch the target: the result is 2 separate solids"** (a warning, with Join): the target is
   the wrong solid, or the faces aren't on it.
 - **"The faces couldn't be thickened by 6 mm":** thickening a curved face inwards, keep the thickness less than its
   radius. A cylinder 10 mm across thickened 6 mm in has nothing left to fill, so it fails, saying so.
+
+- **"The faces turn by 90° at …"** (a warning): each face is thickened square to itself, so two that meet at a corner
+  leave a gap on the outside of it: separate solids, a groove with Join, or a rib with Cut. Round the corner first with a
+  [Fillet](/swarf/reference/operations/features/op-fillet/), and pick its rounded face as well. For a surface, choose the other of
+  **Out** and **In**, so the thickness goes to the inside of the corner; if the corners turn both ways, round them in the curves it
+  goes through. A turn of less than a degree leaves a gap too narrow to matter to most prints, and the warning says how
+  wide. To grow the sides of text without one, [Offset](/swarf/reference/operations/sketches/op-offset/) the text and
+  extrude that.
+- **"The solid has a corner sharper than a right angle at …"** (a warning): the end of the thickness comes out through the
+  face beside it. Thickening in for a new solid, try **Intersect** for the Result, with the solid as its Target, to keep
+  only what is inside it; at a curved face, such as a slanted hole's, that may be refused. For a surface, round the corner in the curves it goes through.
 
 The [Thicken reference](/swarf/reference/operations/features/op-thicken/) lists every parameter.

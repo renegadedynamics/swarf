@@ -389,7 +389,9 @@ public static partial class BuiltIn
     private static string ExportExtrude(ExportInputs e)
     {
         var extent = (e.Literal("extent") as ChoiceValue)?.Choice ?? "distance";
-        var faces = e.Kind("profile") == ValueKind.Faces ? e["profile"] : $"{e["profile"]}.Faces()";
+        // One only the running code can tell (an item of a mixed list, a function's result) is taken for a sketch: anything else fails there.
+        var profile = e.Kind("profile") == ValueKind.Any ? $"((Sketch){e["profile"]})" : e["profile"];
+        var faces = e.Kind("profile") == ValueKind.Faces ? profile : $"{profile}.Faces()";
         var into = Into(e) ? "true" : "false";
         var slant = (e.Literal("direction") as ChoiceValue)?.Choice == Slanted ? $"FeatureDepth.Slant({faces}, {e["along"]})" : null;
         var along = slant is null ? "" : $", {slant}";
@@ -418,7 +420,7 @@ public static partial class BuiltIn
         return slant is not null
             ? Combined(e, "extrusion", $"FeatureDepth.Slanted({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]}, {slant})")
             : straight
-            ? Combined(e, "extrusion", $"Warned.Kept(Extrude({e["profile"]}, {distance}{(symmetric ? ", new ModelExtrudeOptions { BothDirections = true }" : "")})).Value")
+            ? Combined(e, "extrusion", $"Warned.Kept(Extrude({profile}, {distance}{(symmetric ? ", new ModelExtrudeOptions { BothDirections = true }" : "")})).Value")
             : Combined(e, "extrusion", $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]}{Manner(e)})");
     }
 }

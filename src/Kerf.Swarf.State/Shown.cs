@@ -28,6 +28,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         CurveValue o => Joined.GetValue(o, v => new Curve(v.Segments.SelectMany(c => c.Edges()))),
         // A mesh is drawn as its triangles, a shape that is neither a solid nor a sketch (D19), and said to be a mesh.
         MeshValue m => m.Shown,
+        // Neither a solid nor a sketch either, and said to be a surface.
+        SurfaceValue f => f.Shown,
         _ => null,
     };
 
@@ -283,6 +285,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             case MeshValue mesh:
                 // Never shown as a solid (D19): the note says what it is, every time it is shown.
                 return new Shown(target.Id, mesh.Shown, [], [], $"{label} is a mesh{(mesh.Bodies.Count > 1 ? $" of {mesh.Bodies.Count} bodies ({string.Join(", ", mesh.Bodies.Select(b => b.Name))})" : "")}, not a solid: {mesh.Health.Said}.");
+            case SurfaceValue surface:
+                // Said every time it is shown, as nothing about its look alone says it is no solid.
+                return new Shown(target.Id, surface.Shown, [], [], $"{label} is a surface, not a solid: it has no thickness and encloses nothing.");
             case ListValue or GroupValue when Whole(s, target, value, label) is { } whole:
                 return whole;
             case EdgesValue e when Source(s, target) is { } source:
@@ -650,11 +655,11 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         switch (value)
         {
             // A mesh among them too, drawn as its triangles as it is shown alone (D19): never left out without a word.
-            case PartValue or SketchValue or CurveValue or MeshValue:
+            case PartValue or SketchValue or CurveValue or MeshValue or SurfaceValue:
                 items.Add(new ShownItem(node.Id.Value, node.Id, ShapeOf(value)!));
                 break;
             // Off (D2, "Suppress"): what it hands on, under its own name; with nothing to hand on, nothing.
-            case OffValue { Passed: PartValue or SketchValue or CurveValue or MeshValue } off:
+            case OffValue { Passed: PartValue or SketchValue or CurveValue or MeshValue or SurfaceValue } off:
                 items.Add(new ShownItem(node.Id.Value, node.Id, ShapeOf(off.Passed)!));
                 break;
             case ErrorValue { Code: not ("swarf.not-run" or "swarf.not-taken") }:
@@ -683,7 +688,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     {
         switch (value)
         {
-            case PartValue or SketchValue or CurveValue or MeshValue:
+            case PartValue or SketchValue or CurveValue or MeshValue or SurfaceValue:
                 items.Add(new ShownItem(id, null, ShapeOf(value)!));
                 break;
             case ListValue l:
@@ -700,9 +705,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     }
 
     /// <summary>Several shapes as one, for exporting and pictures: a part of the solids, a sketch of the sketches, or,
-    /// mixed, a part of them all. With a mesh among them, an assembly of them all: drawn and measured as a whole, but
-    /// neither a solid nor a sketch, so nothing reads a mesh's triangles as a solid's faces (D19); an export takes the
-    /// solids and the meshes each as they are (Exports.Items).</summary>
+    /// mixed, a part of them all. With a mesh or a surface among them, an assembly of them all: drawn and measured as a whole, but
+    /// neither a solid nor a sketch, so nothing reads a mesh's triangles or a surface as a solid's faces (D19); an export takes the
+    /// solids, the meshes and the surfaces each as they are (Exports.Items).</summary>
     private static ModelShape Combined(IReadOnlyList<ShownItem> items)
     {
         if (items.All(i => i.Shape is Sketch))
@@ -710,7 +715,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             return new Sketch(items.Select(i => i.Shape.Shape));
         }
 
-        if (items.Any(i => MeshValue.IsMesh(i.Shape)))
+        if (items.Any(i => MeshValue.IsMesh(i.Shape) || SurfaceValue.IsSurface(i.Shape)))
         {
             return new Assembly(items.Select(i => i.Shape));
         }

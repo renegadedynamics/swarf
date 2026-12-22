@@ -165,6 +165,26 @@ public static partial class BuiltIn
         },
     };
 
+    // What the loft says of what it was given: the items of its Lists that are off, and the names its sections lost.
+    private static IEnumerable<Notice> LoftSaid(Inputs i, params string[] lists)
+    {
+        foreach (var name in lists.Where(i.Given))
+        {
+            if (Lofts.LeftOut(name, ((ListValue)i[name]).LeftOut) is { } words)
+            {
+                yield return new Notice(Lofts.ItemOff, words) { Try = "If that isn't meant, turn it on again; if it is, take it out of the list." };
+            }
+        }
+
+        if (i.Choice("joins") == NamedJoins && Lofts.Without(((ListValue)i["sections"]).Items.OfType<SketchValue>().SelectMany(s => s.NamesGone)) is { } gone)
+        {
+            yield return new Notice(Lofts.NamesDropped, gone)
+            {
+                Try = "If the loft is to join there too, name the point again after that step, with Name a point. If it isn't, take the name away before the step.",
+            };
+        }
+    }
+
     private static string? Chosen(Value? value) => (value as ChoiceValue)?.Choice;
 
     // One end's inputs: how, and what that way needs. Alike at both ends, so a maker learns them once.
@@ -281,7 +301,7 @@ public static partial class BuiltIn
             }
 
             var loft = Combined(i, "loft", Result<Part>.Success(lofted.Part, [.. made.Diagnostics, .. Lofts.Held(lofted, shapes, options), .. named ? [] : Lofts.Unjoined(sections, shapes)]));
-            return loft is ErrorValue ? loft : loft with { Warnings = [.. loft.Warnings, .. Said(i)] };
+            return loft is ErrorValue ? loft : loft with { Warnings = [.. loft.Warnings, .. LoftSaid(i, "sections", "rails")] };
         }
         catch (RefusedInput refused)
         {
@@ -290,26 +310,6 @@ public static partial class BuiltIn
         catch (Refused refused)
         {
             return Refusal(refused);
-        }
-
-        // What the loft says of what it was given: the items of its Lists that are off, and the names its sections lost.
-        static IEnumerable<Notice> Said(Inputs i)
-        {
-            foreach (var name in new[] { "sections", "rails" }.Where(i.Given))
-            {
-                if (Lofts.LeftOut(name, ((ListValue)i[name]).LeftOut) is { } words)
-                {
-                    yield return new Notice(Lofts.ItemOff, words) { Try = "If that isn't meant, turn it on again; if it is, take it out of the list." };
-                }
-            }
-
-            if (i.Choice("joins") == NamedJoins && Lofts.Without(((ListValue)i["sections"]).Items.OfType<SketchValue>().SelectMany(s => s.NamesGone)) is { } gone)
-            {
-                yield return new Notice(Lofts.NamesDropped, gone)
-                {
-                    Try = "If the loft is to join there too, name the point again after that step, with Name a point. If it isn't, take the name away before the step.",
-                };
-            }
         }
 
         // A list's item as Lofts takes one: what is no curve is left as it is, for Lofts to refuse by its number.
@@ -348,7 +348,7 @@ public static partial class BuiltIn
         return i.Choice(end) switch
         {
             FreeEnd => new SectionCondition.Free(),
-            SquareEnd => new SectionCondition.Perpendicular(weight ?? 1, Angle.FromDegrees(i.Number($"{end}-taper"))),
+            SquareEnd => new SectionCondition.Perpendicular(weight ?? 1, i.Given($"{end}-taper") ? Angle.FromDegrees(i.Number($"{end}-taper")) : default), // a surface's has none
             AlongEnd => new SectionCondition.Along(DirectionOf(i.Axis($"{end}-direction")), weight ?? 1),
             TangentEnd => new SectionCondition.Tangent(((FacesValue)i[$"{end}-faces"]).Faces, weight ?? 1),
             // No weight is Kerf's own case: it shortens an end that would balloon, and says so. One given is kept.
@@ -370,7 +370,7 @@ public static partial class BuiltIn
         var weight = e.Given($"{end}-weight") ? e[$"{end}-weight"] : null;
         return Chosen(e.Literal(end)) switch
         {
-            SquareEnd => $"new SectionCondition.Perpendicular({weight ?? "1"}, Angle.FromDegrees({e[$"{end}-taper"]}))",
+            SquareEnd => $"new SectionCondition.Perpendicular({weight ?? "1"}{(e.Given($"{end}-taper") ? $", Angle.FromDegrees({e[$"{end}-taper"]})" : "")})",
             AlongEnd => $"new SectionCondition.Along(DirectionOf({e[$"{end}-direction"]}){Weighted(weight)})",
             TangentEnd => $"new SectionCondition.Tangent({e[$"{end}-faces"]}{Weighted(weight)})",
             CurvatureEnd => $"new SectionCondition.Curvature({e[$"{end}-faces"]}{Weighted(weight)})",

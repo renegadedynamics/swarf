@@ -183,7 +183,7 @@ public sealed class ErrorsAsDataTests
     // A sharp corner Kerf can't carry on straight exactly (its decision 5303).
     [InlineData("op.thicken", new[] { "modeling.thicken-failed", "offset.miter-not-straight" }, "faces",
                 "The face couldn't be thickened by 2 mm: face 0 curves across an edge where its sharp corner must carry on straight, and Kerf can't build that exactly, so it refused it rather than build it approximately.",
-                "Thicken by a different amount, or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")]
+                "Thicken it the other way (Out or In for the Direction), or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")]
     public void Kerfs_new_refusals_are_said_for_what_they_are(string operation, string[] codes, string picked, string message, string tryThis)
     {
         var box = new Box(1, 1, 1);

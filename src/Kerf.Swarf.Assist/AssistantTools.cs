@@ -383,6 +383,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 break;
             }
 
+            case SurfaceValue f:
+            {
+                var where = Boxes.Of(f.Shown) is var boxed && boxed.TryGet(out var b)
+                    ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
+                    : $"where it lies unknown ({boxed.Said})";
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a surface, not a solid (no volume, no thickness), area {settings.Area(f.Area)} of one side, {f.Shown.Faces().Count} faces, {f.Shown.Edges().Count} edges, open boundary {L(f.Boundary.Sum(e => e.Length))} {key} long, {where}. Only Thicken, Split and a STEP or BREP export take it.");
+                break;
+            }
+
             case CurveValue o:
             {
                 var (start, end) = (o.Start, o.End);
@@ -1400,7 +1409,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     /// <summary>
     /// Makes a function with inputs written <c>name:kind=default</c> (kinds: solid, sketch, length, angle, number, vector,
-    /// yes-or-no, text, list, group), such as <c>shape:solid</c> and <c>radius:length=3</c>. Its nodes are added with
+    /// yes-or-no, text, list, group, surface), such as <c>shape:solid</c> and <c>radius:length=3</c>. Its nodes are added with
     /// <c>into "name:"</c>; it is called like an operation, by its name.
     /// </summary>
     public string NewFunction(string name, IEnumerable<string> inputs)
@@ -1445,7 +1454,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             "text" => (ValueKind.Text, null),
             "list" => (ValueKind.List, null),
             "group" => (ValueKind.Group, null),
-            _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, vector, yes-or-no, text, list, group."),
+            "surface" => (ValueKind.Surface, null),
+            _ => throw new AssistException($"\"{kindText}\" isn't a kind of input; the kinds are solid, sketch, length, angle, number, vector, yes-or-no, text, list, group, surface."),
         };
         Argument? value = null;
         if (def is not null)

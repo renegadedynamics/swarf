@@ -166,6 +166,10 @@ public sealed record FrameState(
     /// the model.</summary>
     public IReadOnlyDictionary<string, Ghost> Ghosts { get; init; } = new Dictionary<string, Ghost>();
 
+    /// <summary>Items that are open surfaces, with no thickness: their backs are drawn darker and striped, so which side is
+    /// which shows and none is taken for a solid; and a section fills no cap in them, as they have no inside.</summary>
+    public IReadOnlySet<string> Surfaces { get; init; } = new HashSet<string>();
+
     /// <summary>Items drawn under everything else (the model behind a sketch): drawn first, solid or ghosted, with the
     /// surroundings; then the depth is cleared, so the other items and the marks are always drawn over them, never sharing
     /// a depth with them (no veil, no speckle, nothing hidden by a face it lies on, whichever side it is seen from).</summary>
@@ -265,6 +269,7 @@ public sealed class Renderer
         uniform vec3 colour;
         uniform vec4 clips[6];
         uniform float alpha;
+        uniform float sided;     // more than 0: an open surface, its back darker and striped, so many pixels wide
         uniform float stripes;   // more than 0: drawn in stripes across the screen, so many pixels wide (a given place's tint)
         out vec4 o;
         void main() {
@@ -273,7 +278,9 @@ public sealed class Renderer
             // A light over the viewer's shoulder, in view space; both sides lit, so an open shell still reads.
             vec3 l = normalize(vec3(0.3, 0.5, 1.0));
             float d = abs(dot(normalize(n), l));
-            o = vec4(colour * (0.35 + 0.65 * d), alpha);
+            float side = 1.0;
+            if (sided > 0.0 && !gl_FrontFacing) side = mod(gl_FragCoord.x + gl_FragCoord.y, 2.0 * sided) < sided ? 0.6 : 0.75;
+            o = vec4(colour * (0.35 + 0.65 * d) * side, alpha);
         }
         """;
 
@@ -699,7 +706,7 @@ public sealed class Renderer
     private readonly IGl _gl;
     private readonly Dictionary<SceneItem, GpuItem> _items = new(ReferenceEqualityComparer.Instance);
     private readonly float[] _m = new float[16];
-    private readonly int _mesh, _uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha, _uMeshOffset, _uMeshStripes;
+    private readonly int _mesh, _uMeshMvp, _uMeshView, _uMeshColour, _uMeshAlpha, _uMeshOffset, _uMeshStripes, _uMeshSided;
     private readonly int _line, _uLineMvp, _uLineColour, _uLineDashed, _uLineOffset;
     private SceneModel _drawing = SceneModel.Empty; // the scene being drawn, for its items' offsets
     private readonly int _thick, _uThickMvp, _uThickModel, _uThickViewport, _uThickWidth, _uThickTint, _uThickAlpha, _uThickDashed;
@@ -753,6 +760,7 @@ public sealed class Renderer
         _uMeshClip = Clips(gl, _mesh);
         _uMeshOffset = gl.Uniform(_mesh, "offset");
         _uMeshStripes = gl.Uniform(_mesh, "stripes");
+        _uMeshSided = gl.Uniform(_mesh, "sided");
         _line = gl.Program(LineVs, LineFs);
         (_uLineMvp, _uLineColour, _uLineDashed) = (gl.Uniform(_line, "mvp"), gl.Uniform(_line, "colour"), gl.Uniform(_line, "dashed"));
         _uLineClip = Clips(gl, _line);
@@ -1149,6 +1157,7 @@ public sealed class Renderer
         SetClips(_uMeshClip, clip);
         _gl.Uniform1f(_uMeshAlpha, 1);
         _gl.Uniform1f(_uMeshStripes, 0);
+        _gl.Uniform1f(_uMeshSided, 0);
     }
 
     /// <summary>A matrix taking X to <paramref name="d"/> (its length too), with any perpendicular Y and Z.</summary>
@@ -1265,6 +1274,13 @@ public sealed class Renderer
     /// </summary>
     private void DrawSolidFaces(FrameState s, GpuItem g, Func<Vector3, Vector3>? look = null)
     {
+        _gl.Uniform1f(_uMeshSided, s.Surfaces.Contains(g.Item.Id) ? (float)Math.Round(4 * s.Scale) : 0);
+        SolidFaces(s, g, look);
+        _gl.Uniform1f(_uMeshSided, 0);
+    }
+
+    private void SolidFaces(FrameState s, GpuItem g, Func<Vector3, Vector3>? look)
+    {
         var c = s.Colours;
         look ??= own => own;
         if (s.Bodies.GetValueOrDefault(g.Item.Id) is not { } bodies || g.Item.Indices.Length == 0)
@@ -1323,7 +1339,7 @@ public sealed class Renderer
         {
             _gl.CullFace(cull);
             _gl.StencilOp(Gl.Keep, Gl.Keep, op);
-            foreach (var g in solid)
+            foreach (var g in solid.Where(x => !s.Surfaces.Contains(x.Item.Id)))
             {
                 DrawFaces(g, new HashSet<ElementRef>(), s.Bodies.GetValueOrDefault(g.Item.Id));
             }

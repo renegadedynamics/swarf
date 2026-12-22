@@ -31,7 +31,7 @@ public static class Explain
     private static readonly Dictionary<string, string> Nouns = new(StringComparer.Ordinal)
     {
         ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft",
-        ["op.loft"] = "loft", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion",
+        ["op.loft"] = "loft", ["op.surface-loft"] = "surface", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion",
         ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join",
         ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
         ["op.hole"] = "hole", ["op.mirror"] = "mirror", ["op.pattern-line"] = "pattern", ["op.pattern-circle"] = "pattern", ["op.pattern-path"] = "pattern",
@@ -139,6 +139,8 @@ public static class Explain
     private static readonly string[] Booleans = ["op.join", "op.cut", "op.intersect", "op.split", "op.hole",
                                                  "op.mirror", "op.pattern-line", "op.pattern-circle", "op.pattern-path", "op.extrude",
                                                  "op.revolve", "op.loft", "op.sweep", "op.thicken"];
+
+    private const string SurfaceLoft = "op.surface-loft";
 
     private static readonly string[] Faceless = ["op.extrude", "op.revolve", "op.sweep", "op.thicken", "op.loft"];
 
@@ -272,7 +274,10 @@ public static class Explain
              $"{Faces(c.Where, "a face")} curves across an edge where its sharp corner must carry on straight, and Kerf can't build that exactly, so it refused it rather than build it approximately.",
              c.Operation == "op.shell"
                  ? "Make the walls a different thickness, or shell the solid before the cut that made that edge."
-                 : "Thicken by a different amount, or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")),
+                 // A surface that comes to a point: out from it no thickness builds, and in to it any that fits does.
+                 : TryInput(c, "faces") is SurfaceValue
+                 ? "Thicken it to the inside of the curve instead (Out or In for the Direction, whichever that is); or end the surface in a small curve in place of a point."
+                 : "Thicken it the other way (Out or In for the Direction), or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")),
         new(["op.shell", "op.thicken"], ["offset.cone-apex"], c =>
             ((c.Operation == "op.shell" ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: " : $"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {c.Mm("thickness")}: ") +
              $"{Faces(c.Where, "a face")} comes to a point that Kerf can't offset across and be sure it is right, so it refused it rather than give a solid of the wrong size. Kerf's words below give the point.",
@@ -316,7 +321,7 @@ public static class Explain
                         : ($"The faces couldn't be thickened by {c.Mm("thickness")}: {Faces(c.Where, "one of them")} can't be thickened towards the centre it curves about at all.",
                            $"Thicken {Faces(c.Where, "that face")} the other way, or leave it out.")
                 : ($"The faces couldn't be thickened by {c.Mm("thickness")}.",
-                   "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
+                   "Thicken by less, or the other way: at this thickness a face goes past the centre it curves about, or two parts of one run into each other.")),
         new(["op.offset"], ["modeling.offset-failed", "offset.*"], c =>
             ($"The sketch couldn't be offset by {c.Mm("distance")}.",
              // Outwards nothing is in the way but Kerf's own following of a curve.
@@ -334,6 +339,18 @@ public static class Explain
         // How a loft leaves its first section and arrives at its last (Kerf 0.12's SectionCondition), and its nose at a point.
         // Asked before the rest: each says one end's trouble, where the general words blame the sections. A curvature end Kerf
         // ran out of time to prove is the computer's speed, not the maker's shape, so its way out is more time.
+        // A surface's, where a solid's words would be wrong of it.
+        new([SurfaceLoft], ["modeling.loft-direction-ambiguous"], c =>
+            ($"Which end of {(c.Value("modeling.loft-direction-ambiguous", "section") is { } n ? $"section {Math.Round(n) + 1:0}'s curve" : "one curve")} joins which end of the one before it can't be told: it is as near one way round as the other.",
+             "Set Join corners to In drawing order, each curve drawn from the end that joins; or name one end of every curve alike, and join At named points.")),
+        new([SurfaceLoft], ["construction.loft-sections-differ"], c =>
+            ("Some of the curves are open and some closed, and a surface goes through curves all open or all closed.",
+             "Open the closed ones (take a line out), or close the open ones.")),
+        new([SurfaceLoft], ["modeling.not-planar"], _ =>
+            ("An end Square to its section goes straight out of the curve's plane, and that curve hasn't got one: it is a straight line, or doesn't lie flat.",
+             "Make that end Along a direction, and choose the way; or Free.")),
+        new([SurfaceLoft], ["modeling.loft-failed"], _ =>
+            ("The curves can't be lofted through.", "Check each is in a place of its own, in order along the surface, with none lying on another.")),
         new(["op.loft"], ["modeling.loft-not-proved"], c =>
             c.Value("modeling.loft-not-proved", "time-limit") is { } limit
                 ? ($"Kerf ran out of time ({(limit < 60 ? $"{limit:0} seconds" : $"{limit / 60:0} minutes")}) proving that the loft bends as the faces do {AtSection(c, "modeling.loft-not-proved")}, so it was refused rather than shown unproved. Nothing was found wrong with it.",
@@ -350,7 +367,7 @@ public static class Explain
                 : Overdone(c) is { } overdone
                     ? ($"{overdone.Why}, so it may fold through itself, and it was refused.", overdone.Try)
                     : ("Kerf couldn't show that the loft doesn't fold through itself: somewhere it bends too sharply to tell. So it was refused, as its solid may be wrong.",
-                       $"Add a section between the ones that change most, turn the sections alike, or make it Straight between sections.{NameCorners(c)}{Shaped(c)} Kerf's words below say near where.")),
+                       $"Add a section between the ones that change most, turn the sections alike, {OrStraight(c)}.{NameCorners(c)}{Shaped(c)} Kerf's words below say near where.")),
         new(["op.loft"], ["construction.loft-folds"], c => Lighter(c, "construction.loft-folds") is { } lighter
             ? ("The loft goes on too far before it turns, so it folds back through itself, and it was refused.", lighter)
             : Overdone(c) is { } overdone ? ($"{overdone.Why}, so it folds back through itself, and it was refused.", overdone.Try)
@@ -457,9 +474,12 @@ public static class Explain
         // One whose surface folds back on itself or crosses itself, or whose solid comes out holding less than nothing
         // (Kerf 0.10.0-offline.6, its decisions 10203 and 10207): it passes the validity check, but its volume is wrong, so
         // Kerf refuses it rather than give it. Asked before the general words, which blame the sections' edges and holes.
+        new([SurfaceLoft], ["construction.loft-folds"], c =>
+            ("The surface folds back through itself, or pinches to nothing, between its curves, so it was refused.",
+             "The curves may be too few or too far apart, or joined the wrong way round so that it twists: check Join corners, add curves between them, " + OrStraight(c) + ".")),
         new(["op.loft"], ["construction.loft-folds"], c =>
             ("The loft folds back through itself between its sections, so its solid would be wrong, and it was refused.",
-             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or make it Straight between sections." + NameCorners(c) + Shaped(c))),
+             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, " + OrStraight(c) + "." + NameCorners(c) + Shaped(c))),
         // Kerf 0.12 finds sections on one plane sooner: one lies edge on to the loft's way there, so which way round it runs
         // can't be told. Its value `section` counts from 0, as Kerf's words count from 1 (settled in Kerf 0.12.0, its decision
         // 3378, Swarf's request 74; the preview named the section before); Swarf's loft takes only sections with edges, so
@@ -540,7 +560,10 @@ public static class Explain
 
         // A split whose plane passes through a solid without dividing it (Kerf 0.10.0): it touches it along a face or an
         // edge, so there is nothing to cut off.
-        new(["op.split"], ["modeling.not-split"], c => TryInput(c, "plane") is FacesValue
+        new(["op.split"], ["modeling.not-split"], c => TryInput(c, "plane") is SurfaceValue
+            ? ("The surface doesn't cut right through the solid: it stops short of its far side, misses it, or only touches it, so there is no side to keep.",
+               "Make the surface larger than the solid all round, or move it so that it passes right through. A part of several solids must have every one of them cut.")
+            : TryInput(c, "plane") is FacesValue
             ? ("The faces don't cut right through the solid: they stop short of its far side, miss it, or only touch it, so there is no side to keep.",
                Operations.FaceRules.ReachAcross + " A part of several solids must have every one of them cut.")
             : ("The plane doesn't divide the solid: it only meets it, along a face or an edge, so there is nothing to cut off.",
@@ -835,8 +858,9 @@ public static class Explain
              "Check the line is the length you meant; give it a dimension if it matters.")),
         // A solid of a part a split's plane doesn't reach, kept whole on its side (Kerf 0.10.0).
         new(["op.split"], ["modeling.not-split"], c =>
-            ($"A solid of the part lies wholly on one side of the {(TryInput(c, "plane") is FacesValue ? "faces" : "plane")}, so it was kept whole, not split.",
-             TryInput(c, "plane") is FacesValue ? "Pick faces that reach through that solid too, if it was meant to be split."
+            ($"A solid of the part lies wholly on one side of the {TryInput(c, "plane") switch { FacesValue => "faces", SurfaceValue => "surface", _ => "plane" }}, so it was kept whole, not split.",
+             TryInput(c, "plane") is SurfaceValue ? "Make the surface reach through that solid too, if it was meant to be split."
+                 : TryInput(c, "plane") is FacesValue ? "Pick faces that reach through that solid too, if it was meant to be split."
                  : "Move the plane through that solid too, if it was meant to be split.")),
         new([], ["sketching.ambiguous"], c =>
             ($"The sketch could solve more than one way{(c.Where.Count > 0 ? $" at {Join(c.Where.Select(p => p.Description))}" : "")}.",
@@ -1320,6 +1344,13 @@ public static class Explain
             : " If it twists because corners join to the wrong ones, give the corners that belong together the same name on each section, and set Join corners to At named points.";
     }
 
+    // The last thing to try with a loft that folds: Straight, unless it is that already, when one brought back round to its
+    // first section is what Kerf can't make in one, but as a ring where it is of solids.
+    private static string OrStraight(Case c) => TryInput(c, "between") is ChoiceValue { Choice: "straight" }
+        ? TryInput(c, "ends") is ChoiceValue { Choice: "open" } ? "or, if it comes back round to its first section, set Ends to Joined in a ring"
+            : TryInput(c, "ends") is ChoiceValue ? "or make it as two lofts that meet" : "or, if it comes back round to its first section, make it as two lofts that meet"
+        : "or make it Straight between sections";
+
     private static readonly (string Key, string Name)[] Ends = [("start", "Start"), ("end", "End")];
 
     // What keeps a loft between its sections: never the choice it already has, nor a weight that wouldn't change it.
@@ -1365,7 +1396,9 @@ public static class Explain
     {
         foreach (var row in rows)
         {
-            if ((row.Operations.Length == 0 || row.Operations.Contains(c.Operation, StringComparer.Ordinal)) &&
+            // A surface's loft is refused as a solid's is, but where a row of its own, before the loft's, says otherwise.
+            if ((row.Operations.Length == 0 || row.Operations.Contains(c.Operation, StringComparer.Ordinal) ||
+                 c.Operation == SurfaceLoft && row.Operations.Contains("op.loft", StringComparer.Ordinal)) &&
                 row.Codes.Any(pattern => c.Codes.Any(code => Matches(pattern, code))))
             {
                 if (row.Say(c) is { } said)

@@ -1254,6 +1254,12 @@ public static partial class Commands
 
         // The faces or sketch it is made from; for a copy of a solid (mirror, pattern), the solid itself: joined to its copies.
         var from = (node.Arguments.GetValueOrDefault("profile") is { } profile and not Literal ? profile : null) ?? node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("at") ?? node.Arguments.GetValueOrDefault("shape");
+        // A surface mirrored is a surface on its own: there is nothing to join it to, not even the solid its curves came from.
+        if (from is not null && OperationOf(graph, registry, node.Operation)?.OutputFollows is not null && Gives.Of(graph, registry, id, from) == ValueKind.Surface)
+        {
+            return graph;
+        }
+
         // The solid may be an if, a switch or a loop the node is in: a reference to it means what its block works on, so
         // the target follows a later change of From and, in a loop, is each pass's running result.
         if (from is null || SolidBehind(graph, registry, id, from, 0) is not { } solid ||

@@ -1,0 +1,139 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "54m6jb3ekz",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "s2smmuirnx",
+              "name": "a",
+              "operation": "geometry.arc",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "start": {
+                  "point": [
+                    10,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    -10,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "y75uwt2z65",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "s2smmuirnx"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "8uq7vgmyap",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "ct7tvt2kiz",
+              "operation": "sketch.place",
+              "arguments": {
+                "sketch": {
+                  "node": "54m6jb3ekz"
+                },
+                "plane": {
+                  "plane": "XY"
+                }
+              }
+            },
+            {
+              "id": "f753mfmbck",
+              "operation": "sketch.place",
+              "arguments": {
+                "sketch": {
+                  "node": "54m6jb3ekz"
+                },
+                "plane": {
+                  "call": "plane.offset",
+                  "arguments": {
+                    "plane": {
+                      "plane": "XY"
+                    },
+                    "distance": {
+                      "number": 20,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v5fcx4bbx2",
+      "name": "skin",
+      "operation": "op.surface-loft",
+      "arguments": {
+        "sections": {
+          "node": "8uq7vgmyap"
+        }
+      }
+    },
+    {
+      "id": "xqchni23ji",
+      "operation": "op.thicken",
+      "arguments": {
+        "faces": {
+          "node": "v5fcx4bbx2"
+        },
+        "thickness": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "direction": {
+          "choice": "each-side"
+        }
+      }
+    }
+  ]
+}

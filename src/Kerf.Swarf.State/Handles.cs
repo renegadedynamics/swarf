@@ -163,7 +163,7 @@ public static class Handles
             }
         }
 
-        if (!moving || result is not (PartValue or MeshValue))
+        if (!moving || result is not (PartValue or MeshValue or SurfaceValue))
         {
             return [.. handles.Where(h => !h.Twofold)];
         }
@@ -185,7 +185,7 @@ public static class Handles
     public const string RotateOperation = "op.rotate";
 
     /// <summary>
-    /// The triad on a solid or a mesh, asked for (C15's handles; the roadmap's phase 3): three arrows along X, Y and Z and
+    /// The triad on a solid, a mesh or a surface, asked for (C15's handles; the roadmap's phase 3): three arrows along X, Y and Z and
     /// three squares between them in XY, YZ and ZX, which move it; three rings about X, Y and Z through the middle of its
     /// box, which turn it. One rule, Move in the view's: a Move's own arrows and squares edit its By, and on anything else
     /// they add a Move after it; a Rotate's own ring edits its Angle, and on anything that is no Rotate the rings add a

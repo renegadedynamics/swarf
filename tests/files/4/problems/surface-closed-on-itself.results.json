@@ -1,0 +1,28 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 78.53981633974483,
+    "bounds": [
+      -5,
+      -5,
+      0,
+      5,
+      5,
+      0
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "list",
+    "count": 3,
+    "warnings": []
+  },
+  "3": {
+    "kind": "error",
+    "code": "swarf.surface-closed",
+    "cause": "3",
+    "warnings": []
+  }
+}

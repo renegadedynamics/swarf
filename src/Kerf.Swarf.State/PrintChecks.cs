@@ -194,6 +194,15 @@ public static class PrintChecks
             Taken = Exports.Taken(s, ShapeFormat.ThreeMf, node),
         };
 
+        if (items.Where(i => SurfaceValue.IsSurface(i.Shape)).Select(Named).ToList() is { Count: > 0 } thin)
+        {
+            throw new ShapeExportException($"{what} has {(thin.Count == 1 ? $"a surface in it ({thin[0]}), which has" : $"surfaces in it ({string.Join(", ", thin)}), which have")} no thickness, so there's nothing of {(thin.Count == 1 ? "it" : "them")} to print or check.",
+                                           ShapeExport.SurfaceNotWritten)
+            {
+                Try = "Thicken it to make a solid of it, or select the solid to check on its own.",
+            };
+        }
+
         if (items.Any(i => i.Shape is not Part))
         {
             // A sketch or curves: nothing to print, so nothing to check; an export would refuse the same.
@@ -201,7 +210,7 @@ public static class PrintChecks
         }
 
         // The bodies the view shows, by the solids themselves, as an export leaves the hidden ones out.
-        var hidden = withHidden ? [] : Exports.Hidden(s, ShapeFormat.ThreeMf, node).Select(b => b.Solid).ToList();
+        var hidden = withHidden ? [] : Exports.Hidden(s, ShapeFormat.ThreeMf, node).ToList();
         var checkedItems = new List<PrintItem>();
         var names = new List<IReadOnlyList<string>>();
         var left = 0;
@@ -212,7 +221,7 @@ public static class PrintChecks
             var kept = new List<int>();
             for (var i = 0; i < map.Count; i++)
             {
-                if (hidden.Any(h => h.IsSame(map.Solids[i])))
+                if (Exports.IsHidden(hidden, all, item, map.Solids[i]))
                 {
                     left++;
                 }
@@ -228,7 +237,7 @@ public static class PrintChecks
 
         if (checkedItems.All(i => i.Bodies.Count == 0))
         {
-            throw new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden")
+            throw new ShapeExportException($"Every body of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden")
             {
                 Try = "Show a body (its eye in the list of bodies, or Show all) and check again.",
             };
@@ -241,7 +250,7 @@ public static class PrintChecks
         }
 
         // A hidden mesh isn't exported either, so isn't said: only those the export writes.
-        var meshes = meshItems.Where(i => !hidden.Any(h => h.IsSame(BodyMap.Of(i.Shape).Solids[0]))).Select(Named).ToList();
+        var meshes = meshItems.Where(i => !Exports.IsHidden(hidden, all, i, BodyMap.Of(i.Shape).Solids[0])).Select(Named).ToList();
         if (meshes.Count > 0)
         {
             missed.Add($"{(meshes.Count == 1 ? $"{meshes[0]}, an imported mesh, isn't" : $"{meshes.Count} imported meshes ({string.Join(", ", meshes)}) aren't")} checked, " +

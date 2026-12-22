@@ -61,6 +61,8 @@ To print one piece on its own, keep Top or Bottom. To print it the other way up,
   so the whole solid came back (or one piece, where you asked for both). XY with no distance is the bottom of a part
   standing on the bed. Move the plane through the part.
 
+- **"The surface doesn't cut right through the solid":** a [surface](/swarf/how-to/make-a-surface/) given as the Plane must
+  pass the solid's sides all round. Make its curves longer.
 - **"The faces don't join edge to edge into one surface":** the cut must be one surface. Pick faces that share edges, or
   use one Split after another.
 - **The faces don't divide the solid:** the face stops short of the part's sides, or misses it. Make the solid it's on

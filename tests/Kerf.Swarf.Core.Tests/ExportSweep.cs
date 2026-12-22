@@ -422,6 +422,7 @@ internal static partial class ExportSweep
         // A mesh has no solid volume: its triangles' area and its box, as the code's face of triangles has them.
         MeshValue m => Meshed(m.Shape),
         SketchValue k => Flat(k.Sketch),
+        SurfaceValue f => Sheet(f.Shown),
         NumberValue n => ["number", n.Number],
         BooleanValue b => ["yes or no", b.Boolean],
         TextValue t => ["text", t.Text],
@@ -439,6 +440,14 @@ internal static partial class ExportSweep
         _ => ["a value of kind", value.Kind.ToString()],
     };
 
+    // A surface by its area, faces, edges and box, and the way its first face faces, which is the side a Thicken grows.
+    private static List<object> Sheet(Kerf.Modeling.Assembly f)
+    {
+        var (box, face) = (f.Bounds().Value, f.Faces()[0]);
+        var way = face.NormalAt(0.5, 0.5);
+        return ["surface", f.Area, f.Faces().Count, f.Edges().Count, .. Point(box.Minimum), .. Point(box.Maximum), way.X, way.Y, way.Z];
+    }
+
     private static List<object> Listed(List<Value> items) => ["list", items.Count, .. items.SelectMany(Measure)];
 
     // What the exported code gave, measured as the graph's value of the same kind is.
@@ -450,6 +459,7 @@ internal static partial class ExportSweep
         // The code's mesh (SwarfMesh, written into it): its face of triangles.
         _ when built.GetType().Name == "SwarfMesh" => Meshed((Face)built.GetType().GetProperty("Face")!.GetValue(built)!),
         Sketch k => Flat(k),
+        Kerf.Modeling.Assembly f => Sheet(f),
         double d => ["number", d],
         bool b => ["yes or no", b],
         string s => ["text", s],

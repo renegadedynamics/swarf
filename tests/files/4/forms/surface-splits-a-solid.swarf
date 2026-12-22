@@ -1,0 +1,200 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "g3c5git5am",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "p9p4xmjaif",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "z8x929d7nq",
+              "operation": "curve.line",
+              "arguments": {
+                "start": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": -30,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": -30,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": -4,
+                      "unit": "mm"
+                    }
+                  }
+                },
+                "end": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 30,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": -30,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": -4,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "kc38h3cyk7",
+              "operation": "curve.line",
+              "arguments": {
+                "start": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": -30,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 5,
+                      "unit": "mm"
+                    }
+                  }
+                },
+                "end": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 30,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 0,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": 5,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "cwsg384ngm",
+              "operation": "curve.line",
+              "arguments": {
+                "start": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": -30,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 30,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": -4,
+                      "unit": "mm"
+                    }
+                  }
+                },
+                "end": {
+                  "call": "value.vector",
+                  "arguments": {
+                    "x": {
+                      "number": 30,
+                      "unit": "mm"
+                    },
+                    "y": {
+                      "number": 30,
+                      "unit": "mm"
+                    },
+                    "z": {
+                      "number": -4,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dn38r57ac5",
+      "name": "wave",
+      "operation": "op.surface-loft",
+      "arguments": {
+        "sections": {
+          "node": "p9p4xmjaif"
+        }
+      }
+    },
+    {
+      "id": "sct7fjg5bs",
+      "operation": "op.split",
+      "arguments": {
+        "shape": {
+          "node": "g3c5git5am"
+        },
+        "plane": {
+          "node": "dn38r57ac5"
+        },
+        "keep": {
+          "choice": "both"
+        }
+      }
+    }
+  ]
+}

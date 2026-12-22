@@ -126,13 +126,18 @@ or **Export as DXF… (an outline, for a laser or CAD)**. Both are true size, in
 ## For other CAD programs: STEP
 
 Run **Export as STEP… (for other CAD programs)**. STEP holds the exact geometry, not a mesh, so curved faces stay
-curved in FreeCAD, Fusion, Onshape and other CAD programs. STEP can also hold a sketch. A hidden body is left out of it
-too.
+curved in FreeCAD, Fusion, Onshape and other CAD programs. STEP can also hold a surface or a sketch, and a list's surfaces, sketches
+and curves beside its solids. A hidden one is left out, as a hidden body is, and the banner says so.
+
+Where the file is turned for printing, they are turned and set down with the solids. One that then
+reaches below the bed is said (`swarf.export-beside-below-bed`): it is where it should be beside the solids. An
+imported mesh is moved with the solids too, and one left below the bed is said
+(`swarf.export-mesh-below-bed`).
 
 ### BREP, for programs built on Open CASCADE
 
 **Export as BREP… (for FreeCAD and Open CASCADE)** writes the same exact shape in Open CASCADE's own text format
-(`.brep`), which FreeCAD, build123d and CadQuery read. It holds the shape alone: **no unit, no names and no colours**, and
+(`.brep`), which FreeCAD, build123d and CadQuery read, with all a STEP would hold. It holds the shapes alone: **no unit, no names and no colours**, and
 the banner says so. Its numbers are millimetres, which those programs take them for. For anything else, choose STEP,
 which says its unit.
 
@@ -144,7 +149,8 @@ Blender open. It holds the same triangles as a 3MF, made to the same tolerance, 
 the view keeps a body's colour as you edit, so the two can differ. Sharp edges are drawn sharp and curved faces smooth;
 in an imported mesh, an edge is sharp where the surface turns by more than 30°. glTF is always in metres with Y up, and Swarf
 writes it so: the part opens at its true size, the right way up. It is for looking at: export 3MF to print and STEP to go
-on modelling. A sketch has no surface to show, so is refused, as for an STL.
+on modelling. A sketch has no surface to show, so is refused, as for an STL. A
+[surface](/swarf/how-to/make-a-surface/) is refused too, and by STL and 3MF: thicken it, or export it as STEP or BREP.
 
 ## As C# code
 

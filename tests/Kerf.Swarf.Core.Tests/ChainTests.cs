@@ -35,7 +35,7 @@ public sealed class ChainTests
         ["op.join"] = ("tool", "target", "-"), ["op.cut"] = ("tool", "target", "-"), ["op.intersect"] = ("tool", "target", "-"),
         // Extrude, Revolve, Loft, Sweep, Thicken: the target when Result isn't a new solid; else none.
         ["op.extrude"] = ("profile", "-", "target"), ["op.revolve"] = ("sketch", "-", "target"),
-        ["op.loft"] = ("sections", "-", "target"), ["op.sweep"] = ("path", "-", "target"), ["op.thicken"] = ("faces", "-", "target"),
+        ["op.loft"] = ("sections", "-", "target"), ["op.surface-loft"] = ("sections", "-", "-"), ["op.sweep"] = ("path", "-", "target"), ["op.thicken"] = ("faces", "-", "target"),
         // Hole: where it goes leads, the target is carried on (D1's table).
         ["op.hole"] = ("at", "target", "-"), ["op.thread"] = ("face", "face", "-"),
         // If, Switch, the loops: From.

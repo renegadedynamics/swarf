@@ -146,7 +146,7 @@ public static class StepImport
         {
             return new ErrorValue("swarf.import-step-no-solid", $"{file.Name} holds no solid{left.Loose.Said(" (only ", ")")}: Swarf imports a STEP file's solids.")
             {
-                Try = "Export it again as solids (a \"solid\" or \"body\" export, not surfaces). A mesh is better imported as STL.",
+                Try = "Export it again as solids (a \"solid\" or \"body\" export, not surfaces; a surface alone, Swarf's own too, can't be read in yet, so thicken it first). A mesh is better imported as STL.",
             };
         }
 

@@ -1841,6 +1841,13 @@ public sealed class Evaluator
                     values[p] = group.Shape;
                 }
 
+                // A surface is taken only where the input says so, on its own or in a list: refused here, for every operation
+                // there is and will be, never read as a solid of no volume or passed over.
+                if (operation.Parameters[p].RefusesSurface(values[p], sources[p]) is { } surface)
+                {
+                    return ([], surface);
+                }
+
                 // A selector with no rule yet (D7): where the operation carries the selection's shape on, the node gives
                 // that shape unchanged (Operation, above); anywhere else nothing was chosen for an input that needs
                 // something, which is the missing input it would be with no selector at all.
@@ -2420,6 +2427,11 @@ public sealed class Evaluator
             }
 
             ModelShape? model = shape switch { PartValue p => p.Part, SketchValue s => s.Sketch, _ => null };
+            if (shape is SurfaceValue)
+            {
+                return new ErrorValue(Parameter.SurfaceNotTaken, $"The {what} are selected of a solid or a sketch, not a surface: a surface has no thickness and encloses nothing.") { Try = Parameter.InsteadOfSurface };
+            }
+
             if (model is null)
             {
                 return new ErrorValue("swarf.wrong-argument", $"The {what} are selected of a solid or a sketch, not {Parameter.Describe(shape.Kind)}.")
