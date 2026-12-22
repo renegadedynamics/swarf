@@ -131,8 +131,12 @@ text:
    click that edge yourself instead: the upright edge at a box's corner, for its rim.
 3. Give the curve to the Sweep, the Pattern along a path or the Text as its **Path**.
 
-The arrow in the view shows where it starts and which way it goes. The start stays at its corner as the part changes. For a
-place that is no corner, such as a point round a circle, choose a **Point along a curve** as the Start.
+The arrow in the view shows where it starts and which way it goes. For a place that is no corner, such as a point round a circle,
+choose a **Point along a curve** as the Start, or type a point.
+
+**A corner you picked follows the part; a point you typed doesn't.** Make the part longer and a picked corner's start moves with the
+corner, while a typed point stays where you typed it, which may now be part-way along a side, or off the curve. If the part is turned or
+mirrored so that the start may be at another of its corners, the node says so: look at the arrow, and pick again if it is wrong.
 
 An open curve starts at one of its two ends, and runs to the other. If the Start isn't on the curve, isn't an open curve's end, or could mean
 two places, the node is an error saying where; it never goes back to Swarf's own start.

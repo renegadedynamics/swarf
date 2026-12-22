@@ -728,9 +728,9 @@ public static class SpaceCurves
         took("closed", loop, 0, others, Whole(course, 0));
     }
 
-    // A run whose start the maker gave: only which way round a closed one goes is still the rule's, to be remembered. (An open one
-    // runs from its start to its other end, which leaves nothing to choose.)
-    private static void ToldWay(Course course, Took? took)
+    // A run whose start the maker gave: which way round a closed one goes is still the rule's, to be remembered, and where edges said
+    // its start, which corner of the part that was. (An open one runs from its start to its other end, which leaves nothing to choose.)
+    private static void ToldWay(Course course, Took? took, bool corner)
     {
         if (took is not null && (course.Made || !course.Closed))
         {
@@ -738,7 +738,7 @@ public static class SpaceCurves
         }
         else
         {
-            Told(course, took is null ? null : (_, places, chosen, others, whole) => took("closed-start", places, chosen, others, whole));
+            Told(course, took is null ? null : (_, places, chosen, others, whole) => took(corner ? "closed-corner" : "closed-start", places, chosen, others, whole));
         }
     }
 
@@ -873,7 +873,13 @@ public static class SpaceCurves
     /// <summary>The first piece of a curve whose start the maker gave (<see cref="OfEdges"/>): what tells whatever follows the
     /// curve to start here, where it has a rule of its own for a curve given none. It is the curve's own first piece, not a flag
     /// kept beside it, so it goes wherever the curve does: into a list, a function, the exported code.</summary>
-    public sealed class StartsHere(System.Collections.Generic.IEnumerable<Edge> edges) : Curve(edges);
+    /// <param name="edges">The piece.</param>
+    /// <param name="partWay">Whether it starts part-way along an edge, which was cut there: the curve's last piece is the rest of it.</param>
+    public sealed class StartsHere(System.Collections.Generic.IEnumerable<Edge> edges, bool partWay) : Curve(edges)
+    {
+        /// <summary>Whether the curve starts part-way along an edge, and not at a corner.</summary>
+        public bool PartWay { get; } = partWay;
+    }
 
     /// <summary>Edges picked on a solid (or a sketch's curves, or a curve) as one curve, in the order and the way its course runs:
     /// each edge a segment, and a closed one that starts part-way along an edge cut there. <paramref name="start"/>, where given,
@@ -887,16 +893,17 @@ public static class SpaceCurves
         }
         else
         {
-            ToldWay(course, took);
+            ToldWay(course, took, corner: start is not Vector3D);
         }
 
         var (run, into) = course.FromStart();
         Curve[] made = into == 0 ? [.. run.Select(s => new Curve([s.Run]))]
             : [new Curve([run[0].Piece(into, run[0].Length)]), .. run.Skip(1).Select(s => new Curve([s.Run])), new Curve([run[0].Piece(0, into)])];
         // A curve that was given a start keeps it, taken on as a curve once more.
-        if (start is not null || given is System.Collections.Generic.IEnumerable<Curve> curves && curves.FirstOrDefault() is StartsHere && course.Closed)
+        var kept = start is null && course.Closed ? (given as System.Collections.Generic.IEnumerable<Curve>)?.FirstOrDefault() as StartsHere : null;
+        if (start is not null || kept is not null)
         {
-            made[0] = new StartsHere(made[0].Edges());
+            made[0] = new StartsHere(made[0].Edges(), into > 0 || kept is { PartWay: true });
         }
 
         return System.Collections.Immutable.ImmutableList.Create(made);
@@ -928,7 +935,8 @@ public static class SpaceCurves
             var (at, near) = found.MinBy(f => f.Near[0].Off);
             throw new Refused("swarf.start-off-curve",
                 $"The Start, at {P(at)}, isn't on the curve: the nearest place on it is {P(near[0].At)}, {Apart(0, near[0].Off).B} mm away.{ends}",
-                picked is null ? "Give a point on the curve, such as one from Point along a curve." : "Pick edges that end at a corner of the curve itself, on the same part, where it is now.");
+                !course.Closed ? "Give one of its ends: a point there, or edges that end there."
+                    : picked is null ? "Give a point on the curve, such as one from Point along a curve." : "Pick edges that end at a corner of the curve itself, on the same part, where it is now.");
         }
 
         if (!course.Closed)

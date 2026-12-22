@@ -117,8 +117,13 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     // whether it was made, not picked.
     private (double[] Lengths, double Into, Func<double, Kerf.Geometry.Point3D> At, bool Made)? _course;
 
-    // For a run worked out now: whether the maker gave where it starts, so that only which way it goes was the rule's.
-    private bool _given;
+    // For a run worked out now: whether the maker gave where it starts, by a point or by edges, so that only which way it goes was the
+    // rule's; and whether by a point, which is where they put it, on whichever part of the shape that now is. Edges say a corner of
+    // the part, and a rule for them may find another one once the part is turned, so that corner is still looked for.
+    private bool _given, _placed;
+
+    // For a run worked out now: every edge of the shape it is of, in the order of their numbers, whether or not the run has them.
+    private Func<System.Collections.Generic.IReadOnlyList<Edge>> _numbers = () => [];
 
     // The shape as it is now, for a selection worked out now: every element of its kind, and which are selected. Never
     // stored, and not part of what the expectation is; worked out only when a remembered selection is compared with it.
@@ -148,7 +153,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     /// <summary>What a node's rule took, to be remembered or compared.</summary>
     /// <param name="kind">What it is (<see cref="Places"/>); <c>made-start</c> or <c>closed-start</c> for a run whose start the maker
-    /// gave, kept as <c>made</c> or <c>closed</c>.</param>
+    /// gave by a point, <c>closed-corner</c> for one given by edges, kept as <c>made</c> or <c>closed</c>.</param>
     /// <param name="places">The places.</param>
     /// <param name="chosen">Which was chosen.</param>
     /// <param name="others">For a run, its places had it started elsewhere or run the other way.</param>
@@ -163,8 +168,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                                        ModelShape? shape, ModelShape? of)
     {
         static double[] At(Kerf.Geometry.Point3D p) => [Round(p.X), Round(p.Y), Round(p.Z)];
-        var given = kind.EndsWith("-start", StringComparison.Ordinal);
-        kind = given ? kind[..^"-start".Length] : kind;
+        var (placed, given) = (kind.EndsWith("-start", StringComparison.Ordinal), kind.Contains('-', StringComparison.Ordinal));
+        kind = kind.Split('-')[0];
         var many = places.Count > MostElements;
         int[] run = [.. course.Run.Select((r, k) => (of is null ? k : Measures.For(of, false).IndexOf(r.Edge.AsShape())) + 1 is var n && r.Down ? -n : n)];
         // Beyond the most remembered one by one, the chosen place alone, with how many there were.
@@ -193,6 +198,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             _others = [.. others.Select(o => o.Select(At).ToArray())],
             _course = ([.. course.Run.Select(r => r.Edge.Length)], course.Into, course.At, of is null),
             _given = given,
+            _placed = placed,
+            _numbers = () => of is null ? [] : [.. of.Edges()],
         };
     }
 
@@ -288,12 +295,14 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     private string? LoopDiffers(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places)
     {
-        var unsure = now._given ? $"The loop starts where its Start says, at {Mm(places[0])}, but its part has changed since this was made: whether it goes the same way round can't be told."
+        var way = $"The loop starts where its Start says, at {Mm(places[0])}, but its part has changed since this was made: whether it goes the same way round can't be told.";
+        var unsure = now._placed ? way
             : Distance(old[0], places[0]) <= Frames.Fine ? $"The loop still starts at {Mm(places[0])}, but its part has changed since this was made: whether that is the same place on the part can't be told."
             : $"The loop now starts at {Mm(places[0])}. It started at {Mm(old[0])} when this was made, and whether that is the same place on the part can't be told.";
+        var over = now._given && !now._placed && TurnedOver(now);
         if (Followed(now) is not { Other: { } other } run || now._course is not { } course)
         {
-            return Unmoved(now, old, places) || InPlace(now, old, places) ? null : unsure;
+            return (Unmoved(now, old, places) || InPlace(now, old, places)) && !over ? null : unsure;
         }
 
         // Where the place it started from is now, round the loop from where it starts now. A start part-way along an edge (a slot's
@@ -301,10 +310,11 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         var (start, length) = (Position(course, run.At[On[0].Edge], On[0].Part, other), course.Lengths.Sum());
         var one = Run.Count == 1;
         var most = one ? length / 16 : On[0].Part == 0 && now.On[0].Part == 0 ? Frames.Fine : Math.Min(length / 100, course.Lengths[run.At[On[0].Edge]] / 4);
-        var moved = !now._given && Math.Min(start, length - start) > most; // a start the maker gave goes where they put it
+        var moved = !now._placed && Math.Min(start, length - start) > most; // a point goes where the maker put it
+        unsure = now._given && !moved && other ? way : unsure; // the corner picked, by its edges: only its way is in doubt
         if (Unmoved(now, old, places) && !(run.Numbered && (moved || other) && TurnedOnto(now, run.At, other)))
         {
-            return null;
+            return over ? unsure : null;
         }
 
         var (alike, alone) = Lies(now, run.At, other);
@@ -478,6 +488,24 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         System.Collections.Generic.IEnumerable<double[]> then = Corners, today = Enumerable.Range(0, n).Select(Begins);
         today = count > n ? today.Append(Ends(n - 1)) : today;
         return FitsItself() && (Distance(Mean!, now.Mean!) <= Frames.Fine || Congruent([.. then, Mean!], [.. today, now.Mean!]));
+    }
+
+    // Whether the part was turned over (or mirrored), so that others of its edges are where the loop's were: the edges with the loop's old
+    // numbers still make the same loop, elsewhere, and the part's middle is where the turn that took them there took it. The corner the
+    // maker picked went with them, and the start is at another. A hole put in the part numbers its edges afresh too, but not so.
+    private bool TurnedOver(Expectation now)
+    {
+        var edges = now._numbers();
+        if (Corners.Count != Run.Count || Run.Any(k => Math.Abs(k) > edges.Count) || Run.Select(Math.Abs).Order().SequenceEqual(now.Run.Select(Math.Abs).Order()))
+        {
+            return false;
+        }
+
+        // Each corner is where an edge meets the one before it: the edges' own ways aren't asked, since a turn may leave them changed.
+        double[][] Ends(int k) => [Xyz(edges[Math.Abs(k) - 1].StartPoint()), Xyz(edges[Math.Abs(k) - 1].EndPoint())];
+        double[][][] ends = [.. Run.Select(Ends)];
+        double[][] corners = [.. Enumerable.Range(0, ends.Length).SelectMany(k => ends[k].Where(p => ends[(k + ends.Length - 1) % ends.Length].Any(q => Distance(p, q) <= Frames.Fine)))];
+        return corners.Length == Corners.Count && Congruent([.. Corners, Mean!], [.. corners, now.Mean!]);
     }
 
     private static bool Lie(System.Collections.Generic.IReadOnlyList<double[]> then, System.Collections.Generic.IReadOnlyList<double[]> now) =>

@@ -274,7 +274,7 @@ public static class Lettering
 
         var curves = ((System.Collections.Generic.IEnumerable<Curve>)path).ToList();
         System.Collections.Generic.List<Edge> Moved(Curve curve) => [.. curve.Edges().Select(e => to * e)];
-        return curves.Select((c, k) => k == 0 && c is SpaceCurves.StartsHere ? new SpaceCurves.StartsHere(Moved(c)) : new Curve(Moved(c))).ToList();
+        return curves.Select(c => c is SpaceCurves.StartsHere here ? new SpaceCurves.StartsHere(Moved(c), here.PartWay) : new Curve(Moved(c))).ToList();
     }
 
     // The path as text runs along it, on XY.

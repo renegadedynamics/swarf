@@ -30,7 +30,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   along a direction) give paths that needn't lie in a plane. Curve from edges makes picked edges one curve. Sweep along
   them, put copies along them, or put points on them.
 - **Choose where a curve starts.** Curve from edges has a **Start**: click a corner, or give a point, and a sweep, copies, text or
-  points along the curve start there. It follows the corner as the model changes. A circle can start anywhere on it. A start
+  points along the curve start there. A corner you pick is followed as the model changes, with a warning where a turn may have
+  put the start at another; a point you type stays where you typed it. A circle can start anywhere on it. A start
   that isn't on the curve, or isn't an open curve's end, is an error saying where it could be. Text can follow a Curve from edges
   made from a sketch. With no Start, everything starts where it did.
 - **A curve or a point that changes ends says so.** Point along a curve and Curve from edges remember which corner of the part

@@ -355,6 +355,181 @@ public sealed class CurveStartTests
         Assert.Contains("way round", Assert.Single(said).Message, StringComparison.Ordinal);
     }
 
+    // ----- A part turned, mirrored and resized under a start picked by rule
+
+    // A block, with a hole by the corner picked or without, turned by nothing, and a curve round its top.
+    private static (Node[] Made, Node Block, Node Turn) Plate(bool hole, Func<Node, Argument?> start)
+    {
+        var block = Block();
+        var (pin, off) = (Pin(4, 50), Node("op.move", ("shape", new Input("")), ("by", Vector(-6, -5, 0))));
+        off = off.WithArgument("shape", Ref(pin));
+        var cut = Node("op.cut", ("target", Ref(block)), ("tool", Ref(off)));
+        var turn = Turned(hole ? cut : block, "Z", 0);
+        var curve = OfEdges(Edges(turn, Top + (hole ? ".Where(GeomType.Line)" : "")), start(turn));
+        return (hole ? [block, pin, off, cut, turn, curve] : [block, turn, curve], block, turn);
+    }
+
+    // After an edit: the value, all three ways, and what is said of the loop and where it starts.
+    private static async Task<(Value Value, string? Said)> After(Node[] made, params (Node Node, string Input, Argument To)[] edits)
+    {
+        var settled = await Filled(Linked(made));
+        Assert.Empty((await new Evaluator().Evaluate(settled, TestContext.Current.CancellationToken))[made[^1].Id].Warnings);
+        foreach (var (node, input, to) in edits)
+        {
+            settled = settled.Replace(settled[node.Id].WithArgument(input, to));
+        }
+
+        var value = await Last(settled);
+        return (value, value.Warnings.SingleOrDefault(w => w.Code == BuiltIn.SelectionChanged && w.Message.StartsWith("The loop", StringComparison.Ordinal))?.Message);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_start_picked_by_rule_says_so_when_a_turn_puts_it_at_another_corner(bool hole)
+    {
+        var picked = (Node of) => (Argument?)Upright(of, false, false);
+        foreach (var degrees in new[] { 30, 90, 180, 270 })
+        {
+            foreach (var length in degrees == 30 ? new[] { 40 } : [40, 90])
+            {
+                var (made, block, turn) = Plate(hole, picked);
+                var (value, said) = await After(made, (turn, "angle", Deg(degrees)), (block, "length", Mm(length)));
+                // The corner picked went round with the part; the rule finds the one now to the front and left.
+                var angle = degrees * Math.PI / 180;
+                var (x, y) = (-length / 2.0, -10.0);
+                var gone = new Point3D(x * Math.Cos(angle) - y * Math.Sin(angle), x * Math.Sin(angle) + y * Math.Cos(angle), 5);
+                Assert.True(gone.DistanceTo(Curve(value).Start) > 1, $"{degrees}, {length}");
+                Assert.True(said?.Contains("can't be told", StringComparison.Ordinal), $"{degrees}, {length}: {said ?? "nothing said"}");
+            }
+        }
+
+        // Turned over, other edges are where the loop was, and the corner picked is below.
+        foreach (var axis in new[] { "X", "Y" })
+        {
+            var (made, block, turn) = Plate(hole, picked);
+            Assert.Contains("can't be told", (await After(made, (turn, "axis", AxisOf(axis)), (turn, "angle", Deg(180)))).Said, StringComparison.Ordinal);
+            (made, block, turn) = Plate(hole, picked);
+            Assert.Contains("can't be told", (await After(made, (turn, "axis", AxisOf(axis)), (turn, "angle", Deg(180)), (block, "length", Mm(90)))).Said, StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("YZ")]
+    [InlineData("XZ")]
+    [InlineData("XY")]
+    public async Task A_start_picked_by_rule_says_so_when_the_part_is_mirrored(string plane)
+    {
+        foreach (var hole in new[] { true, false })
+        {
+            // Left out, the mirror hands on the part; put back, it is the part mirrored.
+            var made = Plate(hole, _ => null).Made[..^1];
+            var mirror = Node("op.mirror", ("shape", Ref(made[^1])), ("plane", PlaneOf(plane)), ("result", Choice("new"))) with { Suppressed = true };
+            var curve = OfEdges(Edges(mirror, Top + (hole ? ".Where(GeomType.Line)" : "")), Upright(mirror, false, false));
+            var settled = await Filled(Linked([.. made, mirror, curve]));
+            Assert.Empty((await new Evaluator().Evaluate(settled, TestContext.Current.CancellationToken))[curve.Id].Warnings);
+            var value = await Last(settled.Replace(settled[mirror.Id] with { Suppressed = false }));
+            Assert.Contains(value.Warnings, w => w.Code == BuiltIn.SelectionChanged && w.Message.StartsWith("The loop still starts", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public async Task A_start_picked_by_rule_that_is_still_its_corner_says_nothing()
+    {
+        foreach (var hole in new[] { true, false })
+        {
+            foreach (var edit in new Func<Node, Node, (Node, string, Argument)[]>[]
+            {
+                (block, turn) => [(turn, "angle", Deg(360))],
+                (block, turn) => [(block, "length", Mm(90))],
+                (block, turn) => [(block, "length", Mm(18))],
+                (block, turn) => [(block, "length", Mm(20)), (block, "width", Mm(40))],
+                (block, turn) => [(block, "height", Mm(30))],
+            })
+            {
+                var (made, block, turn) = Plate(hole, of => Upright(of, false, false));
+                Assert.Null((await After(made, edit(block, turn))).Said);
+            }
+
+            // Holes cut in the part number its edges afresh, and move nothing.
+            foreach (var (height, x, y, z) in new[] { (50, 0, 0, 0), (10, 3, 4, 5), (10, 0, 0, 5), (10, 0, 0, -5) })
+            {
+                var plate = Plate(hole, _ => null).Made[..^1];
+                var (pin, line) = (Pin(3, height), Top + ".Where(GeomType.Line)");
+                var at = Moved(pin, x, y, z);
+                var cut = Node("op.cut", ("target", Ref(plate[^1])), ("tool", Ref(at))) with { Suppressed = true };
+                var curve = OfEdges(Edges(cut, line), Upright(cut, false, false));
+                var settled = await Filled(Linked([.. plate, pin, at, cut, curve]));
+                var value = await Last(settled.Replace(settled[cut.Id] with { Suppressed = false }));
+                Starts(value, (-20, -10, 5), (1, 0, 0));
+                Assert.DoesNotContain(value.Warnings, w => w.Message.StartsWith("The loop", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_point_typed_stays_where_it_was_typed_and_says_nothing()
+    {
+        foreach (var hole in new[] { true, false })
+        {
+            var (made, block, turn) = Plate(hole, _ => Vector(-20, -10, 5));
+            var (value, said) = await After(made, (turn, "angle", Deg(180)));
+            Starts(value, (-20, -10, 5), (1, 0, 0));
+            Assert.Null(said);
+            (made, block, turn) = Plate(hole, _ => Vector(-20, -10, 5));
+            (value, said) = await After(made, (block, "length", Mm(90)));
+            Starts(value, (-20, -10, 5), (1, 0, 0)); // part-way along the longer side now
+            Assert.Null(said);
+        }
+    }
+
+    // ----- A sweep that starts near a corner
+
+    [Theory]
+    [InlineData("round")]
+    [InlineData("mitred")]
+    public async Task A_sweep_that_starts_too_near_a_corner_says_how_far_off_to_start(string corners)
+    {
+        var block = Block();
+        Node[] From(double x, Node sketch)
+        {
+            var curve = OfEdges(Edges(block, Top), Vector(x, -10, 5));
+            return [block, curve, sketch, Node("op.sweep", ("path", Ref(curve)), ("sketch", Ref(sketch)), ("profile", Choice("at-start")), ("corners", Choice(corners)), ("result", Choice("new")))];
+        }
+
+        var disc = Disc(1);
+        foreach (var x in new[] { -19.5, 19.1, 19.9989 })
+        {
+            var error = ErrorOf(await Last(From(x, disc)));
+            Assert.Equal("modeling.sweep-corner-too-tight", error.Code);
+            Assert.Contains($"starts {NumberValue.Format(20 - Math.Abs(x))} mm from one of its corners", error.Message, StringComparison.Ordinal);
+            Assert.Contains("at the corner itself, or at least 1.01 mm from it", error.Try, StringComparison.Ordinal);
+        }
+
+        // What it says to do works: at the corner, and that far from it.
+        var whole = Assert.IsType<PartValue>(await Last(From(-20, disc))).Part.Volume;
+        foreach (var x in new[] { -18.99, 18.99, 0 })
+        {
+            Assert.Equal(whole, Assert.IsType<PartValue>(await Last(From(x, disc))).Part.Volume, whole * 1e-4);
+        }
+
+        // A square one too, whose way round matters.
+        var square = Rect(1.5, 1.5);
+        whole = Assert.IsType<PartValue>(await Last(From(-20, square))).Part.Volume;
+        Assert.Equal(whole, Assert.IsType<PartValue>(await Last(From(0, square))).Part.Volume, whole * 1e-3);
+
+        // Too large for the path wherever it starts: starting elsewhere wouldn't help, so isn't said.
+        Assert.DoesNotContain("Start", ErrorOf(await Last(From(-19, Disc(12)))).Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_point_off_an_open_curve_is_asked_for_at_one_of_its_ends()
+    {
+        var line = Line((0, 0, 0), (10, 0, 0), (10, 10, 0));
+        var error = await Refused("swarf.start-off-curve", "one of its ends", line, OfEdges(Ref(line), Vector(5, 3, 0)));
+        Assert.StartsWith("Give one of its ends", error.Try, StringComparison.Ordinal);
+    }
+
     private static IEnumerable<int> TopNumbers(Func<Edge, bool> which) => new Box(40, 20, 10).Edges().Select((e, k) => (e, k)).Where(x => x.e.StartPoint().Z > 4 && x.e.EndPoint().Z > 4 && which(x.e)).Select(x => x.k);
 
     private static int UprightNumber() => new Box(40, 20, 10).Edges().Select((e, k) => (e, k))

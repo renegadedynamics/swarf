@@ -76,6 +76,19 @@ public static class Explain
             }
         }
 
+        /// <summary>What an input was given; null where that isn't known.</summary>
+        public Value? Input(string name)
+        {
+            try
+            {
+                return Inputs?[name];
+            }
+            catch (KeyNotFoundException)
+            {
+                return null;
+            }
+        }
+
         public double? Number(string name)
         {
             try
@@ -464,6 +477,17 @@ public static class Explain
         new(["op.sweep"], ["construction.sweep-folds"], _ =>
             ("The sweep folds back through itself, so its solid would be wrong, and it was refused: the profile may be too large for the path's bends, or the path may cross itself.",
              "Make the profile smaller than the path's tightest bend, or the bend gentler; and check the path doesn't cross itself.")),
+        // A curve given a Start a little way from a corner leaves a piece of its edge between the two too short for the corner's
+        // turn (Kerf says which piece, how long, and how much the turn takes). Only where that edge whole has room for the turns at
+        // both its ends, or starting at the corner wouldn't help either.
+        new(["op.sweep"], ["modeling.sweep-corner-too-tight"], c =>
+            c.Input("path") is CurveValue { Segments: [Operations.SpaceCurves.StartsHere { PartWay: true } first, .., var last] } path &&
+            c.Value("modeling.sweep-corner-too-tight", "edge") is { } edge && (edge == 0 || edge == path.Segments.Sum(s => s.Edges().Count) - 1) &&
+            c.Value("modeling.sweep-corner-too-tight", "length") is { } length && c.Value("modeling.sweep-corner-too-tight", "trimmed") is { } needs &&
+            2 * needs < first.Length + last.Length
+                ? ($"The path starts {NumberValue.Format(length)} mm from one of its corners, too near for the profile to turn the corner: the solid would fold through itself, so it was refused.",
+                   $"Change the Start of the path's Curve from edges: start at the corner itself, or at least {NumberValue.Format(Math.Floor(needs * 100 + 1) / 100)} mm from it. Or make the profile smaller.")
+                : null),
         // Kerf 0.12's sweep refusals, each where 0.11 gave a wrong volume silently (its changes, 3.4), and the axis a
         // profile keeps facing ("Keep facing", Kerf's Up frame) running along the path.
         new(["op.sweep"], ["modeling.sweep-too-tight", "modeling.sweep-corner-too-tight"], _ =>
