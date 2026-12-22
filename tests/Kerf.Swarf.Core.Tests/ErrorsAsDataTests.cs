@@ -233,6 +233,16 @@ public sealed class ErrorsAsDataTests
     }
 
     [Fact]
+    public void A_sketch_that_cant_be_offset_is_told_what_to_do_by_the_way_it_was_asked_to_go()
+    {
+        string Try(double distance) => Explain.Error("op.offset", null, new Operations.Inputs(new Dictionary<string, Value> { ["distance"] = new NumberValue(distance, Dimension.Length) }),
+            ErrorValue.From(Diagnostic.Error(new DiagnosticCode("modeling.offset-failed"), "Kerf's words."))).Try!;
+        Assert.StartsWith("Offset by less: inwards, ", Try(-0.2), StringComparison.Ordinal);
+        Assert.DoesNotContain("inwards", Try(0.2), StringComparison.Ordinal);
+        Assert.Contains("a slightly different distance", Try(0.2), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void An_approximation_Kerf_refuses_to_keep_past_its_tolerance_is_said_as_refused_with_how_far()
     {
         // Kerf 0.10.0-offline.21 (its decision 5002): an approximation kept past its tolerance where no operation watched for

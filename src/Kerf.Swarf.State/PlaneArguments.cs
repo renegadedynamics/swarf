@@ -15,15 +15,34 @@ public static class PlaneArguments
     /// <summary>The operation that moves a plane along its normal.</summary>
     public const string Offset = "plane.offset";
 
-    /// <summary>The input through which an operation's plane comes from a face, where it has one: a Sketch's, a Text's
-    /// and a Place's plane, an offset plane's plane, a plane of a face's face. What a target is filled from follows it back
+    /// <summary>The input through which an operation leads back to a solid: its plane from a face, where it has one: a Sketch's, a Text's
+    /// and a Place's plane, an offset plane's plane, a plane of a face's face; and the solid a Section cuts through or a
+    /// Project draws. What a target is filled from follows it back
     /// to the solid (C22).</summary>
     public static string? Through(string operation) => operation switch
     {
-        Flow.Sketch or "sketch.text" or "sketch.place" or Offset => "plane",
+        Flow.Sketch or "sketch.text" or "sketch.place" or "sketch.superellipse" or Offset => "plane",
         "plane.of-face" => "face",
+        // A sketch of a solid, made to go on with that solid: an outline cut into it, a boss on its section.
+        "sketch.section" or "sketch.project" => "shape",
+        // A new shape made of a sketch is on what that sketch is on.
+        "sketch.round-corners" or "sketch.chamfer-corners" or "sketch.hull" or "sketch.line-to-shape" => "sketch",
+        "sketch.full-round" => "edge",
+        "op.offset" => "shape",
         _ => null,
     };
+
+    /// <summary>The same for a node or a call as it is written: a Project leads back by whichever of its solid, its faces
+    /// or its edges it is told to draw, and a Text along a path by that path, never by the plane it has no use for then.</summary>
+    public static string? Through(string operation, IReadOnlyDictionary<string, Argument> arguments) => (operation, Chosen(arguments, "of"), Chosen(arguments, "lies")) switch
+    {
+        ("sketch.project", { } of, _) => of,
+        ("sketch.text", _, "path") => "path",
+        _ => Through(operation),
+    };
+
+    private static string? Chosen(IReadOnlyDictionary<string, Argument> arguments, string choice) =>
+        arguments.GetValueOrDefault(choice) is Literal { Value: ChoiceValue { Choice: var chosen } } ? chosen : null;
 
     /// <summary>A plane argument as what it starts from and the distance it is moved along its normal (null for none).</summary>
     public static (Argument? Base, Argument? Distance) Split(Argument? argument) =>

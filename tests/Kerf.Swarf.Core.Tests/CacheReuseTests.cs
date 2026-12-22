@@ -97,6 +97,16 @@ public sealed class CacheReuseTests
             var e = Extrude(p);
             yield return ("round corners", Graph.Of(s, p, e, Moved(e, 1)), p);
         }
+        foreach (var (operation, sizes) in new (string, (string, Argument)[])[]
+                 {
+                     ("sketch.chamfer-corners", [("length", Mm(1))]), ("sketch.hull", []), ("sketch.line-to-shape", [("width", Mm(1))]),
+                 })
+        {
+            var s = Rect(20, 10);
+            var p = Node(operation, [("sketch", Ref(s)), .. sizes]);
+            var e = Extrude(p);
+            yield return (operation, Graph.Of(s, p, e, Moved(e, 1)), p);
+        }
         {
             var plane = Node("plane.offset", ("plane", PlaneOf("XZ")), ("distance", Mm(3)));
             var b = Box(10, 10, 10);

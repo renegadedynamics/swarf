@@ -88,7 +88,7 @@ public sealed class EditSweepTests
         ["driven"] = (true, "plate, corners, eased needs which above it and everything below needs it; the run from the loop on needs everything above it and is last"),
     };
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched",
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "derived", "selected", "driven", "ruled", "merged", "sketched",
                                                 "holed", "insert-mount", "curved", "lofted", "joined"];
 
     private static Graph GraphOf(string name) => name switch
@@ -97,6 +97,7 @@ public sealed class EditSweepTests
         "lofted" => Lofted(),
         "joined" => Joined(),
         "planed" => Planed(),
+        "derived" => Derived(),
         "curved" => Curved(),
         "sketched" => Sketched(),
         "merged" => Merged(),
@@ -371,6 +372,34 @@ public sealed class EditSweepTests
     }
 
     /// <summary>
+    /// Sketches made of solids and of sketches (docs/kerf-features.md, steps 9, 8 and 5): a bored plate's top face projected,
+    /// its hull with one end rounded right across and its other corners cut, extruded; the plate's section, given a width along its lines;
+    /// and text round a circle. So every edit beside, before and to each is swept: their inputs are followed by reference
+    /// and by selector, of a solid and of a sketch.
+    /// </summary>
+    public static Graph Derived()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+
+        var plate = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(6))).WithName("plate");
+        var drill = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(20)));
+        var bored = N("op.cut", ("target", Ref(plate)), ("tool", Ref(drill))).WithName("bored");
+        var seen = N("sketch.project", ("of", Choice("faces")), ("faces", Sel.Faces(Ref(bored), ".GroupBy(Axis.Z).Last()"))).WithName("seen");
+        var hull = N("sketch.hull", ("sketch", Ref(seen))).WithName("hull");
+        var end = N("sketch.full-round", ("edge", Sel.Edges(Ref(hull), ".GroupBy(Axis.X).Last()"))).WithName("end");
+        var trimmed = N("sketch.chamfer-corners", ("sketch", Ref(end)), ("length", Mm(3))).WithName("trimmed");
+        var tab = N("op.extrude", ("profile", Ref(trimmed)), ("distance", Mm(2)), ("result", Choice("join")), ("target", Ref(bored))).WithName("tab");
+        var through = N("sketch.section", ("shape", Ref(bored)), ("plane", new Literal(PlaneValue.Named("YZ")!))).WithName("through");
+        var band = N("sketch.line-to-shape", ("sketch", Ref(through)), ("width", Mm(1))).WithName("band");
+        var ring = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(24)).WithName("ring");
+        var words = N("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(4)), ("lies", Choice("path")), ("path", Ref(ring))).WithName("words");
+        return Graph.Of(plate, drill, bored, seen, hull, end, trimmed, tab, through, band, ring, words);
+    }
+
+    /// <summary>
     /// Selections and the four operations that work on one (D4; pull request F5): a plate whose upright edges are a
     /// named selection, an Edges node, which a Fillet takes by name, so its solid is the one that node selects of; a
     /// Chamfer of that, by a selector written into it; a second solid shelled, and moved aside; a third drafted; and a
@@ -634,6 +663,15 @@ public sealed class EditSweepTests
     public async Task The_planed_graph_works()
     {
         var graph = Planed();
+        GraphFile.Read(GraphFile.Write(graph));
+        var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
+        Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));
+    }
+
+    [Fact]
+    public async Task The_derived_graph_works()
+    {
+        var graph = await Sel.Filled(Derived());
         GraphFile.Read(GraphFile.Write(graph));
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         Assert.All(graph.Nodes, n => Assert.False(results[n.Id] is ErrorValue, $"{n.Name ?? n.Operation}: {results[n.Id].Summary}"));

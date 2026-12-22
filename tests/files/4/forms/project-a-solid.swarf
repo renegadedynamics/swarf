@@ -1,0 +1,97 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "4qy9aycmdw",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "cxt6e2afhj",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "829pwhazpp",
+      "operation": "op.rotate",
+      "arguments": {
+        "shape": {
+          "node": "cxt6e2afhj"
+        },
+        "axis": {
+          "axis": "X"
+        },
+        "angle": {
+          "number": 20,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "id": "chx2pkwngi",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "4qy9aycmdw"
+        },
+        "tool": {
+          "node": "829pwhazpp"
+        }
+      }
+    },
+    {
+      "id": "h2uexi22fj",
+      "operation": "sketch.project",
+      "arguments": {
+        "shape": {
+          "node": "chx2pkwngi"
+        },
+        "plane": {
+          "plane": "XY"
+        }
+      }
+    }
+  ]
+}

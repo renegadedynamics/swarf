@@ -220,6 +220,7 @@ public sealed class SketchTakesTests
     [InlineData("Polygon")]
     [InlineData("Slot")]
     [InlineData("Rounded rectangle")]
+    [InlineData("Trapezoid")]
     public async Task Every_starter_holds_itself_to_the_origin_and_is_finished(string kind)
     {
         var text = Starters.Of(kind);
@@ -235,6 +236,7 @@ public sealed class SketchTakesTests
     [InlineData("Rectangle")]
     [InlineData("Slot")]
     [InlineData("Rounded rectangle")]
+    [InlineData("Trapezoid")]
     public async Task The_starters_with_no_entity_at_their_middle_still_give_their_centre(string kind)
     {
         // A graph that used rectangle1.centre before sketches had an origin still can: a construction point, held to it.

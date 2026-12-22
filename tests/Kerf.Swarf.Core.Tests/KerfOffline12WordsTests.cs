@@ -131,7 +131,14 @@ public sealed class KerfOffline12WordsTests
         var gaps = Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.").WithValue("exact", 0).WithValue("gaps", 2).WithValue("gaps-left", 2).WithValue("gaps-left-within-tolerance", 1));
         Assert.False(gaps.Note);
         Assert.Equal("This intersection may have tiny gaps where its faces meet (2 that Kerf couldn't close), so it may not be sound.", gaps.Message);
-        Assert.NotNull(gaps.Try);
+        Assert.StartsWith("Move the tool", gaps.Try, StringComparison.Ordinal);
+
+        // A node that makes a sketch has no tool: a size of its own to change. And several steps of one node say it once, the most of them.
+        var band = Diagnostic.Warning(code, "Left 2.").WithValue("gaps-left", 2);
+        var more = Diagnostic.Warning(code, "Left 5.").WithValue("gaps-left", 5);
+        Assert.DoesNotContain("tool", Said("sketch.hull", "Hull", band).Try, StringComparison.Ordinal);
+        var once = KerfWarnings.With(new NumberValue(1, Dimension.None), [band, more, Diagnostic.Warning(code, "Left 1.").WithValue("gaps-left", 1)]);
+        Assert.Equal("Left 5.", Assert.Single(once.Warnings).Detail);
 
         Assert.False(Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.")).Note);
     }

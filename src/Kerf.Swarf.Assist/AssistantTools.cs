@@ -1576,6 +1576,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 "Circle" => [("diameter", 20.0)],
                 "Polygon" => [("sides", 6.0), ("radius", 20.0)],
                 "Slot" => [("centres", 40.0), ("radius", 8.0)],
+                "Trapezoid" => [("width", 40.0), ("topWidth", 24.0), ("height", 20.0)],
                 _ => [("width", 40.0), ("height", 20.0), ("radius", 4.0)],
             }).Select(size => new Parameter(size.Item1, size.Item1, ValueKind.Number)
             {
@@ -1606,6 +1607,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             "Circle" => ["diameter"],
             "Polygon" => ["sides", "radius"],
             "Slot" => ["centres", "radius"],
+            "Trapezoid" => ["width", "topWidth", "height"],
             _ => ["width", "height", "radius"],
         };
         var given = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
@@ -1646,6 +1648,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             "Circle" => Core.Sketching.Starters.Circle(Of("diameter", 20)),
             "Polygon" => Core.Sketching.Starters.Polygon(sides, Of("radius", 20)),
             "Slot" => Core.Sketching.Starters.Slot(Of("centres", 40), Of("radius", 8)),
+            "Trapezoid" => Core.Sketching.Starters.Trapezoid(Of("width", 40), Of("topWidth", 24), Of("height", 20)),
             _ => Core.Sketching.Starters.RoundedRectangle(Of("width", 40), Of("height", 20), Of("radius", 4)),
         };
     }

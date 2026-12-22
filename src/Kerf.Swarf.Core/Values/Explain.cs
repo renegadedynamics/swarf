@@ -36,7 +36,8 @@ public static class Explain
         ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
         ["op.hole"] = "hole", ["op.mirror"] = "mirror", ["op.pattern-line"] = "pattern", ["op.pattern-circle"] = "pattern", ["op.pattern-path"] = "pattern",
         ["op.move"] = "move", ["op.rotate"] = "rotation", ["op.scale"] = "scale", ["curve.helix"] = "helix", ["sketch.text"] = "text",
-        ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["op.offset"] = "offset",
+        ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["sketch.chamfer-corners"] = "chamfer", ["sketch.superellipse"] = "superellipse",
+        ["sketch.hull"] = "hull", ["sketch.full-round"] = "full round", ["sketch.line-to-shape"] = "band", ["sketch.section"] = "section", ["sketch.project"] = "projection", ["op.offset"] = "offset",
         [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane",
         ["point.along"] = "point", ["point.meeting"] = "point",
         ["curve.line"] = "line", ["curve.polyline"] = "polyline", ["curve.spline"] = "spline", ["curve.of-edges"] = "curve",
@@ -162,9 +163,35 @@ public static class Explain
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
             ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : Figures(c) ?? $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
              "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
-        new(["op.fillet", "op.chamfer", "sketch.round-corners"], ["modeling.mixed-dimensions"], c =>
+        new(["op.fillet", "op.chamfer", "sketch.round-corners", "sketch.chamfer-corners"], ["modeling.mixed-dimensions"], c =>
             ($"The {c.Noun} was given a shape that mixes faces with loose points or curves.",
              "Make the points and open curves construction, or round a sketch of the faces alone.")),
+
+        // Every corner of a sketch at once (Round corners, Chamfer corners): one side too short for the two at its ends; or a size
+        // under what Kerf tells two points apart by, whose failure has the same code.
+        new(["sketch.round-corners", "sketch.chamfer-corners"], ["fillet.too-large", "fillet.unsupported-edge", "modeling.fillet-failed", "modeling.chamfer-failed"], c =>
+        {
+            var round = c.Operation == "sketch.round-corners";
+            var (size, name) = round ? ("radius", "A rounding of radius") : ("length", "A chamfer of");
+            // Whatever the size: Kerf's own words don't say so.
+            if (c.Has("fillet.unsupported-edge"))
+            {
+                return ($"Kerf can't {(round ? "round" : "cut")} a corner of the sketch with a spline or an ellipse beside it.",
+                    round ? "Draw that side with lines and arcs." : "Use Round corners instead, or draw that side with lines and arcs.");
+            }
+
+            return c.Number(size) is { } x && Math.Abs(x) < 1e-5
+                ? ($"{name} {c.Mm(size)} is too small for Kerf to make.", $"Make the {size} larger.")
+                : ($"{name} {c.Mm(size)} is too large for some of the sketch's corners: the sides beside them aren't long enough.",
+                   $"Make the {size} smaller: on a rectangle, no more than half its shorter side.");
+        }),
+        new(["sketch.full-round"], ["modeling.no-solution"], _ =>
+            ("This edge has no full round: no arc inside the shape touches it and the edge on each side of it.",
+             "Pick the edge across the end of a shape, with a longer edge on each side. For a hollow, the shape must be deeper than the scoop.")),
+        // A bend too tight for a band is refused before Kerf is asked, with the width that would do (SketchShapes.Band).
+        new(["sketch.line-to-shape"], ["kerf.invalid-result", "modeling.*", "construction.*", "sweep.*", "boolean.*"], c =>
+            ($"Kerf couldn't make a band {c.Mm("width")} wide of these lines.",
+             "Try a slightly different width, or give some of the lines a Line to shape of their own.")),
 
         // A shell or thickening that can't be made. Faces that meet (Kerf 0.10.0) carry how thick a wall can be: a limit
         // where Kerf proved it, else a bound past which none can be, and less may still fail.
@@ -276,7 +303,11 @@ public static class Explain
                    "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
         new(["op.offset"], ["modeling.offset-failed", "offset.*"], c =>
             ($"The sketch couldn't be offset by {c.Mm("distance")}.",
-             "Offset by less: inwards, the outline can't shrink past its narrowest part.")),
+             // Outwards nothing is in the way but Kerf's own following of a curve.
+             (c.Number("distance") is > 0
+                 ? "Kerf couldn't follow one of its curves that far out: try a slightly different distance, or draw that curve with arcs and lines. "
+                 : "Offset by less: inwards, the outline can't shrink past its narrowest part, nor a curve past its tightest bend. ") +
+             "A Line to shape can be given another Width instead.")),
 
         // A draft.
         new(["op.draft"], ["modeling.draft-failed", "draft.*", "feature.*"], c =>
@@ -506,7 +537,7 @@ public static class Explain
         // Text.
         new(["sketch.text"], ["font.missing-glyph"], _ => ("The font has no shape for some of the characters.", "Choose a font that has them, or leave them out.")),
         new(["sketch.text"], ["font.text-empty"], _ => ("The text has nothing to draw.", "Give it some letters.")),
-        new(["sketch.text"], ["font.*"], _ => ("The font can't be read.", "Choose another font.")),
+        new(["sketch.text"], ["font.*"], _ => ("The font can't be read.", "Choose another font: a .ttf, .otf or .ttc file whose letters are outlines.")),
 
         // A box Kerf couldn't measure to a usable size (Kerf 0.10.0-offline.24, its decision 5503, the owner's 1% rule):
         // only an enclosure, larger than the part by an amount nobody knows, which Kerf refuses to give as a box. Swarf reads
@@ -618,7 +649,10 @@ public static class Explain
             : c.Value("boolean.made-again-closed", "gaps-left") is { } gapsLeft && gapsLeft > 0 && c.Value("boolean.made-again-closed", "gaps-left-within-tolerance") == gapsLeft
             ? ($"Kerf made this {c.Noun} a second way, to close tiny gaps where faces met, and checked it: it is sound, the {NumberValue.Format(gapsLeft)} it left each well within the tolerance its corners are held to.", null)
             : ($"This {c.Noun} may have tiny gaps where its faces meet{(c.Value("boolean.made-again-closed", "gaps-left") is { } left && left > 0 ? $" ({NumberValue.Format(left)} that Kerf couldn't close)" : "")}, so it may not be sound.",
-               "Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part.")),
+               // A node that makes a sketch has no tool to move.
+               c.Operation.StartsWith("sketch.", StringComparison.Ordinal) || c.Operation == "op.offset"
+                   ? "Make one of its sizes slightly different (0.01 mm will do), so what only grazes clearly crosses or clearly parts."
+                   : "Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part.")),
         // A fillet or chamfer wider than a face beside its edge (Kerf 0.12, its decision 3183), which Kerf refused before or
         // built wrong: built as if the face went on, cut where the part is, the face gone where it ran past; `limit` is the
         // largest size that keeps the face.
@@ -670,7 +704,7 @@ public static class Explain
         new([], ["modeling.curves-left-out"], c =>
             ($"Some curves enclose nothing and were left out of the {c.Noun}.", "Close the gap in the outline they belong to, or make them construction.")),
         new([], ["modeling.loop-touches-itself"], _ => ("An outline touches itself, so it bounds no single face.", "Draw it as two outlines, or use a Regions node.")),
-        new([], ["font.substituted"], _ => ("The font asked for isn't installed, so another was used.", "Choose a font that's installed.")),
+        new([], ["font.substituted"], _ => ("The font asked for isn't installed, or not in that style, so another was used.", "Choose a font and a style that are installed, or give the font's file.")),
         new([], ["modeling.no-history"], _ =>
             ("Swarf can't tell which operation made this shape, so what it made new selects nothing.", "Select by position or kind instead.")),
         new([], ["sketching.redundant"], c =>

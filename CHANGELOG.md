@@ -9,6 +9,20 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **Text along a path, and in a font from a file.** A Text can follow a sketch's line, arc or spline, or go round a closed
+  shape: on it, astride it or under it, and on the inside, reading from left to right. Its font can be a file (.ttf, .otf or .ttc; drop one on
+  the window), kept in the document, so it looks the same on another computer and in the browser.
+- **More shapes in sketches.** **Chamfer corners** beside Round corners; a **Trapezoid** starter; **Superellipse**, a squircle;
+  **Hull**, the shape a band stretched round everything drawn would make; **Full round**, the end of a shape rounded or
+  scooped right across; and **Line to shape**, which gives lines and curves a width, with sharp or round corners and ends.
+- **Text read from right to left warns.** Kerf sets every letter from left to right in the order typed, so Hebrew
+  and the like may read backwards, on a plane as along a path; until now nothing said so.
+- **Section: a sketch from a plane through a solid.** The cut as faces on the plane, holes as holes, to extrude, offset or
+  measure. A plane that misses the solid says by how much; one that only touches it says so; and one along a face at a
+  step, where the section changes, warns.
+- **Project: a solid's outline on a plane, as a sketch.** The filled shape of a solid or of picked faces (its shadow, with a
+  hole where you can see right through), or every line of it, or the edges you pick. Pick faces or edges in the view and
+  choose **Project to a sketch**.
 - **Points taken from geometry.** Point along a curve is part of the way, or a distance, along an edge or a curve. Point
   where a curve meets a face is where an edge or a curve passes through one; where it does so more than once, it lists the
   places until you choose which. Use either wherever a point goes: a Hole's At, a Move, an axis through a point.
@@ -89,6 +103,13 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Exported C# refuses a STEP that holds no solid**, as Import STEP does.
 - **Exported C#: a Split that misses says so,** as the node does: an error where nothing is on the side kept, a warning
   where nothing was split off.
+
+### Fixed
+
+- **Round corners keeps a hole made of two curves.** Kerf filled in a drop-shaped hole with one corner without a word. What
+  Round corners and Chamfer corners make is now checked against the sketch: such a hole is rounded rightly, and a wrong
+  result is an error, never shown.
+- **Every closed path takes regions metres across.** Kerf couldn't settle on a point inside one, and the node failed.
 
 ## 0.12.0 (not yet released)
 

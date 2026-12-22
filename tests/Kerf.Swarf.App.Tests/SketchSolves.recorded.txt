@@ -2169,6 +2169,129 @@ left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
 mid geometry.point: {at=(20, 10, 0), free="x, y"}
 a constraint.name: error swarf.point-off-sketch "The point named a isn't on the sketch: no edge of its faces, no open curve and no point of its own is there." try "A construction line, a centre, or a corner since rounded is no part of the sketch. Name a point that is, or take the name away." detail "" cause #16 where []
 results for 17 nodes
+
+== starter Trapezoid: sketch 1
+sketch: sketch 1 faces, 4 edges, area 640, "sketch, 1 face, 640 mm²" parts [bottom={end=(20, -10, 0), length=40 Length, start=(-20, -10, 0)}, centre={at=(0, 0, 0)}, height=20 Length, left={end=(-20, -10, 0), length=21.540659228538015 Length, start=(-12, 10, 0)}, middle={end=(0, 10, 0), length=20 Length, start=(0, -10, 0)}, right={end=(12, 10, 0), length=21.540659228538015 Length, start=(20, -10, 0)}, top={end=(-12, 10, 0), length=24 Length, start=(12, 10, 0)}, topWidth=24 Length, width=40 Length]
+bottom geometry.line: {end=(20, -10, 0), length=40 Length, start=(-20, -10, 0)}
+right geometry.line: {end=(12, 10, 0), length=21.540659228538015 Length, start=(20, -10, 0)}
+top geometry.line: {end=(-12, 10, 0), length=24 Length, start=(12, 10, 0)}
+left geometry.line: {end=(-20, -10, 0), length=21.540659228538015 Length, start=(-12, 10, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+middle geometry.line: {end=(0, 10, 0), length=20 Length, start=(0, -10, 0)}
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.midpoint: True
+- constraint.midpoint: True
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+- constraint.midpoint: True
+width dimension.length: 40 Length
+topWidth dimension.length: 24 Length
+height dimension.length: 20 Length
+results for 20 nodes
+
+== kept 4/forms/full-round-hollow.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+
+== kept 4/forms/hull-of-two-shapes.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 50.26548245743669, "sketch, 1 face, 50.2655 mm²" parts [circle={center=(0, 0, 0), radius=4 Length}, diameter=8 Length]
+circle geometry.circle: {center=(0, 0, 0), radius=4 Length}
+- constraint.coincident: True
+diameter dimension.diameter: 8 Length
+results for 3 nodes
+
+== kept 4/forms/line-to-shape-round.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(30, 0, 0), length=30 Length, start=(0, 0, 0)}, b={end=(30, 20, 0), length=20 Length, start=(30, 0, 0)}]
+a geometry.line: {end=(30, 0, 0), length=30 Length, start=(0, 0, 0)}
+b geometry.line: {end=(30, 20, 0), length=20 Length, start=(30, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+
+== kept 4/forms/text-round-a-circle.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 1256.6370614359173, "sketch, 1 face, 1256.6371 mm²" parts [circle={center=(0, 0, 0), radius=20 Length}, diameter=40 Length]
+circle geometry.circle: {center=(0, 0, 0), radius=20 Length}
+- constraint.coincident: True
+diameter dimension.diameter: 40 Length
+results for 3 nodes
+
+== kept 4/operations/sketch.chamfer-corners.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+
+== kept 4/operations/sketch.hull.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+
+== kept 4/operations/sketch.line-to-shape.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+
 == kept 4/forms/sweep-facing-a-rail.swarf: sketch 1
 sketch: sketch 1 faces, 4 edges, area 32, "sketch, 1 face, 32 mm²" parts [bottom={end=(4, -2, 0), length=8 Length, start=(-4, -2, 0)}, centre={at=(0, 0, 0)}, height=4 Length, left={end=(-4, -2, 0), length=4 Length, start=(-4, 2, 0)}, right={end=(4, 2, 0), length=4 Length, start=(4, -2, 0)}, top={end=(-4, 2, 0), length=8 Length, start=(4, 2, 0)}, width=8 Length]
 bottom geometry.line: {end=(4, -2, 0), length=8 Length, start=(-4, -2, 0)}

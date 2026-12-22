@@ -72,9 +72,16 @@ public static class PaletteSynonyms
 
         // ----- Sketches
         ["sketch.drawn"] = ["draw", "drawing", "2d", "profile", "constrain", "constraint", "dimension", "parametric sketch"],
-        ["sketch.text"] = ["label", "letters", "lettering", "font", "words", "emboss", "engrave", "inscription", "logo"],
+        ["sketch.text"] = ["label", "letters", "lettering", "font", "words", "emboss", "engrave", "inscription", "logo", "text on a curve", "curved text", "text on a path", "text round a circle", "ttf", "otf", "font file"],
         ["op.offset"] = ["inset", "outset", "grow", "shrink", "outline", "offset sketch"],
+        ["sketch.section"] = ["cross-section", "cross section", "slice as a sketch", "cut profile", "intersect with a plane"],
+        ["sketch.project"] = ["projection", "silhouette", "shadow", "outline of a solid", "edges to sketch", "convert entities", "include geometry", "trace a solid"],
         ["sketch.round-corners"] = ["fillet corners", "sketch fillet", "radius corners"],
+        ["sketch.chamfer-corners"] = ["bevel corners", "sketch chamfer", "cut corners"],
+        ["sketch.superellipse"] = ["squircle", "soft square", "super ellipse"],
+        ["sketch.hull"] = ["convex hull", "wrap round", "rubber band", "belt round", "shrink wrap"],
+        ["sketch.full-round"] = ["round end", "round nose", "round over", "full fillet"],
+        ["sketch.line-to-shape"] = ["thicken a line", "stroke", "offset both sides", "trace a line", "wall from a line", "expand line", "slot along a path"],
         ["sketch.place"] = ["place on a plane", "place on a face", "sketch on face", "on a face", "face sketch", "sketch plane", "put on"],
         ["plane.offset"] = ["workplane", "work plane", "construction plane", "datum plane", "reference plane", "plane"],
         ["plane.of-face"] = ["workplane", "work plane", "face plane", "datum plane", "plane on face"],
@@ -95,6 +102,7 @@ public static class PaletteSynonyms
         ["Circle"] = ["disc", "disk"],
         ["Polygon"] = ["hexagon", "hex", "triangle", "octagon", "pentagon", "nut"],
         ["Slot"] = ["obround", "stadium", "oblong", "elongated hole"],
+        ["Trapezoid"] = ["trapezium", "tapered rectangle", "keystone", "dovetail"],
         ["Rounded rectangle"] = ["rounded square", "rounded box", "pill"],
 
         // ----- Sketch mode's tools

@@ -39,6 +39,11 @@ public static class ImportFiles
         [".png"] = Operations.BuiltIn.ImportImageId,
         [".jpg"] = Operations.BuiltIn.ImportImageId,
         [".jpeg"] = Operations.BuiltIn.ImportImageId,
+        // A font is brought in as a Text in it.
+        [".ttf"] = Operations.BuiltIn.TextId,
+        [".otf"] = Operations.BuiltIn.TextId,
+        [".ttc"] = Operations.BuiltIn.TextId,
+        [".otc"] = Operations.BuiltIn.TextId,
     };
 
     /// <summary>The operation that imports a file of this name, by its extension in any case; null for a kind Swarf doesn't
@@ -47,7 +52,7 @@ public static class ImportFiles
         Kinds.GetValueOrDefault(System.IO.Path.GetExtension(fileName).ToLowerInvariant());
 
     /// <summary>The words for the kinds Swarf imports, for a message.</summary>
-    public const string KindsSaid = "STEP (.step, .stp), FreeCAD documents (.FCStd), BREP (.brep, .brp), STL (.stl), 3MF (.3mf), glTF (.glb, .gltf), SVG (.svg), DXF (.dxf) and pictures to draw over (.png, .jpg)";
+    public const string KindsSaid = "STEP (.step, .stp), FreeCAD documents (.FCStd), BREP (.brep, .brp), STL (.stl), 3MF (.3mf), glTF (.glb, .gltf), SVG (.svg), DXF (.dxf), pictures to draw over (.png, .jpg) and fonts for Text (.ttf, .otf, .ttc)";
 
     /// <summary>A file's hash as the document holds it: <c>sha256:</c> and 64 lower-case hexadecimal digits.</summary>
     public static string Hash(ReadOnlySpan<byte> bytes) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));

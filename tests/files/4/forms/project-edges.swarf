@@ -1,0 +1,129 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "kf9k69wn4a",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "w3s7pxxufi",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "jmt599zetf",
+      "operation": "op.rotate",
+      "arguments": {
+        "shape": {
+          "node": "w3s7pxxufi"
+        },
+        "axis": {
+          "axis": "X"
+        },
+        "angle": {
+          "number": 20,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "id": "x6e7ca93k8",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "kf9k69wn4a"
+        },
+        "tool": {
+          "node": "jmt599zetf"
+        }
+      }
+    },
+    {
+      "id": "qkzsbi26ri",
+      "operation": "sketch.project",
+      "arguments": {
+        "of": {
+          "choice": "edges"
+        },
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "x6e7ca93k8"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 5,
+            "types": [
+              "ellipse",
+              "line"
+            ],
+            "shape": {"centre": [0, 0, 3], "size": [30, 20, 6], "mean": [0.8, -0.2184, 3]},
+            "elements": [
+              {"type": "line", "at": [-15, 0, 6], "size": [0, 20, 0], "measure": 20, "facing": [[-1, 0, 0], [0, 0, 1]]},
+              {"type": "line", "at": [0, -10, 6], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]},
+              {"type": "line", "at": [0, 10, 6], "size": [30, 0, 0], "measure": 30, "facing": [[0, 0, 1], [0, 1, 0]]},
+              {"type": "line", "at": [15, 0, 6], "size": [0, 20, 0], "measure": 20, "facing": [[0, 0, 1], [1, 0, 0]]},
+              {"type": "ellipse", "at": [-4, -2.1838, 6], "size": [8, 8.5134, 0], "measure": 25.9455, "facing": [[0, 0, 1], [1, 0, 0]]}
+            ]
+          }
+        },
+        "plane": {
+          "plane": "XY"
+        }
+      }
+    }
+  ]
+}
