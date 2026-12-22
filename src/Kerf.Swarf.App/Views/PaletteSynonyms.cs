@@ -52,7 +52,7 @@ public static class PaletteSynonyms
         ["op.thicken"] = ["solidify", "plate", "skin", "offset surface", "thicken one way"],
         ["op.split"] = ["slice", "divide", "separate", "bisect", "lid", "in half", "split by face", "split body", "cut along a surface"],
         ["op.revolve"] = ["lathe", "spin", "rotate extrude", "rotate_extrude", "groove", "turned"],
-        ["op.loft"] = ["blend", "transition", "morph", "ruled", "nose cone", "tangent loft", "curvature continuous", "loft to a point", "seam", "connectors", "loft vertices", "twist"],
+        ["op.loft"] = ["blend", "transition", "morph", "ruled", "nose cone", "tangent loft", "curvature continuous", "loft to a point", "seam", "connectors", "loft vertices", "twist", "rail", "guide curve", "guide rail", "centreline", "centerline", "spine", "closed loft", "ring"],
         ["sketch.name-point"] = ["tag", "label a corner", "loft connector", "seam", "loft point", "vertex name", "match points"],
         ["op.sweep"] = ["pipe", "tube", "follow path", "handle", "rail"],
 

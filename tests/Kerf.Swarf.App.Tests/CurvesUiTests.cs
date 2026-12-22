@@ -239,6 +239,48 @@ public sealed class CurvesUiTests
         window.Close();
     }
 
+    /// <summary>A loft's Rails (step 12b of docs/kerf-features.md): curves chosen by name, a row each, and one more added from
+    /// a box; none of it there until Follow asks for rails.</summary>
+    [AvaloniaFact]
+    public async Task Rails_are_chosen_added_moved_and_taken_out_in_the_inspector()
+    {
+        var (window, view) = Open();
+        var square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20)).WithName("square");
+        Node At(double z) => N("op.move", ("shape", Ref(square)), ("by", Literals.Vector(0, 0, z)));
+        Node Bow(string name, double way) => N("curve.spline", ("points", Points(Literals.Vector(10 * way, 10, 0), Literals.Vector(14 * way, 14, 15), Literals.Vector(10 * way, 10, 30)))).WithName(name);
+        var (left, right) = (Bow("left", -1), Bow("right", 1));
+        var through = N("value.list").WithName("through").WithBlocks(Core.Graphs.Block.Of("items", At(0), At(30)));
+        var loft = N("op.loft", ("sections", Ref(through)));
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(square, left, right, through, loft), "hull.swarf") with { Selected = loft.Id });
+        await Settle(view);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Control>(), c => c.Name is "Add.rails" or "Source.rails" or "Source.centreline");
+
+        view.Store.Dispatch(s => Commands.SetArgument(s, loft.Id, "follow", Choice("rails")));
+        await Settle(view);
+        Assert.IsType<ErrorValue>(view.Store.State.ResultOf(loft.Id));
+        async Task Choose(string box, string name)
+        {
+            var combo = Find<ComboBox>(view, box);
+            combo.SelectedItem = combo.Items.Cast<object>().Single(i => i.ToString()!.Contains(name, StringComparison.Ordinal));
+            await Settle(view);
+        }
+
+        string Rails() => NodeText.Argument(view.Store.State.Graph, Registry, loft.Id, view.Store.State.Graph[loft.Id].Arguments["rails"], nameBefore: true);
+        await Choose("Add.rails", "right");
+        Assert.Equal("[@right]", Rails());
+        Assert.IsType<PartValue>(view.Store.State.ResultOf(loft.Id));
+        await Choose("Add.rails", "left");
+        Assert.Equal("[@right, @left]", Rails());
+        await Press(view, "Up.rails.1");
+        Assert.Equal("[@left, @right]", Rails());
+        await Press(view, "Remove.rails.0");
+        Assert.Equal("[@right]", Rails());
+        await Choose("Source.rails.0", "left");
+        Assert.Equal("[@left]", Rails());
+        Assert.IsType<PartValue>(view.Store.State.ResultOf(loft.Id));
+        window.Close();
+    }
+
     [AvaloniaFact]
     public async Task A_selected_point_is_marked_on_the_shape_above_it()
     {
