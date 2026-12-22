@@ -15,6 +15,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Curves in space.** Line in space, Polyline, and Curve through points (a spline, open or closed, its ends free or set
   along a direction) give paths that needn't lie in a plane. Curve from edges makes picked edges one curve. Sweep along
   them, put copies along them, or put points on them.
+- **A curve or a point that changes ends says so.** Point along a curve and Curve from edges remember where picked edges
+  start and which way they run, and Point where a curve meets a face remembers which place it took, of how many. An edit
+  that changes either gives a warning naming both places, with a button to accept it, and so does the exported C#.
 - **Lists of points** are typed in the inspector, a row each: lengths, expressions, or a point from another node.
 
 ## 0.12.0 (not yet released)

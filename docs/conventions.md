@@ -9445,7 +9445,41 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   that faces no way is refused. A Pattern along a path still starts edges nearest its solid, having one to be near.
 - **Several meetings are never picked from in silence:** the node is an error listing each, numbered from the curve's
   start, until **Which** says the first, the last or a number. A curve that lies in the face has no one point there and
-  is refused, whatever Which says; one that only touches it is used with a warning.
+  is refused, whatever Which says; one that only touches it is used with a warning, at a corner of the curve too. Whether
+  it lies in the face or only passes within a micron of it is judged by how far it has left it part-way, never by the
+  length of the stretch, so a short line in the face is refused and a tangent of a large cylinder isn't.
+- **No point is given that isn't on both.** Kerf 0.12.1 puts a meeting at a closed edge's own seam half-way round it, so
+  Swarf asks about a closed edge by halves, and looks at every point it is given: one off the curve or the face by more than
+  0.01 mm is an error (`swarf.meeting-unsure`), not a point.
+- **What a rule took is remembered** (22 December 2026, after the review): the start and way of picked edges
+  (`point.along`, `curve.of-edges`) and which of several meetings was taken are chosen by a rule from where things lie, so a
+  small edit can change them. **The node still follows its rule, and says when what it gives has changed**
+  (`swarf.selection-changed`, in its own words, naming both places), as a selector does (C14); warning only near a tie would
+  miss an edit that jumps over one, and warn for ever of a part made level on purpose.
+  - *One machinery.* A node of an operation that `Takes` something holds a memory, `Node.Taken`: a `Selector` that selects
+    `places`, with no shape or steps of its own. So it is owed, paid, kept for each pass and call, copied, undone, remembered
+    anew, noted as not checked and carried on to what is made from it by the code that does so for a selection. It is on the
+    node and not on the edges' selector because the edges may come from another node, a sketch or a function's input, and a
+    meeting depends on the curve and the face both. In the file it is the node's `taken`: `expect` (or `unset`) and `cases`,
+    an expectation holding `places` and which was `chosen`.
+  - *A new choice is remembered afresh:* another edge, another face, **From the other end**, **Which** or its number
+    (`Operation.Takes`). A reference only followed to where an edit moved it isn't one.
+  - *A flip is told from a move by the whole run, not by where its start is.* Places an even share along it are remembered
+    (five for an open run, eight round a loop). They are compared with the run as it is now, and with the run as it would be
+    the other way round, or started from each other place or corner: each taken about its own middle and stretched along each
+    axis as fits best, never turned over. Moved, resized or stretched, a run still fits itself best and nothing is said;
+    flipped, it fits its reverse. Where its shape was turned a quarter turn, the places are turned with it first. An open run
+    turned so far that neither way is plainly it says that it can't be told.
+  - *Read as turned:* a loop whose two sides change places exactly (40 by 20 made 20 by 40) can't be told from one turned a
+    quarter, which starts at another corner of the part, so it says so, as a selector's elements are read then (D6).
+  - *Not seen:* a level run turned half a turn, or a round loop spun, starts at the place in the model that it did, on
+    another part of the edge, and says nothing: the rule is about the model, and it gave the same answer.
+  - *Meetings* warn whenever there are more or fewer than there were; and, with as many, when the one taken isn't nearest to
+    where the one of its number was, and the other way about, once the face's shape is followed. Beyond 256, only how many
+    there were is remembered.
+  - *Nothing chosen, nothing said:* a curve that was made or drawn, and Which **The only one**, hold `made`.
+  - *Not yet:* a Sweep or a Pattern along a path given edges straight from a solid doesn't remember their start. A Curve from
+    edges between them does.
 
 *Proposed* (22 December 2026, step 11 of docs/kerf-features.md): **curves in space, and a list of points.**
 
@@ -9461,8 +9495,15 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
 - **Refused, by the points' numbers:** too few (`swarf.too-few-points`), two together that follow each other
   (`swarf.points-together`, nearer than 0.0001 mm), a closed curve whose first point is given again, a polyline that ends
   where it starts but is Open. Edges that don't join, or that branch, are refused saying where.
+- **A two-point curve with one end given a way** has its free end left straight, as a free end of more points is. Kerf
+  0.12.1 gives that end no way at all (a zero derivative), which no sweep can start or end on, and the limit along the curve
+  isn't one a sweep takes; so Swarf gives Kerf the way there that makes the end free (three times the chord less the given
+  way, at the chord's length).
+- **A Sweep starts where the curve says,** in Kerf's wire too: joined in the curve's own order, not as Kerf's joining finds
+  its edges, which starts a cut rim at its seam.
 - **Made, with a warning:** a curve that crosses, touches or doubles back over itself (`swarf.curve-crosses-itself`,
-  saying where). It is a curve, and right as one; a sweep along it is what fails, and Kerf refuses that.
+  saying where). It is a curve, and right as one; a sweep along it is what fails, and Kerf refuses that: one that turns
+  straight back on itself, naming where.
 - **A polyline keeps its corners:** one straight segment a leg, for the Sweep's Corners to join.
 
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is

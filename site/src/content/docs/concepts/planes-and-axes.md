@@ -95,6 +95,12 @@ At, a [Move](/swarf/reference/operations/placing/op-move/), an axis through a po
 starts at its lower end; a level one, at the end towards −X, or else −Y. A closed loop starts at its point furthest towards
 +X and runs anticlockwise seen from above. **From the other end** measures the other way.
 
+**If an edit changes that,** the node says so. Tip a sloping edge the other way, and its lower end is its other end; add a
+wall before the place you chose, and the second meeting is another one. The node still gives the point by its rule, with a
+warning that says where it was and where it is. If it's right, click **Remember where it starts** (or **Remember this
+place**) in the inspector. If not, turn on **From the other end**, or choose another place with **Which**. Moving a part,
+resizing it or turning it by a quarter doesn't set this off unless the edge really does start at its other end.
+
 ## How a face stands for a plane
 
 A plane has an origin and directions in it, X and Y, as well as a normal: a sketch on it is drawn in them, its own origin at the plane's. Swarf
