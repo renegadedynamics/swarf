@@ -121,7 +121,7 @@ public sealed partial class Inspector
                         return true;
                     });
                     return null;
-                }, name));
+                }, name, $"point {k + 1}"));
             }
             else if (item is Missing gone)
             {

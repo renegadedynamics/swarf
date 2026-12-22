@@ -112,6 +112,11 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
         return [.. ExportSweep.KeptFiles(root).Where((f, i) => !Threaded(root, f) && (all || i % 10 == 0 || JoinsMovedParts(root, f)))];
     }
 
+    // As many faces and edges, and the same volume and area to a part in a million.
+    private static bool SameSolid(Value? a, Value? b) =>
+        a is PartValue { Part: var x } && b is PartValue { Part: var y } && x.Faces().Count == y.Faces().Count && x.Edges().Count == y.Edges().Count &&
+        Math.Abs(x.Volume - y.Volume) <= 1e-6 * x.Volume && Math.Abs(x.Area - y.Area) <= 1e-6 * x.Area;
+
     [Theory]
     [MemberData(nameof(Placed))]
     public async Task Every_solid_turned_and_moved_exports_closed_wherever_it_was_unmoved(string which, string placement)
@@ -148,6 +153,7 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
             {
                 var name = $"{file}, {label}";
                 var baseline = unmoved.Value;
+                Value? joinedDrawn = null;
                 if (baselineNodes is not null)
                 {
                     var drawn = graph with { Nodes = Schematiq.Collections.SchematiqList.Create<Node>([.. graph.Nodes, .. baselineNodes]) };
@@ -167,6 +173,7 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
                     }
 
                     baseline = joinedFirst;
+                    joinedDrawn = drawnResults[baselineNodes[^1].Id];
                 }
 
                 var variant = graph with { Nodes = Schematiq.Collections.SchematiqList.Create<Node>([.. graph.Nodes, .. nodes]) };
@@ -198,9 +205,11 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
                     }
 
                     // The same triangles, moved; for the Join, two Booleans made where the parts stood differently, which Kerf
-                    // may lay a little otherwise across a helical face (an M5 thread: 5,374 triangles and 5,376, the same 111
-                    // faces, edges and volume, the weld dropping none of either), so within a thousandth.
-                    if (baselineNodes is null ? was.Triangles != now.Triangles : Math.Abs(was.Triangles - now.Triangles) > was.Triangles / 1000)
+                    // may lay a little otherwise across a curved face (an M5 thread: 5,374 triangles and 5,376, the same 111
+                    // faces, edges and volume, the weld dropping none of either), so within a thousandth, or past that only
+                    // where the two are the same solid by Kerf's own measure (a bar along a bent path: 1,894 and 1,910).
+                    if (baselineNodes is null ? was.Triangles != now.Triangles
+                            : Math.Abs(was.Triangles - now.Triangles) > was.Triangles / 1000 && !SameSolid(joinedDrawn, moved[nodes[^1].Id]))
                     {
                         failures.Add($"{name}: its {format} has {now.Triangles} triangles, where its baseline's has {was.Triangles}");
                     }

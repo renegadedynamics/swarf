@@ -96,7 +96,7 @@ public sealed class PartTurnTests
     {
         foreach (var angle in new[] { 360.0, 90 })
         {
-            Node Ball(bool centred) => Of("part.sphere", angle, centred).WithArgument("from", Deg(from)).WithArgument("to", Deg(to));
+            Node Ball(bool centred) => Of("part.sphere", angle, centred).WithArgument("from-latitude", Deg(from)).WithArgument("to-latitude", Deg(to));
             var (standing, centred) = (PartOf(await Last(Ball(false))), PartOf(await Last(Ball(true))));
             Assert.Equal(Between(10, from, to) * angle / 360, standing.Volume, 5);
             Assert.Equal(standing.Volume, centred.Volume, 9);
@@ -117,7 +117,7 @@ public sealed class PartTurnTests
     [InlineData(89.97, 90)]
     public async Task Latitudes_with_nothing_between_them_are_refused(double from, double to)
     {
-        var error = ErrorOf(await Last(Of("part.sphere", null).WithArgument("from", Deg(from)).WithArgument("to", Deg(to))));
+        var error = ErrorOf(await Last(Of("part.sphere", null).WithArgument("from-latitude", Deg(from)).WithArgument("to-latitude", Deg(to))));
         Assert.Equal("swarf.sphere-latitudes", error.Code);
     }
 
@@ -128,7 +128,7 @@ public sealed class PartTurnTests
     {
         // 0.0000097 mm high on a 20 mm ball: a cap's volume is π h² (3r - h) / 3.
         var h = 10 * (1 - Math.Sin(89.92 * Math.PI / 180));
-        var cap = PartOf(await Last(Of("part.sphere", null).WithArgument("from", Deg(from)).WithArgument("to", Deg(to))));
+        var cap = PartOf(await Last(Of("part.sphere", null).WithArgument("from-latitude", Deg(from)).WithArgument("to-latitude", Deg(to))));
         Assert.Equal(1, cap.Volume / (Math.PI * h * h * (30 - h) / 3), 6);
     }
 
