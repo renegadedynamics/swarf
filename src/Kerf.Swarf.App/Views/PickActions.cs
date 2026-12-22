@@ -244,7 +244,8 @@ public static class PickActions
     {
         const string id = "name-corner", label = "Name this corner", icon = "circle-dot";
         var edges = sketch.Edges();
-        var (corner, why) = Core.Sketching.PointNames.CornerOf(picks.Numbers.Where(n => n >= 0 && n < edges.Count).Select(n => edges[n]));
+        var picked = picks.Numbers.Where(n => n >= 0 && n < edges.Count).Select(n => edges[n]).ToList();
+        var (corner, why) = Core.Sketching.PointNames.CornerOf(picked);
         if (corner is not { } at)
         {
             return new(id, label, icon, () => { }, sketching ?? why);
@@ -253,7 +254,7 @@ public static class PickActions
         return new(id, label, icon, () => store.Dispatch(st =>
         {
             var (steps, selected) = rule();
-            return SketchCommands.NameCorner(st, store.Registry, picks.Source, at, steps, selected);
+            return SketchCommands.NameCorner(st, store.Registry, picks.Source, at, picked, steps, selected);
         }), sketching, Toolbar: "Name corner");
     }
 

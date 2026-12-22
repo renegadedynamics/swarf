@@ -133,6 +133,64 @@ public sealed class SketchNameTests
         Assert.Contains("tip: name a.end", Text(other.State));
     }
 
+    // A rectangle 40 by 20 from the origin, line by line, and held nowhere, so what else is at its corner isn't joined to it.
+    private static string Loose(double width) => $"line bottom (0, 0) ({width}, 0)\nline right ({width}, 0) ({width}, 20)\nline top ({width}, 20) (0, 20)\nline left (0, 20) (0, 0)";
+
+    [Theory]
+    [InlineData("line mid (40, 0) (40, 60) construction", "mid.start")]
+    [InlineData("circle guide (40, 0) 5 construction", "guide.center")]
+    [InlineData("point hole (40, 0)", "hole")]
+    public async Task A_corner_is_named_by_its_own_line_and_not_by_what_else_lies_there(string first, string other)
+    {
+        // By its two edges in the view.
+        var sketch = SketchNodes.Create(first + "\n" + Loose(40));
+        var store = await Open(false, sketch);
+        Name(store, Corner(store, sketch, 40, 0)).Invoke(_ => { });
+        await store.Settle();
+        Assert.Matches("a: name (bottom.end|right.start)", Text(store.State));
+
+        // And in sketch mode, with the other point the one selected.
+        var drawing = await Open(true, SketchNodes.Create(first + "\n" + Loose(40)));
+        drawing.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, [other]));
+        drawing.Dispatch(s => SketchCommands.Apply(s, Registry, SketchCommands.NameOffer));
+        await drawing.Settle();
+        Assert.Matches("a: name (bottom.end|right.start)", Text(drawing.State));
+
+        // Where nothing of the sketch ends, the point selected is the one.
+        var alone = await Open(true, SketchNodes.Create("circle c (0, 0) 8\npoint p (0, 8) construction\non p c"));
+        alone.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["p"]));
+        alone.Dispatch(s => SketchCommands.Apply(s, Registry, SketchCommands.NameOffer));
+        await alone.Settle();
+        Assert.Contains("a: name p", Text(alone.State));
+    }
+
+    [Fact]
+    public async Task A_corner_named_already_isnt_named_again_unasked_by_its_other_line_nor_after_a_name_a_point()
+    {
+        var store = await Open(true, SketchNodes.Create(Loose(40) + "\na: name bottom.end"));
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["right.start"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, SketchCommands.NameOffer));
+        Assert.True(store.State.Sketching!.Said!.Problem);
+        Assert.Contains("named a already", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("b: name", Text(store.State));
+
+        // Duplicating the name is how to ask for a second there: one corner that opens to two.
+        store.Dispatch(s => Commands.Duplicate(s, Registry, SketchNodes.NodesOf(s.Graph.Nodes[0]).First(n => n.Name == "a").Id));
+        await store.Settle();
+        Assert.Equal(2, Assert.IsType<SketchValue>(store.State.Results[store.State.Graph.Nodes[0].Id]).Sketch.Tags.Count);
+
+        var drawn = SketchNodes.Create(Loose(40));
+        var scaled = Node.Create("op.scale", 1, ("shape", new NodeReference(drawn.Id)), ("factor", new Literal(new NumberValue(2, Dimension.None))));
+        var after = await Open(false, drawn, scaled);
+        string? refused = null;
+        after.Store.Refused += said => refused = said;
+        Name(after, Corner(after, scaled, 80, 0)).Invoke(_ => { });
+        await after.Settle();
+        Name(after, Corner(after, after.State.Graph.Nodes[2], 80, 0)).Invoke(_ => { });
+        Assert.Contains("named a already", refused);
+        Assert.Equal(3, after.State.Graph.Nodes.Count);
+    }
+
     [Fact]
     public async Task A_sketch_copied_or_pasted_keeps_its_points_names_so_the_copy_still_joins()
     {
