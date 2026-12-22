@@ -2381,11 +2381,26 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   limit again; forgotten as soon as the place asks for anything else, so changing an input and changing it back tries again,
   or its node is deleted; and kept for a copy that still asks for it. An edit elsewhere can spend it again after a change
   that was itself stopped, as a cancelled drag of one of its inputs: the place asked for something else meanwhile. A try
-  that every run has let go of, but that Kerf ends only later, says nothing: its refusal is dropped, never put over a newer
+  that was told to stop, but that Kerf ends only later, says nothing: its refusal is dropped, never put over a newer
   result. **Try again**, on the node in the inspector (`AppStore.TryAgain`), forgets every such refusal and works the graph
-  out again. It is no edit, may be pressed at any time, and holds nothing up. An assistant and the command line have no such
+  out again. Pressed while a try is at work, it joins that one, and tries once more if it runs out. It is no edit, may be
+  pressed at any time, and holds nothing up. An assistant and the command line have no such
   button, so each reply says what works there: asking again, for a file; changing an input and changing it back, for the
   graph open in the app.
+- **The same work is never done twice at once** (*proposed*, 22 December 2026, `fix/one-copy-of-a-step`; quick edits
+  elsewhere had a slow step that couldn't be stopped part-way running 8 times at once, each copy slowing the rest).
+  - **A run that takes another's place joins what it still wants** (`Evaluator.Handover`): the store cancels the run
+    before, but what it was working on is let be until the new run has asked for all it can without waiting, which takes
+    no longer than walking through what is cached. What it hasn't asked for by then is cancelled. While one edit follows
+    another faster than that, work is cancelled as soon as each place it was for asks for something else, so a drag
+    never leaves more than its last figure's.
+  - **What was told to stop is let end before it is begun again.** Kerf can't always stop at once. If it finished whole
+    all the same, that is the result; an error it gave is dropped, as it may be only of the stopping. The wait is only for
+    the very same work (the same operation and inputs), and only that node's result waits: no command does.
+  - *Not covered:* a step whose input is worked out again and comes out equal (a count rounded from the length being
+    dragged) is asked for too late to be joined, so it is stopped and begun again, one at a time. So is the last figure
+    of a handle's drag as it is let go, and a slow step in a function nobody calls, when an edit makes the main graph
+    work something out. Work for different inputs that can't be stopped still runs on beside the new, as it always did.
 - **On the desktop, Kerf's recommended runtime settings** (TieredPGO off, CallCountingDelayMs 0) **with the
   workstation garbage collector.** The server collector was faster in spike A, but Kerf's guide reports pauses of
   seconds on a machine other busy work shares, which a maker's desktop usually is.
