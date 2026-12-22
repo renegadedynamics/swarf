@@ -199,9 +199,8 @@ public sealed class MovedExportSweepTests(ITestOutputHelper output)
 
                     // The same triangles, moved; for the Join, two Booleans made where the parts stood differently, which Kerf
                     // may lay a little otherwise across a helical face (an M5 thread: 5,374 triangles and 5,376, the same 111
-                    // faces, edges and volume, the weld dropping none of either; a bar twisted by a rail: 2,904 and 2,900; a
-                    // filleted plate from a BREP: 6,776 and 6,762), so within a quarter of a hundredth. The volume is held below.
-                    if (baselineNodes is null ? was.Triangles != now.Triangles : Math.Abs(was.Triangles - now.Triangles) > was.Triangles / 400)
+                    // faces, edges and volume, the weld dropping none of either), so within a thousandth.
+                    if (baselineNodes is null ? was.Triangles != now.Triangles : Math.Abs(was.Triangles - now.Triangles) > was.Triangles / 1000)
                     {
                         failures.Add($"{name}: its {format} has {now.Triangles} triangles, where its baseline's has {was.Triangles}");
                     }
