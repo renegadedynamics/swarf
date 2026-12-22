@@ -1653,7 +1653,7 @@ public sealed class Evaluator
                 return value;
             }
 
-            if (value is SketchValue made && Sketching.PointNames.Carried(step, made.Sketch, values.SelectMany(Given).Select(s => (s.Sketch, s.NamesGone))) is var gone && (gone.Count > 0 || made.NamesGone.Count > 0))
+            if (value is SketchValue made && Sketching.PointNames.Carried(step, made.Sketch, values.SelectMany(Given)) is var gone && (gone.Count > 0 || made.NamesGone.Count > 0))
             {
                 value = made with { NamesGone = gone };
             }
@@ -1676,9 +1676,10 @@ public sealed class Evaluator
                 ],
             };
 
-            static IEnumerable<SketchValue> Given(Value? given) => given switch
+            static IEnumerable<(Sketch, IReadOnlyList<(string, IReadOnlyList<string>)>)> Given(Value? given) => given switch
             {
-                SketchValue s => [s],
+                SketchValue s => [(s.Sketch, s.NamesGone)],
+                SelectionValue { Of: Sketch of } s => [(of, s.NamesGone)], // an edge of a sketch, which a Full round makes a new one of
                 ListValue l => l.Items.SelectMany(Given),
                 GroupValue g => g.Named.Values.Append(g.Shape).SelectMany(Given),
                 _ => [],
@@ -1687,6 +1688,7 @@ public sealed class Evaluator
             static object? Sketches(Value? given) => given switch
             {
                 SketchValue s => s.Sketch,
+                SelectionValue { Of: Sketch of } => of,
                 ListValue l => l.Items.Select(Sketches).OfType<object>().ToArray() is { Length: > 0 } items ? items : null,
                 GroupValue g => g.Named.Values.Append(g.Shape).Select(Sketches).OfType<object>().ToArray() is { Length: > 0 } items ? items : null,
                 _ => null,
@@ -2551,9 +2553,9 @@ public sealed class Evaluator
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token,
                                                          place: new SelectorPlace(scope.Nodes[index].Id, path, scope.Way)).ConfigureAwait(false);
             var remembered = Off(Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
-            if (remembered is SelectionValue picked && shape is SketchValue { Frame: { } on })
+            if (remembered is SelectionValue picked && shape is SketchValue of && (of.Frame is not null || of.NamesGone.Count > 0))
             {
-                remembered = picked with { Frame = on };
+                remembered = picked with { Frame = of.Frame, NamesGone = of.NamesGone };
             }
 
             return Carrying(inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] }, carried);
@@ -3295,14 +3297,17 @@ public sealed class Evaluator
             a.Warnings.Count == b.Warnings.Count && a.Warnings.Zip(b.Warnings).All(w => w.First.Equals(w.Second) && w.First.RaisedAt == w.Second.RaisedAt) &&
             (a, b) switch
             {
-                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame) && s.NamesGone.Count == t.NamesGone.Count &&
-                                                  s.NamesGone.Zip(t.NamesGone).All(g => g.First.Step == g.Second.Step && g.First.Names.SequenceEqual(g.Second.Names)) && s.Parts.Count == t.Parts.Count &&
+                (SelectionValue s, SelectionValue t) => SameGone(s.NamesGone, t.NamesGone),
+                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame) && SameGone(s.NamesGone, t.NamesGone) && s.Parts.Count == t.Parts.Count &&
                                                   s.Parts.All(p => t.Parts.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),
                 (ListValue l, ListValue m) => l.Items.Zip(m.Items).All(p => Alike(p.First, p.Second)),
                 (GroupValue g, GroupValue h) => (g.Shape is null ? h.Shape is null : h.Shape is not null && Alike(g.Shape, h.Shape)) &&
                                                 g.Named.All(p => h.Named.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),
                 _ => true,
             };
+
+        private static bool SameGone(IReadOnlyList<(string Step, IReadOnlyList<string> Names)> a, IReadOnlyList<(string Step, IReadOnlyList<string> Names)> b) =>
+            a.Count == b.Count && a.Zip(b).All(g => g.First.Step == g.Second.Step && g.First.Names.SequenceEqual(g.Second.Names));
 
         private static int Hash(string operation, int version, object?[] values)
         {

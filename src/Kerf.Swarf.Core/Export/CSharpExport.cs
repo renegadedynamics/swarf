@@ -1916,6 +1916,7 @@ public static class CSharpExport
             var literals = new Dictionary<string, Value>(StringComparer.Ordinal);
             var shapes = new Dictionary<string, string>(StringComparer.Ordinal);
             var kinds = new Dictionary<string, ValueKind>(StringComparer.Ordinal);
+            var picked = new List<string>(); // the sketches its selections are of, or the shapes that may be one
             foreach (var parameter in operation.Parameters.Where(p => operation.Uses(p, arguments)))
             {
                 var written = arguments.GetValueOrDefault(parameter.Name) ?? parameter.DefaultArgument;
@@ -1946,6 +1947,11 @@ public static class CSharpExport
                 {
                     var follows = used.Shape.Kind;
                     makes = operation.Gives(arguments, _ => follows);
+                }
+
+                if (given.Shape is { IsSelection: true, OfKind: not ValueKind.Part } && (given.Shape.Carried ? $"{given.Expression}.Of" : given.Shape.Of) is { } pickedOf)
+                {
+                    picked.Add(pickedOf);
                 }
 
                 // The solid an operation's base selection is of (D4): Kerf's Fillet takes the solid and its edges; and a
@@ -1996,7 +2002,7 @@ public static class CSharpExport
             if (makes == ValueKind.Sketch && Named)
             {
                 var given = operation.Parameters.Where(p => kinds.GetValueOrDefault(p.Name) is ValueKind.Sketch or ValueKind.List && arguments.GetValueOrDefault(p.Name) is not (null or Graphs.Literal))
-                                                .Select(p => expressions[p.Name]).Distinct().ToList();
+                                                .Select(p => expressions[p.Name]).Concat(picked).Distinct().ToList();
                 return given.Count == 0 ? export : $"PointNames.Kept({StringLiteral(nodes[index].Name ?? $"the {operation.DisplayName}")}, {export}, {string.Join(", ", given)})";
             }
 

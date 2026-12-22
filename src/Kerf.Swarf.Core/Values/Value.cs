@@ -481,6 +481,10 @@ public abstract record SelectionValue(ModelShape Of) : Value
     /// them can be on it too; null for a solid's, and for a sketch whose plane isn't known.</summary>
     public Kerf.Geometry.Frame3D? Frame { get; init; }
 
+    /// <summary>The names lost on the way to the sketch they were selected of (<see cref="SketchValue.NamesGone"/>), so a sketch
+    /// made of them (a Full round's) has them too.</summary>
+    public IReadOnlyList<(string Step, IReadOnlyList<string> Names)> NamesGone { get; init; } = [];
+
     /// <summary>How many edges or faces.</summary>
     public abstract int Count { get; }
 }

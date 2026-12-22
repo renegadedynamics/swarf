@@ -700,6 +700,16 @@ public sealed class LoftJoinTests
         Assert.Equal("swarf.loft-name-missing", (await Refused(one, both, wider, front, List(At(both, 0), At(front, 20)), Loft())).Code);
         Assert.Equal("swarf.loft-no-names", (await Refused(both, wider, List(At(wider, 0), At(wider, 20)), Loft())).Code);
 
+        // A step given an edge of a sketch, and not the sketch, makes a new sketch of it all the same: its own names go, and those
+        // lost before it are still told of.
+        foreach (var on in new[] { both, wider })
+        {
+            var round = Node("sketch.full-round", ("edge", Select("select.edges", Ref(on), ".GroupBy(Axis.X).Last()")), ("hollow", new Literal(new BooleanValue(false)))).Named("Rounded");
+            var given = Named(round, "front");
+            Assert.Equal(on == both ? BackGone.Replace("Wider", "Rounded", StringComparison.Ordinal) : BackGone,
+                Assert.Single(await Says(both, wider, round, given, List(At(given, 0), At(given, 20)), Loft())).Message);
+        }
+
         // A step with no name of its own is said by what it does, and the same step twice once.
         var bare = Node("op.scale", ("shape", Ref(both)), ("factor", Plain(1.5)));
         var again = Named(bare, "front");
