@@ -584,7 +584,7 @@ public static class Grouping
     /// mesh, that takes no group, or value of any kind, as it is. (The evaluator gives a group as its shape to any
     /// parameter that doesn't take a group; these are the ones whose shape this edit writes it for.)</summary>
     public static bool Takes(Parameter parameter) =>
-        parameter.Kind is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Mesh &&
+        parameter.Kind is ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Mesh or ValueKind.Surface &&
         !parameter.AlsoAccepts.Any(kind => kind is ValueKind.Group or ValueKind.Any);
 
     /// <summary>Whether Group these writes the group for its shape node in a parameter: wherever a group goes as its shape

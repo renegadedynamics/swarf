@@ -102,6 +102,11 @@ public sealed class PicksPanel : UserControl
         var items = s.Picked.Select(p => p.Item).Distinct().ToList();
         // A solid's or a sketch's (C20: a sketch's regions are picked to extrude them); a curve has no faces.
         var shape = items.Count == 1 && s.Graph.Find(new NodeId(items[0])) is not null ? Shown.ShapeOf(s.ResultOf(new NodeId(items[0]))) : null;
+        if (shape is not null && Core.Values.SurfaceValue.IsSurface(shape))
+        {
+            return (null, "The picks are on a surface: they can be measured, but nothing is made from a surface's edges or faces. Thicken it, and pick on the solid.");
+        }
+
         if (shape is not (Part or Sketch))
         {
             return (null, "The picks aren't all on one solid or sketch in the graph.");

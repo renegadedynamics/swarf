@@ -47,7 +47,9 @@ public sealed partial class Inspector
 
         // Where it comes from: a standard one, a picked face or edge, or a node that gives one (a work plane). A plane keeps
         // the distance it is moved by as the state the change is made to holds it, never as this editor was built with.
-        Argument Keep(AppState s, Argument chosen) => plane ? PlaneArguments.Join(chosen, Now(s, node.Id, p.Name).Distance) : chosen;
+        // But a surface isn't moved by one: it cuts where it is, so choosing one lets the distance go.
+        bool Surface(AppState s, Argument? from) => p.AlsoAccepts.Contains(ValueKind.Surface) && from is not null && Chains.Gives(s.Graph, Registry, node.Id, from) == ValueKind.Surface;
+        Argument Keep(AppState s, Argument chosen) => plane && !Surface(s, chosen) ? PlaneArguments.Join(chosen, Now(s, node.Id, p.Name).Distance) : chosen;
         var sources = new List<Source>();
         // The sketch's own axes first, where the operation takes a sketch (a Revolve's: D10), by the names the messages
         // use: they follow the sketch onto any plane, and the vertical is the default.
@@ -69,7 +71,7 @@ public sealed partial class Inspector
         // Picking starts with nothing picked: the input waits for the maker's pick, given from the picks panel.
         var picking = new Source(plane ? "A face, picked in the view" : "An edge or a face, picked in the view", null, null);
         sources.Add(picking);
-        sources.AddRange(Sources(node, p.Kind, plane ? [ValueKind.Faces] : [ValueKind.Edges, ValueKind.Faces]));
+        sources.AddRange(Sources(node, p.Kind, [.. plane ? [ValueKind.Faces] : new[] { ValueKind.Edges, ValueKind.Faces }, .. p.AlsoAccepts]));
         var current = start switch
         {
             _ when isSelector || waiting => picking,
@@ -112,7 +114,7 @@ public sealed partial class Inspector
             panel.Children.Add(SelectorEditor(node, p.Name, selector));
         }
 
-        if (plane)
+        if (plane && !(distance is null && Surface(S, start)))
         {
             panel.Children.Add(DistanceEditor(node, p, start, distance));
         }

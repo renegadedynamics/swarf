@@ -243,7 +243,7 @@ public static class NodeText
 
             // A loft's ends read only where they shape it, each with its name, as both take the same choices: "start square to
             // the section, start weight 0.5"; and how it goes between sections only where it isn't smooth.
-            if (op.Id == "op.loft" && p.Name != "sections")
+            if (op.Id is "op.loft" or "op.surface-loft" && p.Name != "sections")
             {
                 if (!p.IsDefault(a))
                 {

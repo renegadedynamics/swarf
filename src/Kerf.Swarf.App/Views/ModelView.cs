@@ -2316,6 +2316,7 @@ public sealed partial class ModelView : UserControl
             _unboundedShown = AnyUnbounded([shown.Shape, .. tool is { } solid ? [solid.Part] : Array.Empty<ModelShape>(),
                                             .. shown.Others.Select(o => o.Shape), .. shown.Context.Select(c => c.Shape)]);
             // A sketch isn't a print; a mesh is, as an STL or 3MF writes it, so the bed's fit counts it.
+            Session.Surfaces = SurfacesOf(shown, item.Id);
             Session.Printed = shown.Shape is Part || Core.Values.MeshValue.IsMesh(shown.Shape) ? new HashSet<string> { item.Id } : new HashSet<string>();
             Session.Scene = new SceneModel([item, .. ghosted]);
             _contextProblem = contextProblem;
@@ -2390,6 +2391,12 @@ public sealed partial class ModelView : UserControl
     /// three leave that shape out rather than go on: the view's load runs in a task nothing awaits, whose fault would reach
     /// no one. The mesh is forgotten, so the next result is tried afresh.
     /// </summary>
+    // The surfaces among what is drawn, solid or ghosted, by the ids the view gives them: the shape shown (its item, where one
+    // is shown alone), those shown with it, and the rest of the model.
+    private static HashSet<string> SurfacesOf(Shown shown, string? alone) =>
+        [.. shown.Items.Concat(shown.Others).Concat(shown.Context).Where(i => Core.Values.SurfaceValue.IsSurface(i.Shape)).Select(i => i.Id),
+         .. alone is not null && Core.Values.SurfaceValue.IsSurface(shown.Shape) ? [alone] : Array.Empty<string>()];
+
     private static async Task<SceneItem?> Beside(string id, ModelShape shape, List<string> failed)
     {
         try
@@ -2454,6 +2461,7 @@ public sealed partial class ModelView : UserControl
         _besideFailed = failed;
         _unboundedShown = AnyUnbounded([.. shown.Items.Select(i => i.Shape), .. shown.Context.Select(c => c.Shape)]);
         // A mesh beside the solids is printed with them (an export writes it beside them), so the bed's fit counts it.
+        Session.Surfaces = SurfacesOf(shown, null);
         Session.Printed = shown.Items.Where(i => i.Shape is Part || Core.Values.MeshValue.IsMesh(i.Shape)).Select(i => i.Id).ToHashSet();
         Session.Scene = new SceneModel([.. items, .. context]);
         _contextProblem = contextProblem;

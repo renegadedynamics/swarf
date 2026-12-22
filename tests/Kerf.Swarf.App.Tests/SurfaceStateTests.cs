@@ -1,0 +1,159 @@
+using Kerf.Modeling;
+using Kerf.Swarf.Assist;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// A surface in the app's state (step 13 of docs/kerf-features.md): shown as one, measured with no volume, exported where a file
+/// can hold it and left out by name where it can't, and never printed or fitted as a solid of nothing.
+/// </summary>
+public sealed class SurfaceStateTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static Dictionary<string, string> Args(params (string Name, string Text)[] args) => args.ToDictionary(a => a.Name, a => a.Text);
+
+    // A sheet 10 by 20 mm standing on XZ, a 10 mm box, and a list of the two; the assistants' tools make it, so they are held too.
+    private static async Task<(AssistantTools Tools, FileWorkspace Work)> Made(bool list = false)
+    {
+        var work = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(work);
+        await tools.Add("value.list", name: "through", cancellationToken: Token);
+        foreach (var z in new[] { "0", "20" })
+        {
+            await tools.Add("curve.line", Args(("start", $"(30, 0, {z})"), ("end", $"(40, 0, {z})")), into: "through.items", cancellationToken: Token);
+        }
+
+        if (list)
+        {
+            await tools.Add("value.list", name: "both", cancellationToken: Token);
+            await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "10 mm")), name: "block", into: "both.items", cancellationToken: Token);
+        }
+
+        await tools.Add("op.surface-loft", Args(("sections", "@through")), name: "skin", into: list ? "both.items" : null, cancellationToken: Token);
+        await work.Settle(Token);
+        return (tools, work);
+    }
+
+    private static string Of(Measurement m, string name) => m.Readings.Single(r => r.Label == name).Figures[0].Text;
+
+    [Fact]
+    public async Task It_is_shown_and_described_as_a_surface_and_measured_with_no_volume()
+    {
+        var (tools, work) = await Made();
+        var shown = Shown.For(work.State)!;
+        Assert.True(SurfaceValue.IsSurface(shown.Shape));
+        Assert.Contains("is a surface, not a solid", shown.Note!.Template, StringComparison.Ordinal);
+        var said = await tools.Describe("skin", Token);
+        Assert.Contains("a surface, not a solid (no volume, no thickness), area 200 mm² of one side", said, StringComparison.Ordinal);
+        Assert.Contains("open boundary 60 mm long", said, StringComparison.Ordinal);
+
+        var measured = Measuring.Overall(shown.Shape, Settings.Default, "skin");
+        Assert.Equal("none", Of(measured, "Volume"));
+        Assert.Equal("200 mm²", Of(measured, "Area"));
+        Assert.Equal("4", Of(measured, "Edges"));
+        Assert.Equal("60 mm", Of(measured, "Open boundary"));
+
+        // Beside a solid, the volume is said to be the solid's alone.
+        var both = (await Made(list: true)).Work.State;
+        var together = Measuring.Overall(Shown.For(both)!.Shape, Settings.Default, "both");
+        Assert.Equal("1000 mm³", Of(together, "Volume"));
+        Assert.Contains("of the solids alone", together.Readings.Single(r => r.Label == "Volume").Note, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(ShapeFormat.Step)]
+    [InlineData(ShapeFormat.Brep)]
+    public async Task An_exact_file_holds_it_alone_and_beside_a_solid(ShapeFormat format)
+    {
+        (int Solids, double Area) Read(byte[] data)
+        {
+            using var stream = new MemoryStream(data);
+            var read = format == ShapeFormat.Step ? Importers.ImportStep(stream, cancellationToken: Token) : Importers.ImportBrep(stream);
+            Assert.True(read.IsSuccess, read.Error?.Message);
+            return (read.Value.Solids().Count, read.Value.Faces().Sum(f => f.Area));
+        }
+
+        var alone = Read(Exports.Write((await Made()).Work.State, format, cancellationToken: Token).Data);
+        Assert.Equal((0, 200), (alone.Solids, Math.Round(alone.Area, 6)));
+        var file = Exports.Write((await Made(list: true)).Work.State, format, cancellationToken: Token);
+        var both = Read(file.Data);
+        Assert.Equal((1, 800), (both.Solids, Math.Round(both.Area, 6)));
+        Assert.DoesNotContain(file.Warnings.Concat(file.Noted), w => w.Code == "swarf.export-surface-left-out");
+    }
+
+    [Theory]
+    [InlineData(ShapeFormat.Stl)]
+    [InlineData(ShapeFormat.ThreeMf)]
+    [InlineData(ShapeFormat.Gltf)]
+    public async Task A_mesh_file_refuses_it_alone_and_leaves_it_out_by_name_beside_a_solid(ShapeFormat format)
+    {
+        var state = (await Made()).Work.State;
+        var skin = state.Graph.Nodes.Single(n => n.Name == "skin").Id;
+        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(state with { Selected = skin }, format, cancellationToken: Token));
+        Assert.Equal(ShapeExport.SurfaceNotWritten, refused.Code);
+        Assert.Contains("surface", refused.Message, StringComparison.Ordinal);
+
+        var file = Exports.Write((await Made(list: true)).Work.State, format, cancellationToken: Token);
+        var left = Assert.Single(file.Warnings.Concat(file.Noted), w => w.Code == "swarf.export-surface-left-out");
+        Assert.Contains("skin", left.Message, StringComparison.Ordinal);
+        if (format == ShapeFormat.Stl)
+        {
+            Assert.Equal(12u, BitConverter.ToUInt32(file.Data, 80)); // the box's triangles alone
+        }
+    }
+
+    [Fact]
+    public async Task The_print_checks_refuse_it_by_name_and_Check_fit_leaves_it_out_by_name()
+    {
+        foreach (var list in new[] { false, true })
+        {
+            var state = (await Made(list)).Work.State;
+            var id = state.Graph.Nodes[^1].Id;
+            var refused = Assert.Throws<ShapeExportException>(() => PrintChecks.Run(state, Printer.Default, id, cancellationToken: Token));
+            Assert.Contains("surface", refused.Message, StringComparison.Ordinal);
+        }
+
+        // Two boxes and a surface through the gap between them.
+        var (tools, work) = await Made(list: true);
+        await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "10 mm")), name: "another", into: "both.items", cancellationToken: Token);
+        await work.Settle(Token);
+        var report = FitChecks.Run(work.State, 0.2, work.State.Graph.Nodes.Single(n => n.Name == "both").Id, cancellationToken: Token);
+        var said = Assert.Single(report.Unchecked, w => w.Code == "swarf.fit-left-out");
+        Assert.Contains("skin", said.Said, StringComparison.Ordinal);
+        Assert.Contains("surface", said.Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Refusals_and_thickenings_reach_the_assistants_and_a_picture_draws_it()
+    {
+        var (tools, work) = await Made();
+        await tools.Add("Box", name: "block", cancellationToken: Token);
+        var cut = await tools.Add("op.cut", Args(("target", "@block"), ("tool", "@skin")), name: "cut", cancellationToken: Token);
+        Assert.Contains("can't take", cut, StringComparison.Ordinal);
+        Assert.Contains("a surface", cut, StringComparison.Ordinal);
+        await tools.Add("op.thicken", Args(("faces", "@skin"), ("thickness", "2 mm"), ("direction", "Each side")), name: "wall", cancellationToken: Token);
+        await work.Settle(Token);
+        Assert.Equal(800, Assert.IsType<PartValue>(work.State.ResultOf(work.State.Graph.Nodes.Single(n => n.Name == "wall").Id)).Part.Volume, 6);
+        Assert.NotNull(await tools.Picture("skin", cancellationToken: Token));
+        Assert.Contains("only", tools.Operations("surface loft"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task What_it_makes_is_offered_where_a_surface_is_taken_and_its_row_reads_as_a_lofts_does()
+    {
+        var (tools, work) = await Made();
+        await tools.Set("skin", Args(("between", "Straight")), Token);
+        Assert.Contains("straight", await tools.Show(Token), StringComparison.Ordinal);
+        var registry = Registry.Default;
+        Assert.True(registry.Find("op.thicken")!.Parameter("faces")!.Accepts(ValueKind.Surface));
+        Assert.True(registry.Find("op.split")!.Parameter("plane")!.Accepts(ValueKind.Surface));
+        Assert.False(registry.Find("op.cut")!.Parameter("tool")!.Accepts(ValueKind.Surface));
+    }
+}

@@ -194,6 +194,15 @@ public static class PrintChecks
             Taken = Exports.Taken(s, ShapeFormat.ThreeMf, node),
         };
 
+        if (items.Where(i => SurfaceValue.IsSurface(i.Shape)).Select(Named).ToList() is { Count: > 0 } thin)
+        {
+            throw new ShapeExportException($"{what} has {(thin.Count == 1 ? $"a surface in it ({thin[0]}), which has" : $"surfaces in it ({string.Join(", ", thin)}), which have")} no thickness, so there's nothing of {(thin.Count == 1 ? "it" : "them")} to print or check.",
+                                           ShapeExport.SurfaceNotWritten)
+            {
+                Try = "Thicken it to make a solid of it, or select the solid to check on its own.",
+            };
+        }
+
         if (items.Any(i => i.Shape is not Part))
         {
             // A sketch or curves: nothing to print, so nothing to check; an export would refuse the same.

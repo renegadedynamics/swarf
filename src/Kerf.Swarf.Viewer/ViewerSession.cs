@@ -720,6 +720,20 @@ public sealed partial class ViewerSession
         }
     }
 
+    /// <summary>The items that are open surfaces, by id (a host command): drawn with their two sides told apart, and never capped
+    /// by a section.</summary>
+    public IReadOnlySet<string> Surfaces
+    {
+        get => _surfaces;
+        set
+        {
+            _surfaces = value;
+            Request();
+        }
+    }
+
+    private IReadOnlySet<string> _surfaces = new HashSet<string>();
+
     /// <summary>Regions tinted over the model, and the print bed's plane (a host command: the print checks').</summary>
     public IReadOnlyList<Tint> Tints
     {
@@ -1725,7 +1739,7 @@ public sealed partial class ViewerSession
             {
                 Toolbar = toolbar, Stack = stack, Box = Boxing ? new BoxFrame(BoxRect(), _boxX >= _downX) : KeyBoxFrame(), Handles = handles,
                 Pointer = _keyPointer && PointerAt is { } pointer ? new PointerFrame((float)pointer.X, (float)pointer.Y) : null,
-                Ghosts = _ghosts, Underlay = _underlay, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Grips = _grips.Count == 0 ? [] : [.. GripMarks()], Notes = _grips.Count == 0 ? _notes : [.. _notes, .. GripNotes()],
+                Ghosts = _ghosts, Underlay = _underlay, Surfaces = _surfaces, Peeled = _peeled, Bodies = _bodies, Sections = Sections, HiddenEdges = _hiddenEdges, Marks = _marks, Grips = _grips.Count == 0 ? [] : [.. GripMarks()], Notes = _grips.Count == 0 ? _notes : [.. _notes, .. GripNotes()],
                 Grid = _showGrid, Origin = _showOrigin, Bed = _bed, Warning = BedFit.Problem, Remark = BedFit.Note,
                 Problems = _problemMarks.Count == 0 && _legend.Count == 0 ? null
                     : new ProblemFrame(_problemMarks, MarkAnchors, MarkLabels(), _markHover, LegendShown, MarksShown),

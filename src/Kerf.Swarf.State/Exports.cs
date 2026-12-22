@@ -54,6 +54,8 @@ public static class Exports
                 // A mesh selected is what a mesh format writes, and what a STEP or a BREP writes as its solid or refuses,
                 // saying so: never another node's.
                 MeshValue => !ShapeExport.IsOutline(format),
+                // An exact file holds a surface; a mesh for a slicer or a viewer is of what has a volume (NotTaken says so).
+                SurfaceValue => ShapeExport.IsExact(format),
                 ListValue or GroupValue => Shown.WholeOf(s, selected.Id) is not null,
                 _ => false,
             })
@@ -93,9 +95,10 @@ public static class Exports
             null when result is OffValue => ("is off and hands nothing on, so there's nothing of it to export", "swarf.export-nothing"),
             null => ("is still being worked out; try again when it's done", "swarf.export-not-ready"),
             ErrorValue e => ($"failed: {e.Message}", "swarf.export-node-failed"),
+            SurfaceValue when needs is null && ShapeExport.IsMesh(format) => (ShapeExport.SurfaceRefused(format), ShapeExport.SurfaceNotWritten),
             var v => ($"is {Kind(v)}; {needed}", outline ? "swarf.export-not-a-sketch" : "swarf.export-not-a-solid"),
         };
-        return new ShapeExportException($"The selected node, {name}, {said}.", code) { Try = model };
+        return new ShapeExportException($"The selected node, {name}, {said}.", code) { Try = code == ShapeExport.SurfaceNotWritten ? ShapeExport.InsteadOfSurface : model };
     }
 
     // What a value is, as a refusal says it: "a sketch", "a solid", "10 mm".
@@ -105,6 +108,7 @@ public static class Exports
         PartValue => "a solid",
         MeshValue => "an imported mesh",
         CurveValue => "a curve",
+        SurfaceValue => "a surface",
         PlaneValue => "a plane",
         AxisValue => "an axis",
         ListValue => "a list with nothing in it to export",
@@ -186,17 +190,19 @@ public static class Exports
         return (id, what, shape, [new ShownItem(id.Value, Maker(s, id), shape)]);
     }
 
-    // The whole shape an export takes of shapes shown together: as the view shows it, but with a mesh among them (an
-    // assembly, Shown.Combined), the rest without it, as the solids are what is turned, checked and written as solids,
-    // and the meshes are written with their own triangles (Target). Only meshes: the view's assembly, which is no solid.
+    // The whole shape an export takes of shapes shown together: as the view shows it, but with a mesh or a surface among them
+    // (an assembly, Shown.Combined), the rest without it, as the solids are what is turned, checked and written as solids,
+    // the meshes are written with their own triangles, and the surfaces beside them (Target). Nothing else: the view's
+    // assembly, which is no solid.
     private static ModelShape Exported(Shown whole)
     {
-        if (!whole.IsWhole || !whole.Items.Any(i => MeshValue.IsMesh(i.Shape)))
+        static bool Apart(ModelShape shape) => MeshValue.IsMesh(shape) || SurfaceValue.IsSurface(shape);
+        if (!whole.IsWhole || !whole.Items.Any(i => Apart(i.Shape)))
         {
             return whole.Shape;
         }
 
-        var rest = whole.Items.Where(i => !MeshValue.IsMesh(i.Shape)).Select(i => i.Shape).ToList();
+        var rest = whole.Items.Where(i => !Apart(i.Shape)).Select(i => i.Shape).ToList();
         return rest.Count == 0 ? whole.Shape
             : rest.All(r => r is Sketch) ? new Sketch(rest.Select(r => r.Shape))
             : new Part(rest.Select(r => r.Shape));
@@ -216,7 +222,9 @@ public static class Exports
         // An imported mesh among a list's shapes (D19) is written beside the solids with its own triangles, never left
         // out without a word: STEP, which can't hold one, says so (ShapeExport).
         var meshItems = items.Where(i => MeshValue.Of(i.Shape) is not null).ToList();
-        if (shape is not Part && meshItems.Count == 0)
+        // A surface among them goes in an exact file beside the rest; a mesh format leaves it out, said below.
+        var surfaces = items.Where(i => SurfaceValue.IsSurface(i.Shape)).ToList();
+        if (shape is not Part && meshItems.Count == 0 && surfaces.Count == 0)
         {
             return new ExportTarget(id, what, shape, []) { Notes = Suppressed(s) };
         }
@@ -228,6 +236,7 @@ public static class Exports
         var left = new List<string>();
         var unnamed = new List<string>();
         var flat = new List<string>();
+        var thin = new List<string>();
         // Each body's place among all of them, hidden ones too, which gives a glTF's body its colour from the view's palette,
         // so hiding one body doesn't change the colour of another beside it.
         var place = 0;
@@ -263,6 +272,22 @@ public static class Exports
                 continue;
             }
 
+            if (SurfaceValue.IsSurface(item.Shape))
+            {
+                place++;
+                if (hidden.Any(h => h.IsSame(BodyMap.Of(item.Shape).Solids[0])))
+                {
+                    left.Add(label);
+                    surfaces.Remove(item);
+                }
+                else
+                {
+                    thin.Add(label);
+                }
+
+                continue;
+            }
+
             if (item.Shape is not Part)
             {
                 flat.Add(label);
@@ -290,7 +315,7 @@ public static class Exports
             }
         }
 
-        if (shape is not Part && meshes.Count == 0)
+        if (shape is not Part && meshes.Count == 0 && surfaces.Count == 0 && !(shape is Sketch && meshItems.Count == 0))
         {
             throw new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
             {
@@ -319,6 +344,15 @@ public static class Exports
             });
         }
 
+        if (thin.Count > 0 && ShapeExport.IsMesh(format))
+        {
+            notes.Add(new Notice("swarf.export-surface-left-out",
+                                 $"{(thin.Count == 1 ? "A surface" : $"{thin.Count} surfaces")} ({string.Join(", ", thin)}) {(thin.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume{(ShapeExport.IsForPrinting(format) ? " to print" : "")}, and a surface has none.")
+            {
+                Try = ShapeExport.InsteadOfSurface,
+            });
+        }
+
         if (unnamed.Count > 0 && bodies.Count + meshes.Count > 1 && format is ShapeFormat.ThreeMf or ShapeFormat.Gltf)
         {
             var lister = format == ShapeFormat.Gltf ? "a program that opens it" : "a slicer";
@@ -335,7 +369,7 @@ public static class Exports
         // drawn, said.
         var print = s.Graph.Settings.Print;
         var turnWanted = print.Face is not null && print.TurnExports && !asDrawn;
-        if (turnWanted && shape is not Part)
+        if (turnWanted && shape is not Part && meshes.Count > 0)
         {
             // Meshes alone have no face of a solid to put on the bed: as drawn, said, never a turn of another part's.
             notes.Add(new Notice("swarf.export-not-turned",
@@ -355,7 +389,7 @@ public static class Exports
                 {
                     Try = "Pick the face to print on and choose Put on the bed again, or, if the face found now is right, Remember the face on the bed in Print checks.",
                 });
-                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes };
+                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = [.. surfaces.Select(i => i.Shape)] };
             }
 
             // The turn is the writer's to make (ShapeExport): a mesh is made as drawn and its points moved, so it is the
@@ -368,10 +402,10 @@ public static class Exports
             {
                 Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });
-            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes };
+            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes, Surfaces = [.. surfaces.Select(i => i.Shape)] };
         }
 
-        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes };
+        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = [.. surfaces.Select(i => i.Shape)] };
     }
 
     /// <summary>
