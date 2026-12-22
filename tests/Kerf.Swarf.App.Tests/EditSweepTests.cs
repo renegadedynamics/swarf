@@ -89,13 +89,14 @@ public sealed class EditSweepTests
     };
 
     public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched",
-                                                "holed", "insert-mount", "curved", "lofted", "joined"];
+                                                "holed", "insert-mount", "curved", "lofted", "joined", "railed"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "holed" => Holed(),
         "lofted" => Lofted(),
         "joined" => Joined(),
+        "railed" => Railed(),
         "planed" => Planed(),
         "curved" => Curved(),
         "sketched" => Sketched(),
@@ -480,6 +481,29 @@ public sealed class EditSweepTests
         var eased = N("op.fillet", ("edges", Sel.Edges(Ref(cap), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(0.5))).WithName("eased");
         var aside = N("op.move", ("shape", Ref(eased)), ("by", Literals.Vector(80, 0, 0))).WithName("aside");
         return Graph.Of(foot, other, larger, corner, through, tower, cap, eased, aside);
+    }
+
+    /// <summary>A loft along two rails, one a curve through points and one an edge picked on a box, and one kept square to a
+    /// line: what an edit does to a rail, or to the edge it was picked from, must be said on the loft, and a rail turned off
+    /// turns it off (step 12b of docs/kerf-features.md).</summary>
+    public static Graph Railed()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var tall = N("value.number", ("value", Mm(30))).WithName("tall");
+        var post = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Ref(tall))).WithName("post");
+        var square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20)).WithName("square");
+        Node At(Argument z) => N("op.move", ("shape", Ref(square)), ("by", new Call("value.vector", 1, Node.Args(("x", Mm(0)), ("y", Mm(0)), ("z", z)))));
+        var through = N("value.list").WithName("through").WithBlocks(Block.Of("items", At(Mm(0)), At(Ref(tall))));
+        var bow = N("curve.spline", ("points", new ArgumentList([Literals.Vector(10, 10, 0), Literals.Vector(14, 14, 15), Literals.Vector(10, 10, 30)]))).WithName("bow");
+        var side = N("curve.of-edges", ("edges", Sel.Edges(Ref(post), ".ParallelTo(Axis.Z).GroupBy(Axis.X)[0].GroupBy(Axis.Y)[0]"))).WithName("side");
+        var hull = N("op.loft", ("sections", Ref(through)), ("follow", Choice("rails")), ("rails", new ArgumentList([Ref(bow), Ref(side)]))).WithName("hull");
+        var middle = N("curve.line", ("start", Literals.Vector(0, 0, 0)), ("end", Literals.Vector(0, 0, 40))).WithName("middle");
+        var pipe = N("op.loft", ("sections", Ref(through)), ("follow", Choice("centreline")), ("centreline", Ref(middle))).WithName("pipe");
+        return Graph.Of(tall, post, square, through, bow, side, hull, middle, pipe);
     }
 
     /// <summary>
@@ -1360,13 +1384,14 @@ public sealed class EditSweepTests
         var added = told.Node ?? default;
         foreach (var change in told.Node is null ? [] : told.Changes)
         {
-            var uses = change.Now switch
+            bool Uses(Argument? now) => now switch
             {
                 NodeReference r => r.Node == added,
                 Selector selector => selector.Of is NodeReference { } r && r.Node == added,
+                ArgumentList list => list.Items.Any(Uses), // a loft's rails, one of which now is it
                 _ => false,
             };
-            if (!uses)
+            if (!Uses(change.Now))
             {
                 yield return $"it says {Called(s.Graph, change.Node)}'s {change.Parameter} now uses {Called(s.Graph, added)}, and it doesn't.";
             }
