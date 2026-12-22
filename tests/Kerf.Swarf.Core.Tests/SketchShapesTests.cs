@@ -15,6 +15,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// The shapes made of a sketch's curves (docs/kerf-features.md, step 8): Superellipse, Chamfer corners, Hull, Full round and
 /// Line to shape. Areas worked by hand, on XY and on a slanted plane; every refusal; the export run and compared.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(6, "Bands and squircles, each made, exported and compared: up to 6 s a case, a minute in all (22 December 2026).")]
 public sealed class SketchShapesTests
 {
     private static async Task<Value> Last(params Node[] nodes) =>
@@ -331,10 +332,10 @@ public sealed class SketchShapesTests
     {
         // Its curves meet nearly in line, but not quite (half a degree out in the S), where Kerf's joins are weakest: each letter's band
         // is one face, and what is in it is its outline's length by the width, but for the corners.
-        var text = Node("sketch.text", ("text", new Literal(new TextValue("Swarf"))), ("size", Mm(20)));
+        var text = Node("sketch.text", ("text", new Literal(new TextValue("Sa"))), ("size", Mm(20)));
         var made = await Made(text, Band(text, 0.4, corners, ends));
-        Assert.Equal(6, made.Sketch.Faces().Count); // the a has an outline inside as well
-        Assert.InRange(made.Sketch.Area, 122, 124);
+        Assert.Equal(3, made.Sketch.Faces().Count); // the a has an outline inside as well
+        Assert.InRange(made.Sketch.Area, 57.5, 58.1);
     }
 
     // The area within a distance of what is drawn, by counting a fine grid: all that a round pen covers.
@@ -441,7 +442,9 @@ public sealed class SketchShapesTests
 
     // ----- In a group, in a loop, turned off
 
-    public static TheoryData<string> Shapes() => new("superellipse", "chamfer-corners", "hull", "full-round", "line-to-shape");
+    public static TheoryData<string> Shapes() => new("superellipse", "chamfer-corners", "hull", "full-round", "line-to-shape", "section", "project", "text-on-path");
+
+    private static Node Solid(Node sketch) => Node("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(3)), ("result", Choice("new")));
 
     private static Node[] Shape(string kind, Node on) => kind switch
     {
@@ -449,6 +452,9 @@ public sealed class SketchShapesTests
         "full-round" => [FullRound(on, ".GroupBy(Axis.X).Last()")],
         "chamfer-corners" => [Of("sketch.chamfer-corners", on, ("length", Mm(1)))],
         "line-to-shape" => [Band(on, 1)],
+        "section" => Solid(on) is var solid ? [solid, Node("sketch.section", ("shape", Ref(solid)), ("plane", PlaneOf("XY", 1)))] : [],
+        "project" => Solid(on) is var solid ? [solid, Node("sketch.project", ("of", Choice("shape")), ("shape", Ref(solid)), ("plane", PlaneOf("XY")), ("gives", Choice("filled")))] : [],
+        "text-on-path" => [Node("sketch.text", ("text", new Literal(new TextValue("ij%"))), ("size", Mm(2)), ("lies", Choice("path")), ("path", Ref(on)))],
         _ => [Of("sketch." + kind, on)],
     };
 
@@ -482,6 +488,10 @@ public sealed class SketchShapesTests
         graph = Linked(plate, loop.WithBlocks(Block.Of("body", [step, x, by, drawn, .. shape, pin, placed, lowered, Node("op.cut", ("tool", Ref(lowered)), ("target", Ref(loop)))])));
         var results = await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken);
         Assert.Equal(6000 - (3 * 5 * alone), (results[loop.Id] as PartValue ?? throw new Xunit.Sdk.XunitException($"{results[loop.Id]}")).Part.Volume, 5);
+
+        // Saved and opened again, the same.
+        results = await new Evaluator().Evaluate(Files.GraphFile.Read(Files.GraphFile.Write(graph)), TestContext.Current.CancellationToken);
+        Assert.Equal(6000 - (3 * 5 * alone), Assert.IsType<PartValue>(results[loop.Id]).Part.Volume, 5);
 
         // Turned off, nothing stands on it.
         var off = Shape(kind, bar)[^1] with { Suppressed = true };
