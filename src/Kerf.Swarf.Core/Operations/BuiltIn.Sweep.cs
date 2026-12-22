@@ -135,7 +135,7 @@ public static partial class BuiltIn
         {
             // The path's one wire, written twice when the profile moves to its start: C# expressions only, as every export.
             // A sketch's open curves, else the curves as they are (a curve's segments, edges): known only as it runs.
-            var curves = $"((object){e["path"]}) switch {{ Sketch pathSketch => {Paths.CSharp("pathSketch")}.Cast<IShape1D>(), var curves => (System.Collections.Generic.IEnumerable<IShape1D>)curves }}";
+            var curves = $"((object){e["path"]}) switch {{ Sketch pathSketch => {Paths.CSharp("pathSketch")}.Cast<IShape1D>(), var curves => ((System.Collections.IEnumerable)curves).Cast<IShape1D>() }}";
             var path = e.Kind("path") is ValueKind.Edges or ValueKind.Sketch ? $"ConnectEdges({curves}).Value.Single()" : $"SpaceCurves.Path({curves}).Single()";
             // Not given, the up axis is left out of the inputs (an optional one), and the sweep twists as little as it can.
             var up = e.Given("up") ? e["up"] : null;

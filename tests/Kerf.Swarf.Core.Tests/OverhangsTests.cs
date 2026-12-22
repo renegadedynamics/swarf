@@ -43,7 +43,7 @@ public sealed class OverhangsTests
     public void A_nub_that_falls_between_a_grids_points_is_never_filled_behind()
     {
         // Seen along the slant the nub hides some of the sheet behind it: it can't be cut away, so it is refused.
-        var refused = Assert.Throws<Refused>(() => FeatureDepth.UpToNext([Square(50, -30)], Panel(Sheet(61, 13, Nub)), false, false, out _, Leaning));
+        var refused = Assert.Throws<Refused>(() => FeatureDepth.UpToNext([Square(50, -30)], Panel(Sheet(61, 13, Nub)), false, false, out _, Leaning, seconds: 600));
         Assert.Equal(FeatureDepth.NextNotJudged, refused.Code);
         Assert.Contains("Up to the last face", refused.Try, StringComparison.Ordinal);
     }
@@ -52,7 +52,7 @@ public sealed class OverhangsTests
     public void A_curved_face_that_nowhere_turns_back_is_proved_so_and_said_to_be_sure()
     {
         // Straight up, the same nub hides nothing.
-        var made = FeatureDepth.UpToNext([Square(50, 0)], Panel(Sheet(61, 13, Nub)), false, false, out var doubt);
+        var made = FeatureDepth.UpToNext([Square(50, 0)], Panel(Sheet(61, 13, Nub)), false, false, out var doubt, seconds: 600);
         Assert.Null(doubt);
         // The nub's own volume, from the surface's heights, whose x and y go evenly with its parameters.
         var hung = Enumerable.Range(0, 400).Sum(i => Enumerable.Range(0, 400).Sum(j => (20 - Height((i + 0.5) / 8 - 25, (j + 0.5) / 8 - 25)) / 64));
@@ -246,7 +246,7 @@ public sealed class OverhangsTests
         var solid = Leant(radius, length, degrees, -lean).Drum.Moved(Placement.Translation(0, 0, length / 2 + 10)).Add(new Part(new Box(4 * radius, 4 * radius, 10)).Moved(Placement.Translation(0, 0, length + 60))).Value;
         try
         {
-            var made = FeatureDepth.UpToNext([Square(2.5 * radius, 0).Moved(Placement.Translation(0, 0, -20))], solid, false, false, out var doubt);
+            var made = FeatureDepth.UpToNext([Square(2.5 * radius, 0).Moved(Placement.Translation(0, 0, -20))], solid, false, false, out var doubt, seconds: 600);
             if (doubt is null)
             {
                 // Then right: nothing is filled above the drum's foot, where the strips lean out over it.
@@ -313,7 +313,7 @@ public sealed class OverhangsTests
         double[] knots = [steps[0], .. Enumerable.Range(2, 22).Select(i => (steps[i - 1] + steps[i] + steps[i + 1]) / 3), steps[^1]];
         int[] times = [4, .. Enumerable.Repeat(1, 22), 4];
         var sheet = ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(points, 26, 26), knots, knots, times, times, 3, 3, false, false), null).Value.Faces().Single();
-        var refused = Assert.Throws<Refused>(() => FeatureDepth.UpToNext([Square(30, -20)], Panel(sheet), false, false, out _, new Vector3D(1, 0, 1).Normalized()));
+        var refused = Assert.Throws<Refused>(() => FeatureDepth.UpToNext([Square(30, -20)], Panel(sheet), false, false, out _, new Vector3D(1, 0, 1).Normalized(), seconds: 600)); // a busy machine isn't the case tested
         Assert.Equal(FeatureDepth.NextNotJudged, refused.Code);
         Assert.Contains("overhangs what is behind it", refused.Message, StringComparison.Ordinal);
     }

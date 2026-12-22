@@ -85,6 +85,8 @@ public sealed class KerfEntryPointTests
         [("Distances.cs", "distance")] = (1, "the entry point for Swarf's checks outside a node"),
         [("Checks.cs", "measurement")] = (2, "Checks.Measured, a node's entry point that the exported code shares, and Checks.Hinted, named for the hint and the remembered point"),
         [("Checks.cs", "distance")] = (2, "the two calls of the measurement class above, which the shape's pattern reads too"),
+        [("SpaceCurves.cs", "measurement")] = (1, "OffFace, how far a place Kerf found on a curve and a face is off the face: kept by Warned.Kept, so that Kerf's doubt of the distance itself is the node's warning, where Checks.Measured would leave it to this check to say"),
+        [("SpaceCurves.cs", "distance")] = (1, "the same call, which the shape's pattern reads too"),
         [("SolidMesh.cs", "mesh")] = (1, "the entry point for every mesh an export writes or a check measures"),
         [("Boxes.cs", "triangles")] = (1, "Boxes.Triangulated, the box seam's mesh at a shape's viewing fineness (C32), behind SolidMesh.Triangulated, the entry point for triangles whose figures are read, and the view's dragged sketch"),
         [("SketchFaces.cs", "triangles")] = (1, "exported code, a sketch's planar face's triangles for a point inside it, each confirmed by Good before it is used"),
