@@ -9780,7 +9780,7 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
 - **A curve is one connected run with a definite way** (`CurveValue`: its segments in order, each running on from the
   last; its Start, End, Closed and Length). `curve.line`, `curve.polyline`, `curve.spline` ("Curve through points") and
   `curve.of-edges` ("Curve from edges") give the kind a Helix gives, so a Sweep, a Pattern along a path and a point along
-  a curve take any, and a loft's rails and centreline will.
+  a curve take any, and so do a loft's rails and centreline.
 - **A list of points is C10's list input, its items a declared parameter** (`Parameter.Item`): in the file
   `{"list": [...]}`, each item whatever a vector argument may be (typed lengths, expressions, a node), or one node that
   gives a list (a loop's). In C# it is an `ImmutableList`. The inspector has a row for each point, with Add, Remove, Up and
@@ -9812,7 +9812,7 @@ last.**
 - **Start and End are alike** (`start`, `end`, each with its taper, direction, faces and weight): Free, Square to the
   section, Along a direction, Carry on faces, Carry on faces with curvature. Only the inputs the choice uses are shown. A
   Straight loft has no ends to shape, so it hides both, as Kerf refuses the two together. Rails, connectors and the rest
-  (12b to 12d) come as inputs beside these.
+  (12b to 12d) are inputs beside these.
 - **A point is a section:** an item of the Sections list that is a vector, or a sketch of one point, first or last. It has no
   input of its own, so its place in the order is seen in the list, and any node that gives a vector can be it.
 - **A direction is a line, not a way along it.** Only one way along it runs from the first section to the last, so whichever
@@ -9867,9 +9867,13 @@ last.**
   named came to 4972 mm³ and 8 faces, where its corners joined in order give 5000 mm³ and 6.
 - **At named points is a third choice of Join corners,** beside By shape and In drawing order, so neither of those is ever
   chosen and ignored. An outline or a hole with no name on it joins by shape. A point section takes no name.
-- **A step that drops names says so, by the names** (`swarf.point-names-dropped`): any step that makes a new sketch of one
-  with names (a Cut, a Join, a Scale, an Offset, a Round corners, Regions). Only that step can know which there were, so it
-  is said there and nowhere after. Moving and placing a sketch keep them.
+- **A step that drops names notes it, and the loft that misses them warns** (owner, 22 December 2026: a warning only while it
+  matters). Any step that makes a new sketch of one with names (a Cut, a Join, a Scale, an Offset, a Round corners, Regions) has a
+  note naming them (`swarf.point-names-dropped`), as most sketches are for no loft. Moving and placing a sketch keep them. The names lost go on
+  with the sketch's value (`SketchValue.NamesGone`), by the step that dropped each, until a point is given the name again. A
+  loft set to At named points whose sections lost names on the way, and that joins at others, warns naming the step and the names
+  (`swarf.loft-names-dropped`). A name still on another section, or no name left at all, is refused, as below. The exported C#
+  keeps the same record beside each sketch (`PointNames.Kept`) and says the loft's warning; it says no notes, as ever.
 - **A name the loft can't find is refused:** one not on every section, on two places of one, or off its outline
   (`swarf.loft-name-missing`, `swarf.loft-name-twice`), or none at all (`swarf.loft-no-names`). Only the outline and the holes
   count, so an open curve that ends at a named corner is no second point. A name on a point that is no part of the sketch (a
@@ -9882,6 +9886,56 @@ last.**
   corners is another choice. They may be for another loft that shares the sketch, so the advice is never to take them off.
 - **Two names may share a corner,** which opens to two on the next section. Another point of that outline must then be
   named (`swarf.loft-names-share`), as the loft can't start where two joins meet.
+
+*Proposed* (22 December 2026, step 12b of docs/kerf-features.md): **what a loft follows.**
+
+- **Two choices, both under More options,** so a plain loft looks as it did: Ends (`ends`: Open, Joined in a ring) and
+  Follow (`follow`: The sections alone, Rails, A centreline, Rails and a centreline). Rails and Centreline are shown only
+  where Follow uses them.
+- **A rail and a centreline are paths,** read as every path is (`SpaceCurves.CourseOf`): a curve, a sketch's open curves, or
+  edges, each one connected run. Which way it runs is no matter. `rails` is C10's list input with a curve for its item
+  (`Parameter.Item`). Each rail is a node, so edges are picked on a Curve from edges or an Edges node, which remembers them. The
+  centreline takes a selector itself too, as a Sweep's Path does. A selection that changed is said on the loft either way.
+- **A rail must cross every section's outline exactly:** Kerf allows 0.00000005 mm, so a rail typed with rounded figures is refused,
+  saying by how much it misses. Swarf doesn't move a rail to meet a section. A rail runs along the outline, never a hole.
+- **Each rail is proved on the solid,** not taken from Kerf's report: from the first section to the last there must be edges of the
+  solid that lie along it, end to end, or the loft is refused (`swarf.loft-rail-missed`). Where the rail runs up the middle of a
+  face, as two of four rails round a disc to a point do, the face's own line there serves instead. "Along it" is proved
+  for the whole length, not looked at in places: two lines of one length that meet at places near enough together can't part between
+  them by more than the length and the distance allow, and they are looked at closer until that is under 0.001 mm (or a
+  millionth of the rail's length, if more). Kerf 0.12.1, between one shape and a point, or a point each side, leaves out a rail
+  that doesn't start at a corner of the shape, and reports that it was followed; the refusal says to start at a corner or add
+  a section between. A circle has no corner, so for one the refusal says where its outline starts, from where a rail is followed.
+- **A rail can seldom reach a point that isn't over the middle of the sections,** such as a boat's bow: Kerf refuses it
+  (`modeling.loft-inexact`), and the words say to end on a small section instead. One curve given as two rails is refused
+  (`swarf.loft-rail-twice`).
+- **A section or a rail that is off in a List node is left out, as every List does, and the loft says so** (a warning,
+  `swarf.loft-item-off`, in the graph and the exported C#), since the loft made without it is another loft. Written straight into the
+  loft's own list, one that is off turns the loft off, as before. **What a list was made without goes with the list** (*proposed*,
+  22 December 2026), whatever hands it on: a path, a group, a function, a loop, an If, a Push. In the graph the list's value holds
+  it (`ListValue.LeftOut`); in the C#, whose lists are plain ones, it is kept beside the list itself (`Lists`), and only in a
+  program with such a list and a loft. .NET has one empty list for all, so a list with every item off that is then pushed onto isn't
+  exported (`swarf.export-csharp-unwritten`). A Push that is itself off hands its list on, and leaves nothing out of it. A group
+  given for a list gives its own list without what is off, as the C# always did.
+- **How square a loft is to its centreline is Kerf's figure** (`CenterlineReport.LargestTilt`), over 0.00001 rad refused
+  (`swarf.loft-centreline-missed`). It was measured apart from Kerf on 30 lofts and was right on each whose sections are square.
+- **A section that isn't square to the centreline is warned of, not refused** (`swarf.loft-section-tilted`, from 0.01°), as Kerf
+  builds it and says nothing. The loft leans with it there. With rails as well, Kerf refuses it.
+- **A ring needs three sections or more,** none a point, the first given once (`swarf.loft-ring`). Kerf's ring has no ends and
+  follows nothing, so Start, End and Follow are hidden. Don't bulge is refused with a ring, in words: it is one of the ways between
+  sections, and hiding one option of a choice isn't something Swarf does.
+- **In a ring every pair is joined as those two sections would be alone,** the last to the first too. By shape, Kerf 0.12.1 can
+  close a ring only where the corners, followed round, come back to where they started; where they don't, it twists one pair back
+  and says nothing. So each pair, holes included, is held to the open loft of those two: a pair turned over 1° further is given that
+  loft's own joins and tried once more, and if the ring still twists it is refused (`swarf.loft-ring-turned`), saying which
+  pair and to name points. By name the joins are checked on the solid, and a ring that comes back a corner on is as the maker named
+  it. In drawing order is as drawn, and isn't checked. Where neighbours have different numbers of corners Kerf may refuse the ring itself
+  (`modeling.loft-ring-twisted`), at named points too: one name on each always comes back, but the corners between may not, so the
+  words say to name as many as the section with the fewest has.
+- **On a closed centreline the order of the sections says which way round the loft goes.**
+- **With a centreline a weight is hidden,** as Kerf allows only its own. Carrying on curvature, or a point that isn't Free, is
+  refused with it in words; so is carrying on curvature with rails.
+- **An input can need two choices at once** (`UsedWhen.And`), as Start needs both a loft with curved sides and open ends.
 
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**

@@ -420,6 +420,10 @@ public sealed record SketchValue(Sketch Sketch) : Value
     /// <see cref="PartValue.MadeInside"/>).</summary>
     public (string Name, string Kind)? MadeInside { get; init; }
 
+    /// <summary>The names on points that steps on the way to this sketch dropped and none has given it again: what a loft that
+    /// joins at named points says it joins without (step 12c of docs/kerf-features.md).</summary>
+    public IReadOnlyList<(string Step, IReadOnlyList<string> Names)> NamesGone { get; init; } = [];
+
     public bool Equals(SketchValue? other) => other is not null && ReferenceEquals(Sketch, other.Sketch);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Sketch);
 }
@@ -476,6 +480,10 @@ public abstract record SelectionValue(ModelShape Of) : Value
     /// <summary>The plane of the sketch they were selected of (<see cref="SketchValue.Frame"/>, D10), so a sketch made of
     /// them can be on it too; null for a solid's, and for a sketch whose plane isn't known.</summary>
     public Kerf.Geometry.Frame3D? Frame { get; init; }
+
+    /// <summary>The names lost on the way to the sketch they were selected of (<see cref="SketchValue.NamesGone"/>), so a sketch
+    /// made of them (a Full round's) has them too.</summary>
+    public IReadOnlyList<(string Step, IReadOnlyList<string> Names)> NamesGone { get; init; } = [];
 
     /// <summary>How many edges or faces.</summary>
     public abstract int Count { get; }
@@ -947,10 +955,14 @@ public sealed record ListValue(ISchematiqList<Value> Items) : Value
 {
     public static ListValue Empty { get; } = new(SchematiqList.Empty<Value>());
 
+    /// <summary>The places, counted from 1 in the list as it was made, of the items that were off and so aren't in it as an
+    /// input takes it: what makes another thing without one says so (a Loft's sections and rails).</summary>
+    public ISchematiqList<int> LeftOut { get; init; } = SchematiqList.Empty<int>();
+
     public override ValueKind Kind => ValueKind.List;
     public override string Summary => Items.Count switch { 0 => "an empty list", 1 => "a list of 1", var n => $"a list of {n}" };
 
-    public bool Equals(ListValue? other) => other is not null && Items.SequenceEqual(other.Items);
+    public bool Equals(ListValue? other) => other is not null && Items.SequenceEqual(other.Items) && LeftOut.SequenceEqual(other.LeftOut);
 
     public override int GetHashCode() => Items.Aggregate(Items.Count, (h, v) => HashCode.Combine(h, v));
 }

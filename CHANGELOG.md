@@ -73,8 +73,16 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   corners to **At named points**: the loft runs from each to the next, and the corners between follow in order. One name on
   each is enough to say where the loft starts. In a sketch, select the point and choose **Name**. For text, an imported
   drawing or a rounded sketch, pick the two edges that meet at the corner and choose **Name this corner**, which adds the
-  new **Name a point** step. A step that makes a new sketch says which names it dropped, and a loft that can't find a name
-  is an error.
+  new **Name a point** step. A step that makes a new sketch notes which names it dropped, and a loft that joins without
+  them warns, naming the step. A loft that can't find a name another section has is an error.
+- **A loft can follow rails, a centreline, or both.** Follow, under More options. The sides run exactly along each **rail**, a
+  curve that crosses every section's outline. A **centreline** is a curve the loft is kept square to, so it bends as a pipe
+  does. Each may be a sketch's open curve, a curve in space or picked edges. A loft built off a rail is an error, and a section that
+  leans from the centreline is a warning.
+- **A ring of sections:** set a loft's Ends, under More options, to **Joined in a ring** and the last section runs on to the first.
+  Sections whose corners don't come back to where they started round the ring are refused by shape; name a corner to say how they go.
+- **A loft says when a section or a rail in its List is off** and was left out, however the list reaches it: through a group, a
+  function, a loop or a Push.
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a

@@ -400,8 +400,18 @@ public sealed record UsedWhen(string Choice, IReadOnlyList<string> Options)
     /// its end. Null for most, which hang from one choice.</summary>
     public UsedWhen? Or { get; init; }
 
-    /// <summary>Every choice that may use it, this one first.</summary>
+    /// <summary>Another choice that must use it too: a loft's Start is used by how it goes between sections, and only where the loft
+    /// has ends. Null for most.</summary>
+    public UsedWhen? And { get; init; }
+
+    /// <summary>Every choice that may use it, this one first, each with what it needs besides (<see cref="All"/>).</summary>
     public IEnumerable<UsedWhen> Any => Or is { } or ? or.Any.Prepend(this) : [this];
+
+    /// <summary>This choice, and every other that must use it too.</summary>
+    public IEnumerable<UsedWhen> All => And is { } and ? and.All.Prepend(this) : [this];
+
+    /// <summary>Every choice it hangs from, one way or another.</summary>
+    public IEnumerable<UsedWhen> Every => Any.SelectMany(when => when.All);
 }
 
 /// <summary>
@@ -546,8 +556,11 @@ public sealed class Operation
     /// </summary>
     public bool Uses(Parameter parameter, IReadOnlyDictionary<string, Argument> arguments, IReadOnlyDictionary<string, string>? chosen = null)
     {
-        return parameter.OnlyWhen is not { } any || any.Any.Any(when => Uses(when, arguments, chosen));
+        return parameter.OnlyWhen is not { } any || any.Any.Any(when => when.All.All(w => Uses(w, arguments, chosen)));
     }
+
+    /// <summary>Whether one of the choices a parameter hangs from is as it must be for it to be used.</summary>
+    public bool Meets(UsedWhen when, IReadOnlyDictionary<string, Argument> arguments) => Uses(when, arguments, null);
 
     private bool Uses(UsedWhen when, IReadOnlyDictionary<string, Argument> arguments, IReadOnlyDictionary<string, string>? chosen)
     {
@@ -578,9 +591,9 @@ public sealed class Operation
     };
 
     /// <summary>When a parameter is used, for the maker: "Result is Join, Cut or Intersect".</summary>
-    public string Describe(UsedWhen when) => string.Join(", or ", when.Any.Select(w =>
+    public string Describe(UsedWhen when) => string.Join(", or ", when.Any.Select(each => string.Join(" and ", each.All.Select(w =>
         Parameter(w.Choice) is { } choice ? $"{choice.DisplayName} is{(w.Unless ? " not" : "")} {choice.ChoiceNames(w.Options)}"
-        : $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(" or ", w.Options)}"));
+        : $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(" or ", w.Options)}"))));
 
     public override string ToString() => $"{Id} v{Version}";
 }
@@ -632,6 +645,10 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
     /// memory.
     /// </summary>
     public Func<string, string>? Remembers { get; init; }
+
+    /// <summary>For a list given for an input, the C# that says the places from 1 of the items it was made without, as they are
+    /// off (<see cref="ListValue.LeftOut"/>); null where no list of the program's is made without one.</summary>
+    public Func<string, string?> LeftOut { get; init; } = _ => null;
 
     /// <summary>Whether the solid an input's selection is of is known, as C# (<see cref="Of"/>).</summary>
     public bool HasShape(string name) => shapes?.ContainsKey(name) == true;

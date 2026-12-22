@@ -50,6 +50,37 @@ public sealed class LoftToolsTests
         }
     }
 
+    [Fact]
+    public async Task A_loft_follows_rails_and_a_centreline_and_goes_round_a_ring_as_the_skill_says()
+    {
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Rectangle", Args(("width", "20 mm"), ("height", "20 mm")), name: "square", cancellationToken: Token);
+        await tools.Add("value.list", name: "through", cancellationToken: Token);
+        await tools.Add("sketch.place", Args(("sketch", "@square"), ("plane", "XY")), into: "through.items", cancellationToken: Token);
+        await tools.Add("sketch.place", Args(("sketch", "@square"), ("plane", "XY + 30 mm")), into: "through.items", cancellationToken: Token);
+        await tools.Add("curve.spline", Args(("points", "[(10 mm, 10 mm, 0 mm), (14 mm, 14 mm, 15 mm), (10 mm, 10 mm, 30 mm)]")), name: "a", cancellationToken: Token);
+        await tools.Add("curve.spline", Args(("points", "[(-10 mm, -10 mm, 0 mm), (-14 mm, -14 mm, 15 mm), (-10 mm, -10 mm, 30 mm)]")), name: "b", cancellationToken: Token);
+        await tools.Add("curve.line", Args(("start", "(0 mm, 0 mm, 0 mm)"), ("end", "(0 mm, 0 mm, 30 mm)")), name: "path", cancellationToken: Token);
+        var reply = await tools.Add("op.loft", Args(("sections", "@through"), ("follow", "Rails"), ("rails", "[@a, @b]"), ("result", "New solid")), name: "hull", cancellationToken: Token);
+        var hull = w.State.Graph.Nodes.Single(n => n.Name == "hull").Id;
+        Assert.True(w.State.ResultOf(hull) is PartValue, reply + (w.State.ResultOf(hull) as ErrorValue)?.Message);
+        var said = await tools.Describe("hull", Token);
+        Assert.Contains("rails = [@a, @b]", said, StringComparison.Ordinal);
+        Assert.Contains("centreline: not used, as follow isn't A centreline, Rails and a centreline", said, StringComparison.Ordinal);
+
+        await tools.Set("hull", Args(("follow", "Rails and a centreline"), ("centreline", "@path")), Token);
+        Assert.IsType<PartValue>(w.State.ResultOf(hull));
+        await tools.Set("hull", Args(("follow", "A centreline")), Token);
+        Assert.IsType<PartValue>(w.State.ResultOf(hull));
+
+        await tools.Set("hull", Args(("ends", "Joined in a ring")), Token);
+        Assert.Equal("swarf.loft-ring", Assert.IsType<ErrorValue>(w.State.ResultOf(hull)).Code);
+        said = await tools.Describe("hull", Token);
+        Assert.Contains("follow: not used, as ends isn't Open", said, StringComparison.Ordinal);
+        Assert.Contains("start: not used, as ends isn't Open", said, StringComparison.Ordinal);
+    }
+
     // An operation that runs out of time as a loft can, in Kerf's words, or as an Extrude to the next face can, in Swarf's, until it is quiet (a maker's least limit is 20 seconds).
     private static Registry Hurried(Func<bool> quiet, bool extrude) => new(BuiltIn.All.Append(new Operation
     {

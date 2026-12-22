@@ -76,7 +76,7 @@ before them.
 | # | Step | From Kerf | Size |
 |---|---|---|---|
 | 12a | *Built* (22 December 2026; [conventions.md](conventions.md)). **How a loft leaves and arrives:** free, square to the section (with an angle), along a direction, or carrying on the faces beside it, matching direction or curvature too. A **point** as the first or last section. **Don't bulge** beside Smooth and Straight | `Start`, `End`, `Interpolation` | L |
-| 12b | **What a loft follows:** rails and a centreline; a closed ring of sections | `Rails`, `Centerline`, `Closed` | L |
+| 12b | *Built* (22 December 2026; [conventions.md](conventions.md)). **What a loft follows:** rails and a centreline; a closed ring of sections | `Rails`, `Centerline`, `Closed` | L |
 | 12c | *Built* (22 December 2026; [conventions.md](conventions.md)). **What joins to what:** points joined by picking, seams, and **names on a sketch's points** that match across sections. A name lost before it reaches the loft is an error, never a guess | `Connectors`, `Seams`, `Tags` | L |
 | 12d | **What a loft did:** its report in the inspector (bulge, twist, distance from each rail, angle at each end) and its joins drawn in the view | `LoftReport` | M |
 | 13 | **Surfaces**, the new kind: a loft through open or closed curves gives one. Shown, measured, thickened, split with, exported as STEP | `SurfaceLoft` | L |
