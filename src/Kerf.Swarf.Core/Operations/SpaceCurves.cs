@@ -150,6 +150,21 @@ public static class SpaceCurves
 
             return System.Math.Clamp(at, 0, Length);
         }
+
+        /// <summary>Its stretches from the one its start is on, and how far along that one it starts: 0 but for a closed one that
+        /// starts part-way along an edge.</summary>
+        public (System.Collections.Generic.IReadOnlyList<Stretch> Run, double Into) FromStart()
+        {
+            var (start, into) = (0, Offset);
+            while (start < Stretches.Count - 1 && into >= Stretches[start].Length - Level)
+            {
+                into -= Stretches[start].Length;
+                start++;
+            }
+
+            into = into < Level || into > Stretches[start].Length - Level ? 0 : into;
+            return ([.. Enumerable.Range(0, Stretches.Count).Select(k => Stretches[(start + k) % Stretches.Count])], into);
+        }
     }
 
     /// <summary>
@@ -608,11 +623,11 @@ public static class SpaceCurves
         var chosen = places[index];
         if (which == "only")
         {
-            took?.Invoke("made", [], 0, []); // there is no other it could have been
+            took?.Invoke("made", [], 0, [], ([], 0, [], course.At)); // there is no other it could have been
         }
         else
         {
-            took?.Invoke("meetings", [.. places.Select(p => p.At)], index, []);
+            took?.Invoke("meetings", [.. places.Select(p => p.At)], index, [], Whole(course, [.. places.Select(p => p.Along)]));
         }
 
         return (Vector(chosen.At), chosen.Touches
@@ -626,10 +641,37 @@ public static class SpaceCurves
     /// Told what a rule took, so that a node can remember it and say when an edit changes it (<c>Expectation.OfPlaces</c>): what
     /// it is (<c>made</c>, whose start and way were given; <c>open</c> or <c>closed</c>, a run whose start and way the rule
     /// chose; <c>meetings</c>, the places a curve meets a face), the places, which of them was chosen, and for a run, the
-    /// places as they would be had it started elsewhere or run the other way.
+    /// places as they would be had it started elsewhere or run the other way; and the curve itself: its edges from its start, how
+    /// far along the first it starts, which edge and what part of the way along it each place is, and the point a distance along.
     /// </summary>
     public delegate void Took(string kind, System.Collections.Generic.IReadOnlyList<Point3D> places, int chosen,
-                              System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Point3D>> others);
+                              System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Point3D>> others,
+                              (System.Collections.Generic.IReadOnlyList<(Edge Edge, bool Down)> Run, double Into, System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On, System.Func<double, Point3D> At) course);
+
+    // A curve as it is told, with where on its edges some distances along it are.
+    private static (System.Collections.Generic.IReadOnlyList<(Edge Edge, bool Down)> Run, double Into, System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On, System.Func<double, Point3D> At) Whole(
+        Course course, params System.Collections.Generic.IReadOnlyList<double> distances)
+    {
+        var (run, into) = course.FromStart();
+        (int Edge, double Part) On(double distance)
+        {
+            // One closed edge has no corner to count from: from where the curve starts.
+            var left = run.Count == 1 ? distance : (distance + into) % course.Length;
+            for (var k = 0; k < run.Count; k++)
+            {
+                if (left <= run[k].Length || k == run.Count - 1)
+                {
+                    return (k, System.Math.Clamp(left / run[k].Length, 0, 1));
+                }
+
+                left -= run[k].Length;
+            }
+
+            return (0, 0);
+        }
+
+        return ([.. run.Select(s => (s.Edge, s.Down))], into, [.. distances.Select(On)], course.At);
+    }
 
     // A run told by places along it, an even share of its length apart, from its start.
     private static void Told(Course course, Took? took)
@@ -641,7 +683,7 @@ public static class SpaceCurves
 
         if (course.Made)
         {
-            took("made", [], 0, []);
+            took("made", [], 0, [], ([], 0, [], course.At));
             return;
         }
 
@@ -649,7 +691,7 @@ public static class SpaceCurves
         if (!course.Closed)
         {
             Point3D[] run = [.. Enumerable.Range(0, 5).Select(k => course.At(length * k / 4))];
-            took("open", run, 0, [[.. Enumerable.Reverse(run)]]);
+            took("open", run, 0, [[.. Enumerable.Reverse(run)]], Whole(course, 0));
             return;
         }
 
@@ -682,7 +724,7 @@ public static class SpaceCurves
             others.Add(Back(other));
         }
 
-        took("closed", loop, 0, others);
+        took("closed", loop, 0, others, Whole(course, 0));
     }
 
     // ----- Curves
@@ -819,16 +861,7 @@ public static class SpaceCurves
     {
         var course = CourseOf(given, reverse);
         Told(course, took);
-        var (stretches, start) = (course.Stretches, 0);
-        var into = course.Offset;
-        while (start < stretches.Count - 1 && into >= stretches[start].Length - Level)
-        {
-            into -= stretches[start].Length;
-            start++;
-        }
-
-        into = into < Level || into > stretches[start].Length - Level ? 0 : into;
-        var run = Enumerable.Range(0, stretches.Count).Select(k => stretches[(start + k) % stretches.Count]).ToList();
+        var (run, into) = course.FromStart();
         if (into == 0)
         {
             return System.Collections.Immutable.ImmutableList.CreateRange(run.Select(s => new Curve([s.Run])));

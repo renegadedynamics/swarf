@@ -1,3 +1,4 @@
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 
@@ -38,20 +39,25 @@ public static partial class BuiltIn
         _ => throw new ArgumentException($"A curve is a curve, a sketch's curves or edges, not {value.Summary}."),
     };
 
-    // What a node's rule took, kept with its result for the evaluator to check against what the node remembers: of the shape its
-    // edges, or its face, are of, by which it is told from the shape having moved.
-    private static SpaceCurves.Took Taking(Action<Expectation> told, Value of) =>
-        (kind, places, chosen, others) => told(Expectation.OfPlaces(kind, places, chosen, others, of switch
-        {
-            SelectionValue selection => selection.Of,
-            SketchValue sketch => sketch.Sketch,
-            _ => null,
-        }));
+    // What a node's rule took, kept with its result for the evaluator to check against what the node remembers: told by the shape
+    // its edges, or its face, are of, and by which of their shape's edges the curve is of.
+    private static SpaceCurves.Took Taking(Action<Expectation> told, Value by, Value curve) =>
+        (kind, places, chosen, others, course) => told(Expectation.OfPlaces(kind, places, chosen, others, course, ShapeOf(by), ShapeOf(curve)));
 
-    // The same in the exported code: what the rule took, checked there against what the node remembers, of the solid its edges or
-    // its face are of. Nothing, for a node that remembers nothing at all (a graph built without it).
-    private static string Taking(ExportInputs e, string of) =>
-        e.Remembers is not { } check ? "" : $", took: (kind, places, chosen, others) => {check("kind, places, chosen, others, " + (e.HasShape(of) ? e.Of(of) : e.Kind(of) == ValueKind.Sketch ? e[of] : "null"))}";
+    private static ModelShape? ShapeOf(Value value) => value switch
+    {
+        SelectionValue selection => selection.Of,
+        SketchValue sketch => sketch.Sketch,
+        _ => null,
+    };
+
+    // The same in the exported code: what the rule took, checked there against what the node remembers. Nothing, for a node that
+    // remembers nothing at all (a graph built without it).
+    private static string Taking(ExportInputs e, string by, string curve)
+    {
+        string Shape(string name) => e.HasShape(name) ? e.Of(name) : e.Kind(name) == ValueKind.Sketch ? e[name] : "null";
+        return e.Remembers is not { } check ? "" : $", took: (kind, places, chosen, others, course) => {check($"kind, places, chosen, others, course, {Shape(by)}, {Shape(curve)}")}";
+    }
 
     // A rule of the curves' and points' own refused: the node's error, on the input it is about.
     private static ErrorValue RefusedAt(Refused refused, string input) => ErrorValue.Of(refused) with { Input = input };
@@ -97,7 +103,7 @@ public static partial class BuiltIn
             try
             {
                 Expectation? took = null;
-                var at = SpaceCurves.Along(Along(i["curve"]), measured, i.Number(measured), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["curve"]));
+                var at = SpaceCurves.Along(Along(i["curve"]), measured, i.Number(measured), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["curve"], i["curve"]));
                 return new VectorValue(at.X, at.Y, at.Z) { Took = took };
             }
             catch (Refused refused)
@@ -108,7 +114,7 @@ public static partial class BuiltIn
         Export = e =>
         {
             var measured = (e.Literal("measured") as ChoiceValue)?.Choice ?? "part";
-            return $"SpaceCurves.Along({e["curve"]}, {Results.String(measured)}, {e[measured]}, {e["reverse"]}{Taking(e, "curve")})";
+            return $"SpaceCurves.Along({e["curve"]}, {Results.String(measured)}, {e[measured]}, {e["reverse"]}{Taking(e, "curve", "curve")})";
         },
     };
 
@@ -152,7 +158,7 @@ public static partial class BuiltIn
             {
                 var which = i.Choice("which");
                 Expectation? took = null;
-                var (at, doubt) = SpaceCurves.Chosen(Along(i["curve"]), i.Faces("face").Faces, which, which == "number" ? i.Number("number") : 1, Taking(t => took = t, i["face"]));
+                var (at, doubt) = SpaceCurves.Chosen(Along(i["curve"]), i.Faces("face").Faces, which, which == "number" ? i.Number("number") : 1, Taking(t => took = t, i["face"], i["curve"]));
                 return new VectorValue(at.X, at.Y, at.Z)
                 {
                     Took = took,
@@ -176,7 +182,7 @@ public static partial class BuiltIn
         Export = e =>
         {
             var which = (e.Literal("which") as ChoiceValue)?.Choice ?? "only";
-            return $"SpaceCurves.Meeting({e["curve"]}, {e["face"]}, {Results.String(which)}{(which == "number" ? $", {e["number"]}" : "")}{Taking(e, "face")})";
+            return $"SpaceCurves.Meeting({e["curve"]}, {e["face"]}, {Results.String(which)}{(which == "number" ? $", {e["number"]}" : "")}{Taking(e, "face", "curve")})";
         },
     };
 

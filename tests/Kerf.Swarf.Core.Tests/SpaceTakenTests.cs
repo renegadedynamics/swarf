@@ -16,6 +16,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// looks at what the node then says, in the graph, the graph reopened and the C# it exports: a flip or a change of count warns,
 /// naming both places; a part moved, resized or turned a quarter says nothing.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(8, "Each case exports its model as C# and compiles it, some several times: 90 s in all on a loaded machine (22 December 2026).")]
 public sealed class SpaceTakenTests
 {
     private const string Top = ".GroupBy(Axis.Z).Last()";
@@ -264,6 +265,85 @@ public sealed class SpaceTakenTests
         Assert.Null(Said(await Edited(made, plate, "length", Mm(76))));
         // The first tooth goes and one is added at the other end: as many as there were, but the first is another.
         Assert.StartsWith("Which place the curve meets the face is taken has changed", Said(await Edited(made, comb, "points", Comb(-10, 10, 30).Arguments["points"])), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("first", 5)]
+    [InlineData("first", 9)]
+    [InlineData("last", 9)]
+    [InlineData("last", -60)]
+    public async Task A_curve_moved_with_its_part_meets_the_face_at_the_same_place(string which, double by)
+    {
+        // A pin's top rim through a wall's face: moved along the wall by more than its own radius, it is the same place on the rim.
+        var (pin, wall) = (Pin(16, 30), Box(300, 60, 80));
+        var (moved, back) = (Moved(pin, 0, 0, 0), Moved(wall, 0, -30, 0));
+        Node[] made = [pin, moved, wall, back, Meeting(Edges(moved, Top), Faces(back, ".GroupBy(Axis.Y).Last()"), which)];
+        var value = await Edited(made, moved, "by", Vector(by, 0, 0));
+        At((which == "first" ? 8 : -8) + by, 0, 30, value);
+        Assert.Null(Said(value));
+        Assert.Null(Said(await Edited(made, pin, "diameter", Mm(70))));
+    }
+
+    [Theory]
+    [InlineData(6, 10)]
+    [InlineData(0, 18)]
+    [InlineData(-5, 20)]
+    public async Task A_zigzag_moved_or_stretched_meets_the_face_at_the_same_place(double by, double spacing)
+    {
+        static ArgumentList Zigzag(double by, double spacing) =>
+            new([.. Enumerable.Range(0, 8).Select(k => (Argument)Vector(by + (k / 2 * spacing), 0, k % 4 is 0 or 3 ? 10 : -10))]);
+        var (plate, zigzag) = (Box(200, 40, 4), Polyline("open", (0, 0, 0), (1, 0, 0)).WithArgument("points", Zigzag(0, 10)));
+        foreach (var number in new[] { 1, 2, 4 })
+        {
+            var value = await Edited([plate, zigzag, Meeting(Ref(zigzag), Faces(plate, Top), "number", number)], zigzag, "points", Zigzag(by, spacing));
+            At(by + ((number - 1) * spacing), 0, 2, value);
+            Assert.Null(Said(value));
+        }
+    }
+
+    [Fact]
+    public async Task A_face_moved_along_the_curve_is_met_at_the_same_place_and_another_number_is_another_place()
+    {
+        var (pin, line) = (Pin(16, 30), Node("curve.line", ("start", Vector(-300, 0, 15)), ("end", Vector(300, 0, 15))));
+        var moved = Moved(pin, 0, 0, 0);
+        Assert.Null(Said(await Edited([pin, moved, line, Meeting(Ref(line), Faces(moved, Side), "last")], moved, "by", Vector(100, 3, 0))));
+
+        // The number comes from a node, so another is an edit elsewhere, and is said; in the graph, reopened and in the code.
+        var n = Node("value.number", ("value", Plain(1)), ("kind", Choice("number")));
+        Node Numbered(Node to) => Node("point.meeting", ("curve", Ref(line)), ("face", Faces(pin, Side)), ("which", Choice("number")), ("number", Ref(to)));
+        var other = await Edited([n, pin, line, Numbered(n)], n, "value", Plain(2));
+        At(8, 0, 15, other);
+        Assert.Equal("Which place the curve meets the face is taken has changed: it is at (8, 0, 15) mm, not the one that was at (-8, 0, 15) mm when this was made.", Said(other));
+    }
+
+    [Theory]
+    [InlineData(30, 50)]
+    [InlineData(30, 41)]
+    [InlineData(20, 60)]
+    public async Task A_bracket_whose_lower_arm_outgrows_its_upper_says_where_its_start_went(double was, double now)
+    {
+        // The second review's case: from the upper arm's corner to the lower's.
+        static ArgumentList C(double foot) => new([.. new[] { (0.0, 0.0), (foot, 0), (foot, 10), (10, 10), (10, 30), (40, 30), (40, 40), (0, 40) }.Select(p => (Argument)Vector(p.Item1, p.Item2, 0))]);
+        var sketch = Polyline("closed", (0, 0, 0), (1, 0, 0), (1, 1, 0)).WithArgument("points", C(was));
+        var regions = Node("sketch.regions", ("curves", Ref(sketch)));
+        var plate = Node("op.extrude", ("profile", Ref(regions)), ("distance", Mm(10)), ("result", Choice("new")));
+        var said = Said(await Edited([sketch, regions, plate, Along(Edges(plate, Top), 0)], sketch, "points", C(now)));
+        Assert.Equal($"The loop now starts at ({now}, 10, 10) mm: the place it started from when this was made ((40, 40, 10) mm then) is now at (40, 40, 10) mm.", said);
+        Assert.NotNull(Said(await Edited([sketch, regions, Along(Ref(regions), 0)], sketch, "points", C(now))));
+    }
+
+    [Fact]
+    public async Task A_slot_starts_part_way_round_its_end_and_says_so_when_it_slides_along_it_or_to_the_other()
+    {
+        // A box rounded almost to a slot, whose top starts on the rounded corner furthest towards +X.
+        var box = Box(40, 20, 10);
+        var slot = Node("op.fillet", ("edges", Edges(box, ".ParallelTo(Axis.Z)")), ("radius", Mm(9.99)));
+        var turned = Turned(slot, "Z", 10);
+        Node[] made = [box, slot, turned, Along(Edges(turned, Top), 0)];
+        Assert.Null(Said(await Edited(made, box, "length", Mm(70))));
+        Assert.Null(Said(await Edited(made, turned, "angle", Deg(12))));
+        Assert.StartsWith("The loop now starts at", Said(await Edited(made, turned, "angle", Deg(60))), StringComparison.Ordinal);
+        Assert.StartsWith("The loop now starts at", Said(await Edited(made, turned, "angle", Deg(170))), StringComparison.Ordinal);
     }
 
     [Fact]

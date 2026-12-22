@@ -951,6 +951,17 @@ internal static class GraphCheck
             {
                 throw new GraphFileException($"{remembered}: \"chosen\" says which of its places it took, counted from 0, and there is no {expect.Chosen}.");
             }
+
+            if (expect.Run.Any(n => n is 0 or int.MinValue) || expect.Run.Select(Math.Abs).Distinct().Count() < expect.Run.Count || kind == "made" && expect.Run.Count > 0)
+            {
+                throw new GraphFileException($"{remembered}: \"run\" is the curve's edges by number, each once, counted from 1 and negative where it runs against the edge's own way; none for \"made\".");
+            }
+
+            var on = kind == "meetings" ? places.Count : kind == "made" ? 0 : 1;
+            if (expect.On.Count != on || expect.On.Any(o => o.Edge < 0 || expect.Run.Count > 0 && o.Edge >= expect.Run.Count || !(o.Part is >= 0 and <= 1)))
+            {
+                throw new GraphFileException($"{remembered}: \"on\" says where on \"run\" {(kind == "meetings" ? "each place" : "the start")} is, {on} in all: which of its edges, from 0, and a part of its length, 0 to 1.");
+            }
         }
 
         static bool Three(double[] v) => v.Length == 3 && v.All(double.IsFinite);

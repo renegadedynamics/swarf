@@ -132,8 +132,10 @@ public static class Instance
 
     /// <summary>What a node's rule took in a function's or a loop's body, checked as a selection there is.</summary>
     public static void CheckedPlaces(string kind, System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D> places, int chosen,
-                                     System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D>> others, ModelShape? shape, Cases cases) =>
-        Check(() => Selections.Expectation.OfPlaces(kind, places, chosen, others, shape), cases, kind == "made");
+                                     System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D>> others,
+                                     (System.Collections.Generic.IReadOnlyList<(Edge Edge, bool Down)> Run, double Into, System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On, System.Func<double, Kerf.Geometry.Point3D> At) course,
+                                     ModelShape? shape, ModelShape? of, Cases cases) =>
+        Check(() => Selections.Expectation.OfPlaces(kind, places, chosen, others, course, shape, of), cases, kind == "made");
 
     // Something worked out now against what is remembered of it for the instance the code is in; where there was nothing to
     // choose there, it isn't missed that nothing is remembered.

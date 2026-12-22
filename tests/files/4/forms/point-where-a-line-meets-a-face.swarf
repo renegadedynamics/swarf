@@ -131,7 +131,9 @@
           ],
           "shape": {"centre": [0, 0, 3], "size": [40, 20, 6], "mean": [0, 0, 3]},
           "places": [],
-          "chosen": 0
+          "chosen": 0,
+          "run": [],
+          "on": []
         }
       }
     }

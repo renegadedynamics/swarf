@@ -175,7 +175,7 @@ public static partial class BuiltIn
             try
             {
                 Expectation? took = null;
-                var curve = SpaceCurves.OfEdges(Along(i["edges"]), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["edges"]));
+                var curve = SpaceCurves.OfEdges(Along(i["edges"]), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["edges"], i["edges"]));
                 return new CurveValue(curve) { Took = took };
             }
             catch (Refused refused)
@@ -183,6 +183,6 @@ public static partial class BuiltIn
                 return RefusedAt(refused, "edges");
             }
         },
-        Export = e => $"SpaceCurves.OfEdges({e["edges"]}, {e["reverse"]}{Taking(e, "edges")})",
+        Export = e => $"SpaceCurves.OfEdges({e["edges"]}, {e["reverse"]}{Taking(e, "edges", "edges")})",
     };
 }
