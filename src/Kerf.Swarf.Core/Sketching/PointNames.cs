@@ -27,7 +27,8 @@ public static class PointNames
     /// <summary>One name given to two points of a sketch.</summary>
     public const string Twice = "swarf.point-named-twice";
 
-    /// <summary>The warning of a step that makes a new sketch without the names on the one it was given.</summary>
+    /// <summary>The note of a step that makes a new sketch without the names on the one it was given: a loft that would have joined
+    /// at them warns (<see cref="Lofts.NamesDropped"/>).</summary>
     public const string Dropped = "swarf.point-names-dropped";
 
     /// <summary>Edges picked for a corner that don't meet in one point.</summary>
@@ -91,19 +92,41 @@ public static class PointNames
         };
     }
 
+    // What each sketch of a program lost on the way to it, by the step that dropped it ("the Scale", or its name), kept beside the
+    // sketch, which has nowhere to hold it.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Sketch, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)>> Lacks = new();
+
     /// <summary>
-    /// What a step made, with a warning where it was given sketches with names and gives a new sketch without some of them.
-    /// Kerf keeps names on a sketch that is only placed (a Move, a Place), and on none that is made anew (a Cut, a Scale, a
-    /// Round corners, a Regions). Only that step can say which were lost: nothing after it knows they were there.
+    /// What a step made of the sketches it was given, with the names lost on the way to it remembered, for a loft after it to
+    /// say it joins without them (<see cref="GoneFrom"/>). Kerf keeps names on a sketch that is only placed (a Move, a Place), and
+    /// on none that is made anew (a Cut, a Scale, a Round corners, a Regions). Only that step can say which were lost.
     /// </summary>
-    public static T Kept<T>(T made, params object?[] given)
+    public static T Kept<T>(string step, T made, params object?[] given)
     {
-        if (Lost(made, given) is { Count: > 0 } lost)
+        foreach (var sketch in Sketches(made))
         {
-            Warned.Add(Dropped, DroppedWords(lost));
+            if (Carried(step, sketch, given.SelectMany(Sketches).Select(s => (s, GoneFrom(s)))) is { Count: > 0 } gone)
+            {
+                Lacks.AddOrUpdate(sketch, gone);
+            }
         }
 
         return made;
+    }
+
+    /// <summary>The names lost on the way to a sketch, by the steps that dropped them (<see cref="Kept"/>).</summary>
+    public static System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)> GoneFrom(object? sketch) =>
+        sketch is Sketch s && Lacks.TryGetValue(s, out var gone) ? gone : [];
+
+    /// <summary>The names lost on the way to a sketch a step made: those lost on the way to the ones it was given, and those it
+    /// dropped itself, but for any its points have (again), whatever their capitals.</summary>
+    public static System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)> Carried(string step, Sketch made,
+        System.Collections.Generic.IEnumerable<(Sketch Sketch, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)> Gone)> given)
+    {
+        var before = given.ToList();
+        return [.. before.SelectMany(b => b.Gone).Append((Step: step, Names: Lost(made, [.. before.Select(b => b.Sketch)]))).GroupBy(g => g.Step)
+            .Select(by => (by.Key, (System.Collections.Generic.IReadOnlyList<string>)[.. by.SelectMany(g => g.Names).Distinct(System.StringComparer.Ordinal)
+                .Except(made.Tags, System.StringComparer.OrdinalIgnoreCase).Order(System.StringComparer.Ordinal)])).Where(g => g.Item2.Count > 0)];
     }
 
     /// <summary>The names on the sketches a step was given that are on none it made; none where it made no new sketch.</summary>
@@ -113,10 +136,6 @@ public static class PointNames
         return after.All(a => before.Any(b => ReferenceEquals(a, b))) ? []
             : [.. before.SelectMany(s => s.Tags).Distinct(System.StringComparer.Ordinal).Except(after.SelectMany(s => s.Tags)).Order(System.StringComparer.Ordinal)];
     }
-
-    /// <summary>What is said of the names a step dropped.</summary>
-    public static string DroppedWords(System.Collections.Generic.IReadOnlyList<string> lost) =>
-        $"This makes a new sketch, which doesn't keep the name{(lost.Count == 1 ? "" : "s")} on the points of the one it was given: {string.Join(", ", lost)}.";
 
     private static System.Collections.Generic.IEnumerable<Sketch> Sketches(object? value) => value switch
     {
@@ -176,6 +195,10 @@ public static class PointNames
                 "A construction line, a centre, or a corner since rounded is no part of the sketch. Name a point that is, or take the name away.");
     }
     // </exported>
+
+    /// <summary>What is said of the names a step dropped, on the step.</summary>
+    public static string DroppedWords(System.Collections.Generic.IReadOnlyList<string> lost) =>
+        $"This makes a new sketch, which doesn't keep the name{(lost.Count == 1 ? "" : "s")} on the points of the one it was given: {string.Join(", ", lost)}.";
 
     /// <summary>Where picked edges meet, for a corner to be named; or why they aren't one corner.</summary>
     public static (Point3D? Corner, string? Why) CornerOf(System.Collections.Generic.IEnumerable<Edge> edges)

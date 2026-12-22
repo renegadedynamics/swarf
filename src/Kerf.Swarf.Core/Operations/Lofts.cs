@@ -74,6 +74,10 @@ public static class Lofts
     /// otherwise than those two would be alone.</summary>
     public const string RingTurned = "swarf.loft-ring-turned";
 
+    /// <summary>The warning of a loft at named points that joins without names its sections' points had, as steps on the way
+    /// dropped them.</summary>
+    public const string NamesDropped = "swarf.loft-names-dropped";
+
     /// <summary>The warning of a section or a rail that is off in the List it comes in, and so was left out.</summary>
     public const string ItemOff = "swarf.loft-item-off";
 
@@ -107,8 +111,10 @@ public static class Lofts
     /// <param name="centreline">The centreline it is kept square to, if any.</param>
     /// <param name="sectionsOff">Which items of the sections' List are off, counted from 1 (<see cref="LeftOut"/>).</param>
     /// <param name="railsOff">The same of the rails'.</param>
+    /// <param name="gone">Gives the names a section's points lost on the way to it (PointNames.GoneFrom), for a loft at named points.</param>
     public static Part Made(System.Collections.Generic.IEnumerable<object> items, ModelLoftOptions options, bool named = false, System.Collections.IEnumerable? rails = null,
-        object? centreline = null, int[]? sectionsOff = null, int[]? railsOff = null)
+        object? centreline = null, int[]? sectionsOff = null, int[]? railsOff = null,
+        System.Func<object, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)>>? gone = null)
     {
         System.Collections.Generic.IReadOnlyList<object> given = [.. items];
         var sections = SectionsOf(given, options.Closed);
@@ -120,6 +126,11 @@ public static class Lofts
             Warned.Add("swarf.loft-item-off", words);
         }
 
+        if (named && gone is not null && Without(given.SelectMany(gone)) is { } without)
+        {
+            Warned.Add("swarf.loft-names-dropped", without);
+        }
+
         return lofted.Part;
     }
 
@@ -127,6 +138,21 @@ public static class Lofts
     /// joining every pair as those two sections are joined alone.</summary>
     public static global::Kerf.Result<LoftedPart> Joining(System.Collections.Generic.IReadOnlyList<object> items, System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options, bool named) =>
         named ? AtNames(items, sections, options) : options.Closed && options.CornerPairing == CornerPairing.Matched ? RoundByShape(sections, options) : Lofted(sections, options);
+
+    /// <summary>What a loft at named points says of the names its sections' points lost on the way to it, or null where they lost
+    /// none: it joins at those that are left, which may not be how it was meant.</summary>
+    public static string? Without(System.Collections.Generic.IEnumerable<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)> gone)
+    {
+        static string And(System.Collections.Generic.IReadOnlyList<string> all) => all.Count == 1 ? all[0] : $"{string.Join(", ", all.Take(all.Count - 1))} and {all[^1]}";
+        var steps = gone.GroupBy(g => g.Step).Select(by => (Step: by.Key, Names: by.SelectMany(g => g.Names).Distinct(System.StringComparer.Ordinal).Order(System.StringComparer.Ordinal).ToList())).ToList();
+        if (steps.Count == 0)
+        {
+            return null;
+        }
+
+        var said = And([.. steps.Select(s => $"{s.Step} dropped the name{(s.Names.Count == 1 ? "" : "s")} {And(s.Names)}")]);
+        return $"{char.ToUpperInvariant(said[0])}{said[1..]} from the points of this loft's sections, so it joins them without {(steps.Sum(s => s.Names.Count) == 1 ? "it" : "them")}.";
+    }
 
     /// <summary>What is said of the items of a List that are off, and so were left out, or null where none is: a loft without one
     /// of its sections or rails is another loft.</summary>

@@ -1465,7 +1465,7 @@ public sealed class Evaluator
             }
 
             value = Threaded(operation, arguments, values, value);
-            value = NamesDropped(values, value);
+            value = NamesDropped(scope.Nodes[index].Name ?? $"the {operation.DisplayName}", values, value);
             value = Taking(operation, value, scope, index, within);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
@@ -1643,12 +1643,22 @@ public sealed class Evaluator
             };
         }
 
-        /// <summary>A step that makes a new sketch without the names on the points of the one it was given says which it dropped
-        /// (<see cref="Sketching.PointNames.Kept"/>, as the exported code says it): a loft after it can't know they were there.</summary>
-        private static Value NamesDropped(Value[] values, Value value)
+        /// <summary>A step that makes a new sketch without the names on the points of the one it was given notes which it dropped.
+        /// It is no warning: most sketches are for no loft, and a name may be given again. The names go on with the sketch
+        /// (<see cref="Sketching.PointNames.Carried"/>, as the exported code keeps them), and a loft that joins without them warns.</summary>
+        private static Value NamesDropped(string step, Value[] values, Value value)
         {
-            if (value is ErrorValue || !values.Any(v => Sketches(v) is not null) ||
-                Sketching.PointNames.Lost(Sketches(value), [.. values.Select(Sketches)]) is not { Count: > 0 } lost)
+            if (value is ErrorValue || !values.Any(v => Sketches(v) is not null))
+            {
+                return value;
+            }
+
+            if (value is SketchValue made && Sketching.PointNames.Carried(step, made.Sketch, values.SelectMany(Given).Select(s => (s.Sketch, s.NamesGone))) is var gone && (gone.Count > 0 || made.NamesGone.Count > 0))
+            {
+                value = made with { NamesGone = gone };
+            }
+
+            if (Sketching.PointNames.Lost(Sketches(value), [.. values.Select(Sketches)]) is not { Count: > 0 } lost)
             {
                 return value;
             }
@@ -1661,8 +1671,17 @@ public sealed class Evaluator
                     new Notice(Sketching.PointNames.Dropped, Sketching.PointNames.DroppedWords(lost))
                     {
                         Try = $"If a loft is to join at {(lost.Count == 1 ? "it, name the point" : "them, name the points")} again after this step, with Name a point. If none is, there is nothing to do.",
+                        Note = true,
                     },
                 ],
+            };
+
+            static IEnumerable<SketchValue> Given(Value? given) => given switch
+            {
+                SketchValue s => [s],
+                ListValue l => l.Items.SelectMany(Given),
+                GroupValue g => g.Named.Values.Append(g.Shape).SelectMany(Given),
+                _ => [],
             };
 
             static object? Sketches(Value? given) => given switch
@@ -3271,7 +3290,8 @@ public sealed class Evaluator
             a.Warnings.Count == b.Warnings.Count && a.Warnings.Zip(b.Warnings).All(w => w.First.Equals(w.Second) && w.First.RaisedAt == w.Second.RaisedAt) &&
             (a, b) switch
             {
-                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame) && s.Parts.Count == t.Parts.Count &&
+                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame) && s.NamesGone.Count == t.NamesGone.Count &&
+                                                  s.NamesGone.Zip(t.NamesGone).All(g => g.First.Step == g.Second.Step && g.First.Names.SequenceEqual(g.Second.Names)) && s.Parts.Count == t.Parts.Count &&
                                                   s.Parts.All(p => t.Parts.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),
                 (ListValue l, ListValue m) => l.Items.Zip(m.Items).All(p => Alike(p.First, p.Second)),
                 (GroupValue g, GroupValue h) => (g.Shape is null ? h.Shape is null : h.Shape is not null && Alike(g.Shape, h.Shape)) &&

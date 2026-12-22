@@ -9820,9 +9820,13 @@ last.**
   named came to 4972 mm³ and 8 faces, where its corners joined in order give 5000 mm³ and 6.
 - **At named points is a third choice of Join corners,** beside By shape and In drawing order, so neither of those is ever
   chosen and ignored. An outline or a hole with no name on it joins by shape. A point section takes no name.
-- **A step that drops names says so, by the names** (`swarf.point-names-dropped`): any step that makes a new sketch of one
-  with names (a Cut, a Join, a Scale, an Offset, a Round corners, Regions). Only that step can know which there were, so it
-  is said there and nowhere after. Moving and placing a sketch keep them.
+- **A step that drops names notes it, and the loft that misses them warns** (owner, 22 December 2026: a warning only while it
+  matters). Any step that makes a new sketch of one with names (a Cut, a Join, a Scale, an Offset, a Round corners, Regions) has a
+  note naming them (`swarf.point-names-dropped`), as most sketches are for no loft. Moving and placing a sketch keep them. The names lost go on
+  with the sketch's value (`SketchValue.NamesGone`), by the step that dropped each, until a point is given the name again. A
+  loft set to At named points whose sections lost names on the way, and that joins at others, warns naming the step and the names
+  (`swarf.loft-names-dropped`). A name still on another section, or no name left at all, is refused, as below. The exported C#
+  keeps the same record beside each sketch (`PointNames.Kept`) and says the loft's warning; it says no notes, as ever.
 - **A name the loft can't find is refused:** one not on every section, on two places of one, or off its outline
   (`swarf.loft-name-missing`, `swarf.loft-name-twice`), or none at all (`swarf.loft-no-names`). Only the outline and the holes
   count, so an open curve that ends at a named corner is no second point. A name on a point that is no part of the sketch (a

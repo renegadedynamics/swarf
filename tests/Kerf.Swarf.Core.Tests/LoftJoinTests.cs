@@ -620,7 +620,7 @@ public sealed class LoftJoinTests
     [InlineData("regions")]
     [InlineData("move")]
     [InlineData("place")]
-    public async Task A_step_that_makes_a_new_sketch_says_which_names_it_dropped_and_one_that_places_it_says_nothing(string step)
+    public async Task A_step_that_makes_a_new_sketch_notes_which_names_it_dropped_and_one_that_places_it_says_nothing(string step)
     {
         var sketch = Sketch(Rectangle(20, ("front", 0), ("back", 2)));
         var other = Sketch("circle c (10, 5) 2");
@@ -644,14 +644,81 @@ public sealed class LoftJoinTests
         }
         else
         {
-            Assert.Contains("back, front", Assert.Single(dropped).Message, StringComparison.Ordinal);
+            var note = Assert.Single(dropped);
+            Assert.Contains("back, front", note.Message, StringComparison.Ordinal);
+            Assert.True(note.Note);
         }
 
-        Assert.Equal(dropped.Count, SaidByTheCode(graph).Count(c => c == PointNames.Dropped));
+        // The code keeps warnings, never notes.
+        Assert.DoesNotContain(PointNames.Dropped, SaidByTheCode(graph));
 
         // A sketch with no names says nothing of them.
         var plain = Sketch(Rectangle(20));
         Assert.DoesNotContain((await Run(plain, Node("op.scale", ("shape", Ref(plain)), ("factor", Plain(1.5))))).Results.Values, v => v.Warnings.Any(w => w.Code == PointNames.Dropped));
+    }
+
+    private const string BackGone = "Wider dropped the name back from the points of this loft's sections, so it joins them without it.";
+
+    [Fact]
+    public async Task A_loft_at_named_points_says_which_names_its_sections_lost_on_the_way_and_where()
+    {
+        async Task<IReadOnlyList<Notice>> Says(params Node[] nodes)
+        {
+            var (graph, results) = await Run(nodes);
+            var value = Assert.IsType<PartValue>(results[graph.Nodes[^1].Id]);
+            var said = value.Warnings.Where(w => w.Code == Lofts.NamesDropped).ToList();
+            Assert.All(said, w => Assert.False(w.Note));
+            // The code says the same words, or as little.
+            var kept = new List<IReadOnlyList<string>>();
+            ExportSweep.Build([CSharpExport.Export(graph)], null, words: kept);
+            Assert.Equal(said.Count, kept.Single().Count(w => w.Contains(Lofts.NamesDropped, StringComparison.Ordinal)));
+            Assert.All(said, w => Assert.Contains(kept.Single(), k => k.Contains(w.Message, StringComparison.Ordinal)));
+            return said;
+        }
+
+        Node Named(Node of, string name) => Node("sketch.name-point", ("sketch", Ref(of)), ("corner", Select("select.edges", Ref(of), ".Numbered(0, 1)")), ("name", new Literal(new TextValue(name))));
+        var one = Sketch(Rectangle(20, ("front", 0)));
+        var both = Sketch(Rectangle(20, ("front", 0), ("back", 2)));
+        var wider = Node("op.scale", ("shape", Ref(both)), ("factor", Plain(1.5))).Named("Wider");
+
+        // Named again with one of its two names, moved and placed on the way: the other is told of, by the step that dropped it.
+        var front = Named(wider, "front");
+        var moved = Node("op.move", ("shape", Ref(front)), ("by", Vector(1, 0, 0)));
+        // The corner named again need not be the same one: which names there are is what is asked here.
+        Assert.Equal(BackGone, Assert.Single(await Says(one, both, wider, front, moved, List(At(one, 0), At(moved, 20)), Loft())).Message);
+
+        // Every name given again: nothing. The step's own note stays with the step.
+        var back = Node("sketch.name-point", ("sketch", Ref(front)), ("corner", Select("select.edges", Ref(front), ".Numbered(2, 3)")), ("name", new Literal(new TextValue("back"))));
+        var whole = await Run(both, wider, front, back, List(At(both, 0), At(back, 20)), Loft());
+        Assert.DoesNotContain(whole.Results[whole.Graph.Nodes[^1].Id].Warnings, w => w.Code == Lofts.NamesDropped);
+
+        // A loft that joins by shape has no use for them; and one only of sections named before the step isn't told.
+        Assert.Empty(await Says(one, both, wider, List(At(one, 0), At(wider, 20)), Loft("shape")));
+        Assert.Empty(await Says(one, both, wider, List(At(one, 0), At(one, 20)), Loft()));
+
+        // Dropped from one section and still on another is refused, as before; and so is no name left at all.
+        Assert.Equal("swarf.loft-name-missing", (await Refused(one, both, wider, front, List(At(both, 0), At(front, 20)), Loft())).Code);
+        Assert.Equal("swarf.loft-no-names", (await Refused(both, wider, List(At(wider, 0), At(wider, 20)), Loft())).Code);
+
+        // A step with no name of its own is said by what it does, and the same step twice once.
+        var bare = Node("op.scale", ("shape", Ref(both)), ("factor", Plain(1.5)));
+        var again = Named(bare, "front");
+        Assert.StartsWith("The Scale dropped the name back from", Assert.Single(await Says(both, bare, again, List(At(again, 0), At(again, 20)), Loft())).Message);
+    }
+
+    [Fact]
+    public async Task A_loft_told_of_a_dropped_name_is_told_afresh_when_the_step_is_renamed_or_the_name_given_back()
+    {
+        var both = Sketch(Rectangle(20, ("front", 0), ("back", 2)));
+        var wider = Node("op.scale", ("shape", Ref(both)), ("factor", Plain(1.5))).Named("Wider");
+        var front = Node("sketch.name-point", ("sketch", Ref(wider)), ("corner", Select("select.edges", Ref(wider), ".Numbered(0, 1)")), ("name", new Literal(new TextValue("front"))));
+        var loft = Loft();
+        var graph = Linked(both, wider, front, List(At(front, 0), At(front, 20)), loft);
+        var evaluator = new Evaluator();
+        var token = TestContext.Current.CancellationToken;
+        async Task<string> Said(Graph g) => Assert.Single((await evaluator.Evaluate(g, token))[loft.Id].Warnings, w => w.Code == Lofts.NamesDropped).Message;
+        Assert.Equal(BackGone, await Said(graph));
+        Assert.Equal(BackGone.Replace("Wider", "Bigger", StringComparison.Ordinal), await Said(graph.Replace(wider.Named("Bigger"))));
     }
 
     [Fact]

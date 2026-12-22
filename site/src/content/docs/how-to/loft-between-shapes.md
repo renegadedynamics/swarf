@@ -162,8 +162,9 @@ end. A ring has no Start or End, and can't follow rails or a centreline.
 - **"A loft needs at least two sections; the list has 1":** add another placed sketch to the list's block.
 - **"Sections must all be sketches, or a point first or last; item 1 is …":** an item in the list is neither. Items count from 0, so item 1
   is the second node in the block.
-- **"This makes a new sketch, which doesn't keep the names on the points":** a cut, a scale, a rounding or another step that
-  makes a new sketch says which names it dropped. If the loft is to join at them, name the points again after that step.
+- **"The Scale dropped the name back from the points of this loft's sections":** a cut, a scale, a rounding or another step that makes a new
+  sketch doesn't keep the names on its points, and has a note saying which it dropped. The loft joins at the names that are
+  left. If it is to join there too, name the point again after that step, with **Name a point**.
 - **"Section 2 has no point named a, which section 1 has":** every section needs every name, written the same. Name the point
   on that section, or take the name off the others.
 - **"The named points don't come in the same order round sections 1 and 2":** the joins would cross. Check each name is on

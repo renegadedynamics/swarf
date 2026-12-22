@@ -155,6 +155,7 @@ public static partial class BuiltIn
             if (Chosen(e.Literal("joins")) == NamedJoins)
             {
                 more.Insert(0, "named: true");
+                more.Add("gone: PointNames.GoneFrom");
             }
 
             return Combined(e, "loft", $"Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{string.Concat(more.Select(m => $", {m}"))})");
@@ -288,9 +289,25 @@ public static partial class BuiltIn
             return Refusal(refused);
         }
 
-        // What the loft says of what it was given: the items of its Lists that are off.
-        static IEnumerable<Notice> Said(Inputs i) => new[] { "sections", "rails" }.Where(i.Given).Select(name => Lofts.LeftOut(name, ((ListValue)i[name]).LeftOut)).OfType<string>()
-            .Select(words => new Notice(Lofts.ItemOff, words) { Try = "If that isn't meant, turn it on again; if it is, take it out of the list." });
+        // What the loft says of what it was given: the items of its Lists that are off, and the names its sections lost.
+        static IEnumerable<Notice> Said(Inputs i)
+        {
+            foreach (var name in new[] { "sections", "rails" }.Where(i.Given))
+            {
+                if (Lofts.LeftOut(name, ((ListValue)i[name]).LeftOut) is { } words)
+                {
+                    yield return new Notice(Lofts.ItemOff, words) { Try = "If that isn't meant, turn it on again; if it is, take it out of the list." };
+                }
+            }
+
+            if (i.Choice("joins") == NamedJoins && Lofts.Without(((ListValue)i["sections"]).Items.OfType<SketchValue>().SelectMany(s => s.NamesGone)) is { } gone)
+            {
+                yield return new Notice(Lofts.NamesDropped, gone)
+                {
+                    Try = "If the loft is to join there too, name the point again after that step, with Name a point. If it isn't, take the name away before the step.",
+                };
+            }
+        }
 
         // A list's item as Lofts takes one: what is no curve is left as it is, for Lofts to refuse by its number.
         static object Followed(Value rail) => rail is CurveValue or EdgesValue or SketchValue ? Along(rail) : rail;

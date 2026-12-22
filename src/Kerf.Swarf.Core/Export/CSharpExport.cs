@@ -1189,8 +1189,9 @@ public static class CSharpExport
             return false;
         }
 
-        // Whether any sketch in the graph has a named point.
-        private bool Named => _named ??= _graph.EveryNode().Any(n => n.Operation is "sketch.name-point" or Sketching.SketchNodes.RelationPrefix + Sketching.SketchNodes.NameKind);
+        // Whether any sketch in the graph has a named point, and there is a loft to join at one.
+        private bool Named => _named ??= _graph.EveryNode().Any(n => n.Operation is "sketch.name-point" or Sketching.SketchNodes.RelationPrefix + Sketching.SketchNodes.NameKind) &&
+                                         _graph.EveryNode().Any(n => n.Operation == "op.loft");
 
         private bool? _named;
 
@@ -1938,13 +1939,13 @@ public static class CSharpExport
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
             var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks, LeftOut = name => LeftOut(arguments.GetValueOrDefault(name)) }.WithFrames(frames));
 
-            // A step that makes a new sketch of one whose points are named says which names it dropped, as the node does. Only in
-            // a graph with names, and not for the steps that only place a sketch, which keep them: the rest read as they did.
-            if (makes == ValueKind.Sketch && Named && operation.Id is not ("sketch.place" or "op.move" or "op.rotate" or "sketch.name-point"))
+            // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
+            // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.
+            if (makes == ValueKind.Sketch && Named)
             {
                 var given = operation.Parameters.Where(p => kinds.GetValueOrDefault(p.Name) is ValueKind.Sketch or ValueKind.List && arguments.GetValueOrDefault(p.Name) is not (null or Graphs.Literal))
                                                 .Select(p => expressions[p.Name]).Distinct().ToList();
-                return given.Count == 0 ? export : $"PointNames.Kept({export}, {string.Join(", ", given)})";
+                return given.Count == 0 ? export : $"PointNames.Kept({StringLiteral(nodes[index].Name ?? $"the {operation.DisplayName}")}, {export}, {string.Join(", ", given)})";
             }
 
             return export;

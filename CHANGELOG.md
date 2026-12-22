@@ -50,8 +50,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   corners to **At named points**: the loft runs from each to the next, and the corners between follow in order. One name on
   each is enough to say where the loft starts. In a sketch, select the point and choose **Name**. For text, an imported
   drawing or a rounded sketch, pick the two edges that meet at the corner and choose **Name this corner**, which adds the
-  new **Name a point** step. A step that makes a new sketch says which names it dropped, and a loft that can't find a name
-  is an error.
+  new **Name a point** step. A step that makes a new sketch notes which names it dropped, and a loft that joins without
+  them warns, naming the step. A loft that can't find a name another section has is an error.
 - **A loft can follow rails, a centreline, or both.** Follow, under More options. The sides run exactly along each **rail**, a
   curve that crosses every section's outline. A **centreline** is a curve the loft is kept square to, so it bends as a pipe
   does. Each may be a sketch's open curve, a curve in space or picked edges. A loft built off a rail is an error, and a section that

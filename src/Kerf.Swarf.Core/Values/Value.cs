@@ -420,6 +420,10 @@ public sealed record SketchValue(Sketch Sketch) : Value
     /// <see cref="PartValue.MadeInside"/>).</summary>
     public (string Name, string Kind)? MadeInside { get; init; }
 
+    /// <summary>The names on points that steps on the way to this sketch dropped and none has given it again: what a loft that
+    /// joins at named points says it joins without (step 12c of docs/kerf-features.md).</summary>
+    public IReadOnlyList<(string Step, IReadOnlyList<string> Names)> NamesGone { get; init; } = [];
+
     public bool Equals(SketchValue? other) => other is not null && ReferenceEquals(Sketch, other.Sketch);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Sketch);
 }
