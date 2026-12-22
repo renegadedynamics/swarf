@@ -168,7 +168,7 @@ public sealed partial class Inspector
             sources.Add(new Source("A selector", () => Selectors.New(_store.State, Registry, node.Id, p) ?? argument, null));
         }
 
-        // What may be left out can be again once it is given (a Sweep's Rail); a number is by emptying its box.
+        // What may be left out can be again once it is given (a Sweep's Rail, a curve's Start); a number is by emptying its box.
         var leaving = p.Optional && p.Kind != ValueKind.Number && argument is not null ? new Source(NotGivenChoice, () => null, null) : null;
         if (leaving is not null)
         {
@@ -176,12 +176,6 @@ public sealed partial class Inspector
         }
 
         sources.AddRange(Sources(node, p.Kind, p.AlsoAccepts));
-        if (p.Optional && argument is not null)
-        {
-            // Given, one that may be left out can be left out again (a curve's Start, a sweep's Keep facing).
-            sources.Add(new Source("Not given", () => null, null));
-        }
-
         var current = Current(sources, argument);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
         // An input that is another node's result is always named here (D1 of docs/format-4.md), even where there is

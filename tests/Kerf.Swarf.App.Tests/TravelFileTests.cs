@@ -85,15 +85,17 @@ public sealed class TravelFileTests
     // next/0.13's: those lines alone. Text only.
     // Where the two met (next/0.13) the codes that carry an Expectation moved to a figure of their own: hole-plate, which carries
     // none, has the second's, and every code without its Expectation held.
+    // The five with an Expectation moved again on 22 December 2026 (feat/where-a-curve-starts): it can also remember a start the
+    // maker gave a curve, which none of these models has. Every code without its Expectation held. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("83A492D1E6E7FEBB", "3D6F19DE46EB5810"),
+        ["bracket"] = ("83A492D1E6E7FEBB", "516FFA111E3B1272"),
         ["constrained-link"] = ("9685E10010B55553", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "F8D86E292FAF6BD9"),
-        ["flange, the bolt holes suppressed"] = ("", "97A76DDC718C7BD5"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "E596BE51C013CAC0"),
+        ["flange, the bolt holes suppressed"] = ("", "0D123108D2BBFE02"),
         ["hole-plate"] = ("4F96B2355EB602AF", "231D1946602EFC74"),
-        ["sketched-link"] = ("BB1A958C8F14CC14", "153E0B43DD821A36"),
-        ["spacer"] = ("0A811681EC061B25", "685B6651AC318BB8"),
+        ["sketched-link"] = ("BB1A958C8F14CC14", "F65F7A59CC32AF4C"),
+        ["spacer"] = ("0A811681EC061B25", "FCE0B4AE58056B75"),
     };
 
     [Fact]
