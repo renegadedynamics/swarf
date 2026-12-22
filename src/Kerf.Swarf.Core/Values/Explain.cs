@@ -416,9 +416,13 @@ public static class Explain
         new(["op.loft"], ["modeling.loft-section-not-square"], c =>
             ($"{Capital(SectionOf(c, "modeling.loft-section-not-square"))} is turned so far from square to the centreline{(c.Value("modeling.loft-section-not-square", "tilt") is { } t ? $", by {NumberValue.Format(Math.Round(t * 180 / Math.PI, 1))}°" : "")}, that the loft beside it would run back on itself.",
              "Turn the section nearer to square to the centreline, or move its neighbour further along.")),
-        new(["op.loft"], ["modeling.loft-ring-twisted"], _ =>
-            ("The named points, followed round the ring, don't come back to where they started on the first section, so the ring can't close.",
-             "Check that each name is on the same corner of every section, all the way round.")),
+        // A name is on every section, so it always comes back to itself: it is what lies between the names that doesn't, where
+        // sections have different numbers of corners there, or a hole that has no name.
+        new(["op.loft"], ["modeling.loft-ring-twisted"], c => TryInput(c, "joins") is ChoiceValue { Choice: "named" }
+            ? ("Followed round the ring, the corners between the named points, or a hole with none, don't come back to where they started on the first section, so the ring can't close.",
+               "Name more corners, alike on every section: as many as the section with the fewest has, and on each hole too. Or turn the sections so that the last lies nearly as the first does.")
+            : ($"The sections can't all be joined {(TryInput(c, "joins") is ChoiceValue { Choice: "drawn" } ? "in drawing order" : "by shape")}: followed round the ring, their corners or holes don't come back to where they started.",
+               "Turn the sections so that the last lies nearly as the first does, as every other pair does. Or set Join corners to At named points, and name corners alike on every section: as many as the section with the fewest has.")),
         new(["op.loft"], ["modeling.loft-holes-ambiguous"], c =>
             ($"Which hole of one section runs to which of the next can't be told{(c.Value("modeling.loft-holes-ambiguous", "section") is { } n ? $", from section {Math.Round(n) + 1:0} to section {After(c, n):0}" : "")}.",
              "Move the holes so each is nearest the one it should join, or add a section between; or name a corner of each hole, alike on every section, and join At named points; or loft the outside alone and cut the holes as lofts of their own.")),

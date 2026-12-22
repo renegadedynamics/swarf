@@ -789,6 +789,18 @@ public static class Lofts
         }
     }
 
+    // A place, in millimetres, to four figures after the point.
+    private static string Figures(Point3D p)
+    {
+        static string One(double x)
+        {
+            var r = System.Math.Round(x, 4);
+            return (r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return $"({One(p.X)}, {One(p.Y)}, {One(p.Z)}) mm";
+    }
+
     // Which end's direction points back against the loft (0 the first), where that is all Kerf refused.
     private static int? Backwards(global::Kerf.Result<LoftedPart> result) =>
         result.Diagnostics.FirstOrDefault(d => d.IsError) is { } refused && refused.Code.Value == "modeling.loft-direction-not-along" &&
@@ -809,9 +821,11 @@ public static class Lofts
             {
                 throw new Refused("swarf.loft-rail-missed", $"The loft was built away from rail {n + 1} between its sections, or couldn't be shown to run along it, so it was refused.",
                     // Kerf 0.12.1 leaves such a rail out and reports it followed exactly.
-                    sections.Count(s => s.Type != ShapeKind.Vertex) == 1
-                        ? "Between one shape and a point, or a point each side, a loft can follow a rail only from a corner of the shape. Take the rail through a corner, or add a section between the shape and the point."
-                        : "Take that rail out, or ease it; and please report it, with the file.");
+                    sections.Where(s => s.Type != ShapeKind.Vertex).ToList() is not [var shape] ? "Take that rail out, or ease it; and please report it, with the file."
+                        // A circle's outline, all one curve, has no corner: it begins and ends at one place, which serves as one.
+                        : shape.Vertices() is [var only] ? $"Between one shape and a point, or a point each side, a loft can follow a rail up a shape with no corners only from where its outline starts, at {Figures(only.Center())}. " +
+                            "Start the rail there, or turn the shape so that it starts at the rail; or add a section between the shape and the point."
+                        : "Between one shape and a point, or a point each side, a loft can follow a rail only from a corner of the shape. Take the rail through a corner, or add a section between the shape and the point.");
             }
         }
 
