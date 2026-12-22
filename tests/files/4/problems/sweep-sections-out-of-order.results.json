@@ -1,0 +1,33 @@
+{
+  "1": {
+    "kind": "curve",
+    "count": 1,
+    "warnings": []
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 50.26548245743669,
+    "bounds": [
+      -4,
+      -4,
+      0,
+      4,
+      4,
+      0
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "list",
+    "count": 2,
+    "warnings": []
+  },
+  "4": {
+    "kind": "error",
+    "code": "swarf.sweep-sections-order",
+    "cause": "4",
+    "warnings": []
+  }
+}

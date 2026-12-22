@@ -1,0 +1,63 @@
+{
+  "1": {
+    "kind": "curve",
+    "count": 1,
+    "warnings": []
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 50.26548245743669,
+    "bounds": [
+      -4,
+      -4,
+      0,
+      4,
+      4,
+      0
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 12.566370614359172,
+    "bounds": [
+      -2,
+      -2,
+      0,
+      2,
+      2,
+      0
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 2,
+    "area": 37.69911184307752,
+    "bounds": [
+      -4,
+      -4,
+      0,
+      4,
+      4,
+      0
+    ],
+    "warnings": []
+  },
+  "5": {
+    "kind": "list",
+    "count": 1,
+    "warnings": []
+  },
+  "6": {
+    "kind": "error",
+    "code": "swarf.sweep-holes",
+    "cause": "6",
+    "warnings": []
+  }
+}
