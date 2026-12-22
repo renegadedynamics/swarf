@@ -468,8 +468,9 @@ radius left = 8 mm                            # or a value written here
   emboss, or `result=Cut` to engrave. `lies=Along a path` with `path` (a sketch: an open line or one closed shape) runs it
   along that, `across` its start, middle or end (a closed one's top), `sits` on, astride or under it, `shift` further on,
   `reverse` from the other end, or round the inside of a closed one from its bottom; text that doesn't fit is refused
-  (`swarf.text-past-path`). Hebrew, Arabic and the like are set from left to right, so backwards, and warn
-  (`swarf.text-right-to-left`). A font file is brought in with the import tool, as a Text in it (`source=A file`).
+  (`swarf.text-past-path`). Hebrew, Arabic and the like are set from left to right in the order typed, unjoined, and
+  warn (`swarf.text-right-to-left`): type them in the opposite order. A font file is brought in with the import tool, as
+  a Text in it (`source=A file`).
 - **Sketches:** every sketch is a `sketch.drawn`. Start one from a starter by name, its sizes as arguments:
   `Rectangle` (width, height), `Circle` (diameter), `Polygon` (sides, radius to its corners), `Slot` (centres, radius:
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), `Trapezoid` (width,

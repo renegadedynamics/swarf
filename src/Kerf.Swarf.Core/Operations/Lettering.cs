@@ -49,14 +49,38 @@ public static class Lettering
     public const string RightToLeft = "swarf.text-right-to-left";
 
     /// <summary>What <see cref="RightToLeft"/> says, and what to try.</summary>
-    public const string RightToLeftSaid = "Some of these letters are read from right to left (Hebrew, Arabic and others), and Kerf sets every letter from left to right, unjoined, so they read backwards.";
+    public const string RightToLeftSaid = "This text has letters of a script read from right to left (Hebrew, Arabic and others). Every letter is set from left to right, in the order typed, and none is joined to the next.";
 
     /// <summary>What to do about it.</summary>
-    public const string RightToLeftTry = "Type them in the opposite order; for a script whose letters join, import a drawing of the words.";
+    public const string RightToLeftTry = "Check that it reads as you meant; if it doesn't, type it in the opposite order. For a script whose letters join, import a drawing of the words.";
 
-    /// <summary>Whether any of a text is of a script read from right to left, by where Unicode puts them.</summary>
-    public static bool ReadsLeftward(string text) =>
-        text.EnumerateRunes().Any(r => r.Value is (>= 0x590 and <= 0x8FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFE) or (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF));
+    /// <summary>
+    /// Whether a text has two letters or more, side by side, of a script read from right to left, by where Unicode puts them: one
+    /// alone reads the same either way, its points and accents with it.
+    /// </summary>
+    public static bool ReadsLeftward(string text)
+    {
+        static bool Leftward(System.Text.Rune r) => r.Value is (>= 0x590 and <= 0x8FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFE) or (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF);
+        // A line's end, or a letter of another script, parts them; a space or a mark doesn't.
+        var run = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (System.Text.Rune.IsLetter(rune))
+            {
+                run = Leftward(rune) ? run + 1 : 0;
+                if (run > 1)
+                {
+                    return true;
+                }
+            }
+            else if (rune.Value == '\n')
+            {
+                run = 0;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>A text as it is, the warning of one read from right to left kept, for the exported program.</summary>
     public static string Read(string text)

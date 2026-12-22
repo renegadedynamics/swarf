@@ -17,6 +17,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// Text along a path, and in a font from a file (docs/kerf-features.md, step 5): where the letters go and which way up, what
 /// doesn't fit refused, bad and several fonts said, the export run and compared.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(5, "Text along paths, each made, exported and compared: a few seconds a case, over a minute in all on a busy machine (22 December 2026).")]
 public sealed class LetteringTests
 {
     private static async Task<Value> Last(params Node[] nodes) =>
@@ -162,6 +163,15 @@ public sealed class LetteringTests
         foreach (var made in new[] { await Made(Words(shalom, 6)), await Made(circle, Along(circle, shalom, 6)) })
         {
             Assert.Equal(Lettering.RightToLeft, Assert.Single(made.Warnings).Code);
+            // Typed the other way it is said again, as nothing tells which was meant: so it states what is done, never that it reads wrong.
+            Assert.DoesNotContain("backwards", made.Warnings[0].Message, StringComparison.Ordinal);
+            Assert.StartsWith("Check that it reads as you meant", made.Warnings[0].Try, StringComparison.Ordinal);
+        }
+
+        // One such letter reads the same either way, alone or with others about it, and so does each of two apart.
+        foreach (var once in new[] { "\u05e9", "a\u05e9b", "\u05e9a\u05dc" })
+        {
+            Assert.Empty((await Made(Words(once, 6))).Warnings);
         }
 
         Assert.Empty((await Made(Words("Swarf", 6))).Warnings);

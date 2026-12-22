@@ -9648,7 +9648,8 @@ are choices of the one Text node, whose defaults, and so every Text there was, a
   another at a tight bend are joined and **warned** of. A character goes on the path whole, by its own middle, however many
   parts it has (an i, a %, a quotation mark), and an accent typed after a letter goes with it.
 - **Text read from right to left** is **warned** of, on a plane too (`swarf.text-right-to-left`): Kerf sets every letter
-  from left to right and joins none.
+  from left to right, in the order typed, and joins none. The warning says that and no more, as text typed in the opposite
+  order reads rightly. Two such letters side by side are needed for it: one alone (א as a sign) has no order.
 - **A font file is a file like an import's** (D19): in the document, or by path, with the same warnings and the same rule for
   what is read (C28). Importing one makes a Text in it. A collection's font is chosen by its full name; with none named, its
   first is used and that is **warned** of, with the names there are.
