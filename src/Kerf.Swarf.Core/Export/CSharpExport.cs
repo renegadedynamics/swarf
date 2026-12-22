@@ -2206,6 +2206,14 @@ public static class CSharpExport
                     return (expression, shape);
                 }
 
+                case ArgumentList list:
+                {
+                    // Written in item by item (a polyline's points): the list a loop would build, of the same items.
+                    var items = list.Items.Select((item, k) => Value(item, false, context, nodes, index, $"{where}, item {k + 1}")).ToList();
+                    var kinds = items.Select(i => i.Shape).Distinct().ToList();
+                    return ($"ImmutableList.Create<object>({string.Join(", ", items.Select(i => i.Expression))})", new Shape(ValueKind.List, Item: kinds.Count == 1 ? kinds[0] : Shape.Unknown));
+                }
+
                 case Call c:
                 {
                     var op = _registry.Find(c.Operation) ?? throw new ExportException("swarf.unknown-operation", $"{where}: there is no operation \"{c.Operation}\".");

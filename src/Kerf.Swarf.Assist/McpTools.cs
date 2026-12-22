@@ -75,7 +75,7 @@ public static class McpTools
         it, a loop's first pass starts with it, and inside their blocks a reference to the node itself (@drilled) means
         it, or in a loop the running result. Nodes are named by name or place:
         3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 1.5 in, 4 cm, 90°, (10, 0, 5) (a vector:
-        three numbers or expressions), yes, a choice by its name
+        three numbers or expressions), [(0 mm, 0 mm, 0 mm), @corner] (a list of points, for a curve), yes, a choice by its name
         or its key (Z, "New solid" or new, "To a depth" or to-depth), "text", above,
         a number's expression (inputs.length - 2 * wall, floor(inner / 15 mm), wall + 2 mm: names bare or with @; + - * /,
         min, max, abs, round, floor, ceil, sqrt, sin, cos, tan, asin, acos, atan, atan2, pi), and a condition's

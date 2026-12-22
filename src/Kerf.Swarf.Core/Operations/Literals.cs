@@ -24,8 +24,13 @@ public static class Literals
     public static Call Vector(Argument x, Argument y, Argument z) => new(VectorOperation, 1,Node.Args(("x", x), ("y", y), ("z", z)));
 
     /// <summary>A value written in as an argument, as the file holds it: a vector as an inline <c>value.vector</c> of its
-    /// three numbers in millimetres (D9), anything else as a literal. For a parameter's default given to a new node.</summary>
-    public static Argument Of(Value value) => value is VectorValue v ? Vector(v.X, v.Y, v.Z) : new Literal(value);
+    /// three numbers in millimetres (D9), a list of vectors as those, item by item, anything else as a literal. For a parameter's default given to a new node.</summary>
+    public static Argument Of(Value value) => value switch
+    {
+        VectorValue v => Vector(v.X, v.Y, v.Z),
+        ListValue { Items: { Count: > 0 } items } when items.All(i => i is VectorValue) => new ArgumentList([.. items.Select(Of)]),
+        _ => new Literal(value),
+    };
 
     /// <summary>Whether an argument is a vector written in: an inline <c>value.vector</c>.</summary>
     public static bool IsVector(Argument argument) => argument is Call { Operation: "value.vector" };
@@ -39,6 +44,7 @@ public static class Literals
         (null, null) => true,
         (Call x, Call y) => x.Operation == y.Operation && x.Version == y.Version && x.Arguments.Count == y.Arguments.Count &&
                             x.Arguments.All(p => y.Arguments.TryGetValue(p.Key, out var other) && Same(p.Value, other)),
+        (ArgumentList x, ArgumentList y) => x.Items.Count == y.Items.Count && x.Items.Zip(y.Items).All(p => Same(p.First, p.Second)),
         (Literal x, Literal y) => x == y, // a number with its typed unit and number (Literal.Unit, Literal.Typed)
         ({ } x, { } y) => x.Equals(y),
         _ => false,
@@ -49,6 +55,7 @@ public static class Literals
     {
         Literal => true,
         Call c => c.Arguments.Values.All(RefersToNothing),
+        ArgumentList l => l.Items.All(RefersToNothing),
         _ => false,
     };
 
@@ -62,6 +69,12 @@ public static class Literals
         {
             case Literal l:
                 return l.Value;
+            case ArgumentList list:
+            {
+                var items = list.Items.Select(i => Value(i, registry)).ToList();
+                return items.Contains(null) ? null : items.OfType<ErrorValue>().FirstOrDefault() ?? (Value)new ListValue([.. items.Select(i => i!)]);
+            }
+
             case Call c when (registry ?? Registry.Default).Find(c.Operation) is { } operation:
             {
                 var values = new Dictionary<string, Value>(StringComparer.Ordinal);

@@ -1406,6 +1406,26 @@ public static partial class Commands
         return Edit(s, Names.OnDemand(s.Graph.Replace(node), registry));
     }
 
+    /// <summary>A list written in item by item (<see cref="Parameter.Item"/>, a polyline's points) changed: given the list as
+    /// the state holds it (none, where the input is something else now), the list it is to be. A node an item refers to is
+    /// named, as any reference's is (C7), in the one undo step.</summary>
+    public static AppState SetList(AppState s, Registry registry, NodeId id, string parameter, Func<IReadOnlyList<Argument>, IReadOnlyList<Argument>?> change)
+    {
+        if (s.Graph.Find(id) is not { } place)
+        {
+            return s;
+        }
+
+        var held = place.Node.Arguments.GetValueOrDefault(parameter) as ArgumentList;
+        if (change(held?.Items ?? (IReadOnlyList<Argument>)[]) is not { } items || held is not null && Literals.Same(held, new ArgumentList(items.ToSchematiqList())) ||
+            items.SelectMany(i => Nested.All([i])).OfType<NodeReference>().Any(r => !Tree.Visible(s.Graph, id).Any(v => v.Node.Id == r.Node)))
+        {
+            return s;
+        }
+
+        return Edit(s, Names.OnDemand(s.Graph.Replace(place.Node.WithArgument(parameter, new ArgumentList(items.ToSchematiqList()))), registry));
+    }
+
     // ----- Parameters, cases and functions (C8)
 
     /// <summary>

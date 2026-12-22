@@ -121,6 +121,7 @@ public sealed partial class Inspector
     private Source? Current(List<Source> sources, Argument? argument) => argument switch
     {
         Literal => sources.FirstOrDefault(x => x.Label == "A value"),
+        ArgumentList => sources.FirstOrDefault(x => x.Label == PointsHere),
         // A vector written in is a value, three numbers (D9).
         Call c when Literals.IsVector(c) => sources.FirstOrDefault(x => x.Label == "A value"),
         Selector => sources.FirstOrDefault(x => x.Label == "A selector"),
@@ -147,6 +148,11 @@ public sealed partial class Inspector
                 ValueKind.Any => new TextValue(""),
                 _ => new NumberValue(0, p.Dimension ?? Dimension.None),
             }), null));
+        }
+
+        if (p.Item is not null)
+        {
+            sources.Add(new Source(PointsHere, () => argument as ArgumentList ?? Literals.Of(p.Default!), null));
         }
 
         // A selector written here (D4): made by Selectors.New, the one way the app makes one, of the nearest shape above
@@ -196,6 +202,9 @@ public sealed partial class Inspector
         }
         switch (argument)
         {
+            case ArgumentList points when p.Item is not null:
+                panel.Children.Add(PointsEditor(node, p, points));
+                break;
             case Literal { Value: NumberValue } n:
                 panel.Children.Add(NumberEditor(S.Graph, node.Id, p, n, SetTo, $"Edit.{p.Name}"));
                 break;

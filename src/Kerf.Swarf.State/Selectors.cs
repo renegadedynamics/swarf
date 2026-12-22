@@ -93,6 +93,11 @@ public static class Selectors
         return steps.Length == 0 ? $"{word}({shape})" : $"{word}({shape}: {steps})";
     }
 
+    /// <summary>A list written in item by item, as the tools write one and read it back:
+    /// <c>[(0 mm, 0 mm, 0 mm), @corner, (width, 0 mm, 5 mm)]</c>.</summary>
+    public static string Written(Graph graph, NodeId? from, ArgumentList list) =>
+        $"[{string.Join(", ", list.Items.Select(i => Literals.IsVector(i) ? Expressions.Write(graph, from, i) : Referred(graph, from, i, above: false)))}]";
+
     // A reference as the tools' text writes it, and reads it back, from the node it is written in.
     private static string Referred(Graph graph, NodeId? from, Argument argument, bool above) => argument switch
     {

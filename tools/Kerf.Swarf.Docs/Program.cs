@@ -283,6 +283,7 @@ public static class Reference
         var offered = p.Suggestions is [var first, ..] ? $"; the {Selectors.Describe(first, p.Kind == ValueKind.Edges ? Core.Selection.Selects.Edges : Core.Selection.Selects.Faces)} are offered first" : "";
         return p switch
         {
+            { Item: { } item, Default: ListValue list } => string.Join(", ", list.Items.Select(item.Shown)),
             { Default: { } value } => p.Shown(value),
             { Optional: true, NotGiven: { } said } => said,
             // One of the sketch's own axes (D10): a Revolve's Axis, which follows its sketch onto any plane.

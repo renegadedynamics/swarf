@@ -510,9 +510,26 @@ internal static class GraphCheck
                 // Several references, in order (C20): only where a parameter takes several, a pattern's or an offset's
                 // geometry, each item a reference to the sketch's geometry (or what a delete left of one).
                 case ArgumentList list:
+                    if (parameter?.Item is { } each)
+                    {
+                        // Written in item by item (a polyline's points): each an argument as one of its own kind is. Empty,
+                        // the node says how many it needs.
+                        for (var i = 0; i < list.Items.Count; i++)
+                        {
+                            if (list.Items[i] is not (NodeReference or PathReference or Input or Missing) && !Literals.IsVector(list.Items[i]))
+                            {
+                                throw new GraphFileException($"{where}, item {i}: each is a point: three numbers ({{\"call\": \"{Literals.VectorOperation}\", …}}), or a node that gives one ({{\"node\": …}} or a path).");
+                            }
+
+                            Argument(list.Items[i], each, $"{where}, item {i}", builtIn, inSketch, inputs);
+                        }
+
+                        break;
+                    }
+
                     if (parameter is not { TakesSeveral: true })
                     {
-                        throw new GraphFileException($"{where}: a list of references goes only where several things are taken by reference (a pattern's or an offset's geometry).");
+                        throw new GraphFileException($"{where}: a list of arguments goes only where several things are taken: by reference (a pattern's or an offset's geometry), or as points (a polyline's).");
                     }
 
                     if (list.Items.Count == 0)

@@ -63,8 +63,16 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public string? NotGiven { get; init; }
 
     /// <summary>Whether it takes several things by reference, in order (<see cref="Graphs.ArgumentList"/>): a sketch's pattern's
-    /// or offset's geometry (C20). Only such a parameter may be given a list.</summary>
+    /// or offset's geometry (C20). Only such a parameter, or one with <see cref="Item"/>, may be given a list.</summary>
     public bool TakesSeveral { get; init; }
+
+    /// <summary>For a list whose items may be written in one by one (<see cref="Graphs.ArgumentList"/>): what each is, a
+    /// polyline's Points being points. Each is a value written in or taken from elsewhere, as a parameter of that kind is,
+    /// and the whole may be taken from elsewhere too (a loop's list). Null for any other parameter.</summary>
+    public Parameter? Item { get; init; }
+
+    /// <summary>One item of such a list, named by its place as a maker counts: "Points, item 3".</summary>
+    public Parameter ItemAt(int index) => Item! with { DisplayName = $"{DisplayName}, item {index + 1}," };
 
     /// <summary>For a choice: its options, in the order shown. Each has a stable key, which the file and the code
     /// use, and a name, which the maker reads (D15 of docs/format-4.md, C11): so a label can be reworded without

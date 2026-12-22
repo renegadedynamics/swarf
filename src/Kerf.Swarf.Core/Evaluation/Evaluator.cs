@@ -2032,9 +2032,36 @@ public sealed class Evaluator
                     return (Walk(root, source, reached), "");
                 }
 
+                case ArgumentList list when parameter.Item is not null:
+                    return (Listed(list, parameter, scope, index, path), "");
                 default:
                     throw new UnreachableException($"An argument of an unknown kind: {argument.GetType().Name}.");
             }
+        }
+
+        // A list written in item by item (a polyline's points): each worked out as an argument of its own kind is, its
+        // failure said of that item. What isn't of that kind is the operation's to refuse, by the rule that judges a list made
+        // elsewhere too, which the exported code runs. An item that is off leaves nothing in its place, as deleting it would,
+        // and a curve with a point left out unsaid would be another curve: so the node is off with it (D2, "Suppress").
+        private async Task<Value> Listed(ArgumentList list, Parameter parameter, Scope scope, int index, string path)
+        {
+            var pending = list.Items.Select((item, k) => Resolve(item, parameter.ItemAt(k), scope, index, $"{path}/{k}")).ToList();
+            var items = new List<Value>();
+            for (var k = 0; k < pending.Count; k++)
+            {
+                var value = Handed(await pending[k].Value.ConfigureAwait(false), parameter.Item);
+                switch (value)
+                {
+                    case OffValue:
+                        return value;
+                    case ErrorValue error:
+                        return pending[k].Source == "" ? error : ErrorValue.NotRun(pending[k].Source, error);
+                }
+
+                items.Add(value);
+            }
+
+            return new ListValue([.. items]);
         }
 
         /// <summary>

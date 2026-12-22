@@ -505,6 +505,10 @@ public static class NodeText
         // the face or edge a plane or an axis is taken from.
         Selector s when nameBefore => Selectors.Written(graph, from, s),
         Selector s => Selector(graph, registry, from, s, nameBefore),
+        // A list written in item by item (a polyline's points): for the tools in full, as they read it back; on the graph's row
+        // how many, and any that has gone.
+        ArgumentList list when nameBefore => Selectors.Written(graph, from, list),
+        ArgumentList list => string.Join(", ", list.Items.OfType<Missing>().Select(m => $"(missing: was {m.Was})").Prepend($"{list.Items.Count} point{(list.Items.Count == 1 ? "" : "s")}")),
         Call c => $"{Commands.OperationOf(graph, registry, c.Operation)?.DisplayName ?? c.Operation} of " +
             string.Join(", ", c.Arguments.Select(a => Argument(graph, registry, from, a.Value, nameBefore: nameBefore))),
         _ => "?",
