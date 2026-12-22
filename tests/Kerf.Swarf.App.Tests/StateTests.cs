@@ -290,6 +290,31 @@ public sealed class CommandsTests
         Assert.Equal(1000 - 6 * 6 * 8, ((PartValue)store.State.ResultOf(shell.Id)!).Part.Volume, 6);
     }
 
+    [Theory]
+    [InlineData("faces", ".GroupBy(Axis.Z).Last()", 100.0)]
+    [InlineData("edges", ".GroupBy(Axis.Z).Last()", 100.0)]
+    public async Task Project_for_what_is_picked_draws_just_that_and_an_extrude_of_it_is_about_the_solid_it_was_picked_on(string picked, string rule, double area)
+    {
+        var store = new PumpedStore();
+        store.Dispatch(s => Add(s, "part.box"));
+        await store.Settle();
+        var box = store.State.Graph.Nodes[0].Id;
+        var of = picked == "faces" ? Kerf.Swarf.Core.Selection.Selects.Faces : Kerf.Swarf.Core.Selection.Selects.Edges;
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "sketch.project", of, Kerf.Swarf.Core.Selection.SelectorSteps.Parse(rule), null, box));
+        await store.Settle();
+        var project = store.State.Graph.Nodes[1];
+        Assert.Equal(new Literal(new ChoiceValue(picked)), project.Arguments["of"]);
+        Assert.Equal(new NodeReference(box), Sel.Of(project, picked));
+        Assert.Equal(area, ((SketchValue)store.State.ResultOf(project.Id)!).Sketch.Area, 6);
+
+        store.Dispatch(s => Add(s, "op.extrude"));
+        await store.Settle();
+        var extrude = store.State.Graph.Nodes[2];
+        store.Dispatch(s => Commands.SetArgument(s, extrude.Id, "result", new Literal(new ChoiceValue("cut")), Registry));
+        await store.Settle();
+        Assert.Equal(new NodeReference(box), store.State.Graph[extrude.Id].Arguments["target"]);
+    }
+
     [Fact]
     public async Task Draft_and_thicken_for_picked_faces_work_on_the_solid_they_were_picked_from()
     {

@@ -1051,6 +1051,22 @@ public sealed class FileCompatibilityTests
         }
 
         {
+            // A plate with a hole through it and a rod standing in the hole's place, leaning: cut through, and drawn on planes each
+            // way Project can (the whole solid filled, its lines, a face's outline, picked edges filled).
+            var plate = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(6)));
+            var rod = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(30)), ("align", Choice("centre")));
+            var lean = N("op.rotate", ("shape", Ref(rod)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", new Literal(new NumberValue(20, Dimension.Angle))));
+            var cut = N("op.cut", ("target", Ref(plate)), ("tool", Ref(lean)));
+            Literal On(string key) => new(PlaneValue.Named(key)!);
+            var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+            yield return ("section-of-a-slanted-hole", Graph.Of(plate, rod, lean, cut, N("sketch.section", ("shape", Ref(cut)), ("plane", On("YZ")))));
+            yield return ("project-a-solid", Graph.Of(plate, rod, lean, cut, N("sketch.project", ("shape", Ref(cut)), ("plane", On("XY")))));
+            yield return ("project-lines", Graph.Of(plate, rod, lean, cut, N("sketch.project", ("shape", Ref(cut)), ("plane", On("XZ")), ("gives", Choice("lines")))));
+            yield return ("project-faces", Graph.Of(plate, rod, lean, cut, N("sketch.project", ("of", Choice("faces")), ("faces", new Selector(Selects.Faces, Ref(cut), top, null)), ("plane", On("XY")))));
+            yield return ("project-edges", Graph.Of(plate, rod, lean, cut, N("sketch.project", ("of", Choice("edges")), ("edges", new Selector(Selects.Edges, Ref(cut), top, null)), ("plane", On("XY")))));
+        }
+
+        {
             // A plate 60 × 20 with a hole of radius 3, patterned in a line 5 in all, 10 apart, every face extruded 4 (the plate
             // less five holes, and each hole's disc: 1200 · 4 mm³ in all; C20, 22 November 2026).
             var sketch = Core.Sketching.SketchNodes.Create(string.Join('\n',

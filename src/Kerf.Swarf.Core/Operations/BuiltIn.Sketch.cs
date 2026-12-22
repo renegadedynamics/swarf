@@ -26,6 +26,7 @@ public static partial class BuiltIn
         // Join, Cut and Intersect of sketches, Move sketch, Offset sketch and Extrude sketch are one operation each with the
         // solids' own (D12 of docs/format-4.md: BuiltIn.Merged).
         Offset(), RoundCorners(), Place(), Revolve(), Loft(), Sweep(),
+        .. SketchesOfSolids(),
         DrawnSketch(), .. Sketching.SketchNodes.Operations(),
     ];
 

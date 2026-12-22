@@ -208,6 +208,17 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // Section and Project: Swarf's own code. Before a sketch's faces, some of whose code Project runs.
+        if (Calls("Sections."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Sections.cs", "Sections", "Swarf's rules for the sketch a plane cuts from a solid (C9).");
+        }
+
+        if (Calls("Projections."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Projections.cs", "Projections", "Swarf's rules for a shape drawn on a plane as it is seen from it (C9).");
+        }
+
         // A sketch's faces by Every closed path (C20, draft 32): Swarf's own even-odd rule, as the node keeps them.
         if (Calls("SketchFaces."))
         {
@@ -432,7 +443,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Sections", "Projections", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -994,7 +1005,8 @@ public static class CSharpExport
                     : throw new ExportException("swarf.empty-block", $"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
         }
 
-        // The plane a sketch-making node's sketch is on, as the graph's sketch keeps it (SketchValue.Frame, D10): a Text's own;
+        // The plane a sketch-making node's sketch is on, as the graph's sketch keeps it (SketchValue.Frame, D10): a Text's, a Section's or a
+        // Project's own;
         // a Place's, a Move's or a Rotate's, its sketch's carried as its points are (Planes.Carried, written into the class
         // as FrameCarried); an Offset's, a Round corners' or a Regions' of one sketch, its sketch's; a Join's, a Cut's or an
         // Intersect's of sketches, the target's where each tool is on its plane (OnePlane throws where one isn't, as the
@@ -1005,7 +1017,7 @@ public static class CSharpExport
             string Arg(string name) => Argument(operation, operation.Parameter(name)!, node.Arguments, context, nodes, index, where).Expression;
             var frame = operation.Id switch
             {
-                "sketch.text" => Arg("plane"),
+                "sketch.text" or "sketch.section" or "sketch.project" => Arg("plane"),
                 "sketch.place" => Of("sketch") is { } f ? $"FramePlaced({f}, {Arg("plane")})" : null,
                 "op.move" => Of("shape") is { } f ? $"FrameMoved({f}, {Arg("by")})" : null,
                 "op.rotate" => Of("shape") is { } f ? $"FrameTurned({f}, {Arg("axis")}, {Arg("angle")})" : null,

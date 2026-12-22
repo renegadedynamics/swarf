@@ -1,0 +1,61 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "xim2cnqa2r",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "eb9gsq7hdr",
+      "operation": "sketch.project",
+      "arguments": {
+        "of": {
+          "choice": "shape"
+        },
+        "shape": {
+          "node": "xim2cnqa2r"
+        },
+        "plane": {
+          "plane": "XY"
+        },
+        "gives": {
+          "choice": "outline"
+        }
+      }
+    }
+  ]
+}

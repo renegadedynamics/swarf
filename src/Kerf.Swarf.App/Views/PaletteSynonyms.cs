@@ -73,6 +73,8 @@ public static class PaletteSynonyms
         ["sketch.drawn"] = ["draw", "drawing", "2d", "profile", "constrain", "constraint", "dimension", "parametric sketch"],
         ["sketch.text"] = ["label", "letters", "lettering", "font", "words", "emboss", "engrave", "inscription", "logo"],
         ["op.offset"] = ["inset", "outset", "grow", "shrink", "outline", "offset sketch"],
+        ["sketch.section"] = ["cross-section", "cross section", "slice as a sketch", "cut profile", "intersect with a plane"],
+        ["sketch.project"] = ["projection", "silhouette", "shadow", "outline of a solid", "edges to sketch", "convert entities", "include geometry", "trace a solid"],
         ["sketch.round-corners"] = ["fillet corners", "sketch fillet", "radius corners"],
         ["sketch.place"] = ["place on a plane", "place on a face", "sketch on face", "on a face", "face sketch", "sketch plane", "put on"],
         ["plane.offset"] = ["workplane", "work plane", "construction plane", "datum plane", "reference plane", "plane"],
