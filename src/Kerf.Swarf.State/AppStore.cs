@@ -1258,6 +1258,9 @@ public sealed class AppStore
         // The run before is cancelled at once (what it would publish is dropped, by its token), but what it was waiting on
         // unwinds on the thread pool, not here: cancelled here, every node still waiting in a large graph unwound on the
         // thread that made the edit, before the edit was shown. A fault in that unwinding is said as the store says its own.
+        // Its work is let be until the new run has asked for what it wants of it (Evaluator.Handover), so an edit elsewhere
+        // neither stops a slow step nor begins another copy of it.
+        var handover = _evaluator.Handover();
         if (_run?.CancelAsync() is { } cancelling)
         {
             Watch(cancelling, _post);
@@ -1438,7 +1441,13 @@ public sealed class AppStore
                 // instance chosen, else the first call reached, else the defaults, checked against what that instance
                 // remembers. Node ids are unique across the graph, so the results merge.
                 var calls = new System.Collections.Concurrent.ConcurrentDictionary<string, CallInputs>(StringComparer.Ordinal);
-                var graphResults = await _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Way] = c, OnSelection, OnSnapshot, OnShown, showing, OnPasses, OnEnded).ConfigureAwait(false);
+                var evaluating = _evaluator.Evaluate(graph, run.Token, OnResult, c => calls[c.Way] = c, OnSelection, OnSnapshot, OnShown, showing, OnPasses, OnEnded);
+                if (!evaluating.IsCompleted)
+                {
+                    handover.Dispose(); // it has asked for all it can for now; else the previews ask at once, below
+                }
+
+                var graphResults = await evaluating.ConfigureAwait(false);
                 var previews = graph.Functions.Select(async f =>
                 {
                     // A sketch in its body owing its snapshot is paid from the root case, worked out here for its drawings alone
@@ -1484,6 +1493,7 @@ public sealed class AppStore
                     var given = choice.Way is { } way && calls.TryGetValue(way, out var inputs) ? inputs.Inputs : null;
                     return await _evaluator.Preview(graph, f, given, run.Token, OnResult, OnSelection, OnSnapshot, choice.Way, OnShown, showing, OnPasses, OnEnded).ConfigureAwait(false);
                 }).ToList();
+                handover.Dispose();
                 var all = graphResults.Concat((await Task.WhenAll(previews).ConfigureAwait(false)).SelectMany(d => d));
                 lock (gate)
                 {
@@ -1536,6 +1546,10 @@ public sealed class AppStore
                 {
                     _post(() => faulted(new SwarfFault(e, FaultDuring.Results, _time.GetUtcNow())));
                 }
+            }
+            finally
+            {
+                handover.Dispose(); // cancelled or failed before it had asked for anything: never left open
             }
         });
     }
