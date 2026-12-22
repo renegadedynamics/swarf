@@ -441,6 +441,9 @@ public sealed record CurveValue(System.Collections.Immutable.ImmutableList<Curve
     /// <summary>Where it starts: a point is measured along it, and a sweep runs, from here.</summary>
     public Point3D Start => Segments[0].PositionAt(0);
 
+    /// <summary>The plane of the sketch it was taken from, where it was (<see cref="SketchValue.Frame"/>): what text along it stands on.</summary>
+    public Frame3D? Frame { get; init; }
+
     /// <summary>Whether it comes back to where it starts.</summary>
     public bool Closed => End.IsNear(Start, Operations.BuiltIn.ClosedTolerance);
 

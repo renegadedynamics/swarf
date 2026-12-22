@@ -50,7 +50,7 @@ public static partial class BuiltIn
             ChoiceOf("across", "Across", [new("left", "Left"), new(Centre, "Centre"), new("right", "Right")], Centre) with
             {
                 Documentation = "On a plane, where the origin is across the text. Along a path, where the text is on it: from its start, about its middle, or up " +
-                                "to its end; round a closed one, from, about or up to its top.",
+                                "to its end; round a closed one, from, about or up to its top, or to its Start where the path is a Curve from edges given one.",
             },
             ChoiceOf("down", "Down", [new("bottom", "Bottom"), new(Centre, "Centre"), new("top", "Top")], Centre) with
             {
@@ -67,7 +67,9 @@ public static partial class BuiltIn
             SketchInput("path", "Path") with
             {
                 OnlyWhen = new UsedWhen("lies", [OnAPath]),
-                Documentation = "A sketch of the line the text follows: lines, arcs and splines that join end to end, or one closed shape. The text is on its plane.",
+                AlsoAccepts = [ValueKind.Curve],
+                Documentation = "A sketch of the line the text follows: lines, arcs and splines that join end to end, or one closed shape. The text is on its plane. " +
+                                "Or a Curve from edges made from such a sketch, to choose where a closed one starts.",
                 WhenMissing = "Draw the path in a Sketch above this node, and choose it.",
             },
             ChoiceOf("sits", "Sits", [new("on", "On the path"), new("astride", "Astride it"), new("under", "Under it")], "on") with
@@ -154,10 +156,14 @@ public static partial class BuiltIn
                 return OnPlane(new SketchValue(Lettering.Flat(font, slant, i.Text("text"), i.Number("size"), AlignOf(i.Choice("across")), AlignOf(i.Choice("down")))), (PlaneValue)i["plane"]);
             }
 
-            var path = (SketchValue)i["path"];
-            var (sketch, warning) = Lettering.Along(font, slant, i.Text("text"), i.Number("size"), path.Sketch, path.Frame, AlignOf(i.Choice("across")),
+            var (path, frame) = i["path"] switch
+            {
+                CurveValue c => ((object)c.Segments, c.Frame),
+                var drawn => (((SketchValue)drawn).Sketch, ((SketchValue)drawn).Frame),
+            };
+            var (sketch, warning) = Lettering.Along(font, slant, i.Text("text"), i.Number("size"), path, frame, AlignOf(i.Choice("across")),
                 SitsOf(i.Choice("sits")), i.Number("shift"), ((BooleanValue)i["reverse"]).Boolean);
-            return new SketchValue(sketch) { Frame = path.Frame, Warnings = warning is null ? [] : [new Notice(Lettering.Overlap, warning)] };
+            return new SketchValue(sketch) { Frame = frame, Warnings = warning is null ? [] : [new Notice(Lettering.Overlap, warning)] };
         }
         catch (Refused refused)
         {

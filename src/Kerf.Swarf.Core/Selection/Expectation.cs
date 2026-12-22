@@ -117,6 +117,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     // whether it was made, not picked.
     private (double[] Lengths, double Into, Func<double, Kerf.Geometry.Point3D> At, bool Made)? _course;
 
+    // For a run worked out now: whether the maker gave where it starts, so that only which way it goes was the rule's.
+    private bool _given;
+
     // The shape as it is now, for a selection worked out now: every element of its kind, and which are selected. Never
     // stored, and not part of what the expectation is; worked out only when a remembered selection is compared with it.
     private Lazy<Present>? _present;
@@ -144,7 +147,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     }
 
     /// <summary>What a node's rule took, to be remembered or compared.</summary>
-    /// <param name="kind">What it is (<see cref="Places"/>).</param>
+    /// <param name="kind">What it is (<see cref="Places"/>); <c>made-start</c> or <c>closed-start</c> for a run whose start the maker
+    /// gave, kept as <c>made</c> or <c>closed</c>.</param>
     /// <param name="places">The places.</param>
     /// <param name="chosen">Which was chosen.</param>
     /// <param name="others">For a run, its places had it started elsewhere or run the other way.</param>
@@ -159,6 +163,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                                        ModelShape? shape, ModelShape? of)
     {
         static double[] At(Kerf.Geometry.Point3D p) => [Round(p.X), Round(p.Y), Round(p.Z)];
+        var given = kind.EndsWith("-start", StringComparison.Ordinal);
+        kind = given ? kind[..^"-start".Length] : kind;
         var many = places.Count > MostElements;
         int[] run = [.. course.Run.Select((r, k) => (of is null ? k : Measures.For(of, false).IndexOf(r.Edge.AsShape())) + 1 is var n && r.Down ? -n : n)];
         // Beyond the most remembered one by one, the chosen place alone, with how many there were.
@@ -186,6 +192,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             On = [.. on.Select(o => (o.Edge, Math.Clamp(Math.Round(o.Part, 6), 0, 1)))],
             _others = [.. others.Select(o => o.Select(At).ToArray())],
             _course = ([.. course.Run.Select(r => r.Edge.Length)], course.Into, course.At, of is null),
+            _given = given,
         };
     }
 
@@ -223,6 +230,12 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         if (was == "made" && is_ == "made" || Places is not { } old || now.Places is not { } places)
         {
             return null;
+        }
+
+        if (now._given && was != is_)
+        {
+            return is_ == "made" ? "The curve is now open, where it was closed when this was made: it runs from its Start to its other end."
+                : $"The curve is now closed, where it wasn't when this was made: it still starts where its Start says, at {Mm(places[0])}, and which way round it goes is by Swarf's rule.";
         }
 
         if (was == "made" || is_ == "made" || was == "meetings" != (is_ == "meetings"))
@@ -275,7 +288,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     private string? LoopDiffers(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places)
     {
-        var unsure = Distance(old[0], places[0]) <= Frames.Fine ? $"The loop still starts at {Mm(places[0])}, but its part has changed since this was made: whether that is the same place on the part can't be told."
+        var unsure = now._given ? $"The loop starts where its Start says, at {Mm(places[0])}, but its part has changed since this was made: whether it goes the same way round can't be told."
+            : Distance(old[0], places[0]) <= Frames.Fine ? $"The loop still starts at {Mm(places[0])}, but its part has changed since this was made: whether that is the same place on the part can't be told."
             : $"The loop now starts at {Mm(places[0])}. It started at {Mm(old[0])} when this was made, and whether that is the same place on the part can't be told.";
         if (Followed(now) is not { Other: { } other } run || now._course is not { } course)
         {
@@ -287,7 +301,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         var (start, length) = (Position(course, run.At[On[0].Edge], On[0].Part, other), course.Lengths.Sum());
         var one = Run.Count == 1;
         var most = one ? length / 16 : On[0].Part == 0 && now.On[0].Part == 0 ? Frames.Fine : Math.Min(length / 100, course.Lengths[run.At[On[0].Edge]] / 4);
-        var moved = Math.Min(start, length - start) > most;
+        var moved = !now._given && Math.Min(start, length - start) > most; // a start the maker gave goes where they put it
         if (Unmoved(now, old, places) && !(run.Numbered && (moved || other) && TurnedOnto(now, run.At, other)))
         {
             return null;
@@ -307,7 +321,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         }
 
         // Its edges say it is the same, and its shape that it was turned (a box whose two sides changed places): which can't be told.
-        return !Congruent(old, places) && now._others.Any(o => Congruent(old, o)) ? unsure : null;
+        return !now._given && !Congruent(old, places) && now._others.Any(o => Congruent(old, o)) ? unsure : null;
     }
 
     private string? MeetingDiffers(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places)

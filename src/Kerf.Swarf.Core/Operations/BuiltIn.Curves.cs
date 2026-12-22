@@ -152,37 +152,56 @@ public static partial class BuiltIn
     {
         Id = "curve.of-edges", DisplayName = "Curve from edges", Category = CurvesCategory, Icon = "route", NameStem = "curve",
         Documentation = "Edges of a solid that join end to end, as one curve that follows them as the solid changes: a rail along a rim, a path round a lip. Edges " +
-                        "that don't join, or that branch, are refused, saying where. " + StartsAt,
+                        "that don't join, or that branch, are refused, saying where. Give it a Start to choose where it starts: a sweep, copies or text along " +
+                        "it then start there too. With none given: " + StartsAt,
         Parameters =
         [
             new Parameter("edges", "Edges", ValueKind.Edges)
             {
-                AlsoAccepts = [ValueKind.Sketch], Picking = "the curve runs along",
+                AlsoAccepts = [ValueKind.Sketch, ValueKind.Curve], Picking = "the curve runs along",
                 WhenMissing = "Pick the edges in the view: one, or several that join end to end.",
-                Documentation = "The edges, picked in any order; or a sketch of one curve.",
+                Documentation = "The edges, picked in any order; or a sketch of one curve; or a curve, to start it somewhere else.",
+            },
+            new Parameter("start", "Start", ValueKind.Edges)
+            {
+                AlsoAccepts = [ValueKind.Vector], Optional = true, NotGiven = "not given: by Swarf's rule", Picking = "that meet at the corner to start from",
+                Documentation = "Where the curve starts: the edges that meet at that corner, which are remembered and followed as the solid changes (one is enough " +
+                                "where only one of its ends is on the curve); or a point on it, from a node such as Point along a curve. A closed curve may start " +
+                                "anywhere on it, part-way along an edge too; an open one only at one of its ends, and it runs to the other. Anything else is an " +
+                                "error saying why, never another start.",
             },
             new Parameter("reverse", "Run the other way", ValueKind.Boolean)
             {
                 Default = new BooleanValue(false),
-                Documentation = "Start from its other end; a closed one, from the same start the other way round.",
+                Documentation = "Start from its other end; a closed one, from the same start the other way round. An open one given a Start already says which " +
+                                "way it runs, so this is refused with it.",
             },
         ],
         Output = ValueKind.Curve,
         Chain = Chain.None,
-        Takes = ["edges", "reverse"],
+        Takes = ["edges", "start", "reverse"],
         Evaluate = i =>
         {
             try
             {
                 Expectation? took = null;
-                var curve = SpaceCurves.OfEdges(Along(i["edges"]), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["edges"], i["edges"]));
-                return new CurveValue(curve) { Took = took };
+                var curve = SpaceCurves.OfEdges(Along(i["edges"]), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["edges"], i["edges"]), StartOf(i));
+                // On the plane of the sketch it is of, which text along it stands on.
+                return new CurveValue(curve) { Took = took, Frame = i["edges"] switch { SketchValue k => k.Frame, SelectionValue s => s.Frame, CurveValue c => c.Frame, _ => null } };
             }
             catch (Refused refused)
             {
-                return RefusedAt(refused, "edges");
+                return RefusedAt(refused, refused.Code == "swarf.start-and-reverse" ? "reverse" : refused.Code.StartsWith("swarf.start-", StringComparison.Ordinal) ? "start" : "edges");
             }
         },
-        Export = e => $"SpaceCurves.OfEdges({e["edges"]}, {e["reverse"]}{Taking(e, "edges", "edges")})",
+        Export = e => $"SpaceCurves.OfEdges({e["edges"]}, {e["reverse"]}{Taking(e, "edges", "edges")}{(e.Given("start") ? $", start: {e["start"]}" : "")})",
+    };
+
+    // Where the maker says a curve starts, as SpaceCurves takes it; null where they don't.
+    private static object? StartOf(Inputs i) => !i.Given("start") ? null : i["start"] switch
+    {
+        VectorValue v => v.ToVector(),
+        EdgesValue e => e.Edges,
+        var other => throw new ArgumentException($"A curve starts at a point or where edges meet, not {other.Summary}."),
     };
 }

@@ -176,10 +176,10 @@ public static class Lettering
     /// an open path it runs as the path was drawn, or, reversed, the other way. Round a closed one it runs clockwise from the
     /// top, its letters outside, or, reversed, anticlockwise from the bottom, inside: either reads from left to right.
     /// </summary>
-    /// <param name="across">Where the text is along the path: from its start (or a closed path's top), about its middle, or
+    /// <param name="across">Where the text is along the path: from its start (or a closed path's top, unless it is a curve given a start), about its middle, or
     /// up to its end.</param>
     /// <param name="shift">How far on along the path, in millimetres.</param>
-    public static (Sketch Sketch, string? Warning) Along(global::Kerf.Fonts.Font font, double slant, string text, double size, Sketch path, Frame3D? frame,
+    public static (Sketch Sketch, string? Warning) Along(global::Kerf.Fonts.Font font, double slant, string text, double size, object path, Frame3D? frame,
         global::Kerf.Fonts.TextAlign across, global::Kerf.Fonts.TextAlign sits, double shift, bool reverse)
     {
         if (text.TrimEnd('\n', '\r').AsSpan().ContainsAny('\n', '\r'))
@@ -189,10 +189,11 @@ public static class Lettering
 
         if (frame is not { } plane)
         {
-            throw new Refused(NoPath, "The path isn't known to lie on one plane, so which way up the letters go can't be told.", "Give it a sketch drawn on a plane.");
+            throw new Refused(NoPath, "The path isn't known to lie on one plane, so which way up the letters go can't be told.",
+                "Give it a sketch drawn on a plane, or a Curve from edges made from such a sketch.");
         }
 
-        var run = RunOf(Placement.FromFrame(plane).Inverted() * path, reverse);
+        var run = RunOf(OnXY(path, Placement.FromFrame(plane).Inverted()), reverse);
         var letters = Letters(font, slant, text.TrimEnd('\n', '\r'), size, global::Kerf.Fonts.TextAlign.Left, sits);
         // A letter stands on the path by its own middle, its accents left out of it: they go where it goes.
         var boxes = letters.Select(l => Boxes.Of(l[0]).Box).ToList();
@@ -236,7 +237,7 @@ public static class Lettering
     }
 
     /// <summary>A Text along a path as the exported program makes it: the node's, its warnings kept (<see cref="Warned"/>).</summary>
-    public static Sketch OnPath((global::Kerf.Fonts.Font Font, double Slant) font, string text, double size, Sketch path, Frame3D? frame,
+    public static Sketch OnPath((global::Kerf.Fonts.Font Font, double Slant) font, string text, double size, object path, Frame3D? frame,
         global::Kerf.Fonts.TextAlign across, global::Kerf.Fonts.TextAlign sits, double shift, bool reverse)
     {
         var (sketch, warning) = Along(font.Font, font.Slant, text, size, path, frame, across, sits, shift, reverse);
@@ -263,13 +264,26 @@ public static class Lettering
     // How far past a path's end, in millimetres, text may be by rounding alone.
     private const double Hair = 1e-6;
 
+    // A sketch, or a curve, moved from its plane to XY; a curve given a start is still one.
+    private static object OnXY(object path, Placement to)
+    {
+        if (path is Sketch sketch)
+        {
+            return to * sketch;
+        }
+
+        var curves = ((System.Collections.Generic.IEnumerable<Curve>)path).ToList();
+        System.Collections.Generic.List<Edge> Moved(Curve curve) => [.. curve.Edges().Select(e => to * e)];
+        return curves.Select((c, k) => k == 0 && c is SpaceCurves.StartsHere ? new SpaceCurves.StartsHere(Moved(c)) : new Curve(Moved(c))).ToList();
+    }
+
     // The path as text runs along it, on XY.
-    private static AlongAPath.Run RunOf(Sketch path, bool reverse)
+    private static AlongAPath.Run RunOf(object path, bool reverse)
     {
         AlongAPath.Run run;
         try
         {
-            run = AlongAPath.PathOf(path, path, reverse);
+            run = AlongAPath.PathOf(path, path as Sketch ?? (IShape)((System.Collections.Generic.IEnumerable<Curve>)path).First(), reverse);
         }
         catch (Refused refused) when (refused.Code == "swarf.pattern-path")
         {
@@ -287,6 +301,12 @@ public static class Lettering
         var ps = new AlongAPath.Run(run.Path, 0, 1, true).Sample([.. Enumerable.Range(0, n).Select(k => run.Length * k / n)]).Points;
         var round = Enumerable.Range(0, n).Sum(k => (ps[k].X * ps[(k + 1) % n].Y) - (ps[(k + 1) % n].X * ps[k].Y));
         var way = round > 0 == reverse ? 1 : -1;
+
+        // From where the maker said it starts: which way round is still by how the letters read.
+        if (path is System.Collections.Generic.IEnumerable<Curve> given && given.First() is SpaceCurves.StartsHere)
+        {
+            return new AlongAPath.Run(run.Path, 0, way, true);
+        }
 
         // From the top (or the bottom): where the upright line through the middle of the path crosses it highest (or lowest).
         var middle = (ps.Min(p => p.X) + ps.Max(p => p.X)) / 2;
