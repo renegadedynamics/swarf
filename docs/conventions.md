@@ -9699,6 +9699,47 @@ last.**
 - **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
 - **Every loft goes through one class** (`Lofts`), the graph's and the exported C#'s, step for step, so both refuse alike.
 
+*Proposed* (22 December 2026, step 12c of docs/kerf-features.md): **what a loft joins to what.**
+
+- **A name is the one way to say it.** A point has a name on each section, and a loft whose Join corners is **At named
+  points** runs from the point of a name on one section to the point of that name on the next. A point picked in the view
+  is given a name, so nothing in a loft is held as a position. Names are Kerf's tags. For now only lofts read them:
+  selectors don't.
+- **In a drawn sketch, a name is held to the point by its id** (`constraint.name`; `a: name bottom.end` in the text form):
+  the node's own name is the point's name. A corner is named by an end of one of its own curves, never by a construction
+  line's end, a centre or a hole's point that lies there, which would stay behind when the corner moves. It holds nothing, so the solve is never given it. When the sketch is edited
+  the name stays with its point, wherever that goes, and is deleted with it.
+- **On any other sketch, Name a point** (`sketch.name-point`) names the corner where picked edges meet, so the pick is
+  remembered and checked as every pick is (C14). It is for text, imported drawings, and sketches a step has changed.
+- **One name on each section is the seam:** the loft starts there. There is no Seams input, as Kerf gives the same solid for
+  a seam as for one tag.
+- **Kerf settles which way round a section runs, not Swarf.** On a bend the two can disagree, and corners joined in order the
+  wrong way round are wrong. Swarf's first try goes by the way from the section before to the section after. The two ways
+  differ only where three points or more are joined round one loop, and three joined the wrong way cross, which Kerf refuses
+  by the pair; Swarf then tries that pair the other way, once. The solid is read afterwards: an edge must run from every
+  named point, and every corner joined between two, to its own on the next section (`swarf.loft-names-missed`).
+- **Between two neighbouring names the corners join in order,** where both sections have as many there (Kerf's connectors).
+  Where they don't, they join by how far round they are, which is Kerf's rule. Kerf alone joins every corner but the
+  named ones by how far round they are, and says nothing: a 20 × 10 mm rectangle to a 30 × 10 mm one with one corner
+  named came to 4972 mm³ and 8 faces, where its corners joined in order give 5000 mm³ and 6.
+- **At named points is a third choice of Join corners,** beside By shape and In drawing order, so neither of those is ever
+  chosen and ignored. An outline or a hole with no name on it joins by shape. A point section takes no name.
+- **A step that drops names says so, by the names** (`swarf.point-names-dropped`): any step that makes a new sketch of one
+  with names (a Cut, a Join, a Scale, an Offset, a Round corners, Regions). Only that step can know which there were, so it
+  is said there and nowhere after. Moving and placing a sketch keep them.
+- **A name the loft can't find is refused:** one not on every section, on two places of one, or off its outline
+  (`swarf.loft-name-missing`, `swarf.loft-name-twice`), or none at all (`swarf.loft-no-names`). Only the outline and the holes
+  count, so an open curve that ends at a named corner is no second point. A name on a point that is no part of the sketch (a
+  construction line's end, a corner since rounded) is the sketch's own error (`swarf.point-off-sketch`). Names in another order
+  round two sections are refused, as the joins would cross.
+- **One rule for names, wherever given:** up to 32 letters, digits and _, starting with a letter; two that differ only in case
+  are one (C7). A corner named already isn't named again by Name or Name this corner, which say its name. Duplicating the
+  name, or adding a Name a point by hand, gives it a second on purpose.
+- **Names a loft doesn't use are warned of** (`swarf.loft-names-unused`), where every section has the same one and Join
+  corners is another choice. They may be for another loft that shares the sketch, so the advice is never to take them off.
+- **Two names may share a corner,** which opens to two on the next section. Another point of that outline must then be
+  named (`swarf.loft-names-share`), as the loft can't start where two joins meet.
+
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**
 

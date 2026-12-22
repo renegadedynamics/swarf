@@ -241,7 +241,7 @@ public sealed partial class MainView
             {
                 entries.Add(Named(palette, $"{(relation.IsDimension ? "Dimension" : "Constrain")}: {relation.Name}"));
             }
-            else if (id == "construction")
+            else if (id is "construction" or SketchCommands.NameOffer)
             {
                 var offer = id;
                 entries.Add(new MenuEntry(label, null, null, _ => Store.Dispatch(st => SketchCommands.Apply(st, Store.Registry, offer))));

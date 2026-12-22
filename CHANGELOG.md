@@ -28,6 +28,12 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   Try again, on a node that ran out, tries it once more as it is. A weight too small to see (under 0.1) is warned of.
 - **A loft can close to a point:** put a vector, or a sketch of one point, first or last among its sections. Square to
   the section makes a rounded nose of it, and Along a direction one that points the way you say.
+- **Say which points of a loft's sections join.** Give a point the same name on each section and set the loft's Join
+  corners to **At named points**: the loft runs from each to the next, and the corners between follow in order. One name on
+  each is enough to say where the loft starts. In a sketch, select the point and choose **Name**. For text, an imported
+  drawing or a rounded sketch, pick the two edges that meet at the corner and choose **Name this corner**, which adds the
+  new **Name a point** step. A step that makes a new sketch says which names it dropped, and a loft that can't find a name
+  is an error.
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a

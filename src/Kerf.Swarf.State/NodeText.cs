@@ -343,6 +343,7 @@ public static class NodeText
             "on" => $"{A("point")} on {A("curve")}{(node.Arguments.GetValueOrDefault("within") is Literal { Value: BooleanValue { Boolean: true } } ? ", within its ends" : "")}",
             "midpoint" => $"{A("point")} at the middle of {A("curve")}",
             "symmetric" => $"{A("a")}, {A("b")} about {A("about")}",
+            Core.Sketching.SketchNodes.NameKind => $"{A("point")} is {node.Name ?? "(no name)"}",
             "fix" => node.Arguments.ContainsKey("at") ? $"{A("target")} at {P(node.Arguments["at"])}" : A("target"),
             _ => string.Join(", ", op.Parameters.Where(p => p.Kind == ValueKind.Any && node.Arguments.ContainsKey(p.Name)).Select(p => A(p.Name))),
         };

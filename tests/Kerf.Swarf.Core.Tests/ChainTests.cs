@@ -26,7 +26,7 @@ public sealed class ChainTests
         ["op.mirror"] = ("shape", "shape", "target"), ["op.pattern-line"] = ("shape", "shape", "target"), ["op.pattern-circle"] = ("shape", "shape", "target"),
         ["op.pattern-path"] = ("shape", "shape", "target"),
         ["op.offset"] = ("shape", "shape", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
-        ["sketch.place"] = ("sketch", "sketch", "-"),
+        ["sketch.place"] = ("sketch", "sketch", "-"), ["sketch.name-point"] = ("sketch", "sketch", "-"),
         // Fillet, Chamfer, Shell, Draft.
         ["op.fillet"] = ("edges", "edges", "-"), ["op.chamfer"] = ("edges", "edges", "-"), ["op.shell"] = ("openings", "openings", "-"), ["op.draft"] = ("faces", "faces", "-"),
         // Place against: its face is its lead and its base, the solid placed, as a fillet's edges are.

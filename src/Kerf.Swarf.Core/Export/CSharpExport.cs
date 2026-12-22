@@ -223,6 +223,13 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // Names on a sketch's points (step 12c of docs/kerf-features.md), put where Swarf puts them, by its own code. The loft
+        // that joins by them finds them itself.
+        if (Calls("PointNames."))
+        {
+            Nested("Kerf.Swarf.Core.Sketching.PointNames.cs", "PointNames", "Names on a sketch's points, for a loft to join by (C9): Swarf's own code, as Swarf runs it.");
+        }
+
         // A sketch's patterns and offsets (C20): Swarf's own code, which works their geometry out.
         if (Calls("SketchDerived."))
         {
@@ -467,7 +474,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1044,7 +1051,7 @@ public static class CSharpExport
                 "sketch.place" => Of("sketch") is { } f ? $"FramePlaced({f}, {Arg("plane")})" : null,
                 "op.move" => Of("shape") is { } f ? $"FrameMoved({f}, {Arg("by")})" : null,
                 "op.rotate" => Of("shape") is { } f ? $"FrameTurned({f}, {Arg("axis")}, {Arg("angle")})" : null,
-                "sketch.round-corners" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
+                "sketch.round-corners" or "sketch.name-point" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
                 "op.offset" => Of("shape"),
                 "op.join" or "op.cut" or "op.intersect" => Of("target") is { } f && Of("tool") is { } t ? $"OnePlane({f}, {t})" : null,
                 _ => null,
@@ -1163,6 +1170,11 @@ public static class CSharpExport
 
             return false;
         }
+
+        // Whether any sketch in the graph has a named point.
+        private bool Named => _named ??= _graph.EveryNode().Any(n => n.Operation is "sketch.name-point" or Sketching.SketchNodes.RelationPrefix + Sketching.SketchNodes.NameKind);
+
+        private bool? _named;
 
         private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
 
@@ -1521,16 +1533,16 @@ public static class CSharpExport
                     return;
                 }
 
-                if (drawing.Points.Count == 0 && drawing.Loose.Count == 0)
+                if (drawing.Points.Count == 0 && drawing.Loose.Count == 0 && drawing.PointsNamed.Count == 0)
                 {
                     s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent, Edge, held, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
                     return;
                 }
 
-                // Its points need the solution as well as its faces, so the solution is held first.
+                // Its points, and its points' names, need the solution as well as its faces, so the solution is held first.
                 var solved = Unique(id + "Solved", numberFirst: false);
                 s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent, Edge, held)).AppendLine(";");
-                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpWithPoints(solved, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
+                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpNamed(drawing.CSharpWithPoints(solved, Sketching.SketchNodes.EveryClosedPath(node)), solved))).AppendLine(";");
                 return;
             }
 
@@ -1888,7 +1900,18 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            return operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks }.WithFrames(frames));
+
+            // A step that makes a new sketch of one whose points are named says which names it dropped, as the node does. Only in
+            // a graph with names, and not for the steps that only place a sketch, which keep them: the rest read as they did.
+            if (makes == ValueKind.Sketch && Named && operation.Id is not ("sketch.place" or "op.move" or "op.rotate" or "sketch.name-point"))
+            {
+                var given = operation.Parameters.Where(p => kinds.GetValueOrDefault(p.Name) is ValueKind.Sketch or ValueKind.List && arguments.GetValueOrDefault(p.Name) is not (null or Graphs.Literal))
+                                                .Select(p => expressions[p.Name]).Distinct().ToList();
+                return given.Count == 0 ? export : $"PointNames.Kept({export}, {string.Join(", ", given)})";
+            }
+
+            return export;
         }
 
         // The check of what a node's rule takes against what the node remembers (Node.Taken), as a selection's is written: given

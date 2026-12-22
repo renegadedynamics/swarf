@@ -1393,6 +1393,18 @@ public sealed class FileCompatibilityTests
             var (wide, narrow) = (Round(20), Round(6));
             through = Through(At(wide, 0), At(wide, 20), At(narrow, 24));
             yield return ("loft-that-doesnt-bulge", Graph.Of(wide, narrow, through, N("op.loft", ("sections", Ref(through)), ("between", Choice("no-bulge")))));
+
+            // Joined at named points (step 12c): a corner named in its sketch, and one named by the edges that meet there on
+            // a scaled sketch, which has lost the names of the one it was made of.
+            var (low, high) = (Named(20, "a: name l0.start"), Named(30, "a: name l1.start"));
+            var scaled = N("op.scale", ("shape", Ref(high)), ("factor", new Literal(new NumberValue(2, Dimension.None))));
+            var corner = N("sketch.name-point", ("sketch", Ref(scaled)), ("name", new Literal(new TextValue("a"))),
+                ("corner", new Selector(Core.Selection.Selects.Edges, Ref(scaled), Core.Selection.SelectorSteps.Parse(".Numbered(0, 1)"), null)));
+            through = Through(At(low, 0), At(corner, 20));
+            yield return ("loft-at-named-points", Graph.Of(low, high, scaled, corner, through, N("op.loft", ("sections", Ref(through)), ("joins", Choice("named")))));
+
+            static Node Named(double width, string name) => Core.Sketching.SketchNodes.Create(string.Join('\n', $"line l0 (0, 0) ({width}, 0)",
+                $"line l1 ({width}, 0) ({width}, 10)", $"line l2 ({width}, 10) (0, 10)", "line l3 (0, 10) (0, 0)", name));
         }
 
         {
@@ -2152,6 +2164,14 @@ public sealed class FileCompatibilityTests
                 through = Through(At(disc, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(20))));
                 yield return ("loft-carrying-on-at-a-point", Graph.Of(box, disc, through, N("op.loft", ("sections", Ref(through)), ("end", Choice("tangent")),
                     ("end-faces", Faces(box, ".GroupBy(Axis.Z)[1]")))));
+
+                // At named points (step 12c), a name on one section and not on the other; and a name on a point that is no part
+                // of its sketch.
+                static Node Square(string more) => Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle + "\n" + more);
+                var (named, plain) = (Square("a: name bottom.start"), Square(""));
+                through = Through(At(named, 0), At(plain, 20));
+                yield return ("loft-with-a-name-missing", Graph.Of(named, plain, through, N("op.loft", ("sections", Ref(through)), ("joins", new Literal(new ChoiceValue("named"))))));
+                yield return ("name-on-a-point-off-its-sketch", Graph.Of(Square("point mid (20, 10) construction\na: name mid")));
             }
 
             // An axis along no direction.

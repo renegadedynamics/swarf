@@ -513,6 +513,7 @@ public sealed partial class MainView
             {
                 ["sketch.dimension"] = "Sketch: Dimension what's selected",
                 ["sketch.construction"] = "Sketch: Construction, or not",
+                ["sketch.name"] = "Sketch: Name this point",
             }).ToDictionary(StringComparer.Ordinal);
 
     private IEnumerable<PaletteItem> SketchConstraintCommands()
@@ -559,6 +560,11 @@ public sealed partial class MainView
                          "construction, or not, as the bar's Construction.", Command: "sketch.construction")
         {
             Unavailable = SketchCommands.ConstructionWhyNot(state),
+        };
+        yield return new PaletteItem(SketchModeTitles["sketch.name"], "Sketch", Icons.PenLine, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, SketchCommands.NameOffer)),
+            Description: "A name on the selected point, for a loft to join it to the point of the same name on its next section (Join corners, At named points).", Command: "sketch.name")
+        {
+            Unavailable = SketchCommands.NameWhyNot(state),
         };
         yield return new PaletteItem("Change the dimension's value", "Sketch", Icons.Pencil, () => Store.Dispatch(s => SketchCommands.Apply(s, Store.Registry, "edit")),
             Description: "Type over the selected dimension's value, in its box where it's drawn (Enter, or double-click the value).", Command: "sketch.edit-dimension");

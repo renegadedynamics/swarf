@@ -162,7 +162,7 @@ public static class ConstrainedSketches
                                                                           Named(d, curves) is { Count: > 0 } named && named.All(helpers.Contains)))));
             if (SketchInput.PointsWith(input.Points, followed.Derived).Count == 0 && edges.Count == 0)
             {
-                return new(new SketchValue(made) { Warnings = warnings }, solution);
+                return WithNames(input, new SketchValue(made) { Warnings = warnings }, solution);
             }
 
             faces = made.Faces().Select(f => (Shape)f);
@@ -190,7 +190,42 @@ public static class ConstrainedSketches
         // extruding ignores them (Kerf extrudes faces), and a hole node finds them (Holes.PointsOf). The C# export makes the
         // same sketch (Drawing.CSharp).
         var points = SketchInput.PointsWith(input.Points, followed.Derived).Select(p => (Shape)global::Kerf.Construction.ShapeFactory.VertexAt(solution.GlobalPoint(p)));
-        return new(new SketchValue(new Sketch(faces.Concat(edges).Concat(points))) { Warnings = warnings }, solution);
+        return WithNames(input, new SketchValue(new Sketch(faces.Concat(edges).Concat(points))) { Warnings = warnings }, solution);
+    }
+
+    // The sketch with its named points' names on them (step 12c of docs/kerf-features.md), each where the solve put the point
+    // the name is held to, by its id; or that name's error, and the sketch's, where its point is no part of the sketch.
+    private static Solving WithNames(SketchInput input, SketchValue made, SketchSolution solution)
+    {
+        var sketch = made.Sketch;
+        foreach (var item in input.Items.Where(i => i.Kind == SketchNodes.NameKind))
+        {
+            var reference = item.References[0];
+            var entity = reference.Split('.')[0];
+            var geometry = solution.Entities.FirstOrDefault(e => e.Id == entity);
+            if (!SketchNodes.IsOrigin(reference) && (geometry is null || SketchGeometry.Points(geometry).All(p => p.Reference != reference)))
+            {
+                // A pattern's copy gone with a smaller count, or what isn't a point at all.
+                var points = geometry is null ? [] : SketchGeometry.Points(geometry).Select(p => p.Reference).ToList();
+                var (code, words) = geometry is null && !SketchNodes.IsAxis(reference)
+                    ? (SketchNodes.CopyGone, SketchNodes.Gone(input.Items, item, entity))
+                    : ("swarf.drawing", $"{item.Name} names {reference}, which isn't a point. " +
+                                        (points.Count == 0 ? "Name a corner, or a point drawn there." : $"Name one of its points: {string.Join(", ", points)}."));
+                return new(new ErrorValue(code, words) { Warnings = made.Warnings }, solution, Refused: new SketchInput.Refusal(item.Node, words) { Code = code });
+            }
+
+            try
+            {
+                sketch = PointNames.Named(sketch, (item.Name!, solution.GlobalPoint(reference)));
+            }
+            catch (Refused refused)
+            {
+                return new(new ErrorValue(refused.Code, refused.Said) { Try = refused.Try, Warnings = made.Warnings }, solution,
+                    Refused: new SketchInput.Refusal(item.Node, refused.Said) { Code = refused.Code });
+            }
+        }
+
+        return new(ReferenceEquals(sketch, made.Sketch) ? made : new SketchValue(sketch) { Warnings = made.Warnings }, solution);
     }
 
     // Curves that cross in a sketch with faces: where each crossing is with an open curve and the faces are what they would

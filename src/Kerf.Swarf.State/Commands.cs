@@ -2064,6 +2064,21 @@ public static partial class Commands
         return Added(selected, registry, selected.Graph.InsertAfter(place.Node.Id, node), node, settle: true, stem: null);
     }
 
+    /// <summary>A Name a point after the sketch its corner's edges were picked on, taking the sketch's place below as any
+    /// step on it does.</summary>
+    public static AppState AddNamedCorner(AppState s, Registry registry, NodeId source, SelectorSteps steps, Expectation? expect, string name)
+    {
+        var selected = Select(s, source);
+        if (Below(selected) is not { } place || OperationOf(selected.Graph, registry, "sketch.name-point") is not { } op)
+        {
+            return s;
+        }
+
+        var corner = Selectors.Make(Selects.Edges, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
+        var node = NewNode(selected, registry, op, Spot.AfterNode(place)).WithArgument("corner", corner).WithArgument("name", new Literal(new TextValue(name)));
+        return Added(selected, registry, selected.Graph.InsertAfter(place.Node.Id, node), node, settle: true, stem: null);
+    }
+
     /// <summary>Uses a selection for one of a node's parameters: a selector of the solid the picks were made on, holding
     /// what it selects now (<paramref name="expect"/>), or, where the caller gives none, owed it and paid by the graph
     /// this makes, from that graph's own evaluation (D6). Nothing is worked out here.</summary>
