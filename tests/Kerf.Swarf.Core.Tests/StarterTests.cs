@@ -20,6 +20,9 @@ public sealed class StarterTests
         { Sketching.Starters.Polygon(8), 2 * Math.Sqrt(2) * 20 * 20 },
         { Sketching.Starters.Slot(), 40 * 16 + Math.PI * 8 * 8 },
         { Sketching.Starters.RoundedRectangle(), 40 * 20 - (4 - Math.PI) * 4 * 4 },
+        { Sketching.Starters.Trapezoid(), (40 + 24) / 2.0 * 20 },
+        { Sketching.Starters.Trapezoid(10, 35, 8), (10 + 35) / 2.0 * 8 },
+        { Sketching.Starters.Trapezoid(30, 30, 12), 30 * 12 },
     };
 
     [Theory]

@@ -76,7 +76,7 @@ public static partial class SketchCommands
     /// now does (<see cref="Starter"/>).</summary>
     public const string EmptyHint = "Nothing drawn yet. Choose a tool to draw with: Line{hint:sketch.line}, Rectangle{hint:sketch.rectangle}, " +
                                     "Circle{hint:sketch.circle}, Arc{hint:sketch.arc}, Point{hint:sketch.point} or another on the bar; click the origin to start from it. Or choose a starter shape (Rectangle, Circle, Polygon, Slot, " +
-                                    "Rounded rectangle) from the palette: it is drawn in this sketch, centred on its origin and sized by its dimensions.";
+                                    "Rounded rectangle, Trapezoid) from the palette: it is drawn in this sketch, centred on its origin and sized by its dimensions.";
 
     /// <summary>
     /// A starter chosen from the palette while a sketch is open: its shape drawn into that sketch, on its plane, centred on
@@ -105,6 +105,18 @@ public static partial class SketchCommands
             var edited = Commands.Edit(s, s.Graph.Replace(redrawn), m.Node);
             var said = $"{kind} drawn in {name}, centred on its origin and sized by its dimensions: change them in the graph, or double-click one here.";
             return edited with { Sketching = m with { Tool = SketchTool.Select, Clicks = [], Editing = null, Size = null, Held = [], Chosen = [], Said = new SketchSaid(said, false) } };
+        }
+
+        if (kind == "Trapezoid")
+        {
+            // No tool draws one with clicks, and the rectangle's would draw something else: so only why, and what to do.
+            return s with
+            {
+                Sketching = m with
+                {
+                    Said = new SketchSaid($"The Trapezoid starter couldn't go into {name} as it is ({refused?.TrimEnd('.')}). Rename what has the name, or draw it with Line.", Problem: true),
+                },
+            };
         }
 
         var tool = kind switch
