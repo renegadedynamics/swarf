@@ -5626,6 +5626,12 @@ the choices are there for those who want them.
   (`swarf.export-turned-for-print`) and set down on Z = 0, unless its Turn exports is off, or written as drawn, said
   (`swarf.export-not-turned`), where the face chosen for the bed is in doubt; and an STL or 3MF of a part the print
   checks have a result for says its findings once (`swarf.export-print-findings`), or, quietly, that they haven't run.
+  *Changed* (*proposed*, 22 December 2026): **a STEP holds the sketches and curves shown beside the solids** also where a
+  body is hidden or the export is turned (it wrote the solids alone, unsaid). They are turned and set down with the
+  solids, and one then below the bed is said (`swarf.export-beside-below-bed`). A sketch's or a curve's eye off leaves it
+  out of a STEP, said as a hidden body is; an STL or 3MF says it holds none, hidden or not. With every solid hidden, a
+  STEP writes the sketches still shown, and is refused where only curves are. With no solid written, an export isn't
+  turned (`swarf.export-not-turned`), as there is no face to put down.
 - **The tolerance is a distance** (D18 of docs/format-4.md, its meaning made true): no facet anywhere on the model
   stands further off the true surface than the document's tolerance, in millimetres, whatever the model's size. Swarf
   meshes each body with Kerf's mesher at the distance (`BodyMeshes`), checks the mesh, and gives it to Kerf's writers,

@@ -76,6 +76,9 @@ public sealed class ShapeExportException(string message, string code) : Exceptio
 /// <summary>How far an export has got: the body being meshed, of how many, by name where it has one.</summary>
 public sealed record ExportProgress(int Body, int Of, string? Name);
 
+/// <summary>A sketch or a curve written beside an export's bodies, by the name messages give it.</summary>
+public sealed record ExportBeside(string Name, ModelShape Shape);
+
 /// <summary>
 /// What an export writes: a node's result as a shape, and its bodies as they will be written (a body hidden in the view
 /// already left out of them, said in <see cref="Notes"/>). The app, the command line and the assistants' tool make one the
@@ -91,10 +94,15 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
     /// STEP leaves them out, said. Empty for most.</summary>
     public IReadOnlyList<ExportMesh> Meshes { get; init; } = [];
 
+    /// <summary>The sketches and curves shown beside the bodies in a list's or a group's shapes: a STEP holds them, also
+    /// where the bodies are written alone (<see cref="Partial"/>), and a mesh file leaves them out, said. Empty for most.</summary>
+    public IReadOnlyList<ExportBeside> Flat { get; init; } = [];
+
     /// <summary>Notes said with the file, from whoever made the target (bodies left out, say).</summary>
     public IReadOnlyList<Notice> Notes { get; init; } = [];
 
-    /// <summary>Whether bodies of the shape were left out, so STEP writes the bodies alone, not the whole shape.</summary>
+    /// <summary>Whether anything of the shape was left out or is turned, so STEP writes <see cref="Bodies"/> and
+    /// <see cref="Flat"/>, not the whole shape.</summary>
     public bool Partial { get; init; }
 
     /// <summary>Whether the bodies are to be turned the way up they print (the document's print orientation), so the app
@@ -350,8 +358,24 @@ public static class ShapeExport
             throw new ShapeExportException($"{what} is curves only; {TypeName(format)} needs a solid or a sketch.", "swarf.export-not-a-solid");
         }
 
-        if (shape is Part && target.Bodies.Count == 0)
+        if (shape is Part && target.Bodies.Count == 0 && !(format == ShapeFormat.Step && target.Flat.Any(f => f.Shape is Sketch)))
         {
+            var needs = format == ShapeFormat.Step ? "a solid or a sketch" : "a solid";
+            if (target.Flat.Count > 0 && shape.Solids().Count == 0)
+            {
+                // Sketches and curves with no solid at all: nothing is hidden, so nothing is said to be.
+                throw new ShapeExportException($"{what} is {(target.Flat.All(f => f.Shape is not Sketch) ? "curves only" : "sketches or curves, not solids")}; {TypeName(format)} needs {needs}." +
+                                               (format == ShapeFormat.Step ? "" : " STEP takes sketches."), "swarf.export-not-a-solid");
+            }
+
+            if (target.Flat.Count > 0)
+            {
+                throw new ShapeExportException($"Every solid of {Lower(what)} is hidden in the view, and {TypeName(format)} needs {needs}, so there's nothing to export.", "swarf.export-all-hidden")
+                {
+                    Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
+                };
+            }
+
             throw new ShapeExportException($"Every body of {Lower(what)} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
             {
                 Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
@@ -380,7 +404,16 @@ public static class ShapeExport
                 };
             }
 
-            var written = target.Partial ? new Part(solids) : shape;
+            // With something left out, or turned, the whole shape can't be written, so the sketches and curves shown go beside
+            // the solids, turned and set down with them.
+            var down = target.Turned ? TurnedAndDown(target).Down : 0;
+            List<Shape> flat = [.. target.Flat.Select(f => target.Turned ? Placed(f.Shape.Shape, target.Turn, down) : f.Shape.Shape)];
+            var written = target.Partial ? new Part([.. solids, .. flat]) : shape;
+            if (target.Turned)
+            {
+                notes.AddRange(BelowBed(target.Flat, flat));
+            }
+
             var result = Exporters3D.ExportStep(written, stream, StepWriteOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
             if (result.IsFailure)
             {
@@ -682,6 +715,24 @@ public static class ShapeExport
 
     // How far below the bed a mesh's point may be and still be on it: a float's step at a model's size, not a reach.
     private const double PrintBelow = 1e-3;
+
+    // What beside the solids is below the bed once turned with them: it stays where it is beside them, so it is said.
+    private static IEnumerable<Notice> BelowBed(IReadOnlyList<ExportBeside> those, IReadOnlyList<Shape> placed)
+    {
+        for (var i = 0; i < those.Count; i++)
+        {
+            var box = Boxes.Of(placed[i]);
+            if (box.IsKnown && -box.Box.Minimum.Z is var below && below > PrintBelow)
+            {
+                yield return new Notice("swarf.export-beside-below-bed",
+                                        $"{Capital(those[i].Name)}, a {(those[i].Shape is Sketch ? "sketch" : "curve")}, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
+                                        "it is turned and set down with the solids, so it stays where it is beside them.")
+                {
+                    Try = "Export as drawn, or export it on its own.",
+                };
+            }
+        }
+    }
 
     // A mesh as a message names it.
     private static string Called(ExportMesh mesh) => mesh.Name ?? "the imported mesh";

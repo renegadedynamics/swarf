@@ -1,0 +1,206 @@
+using System.Buffers.Binary;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Sketching;
+using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
+using Xunit;
+
+namespace Kerf.Swarf.App.Tests;
+
+/// <summary>
+/// A list's sketches, curves and meshes in a STEP beside its solids, with a body hidden or the whole turned for printing: the
+/// solids alone were written then, and nothing said so. Every file is read back and counted.
+/// </summary>
+public sealed class StepBesideSolidsTests
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    private static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+
+    private static Node Make(string operation, params (string, Argument)[] arguments) => Node.Create(operation, Registry.Default.Find(operation)!.Version, arguments);
+
+    private static Node Box(string name, double width) => Make("part.box", ("length", Mm(10)), ("width", Mm(width)), ("height", Mm(10))).WithName(name);
+
+    // 4 mm square about the origin.
+    private const string Square =
+        "line a (-2, -2) (2, -2)\nline b (2, -2) (2, 2)\nline c (2, 2) (-2, 2)\nline d (-2, 2) (-2, -2)\n" +
+        "coincident a.end b.start\ncoincident b.end c.start\ncoincident c.end d.start\ncoincident d.end a.start";
+
+    private static Node Drawn(string name, string drawing) => SketchNodes.WithText(Make(Flow.Sketch).WithName(name), drawing).Sketch!;
+
+    private static Node Item(string name) => name switch
+    {
+        "one" => Box("one", 10),
+        "two" => Box("two", 20),
+        "plate" => Drawn("plate", Square),
+        "disc" => Drawn("disc", "circle c (0, 0) 5"),
+        "lump" => Make(BuiltIn.ImportMeshId, ("file", new Literal(ImportFiles.Embedded("lump.stl", Tetrahedron())))).WithName("lump"),
+        _ => Make("curve.helix").WithName("wire"), // 16 mm across, 20 mm tall
+    };
+
+    // A closed tetrahedron, 10 mm along each axis from (60, 0, 0).
+    private static byte[] Tetrahedron()
+    {
+        float[][] corners = [[60, 0, 0], [70, 0, 0], [60, 10, 0], [60, 0, 10]];
+        int[][] faces = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];
+        var data = new byte[84 + (50 * 4)];
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(80), 4);
+        for (var t = 0; t < 4; t++)
+        {
+            for (var n = 0; n < 9; n++)
+            {
+                BinaryPrimitives.WriteSingleLittleEndian(data.AsSpan(84 + (50 * t) + 12 + (4 * n)), corners[faces[t][n / 3]][n % 3]);
+            }
+        }
+
+        return data;
+    }
+
+    private static async Task<AppState> Worked(Graph graph)
+    {
+        var results = await new Core.Evaluation.Evaluator().Evaluate(graph, Token);
+        Assert.DoesNotContain(results.Values, v => v is ErrorValue);
+        return Commands.WithResults(AppState.Empty with { Graph = graph }, graph, results, evaluating: false);
+    }
+
+    private static Task<AppState> Listed(string items) =>
+        Worked(Graph.Of(Make(Flow.List).WithName("all").WithBlocks(Block.Of("items", [.. items.Split(' ').Select(Item)]))));
+
+    // With the outermost +X face of its solids chosen for the bed, and exports turned onto it.
+    private static async Task<AppState> Turned(AppState s)
+    {
+        var printed = PrintFace.Printed(s)!.Value.Shape;
+        var faces = printed.Faces();
+        var put = PrintFace.PutOnBed(s, printed, Enumerable.Range(0, faces.Count).Where(i => faces[i].NormalAt().X > 0.99).MaxBy(i => faces[i].Center().X));
+        Assert.Null(put.Refusal);
+        return await Worked(put.Graph);
+    }
+
+    private static AppState Hide(AppState s, string names) =>
+        names.Split(' ', StringSplitOptions.RemoveEmptyEntries).Aggregate(s, (now, name) =>
+            Bodies.Show(now, Assert.Single(Bodies.Of(now, Shown.For(now)).Bodies, b => b.Name == name), shown: false));
+
+    private static (int Solids, int Faces, int Edges) Held(ShapeFile file)
+    {
+        var read = Read(file);
+        return (read.Solids().Count, read.Faces().Count, read.Edges().Count);
+    }
+
+    private static ModelShape Read(ShapeFile file)
+    {
+        var read = Importers.ImportStep(new MemoryStream(file.Data), cancellationToken: Token);
+        Assert.True(read.IsSuccess, read.Error?.Message);
+        return read.Value;
+    }
+
+    [Theory]
+    [InlineData("one two plate wire", "", 2, 13, 29)]
+    [InlineData("one two plate wire", "one", 1, 7, 17)]
+    [InlineData("one two plate wire", "plate", 2, 12, 25)]
+    [InlineData("one two plate wire", "wire", 2, 13, 28)]
+    [InlineData("one two plate wire", "one plate", 1, 6, 13)]
+    [InlineData("one two plate wire", "one two", 0, 1, 5)]
+    [InlineData("one two plate wire", "one two wire", 0, 1, 4)]
+    [InlineData("one lump plate wire", "", 2, 11, 23)]
+    [InlineData("one lump plate wire", "one", 1, 5, 11)]
+    [InlineData("one lump plate wire", "lump", 1, 7, 17)]
+    [InlineData("one lump plate wire", "plate", 2, 10, 19)]
+    [InlineData("lump plate", "lump", 0, 1, 4)]
+    [InlineData("lump plate", "plate", 1, 4, 6)]
+    [InlineData("plate disc", "", 0, 2, 5)]
+    [InlineData("plate disc", "disc", 0, 1, 4)]
+    public async Task A_STEP_holds_all_that_is_shown_and_says_what_is_hidden(string items, string hide, int solids, int faces, int edges)
+    {
+        var drawn = Hide(await Listed(items), hide);
+        var hidden = hide.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var file = Exports.Write(drawn, ShapeFormat.Step, cancellationToken: Token);
+        Assert.Equal((solids, faces, edges), Held(file));
+        Assert.Equal(solids, file.Bodies);
+        Said(file, hidden);
+        if (hidden.Length > 0)
+        {
+            // Asked for, the hidden ones too: the same as with nothing hidden.
+            Assert.Equal(Exports.Write(await Listed(items), ShapeFormat.Step, cancellationToken: Token).Data.Length,
+                         Exports.Write(drawn, ShapeFormat.Step, withHidden: true, cancellationToken: Token).Data.Length);
+        }
+
+        if (items.Contains("one", StringComparison.Ordinal))
+        {
+            var turned = Exports.Write(Hide(await Turned(await Listed(items)), hide), ShapeFormat.Step, cancellationToken: Token);
+            Assert.Equal((solids, faces, edges), Held(turned));
+            Said(turned, hidden);
+            // Turned only where a solid of the model's own is written, else said why not.
+            var written = items.Split(' ').Except(hidden).Any(i => i is "one" or "two");
+            Assert.Equal(written, turned.Turned);
+            Assert.Equal(!written, turned.Warnings.Any(w => w.Code == "swarf.export-not-turned" && w.Message.Contains("every solid in it is hidden", StringComparison.Ordinal)));
+        }
+    }
+
+    private static void Said(ShapeFile file, string[] hidden)
+    {
+        var said = file.Warnings.Where(w => w.Code == "swarf.export-hidden-left-out").ToList();
+        Assert.Equal(hidden.Length > 0 ? 1 : 0, said.Count);
+        Assert.All(hidden, h => Assert.Contains(h, said[0].Message, StringComparison.Ordinal));
+        Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-sketch-left-out");
+    }
+
+    // On its +X face the boxes stand 0 to 10 mm up. The sketch, drawn on the plane of their undersides about the origin, stands
+    // on edge 5 mm up, and the helix, 8 mm out from the Z axis, reaches 3 mm below the bed, which is said.
+    [Theory]
+    [InlineData("")]
+    [InlineData("one")]
+    public async Task Turned_for_printing_the_sketch_and_the_curve_stay_where_they_are_beside_the_solids(string hide)
+    {
+        var file = Exports.Write(Hide(await Turned(await Listed("one two plate wire")), hide), ShapeFormat.Step, cancellationToken: Token);
+        Assert.True(file.Turned);
+        var read = Read(file);
+        var sketch = Assert.Single(read.Faces(), f => Math.Abs(f.Area - 16) < 1e-6);
+        Assert.Equal(5, sketch.Center().Z, 6);
+        Assert.Equal(0, sketch.NormalAt().Z, 6);
+        // Still in the middle of an underside: a 10 by 20 mm face of the box it was drawn on, wherever the turn put it.
+        Assert.Contains(read.Faces(), f => Math.Abs(f.Area - 200) < 1e-6 && f.Center().DistanceTo(sketch.Center()) < 1e-6);
+        Assert.Equal(0, read.Solids().Min(s => Boxes.Of(s).Box.Minimum.Z), 6);
+        // The solids do rest on the face chosen, however low the helix hangs.
+        Assert.Contains("resting on the bed", Assert.Single(file.Warnings, w => w.Code == "swarf.export-turned-for-print").Message, StringComparison.Ordinal);
+        var below = Assert.Single(file.Warnings, w => w.Code == "swarf.export-beside-below-bed");
+        Assert.StartsWith("Wire, a curve, reaches 3 mm below the bed", below.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("one plate", "one plate", ShapeFormat.Step, "swarf.export-all-hidden", "Every body")]
+    [InlineData("plate disc", "plate disc", ShapeFormat.Step, "swarf.export-all-hidden", "Every body")]
+    [InlineData("lump plate", "lump plate", ShapeFormat.Step, "swarf.export-all-hidden", "Every body")]
+    [InlineData("one wire", "one", ShapeFormat.Step, "swarf.export-all-hidden", "Every solid")]
+    [InlineData("one plate", "one", ShapeFormat.Stl, "swarf.export-all-hidden", "Every solid")]
+    [InlineData("wire", "", ShapeFormat.Step, "swarf.export-not-a-solid", "curves only")]
+    [InlineData("plate wire", "", ShapeFormat.Stl, "swarf.export-not-a-solid", "sketches or curves, not solids")]
+    public async Task With_nothing_shown_that_the_file_holds_it_is_refused_in_true_words(string items, string hide, ShapeFormat format, string code, string words)
+    {
+        var state = Hide(await Listed(items), hide);
+        var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(state, format, cancellationToken: Token));
+        Assert.Equal(code, refused.Code);
+        Assert.Contains(words, refused.Message, StringComparison.Ordinal);
+    }
+
+    // A mesh shown with every solid hidden, turned: an STL holds it as drawn, said.
+    [Fact]
+    public async Task A_mesh_left_alone_by_hiding_the_solids_is_written_as_drawn()
+    {
+        var file = Exports.Write(Hide(await Turned(await Listed("one lump")), "one"), ShapeFormat.Stl, cancellationToken: Token);
+        Assert.Equal((4, false), (file.Triangles, file.Turned));
+        Assert.Contains("every solid in it is hidden", Assert.Single(file.Warnings, w => w.Code == "swarf.export-not-turned").Message, StringComparison.Ordinal);
+    }
+
+    // A sketch hidden or not, an STL says it holds none, and never that exporting the hidden bodies would add it.
+    [Fact]
+    public async Task A_hidden_sketch_is_said_left_out_of_an_STL_as_a_sketch()
+    {
+        var file = Exports.Write(Hide(await Listed("one plate"), "plate"), ShapeFormat.Stl, cancellationToken: Token);
+        Assert.Contains("(plate)", Assert.Single(file.Warnings, w => w.Code == "swarf.export-sketch-left-out").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-hidden-left-out");
+    }
+}

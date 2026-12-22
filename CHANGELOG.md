@@ -609,6 +609,12 @@ means a development build or one of those candidates.
   On the outside of the corner that leaves a gap: separate solids that only touch, a groove when joined, or a rib when
   cut. At a corner sharper than a right angle, a face's thickness comes out through the face beside it. Both were made
   without a word, and are now warnings, in the exported C# too. No model changes: the solids are what they were.
+- **A STEP keeps a list's sketches and curves when a body is hidden or the export is turned for printing.** Only the
+  solids were written then, and nothing said so. The sketches and curves are now written beside the solids, turned and
+  set down with them, and one that ends up below the bed is said; it no longer makes the solids be said to miss the
+  bed. A sketch or a curve hidden in the view is left out, and that is said too, where before it was written. With
+  every solid hidden, the sketches still shown are written; a list of curves alone is no longer called hidden. An
+  export to be turned with every solid hidden, but a mesh shown, is written as drawn, and says so, where it failed.
 
 ### Editing a sketch in the view
 

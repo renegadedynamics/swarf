@@ -126,8 +126,11 @@ or **Export as DXF… (an outline, for a laser or CAD)**. Both are true size, in
 ## For other CAD programs: STEP
 
 Run **Export as STEP… (for other CAD programs)**. STEP holds the exact geometry, not a mesh, so curved faces stay
-curved in FreeCAD, Fusion, Onshape and other CAD programs. STEP can also hold a sketch. A hidden body is left out of it
-too.
+curved in FreeCAD, Fusion, Onshape and other CAD programs. STEP can also hold a sketch, and a list's sketches and curves
+beside its solids. A hidden body, sketch or curve is left out, and the banner says so.
+
+Where the file is turned for printing, the sketches and curves are turned and set down with the solids. One that then
+reaches below the bed is said (`swarf.export-beside-below-bed`): it is where it should be beside the solids.
 
 ## As C# code
 
