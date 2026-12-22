@@ -202,8 +202,18 @@ public sealed class SweepSectionsTests
     public async Task What_sections_cant_be_is_refused_in_a_makers_words()
     {
         var (path, disc) = (Straight(), Disc(2));
-        var empty = Listed();
-        await Refused("swarf.sweep-sections", path, disc, empty, Swept(path, disc, ("sections", Ref(empty))));
+        foreach (var empty in new[] { Listed(), Listed(Disc(1) with { Suppressed = true }) })
+        {
+            Assert.Contains("suppressed", (await Refused("swarf.sweep-sections", path, disc, empty, Swept(path, disc, ("sections", Ref(empty))))).Message, StringComparison.Ordinal);
+        }
+
+        // The node refuses with the code its exported C# does: curves that enclose nothing, as a section and as the Sketch; a list in the list.
+        var (open, within) = (Bend(), Listed(Listed(Disc(1))));
+        var loose = Listed(At(open, 0));
+        Assert.StartsWith("Section 2 encloses nothing", (await Refused("swarf.no-faces", path, disc, open, loose, Swept(path, disc, ("sections", Ref(loose))))).Message, StringComparison.Ordinal);
+        await Refused("swarf.no-faces", path, open, Swept(path, open, ("rail", Ref(open))));
+        Assert.StartsWith("Section 2 isn't a sketch", (await Refused("swarf.sweep-sections", path, disc, within, Swept(path, disc, ("sections", Ref(within))))).Message, StringComparison.Ordinal);
+
         var corner = Sketch("""
             line a (0, 0) (30, 0)
             line b (30, 0) (30, 30)
@@ -216,7 +226,7 @@ public sealed class SweepSectionsTests
         Assert.Contains("(30, 0, 0) mm", (await Refused("swarf.sweep-sections-corner", disc, corner, list, Swept(corner, disc, ("sections", Ref(list))))).Message, StringComparison.Ordinal);
         var solid = Listed(Box(1, 1, 1));
         var (graph, results) = await Run(path, disc, solid, Swept(path, disc, ("sections", Ref(solid))));
-        Assert.Equal("swarf.wrong-argument", Assert.IsType<ErrorValue>(results[graph.Nodes[^1].Id]).Code);
+        Assert.Equal("swarf.sweep-sections", Assert.IsType<ErrorValue>(results[graph.Nodes[^1].Id]).Code);
     }
 
     [Fact]
@@ -225,8 +235,126 @@ public sealed class SweepSectionsTests
         var (path, first) = (Straight(), Disc(5));
         var wild = Listed(Disc(5), Disc(5), Disc(1), Disc(5), Disc(5));
         var made = await Made(double.NaN, path, first, wild, Swept(path, first, ("sections", Ref(wild))));
-        Assert.Contains(made.Warnings, w => w.Code == "swarf.sweep-strays" && w.Message.Contains("swings out past", StringComparison.Ordinal));
+        Assert.Contains(made.Warnings, w => w.Code == "swarf.sweep-strays" && w.Message.StartsWith("Between sections 5 and 6 the sweep swells to 16.8", StringComparison.Ordinal));
         Assert.True(made.Part.Bounds().Value.Maximum.X > 6);
+    }
+
+    // What a maker would see, not how far from the path it reaches: a strip's thickness, a bar off to one side of the path, a hole.
+    [Fact]
+    public async Task A_stray_is_said_whatever_hides_it()
+    {
+        async Task<string> Said(Node path, Node first, Node[] before, params Node[] further)
+        {
+            var list = Listed(further);
+            var made = await Made(double.NaN, [path, .. before, first, list, Swept(path, first, ("sections", Ref(list)))]);
+            return string.Join("\n", made.Warnings.Where(w => w.Code.StartsWith("swarf.sweep", StringComparison.Ordinal)).Select(w => w.Message));
+        }
+
+        var strip = await Said(Straight(), Rect(40, 6), [], Rect(40, 6), Rect(40, 1), Rect(40, 1), Rect(40, 6));
+        Assert.Contains("Between sections 1 and 2 the sweep swells to 7.64 mm thick", strip, StringComparison.Ordinal);
+        Assert.Contains("Between sections 3 and 4 the sweep pinches in to 0.14 mm thick", strip, StringComparison.Ordinal);
+
+        Node Off(Node disc) => Node("op.move", ("shape", Ref(disc)), ("by", Vector(30, 0, 0)));
+        var (five, three) = (Disc(5), Disc(3));
+        Assert.Contains("swells to 12.23 mm wide", await Said(Straight(), Off(five), [five, three], Off(five), Off(three), Off(five), Off(five)), StringComparison.Ordinal);
+
+        var (slab, tall, low) = (Rect(40, 20), Rect(30, 8), Rect(30, 3));
+        Node With(Node hole) => Holed(slab, hole);
+        Assert.Contains("its hole swells to 10.79 mm thick", await Said(Straight(), With(tall), [slab, tall, low], With(tall), With(low), With(tall), With(tall)), StringComparison.Ordinal);
+
+        // Unlike shapes blended draw in or fill out half-way, and that is what was asked for.
+        Assert.Equal("", await Said(Straight(), Rect(20, 20), [], Disc(10), Rect(20, 20)));
+        Assert.Equal("", await Said(Straight(), Rect(20, 4), [], Rect(4, 20)));
+    }
+
+    [Fact]
+    public void Round_a_loop_a_crease_in_the_thickness_is_said()
+    {
+        static CenterArc Round() => new(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(360));
+        var (thin, thick) = (new Sketch(new Rectangle(2, 40).Faces()), new Sketch(new Rectangle(12, 40).Faces()));
+        var swept = Sweeping.Through(SpaceCurves.Path(new Curve[] { Round() }).Single(), thin, new object[] { thick }, true, null, null, SweepCorners.Round);
+        // Half its thickness goes 1, 6 and back to 1 in 188 mm, a parabola: it leaves and comes back at a slope of 20 / 188, 6 degrees, so 12.
+        Assert.Matches("a crease of about 1[23]°", Assert.Single(swept.Doubts, d => d.Code == "swarf.sweep-crease").Said);
+    }
+
+    [Theory]
+    [InlineData(90, 2)]
+    [InlineData(120, 3)]
+    public void Each_hole_is_its_own_all_the_way_as_a_rail_turns_the_profile(double turned, int count)
+    {
+        // A plate with four unlike holes, turned to a rail that winds round the path. Half-way each is where the plate turned half as
+        // far has it, so the way from its middle to the metal is its radius (Kerf's own sweep of the one plate, and no less).
+        (double R, double X, double Y)[] holes = [(3, 5, 5), (2, -6, 6), (1, 6, -6), (1.5, -6, -6)];
+        var plate = holes.Aggregate(new Sketch(new Rectangle(20, 20).Faces()), (s, h) =>
+            s.Subtract(Kerf.Topology.Placement.Translation(new Vector3D(h.X, h.Y, 0)) * new Sketch(new Circle(h.R).Faces())).Value);
+        var path = SpaceCurves.Path(new Curve[] { new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30)) }).Single();
+        var rail = new Curve[] { new Helix(30 * 360 / turned, 30, 10) };
+        Sweeping.Swept Of(object[]? further) => Sweeping.Through(path, plate, further, true, rail, null, SweepCorners.Round);
+        var (one, many) = (Of(null), Of([.. Enumerable.Repeat((object)plate, count - 1)]));
+        Assert.Empty(many.Doubts);
+        Assert.Equal(1, many.Part.Volume / one.Part.Volume, 5);
+        foreach (var part in new[] { 0.25, 0.5, 0.75 })
+        {
+            var (cos, sin) = (Math.Cos(turned * part * Math.PI / 180), Math.Sin(turned * part * Math.PI / 180));
+            foreach (var (r, x, y) in holes)
+            {
+                Assert.InRange(ToMetal(many.Part, new Point3D(x * cos - y * sin, x * sin + y * cos, 30 * part)), r * 0.85, r * 1.001); // less than its radius, as it leans past the point
+            }
+        }
+    }
+
+    [Fact]
+    public void Each_hole_is_its_own_all_the_way_as_the_profile_keeps_facing_an_axis()
+    {
+        // Along a steep helix the least twist and keeping to its axis part by half a turn, so holes matched in the one go wrong in the other.
+        var bar = new[] { (1.0, 2.5, 2.5), (0.5, -2.5, 2.5), (1.0, -2.5, -2.5), (0.7, 2.5, -2.5) }.Aggregate(new Sketch(new Rectangle(8, 8).Faces()), (s, h) =>
+            s.Subtract(Kerf.Topology.Placement.Translation(new Vector3D(h.Item2, h.Item3, 0)) * new Sketch(new Circle(h.Item1).Faces())).Value);
+        var path = SpaceCurves.Path(new Curve[] { new Helix(60, 60, 15) }).Single();
+        Sweeping.Swept Of(object[]? further) => Sweeping.Through(path, bar, further, true, null, new Vector3D(0, 0, 1), SweepCorners.Round);
+        var (one, many) = (Of(null), Of([bar]));
+        Assert.Equal(1, many.Part.Volume / one.Part.Volume, 5);
+        var random = new Random(1);
+        for (var k = 0; k < 40; k++)
+        {
+            var near = path.PlacementAt(0.05 + 0.9 * random.NextDouble()).Origin + new Vector3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5) * 8;
+            Assert.Equal(ToMetal(one.Part, near), ToMetal(many.Part, near), 2);
+        }
+    }
+
+    // How far a point is from a solid's metal; 0 in it.
+    private static double ToMetal(Part part, Point3D from) =>
+        Kerf.Measurement.MeasureOperations.Distance(Kerf.Construction.ShapeFactory.VertexAt(from), part.Solids()[0]).Value.Value;
+
+    [Fact]
+    public async Task At_the_start_a_section_is_as_drawn_on_XY_or_refused()
+    {
+        var (path, wide, narrow) = (Straight(), Disc(5), Disc(2));
+        Node[] With(Node first, Node second)
+        {
+            var list = Listed(second);
+            return [path, wide, narrow, first, list, Swept(path, first, ("sections", Ref(list)))];
+        }
+
+        // One height for all of them says nothing, and changes nothing: r5 to r2 it is.
+        var level = await Made(Cone(30, 5, 2), With(At(wide, 10), At(narrow, 10)));
+        Assert.Empty(level.Warnings);
+        // It was a cone from 6.5, without a word.
+        var up = await Refused("swarf.sweep-section-plane", With(At(wide, 10), At(narrow, 0)));
+        Assert.Contains("section 1 at 10 mm and section 2 at 0 mm", up.Message, StringComparison.Ordinal);
+        Assert.Contains("choose Where it is", up.Try, StringComparison.Ordinal);
+        await Refused("swarf.sweep-section-plane", With(At(wide, 0), At(narrow, 30)));
+        Assert.StartsWith("Section 2 is drawn on a plane 90° from level", (await Refused("swarf.sweep-section-plane", With(At(wide, 0), At(narrow, 0, "XZ")))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Corners_isnt_used_with_further_sections()
+    {
+        var sweep = Registry.Default["op.sweep"];
+        var corners = sweep.Parameter("corners")!;
+        var list = Listed(Disc(1));
+        Assert.True(sweep.Uses(corners, Node("op.sweep").Arguments));
+        Assert.False(sweep.Uses(corners, Node("op.sweep", ("sections", Ref(list))).Arguments));
+        Assert.Equal("Further sections is not given", sweep.Describe(corners.OnlyWhen!));
     }
 
     // ----- Rails
@@ -287,6 +415,18 @@ public sealed class SweepSectionsTests
         var near = Line((-10, 0.005, 0), (10, 0.005, 30));
         var spun = await Made(double.NaN, path, bar, near, Swept(path, bar, ("rail", Ref(near))));
         Assert.Contains(spun.Warnings, w => w.Code == "swarf.sweep-rail-spins");
+        // Wound evenly round the path it turns the profile as fast as was asked, far off or near, and there is nothing to say.
+        foreach (var wide in new[] { 40, 1 })
+        {
+            var (blade, auger) = (Rect(20, 3), Node("curve.helix", ("pitch", Mm(30)), ("height", Mm(30)), ("diameter", Mm(wide))));
+            Assert.Empty((await Made(60 * 30, path, blade, auger, Swept(path, blade, ("rail", Ref(auger))))).Warnings);
+        }
+
+        // An arc's copy moved along its own end is beside it nowhere near there, and never meets it.
+        var arc = Bend();
+        var copy = Node("op.move", ("shape", Ref(arc)), ("by", Vector(-10, 0, 0)));
+        Assert.Contains("10 mm", (await Refused("swarf.sweep-rail-short", arc, bar, copy, Swept(arc, bar, ("rail", Ref(copy))))).Message, StringComparison.Ordinal);
+
         var late = Line((10, 0, 0), (10, 0, 29));
         var leaning = await Made(double.NaN, path, bar, late, Swept(path, bar, ("rail", Ref(late))));
         Assert.Contains("lean", Assert.Single(leaning.Warnings, w => w.Code == "swarf.sweep-rail-leans").Message, StringComparison.Ordinal);
@@ -330,7 +470,7 @@ public sealed class SweepSectionsTests
         var made = await Made(one.Part.Volume, path, first, alike, Swept(path, first, ("sections", Ref(alike))));
         Assert.DoesNotContain(made.Warnings, w => w.Code.StartsWith("swarf.sweep", StringComparison.Ordinal));
 
-        var other = Listed(Rect(2, 1));
+        var other = Listed(Rect(10, 5));
         var creased = await Made(double.NaN, path, first, other, Swept(path, first, ("sections", Ref(other))));
         Assert.Contains(creased.Warnings, w => w.Code == "swarf.sweep-crease");
     }

@@ -86,8 +86,10 @@ public static partial class BuiltIn
             },
             ChoiceOf("corners", "Corners", Corners, "round") with
             {
+                // A path with a sharp corner is refused with several sections, so there would be nothing for it to turn.
+                OnlyWhen = UsedWhen.NotGiven("sections"),
                 Documentation = "How the profile turns a sharp corner of the path: rounded about the corner, or mitred, the two stretches cut where " +
-                                "they meet. A path with no sharp corner, as one with Further sections must be, has nothing for it to turn.",
+                                "they meet. A path with Further sections can have no sharp corner.",
             },
             new Parameter("sections", "Further sections", ValueKind.List)
             {
@@ -130,14 +132,14 @@ public static partial class BuiltIn
             var path = wires[0];
             Kerf.Geometry.Axis3D? up = i.All.Any(kv => kv.Key == "up") ? i.Axis("up") : null;
             var sketch = i.Sketch("sketch");
+            if (Given(i, "sections") || Given(i, "rail"))
+            {
+                return SweptThrough(i, path, sketch, up?.Direction.ToVector()); // which looks at the sketch itself, as the exported code does
+            }
+
             if (NoFaces(sketch, "sweep") is { } faceless)
             {
                 return faceless;
-            }
-
-            if (Given(i, "sections") || Given(i, "rail"))
-            {
-                return SweptThrough(i, path, sketch, up?.Direction.ToVector());
             }
 
             if (i.Choice("profile") == "at-start")
@@ -186,21 +188,8 @@ public static partial class BuiltIn
         IEnumerable<object>? further = null;
         if (Given(i, "sections"))
         {
-            var items = ((ListValue)i["sections"]).Items;
-            for (var n = 0; n < items.Count; n++)
-            {
-                if (items[n] is not SketchValue { Sketch: var one })
-                {
-                    return new ErrorValue("swarf.wrong-argument", $"Further sections must all be sketches; item {n} is {items[n].Summary}.");
-                }
-
-                if (NoFaces(one, $"sweep through (section {n + 2})") is { } faceless)
-                {
-                    return faceless;
-                }
-            }
-
-            further = items.Select(item => (object)((SketchValue)item).Sketch);
+            // Anything else in the list is refused by Sweeping, as in the exported code, with the same number and code.
+            further = ((ListValue)i["sections"]).Items.Select(item => item is SketchValue { Sketch: var one } ? one : (object)item);
         }
 
         object? rail = !Given(i, "rail") ? null : i["rail"] switch
@@ -212,7 +201,7 @@ public static partial class BuiltIn
         };
         try
         {
-            var swept = Sweeping.Through(path, sketch, further, i.Choice("profile") == "at-start", rail, up, CornersOf(i.Choice("corners")));
+            var swept = Sweeping.Through(path, sketch, further, i.Choice("profile") == "at-start", rail, up, Given(i, "corners") ? CornersOf(i.Choice("corners")) : SweepCorners.Round);
             var made = Combined(i, "sweep", swept.Part);
             var doubts = swept.Doubts.Select(d => new Notice(d.Code, d.Said) { Try = d.Try }).ToList();
             made = made with { Warnings = [.. doubts, .. made.Warnings] };

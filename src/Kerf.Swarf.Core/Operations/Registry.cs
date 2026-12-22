@@ -134,7 +134,8 @@ public sealed class Registry
                 }
             }
 
-            if (p.OnlyWhen is { } any && any.Any.Any(when => operation.Parameter(when.Choice) is not { Choices: not null } choice || when.Options.Any(k => choice.Option(k) is null)))
+            if (p.OnlyWhen is { } any && any.Any.Any(when => when.Without ? operation.Parameter(when.Choice) is not { Optional: true, HasDefault: false }
+                    : operation.Parameter(when.Choice) is not { Choices: not null } choice || when.Options.Any(k => choice.Option(k) is null)))
             {
                 throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {string.Join(" or ", any.Any.Select(when => when.Choice))} is an option it doesn't have.", nameof(operation));
             }
