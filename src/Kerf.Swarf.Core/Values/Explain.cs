@@ -557,6 +557,13 @@ public static class Explain
     // The warnings, as the errors.
     private static readonly Row[] Warnings =
     [
+        // Outlines that touch as they are drawn (a bound of nought: the taper's very start). Swarf refuses those the taper
+        // draws together (FeatureDepth.Touching), so in a solid built they are ones it parts.
+        new(["op.extrude"], ["modeling.taper-changes-shape"], c =>
+            c.Value("modeling.taper-changes-shape", DiagnosticValue.Bound) is >= 0 and < 1e-9
+                ? ("Two outlines of the profile touch, so there is nothing between them where the taper starts. It draws them apart from there.",
+                   "Draw them apart in the profile, if there should be a wall between them all the way.")
+                : ($"Kerf warns about this {c.Noun}.", null)),
         // Kerf 0.12's loft strays past its sections (a vase's bulge, unevenly spaced sections): lofts that built silently
         // in 0.11 warn of it. The shape is as before; straight lofts stray least.
         // Its `largest` is a share of the largest section's size, not a length (it was once said here in millimetres).

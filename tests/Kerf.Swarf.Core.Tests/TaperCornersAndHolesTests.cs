@@ -19,6 +19,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// docs/kerf-features.md): the volumes by hand, in the graph and in the C# it exports; how far each choice may go; and that
 /// a taper without them is what it always was.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(25, "tapers of several choices each, built in the graph and in compiled C#, and every figure a refusal offers built as well (22 December 2026).")]
 public sealed class TaperCornersAndHolesTests
 {
     private const string Rounded = BuiltIn.RoundedCorners, Sharp = BuiltIn.SharpCorners, With = BuiltIn.HolesWithOutside, Other = BuiltIn.HolesOtherWay;
@@ -369,5 +370,162 @@ public sealed class TaperCornersAndHolesTests
         Assert.Contains("choose Sharp for the Corners", error.Try, StringComparison.Ordinal);
         Assert.True(PartOf(await Last(square, flared, Shell("outside", Sharp))).Volume > 0);
         Assert.True(PartOf(await Last(square, flared, Shell("inside", Rounded))).Volume > 0);
+    }
+
+    // A 40 mm square with two holes that touch: at a corner, or side by side, round.
+    private static Node[] Touching(bool round)
+    {
+        var plate = Rect(40, 40);
+        var (one, two) = round ? (Disc(4), Disc(4)) : (Rect(8, 8), Rect(8, 8));
+        var (left, right) = (Node("op.move", ("shape", Ref(one)), ("by", round ? Vector(-4, 0, 0) : Vector(-4, -4, 0))), Node("op.move", ("shape", Ref(two)), ("by", round ? Vector(4, 0, 0) : Vector(4, 4, 0))));
+        var first = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(left)));
+        return [plate, one, two, left, right, first, Node("op.cut", ("target", Ref(first)), ("tool", Ref(right)))];
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Holes_that_touch_at_a_point_build_where_the_taper_draws_them_apart_and_not_where_it_draws_them_together(bool round)
+    {
+        var plate = Touching(round);
+        double Hole(double x, bool rounded) => round ? Math.PI * (4 + x) * (4 + x) : SquareAt(8, x, rounded);
+        foreach (var corners in new[] { Sharp, Rounded })
+        {
+            // Leaning in with the outside, or out the other way: each hole shrinks, and they part.
+            foreach (var (taper, holes) in new[] { (5.0, With), (-5.0, Other) })
+            {
+                var made = PartOf(await Last([.. plate, Tapered(plate[^1], 5, taper, corners, holes)]));
+                Assert.Equal(Over(5, z => SquareAt(40, -z * Tan(taper), corners == Rounded) - 2 * Hole(-z * Tan(5), false)), made.Volume, 5);
+            }
+
+            // The other two ways they grow into each other; and each way out offered is one that builds.
+            foreach (var (taper, holes) in new[] { (-5.0, With), (5.0, Other) })
+            {
+                var refused = ErrorOf(await Last([.. plate, Tapered(plate[^1], 5, taper, corners, holes)]));
+                Assert.Equal(BuiltIn.TaperCloses, refused.Code);
+                Assert.StartsWith(taper < 0 ? "Lean it in (a positive Taper)" : "Lean it out (a negative Taper)", refused.Try!, StringComparison.Ordinal);
+                Assert.True(PartOf(await Alone([.. plate, Tapered(plate[^1], 5, -taper, corners, holes)])).Volume > 0);
+                Assert.Equal(holes == With, refused.Try!.Contains("choose Lean the other way for the Holes", StringComparison.Ordinal));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_hole_that_touches_the_edge_is_built_where_the_taper_draws_it_away_and_its_warning_says_so()
+    {
+        // A hole of radius 6 tangent inside a disc of 10: leaning out, the disc grows and the hole shrinks. The figures are
+        // two cones', and Kerf warns that they touch at the start.
+        var (disc, hole) = (Disc(10), Disc(6));
+        var aside = Node("op.move", ("shape", Ref(hole)), ("by", Vector(4, 0, 0)));
+        var crescent = Node("op.cut", ("target", Ref(disc)), ("tool", Ref(aside)));
+        foreach (var corners in new[] { Sharp, Rounded })
+        {
+            var made = Assert.IsType<PartValue>(await Alone(disc, hole, aside, crescent, Tapered(crescent, 5, -5, corners)));
+            Assert.Equal(Over(5, z => Math.PI * (Math.Pow(10 + z * Tan(5), 2) - Math.Pow(6 - z * Tan(5), 2))), made.Part.Volume, 5);
+            var warned = Assert.Single(made.Warnings, w => w.Code == "modeling.taper-changes-shape");
+            Assert.StartsWith("Two outlines of the profile touch", warned.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_way_out_that_kerf_cant_build_isnt_offered()
+    {
+        // A square hole turned 45°, its corner on the plate's edge: leaning out would draw it away, and Kerf can't build that.
+        var (plate, hole) = (Rect(20, 20), Rect(Math.Round(4 * Math.Sqrt(2), 3), Math.Round(4 * Math.Sqrt(2), 3)));
+        var turned = Node("op.rotate", ("shape", Ref(hole)), ("axis", AxisOf("Z")), ("angle", Deg(45)));
+        var aside = Node("op.move", ("shape", Ref(turned)), ("by", Vector(6, 0, 0)));
+        var ring = Node("op.cut", ("target", Ref(plate)), ("tool", Ref(aside)));
+        Node[] profile = [plate, hole, turned, aside, ring];
+        foreach (var (taper, holes) in new[] { (5.0, Other), (5.0, With), (-5.0, With), (-5.0, Other) })
+        {
+            if (await Alone([.. profile, Tapered(ring, 5, taper, null, holes)]) is not ErrorValue refused)
+            {
+                continue;
+            }
+
+            if (refused.Try!.Contains("negative Taper", StringComparison.Ordinal))
+            {
+                Assert.True(PartOf(await Alone([.. profile, Tapered(ring, 5, -5)])).Volume > 0, refused.Try);
+            }
+        }
+    }
+
+    // What an Extrude of text comes to, and every figure its refusal offers tried in turn.
+    private static async Task<Value> Offered(Node text, double distance, double taper, string? corners = null, string? holes = null)
+    {
+        var value = await Alone(text, Tapered(text, distance, taper, corners, holes));
+        if (value is ErrorValue refused)
+        {
+            if (System.Text.RegularExpressions.Regex.Match(refused.Try!, @"Distance at most ([\d.]+) mm") is { Success: true } far)
+            {
+                Assert.True(await Alone(text, Tapered(text, double.Parse(far.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), taper, corners, holes)) is PartValue, refused.Try);
+            }
+
+            if (System.Text.RegularExpressions.Regex.Match(refused.Try!, @"taper at most (-?[\d.]+)°") is { Success: true } lean)
+            {
+                Assert.True(await Alone(text, Tapered(text, distance, double.Parse(lean.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), corners, holes)) is PartValue, refused.Try);
+            }
+        }
+
+        return value;
+    }
+
+    private static Node Letters(string text, double size) => Node("sketch.text", ("text", new Literal(new TextValue(text))), ("size", Mm(size)));
+
+    [Theory]
+    [InlineData("4", 40, 2, -5)]
+    [InlineData("8", 40, 0.85, -3)]
+    [InlineData("8", 20, 0.4, -3)]
+    public async Task A_letter_kerf_cant_offset_in_its_plane_is_built_where_kerfs_own_taper_builds_it_and_says_it_wasnt_checked(string letter, double size, double distance, double taper)
+    {
+        // Kerf's planar offset of these fails or is approximate at figures well inside their limit, which says nothing of the
+        // taper: refused, before, as changing shape. The solid's area is worked out apart, by its slices.
+        var text = Letters(letter, size);
+        var made = Assert.IsType<PartValue>(await Alone(text, Tapered(text, distance, taper)));
+        Assert.Contains(made.Warnings, w => w.Message.Contains("can't be offset in its plane", StringComparison.Ordinal));
+        var start = ((SketchValue)await Alone(text)).Sketch.Faces().ToList();
+        foreach (var part in new[] { 0.25, 0.5, 0.75 })
+        {
+            var cut = Slice(made.Part, distance * part);
+            var length = start.Sum(f => f.Edges().Sum(e => e.Length));
+            // Each side moved out by x (each hole's in): the outline's length times x, but for what the corners add, under 20 x².
+            var x = distance * part * Tan(-taper);
+            Assert.InRange(cut - start.Sum(f => f.Area) - length * x, -40 * x * x, 40 * x * x);
+        }
+    }
+
+    private static double Slice(Part part, double z) =>
+        global::Kerf.Modeling.Operations.Section(part.Shape, Frame3D.XY.Offset(z)).Value.Faces().Sum(f => f.Area);
+
+    [Theory]
+    [InlineData("a", 10, 1, -3, Sharp, With)]
+    [InlineData("8", 10, 0.5, -3, null, null)]
+    [InlineData("h", 10, 0.5, -3, null, null)]
+    [InlineData("g", 10, 1, 3, Rounded, null)]
+    [InlineData("q", 10, 1, -3, Rounded, null)]
+    [InlineData("Hello 8h", 10, 0.2, -3, null, null)]
+    public async Task A_figure_offered_is_one_that_builds(string text, double size, double distance, double taper, string? corners, string? holes) =>
+        await Offered(Letters(text, size), distance, taper, corners, holes);
+
+    [Fact]
+    public async Task A_length_driven_into_the_taper_is_refused_in_the_code_as_in_the_graph()
+    {
+        // C#'s numbers are bare doubles, so 6 mm was built as 6°.
+        var square = Rect(20, 20);
+        var number = Node("value.number", ("value", Mm(6)), ("kind", Choice("length"))).Named("wide");
+        foreach (var given in new Argument[]
+        {
+            Ref(number), new Call("math.multiply", 1, Graphs.Node.Args(("a", Ref(number)), ("b", new Literal(new NumberValue(2, Values.Dimension.None))))),
+            new Call("math.negate", 1, Graphs.Node.Args(("a", Ref(number)))),
+        })
+        {
+            var refused = ErrorOf(await Last(number, square, Tapered(square, 5, 1).WithArgument("taper", given))); // compiled and run beside it
+            Assert.Equal("swarf.wrong-argument", refused.Code);
+            Assert.Contains("needs an angle, not a length", refused.Message, StringComparison.Ordinal);
+        }
+
+        // A ratio of two lengths times an angle is an angle: taken.
+        var ratio = new Call("math.multiply", 1, Graphs.Node.Args(("a", new Call("math.divide", 1, Graphs.Node.Args(("a", Ref(number)), ("b", new Literal(new NumberValue(3, Values.Dimension.Length)))))), ("b", Deg(5))));
+        Assert.Equal(Over(5, z => SquareAt(20, -z * Tan(10), false)), PartOf(await Last(number, square, Tapered(square, 5, 1).WithArgument("taper", ratio))).Volume, 6);
     }
 }

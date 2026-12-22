@@ -46,9 +46,9 @@ internal static class Agreed
             Assert.True((a - b).Magnitude < 1e-9, $"{a} in the graph, {b} in the code.");
         }
 
-        // What the node warns of, the code warns of too: a selection's memory apart, which only the graph has, and its quiet
-        // notes, which the code leaves out.
-        Assert.All(value.Warnings.Where(w => !w.Note && !w.Code.StartsWith("swarf.select", StringComparison.Ordinal)), w => Assert.Contains(w.Code, said[0]));
+        // What the node warns of, the code warns of too: a selection's memory apart, which only the graph has, and a
+        // taper's choices that changed nothing, which are said of the node's choices, and the code has none.
+        Assert.All(value.Warnings.Where(w => w.Code is not (Operations.BuiltIn.TaperRoundsNothing or Operations.BuiltIn.TaperNoHoles) && !w.Code.StartsWith("swarf.select", StringComparison.Ordinal)), w => Assert.Contains(w.Code, said[0]));
         return value;
     }
 

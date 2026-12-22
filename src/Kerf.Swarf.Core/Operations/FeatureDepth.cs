@@ -1190,6 +1190,10 @@ public static class FeatureDepth
         // Found by the outline in the plane, where the figures can be searched without building.
         public bool InPlane => Check is Check.Closes or Check.ChangesShape;
 
+        // Read from an offset Kerf couldn't make, or made only near its distance: that says nothing of the taper for certain, so
+        // Kerf's own taper decides, and these are the words only where it refuses too.
+        public bool Uncertain { get; init; }
+
         // Of a profile whose sides Kerf lofts (an edge neither a line nor an arc), not drafts.
         public bool Lofted { get; init; }
 
@@ -1208,8 +1212,12 @@ public static class FeatureDepth
         // the taper's size, so no figure is offered.
         public bool NotFollowed { get; init; }
 
-        // What to try, where the fault says it (Touching).
-        public string? Advice { get; init; }
+        // What to try, where outlines touch (Touching): the ways the taper could lean that draw them apart (which way, whether
+        // the holes go with the outside, and the words, with {0} for the taper), each tried before it is said; and what to
+        // do to the profile instead.
+        public System.Collections.Generic.IReadOnlyList<(int Lean, bool HolesWith, string Words)> Ways { get; init; } = [];
+
+        public string Otherwise { get; init; } = "";
 
         // Kerf's figures of a loft it refused (KerfInexact): how far its sides stray, largest and mean, where Kerf could
         // measure them; the volume of what it carries and its taper's; which outline's loft they are, where they are one
@@ -1369,20 +1377,25 @@ public static class FeatureDepth
         if (!offsetAll.TryGetValue(out var all) || all.Faces().Count == 0)
         {
             // A profile of straight sides only is offset exactly without Kerf (Straight), where Kerf can't offset it even a
-            // hair (the letter X's): its shape and its area known all the same, so it is judged, not left unchecked.
+            // hair (the letter X's), or here and there along the way: its shape and its area known all the same, so it is
+            // judged, not left unchecked.
             var straight = faces.All(f => f.Edges().All(e => e.GeometryKind == GeometryKind.Line));
             if (quick && !straight)
             {
                 return CantOffset;
             }
 
+            var exactly = straight ? Straight(faces, amount) : null;
+            if (exactly is (Kept.Yes, var known))
+            {
+                far = known;
+                return null;
+            }
+
             if (!Asked(Offset(faces, System.Math.Sign(amount) * 1e-3, mitred)).TryGetValue(out var hair) || hair.Faces().Count == 0)
             {
-                switch (straight ? Straight(faces, amount) : null)
+                switch (exactly)
                 {
-                    case (Kept.Yes, var area):
-                        far = area;
-                        return null;
                     case (Kept.Shrinks, _):
                         return ChangesShape(taper > 0 ? "an edge of the profile shrinks to nothing" : "a gap in the profile closes");
                     case (Kept.Meets, _):
@@ -1393,14 +1406,19 @@ public static class FeatureDepth
                 }
             }
 
-            if (quick)
+            if (quick && exactly is null)
             {
                 return CantOffset;
             }
 
-            return taper > 0 ? Closes(Filled() ? "a hole runs into the edge or another hole" : "the profile, or a part of it, narrows to nothing")
-                : faces.Count == 1 ? ChangesShape("a gap in the profile closes") : Closes("two of the profile's faces run into each other");
+            // Kerf can't offset a curved outline (an 8's, an h's) here and there along its way (0.12.1), though it keeps its shape
+            // there: so not made is no proof that it closed, but of straight sides, worked out above.
+            return (taper > 0 ? Closes(Filled() ? "a hole runs into the edge or another hole" : "the profile, or a part of it, narrows to nothing")
+                : faces.Count == 1 ? ChangesShape("a gap in the profile closes") : Closes("two of the profile's faces run into each other")) with { Uncertain = exactly is null };
         }
+
+        // Where a polyline stands in for a curve, its joints read as corners, and what it crosses as closed.
+        var near = Approximate(offsetAll);
 
         var now = all.Faces();
         var loops = now.Sum(f => f.InnerWires().Count);
@@ -1408,31 +1426,31 @@ public static class FeatureDepth
         {
             if (quick)
             {
-                return Closes("part of the profile closes");
+                return Closes("part of the profile closes") with { Uncertain = near };
             }
 
-            return taper > 0 ? Closes(Filled() ? "a hole runs into the edge or another hole" : "part of the profile closes")
-                : faces.Count == 1 ? ChangesShape("a gap in the profile closes") : Closes("two of the profile's faces run into each other");
+            return (taper > 0 ? Closes(Filled() ? "a hole runs into the edge or another hole" : "part of the profile closes")
+                : faces.Count == 1 ? ChangesShape("a gap in the profile closes") : Closes("two of the profile's faces run into each other")) with { Uncertain = near };
         }
 
         if (now.Count > faces.Count)
         {
-            return ChangesShape("a neck in the profile closes, parting it in two");
+            return ChangesShape("a neck in the profile closes, parting it in two") with { Uncertain = near };
         }
 
         if (now.Any(f => f.Area <= Tolerance))
         {
-            return Closes("the profile, or a part of it, narrows to nothing");
+            return Closes("the profile, or a part of it, narrows to nothing") with { Uncertain = near };
         }
 
         if (loops < holes)
         {
-            return Closes(taper > 0 ? "a hole runs into the edge or another hole" : "a hole closes");
+            return Closes(taper > 0 ? "a hole runs into the edge or another hole" : "a hole closes") with { Uncertain = near };
         }
 
         if (loops > holes)
         {
-            return ChangesShape("a gap in the profile closes, shutting a hole inside it");
+            return ChangesShape("a gap in the profile closes, shutting a hole inside it") with { Uncertain = near };
         }
 
         if (!ShapeOf(now).SequenceEqual(start ?? ShapeOf(faces)))
@@ -1440,7 +1458,7 @@ public static class FeatureDepth
             // A round that shrinks to nothing leaves its sides meeting at a corner: corners gained. A side shrinking to
             // nothing, or a gap closing, takes them away.
             return ChangesShape(CornersOf(now) > CornersOf(faces) ? "a rounded corner of the profile shrinks to nothing"
-                : taper > 0 ? "an edge of the profile shrinks to nothing" : "a gap in the profile closes");
+                : taper > 0 ? "an edge of the profile shrinks to nothing" : "a gap in the profile closes") with { Uncertain = near };
         }
 
         if (taper < 0 && faces.Count > 1)
@@ -1471,7 +1489,7 @@ public static class FeatureDepth
 
         // The far end's area, for the second guard, only where Kerf's offset is exact: where it put a polyline in a curve's
         // place it isn't (Approximate), and the guard works the far end out again, and says it couldn't check.
-        far = Approximate(offsetAll) ? double.NaN : now.Sum(f => f.Area);
+        far = near ? double.NaN : now.Sum(f => f.Area);
         return null;
     }
 
@@ -1524,10 +1542,10 @@ public static class FeatureDepth
     }
 
     // One loop's region offset, by Kerf, or where it can't be of straight sides kept sharp, by Swarf (Straight). Null where it
-    // comes to nothing, or, where even a hair can't be made (cannot), isn't known.
-    private static System.Collections.Generic.IReadOnlyList<Face>? MovedLoop(Loop loop, double amount, Manner manner, out bool cannot, out bool approximate)
+    // comes to nothing or changes shape, which is known only of straight sides; where Kerf can't make it, nothing is (unknown).
+    private static System.Collections.Generic.IReadOnlyList<Face>? MovedLoop(Loop loop, double amount, Manner manner, out bool unknown, out bool approximate)
     {
-        (cannot, approximate) = (false, false);
+        (unknown, approximate) = (false, false);
         var made = Asked(Offset((Shape)loop.Region, amount, manner.Offset), "offset.approximated");
         approximate = made.IsSuccess && Approximate(made);
         if (made.TryGetValue(out var moved) && moved.Faces().Count > 0)
@@ -1544,11 +1562,6 @@ public static class FeatureDepth
             return [.. grown.Faces()];
         }
 
-        if (Asked(Offset((Shape)loop.Region, System.Math.Sign(amount) * System.Math.Min(1e-3, System.Math.Abs(amount)), manner.Offset)).TryGetValue(out var hair) && hair.Faces().Count > 0)
-        {
-            return null;
-        }
-
         if (!manner.Rounded && Straight([loop.Region], amount, out var ends) is { } straight)
         {
             return straight.Kept == Kept.Yes
@@ -1556,7 +1569,7 @@ public static class FeatureDepth
                 : null;
         }
 
-        cannot = true;
+        unknown = true;
         return null;
     }
 
@@ -1587,45 +1600,64 @@ public static class FeatureDepth
         // Moved by next to nothing, a round is too small to be one, and Kerf keeps the corner sharp.
         manner = manner with { Rounded = manner.Rounded && by > 1e-5 };
         var loops = Loops(faces);
-        var moved = new System.Collections.Generic.List<Face?>();
+        // Each loop moved, and whether its shape there is known: one Kerf couldn't move, or only nearly, isn't, and nor is a rounded
+        // one whose corners don't agree, as Kerf's rounded offset leaves a spur beside some slight corners (0.12.1).
+        var moved = new System.Collections.Generic.List<(Face? Region, bool Known)>();
+        // What it looks to be where that isn't known, for the words if Kerf's own taper refuses it too.
+        Fault? looks = null;
         var (unknown, near) = (false, false);
         foreach (var loop in loops)
         {
             var (what, grows) = (loop.Hole ? "a hole" : "the profile", manner.Grows(loop.Hole, by, taper));
             var made = MovedLoop(loop, grows, manner, out var cannot, out var approximate);
             near |= approximate;
-            if (cannot || made is null && grows > 0) // a region that grows never comes to nothing
+            if (made is null || made.Any(f => f.Area <= Tolerance))
             {
+                // One that grows never comes to nothing.
+                var fault = grows > 0 ? ChangesShape(loop.Hole ? "an edge of a hole shrinks to nothing" : "a gap in the profile closes")
+                    : Closes(loop.Hole ? "a hole closes" : "the profile, or a part of it, narrows to nothing");
+                if (!cannot && !approximate)
+                {
+                    return fault;
+                }
+
+                looks ??= grows > 0 ? null : fault;
                 unknown = true;
-                moved.Add(null);
+                moved.Add((null, false));
                 continue;
             }
 
-            if (made is null || made.Any(f => f.Area <= Tolerance))
-            {
-                return Closes(loop.Hole ? "a hole closes" : "the profile, or a part of it, narrows to nothing");
-            }
-
+            Fault? shape = null;
+            var sure = !approximate;
             if (made.Count > 1)
             {
-                return ChangesShape($"a neck in {what} closes, parting it in two");
+                shape = ChangesShape($"a neck in {what} closes, parting it in two");
             }
-
-            if (made[0].InnerWires().Count > 0)
+            else if (made[0].InnerWires().Count > 0)
             {
-                return ChangesShape(loop.Hole ? "a neck in the profile closes, parting it in two" : "a gap in the profile closes, shutting a hole inside it");
+                shape = ChangesShape(loop.Hole ? "a neck in the profile closes, parting it in two" : "a gap in the profile closes, shutting a hole inside it");
             }
-
-            var (corners, rounds) = Turns(loop.Region, grows, manner);
-            var (edge, now) = (Warned.Kept(made[0].OuterWire()).Value, 0);
-            now = Corners(edge);
-            if (now != corners || rounds.Any(p => !Checks.Within(edge, p, 1e-5, "whether a rounded corner of the taper keeps its ends")))
+            else
             {
-                return ChangesShape(now > corners ? $"a rounded corner of {what} shrinks to nothing"
-                    : grows > 0 && !manner.Rounded && !loop.Hole ? "a gap in the profile closes" : $"an edge of {what} shrinks to nothing");
+                var (corners, rounds) = Turns(loop.Region, grows, manner);
+                var edge = Warned.Kept(made[0].OuterWire()).Value;
+                var now = Corners(edge);
+                if (now != corners || rounds.Any(p => !Checks.Within(edge, p, 1e-5, "whether a rounded corner of the taper keeps its ends")))
+                {
+                    sure &= !manner.Rounded;
+                    shape = ChangesShape(now > corners ? $"a rounded corner of {what} shrinks to nothing"
+                        : grows > 0 && !manner.Rounded && !loop.Hole ? "a gap in the profile closes" : $"an edge of {what} shrinks to nothing");
+                }
             }
 
-            moved.Add(made[0]);
+            if (shape is not null && sure)
+            {
+                return shape;
+            }
+
+            looks ??= shape;
+            unknown |= shape is not null;
+            moved.Add((made[0], shape is null));
         }
 
         for (var m = 0; m < loops.Count; m++)
@@ -1633,20 +1665,25 @@ public static class FeatureDepth
             for (var n = 0; n < loops.Count; n++)
             {
                 // Loops of different faces whose boxes are apart have nothing to run into.
-                if (m != n && moved[m] is { } a && moved[n] is { } b && (loops[m].Of == loops[n].Of || Near(Boxes.Of(a).Box, Boxes.Of(b).Box)) &&
+                if (m != n && moved[m] is ({ } a, var sureOfA) && moved[n] is ({ } b, var sureOfB) && (loops[m].Of == loops[n].Of || Near(Boxes.Of(a).Box, Boxes.Of(b).Box)) &&
                     Between(loops[m], loops[n], m < n, faces) is { } between && !Clear(a, b, between.Inside))
                 {
-                    return Closes(between.Said());
+                    if (sureOfA && sureOfB)
+                    {
+                        return Closes(between.Said());
+                    }
+
+                    looks ??= Closes(between.Said());
                 }
             }
         }
 
         if (unknown)
         {
-            return CantOffset;
+            return looks is null ? CantOffset : looks with { Uncertain = true };
         }
 
-        regions = [.. moved.OfType<Face>()];
+        regions = [.. moved.Select(m => m.Region!.Value)];
         far = near ? double.NaN : regions.Select((f, k) => (loops[k].Hole ? -1 : 1) * f.Area).Sum();
         return null;
     }
@@ -1762,7 +1799,7 @@ public static class FeatureDepth
                 {
                     return new Fault(Check.Touching, $"{Pair(faces[a.Of], faces[b.Of], faces)} touch in the profile, so leaning out, each grows into the other from the start")
                     {
-                        Advice = "Lean them in (a positive Taper), which parts them; or join them into one face first, or taper each in a node of its own.",
+                        Ways = [(1, true, "lean them in ({0}), which parts them")], Otherwise = "join them into one face first, or taper each in a node of its own",
                     };
                 }
 
@@ -1770,20 +1807,22 @@ public static class FeatureDepth
                 {
                     return new Fault(Check.Touching, "two of the profile's holes touch in it, so leaning out with the outside, each grows into the other from the start")
                     {
-                        Advice = "Lean it in (a positive Taper), or choose Lean the other way for the Holes, either of which draws them apart; or draw the holes apart.",
+                        Ways = [(1, true, "lean it in ({0}), which draws them apart"), (-1, false, "choose Lean the other way for the Holes, which draws them apart too")],
+                        Otherwise = "draw the holes apart",
                     };
                 }
 
-                if (MovedLoop(a, manner.Grows(a.Hole, by, taper), manner, out _, out _) is [var p] && MovedLoop(b, manner.Grows(b.Hole, by, taper), manner, out _, out _) is [var q] && Clear(p, q, inside: true))
+                var (p, q) = (MovedLoop(a, manner.Grows(a.Hole, by, taper), manner, out var lostA, out _), MovedLoop(b, manner.Grows(b.Hole, by, taper), manner, out var lostB, out _));
+                if (lostA || lostB || p is [var one] && q is [var two] && Clear(one, two, inside: true))
                 {
-                    continue; // they touch at a corner, which the taper draws away
+                    continue; // they touch at a corner, which the taper draws away; or Kerf's own taper will tell
                 }
 
                 return new Fault(Check.Touching, a.Hole
                     ? "a hole touches its face's outer edge in the profile, and leaning with the outside it stays against it, leaving nothing between them"
                     : $"{Pair(faces[a.Of], faces[b.Of], faces)} touch in the profile, and with the hole leaning with the outside they stay touching all the way along")
                 {
-                    Advice = $"Choose Lean the other way for the Holes, with a {(a.Hole ? "negative" : "positive")} Taper, which draws them apart; or draw them apart.",
+                    Ways = [(a.Hole ? -1 : 1, false, "choose Lean the other way for the Holes, with {0}, which draws them apart")], Otherwise = "draw them apart",
                 };
             }
         }
@@ -1866,7 +1905,7 @@ public static class FeatureDepth
                     {
                         return new Fault(Check.Touching, $"{Pair(faces[m], faces[n], faces)} touch in the profile, so leaning out, each grows into the other from the start")
                         {
-                            Advice = "Lean them in (a positive Taper), which parts them; or join them into one face first, or taper each in a node of its own.",
+                            Ways = [(1, false, "lean them in ({0}), which parts them")], Otherwise = "join them into one face first, or taper each in a node of its own",
                         };
                     }
                 }
@@ -1886,7 +1925,7 @@ public static class FeatureDepth
                 {
                     return new Fault(Check.Touching, $"{inner} touches its outer edge in the profile, so leaning in, the hole grows through that edge from the start")
                     {
-                        Advice = "Lean it out (a negative Taper), which draws the hole away from the edge; or draw the hole clear of the edge.",
+                        Ways = [(-1, false, "lean it out ({0}), which draws the hole away from the edge")], Otherwise = "draw the hole clear of the edge",
                     };
                 }
 
@@ -1896,7 +1935,7 @@ public static class FeatureDepth
                     {
                         return new Fault(Check.Touching, $"two holes of {(faces.Count == 1 ? "the profile" : Name(face, faces))} touch in the profile, so leaning in, each grows into the other from the start")
                         {
-                            Advice = "Lean it out (a negative Taper), which draws the holes apart; or draw the holes apart.",
+                            Ways = [(-1, false, "lean it out ({0}), which draws the holes apart")], Otherwise = "draw the holes apart",
                         };
                     }
                 }
@@ -2108,6 +2147,23 @@ public static class FeatureDepth
             }
         }
 
+        // Between two of the tries a loop may have gone clean through another (a hole grown past the outline round it), crossing
+        // nothing at either: what they are to each other is as it was, or they met on the way. A loop goes on over what it has
+        // met, never back, so the end tells.
+        var moved = loops.Zip(moves, (points, move) => points.Zip(move, (q, d) => (X: q.X + t * d.X, Y: q.Y + t * d.Y)).ToArray()).ToList();
+        for (var m = 0; m < moved.Count; m++)
+        {
+            for (var n = 0; n < moved.Count; n++)
+            {
+                // Told by the corner that starts clearest of the other loop, as one that touches it is neither in nor out.
+                var clear = m == n ? -1 : Enumerable.Range(0, loops[n].Length).MaxBy(k => Off(loops[m], loops[n][k]));
+                if (clear >= 0 && Off(loops[m], loops[n][clear]) > Tolerance && Inside(moved[m], moved[n][clear]) != Inside(loops[m], loops[n][clear]))
+                {
+                    return (Kept.Meets, area);
+                }
+            }
+        }
+
         ends = [.. loops.Zip(moves, (points, move) => points.Zip(move, (p, d) =>
         {
             var (x, y) = (p.X + t * d.X, p.Y + t * d.Y);
@@ -2149,6 +2205,29 @@ public static class FeatureDepth
         }
 
         return Same(at, corners[0]) ? corners : null;
+    }
+
+    // How far a point is from a loop of corners' sides.
+    private static double Off((double X, double Y)[] loop, (double X, double Y) at) => Enumerable.Range(0, loop.Length).Min(k =>
+    {
+        var (p, q) = (loop[k], loop[(k + 1) % loop.Length]);
+        var (wx, wy) = (q.X - p.X, q.Y - p.Y);
+        var along = System.Math.Clamp(((at.X - p.X) * wx + (at.Y - p.Y) * wy) / (wx * wx + wy * wy), 0, 1);
+        var (ex, ey) = (p.X + along * wx - at.X, p.Y + along * wy - at.Y);
+        return System.Math.Sqrt(ex * ex + ey * ey);
+    });
+
+    // Whether a loop of corners goes round a point.
+    private static bool Inside((double X, double Y)[] loop, (double X, double Y) at)
+    {
+        var inside = false;
+        for (var k = 0; k < loop.Length; k++)
+        {
+            var (p, q) = (loop[k], loop[(k + 1) % loop.Length]);
+            inside ^= p.Y > at.Y != q.Y > at.Y && at.X < p.X + (at.Y - p.Y) / (q.Y - p.Y) * (q.X - p.X);
+        }
+
+        return inside;
     }
 
     // How far apart two sides are in the plane: nothing where they cross.
@@ -2196,7 +2275,8 @@ public static class FeatureDepth
 
     /// <summary>
     /// The one judge of a taper (feature depth, after its fourth review): accepted exactly when this says nothing. First
-    /// the outline must keep its shape (<see cref="Outline"/>). Then what Kerf's taper built, once: built at all, valid,
+    /// the outline must keep its shape (<see cref="Outline"/>); where Kerf's offset of it can't tell, or only roughly, what
+    /// follows decides (<see cref="Fault.Uncertain"/>). Then what Kerf's taper built, once: built at all, valid,
     /// the distance long, its solids neither overlapping nor touching (boxes first), its far end's loops not crossing;
     /// and, a second guard independent of the first, its volume that of the outline's sides carried straight on: the
     /// mitred offset's area integrated along the length, which Simpson's rule (start, middle, far end) gives exactly while
@@ -2230,10 +2310,13 @@ public static class FeatureDepth
         // What the profile is (its loops' corners, whether an arc meets one), worked out once for the rule and the guard.
         var (shape, curved, freeCorner) = Summary(faces);
         var outline = shapeKnown || ruleOff ? null : Outline(faces, by, taper, manner, out far, shape);
-        if (outline is { InPlane: true } or { Check: Check.Touching })
+        if (outline is { InPlane: true, Uncertain: false } or { Check: Check.Touching })
         {
             return outline;
         }
+
+        // What the plane couldn't tell, Kerf's own taper decides: refused by both, it is what the plane saw.
+        var looks = outline is { InPlane: true } ? outline : null;
 
         // <not-exported>
         if (Probing.Value is { } counting)
@@ -2274,7 +2357,7 @@ public static class FeatureDepth
                 if (extruded.Error is { } changed && changed.Code == ModelingDiagnostics.TaperChangesShape &&
                     changed.TryGetValue(global::Kerf.DiagnosticValue.Bound, out var bound))
                 {
-                    return new Fault(Check.KerfChangesShape, "the profile's outline changes shape") { Bound = bound, KerfWords = changed.Message };
+                    return looks ?? new Fault(Check.KerfChangesShape, "the profile's outline changes shape") { Bound = bound, KerfWords = changed.Message };
                 }
 
                 // A sharp corner whose sides part (rule C): its bound and its face are Kerf's values. Kerf's words name the
@@ -2311,14 +2394,17 @@ public static class FeatureDepth
                     }
                 }
 
-                return NotBuilt with { KerfWords = extruded.Error?.Message, NotFollowed = extruded.Error?.Code == ModelingDiagnostics.TaperNotOffset };
+                return looks ?? NotBuilt with { KerfWords = extruded.Error?.Message, NotFollowed = extruded.Error?.Code == ModelingDiagnostics.TaperNotOffset };
             }
 
             // A hole that meets the outline or another part way along: Kerf cuts them from the outer solid as they are, and warns.
-            // Swarf's rule in the plane finds it but where it can't offset a loop, and there Kerf's word is taken.
-            if (!manner.Usual && extruded.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.TaperChangesShape) is { } meets && meets.TryGetValue(global::Kerf.DiagnosticValue.Bound, out var reached))
+            // Swarf's rule in the plane finds it but where it can't offset a loop, and there Kerf's word is taken. Loops that
+            // touch in the profile meet at its very start, and are no fault where the plane found them parting (Touching,
+            // TouchingWith): built, with Kerf's warning.
+            if (extruded.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.TaperChangesShape) is { } meets && meets.TryGetValue(global::Kerf.DiagnosticValue.Bound, out var reached) &&
+                (looks is not null || !manner.Usual && reached > Tolerance))
             {
-                return new Fault(Check.KerfChangesShape, "the profile's outline changes shape") { Bound = reached, KerfWords = meets.Message };
+                return looks ?? new Fault(Check.KerfChangesShape, "the profile's outline changes shape") { Bound = reached, KerfWords = meets.Message };
             }
 
             approximate.AddRange(extruded.Diagnostics.Where(d => d.Severity == global::Kerf.Severity.Warning && d.Code == ModelingDiagnostics.TaperApproximate));
@@ -2329,7 +2415,7 @@ public static class FeatureDepth
             // A bug in Kerf ends the work, a fault in Swarf's own code goes on to the safety net: only Kerf's refusal is read below.
             KerfFaults.Sort(e, Tried(distance, both, taper), asked: !Warned.InTrial);
 
-            return NotBuilt;
+            return looks ?? NotBuilt;
         }
 
         var start = faces[0].Center();
@@ -2341,7 +2427,7 @@ public static class FeatureDepth
         // refused as wrong nor taken as checked.
         if (!made.IsValid || reachOff > 1e-4 + within)
         {
-            return BuiltWrongly("the sides cross each other");
+            return looks ?? BuiltWrongly("the sides cross each other");
         }
 
         var reachDoubt = reachOff > 1e-4
@@ -2364,7 +2450,7 @@ public static class FeatureDepth
 
         if (meet && Meeting(faces, EachFace(faces, distance, options), taper) is { } met)
         {
-            return met;
+            return looks ?? met;
         }
 
         // Its far end (each end, both ways): no loop crossing itself or another, judged by its edges, those that don't
@@ -2389,7 +2475,7 @@ public static class FeatureDepth
 
                         if (Checks.Within(edges[m], edges[n], Tolerance, "whether the tapered sides cross each other"))
                         {
-                            return BuiltWrongly("the sides cross each other");
+                            return looks ?? BuiltWrongly("the sides cross each other");
                         }
                     }
                 }
@@ -2400,7 +2486,12 @@ public static class FeatureDepth
         // drafts the sides (every edge a line or an arc) as before; where it lofts them (any other curve: an ellipse, a
         // spline, a font's curves) too, wherever the offset can be made, the offset's area being no quadratic there, so
         // integrated as an arc at a corner is.
-        if (outline?.Check == Check.CantOffset)
+        if (looks is not null)
+        {
+            // Kerf followed it where it couldn't be offset: built, and unchecked for the same reason.
+            doubt = Unchecked("can't be offset in its plane as far as the taper moves it", made.Volume);
+        }
+        else if (outline?.Check == Check.CantOffset)
         {
             // Kerf built it, but the outline can't be offset in the plane even a hair, so there is no volume to compare
             // its solid with: given, and said to be unchecked, never quietly taken as right.
@@ -2724,8 +2815,8 @@ public static class FeatureDepth
         !(a.Minimum.X > b.Maximum.X + Tolerance || b.Minimum.X > a.Maximum.X + Tolerance || a.Minimum.Y > b.Maximum.Y + Tolerance ||
           b.Minimum.Y > a.Maximum.Y + Tolerance || a.Minimum.Z > b.Maximum.Z + Tolerance || b.Minimum.Z > a.Maximum.Z + Tolerance);
 
-    /// <summary>The most Kerf builds of the whole profile a refusal costs: the one asked for, and one to confirm each of
-    /// the two figures it advises.</summary>
+    /// <summary>The most Kerf builds of the whole profile a refusal costs where its figures are made as advised: the one asked
+    /// for, and one to confirm each of the two. More where one isn't, as another that is made is looked for.</summary>
     public const int MostBuilds = 3;
 
     /// <summary>
@@ -2751,7 +2842,8 @@ public static class FeatureDepth
             : $"over a Distance of {F(side)} mm";
     }
 
-    private static Refused Worded(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, Manner manner, Fault fault, double? inLine)
+    private static Refused Worded(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, bool both, double taper, Manner manner, Fault fault, double? inLine,
+                                 double? within = null, int turn = 0)
     {
         var through = inLine is not null;
         var side = inLine ?? System.Math.Abs(distance);
@@ -2821,13 +2913,57 @@ public static class FeatureDepth
         var moved = side * tan;
         if (fault.Check == Check.Touching)
         {
-            return new Refused("swarf.taper-closes", $"A taper of {F(taper)}° {over} can't be made: {fault.Said}.", fault.Advice ?? "");
+            // Each way offered is one that was made, at this taper or, where that is too much that way, at a slighter one, said.
+            var tries = new System.Collections.Generic.List<string>();
+            foreach (var (way, holesWith, words) in fault.Ways)
+            {
+                foreach (var size in new[] { System.Math.Abs(taper), 5, 1 }.Where(x => x <= System.Math.Abs(taper)).Distinct())
+                {
+                    if (Warned.Trying(() => Judge(faces, distance, both, way * size, manner with { HolesWith = holesWith }, out _)) is not null)
+                    {
+                        continue;
+                    }
+
+                    var slighter = size < System.Math.Abs(taper);
+                    var sign = $"a {(way > 0 ? "positive" : "negative")} Taper";
+                    tries.Add(words.Contains("{0}", System.StringComparison.Ordinal)
+                        ? words.Replace("{0}", slighter ? $"{sign}, such as {F(way * size)}°" : sign, System.StringComparison.Ordinal)
+                        : slighter ? $"{words}, with a Taper such as {F(way * size)}°" : words);
+                    break;
+                }
+            }
+
+            var instead = string.Join("; or ", tries.Append(fault.Otherwise));
+            return new Refused("swarf.taper-closes", $"A taper of {F(taper)}° {over} can't be made: {fault.Said}.", $"{char.ToUpperInvariant(instead[0])}{instead[1..]}.");
         }
 
         if (fault.Check == Check.KerfInexact)
         {
             return Inexact(fault, taper, over, faces.All(f => f.Edges().All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle)), both);
         }
+
+        // A Distance offered is one that was made: what stops the taper at this one, or nothing.
+        Fault? Stopped(double length) => Warned.Trying(() => Judge(faces, System.Math.Sign(distance) * length / (both ? 2 : 1), both, taper, manner, out _));
+
+        // Where the figure a limit gives isn't made after all (the limit is of the first face to stop, or only just past the
+        // figure), the longest of a few shorter that is; nothing where none is.
+        double Shorter(double length)
+        {
+            foreach (var part in new[] { 0.995, 0.98, 0.95, 0.9, 0.8, 0.65, 0.5, 0.25 })
+            {
+                if (Down(length * part) is > 0 and var shorter && Stopped(shorter) is null)
+                {
+                    return shorter;
+                }
+            }
+
+            return 0;
+        }
+
+        // How far along what stopped a shorter one is known to stop it, for the limit to be said there instead.
+        Refused? Sooner(Fault other, double length) =>
+            turn < 6 && (other.InPlane || other.Check == Check.KerfChangesShape && other.Bound * (both ? 2 : 1) < length)
+                ? Worded(faces, distance, both, taper, manner, other, inLine, length / (both ? 2 : 1) * tan, turn + 1) : null;
 
         if (!fault.InPlane)
         {
@@ -2863,6 +2999,16 @@ public static class FeatureDepth
             {
                 // Kerf found how far along it changes shape; Swarf's rule in the plane didn't, so the figure is Kerf's.
                 var most = Down(fault.Bound * (both ? 2 : 1));
+                if (most > 0 && !through && Stopped(most) is { } other)
+                {
+                    if (Sooner(other, most) is { } first)
+                    {
+                        return first;
+                    }
+
+                    most = Shorter(most);
+                }
+
                 return new Refused("swarf.taper-closes",
                     $"A taper of {F(taper)}° {over} can't be made: {fault.Said} {Past(fault.Bound)} mm along{(both ? " each side" : "")} (as Kerf finds it, to a millionth), " +
                     "and past there its sides, carried straight on, would cross each other.",
@@ -2896,7 +3042,9 @@ public static class FeatureDepth
                     }
                     else
                     {
-                        shortest = 0;
+                        // Something other than a corner stops it there, or the corners go on being met: a shorter one that builds, if any.
+                        shortest = Shorter(shortest);
+                        break;
                     }
                 }
 
@@ -2939,23 +3087,23 @@ public static class FeatureDepth
         // How far each side can move with the outline keeping its shape: the plane alone, halving until the figures it
         // gives (a Distance to a hundredth, a taper to a hundredth of a degree) are settled, and never more than 40 times.
         var start = ShapeOf(faces);
-        var (fits, fails) = (0.0, moved);
+        var (fits, fails) = (0.0, within ?? moved);
+        double? kerfs = null;
         var fine = System.Math.Min(0.0002 * tan, side * 2e-6);
         // Loops that move towards each other meet when each has moved half the gap between them (holes in a face growing
         // as it shrinks; separate faces growing). Tried first, as two offsets settle it where that is what happens.
-        if (Gap(faces, moved, taper, manner) is { } half && half < moved)
+        if (Gap(faces, fails, taper, manner) is { } half && half < fails)
         {
             // Either side of it by more than touching's tolerance, which counts as meeting.
             var (below, above) = (half - 2 * Tolerance, half + 2 * Tolerance);
-            if (At(above, quick: true) is not null)
+            if (Fails(above))
             {
-                (fits, fails) = At(below, quick: true) is null ? (below, above) : (0.0, below);
+                (fits, fails) = !Fails(below) ? (below, above) : (0.0, below);
             }
         }
 
-        // Judged loop by loop (Moved), one loop may fail where another can't be offset to be judged. That isn't a failure, so the
-        // search goes on past it; whatever it finds is confirmed by building, as ever. And two outlines so near that Kerf can't
-        // measure between them are as good as met: the search passes that close by nature, the maker's own figure hardly ever.
+        // Two outlines so near that Kerf can't measure between them are as good as met: the search passes that close by nature,
+        // the maker's own figure hardly ever.
         Fault? At(double m, bool quick)
         {
             try
@@ -2968,7 +3116,14 @@ public static class FeatureDepth
             }
         }
 
-        bool Fails(double m) => At(m, quick: true) is { } f && (manner.Usual || f.Check != Check.CantOffset);
+        // Where the outline can't be offset to tell, Kerf's own taper of each face says how far it goes, asked once. Where that says
+        // nothing either, it counts as failing for the usual manner, whose offsets fail most where an outline closes.
+        bool Fails(double m) => At(m, quick: true) switch
+        {
+            null => false,
+            { Uncertain: false, Check: not Check.CantOffset } => true,
+            _ => (kerfs ??= KerfsLimit(faces, distance, taper, manner)) is var most && double.IsNaN(most) ? manner.Usual : m >= (most - Tolerance) * tan, // its figure is to a millionth (Past)
+        };
         for (var n = 0; n < 40 && fails - fits > fine; n++)
         {
             var mid = (fits + fails) / 2;
@@ -2979,8 +3134,24 @@ public static class FeatureDepth
         // whose rounds vanish first and which closes later says the rounds.
         // A hair past it, clear of the touching itself (where Kerf's offset is degenerate), well before anything later.
         var past = fails + System.Math.Max(1e-4, fails * 1e-3);
-        var outline = At(past, quick: false) is { Check: not Check.CantOffset } there ? there
-            : At(fails, quick: false) is { Check: not Check.CantOffset } atLimit ? atLimit : fault;
+        var outline = Certain(At(past, quick: false)) ?? Certain(At(fails, quick: false)) ?? (fault.Uncertain ? null : fault) ?? ChangesShape("the profile's outline changes shape");
+
+        // What an offset that wasn't made looks to be is said only where the outline just before shows it: a loop all but gone, or
+        // two all but touching.
+        Fault? Certain(Fault? found)
+        {
+            if (found is null or { Check: Check.CantOffset } || !found.Uncertain)
+            {
+                return found is { Check: not Check.CantOffset } ? found : null;
+            }
+
+            var before = Loops(faces).Select(l => (l.Region.Area, Loop: MovedLoop(l, manner.Grows(l.Hole, fits * 0.999, taper), manner, out _, out _))).ToList();
+            var gone = before.Any(l => l.Loop is { } region && region.Sum(f => f.Area) < 0.02 * l.Area);
+            var meet = Enumerable.Range(0, before.Count).Any(m => Enumerable.Range(m + 1, before.Count - m - 1).Any(n =>
+                before[m].Loop is [var a] && before[n].Loop is [var b] && Near(Boxes.Of(a).Box, Boxes.Of(b).Box) &&
+                Checks.Proof(Checks.Hinted(Warned.Kept(a.OuterWire()).Value, Warned.Kept(b.OuterWire()).Value)) is { } apart && apart.Found < 0.02 * fits + Tolerance));
+            return found.Check == Check.Closes && (gone || meet) ? found : null;
+        }
 
         // Where an edge shrinks to nothing or a gap closes: the shortest edge just before.
         System.Collections.Generic.IReadOnlyList<Edge> Before()
@@ -2995,7 +3166,7 @@ public static class FeatureDepth
         }
 
         var place = "";
-        if (outline.Check == Check.ChangesShape && fits > 0 && Before() is { Count: > 0 } before)
+        if (outline is { Check: Check.ChangesShape, Uncertain: false } && fits > 0 && Before() is { Count: > 0 } before)
         {
             var shortest = before.OrderBy(e => e.Length).First().Center();
             place = $" near ({F(shortest.X)}, {F(shortest.Y)}, {F(shortest.Z)})";
@@ -3007,23 +3178,29 @@ public static class FeatureDepth
         // Through is confirmed at the length it would be built, as the build has its own rule for the extra past the face.
         var length = through ? ThroughLength(faces, side, System.Math.Sign(taper) * mostTaper, manner) : side;
         // Each figure is tried and the trial thrown away: what Kerf warns in it isn't the node's (Warned.Trying).
-        if (mostTaper > 0 && Warned.Trying(() => Judge(faces, System.Math.Sign(distance) * length, both, System.Math.Sign(taper) * mostTaper, manner, out _, shapeKnown: !through)) is null)
+        if (mostTaper > 0 && Warned.Trying(() => Judge(faces, System.Math.Sign(distance) * length, both, System.Math.Sign(taper) * mostTaper, manner, out _)) is null)
         {
             advice.Add($"the taper at most {F(System.Math.Sign(taper) * mostTaper)}°");
         }
 
         var mostDistance = Down((both ? 2 : 1) * fits / tan);
-        if (!through && mostDistance > 0 && Warned.Trying(() => Judge(faces, System.Math.Sign(distance) * mostDistance / (both ? 2 : 1), both, taper, manner, out _, shapeKnown: true)) is null)
+        if (!through && mostDistance > 0)
         {
-            advice.Add($"the Distance at most {F(mostDistance)} mm");
-        }
+            if (Stopped(mostDistance) is { } other)
+            {
+                // Stopped sooner than the plane told: said there.
+                if (Sooner(other, mostDistance) is { } first)
+                {
+                    return first;
+                }
 
-        // Neither built: a loop Kerf can't offset in the plane may change shape sooner than what the search found. Kerf's taper
-        // follows that loop too, so where it says how far, its figure is the one said.
-        if (!manner.Usual && advice.Count == 0 &&
-            Warned.Trying(() => Judge(faces, distance, both, taper, manner, out _, shapeKnown: true)) is { Check: Check.KerfChangesShape or Check.KerfCornerUnmet } byKerf && byKerf.Bound < fits / tan)
-        {
-            return Worded(faces, distance, both, taper, manner, byKerf, inLine);
+                mostDistance = Shorter(mostDistance);
+            }
+
+            if (mostDistance > 0)
+            {
+                advice.Add($"the Distance at most {F(mostDistance)} mm");
+            }
         }
 
         // Where it fails, at or past the true point (Reached): along the extrusion, and how far each side has moved there.
@@ -3037,6 +3214,46 @@ public static class FeatureDepth
             $"A taper of {F(taper)}° {over} can't be made: {outline.Said}{place} {F(along)} mm along{(both ? " each side" : "")}, where each side has moved " +
             $"{F(reach)} mm.{limit}",
             advice.Count == 0 ? "Make the taper smaller or the extrusion shorter." : $"Make {string.Join(", or ", advice)}.");
+    }
+
+    /// <summary>
+    /// How far along Kerf's own taper goes, each face tapered in a call of its own, as Kerf names only the first of a profile's to
+    /// stop: endless where it builds them all; not a number where Kerf refuses one and gives no figure.
+    /// </summary>
+    private static double KerfsLimit(System.Collections.Generic.IReadOnlyList<Face> faces, double distance, double taper, Manner manner)
+    {
+        var (least, unsaid) = (double.PositiveInfinity, false);
+        foreach (var face in faces)
+        {
+            // <not-exported>
+            if (Probing.Value is { } probe)
+            {
+                probe.FaceBuilds++;
+            }
+
+            // </not-exported>
+            try
+            {
+                Warned.Trying(() =>
+                {
+                    var trial = Extrude([face], distance, manner.Of(new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), MaxTaperDeviation = TaperLimit }));
+                    var said = trial.Diagnostics.Where(d => d.Code == ModelingDiagnostics.TaperChangesShape || d.Code == ModelingDiagnostics.TaperCornerGap)
+                        .Select(d => d.TryGetValue(global::Kerf.DiagnosticValue.Bound, out var bound) ? bound : 0).Where(b => b > Tolerance).ToList();
+                    least = System.Math.Min(least, said.Count > 0 ? said.Min() : double.PositiveInfinity);
+                    unsaid |= said.Count == 0 && !trial.IsSuccess && KerfFaults.Unbuilt(trial.Diagnostics, Tried(distance, both: false, taper)) is false;
+                    return true;
+                });
+            }
+            catch (System.Exception e) when (e is not System.OperationCanceledException and not System.OutOfMemoryException)
+            {
+                // A bug in Kerf ends the work, a fault in Swarf's own code goes on to the safety net: only Kerf's refusal is read below.
+                KerfFaults.Sort(e, Tried(distance, both: false, taper));
+
+                unsaid = true;
+            }
+        }
+
+        return double.IsInfinity(least) && unsaid ? double.NaN : least;
     }
 
     // The refusal of a taper whose loft Kerf measured and refused (Kerf 0.10.0's modeling.taper-inexact): Kerf's figures,
