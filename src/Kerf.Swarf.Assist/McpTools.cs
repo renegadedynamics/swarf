@@ -67,8 +67,9 @@ public static class McpTools
         extent=symmetric goes half the distance each way. A Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the
         XY plane, centred over the origin; align=centre centres it on the origin, as for a tool that goes right
         through a part. Round ones are sized by diameter, as callipers measure them: a Cylinder's diameter, a Cone's
-        diameter (at the bottom) and tip, a Torus's diameter (outside) and tube. A new Split's plane goes through the
-        middle of the solid. An old operation or parameter name (Union all, op.extrude-sketch, a Cylinder's radius) is
+        diameter (at the bottom) and tip, a Torus's diameter (outside) and tube; each takes
+        an angle under 360° for part of one, and a Sphere latitudes, from and to (0° to 90° is a dome). A new Split's plane goes through the
+        middle of the solid; it also takes a curved face, or several that join, and cuts along them (Top is the side they face). An old operation or parameter name (Union all, op.extrude-sketch, a Cylinder's radius) is
         refused naming what replaced it. A result that may not be what you meant warns, by code: read every warning in
         the reply (a cut into pieces, a split or a mirror that changes nothing, an item of a list that missed). An if,
         a switch and a loop work on their From: an empty branch gives
@@ -178,7 +179,8 @@ public static class McpTools
         ellipse's ID.center and ID.major; a spline's ID.start, ID.p1, …, ID.end. A spline is tangent at its ends only
         (tangent s.start l.end). Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
-        LINE; symmetric A B about L; fix POINT. origin is the sketch's own origin, (0, 0) on its plane, a point every sketch
+        LINE; symmetric A B about L; fix POINT; and a: name POINT, which holds nothing but names the point a, for an op.loft
+        with joins=At named points to join to the point of that name on its next section. origin is the sketch's own origin, (0, 0) on its plane, a point every sketch
         has: hold to it (coincident c.center origin, symmetric a.start b.end about origin); nothing in a sketch may be called origin. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
         C, diameter C, angle L1 L2, arc-angle ARC, major-radius E, minor-radius E, each = 40 mm, or = a number it can see (width, inputs.width), or driven
         (no value: it measures). Copies and offsets: pattern-line ID of A B count N spacing S [whole] [along L] [angle θ];

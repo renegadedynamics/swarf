@@ -22,12 +22,36 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   start or the place really changes. A hole put in a plate says nothing; once the plate is resized as well, it may say that
   it can't be told.
 - **Lists of points** are typed in the inspector, a row each: lengths, expressions, or a point from another node.
+- **Split by a face:** Split's Plane also takes a curved face, or several faces that join edge to edge, and cuts along
+  them where they are. Keep's Top is the side the faces point to. Faces that don't join, or don't reach right through
+  the solid, are errors that say so. One flat face still means its whole plane, as before.
+- **Shell: Corners.** With the walls Outside, the outside edges can be **Sharp** instead of **Rounded** (the default, as
+  before), under More options.
+- **Thicken: To one side.** A new Direction that sends every face the same way, the way its **Towards** axis points,
+  whichever way each face points; **To the other side** sends them against it. A face with no one side that way (one lying along it, or a cylinder's side more than half way
+  round) is an error naming it.
+- **Part of a turn:** Cylinder, Cone, Sphere and Torus have an **Angle** under More options, 360° by default: 90° is a
+  quarter, its axis still on Z. A Sphere also has **From latitude** and **To latitude**: 0° to 90° is a dome.
+- **Extrude up to the next face, or the last:** each point of the profile goes until it first meets a solid (or, from
+  inside it, first comes out), or to where it leaves it for good, so steps, bosses and overhangs are each met where they
+  are. A solid that isn't across the whole profile is an error. The solid is the Target, or any other given for **Of**.
+  A curved face is proved not to turn back on itself on the way: one that does is worked round or refused, and one that
+  does by next to nothing, or can't be proved either way, is a warning that says which. **Try for**, under More options, is how long working round
+  overhangs may take before it is refused, and Try again tries it once more, as for a loft.
+- **Extrude: Direction.** **Slanted** leans the whole extrusion over along an axis (**Along**), under More options. The
+  Distance is measured along the slant. It can't be tapered too.
 - **How a loft leaves its first section and arrives at its last.** Start and End: free, square to the section with a
   taper, along a direction, or carrying on the faces beside it with no crease, or with their curvature too. A weight
   says how far it goes on that way. Kerf's proof of a curvature end has a time limit; Try for gives it longer, and
   Try again, on a node that ran out, tries it once more as it is. A weight too small to see (under 0.1) is warned of.
 - **A loft can close to a point:** put a vector, or a sketch of one point, first or last among its sections. Square to
   the section makes a rounded nose of it, and Along a direction one that points the way you say.
+- **Say which points of a loft's sections join.** Give a point the same name on each section and set the loft's Join
+  corners to **At named points**: the loft runs from each to the next, and the corners between follow in order. One name on
+  each is enough to say where the loft starts. In a sketch, select the point and choose **Name**. For text, an imported
+  drawing or a rounded sketch, pick the two edges that meet at the corner and choose **Name this corner**, which adds the
+  new **Name a point** step. A step that makes a new sketch says which names it dropped, and a loft that can't find a name
+  is an error.
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
 - **Sweep through several sections.** Further sections, under a Sweep's More options, is a List of sketches it passes through
@@ -51,6 +75,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Changed
 
+- **An edit elsewhere no longer starts a slow step again.** A long loft or Boolean the edit doesn't touch carries on, where
+  each quick edit stopped it and began another, and several copies could run at once and slow each other.
 - **An input that may be left out can be taken away again**: choose Not given in its list (a Sweep's Keep facing, an
   STL's unit), or empty a number's box (a reference image's distance).
 - The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
@@ -60,6 +86,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   and the rest brought in, where the whole document was called damaged, and a BREP is refused, saying which body it is.
 - **Exported C# sweeps along edges picked on a solid.** It built, then failed as it ran.
 - **Exported C# refuses a STEP that holds no solid**, as Import STEP does.
+- **Exported C#: a Split that misses says so,** as the node does: an error where nothing is on the side kept, a warning
+  where nothing was split off.
 
 ## 0.12.0 (not yet released)
 

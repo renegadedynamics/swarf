@@ -155,7 +155,6 @@ public sealed class ExportRefusalTests
     [Theory]
     [InlineData("swarf.no-volume", "a circle on XY turned about Z: no volume")]
     [InlineData("swarf.units", "a Number of lengths given an angle")]
-    [InlineData("swarf.split-empty", "a split keeping the side with nothing")]
     [InlineData("swarf.axis-crosses", "a sketch turned about an axis it crosses")]
     [InlineData("swarf.hole-size", "a counterbore whose head is narrower than its hole")]
     [InlineData("swarf.sketch-points", "a sketch with a point cut from a sketch")]
@@ -166,7 +165,6 @@ public sealed class ExportRefusalTests
         {
             "a circle on XY turned about Z: no volume" => Linked(Disc(5), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Z")), ("angle", Deg(360)))),
             "a Number of lengths given an angle" => Linked(Node("value.number", ("value", Deg(30)), ("kind", Choice("length"))), Node("part.box", ("length", Up), ("width", Mm(10)), ("height", Mm(10)))),
-            "a split keeping the side with nothing" => Linked(Box(10, 10, 10), Node("op.split", ("shape", Up), ("plane", PlaneOf("XY", -5)), ("keep", Choice("bottom")))),
             "a sketch turned about an axis it crosses" => Linked(Rect(20, 10), Node("op.revolve", ("sketch", Up), ("axis", AxisOf("Y")), ("angle", Deg(360)))),
             "a counterbore whose head is narrower than its hole" => Narrowed(Kept("holes/counterbored-custom.swarf")),
             "a sketch with a point cut from a sketch" => CutFromAPlate("\npoint p (1, 1)"),

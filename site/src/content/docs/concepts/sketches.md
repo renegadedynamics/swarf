@@ -194,6 +194,10 @@ warned of beside the pointer, in case a key slipped; **Enter** still places it.
 
 ![A line being drawn from a corner of the rectangle, its length typed beside the pointer.](../../../assets/generated/screens/sketch-size.png)
 
+**Names.** Select one point and choose **Name** to give it a name, for a
+[loft](/swarf/how-to/loft-between-shapes/#say-which-points-join) to join to the point of the same name on its next section. It
+holds nothing.
+
 **Constraints from the toolbar.** Select geometry, and the toolbar beside it offers every constraint and dimension
 that fits what you've selected, each with the symbol the view marks it with: horizontal, parallel, tangent, equal,
 symmetric, midpoint and the rest, a length, a distance across or up, a radius, an angle, an arc's angle. They're all in

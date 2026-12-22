@@ -33,7 +33,7 @@ it selects, and the selector's steps; to hollow another solid, choose it under *
 
 The box, hollow, with its top open. Inside, the cavity is 56 × 36 mm and 23 mm deep: the walls and the floor are each
 2 mm. With Outside, the walls are 2 mm round a 60 × 40 mm cavity and their outer edges are rounded, since they keep
-2 mm from the box's corners.
+2 mm from the box's corners. For square edges, set **Corners** to **Sharp** under More options.
 
 Round the box's vertical edges with a [fillet](/swarf/how-to/round-and-bevel-edges/) before the Shell node, and the
 inside corners follow.

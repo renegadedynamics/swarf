@@ -288,7 +288,8 @@ public sealed class UiTests
 
         var shell = view.Store.Registry.Find("op.shell")!;
         var help = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("ParameterHelp")).Select(t => t.Text).ToList();
-        foreach (var p in shell.Parameters.Where(p => p.Documentation.Length > 0 && p.OnlyWhen is null))
+        // One under More options is shown once that is opened.
+        foreach (var p in shell.Parameters.Where(p => p.Documentation.Length > 0 && p.OnlyWhen is null && !p.Tucked))
         {
             Assert.Contains(p.Documentation, help);
         }

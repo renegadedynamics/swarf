@@ -18,7 +18,7 @@ namespace Kerf.Swarf.App.Tests;
 /// published each of the sketch's nodes' results as it came, copying every result each time, and the graph's rows were
 /// drawn again for each, the sketch's summary written afresh from its thousands of nodes every time. Now partial results
 /// are published one at a time, the latest together, and a sketch's summary is kept for its graph. A guard that counts,
-/// never times; and a report, off by default (<c>SWARF_EDITABLE_COST=1</c>).
+/// never times, and doesn't depend on when the threads run; and a report, off by default (<c>SWARF_EDITABLE_COST=1</c>).
 /// </summary>
 public sealed class LargeSketchTests(ITestOutputHelper output)
 {
@@ -37,7 +37,7 @@ public sealed class LargeSketchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task A_sketch_of_hundreds_of_curves_is_published_in_a_few_steps_not_one_for_each_of_its_nodes()
+    public async Task A_sketch_of_hundreds_of_curves_is_published_together_while_the_UI_thread_is_busy_not_one_for_each_of_its_nodes()
     {
         var sketch = Plate(400);
         var extrude = Node.Create("op.extrude", 1, ("profile", new NodeReference(sketch.Id)), ("distance", new Literal(new NumberValue(5, Dimension.Length))));
@@ -45,12 +45,20 @@ public sealed class LargeSketchTests(ITestOutputHelper output)
         var published = 0;
         store.Store.Changed += (before, after) => published += ReferenceEquals(before.Results, after.Results) ? 0 : 1;
         store.Dispatch(_ => Commands.Opened(Graph.Of(sketch, extrude), "big.swarf"));
+        published = 0; // opening it showed it with no results
+        // The UI thread is busy with something else until the run has finished: its 1,200 nodes' results are then one
+        // publication, and the finished run's another. How many there are where the UI thread is free between depends on how
+        // often it looks (5 to 397 were seen), which is right: each is shown as soon as there is time to. What must not be
+        // is a queue of them, each drawn in turn, so what waits is counted. (The second post is the finished run's only if
+        // results that come while one waits join it; where they don't, the rest of them are published too, and counted.)
+        while (store.Waiting < 2)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
         await store.Settle();
         Assert.IsType<PartValue>(store.State.ResultOf(extrude.Id));
-        // Its 1,200 nodes' results came as far fewer publications than nodes, where each was one. How few depends on how
-        // often the UI thread runs while the solve works, so a loaded machine gives more (a full run failed the first
-        // bound, 40): a quarter of the nodes still tells one each from coalesced.
-        Assert.True(published < 300, $"{published} publications");
+        Assert.Equal(2, published);
 
         // Its summary, written once for the graph, however often its row is drawn.
         var node = store.State.Graph.Find(sketch.Id)!.Node;

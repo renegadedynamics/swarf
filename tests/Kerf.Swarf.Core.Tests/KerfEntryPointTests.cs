@@ -85,6 +85,8 @@ public sealed class KerfEntryPointTests
         [("Distances.cs", "distance")] = (1, "the entry point for Swarf's checks outside a node"),
         [("Checks.cs", "measurement")] = (2, "Checks.Measured, a node's entry point that the exported code shares, and Checks.Hinted, named for the hint and the remembered point"),
         [("Checks.cs", "distance")] = (2, "the two calls of the measurement class above, which the shape's pattern reads too"),
+        [("SpaceCurves.cs", "measurement")] = (1, "OffFace, how far a place Kerf found on a curve and a face is off the face: kept by Warned.Kept, so that Kerf's doubt of the distance itself is the node's warning, where Checks.Measured would leave it to this check to say"),
+        [("SpaceCurves.cs", "distance")] = (1, "the same call, which the shape's pattern reads too"),
         [("SolidMesh.cs", "mesh")] = (1, "the entry point for every mesh an export writes or a check measures"),
         [("Boxes.cs", "triangles")] = (1, "Boxes.Triangulated, the box seam's mesh at a shape's viewing fineness (C32), behind SolidMesh.Triangulated, the entry point for triangles whose figures are read, and the view's dragged sketch"),
         [("SketchFaces.cs", "triangles")] = (1, "exported code, a sketch's planar face's triangles for a point inside it, each confirmed by Good before it is used"),
@@ -93,7 +95,7 @@ public sealed class KerfEntryPointTests
         [("Pictures.cs", "mesh")] = (1, "an assistant's picture: drawn, never measured"),
         [("Pictures.cs", "render")] = (1, "an assistant's picture: drawn, never measured"),
         [("Intersections.cs", "boolean")] = (1, "the entry point for Swarf's intersections outside a node: Kerf's code for an empty result (its call, Common until Kerf 0.11.0, is Intersect, which this can't tell from LINQ's)"),
-        [("BuiltIn.Shaping.cs", "unkept")] = (1, "Split, the node's value, its warnings said on it by hand (Notice.Of), but modeling.not-split where Swarf says its own"),
+        [("FaceRules.cs", "unkept")] = (2, "Split by a plane and along faces, the node's value either way, its warnings kept by hand (Warned.Keep), but modeling.not-split where Swarf says its own"),
         [("BuiltIn.Merged.cs", "unkept")] = (1, "Apply, the Join or Cut node's own Boolean of one tool, whose one caller keeps it (Warned.Kept); the Intersect node's, Common until Kerf 0.11.0, is Intersect, unread here"),
     };
 

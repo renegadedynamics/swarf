@@ -34,7 +34,7 @@ public interface IWorkspace
     /// None for the graph open in the app, whose files a new import keeps in the document or by its full path.</summary>
     string? Folder => null;
 
-    /// <summary>Whether each call works its file out afresh, so that asking again tries again what Kerf ran out of time for
+    /// <summary>Whether each call works its file out afresh, so that asking again tries again what ran out of time
     /// (C12): so for a file, not for the graph open in the app, whose store remembers the last try.</summary>
     bool Afresh => false;
 

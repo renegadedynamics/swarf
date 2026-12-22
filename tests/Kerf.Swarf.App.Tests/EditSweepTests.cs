@@ -89,12 +89,13 @@ public sealed class EditSweepTests
     };
 
     public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched",
-                                                "holed", "insert-mount", "curved", "lofted"];
+                                                "holed", "insert-mount", "curved", "lofted", "joined"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "holed" => Holed(),
         "lofted" => Lofted(),
+        "joined" => Joined(),
         "planed" => Planed(),
         "curved" => Curved(),
         "sketched" => Sketched(),
@@ -461,6 +462,28 @@ public sealed class EditSweepTests
         var eased = N("op.fillet", ("edges", Sel.Edges(Ref(cap), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(0.5))).WithName("eased");
         var aside = N("op.move", ("shape", Ref(eased)), ("by", Literals.Vector(40, 0, 0))).WithName("aside");
         return Graph.Of(tall, post, square, through, spire, cap, eased, aside);
+    }
+
+    /// <summary>A loft joined at named points: a corner named in its sketch, and one named by picked edges on a scaled one,
+    /// so what an edit does to a name, or to the edges it was picked by, must be said (step 12c of docs/kerf-features.md).</summary>
+    public static Graph Joined()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var foot = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle + "\na: name bottom.start").WithName("foot");
+        var other = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle + "\na: name bottom.end").WithName("other");
+        var larger = N("op.scale", ("shape", Ref(other)), ("factor", new Literal(new NumberValue(2, Dimension.None)))).WithName("larger");
+        var corner = N("sketch.name-point", ("sketch", Ref(larger)), ("corner", Sel.Edges(Ref(larger), ".Numbered(0, 1)")), ("name", new Literal(new TextValue("a")))).WithName("corner");
+        var raised = N("op.move", ("shape", Ref(corner)), ("by", Literals.Vector(0, 0, 30))).WithName("raised");
+        var through = N("value.list").WithName("through").WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(foot)), ("by", Literals.Vector(0, 0, 0))), raised));
+        var tower = N("op.loft", ("sections", Ref(through)), ("joins", Choice("named"))).WithName("tower");
+        var cap = N("part.box", ("length", Mm(6)), ("width", Mm(6)), ("height", Mm(2))).WithName("cap");
+        var eased = N("op.fillet", ("edges", Sel.Edges(Ref(cap), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(0.5))).WithName("eased");
+        var aside = N("op.move", ("shape", Ref(eased)), ("by", Literals.Vector(80, 0, 0))).WithName("aside");
+        return Graph.Of(foot, other, larger, corner, through, tower, cap, eased, aside);
     }
 
     /// <summary>

@@ -254,6 +254,18 @@ public static class NodeText
                 continue;
             }
 
+            // A curve's ends read only where they aren't left as they fall: "a closed loop", never "closed" alone, which a
+            // screen reader's user would take for the row's own state.
+            if (p.Name == "ends" && op.Id.StartsWith("curve.", StringComparison.Ordinal) && a is Literal { Value: ChoiceValue ends })
+            {
+                if (!p.IsDefault(a))
+                {
+                    parts.Add(ends.Choice == "closed" ? "a closed loop" : (p.Option(ends.Choice)?.Name ?? ends.Choice).ToLowerInvariant());
+                }
+
+                continue;
+            }
+
             // Where a primitive sits and how far an extrusion goes (D13) read only when they aren't what a new node does:
             // "Box: 30 × 20 × 10 mm, centred", "Extrude: 10 mm, symmetric".
             if ((p.Name is "align" or "extent" || op.Id == "op.chamfer" && p.Name == "kind") && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
@@ -343,6 +355,7 @@ public static class NodeText
             "on" => $"{A("point")} on {A("curve")}{(node.Arguments.GetValueOrDefault("within") is Literal { Value: BooleanValue { Boolean: true } } ? ", within its ends" : "")}",
             "midpoint" => $"{A("point")} at the middle of {A("curve")}",
             "symmetric" => $"{A("a")}, {A("b")} about {A("about")}",
+            Core.Sketching.SketchNodes.NameKind => $"{A("point")} is {node.Name ?? "(no name)"}",
             "fix" => node.Arguments.ContainsKey("at") ? $"{A("target")} at {P(node.Arguments["at"])}" : A("target"),
             _ => string.Join(", ", op.Parameters.Where(p => p.Kind == ValueKind.Any && node.Arguments.ContainsKey(p.Name)).Select(p => A(p.Name))),
         };

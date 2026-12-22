@@ -374,6 +374,19 @@ public sealed record SketchView(
             }
         }
 
+        // Each named point's name beside it, and in the inspector's list: Kerf's sketch hasn't got them, as they hold nothing.
+        var pointsThere = Core.Sketching.SketchGeometry.Drawn(solution).SelectMany(SketchGeometry.Points).Select(p => p.Reference).ToHashSet(StringComparer.Ordinal);
+        foreach (var (name, point) in drawing.PointsNamed)
+        {
+            var there = pointsThere.Contains(point);
+            var kind = selected.Contains(name) ? SketchMark.Selected : there ? SketchMark.Constraint : SketchMark.Conflict;
+            states.Add(new(name, $"{SketchNodes.NameKind} {point}", kind));
+            if (there)
+            {
+                notes.Add(new(Where(point) + new Vector3(-gap, gap, 0) * 0.7f, name, kind));
+            }
+        }
+
         void Dimension(SketchConstraint c, System.Collections.Immutable.ImmutableArray<string> r, SketchMark kind, SketchDrawing.Line? line)
         {
             var written = line?.Value;

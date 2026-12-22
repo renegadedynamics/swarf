@@ -235,7 +235,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         if (p.OnlyWhen is { } when)
         {
             parts.Add($"only when {string.Join(", or ", when.Any.Select(w => w.Without ? $"{w.Choice} isn't given" : $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"))}" +
-                      (p.Kind == ValueKind.Part ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
+                      (p == op.FilledTarget ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
             if (p is { Optional: true, NotGiven: { } said })
             {
                 parts.Add($"may be left out ({said})");
@@ -443,7 +443,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
     }
 
-    // How to try the same again where Kerf ran out of time (C12), by what a reader of this reply can do: the app's Try again
+    // How to try the same again where the time ran out (C12), by what a reader of this reply can do: the app's Try again
     // is a button under the error, which neither an assistant nor the command line has.
     private void TryingAgain(StringBuilder text, Value? value)
     {

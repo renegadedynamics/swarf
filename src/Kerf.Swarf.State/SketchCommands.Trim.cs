@@ -671,7 +671,8 @@ public static partial class SketchCommands
         var sketch = place.Node;
         var self = SketchText.Ids(s.Graph, sketch)[x.Id];
         var kerf = KerfIds(s, sketch);
-        var holding = SketchNodes.NodesOf(sketch).Where(n => SketchNodes.IsConstraint(n) &&
+        // A point's name holds nothing: it goes on with the end it names.
+        var holding = SketchNodes.NodesOf(sketch).Where(n => SketchNodes.IsConstraint(n) && n.Operation != SketchNodes.RelationPrefix + SketchNodes.NameKind &&
                                                              (n.Arguments.Values.Any(a => IsPoint(a, self, end)) ||
                                                               Kind(n) is "length" or "arc-angle" or "midpoint" or "fix" && n.Arguments.Values.Any(a => IsEntity(a, self)) ||
                                                               Kind(n) == "equal" && x is SketchLine && n.Arguments.Values.Any(a => IsEntity(a, self)) ||

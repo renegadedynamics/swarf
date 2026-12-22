@@ -119,11 +119,17 @@ public static partial class SketchCommands
             // A constraint or a dimension, selected in the graph (each is a node; the view shows its symbol selected):
             // what holds the drawing can be deleted, as Delete does, but nothing fits it as it fits a line or a point.
             // One dimension can have its value typed over, in its box where it's drawn.
-            var dimension = kinds is ["constraint"] && view.Solution.Sketch.Constraints.First(c => c.Id == m.Selected[0]).IsDimension;
+            var dimension = kinds is ["constraint"] && view.Solution.Sketch.Constraints.Any(c => c.Id == m.Selected[0] && c.IsDimension);
             return kinds.All(k => k == "constraint") ? dimension ? [("edit", "Change value"), ("delete", "Delete")] : [("delete", "Delete")] : [];
         }
 
         var offers = Relations.Where(r => Ordered(r, m.Selected, kinds) is { } ordered && Unfit(view, r, ordered) is null).Select(r => (r.Id, r.Label)).ToList();
+
+        // A point's name, for a loft to join at (step 12c of docs/kerf-features.md): not a relation, as it holds nothing.
+        if (NameWhyNot(s) is null)
+        {
+            offers.Add((NameOffer, "Name"));
+        }
 
         // A point entity can be construction (a helper, not a point of the sketch where a hole goes); a line's end can't.
         // A model edge is never part of the faces, so is neither (F11b).
@@ -283,14 +289,16 @@ public static partial class SketchCommands
         id.Contains('.', StringComparison.Ordinal) ? (Points(view).Any(p => p.Reference == id) ? "point" : "other")
         : Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == id) switch
         {
-            null => view.Solution.Sketch.Constraints.Any(c => c.Id == id) ? "constraint" : "other",
+            // A point's name isn't Kerf's constraint, but is selected and deleted as one.
+            null => view.Solution.Sketch.Constraints.Any(c => c.Id == id) || view.Drawing.PointsNamed.Any(n => n.Name == id) ? "constraint" : "other",
             var e => SketchGeometry.Kind(e),
         };
 
     /// <summary>The entities and points whose places put the toolbar beside what's selected: each entity or point itself,
     /// and for a constraint or a dimension, what it holds.</summary>
     public static IEnumerable<string> Beside(SketchView view, IEnumerable<string> selected) =>
-        selected.SelectMany(id => view.Solution.Sketch.Constraints.FirstOrDefault(c => c.Id == id) is { } c ? c.References : [id]);
+        selected.SelectMany(id => view.Solution.Sketch.Constraints.FirstOrDefault(c => c.Id == id) is { } c ? c.References
+            : view.Drawing.PointsNamed.FirstOrDefault(n => n.Name == id) is { Point: { } named } ? [named] : [id]);
 
     /// <summary>Does what an offer says to the selected entities, one undo step; the selection is kept to go on with.</summary>
     public static AppState Apply(AppState s, Registry registry, string offer)
@@ -323,7 +331,7 @@ public static partial class SketchCommands
             return Delete(s, registry);
         }
 
-        if (m.Selected.Count == 0)
+        if (m.Selected.Count == 0 && offer != NameOffer)
         {
             // Nothing to put it on (the palette lists every constraint): said, so choosing it doesn't quietly do nothing.
             return WhyNot(s, offer) is { } nothing ? s with { Sketching = m with { Said = new SketchSaid(nothing, Problem: true) } } : s;
@@ -337,6 +345,11 @@ public static partial class SketchCommands
             return Edit(s, m.Node, (sketch, ids) => ids.TryGetValue(selected[0], out var entity)
                 ? SketchNodes.With(sketch, entity, n => n.WithArgument("construction", new Literal(new BooleanValue(construction))))
                 : sketch);
+        }
+
+        if (offer == NameOffer)
+        {
+            return NameSelected(s, m);
         }
 
         if (Relations.FirstOrDefault(r => r.Id == offer) is not { } relation)

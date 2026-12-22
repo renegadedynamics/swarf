@@ -223,6 +223,13 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // Names on a sketch's points (step 12c of docs/kerf-features.md), put where Swarf puts them, by its own code. The loft
+        // that joins by them finds them itself.
+        if (Calls("PointNames."))
+        {
+            Nested("Kerf.Swarf.Core.Sketching.PointNames.cs", "PointNames", "Names on a sketch's points, for a loft to join by (C9): Swarf's own code, as Swarf runs it.");
+        }
+
         // A sketch's patterns and offsets (C20): Swarf's own code, which works their geometry out.
         if (Calls("SketchDerived."))
         {
@@ -234,6 +241,24 @@ public static class CSharpExport
         {
             Nested("Kerf.Swarf.Core.Operations.FeatureDepth.cs", "FeatureDepth",
                 "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
+        }
+
+        // Whether a curved face turns back, which Up to the next face proves.
+        if (Calls("Overhangs."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Overhangs.cs", "Overhangs", "Whether a curved face turns back on itself, proved from its control points (C9).");
+        }
+
+        // A Split, and a Thicken to one side (docs/kerf-features.md, steps 1 and 3).
+        if (Calls("FaceRules."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FaceRules.cs", "FaceRules", "Swarf's rules for a Split, and a Thicken of faces to one side (C9).");
+        }
+
+        // Part of a sphere (docs/kerf-features.md, step 4).
+        if (Calls("PartTurns."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.PartTurns.cs", "PartTurns", "Part of a sphere, its axis kept on Z (C9).");
         }
 
         // Threads (phase 3): their form, the tool that cuts them and its checks, Swarf's own code.
@@ -473,8 +498,8 @@ public static class CSharpExport
     /// program names may share (a test holds it).</summary>
     public static readonly IReadOnlyList<string> HelperClasses =
     [
-        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Sweeping", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Sweeping", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1051,7 +1076,7 @@ public static class CSharpExport
                 "sketch.place" => Of("sketch") is { } f ? $"FramePlaced({f}, {Arg("plane")})" : null,
                 "op.move" => Of("shape") is { } f ? $"FrameMoved({f}, {Arg("by")})" : null,
                 "op.rotate" => Of("shape") is { } f ? $"FrameTurned({f}, {Arg("axis")}, {Arg("angle")})" : null,
-                "sketch.round-corners" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
+                "sketch.round-corners" or "sketch.name-point" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
                 "op.offset" => Of("shape"),
                 "op.join" or "op.cut" or "op.intersect" => Of("target") is { } f && Of("tool") is { } t ? $"OnePlane({f}, {t})" : null,
                 _ => null,
@@ -1170,6 +1195,11 @@ public static class CSharpExport
 
             return false;
         }
+
+        // Whether any sketch in the graph has a named point.
+        private bool Named => _named ??= _graph.EveryNode().Any(n => n.Operation is "sketch.name-point" or Sketching.SketchNodes.RelationPrefix + Sketching.SketchNodes.NameKind);
+
+        private bool? _named;
 
         private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
 
@@ -1528,16 +1558,16 @@ public static class CSharpExport
                     return;
                 }
 
-                if (drawing.Points.Count == 0 && drawing.Loose.Count == 0)
+                if (drawing.Points.Count == 0 && drawing.Loose.Count == 0 && drawing.PointsNamed.Count == 0)
                 {
                     s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent, Edge, held, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
                     return;
                 }
 
-                // Its points need the solution as well as its faces, so the solution is held first.
+                // Its points, and its points' names, need the solution as well as its faces, so the solution is held first.
                 var solved = Unique(id + "Solved", numberFirst: false);
                 s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent, Edge, held)).AppendLine(";");
-                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpWithPoints(solved, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
+                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpNamed(drawing.CSharpWithPoints(solved, Sketching.SketchNodes.EveryClosedPath(node)), solved))).AppendLine(";");
                 return;
             }
 
@@ -1895,7 +1925,18 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            return operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks }.WithFrames(frames));
+
+            // A step that makes a new sketch of one whose points are named says which names it dropped, as the node does. Only in
+            // a graph with names, and not for the steps that only place a sketch, which keep them: the rest read as they did.
+            if (makes == ValueKind.Sketch && Named && operation.Id is not ("sketch.place" or "op.move" or "op.rotate" or "sketch.name-point"))
+            {
+                var given = operation.Parameters.Where(p => kinds.GetValueOrDefault(p.Name) is ValueKind.Sketch or ValueKind.List && arguments.GetValueOrDefault(p.Name) is not (null or Graphs.Literal))
+                                                .Select(p => expressions[p.Name]).Distinct().ToList();
+                return given.Count == 0 ? export : $"PointNames.Kept({export}, {string.Join(", ", given)})";
+            }
+
+            return export;
         }
 
         // The check of what a node's rule takes against what the node remembers (Node.Taken), as a selection's is written: given
@@ -2101,6 +2142,8 @@ public static class CSharpExport
             var items = Items(value);
             return (value, (parameter.Kind, value.Shape.Kind) switch
             {
+                // Where the faces may be cut along as they are, the operation's own C# tells one flat face from the rest.
+                (ValueKind.Plane, ValueKind.Faces) when parameter.TakesFaces => (items, value.Shape),
                 (ValueKind.Plane, ValueKind.Faces) => ($"FaceFrame({items})", new Shape(ValueKind.Plane)),
                 (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items})", new Shape(ValueKind.Axis)),
                 (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items})", new Shape(ValueKind.Axis)),

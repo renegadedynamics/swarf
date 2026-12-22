@@ -39,7 +39,32 @@ A solid rising from the square to the circle, its sides smooth.
 
 **Join corners** says how each section's corners join the next's. **By shape**, the default, joins each corner to the
 one most like it, so the loft is the same whichever corner each section was drawn from. **In drawing order** joins them
-from the corner each section was drawn from, round the way it was drawn.
+from the corner each section was drawn from, round the way it was drawn. **At named points** joins the points you name, as below.
+
+## Say which points join
+
+If the loft twists, or a corner runs to the wrong one, name the points that belong together:
+
+1. Open the first section's sketch, select the corner with **Select**, and choose **Name** from the toolbar beside it. The
+   first point you name in a sketch is called `a`.
+2. Do the same for the corner it should join on every other section. The names must match, and they're all `a`.
+3. Set the loft's **Join corners** to **At named points**.
+
+One name on each section says where the loft starts, and the other corners follow round in order. Name more points to pin
+more of them. Between two named points, the corners join in order if both sections have as many there; if not, they join by
+how far round the outline they are. A name part-way along a side counts from there: the first corner after it on one section
+joins the first corner after it on the next. An outline or a hole with no name on it joins by shape.
+
+To change a name, select it in the graph, inside the sketch, and rename it. A point's name stays with the point when you edit
+the sketch, and goes when you delete the point.
+
+**A circle has no corners.** Draw a construction point, hold it on the circle with **On**, put it where you want it, and
+name that.
+
+**Text, imported drawings and rounded or scaled sketches** have no points of their own to select. Click the two edges that meet at the
+corner, **Shift** held for the second, and choose **Name this corner**. That adds a **Name a point** step after the
+sketch; use its result in the loft's list. A cut, a scale or a rounding makes a new sketch without the names, so name the
+points after it.
 
 ## Say how it leaves and arrives
 
@@ -84,6 +109,14 @@ straight up instead, choose **Along a direction** and set its direction to Z.
 - **"A loft needs at least two sections; the list has 1":** add another placed sketch to the list's block.
 - **"Sections must all be sketches, or a point first or last; item 1 is …":** an item in the list is neither. Items count from 0, so item 1
   is the second node in the block.
+- **"This makes a new sketch, which doesn't keep the names on the points":** a cut, a scale, a rounding or another step that
+  makes a new sketch says which names it dropped. If the loft is to join at them, name the points again after that step.
+- **"Section 2 has no point named a, which section 1 has":** every section needs every name, written the same. Name the point
+  on that section, or take the name off the others.
+- **"The named points don't come in the same order round sections 1 and 2":** the joins would cross. Check each name is on
+  the corner you meant.
+- **"Every section has a point of the same name, and the loft doesn't join them":** set **Join corners** to **At named
+  points**. If the names are for another loft that shares a sketch, leave them.
 - **"The sections have different numbers of holes":** every section must have the same number of holes. A square with a hole in it
   can't loft to a plain circle. Kerf's words beneath the error say which.
 - **"A section lies edge on to the way the loft goes there":** a section shares a plane with its neighbour, so there
@@ -112,4 +145,5 @@ straight up instead, choose **Along a direction** and set its direction to Z.
 
 The [Loft reference](/swarf/reference/operations/features/op-loft/) lists every parameter;
 [List](/swarf/reference/operations/structure/value-list/) and
-[Place](/swarf/reference/operations/sketches/sketch-place/) are there too.
+[Place](/swarf/reference/operations/sketches/sketch-place/) and
+[Name a point](/swarf/reference/operations/sketches/sketch-name-point/) are there too.

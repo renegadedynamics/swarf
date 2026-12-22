@@ -461,6 +461,13 @@ public sealed class SpaceCurveTests
         var three = Polyline(new ArgumentList([Vector(0, 0, 0), Ref(off), Vector(9, 9, 9)]));
         Assert.IsType<OffValue>((await new Evaluator().Evaluate(Linked([line, off, three]), token))[three.Id]);
 
+        // And so says the graph alone, which the exports, the rows and what is remembered of a run all read: the code
+        // leaves the curve out rather than name a point it hasn't got.
+        var graph = Linked([line, off, three]);
+        Assert.Equal(new Off(off.Id, false), HandingOn.Offs(graph, Registry.Default)[three.Id]);
+        Assert.Contains(three.Id, HandingOn.Downstream(graph));
+        Assert.Single(Assert.IsAssignableFrom<IEnumerable<Curve>>(ExportTests.Run(Export.CSharpExport.Export(graph))));
+
         var gone = Polyline(new ArgumentList([Vector(0, 0, 0), new Missing("tip", "tip")]));
         Assert.Equal("swarf.missing-input", ErrorOf((await new Evaluator().Evaluate(Linked([gone]), token))[gone.Id]).Code);
     }

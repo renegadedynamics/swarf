@@ -1372,12 +1372,13 @@ checked over every kept file, and exported code refuses and warns where the app 
 - **What the code still doesn't check** (22 November 2026; the codes Operations and Evaluation raise, 99 in all: 39
   thrown by exported code, 14 refused by the export itself, 46 not), ordered by harm. *Silent and wrong* (each pinned as
   a known fault by `ExportRefusalTests.Known_fault_the_code_doesnt_make_the_apps_check`): a solid with no volume after a
-  step (`swarf.no-volume`); a Number given a value of another kind (`swarf.units`); a split keeping the side with nothing
-  (`swarf.split-empty`); a sketch turned about an axis it crosses or touches (`swarf.axis-crosses`,
+  step (`swarf.no-volume`); a Number given a value of another kind (`swarf.units`); a sketch turned about an axis it crosses or touches (`swarf.axis-crosses`,
   `swarf.axis-both-sides`, `swarf.axis-touched-by-curve`); the Hole's sizes (`swarf.hole-size`); and a sketch's points
-  or open curves in a Boolean (`swarf.sketch-points`, `swarf.sketch-open-curves`). *Warned in
+  or open curves in a Boolean (`swarf.sketch-points`, `swarf.sketch-open-curves`). A split keeping the side with nothing
+  (`swarf.split-empty`), or splitting nothing off (`swarf.split-nothing`), is said by the code since 22 December 2026
+  (`FaceRules.Split`, the rule the node runs). *Warned in
   Swarf, listed in the header, not checked at other values:* the Hole's seat (`swarf.hole-shoulder`,
-  `swarf.hole-past-side`, `swarf.hole-cuts-behind`), a mirror onto itself (`swarf.mirror-same`), Scale by 1, a split or
+  `swarf.hole-past-side`, `swarf.hole-cuts-behind`), a mirror onto itself (`swarf.mirror-same`), Scale by 1,
   an Extrude through that does nothing a maker means, a pattern's copy that misses (`swarf.intersect-missed` and kin),
   nothing chosen, a chamfer not square, and a selection picked by number (`swarf.picked-by-number`). Since 23 November
   2026 every selection is checked against what it remembers, and since 3 December 2026 each call's and each pass's
@@ -2376,16 +2377,33 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   result is worked out again, the same.
 - **A refusal that came of running out of time is never remembered as the inputs' result** (*proposed*, 22 December 2026,
   with a loft's Try for): it says how busy the computer was, and a result depends on its inputs alone. Kerf marks one by
-  its value `time-limit` (`ErrorValue.RanOutOfTime`). It is kept only as the last try of the place that asked (the node,
+  its value `time-limit`, and Swarf's own limits by `Refused.RanOutOfTime` (an Extrude's overhangs on the way to the next
+  face); either is `ErrorValue.RanOutOfTime`. **Try for** is one choice wherever it is given (`BuiltIn.TryFor`): the same
+  key, times and words. It is kept only as the last try of the place that asked (the node,
   in its pass or call): served while that place asks for the same thing, so an edit elsewhere doesn't usually spend the
   limit again; forgotten as soon as the place asks for anything else, so changing an input and changing it back tries again,
   or its node is deleted; and kept for a copy that still asks for it. An edit elsewhere can spend it again after a change
   that was itself stopped, as a cancelled drag of one of its inputs: the place asked for something else meanwhile. A try
-  that every run has let go of, but that Kerf ends only later, says nothing: its refusal is dropped, never put over a newer
+  that was told to stop, but that Kerf ends only later, says nothing: its refusal is dropped, never put over a newer
   result. **Try again**, on the node in the inspector (`AppStore.TryAgain`), forgets every such refusal and works the graph
-  out again. It is no edit, may be pressed at any time, and holds nothing up. An assistant and the command line have no such
+  out again. Pressed while a try is at work, it joins that one, and tries once more if it runs out. It is no edit, may be
+  pressed at any time, and holds nothing up. An assistant and the command line have no such
   button, so each reply says what works there: asking again, for a file; changing an input and changing it back, for the
   graph open in the app.
+- **The same work is never done twice at once** (*proposed*, 22 December 2026, `fix/one-copy-of-a-step`; quick edits
+  elsewhere had a slow step that couldn't be stopped part-way running 8 times at once, each copy slowing the rest).
+  - **A run that takes another's place joins what it still wants** (`Evaluator.Handover`): the store cancels the run
+    before, but what it was working on is let be until the new run has asked for all it can without waiting, which takes
+    no longer than walking through what is cached. What it hasn't asked for by then is cancelled. While one edit follows
+    another faster than that, work is cancelled as soon as each place it was for asks for something else, so a drag
+    never leaves more than its last figure's.
+  - **What was told to stop is let end before it is begun again.** Kerf can't always stop at once. If it finished whole
+    all the same, that is the result; an error it gave is dropped, as it may be only of the stopping. The wait is only for
+    the very same work (the same operation and inputs), and only that node's result waits: no command does.
+  - *Not covered:* a step whose input is worked out again and comes out equal (a count rounded from the length being
+    dragged) is asked for too late to be joined, so it is stopped and begun again, one at a time. So is the last figure
+    of a handle's drag as it is let go, and a slow step in a function nobody calls, when an edit makes the main graph
+    work something out. Work for different inputs that can't be stopped still runs on beside the new, as it always did.
 - **On the desktop, Kerf's recommended runtime settings** (TieredPGO off, CallCountingDelayMs 0) **with the
   workstation garbage collector.** The server collector was faster in spike A, but Kerf's guide reports pauses of
   seconds on a machine other busy work shares, which a maker's desktop usually is.
@@ -8503,6 +8521,99 @@ radii, and so do a sketch's circles and arcs, which are where the solver put the
 Symmetric, the whole distance (C22). Move, Rotate, Join, Cut, Intersect and Offset work on sketches as on solids, one
 operation each (C11).
 
+*Proposed* (22 December 2026, step 1 of `docs/kerf-features.md`): **a Split's Plane takes faces as they are**
+(`Parameter.TakesFaces`, only `op.split`'s `plane`). One flat face is still its whole plane, however small the face, so
+what a file or a maker gave before means the same (D10). A curved face, or several faces, cut where they are, through
+Kerf's split by a face or a shell: several are sewn edge to edge first, and ones that don't make one surface are
+`swarf.split-faces-apart`, as there is no one cut to make. **Top is the side the faces point to**, out of the solid they
+were picked on, so the Top of a cut along a drum's round side is what lies outside the drum. Faces that stop short of the
+solid's sides are an error (Kerf's `modeling.not-split`, in words that speak of faces), never a cut carried on past them.
+
+*Proposed* (22 December 2026, step 3 of `docs/kerf-features.md`): **a Shell's Corners** (`corners`, a tucked choice:
+`rounded`, the default and what every Shell did, or `sharp`) is how its walls meet round an outside corner, Kerf's
+`ModelOffsetOptions.Join`; the export names it only where it is sharp. Kerf's third way, tangent, isn't offered.
+**Thicken's Direction gains To one side** (`one-side`) and **To the other side** (`other-side`), with **Towards**
+(`towards`, an axis, Z by default): every face goes the way the axis points, or against it, as a Thickness is never
+negative and an axis is never reversed. Here, unlike an Extrude's slant, which way the axis points
+is what is asked. Kerf turns each face by its normal at one point, so a face lying along the axis (within 1°, as
+a slanted Extrude's axis), or one that curves so far round that part of it faces the axis's way and part away (more than
+half of a cylinder's side), would go a way nobody chose: it is `swarf.thicken-no-side`, naming the face.
+
+*Proposed* (22 December 2026, step 4 of `docs/kerf-features.md`): **the round primitives can be part of a turn.** Cylinder,
+Cone, Sphere and Torus have an **Angle** (`angle`, tucked, 360° by default, more than 0), anticlockwise from +X seen from
+above; a Sphere has also **From latitude** (`from-latitude`) and **To latitude** (`to-latitude`), -90° and 90° by default, the second the
+larger, by enough to make a solid (a height up the axis and a volume, not a way round the ball: near a pole it is all but
+flat), or it is `swarf.sphere-latitudes`, in the graph and the code alike. **The axis stays on Z**, where the whole one's is, whatever the angle: Kerf
+would centre part of one by its box, which moves its axis as the angle changes, so Swarf doesn't. Up and down, Base and
+Centre put it where the whole one goes, but that part of a sphere stands by its own lowest point with Base, and with
+Centre keeps the whole ball's middle at the origin. Whole, each is made and exported exactly as before. The angle's ring in the view is shown on request while it is whole. A Torus's tube can't be part
+of a circle: Kerf offers it, and a Revolve of a sketched arc does it.
+
+*Proposed* (22 December 2026, step 2 of `docs/kerf-features.md`, in part): **an Extrude goes up to the next face or the
+last, and can slant.**
+
+- **Extent** gains **Up to the next face** (`up-to-next`) and **Up to the last face** (`up-to-last`), of the solid given
+  for **Of** (`of`, optional), or else the Target; a new solid with neither is `swarf.next-needs-a-solid`. It goes the
+  way an Extrude goes, into the material for a cut or an intersection, or the other way where the solid lies only there.
+  The Taper is hidden for both. (Up to a face still shows it and refuses it, as settled.)
+- **Each is judged point by point, along the way it goes** (straight or slanted). *Next* takes each point of the profile
+  until its line first meets the solid; or, where the profile starts in the material, or on its face going in, until it
+  first leaves it. *Last* takes each point to where its line leaves the solid for good. So:
+  - It ends on several faces where several lie across the path (a step, a boss under a plate, two solids at two heights),
+    and what an overhang hides is never filled. A hole across a block stops only the part of a pocket that comes down on
+    it, however narrow it is: the rest goes on, past its sides, to where it leaves the block.
+  - **A point whose line never meets the solid has nowhere to stop, so the whole is refused**
+    (`swarf.up-to-past-the-face`), never ended level with the rest. A solid nowhere in the way is `swarf.up-to-not-reached`.
+  - A *Next* whose profile starts partly in the material and partly out of it is `swarf.starts-half-inside`: some of it
+    would stop where the solid begins and some where it ends, which is no one next face. *Last* means the same from either.
+  - Profile faces at different heights are each judged from their own.
+- **How it is made, and checked.** Not by Kerf's `Until`, which refuses the next face from a profile on the solid's own
+  face, and one narrower than the profile, but by Swarf's own rule (`FeatureDepth.UpToNext`): the part of the profile's
+  prism that is outside the solid (or inside it) and holds the profile, less the shadow of whatever stands in the way,
+  until none of its faces but the profile looks back. That test is the definition: a line along the way enters a solid only by a face
+  that looks back, so with none but the profile, every line starts at the profile and is in the piece once. *Last* is the
+  prism less what is reached the same way from its far end. The pieces must also hold the whole profile, and add up to the
+  prism; the prism must end where the far end is looked for; and what lies beyond the solid must cover all of that end. What
+  Swarf can't make so is refused, naming the face (`swarf.next-not-judged`): a curved face that turns away
+  from the profile part way across, and isn't a ball, a cylinder, a cone or a ring seen along its axis, whose outlines
+  are flat. A Next refused so suggests the last face, which something part way along doesn't trouble.
+- **That a curved face doesn't look back is proved, not sampled** (`Overhangs`). Points on a grid find most overhangs, but a
+  small one falls between them, and was filled behind without a word. So where the points find none, the surface is bounded: seen along the
+  way it is a flat map of its parameters, which turns over where a determinant changes sign, and on each span between knots
+  that is a polynomial, never below its least Bernstein coefficient. A span is halved until the bound decides it, the one that may hide the
+  most first, and what lies outside the face's boundary is left out. This covers splines with weights or without, and extruded,
+  turned, round and offset surfaces. An offset is judged by its own area, bounded by how far its base's normal turns: 5 mm off a tight
+  round, what looks back is far more than on the round. **There is one rule, the area hidden as seen along the way**: up to
+  a millionth of a millimetre times the face's size passes as rounding, and everything else is said or refused. (The edges
+  of a cylinder or a cone nearly in line with the way were once allowed a distance instead, which let through a strip 0.02
+  mm wide.) A ball alone has a shorter proof of the same area, from its edges' depth under its outline's plane, since half a
+  ball at a slant took seconds.
+  - It gives up after a **count** of pieces (20,000 a face), never a time, so every computer says the same.
+  - What it can't decide is given with the warning `swarf.up-to-unsure`, saying which face and how much of it might turn
+    back. A face seen to look back, but on next to nothing, as a fillet's side often does where it runs out into a wall, is
+    given with the same warning, in other words: that it does turn back, and on how much at most. Next to nothing is
+    a strip a thousandth of a millimetre wide on average (the area hidden, over how far apart the places that hide it
+    are), or a face nowhere more than 0.0001 rad off square, which may be rounding. More than that is an overhang. So a lump is judged by its own
+    size, not its face's: one 1 mm across on a 60 mm panel is refused.
+  - It asks as it goes whether to stop, so Cancel and Try for end it too.
+- **A profile that plainly goes past the solid is told so before overhangs are worked round**, since longer would never
+  help. Lines from points spread over the profile are looked at; one that Kerf's distance proves clear of the solid is
+  enough (`swarf.up-to-past-the-face`). That only brings the refusal forward, for at most a quarter of Try for: a line
+  they miss is still found at the end.
+- **Cutting shadows away has a time limit, Try for** (`try-for`, tucked: 20 seconds, 2 or 10 minutes; the one definition a Loft uses too), as
+  Kerf's cuts of a few crossing tubes can go on for minutes and then fail. Out of time is `swarf.next-out-of-time`, which says
+  that nothing was found wrong, and names Try for. **The time decides whether there is an answer, never which**: a cut
+  stopped part way ends the node, and isn't taken as one that failed, after which another way would be tried. So a file
+  may be refused on a slow computer and built on a fast one, but never built differently. The choice is kept in the file, so a maker who needs longer
+  asks once. It isn't remembered as the node's result: Try again, on the node, tries it as it is (C12). The limit is on these cuts alone: the Booleans every Next needs take what they take, as any Boolean does.
+- **Direction** (`direction`, tucked): **Straight** (`straight`), or **Slanted** (`slanted`) with **Along** (`along`, an
+  axis, Z by default). The slant goes to the side the profile faces, whichever way the axis points, as an axis from an edge
+  points by a rule and not by choice. The Distance is along the slant, and its sign, Symmetric, and a cut's going into the
+  material are as without one. An axis within 1° of the profile's plane is `swarf.direction-in-the-plane`. A taper with a
+  slant is `swarf.taper-slanted`: Swarf's checks of a taper judge a straight one.
+- **Not built yet:** a taper's corners sharp or rounded, and holes tapering the other way. Swarf's checks of a taper
+  assume sharp corners and holes leaning as they do now, so each needs its own rule there first.
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and
@@ -9683,6 +9794,47 @@ last.**
   naming Try for. It isn't remembered as the loft's result: Try again, on the node, tries it as it is (C12).
 - **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
 - **Every loft goes through one class** (`Lofts`), the graph's and the exported C#'s, step for step, so both refuse alike.
+
+*Proposed* (22 December 2026, step 12c of docs/kerf-features.md): **what a loft joins to what.**
+
+- **A name is the one way to say it.** A point has a name on each section, and a loft whose Join corners is **At named
+  points** runs from the point of a name on one section to the point of that name on the next. A point picked in the view
+  is given a name, so nothing in a loft is held as a position. Names are Kerf's tags. For now only lofts read them:
+  selectors don't.
+- **In a drawn sketch, a name is held to the point by its id** (`constraint.name`; `a: name bottom.end` in the text form):
+  the node's own name is the point's name. A corner is named by an end of one of its own curves, never by a construction
+  line's end, a centre or a hole's point that lies there, which would stay behind when the corner moves. It holds nothing, so the solve is never given it. When the sketch is edited
+  the name stays with its point, wherever that goes, and is deleted with it.
+- **On any other sketch, Name a point** (`sketch.name-point`) names the corner where picked edges meet, so the pick is
+  remembered and checked as every pick is (C14). It is for text, imported drawings, and sketches a step has changed.
+- **One name on each section is the seam:** the loft starts there. There is no Seams input, as Kerf gives the same solid for
+  a seam as for one tag.
+- **Kerf settles which way round a section runs, not Swarf.** On a bend the two can disagree, and corners joined in order the
+  wrong way round are wrong. Swarf's first try goes by the way from the section before to the section after. The two ways
+  differ only where three points or more are joined round one loop, and three joined the wrong way cross, which Kerf refuses
+  by the pair; Swarf then tries that pair the other way, once. The solid is read afterwards: an edge must run from every
+  named point, and every corner joined between two, to its own on the next section (`swarf.loft-names-missed`).
+- **Between two neighbouring names the corners join in order,** where both sections have as many there (Kerf's connectors).
+  Where they don't, they join by how far round they are, which is Kerf's rule. Kerf alone joins every corner but the
+  named ones by how far round they are, and says nothing: a 20 × 10 mm rectangle to a 30 × 10 mm one with one corner
+  named came to 4972 mm³ and 8 faces, where its corners joined in order give 5000 mm³ and 6.
+- **At named points is a third choice of Join corners,** beside By shape and In drawing order, so neither of those is ever
+  chosen and ignored. An outline or a hole with no name on it joins by shape. A point section takes no name.
+- **A step that drops names says so, by the names** (`swarf.point-names-dropped`): any step that makes a new sketch of one
+  with names (a Cut, a Join, a Scale, an Offset, a Round corners, Regions). Only that step can know which there were, so it
+  is said there and nowhere after. Moving and placing a sketch keep them.
+- **A name the loft can't find is refused:** one not on every section, on two places of one, or off its outline
+  (`swarf.loft-name-missing`, `swarf.loft-name-twice`), or none at all (`swarf.loft-no-names`). Only the outline and the holes
+  count, so an open curve that ends at a named corner is no second point. A name on a point that is no part of the sketch (a
+  construction line's end, a corner since rounded) is the sketch's own error (`swarf.point-off-sketch`). Names in another order
+  round two sections are refused, as the joins would cross.
+- **One rule for names, wherever given:** up to 32 letters, digits and _, starting with a letter; two that differ only in case
+  are one (C7). A corner named already isn't named again by Name or Name this corner, which say its name. Duplicating the
+  name, or adding a Name a point by hand, gives it a second on purpose.
+- **Names a loft doesn't use are warned of** (`swarf.loft-names-unused`), where every section has the same one and Join
+  corners is another choice. They may be for another loft that shares the sketch, so the advice is never to take them off.
+- **Two names may share a corner,** which opens to two on the next section. Another point of that outline must then be
+  named (`swarf.loft-names-share`), as the loft can't start where two joins meet.
 
 *Proposed* (22 December 2026, step 15 of docs/kerf-features.md): **a sweep through several sections, and turned to face a
 rail.**

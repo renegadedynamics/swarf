@@ -132,7 +132,7 @@ public static partial class BuiltIn
             var path = wires[0];
             Kerf.Geometry.Axis3D? up = i.All.Any(kv => kv.Key == "up") ? i.Axis("up") : null;
             var sketch = i.Sketch("sketch");
-            if (Given(i, "sections") || Given(i, "rail"))
+            if (i.Given("sections") || i.Given("rail"))
             {
                 return SweptThrough(i, path, sketch, up?.Direction.ToVector()); // which looks at the sketch itself, as the exported code does
             }
@@ -186,13 +186,13 @@ public static partial class BuiltIn
     private static Value SweptThrough(Inputs i, Wire path, Sketch sketch, Vector3D? up)
     {
         IEnumerable<object>? further = null;
-        if (Given(i, "sections"))
+        if (i.Given("sections"))
         {
             // Anything else in the list is refused by Sweeping, as in the exported code, with the same number and code.
             further = ((ListValue)i["sections"]).Items.Select(item => item is SketchValue { Sketch: var one } ? one : (object)item);
         }
 
-        object? rail = !Given(i, "rail") ? null : i["rail"] switch
+        object? rail = !i.Given("rail") ? null : i["rail"] switch
         {
             SketchValue s => s.Sketch,
             CurveValue c => c.Segments,
@@ -201,7 +201,7 @@ public static partial class BuiltIn
         };
         try
         {
-            var swept = Sweeping.Through(path, sketch, further, i.Choice("profile") == "at-start", rail, up, Given(i, "corners") ? CornersOf(i.Choice("corners")) : SweepCorners.Round);
+            var swept = Sweeping.Through(path, sketch, further, i.Choice("profile") == "at-start", rail, up, i.Given("corners") ? CornersOf(i.Choice("corners")) : SweepCorners.Round);
             var made = Combined(i, "sweep", swept.Part);
             var doubts = swept.Doubts.Select(d => new Notice(d.Code, d.Said) { Try = d.Try }).ToList();
             made = made with { Warnings = [.. doubts, .. made.Warnings] };

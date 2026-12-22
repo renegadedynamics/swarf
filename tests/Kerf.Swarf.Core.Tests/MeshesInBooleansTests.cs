@@ -256,7 +256,7 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
     [Fact]
     public void Inputs_that_cut_join_or_copy_take_a_mesh_and_those_that_work_on_a_solids_own_edges_do_not()
     {
-        string[] taking = ["op.join/target", "op.join/tool", "op.cut/target", "op.cut/tool", "op.intersect/target", "op.intersect/tool", "op.extrude/target", "op.revolve/target",
+        string[] taking = ["op.join/target", "op.join/tool", "op.cut/target", "op.cut/tool", "op.intersect/target", "op.intersect/tool", "op.extrude/target", "op.extrude/of", "op.revolve/target",
                            "op.loft/target", "op.sweep/target", "op.thicken/target", "op.mirror/shape", "op.mirror/target", "op.pattern-line/shape", "op.pattern-circle/shape",
                            "op.pattern-path/shape", "op.pattern-line/target", "op.pattern-circle/target", "op.pattern-path/target", "op.hole/target"];
         foreach (var path in taking)
@@ -267,6 +267,18 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
 
         Assert.DoesNotContain(Registry.Default.All.SelectMany(o => o.Parameters.Where(p => p.MeshAsSolid).Select(p => $"{o.Id}/{p.Name}")), p => !taking.Contains(p));
         Assert.False(Registry.Default["op.scale"].Parameters.First(p => p.Kind == ValueKind.Part).Accepts(ValueKind.Mesh));
+    }
+
+    [Fact]
+    public async Task An_extrusion_goes_up_to_the_next_face_of_a_mesh_given_for_Of()
+    {
+        // The box stands on the plane over (0, 0) to (10, 20): a 4 by 4 profile 50 below its middle goes 50 up to it.
+        var mesh = Mesh("box.stl", ImportTests.BoxStl(), node: "part");
+        var (square, below) = (Rect(4, 4), Vector(5, 10, -50));
+        var profile = Node("op.move", ("shape", Ref(square)), ("by", below));
+        var pillar = Node("op.extrude", ("profile", Ref(profile)), ("extent", Choice("up-to-next")), ("result", Choice("new")), ("of", Ref(mesh)));
+        var made = Assert.IsType<PartValue>((await new Evaluator().Evaluate(Graph.Of(mesh, square, profile, pillar), Token))[pillar.Id]);
+        Assert.Equal(4 * 4 * 50, made.Part.Volume, 6);
     }
 
     // ----- Kept once, never stale

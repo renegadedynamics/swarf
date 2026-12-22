@@ -24,6 +24,10 @@ public static partial class SketchNodes
     /// constraints): its geometry, its constraints and dimensions, and any Number nodes, in one list.</summary>
     public const string Nodes = "nodes";
 
+    /// <summary>A point's name (step 12c of docs/kerf-features.md): among the constraints, as it says something of the geometry
+    /// it refers to, but it holds nothing, so the solve is never given it.</summary>
+    public const string NameKind = "name";
+
     /// <summary>The operation prefixes: what's drawn, what holds it, and what measures it.</summary>
     public const string GeometryPrefix = "geometry.", RelationPrefix = "constraint.", DimensionPrefix = "dimension.";
 
@@ -55,6 +59,7 @@ public static partial class SketchNodes
         ["midpoint"] = [("point", "R"), ("curve", "R")],
         ["symmetric"] = [("a", "R"), ("b", "R"), ("about", "about")],
         ["fix"] = [("target", "R"), ("at", "@P")],
+        [NameKind] = [("point", "R")],
         ["distance"] = [("a", "R"), ("b", "R")],
         ["hdistance"] = [("a", "R"), ("b", "R")],
         ["vdistance"] = [("a", "R"), ("b", "R")],
@@ -104,6 +109,10 @@ public static partial class SketchNodes
         ["midpoint"] = ("Midpoint", "A point at the middle of a line or an arc."),
         ["symmetric"] = ("Symmetric", "Two points mirror images about a line or a point."),
         ["fix"] = ("Fix", "A point or an entity held where it is, or a point held at a place."),
+        [NameKind] = ("Name", "A point's name, for a loft to join sections by: this node's own name is the name, up to 32 letters, digits and _, " +
+                              "starting with a letter. A loft set to join At named points runs from the point of a name on one section to the " +
+                              "point of that name on the next. It holds nothing and measures nothing. The point is a corner, or any other point " +
+                              "on one of the sketch's edges: for a place along a line or a circle, draw a construction point held on it, and name that."),
         ["distance"] = ("Distance", "How far apart two points, or a point and a line, are."),
         ["hdistance"] = ("Horizontal distance", "How far apart two points are across."),
         ["vdistance"] = ("Vertical distance", "How far apart two points are up and down."),
@@ -1563,6 +1572,13 @@ public static partial class SketchNodes
             {
                 named[name] = parts[item.Node];
             }
+        }
+
+        // A point's name with nowhere to go: its node's error as well as the sketch's, whose other nodes are as they were solved.
+        if (outcome.Refused is { } nowhere && outcome.Result is ErrorValue unplaced)
+        {
+            parts[nowhere.At] = unplaced with { Cause = nowhere.At, Warnings = [] };
+            return new Solved(Carrying(unplaced with { Message = $"{Opening(sketch, nowhere.At)}: {unplaced.Message}" }), parts);
         }
 
         var result = Carrying(outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result);

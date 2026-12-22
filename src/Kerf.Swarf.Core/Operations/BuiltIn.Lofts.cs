@@ -12,7 +12,9 @@ public static partial class BuiltIn
 
     private static ChoiceOption[] LoftBetween => [new(SmoothLoft, "Smooth"), new(NoBulgeLoft, "Don't bulge"), new(StraightLoft, "Straight")];
 
-    private static ChoiceOption[] LoftJoins => [new("shape", "By shape"), new("drawn", "In drawing order")];
+    private static ChoiceOption[] LoftJoins => [new("shape", "By shape"), new("drawn", "In drawing order"), new(NamedJoins, "At named points")];
+
+    private const string NamedJoins = "named";
 
     private const string FreeEnd = "free", SquareEnd = "square", AlongEnd = "along", TangentEnd = "tangent", CurvatureEnd = "curvature";
 
@@ -21,13 +23,6 @@ public static partial class BuiltIn
         new(FreeEnd, "Free"), new(SquareEnd, "Square to the section"), new(AlongEnd, "Along a direction"),
         new(TangentEnd, "Carry on faces"), new(CurvatureEnd, "Carry on faces, curvature too"),
     ];
-
-    // How long Kerf may take to prove a curvature end, in seconds, by the choice's key. No "for ever": Kerf's proof can't be
-    // stopped once begun, so a loft that never finished would hold its part of the computer until Swarf closed.
-    private static readonly IReadOnlyDictionary<string, double> LoftTimes =
-        new Dictionary<string, double>(StringComparer.Ordinal) { ["20-seconds"] = 20, ["2-minutes"] = 120, ["10-minutes"] = 600 };
-
-    private static ChoiceOption[] LoftTries => [new("20-seconds", "20 seconds"), new("2-minutes", "2 minutes"), new("10-minutes", "10 minutes")];
 
     /// <summary>
     /// A solid through sketches placed one above another (a funnel, a transition from square to round): Kerf's Loft.
@@ -61,19 +56,15 @@ public static partial class BuiltIn
                 // Kerf 0.12 matches corners by shape; the owner wants drawing order still to be had (15 December 2026).
                 Documentation = "How each section's corners join the next's: by shape (a corner to the one most like it, never a reflex corner to " +
                                 "a convex one, whichever vertex each was drawn from), or in drawing order (vertex to vertex from the vertex each " +
-                                "section was drawn from, as Swarf joined them before 0.12).",
+                                "section was drawn from, as Swarf joined them before 0.12); or at named points, from each point with a name on one " +
+                                "section to the point of that name on the next, and the corners between in order. One name on each section says where " +
+                                "to start. Name a point in its sketch, or with Name a point; every section needs every name.",
             },
             .. LoftEnd("start", "Start", "leaves the first section"),
             .. LoftEnd("end", "End", "arrives at the last section"),
-            ChoiceOf("try-for", "Try for", LoftTries, "20-seconds") with
-            {
-                // Kerf times nothing but the proof of a curvature end.
-                OnlyWhen = new UsedWhen("start", [CurvatureEnd]) { Or = new UsedWhen("end", [CurvatureEnd]) },
-                Tucked = true,
-                Documentation = "How long Kerf may take to prove that the loft bends as the faces do. Most take a moment. One that runs out is " +
-                                "refused, never shown unproved; a busy computer takes longer, so try for longer if a loft that built is refused, or " +
-                                "try the same again when the computer is quiet.",
-            },
+            // Kerf times nothing but the proof of a curvature end.
+            TryForInput(new UsedWhen("start", [CurvatureEnd]) { Or = new UsedWhen("end", [CurvatureEnd]) },
+                "Kerf may take to prove that the loft bends as the faces do", "a loft"),
             .. Combining("loft"),
         ],
         Output = ValueKind.Part,
@@ -85,7 +76,7 @@ public static partial class BuiltIn
             var set = new List<string>
             {
                 $"Interpolation = LoftInterpolation.{Chosen(e.Literal("between")) switch { StraightLoft => "Straight", NoBulgeLoft => "NoOvershoot", _ => "Smooth" }}",
-                $"CornerPairing = CornerPairing.{((e.Literal("joins") as ChoiceValue)?.Choice == "drawn" ? "DrawingOrder" : "Matched")}",
+                $"CornerPairing = CornerPairing.{((e.Literal("joins") as ChoiceValue)?.Choice == "drawn" ? "DrawingOrder" : "Matched")}", // for named points, how an outline without one joins
             };
             foreach (var (name, property) in new[] { ("start", "Start"), ("end", "End") })
             {
@@ -95,12 +86,12 @@ public static partial class BuiltIn
                 }
             }
 
-            if (e.Given("try-for") && LoftTimes[((ChoiceValue)e.Literal("try-for")!).Choice] is var seconds && seconds != 20)
+            if (TryForSeconds(e) is { } seconds)
             {
-                set.Add($"TimeLimit = TimeSpan.FromSeconds({Results.CSharp(seconds)})");
+                set.Add($"TimeLimit = TimeSpan.FromSeconds({seconds})");
             }
 
-            return Combined(e, "loft", $"Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }})");
+            return Combined(e, "loft", $"Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{(Chosen(e.Literal("joins")) == NamedJoins ? ", named: true" : "")})");
         },
     };
 
@@ -189,19 +180,20 @@ public static partial class BuiltIn
                 },
                 CornerPairing = i.Choice("joins") switch
                 {
-                    "shape" => CornerPairing.Matched,
+                    "shape" or NamedJoins => CornerPairing.Matched, // named: how an outline with no named point joins
                     "drawn" => CornerPairing.DrawingOrder,
                     var other => throw new ArgumentOutOfRangeException(nameof(i), other, "Not a way to join a loft's corners."),
                 },
                 Start = EndOf(i, "start"),
                 End = EndOf(i, "end"),
-                TimeLimit = TimeSpan.FromSeconds(Given(i, "try-for") ? LoftTimes[i.Choice("try-for")] : 20),
+                TimeLimit = TimeSpan.FromSeconds(TryForSeconds(i)),
             };
             // Lofts.Made's steps, as the exported code runs them, but keeping Kerf's own refusal, and its infos, for the node.
             var shapes = Lofts.SectionsOf(sections);
-            var made = Lofts.Lofted(shapes, options);
+            var named = i.Choice("joins") == NamedJoins;
+            var made = named ? Lofts.AtNames(sections, shapes, options) : Lofts.Lofted(shapes, options);
             return made.TryGetValue(out var lofted)
-                ? Combined(i, "loft", Result<Part>.Success(lofted.Part, [.. made.Diagnostics, .. Lofts.Held(lofted, shapes)]))
+                ? Combined(i, "loft", Result<Part>.Success(lofted.Part, [.. made.Diagnostics, .. Lofts.Held(lofted, shapes), .. named ? [] : Lofts.Unjoined(sections, shapes)]))
                 : ErrorValue.From(made);
         }
         catch (Refused refused)
@@ -210,17 +202,15 @@ public static partial class BuiltIn
         }
     }
 
-    // An input the node's choices use, and has: a straight loft has no ends, and a weight may be left out.
-    private static bool Given(Inputs i, string name) => i.All.Any(kv => kv.Key == name);
-
     private static SectionCondition EndOf(Inputs i, string end)
     {
-        if (!Given(i, end))
+        // A straight loft has no ends, and a weight may be left out.
+        if (!i.Given(end))
         {
             return new SectionCondition.Free();
         }
 
-        double? weight = Given(i, $"{end}-weight") ? i.Number($"{end}-weight") : null;
+        double? weight = i.Given($"{end}-weight") ? i.Number($"{end}-weight") : null;
         return i.Choice(end) switch
         {
             FreeEnd => new SectionCondition.Free(),

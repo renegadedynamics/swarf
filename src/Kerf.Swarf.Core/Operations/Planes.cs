@@ -78,6 +78,8 @@ public static class Planes
     {
         var converted = (parameter.Kind, value) switch
         {
+            // Faces to cut along (Parameter.TakesFaces) stay faces, but for one flat face, which is its plane everywhere.
+            (ValueKind.Plane, FacesValue f) when parameter.TakesFaces && f.Count > 0 && !(f.Count == 1 && FrameOf(f.Faces[0]) is not null) => null,
             (ValueKind.Plane, FacesValue f) => PlaneOf(f.Faces, parameter.DisplayName),
             (ValueKind.Axis, EdgesValue e) => AxisOfEdges(e.Edges, parameter.DisplayName),
             (ValueKind.Axis, FacesValue f) => AxisOfFaces(f.Faces, parameter.DisplayName),

@@ -293,7 +293,7 @@ public static class SwarfKeys
         "sketch.select", "sketch.line", "sketch.spline", "sketch.rectangle", "sketch.centre-rectangle", "sketch.circle", "sketch.ellipse", "sketch.arc",
         "sketch.three-point-arc", "sketch.tangent-arc", "sketch.point", "sketch.polygon", "sketch.slot", "sketch.rounded-rectangle", "sketch.fillet",
         "sketch.mirror", "sketch.trim", "sketch.extend", "sketch.model-edge", "sketch.pattern-line", "sketch.pattern-circle", "sketch.offset",
-        "sketch.construction", "sketch.dimension",
+        "sketch.construction", "sketch.dimension", "sketch.name",
         .. State.SketchCommands.Relations.Select(r => Relation(r.Id)),
         "chat.open", "chat.showcase",
         "linux.add-to-menu", "linux.remove-from-menu",

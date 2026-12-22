@@ -211,6 +211,12 @@ public static class GripsOf
 
         var symmetric = i["extent"] is ChoiceValue { Choice: "symmetric" };
         var into = i["result"] is ChoiceValue { Choice: "cut" or "intersect" } && !symmetric;
+        // Slanted, the arrow leans with it, as the distance is measured along the slant.
+        if (i["direction"] is ChoiceValue { Choice: BuiltIn.Slanted } && i["along"] is AxisValue { Axis: var axis })
+        {
+            normal = FeatureDepth.Slant(faces, axis);
+        }
+
         return [new Grip(GripKind.Along, centre, into ? Times(normal, -1) : normal) { Per = symmetric ? 2 : 1 }];
     });
 
@@ -335,6 +341,33 @@ public static class GripsOf
             "height" => [new Grip(GripKind.Along, Point3D.Origin, new Vector3D(0, 0, 1)) { Per = centred ? 2 : 1 }],
             _ => [],
         };
+    }
+
+    /// <summary>
+    /// A round primitive's Angle (step 4 of docs/kerf-features.md): a ring round Z, nought along +X, at the outside of its
+    /// widest part and halfway up it. Asked for while the primitive is whole, as most are, so a plain cylinder has no ring
+    /// round it; shown once it is part of one.
+    /// </summary>
+    public static IReadOnlyList<Grip> PrimitiveTurn(GripInputs i)
+    {
+        if (i["diameter"] is not NumberValue diameter)
+        {
+            return [];
+        }
+
+        var centred = i["align"] is ChoiceValue { Choice: BuiltIn.Centre };
+        // Halfway up, by the size each has: a cylinder's or a cone's height, a ring's tube, a ball's own diameter.
+        var tall = ((i["height"] ?? i["tube"] ?? diameter) as NumberValue)?.Number ?? 0;
+        // Part of a ball stands by its lowest point, so its middle is lower than the whole one's.
+        var middle = i["from-latitude"] is NumberValue from ? -diameter.Number / 2 * Math.Sin(from.Number * Math.PI / 180) : tall / 2;
+        var across = Math.Max(diameter.Number, (i["tip"] as NumberValue)?.Number ?? 0);
+        return
+        [
+            new Grip(GripKind.Turn, new Point3D(0, 0, centred ? 0 : middle), new Vector3D(0, 0, 1))
+            {
+                Zero = new Vector3D(1, 0, 0), Radius = Math.Max(across / 2, 1), Asked = i["angle"] is not NumberValue { Number: < 360 },
+            },
+        ];
     }
 
     /// <summary>

@@ -145,7 +145,9 @@ public sealed partial class Inspector
                 : "To draw it on a face, the solid must come before it: move the sketch below the solid (Move the node down, Alt+Down). " +
                   "Then " + route
             : waiting
-            ? plane ? $"Pick a flat face in the view, then {use}." : $"Pick a straight edge, or a round face (its axis) or a flat face (its normal), in the view, then {use}."
+            ? p.TakesFaces ? $"Pick a flat face, for its whole plane, or a curved face or several that join, to cut along them, in the view, then {use}."
+            : plane ? $"Pick a flat face in the view, then {use}." : $"Pick a straight edge, or a round face (its axis) or a flat face (its normal), in the view, then {use}."
+            : p.TakesFaces ? $"Or pick a flat face, for its whole plane, or a curved face or several that join, to cut along them, in the view, then {use}."
             : plane ? $"Or pick one flat face in the view, then {use}."
             : $"Or pick one straight edge, a hole's or a cylinder's round face, or a flat face (its normal), in the view, then {use}.",
             Tokens.TextSmall, waiting ? Tokens.Text : Tokens.Muted);

@@ -24,10 +24,10 @@ public static class PaletteSynonyms
 
         // ----- Primitives
         ["part.box"] = ["cube", "cuboid", "block", "rectangular prism", "brick"],
-        ["part.cylinder"] = ["rod", "disc", "disk", "puck", "post"],
-        ["part.sphere"] = ["ball", "globe", "dome"],
+        ["part.cylinder"] = ["rod", "disc", "disk", "puck", "post", "wedge of a cylinder", "sector", "pie slice", "half cylinder"],
+        ["part.sphere"] = ["ball", "globe", "dome", "hemisphere", "half sphere"],
         ["part.cone"] = ["frustum", "pointed"],
-        ["part.torus"] = ["ring", "donut", "doughnut", "o-ring"],
+        ["part.torus"] = ["ring", "donut", "doughnut", "o-ring", "bend", "elbow"],
         ["part.wedge"] = ["ramp", "triangular prism", "prism", "slope"],
 
         // ----- Placing
@@ -45,14 +45,15 @@ public static class PaletteSynonyms
         ["op.fillet"] = ["round", "rounded edge", "round over", "smooth edges", "radius edges"],
         ["op.chamfer"] = ["bevel", "angled edge", "edge break", "two distances", "distance and angle"],
         ["op.shell"] = ["hollow", "wall thickness", "enclosure", "case", "container"],
-        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch", "extrude to face", "up to face", "through all", "tapered extrude", "taper angle of the sides"],
+        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch", "extrude to face", "up to face", "through all", "tapered extrude", "taper angle of the sides", "extrude to next", "up to next", "up to last", "slanted extrude", "oblique", "extrude along an axis"],
         ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole", "tapped", "tapped hole", "threaded hole", "thread a hole", "heat-set insert", "insert", "brass insert", "nut trap", "captive nut", "hex nut", "nut pocket", "hex pocket", "nut"],
         ["op.thread"] = ["bolt", "external thread", "stud", "threaded rod", "screw thread", "threads", "threaded"],
         ["op.draft"] = ["taper", "draft angle", "mould", "mold", "demould"],
-        ["op.thicken"] = ["solidify", "plate", "skin", "offset surface"],
-        ["op.split"] = ["slice", "divide", "separate", "bisect", "lid", "in half"],
+        ["op.thicken"] = ["solidify", "plate", "skin", "offset surface", "thicken one way"],
+        ["op.split"] = ["slice", "divide", "separate", "bisect", "lid", "in half", "split by face", "split body", "cut along a surface"],
         ["op.revolve"] = ["lathe", "spin", "rotate extrude", "rotate_extrude", "groove", "turned"],
-        ["op.loft"] = ["blend", "transition", "morph", "ruled", "nose cone", "tangent loft", "curvature continuous", "loft to a point"],
+        ["op.loft"] = ["blend", "transition", "morph", "ruled", "nose cone", "tangent loft", "curvature continuous", "loft to a point", "seam", "connectors", "loft vertices", "twist"],
+        ["sketch.name-point"] = ["tag", "label a corner", "loft connector", "seam", "loft point", "vertex name", "match points"],
         ["op.sweep"] = ["pipe", "tube", "follow path", "handle", "rail", "guide curve", "multisection", "sections along a path", "changing profile", "tapered pipe", "duct", "twist along path"],
 
         // ----- Patterns
