@@ -9552,28 +9552,49 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
     it changes no result (C14), and it is let go when a loop makes fewer passes, and starts afresh in another document. So
     the same graph could give two models, by what was done to it before, against C12. A start that stays put has to be
     an input the maker can see (a corner picked to start from), which isn't built.
-  - *Which corner the start is on is told by the edges, not by measuring.* The run's edges are remembered by number, in order
-    from the start (`run`, negative where it goes against the edge's own way), with where on the first the start is (`on`). An
-    edit of a size, a move or a turn leaves a solid's edges numbered as they were, so the same numbers in the same order are
-    the same start and way; anything else names the corner it was on. One edge, or two that close, are told by the edges' own
-    ways. Lengths and places can't tell it: the edit that moves a start changes those too. (The first build compared shapes,
-    and the review found 1,364 of 1,604 moved starts of C-shaped plates silent.) `SpaceStartSweepTests` tries some thousands
-    of edits against the true corner.
-  - *Where the edges are numbered afresh* (a hole or a rounded corner added above), the start is the same only where the run,
-    by places an even share along it, is plainly where it was, or is the same shape and fits itself no other way, or has
-    its edges in the same order among themselves and fits best so. **Otherwise it says that it can't be told.** So adding a
-    feature warns only where the part is resized or turned in the same edit.
+  - *Which corner the start is on is told by the edges, twice over* (after the third review). The run's edges are remembered by
+    number, in order from the start (`run`, negative where it goes against the edge's own way), with where each begins
+    (`corners`) and where on them the start is (`on`). **It is called the same only where the numbers say so and the edges so
+    numbered lie as they did:** each facing the way it faced, or all turned as one. Anything else is said. Neither will do
+    alone. An edit that moves the start changes the lengths and places too, so measuring can't tell it (the first build, by
+    shape: 1,364 of 1,604 moved starts silent). And points listed afresh, or a part made another way, give each edge
+    another's number, so numbers alone called some moved starts the same, and said that others had moved when nothing had (the
+    second build).
+  - *Nothing false is stated.* That the start moved, and where the old one is now, is stated only where numbers and shape agree
+    and no other reading fits. Else the warning says that whether it is the same can't be told: so for a turned
+    rectangle, which looks the same from two corners.
+  - *Where the edges are numbered afresh* (a hole or a rounded corner added above), the start is the same only where the run is
+    plainly where it was, and is a shape that fits itself no other way; or where its edges are in the same order among
+    themselves and lie so and no other way. **Otherwise it says that it can't be told.** A rectangle fits itself turned by half, so a
+    hole put in a plain plate says it, though nothing moved: a plate turned by half and then given the hole looks just the
+    same, and a warning mustn't be cleared by an edit elsewhere.
+  - *It lasts until it is remembered anew.* A memory isn't renewed when a check passes, so what is compared is the model now with
+    the model as remembered, however many edits lie between. A bracket given a hole (nothing said), then made longer in a later
+    edit, says then that it can't be told.
   - *A start part-way along an edge* (a slot's rounded end) slides as the part is turned. Up to a hundredth of the loop's length (or
     a quarter of the edge, if less) says nothing; more does.
+  - *A loop of one edge* is told by how far round from the edge's own end it starts. A circle has no corner, so only the way it runs is
+    checked. Any other (a closed spline, a slanted hole's rim) may slide by a sixteenth of its length; more says that it can't be told.
   - *Read as turned:* a loop whose two sides change places exactly (40 by 20 made 20 by 40) keeps its edges' order but has the
     shape of one turned a quarter. The two disagree, so it says it can't be told.
-  - *Not seen:* a round edge (one closed edge) has no corner, so one spun about its own axis starts at the same place in the
-    model, on another part of the rim, and says nothing. That the edges picked are the same ones is their selector's to say.
   - *Meetings* are remembered by where on the curve's edges each is (`on`), as well as their places. They warn whenever there are
-    more or fewer than there were; and, with as many, when the one taken isn't the one it was: on the same part of the curve,
-    or, where it is the face that moved, on the same part of the face. So a pin moved along a wall says nothing, and a number
-    from a parameter that changes does. A curve typed as points, moved so that one meeting is just where another was, is
-    said, as it can't be told from one whose first point was taken out. Beyond 256, only how many there were is checked.
+    more or fewer than there were, and **whenever the one taken has another number, whatever else the edit changed.** With as many,
+    and the same number, it is the same one only where the curve's edges are told as above and it is on the same part of them,
+    or, where the face moved along a curve that starts where it did, on the same part of the face. So a pin moved along a
+    wall says nothing. A curve typed as points is numbered by their order, which says nothing of which end they were typed from: so it
+    must lie as it did (a line whose ends were swapped is said, until they are swapped back), and one with half its points just where
+    others of them were can't be told from one that lost its first and gained a last.
+  - ***Known limits: what stays silent.*** `SpaceStartSweepTests` tries 3,760 edits against the true corner: 1,724 moved the start,
+    none silently; 2,036 didn't, of which 400 said "can't be told" and none that it moved. In those, all but
+    16 list an outline's points afresh.
+    Silent still:
+    - A block that looks the same turned round (a rectangle), made another way *and* turned by half or a quarter, where every edge gets the
+      number of the edge that was there before: 48 of 1,632 such edits. The new part lies just where the old one did.
+    - A round edge spun about its own axis: it starts at the same place in the model, on another part of the rim.
+    - A typed comb moved by a pitch and a bit is, point for point, one that lost its first tooth, gained a last and moved by
+      the bit. Moved by a pitch exactly, it is said; by a little more, it isn't. So such a warning, not yet accepted, goes if the comb itself is then moved.
+    - Beyond 256 meetings, only how many there are and the number taken are checked, not where it is.
+    - That the edges picked are the same ones is their selector's to say.
   - *Nothing chosen, nothing said:* a curve that was made or drawn, and Which **The only one**, hold `made`.
   - *Not yet:* a Sweep or a Pattern along a path given edges straight from a solid doesn't remember their start. A Curve from
     edges between them does.

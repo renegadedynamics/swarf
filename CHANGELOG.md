@@ -19,7 +19,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   picked edges start at and which way they run, and Point where a curve meets a face remembers which place it took, of how
   many. An edit that changes either, such as a bracket's lower arm made longer than its upper, gives a warning naming both
   places, with a button to accept it, and so does the exported C#. Moving, resizing or turning a part warns only when the
-  start or the place really changes, or can't be told.
+  start or the place really changes. An edit that numbers the part's edges afresh, such as a hole added to a plain plate, may
+  say that it can't be told.
 - **Lists of points** are typed in the inspector, a row each: lengths, expressions, or a point from another node.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
   3MF's, each body with its name and a colour from the view's palette, sharp edges sharp and curved faces smooth, at its

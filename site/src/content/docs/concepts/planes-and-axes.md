@@ -102,14 +102,21 @@ where it was and where it is. If it's right, click **Remember where it starts** 
 inspector. If not, turn on **From the other end**, or choose another place with **Which**.
 
 Moving a part, or changing its size, doesn't set this off unless the start really is another corner. Turning a part often does
-move it: a box's top starts at another of its corners after a quarter or a half turn. If you add a feature and resize the part
-in one edit, Swarf may say it can't tell whether the start is the same.
+move it: a box's top starts at another of its corners after a quarter or a half turn.
+
+**Sometimes it can't tell,** and says that too. Swarf knows a corner by the part's edges, and some edits number those afresh: a hole
+or a rounded corner added, a sketch's points listed in another order, a part made another way. The warning then says that whether
+the start is the same can't be told, even if nothing moved. It stays, through later edits, until you look and click **Remember
+where it starts**.
 
 **What it doesn't see:**
 
 - A round edge has no corners. Spin a pin about its own axis, and its rim still starts at the point furthest towards +X.
-- Where a curve meets a face more than 256 times, Swarf warns only if the number of places changes. Check the place yourself after
-  an edit.
+- A rectangular block remade another way and turned by half in one go may look just like the old one, and then nothing is said.
+- A zigzag of typed points, moved along by a little more than its own spacing, crosses the face at the next tooth. Swarf takes it for the
+  same tooth.
+- Where a curve meets a face more than 256 times, Swarf warns only if the number of places changes, or the number you chose. Check
+  the place yourself after an edit.
 - Edges given straight to a Sweep or a Pattern along a path aren't remembered this way. Put a
   [Curve from edges](/swarf/reference/operations/curves/curve-of-edges/) between them, and it is.
 
