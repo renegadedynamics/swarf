@@ -131,8 +131,8 @@ beside its solids. A hidden body, sketch or curve is left out, and the banner sa
 
 Where the file is turned for printing, the sketches and curves are turned and set down with the solids. One that then
 reaches below the bed is said (`swarf.export-beside-below-bed`): it is where it should be beside the solids. An
-imported mesh is moved with the solids too, and one left below or above the bed is said
-(`swarf.export-mesh-below-bed`, `swarf.export-mesh-above-bed`).
+imported mesh is moved with the solids too, and one left below the bed is said
+(`swarf.export-mesh-below-bed`).
 
 ## As C# code
 

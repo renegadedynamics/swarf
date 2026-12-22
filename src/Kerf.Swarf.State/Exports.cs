@@ -369,7 +369,7 @@ public static class Exports
             var n = shape.Faces()[wayUp.Face!.Value].NormalAt();
             var turning = PrintGeometry.TurningExactly((n.X, n.Y, n.Z));
             notes.Add(new Notice("swarf.export-turned-for-print",
-                                 $"Turned for printing: {wayUp.Said}{(wayUp.Above > PrintGeometry.OnBed ? "" : ", resting on the bed")}, as the document's print orientation says, so the slicer gets it the way up it was checked.")
+                                 $"Turned for printing: {wayUp.Said}{(wayUp.Above > PrintGeometry.OnBed ? "" : $", the {(bodies.Count == 1 ? "solid" : "solids")} resting on the bed")}, as the document's print orientation says, so the slicer gets it the way up it was checked.")
             {
                 Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });

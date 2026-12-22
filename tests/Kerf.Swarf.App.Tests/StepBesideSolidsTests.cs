@@ -207,9 +207,9 @@ public sealed class StepBesideSolidsTests
     // The mesh, 60 to 70 mm out along X, is beyond the boxes' +X side at 5 mm: below the bed with +X
     // down, above it with -X down. A STEP stands where an STL of the same export does, solids and mesh alike.
     [Theory]
-    [InlineData(1, -65, "swarf.export-mesh-below-bed", "Lump, an imported mesh, reaches 65 mm below the bed")]
-    [InlineData(-1, 65, "swarf.export-mesh-above-bed", "Lump, an imported mesh, stands 65 mm above the bed")]
-    public async Task A_turned_STEP_is_set_down_by_its_solids_as_the_STL_is(int side, double low, string code, string words)
+    [InlineData(1, -65, "Lump, an imported mesh, reaches 65 mm below the bed")]
+    [InlineData(-1, 65, null)] // above it, as a mesh on top of a solid is: a normal design, not said
+    public async Task A_turned_STEP_is_set_down_by_its_solids_as_the_STL_is(int side, double low, string? words)
     {
         var state = await Turned(await Listed("lump one two plate"), side);
         var step = Exports.Write(state, ShapeFormat.Step, cancellationToken: Token);
@@ -229,10 +229,13 @@ public sealed class StepBesideSolidsTests
         Assert.Equal((Boxes.Of(mesh).Box.Minimum.Z, Boxes.Of(mesh).Box.Maximum.Z), (Zs(0, 4).Min(), Zs(0, 4).Max()), Near);
         Assert.Equal((0, 10), (Zs(4, 24).Min(), Zs(4, 24).Max()), Near);
 
-        Assert.Contains("resting on the bed", Assert.Single(step.Warnings, w => w.Code == "swarf.export-turned-for-print").Message, StringComparison.Ordinal);
-        var said = Assert.Single(step.Warnings, w => w.Code.StartsWith("swarf.export-mesh-", StringComparison.Ordinal));
-        Assert.Equal(code, said.Code);
-        Assert.StartsWith(words, said.Message, StringComparison.Ordinal);
+        Assert.Contains("the solids resting on the bed", Assert.Single(step.Warnings, w => w.Code == "swarf.export-turned-for-print").Message, StringComparison.Ordinal);
+        foreach (var file in new[] { step, stl })
+        {
+            var said = file.Warnings.Where(w => w.Code.StartsWith("swarf.export-mesh-", StringComparison.Ordinal)).ToList();
+            Assert.Equal(words is null ? [] : ["swarf.export-mesh-below-bed"], said.Select(w => w.Code));
+            Assert.All(said, w => Assert.StartsWith(words!, w.Message, StringComparison.Ordinal));
+        }
     }
 
     private static readonly IEqualityComparer<(double, double)> Near = EqualityComparer<(double, double)>.Create(

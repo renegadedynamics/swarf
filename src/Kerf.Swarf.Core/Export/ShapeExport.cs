@@ -415,7 +415,7 @@ public static class ShapeExport
             var written = target.Partial ? new Part([.. solids, .. flat]) : shape;
             if (target.Turned)
             {
-                notes.AddRange(OffBed(target, solids));
+                notes.AddRange(MeshesBelowBed(target, solids));
                 notes.AddRange(BelowBed(target.Flat, flat));
             }
 
@@ -724,25 +724,25 @@ public static class ShapeExport
     // The bodies the turned export is set down by: the model's own solids, never a mesh beside them.
     private static IEnumerable<ExportBody> Resting(ExportTarget target) => target.Bodies.Take(target.Resting ?? target.Bodies.Count);
 
-    // Each imported mesh written as a solid beside them that isn't on the bed once turned: below it, or standing above it. A
-    // mesh of several pieces is one, by its lowest.
-    private static IEnumerable<Notice> OffBed(ExportTarget target, IReadOnlyList<Shape> placed)
+    // Each imported mesh written as a solid beside them that reaches below the bed once turned, as an STL says it; one above it
+    // is a normal design (a mesh on top of a solid), so isn't said. A mesh of several pieces is one, by its lowest.
+    private static IEnumerable<Notice> MeshesBelowBed(ExportTarget target, IReadOnlyList<Shape> placed)
     {
         var meshes = Enumerable.Range(0, placed.Count).Skip(target.Resting ?? placed.Count).Select(i => (target.Bodies[i].Name, Box: Boxes.Of(placed[i])))
                                .Where(m => m.Box.IsKnown).GroupBy(m => m.Name, m => m.Box.Box.Minimum.Z);
         foreach (var mesh in meshes)
         {
-            var low = mesh.Min();
-            if (Math.Abs(low) <= PrintBelow)
+            var below = -mesh.Min();
+            if (below <= PrintBelow)
             {
                 continue;
             }
 
-            yield return new Notice(low < 0 ? "swarf.export-mesh-below-bed" : "swarf.export-mesh-above-bed",
-                                    $"{Capital(mesh.Key ?? "the imported mesh")}, an imported mesh, {(low < 0 ? "reaches" : "stands")} {NumberValue.Format(Math.Round(Math.Abs(low), 3))} mm {(low < 0 ? "below" : "above")} the bed once turned for printing: " +
+            yield return new Notice("swarf.export-mesh-below-bed",
+                                    $"{Capital(mesh.Key ?? "the imported mesh")}, an imported mesh, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
                                     "the solids are set down on the bed, and the mesh is turned and moved with them, so it stays where it is beside them.")
             {
-                Try = $"Move the mesh {(low < 0 ? "up" : "down")} in the model, the way up it prints; or export as drawn; or export the mesh in a list of its own.",
+                Try = "Move the mesh up in the model, the way up it prints; or export as drawn; or export the mesh in a list of its own.",
             };
         }
     }
