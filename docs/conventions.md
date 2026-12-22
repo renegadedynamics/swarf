@@ -9638,6 +9638,24 @@ nut a row of the document's nut table, and it prints.**
 - **The exported program** runs the same code (`NutTraps`, embedded and written into the exported class, as `Threads`
   is), refusing and warning as the node does.
 
+*Proposed* (22 December 2026; [kerf-features.md](kerf-features.md), step 9): **a sketch made of a solid.** **Section**
+(`sketch.section`) is the cut a plane makes, **Project** (`sketch.project`) what is seen looking straight at a plane. Both
+read the solid and carry nothing on (a lead and no base), so what is below the solid goes on using it, and both lie on
+the plane they are given: it is the sketch's own (D10), and their faces face its way.
+
+- **Section** cuts each body by itself (`Sections`, C9) and joins what overlaps. Kerf gives an empty sketch without a word
+  for a plane that misses or only touches, so each is an error of its own, a miss saying how far and which way. A plane
+  along the solid's end face gives that face and says nothing: there is no other answer. Along a face with solid on both
+  sides of it (a step, a pocket's floor), where the section jumps, the wider side is given and **warned** of.
+- **Project** is Swarf's own work over Kerf's curves (`Projections`, C9), since Kerf's Project takes faces alone. An edge is
+  dropped exactly (a tilted circle is an ellipse, a spline the spline of its dropped points); Kerf's line drawing gives
+  where a curved face turns out of sight. Two answers, each named for what it is: the **filled outline**, the shadow, where
+  a region is shade if a line of sight through it meets the shape; and **lines**, hidden ones among them, each once. An outline
+  whose own lines don't lie on it is refused, never a sketch with a piece missing.
+- What Project draws is a choice (the whole solid, faces, edges) with an input for each, not one input of three kinds: the
+  inspector shows one, and a pick made before the node is added sets the choice (`Commands.AddForSelection`).
+- An outline cut into something finds its target through the solid it was made of (`PlaneArguments.Through`, C22).
+
 ## Assistants
 
 **C21. Claude and other assistants work through Swarf's own tools.** *Settled* (owner, 15 November 2026; proposed

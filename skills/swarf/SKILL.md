@@ -366,6 +366,12 @@ radius left = 8 mm                            # or a value written here
   plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
   Symmetric).
+- **Sketches from solids:** `sketch.section` (shape, plane: a new one's goes through the middle; the cut as faces on the
+  plane, holes as holes; `swarf.section-misses` says how far off the plane is, `swarf.section-touches` that it only
+  grazes, `swarf.section-along-face` warns that it lies along a step's face, where the wider side is given); `sketch.project`
+  (what is seen looking straight at `plane`: `of` `The whole solid` with `shape`, `Faces` with `faces` or `Edges` with
+  `edges`, selectors; `gives` `Filled outline`, the shadow, or `Lines`, every edge, hidden ones too). Neither changes the
+  solid.
 - **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an
   Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), a
   step that does nothing (a Cut that removes nothing, `swarf.cut-nothing`; a Join whose tool lies wholly inside the

@@ -9,6 +9,17 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **Section: a sketch from a plane through a solid.** The cut as faces on the plane, holes as holes, to extrude, offset or
+  measure. A plane that misses the solid says by how much; one that only touches it says so; and one along a face at a
+  step, where the section changes, warns.
+- **Project: a solid's outline on a plane, as a sketch.** The filled outline of a solid or of picked faces (its shadow, with a
+  hole where you can see right through), or every line of it, or the edges you pick. Pick faces or edges in the view and
+  choose **Project to a sketch**.
+
+### Fixed
+
+- **Every closed path takes regions metres across.** Kerf couldn't settle on a point inside one, and the node failed.
+
 ## 0.12.0 (not yet released)
 
 The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0.12 is built on Kerf 0.12, and a later
