@@ -2148,7 +2148,7 @@ public static class CSharpExport
 
             // A value of a kind the parameter doesn't take is the node's error in the graph (Parameter.Check), so the code
             // throws it there, with the graph's code and words, rather than not compiling or building something else.
-            if (Mismatched(value.Shape, parameter) is { } wrong)
+            if ((Mismatched(value.Shape, parameter) ?? OtherDimension(argument, parameter)) is { } wrong)
             {
                 var refused = ($"Refused.Throw<{TypeOf(parameter.Kind)}>(\"swarf.wrong-argument\", {StringLiteral(wrong)})", new Shape(parameter.Kind));
                 return (refused, refused);
@@ -2282,6 +2282,50 @@ public static class CSharpExport
             }
 
             return $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
+        }
+
+        /// <summary>
+        /// Why a number of another dimension can't be given to a parameter (a length driven into a taper), in the words of
+        /// the graph's own check: C#'s numbers are bare doubles, so 6 mm would otherwise be built as 6°. Null where it can
+        /// be, or where the dimension isn't known before the code runs (a function's input, a loop's variable).
+        /// </summary>
+        private string? OtherDimension(Argument argument, Parameter parameter) =>
+            parameter.Kind == ValueKind.Number && parameter.Dimension is { } needs && DimensionOf(argument) is { } has && has != needs
+                ? $"{parameter.DisplayName} needs {Parameter.Describe(needs)}, not {Parameter.Describe(has)}."
+                : null;
+
+        // A number's dimension, by the rules the evaluator works one out by: what is written, a Number node's kind, or a sum
+        // of those. Null where it isn't known, or where the sum itself is the graph's error (a length added to an angle).
+        private Dimension? DimensionOf(Argument? argument)
+        {
+            switch (argument)
+            {
+                case Literal { Value: NumberValue n }:
+                    return n.Dimension;
+                case NodeReference r when _graph.Find(r.Node)?.Node is { Operation: "value.number" } number:
+                    var kind = number.Arguments.GetValueOrDefault("kind") switch
+                    {
+                        null => (Dimension?)Dimension.Length, // its default
+                        Literal { Value: ChoiceValue c } => BuiltIn.KindOfNumber(c.Choice),
+                        _ => null,
+                    };
+                    return number.Arguments.TryGetValue("value", out var holds) && DimensionOf(holds) is { } held && held != kind ? null : kind;
+                case Call c:
+                    var (a, b) = (DimensionOf(c.Arguments.GetValueOrDefault("a")), DimensionOf(c.Arguments.GetValueOrDefault("b")));
+                    return c.Operation switch
+                    {
+                        "math.negate" or "math.abs" => a,
+                        "math.add" or "math.subtract" or "math.min" or "math.max" => a == b ? a : null,
+                        "math.multiply" => a == Dimension.None ? b : b == Dimension.None ? a : null,
+                        "math.divide" => b == Dimension.None ? a : a == b && a is not null ? Dimension.None : null,
+                        "math.round" or "math.floor" or "math.ceil" => a == Dimension.Length ? null : a,
+                        "math.sqrt" or "math.sin" or "math.cos" or "math.tan" or "math.pi" => Dimension.None,
+                        "math.asin" or "math.acos" or "math.atan" or "math.atan2" => Dimension.Angle,
+                        _ => null,
+                    };
+                default:
+                    return null;
+            }
         }
 
         // A shape as Kerf's ModelShape: cast where the exporter can't type it (an item of a mixed list).

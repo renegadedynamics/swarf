@@ -368,7 +368,8 @@ radius left = 8 mm                            # or a value written here
   profile to where it first meets a solid (or, from inside, leaves it), or leaves it for good: `of`, or the target if that is left out; the solid must
   lie across the whole profile; `try-for` (`20 seconds`, `2 minutes`, `10 minutes`) if it says it ran out of time; `direction=Slanted` with `along`, an axis, leans the
   extrusion over, the distance measured along the slant, and takes no taper; `taper`, an angle, positive leaning the sides in as they go, not with
-  Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
+  Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which; with a taper, `corners=Rounded` rounds each corner the taper opens, and builds some letters a sharp one can't,
+  and `holes=Lean with the outside` keeps the walls round a hole as thick, as a funnel's, where a hole otherwise leans the other way); `op.shell` (openings: a selector of the faces left open, which names the solid;
   thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
   plane: a new one's goes through the middle of the solid; or `faces(@drum: …)`, one flat face for its whole plane, or a curved
   face or several that join edge to edge, cut along where they are and reaching right through the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a

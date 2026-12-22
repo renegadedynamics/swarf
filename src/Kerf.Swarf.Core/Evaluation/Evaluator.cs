@@ -1716,9 +1716,9 @@ public sealed class Evaluator
                 if (arguments.GetValueOrDefault(deciding) is { } driven and not Literal and not Missing && operation.Parameter(deciding) is { } decider)
                 {
                     var (task, _) = Resolve(driven, decider, scope, index, SelectorPlace.Within(within, decider.Name));
-                    if (await task.ConfigureAwait(false) is ChoiceValue known)
+                    if (Operations.Operation.Deciding(await task.ConfigureAwait(false)) is { } known)
                     {
-                        chosen[deciding] = known.Choice;
+                        chosen[deciding] = known;
                     }
                 }
             }

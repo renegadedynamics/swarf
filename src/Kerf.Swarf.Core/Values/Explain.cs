@@ -275,7 +275,10 @@ public static class Explain
             ($"The shell couldn't be made with walls {c.Mm("thickness")} thick.",
              (TryInput(c, "side") is ChoiceValue { Choice: "outside" }
                  ? "Make the walls thinner: outside, they must turn round the solid's hollows and inside corners, where a wall thicker than the curve " +
-                   "it follows folds back on itself. Or shell it inside. "
+                   "it follows folds back on itself. Or shell it inside. " +
+                   // Kerf's offset can't round the corners outside a taper whose own corners are rounded (0.12.1), and can carry its walls on to meet.
+                   (TryInput(c, "corners") is ChoiceValue { Choice: Operations.BuiltIn.SharpCorners } ? "" :
+                    "Or choose Sharp for the Corners, which can build where rounded ones can't (round an extrusion tapered with its Corners Rounded, say). ")
                  : "Make the walls thinner: they must fit inside the solid's thinnest part. If the solid is filleted or curved, shell it before " +
                    "filleting, or try the other side. ") +
              "Kerf's offset can also fail where two faces meet nearly tangent, at a very slight corner: make such a corner tangent, or clearly a corner.")),
@@ -558,7 +561,7 @@ public static class Explain
              "so past there the taper has no sharp corner. " +
              (c.Value("modeling.taper-corner-gap", DiagnosticValue.Bound) is <= Operations.FeatureDepth.Soon ? "Beside a side curved as tightly as this, a sharp corner parts almost at once. " : "") +
              "Kerf's words below give the corner's place.",
-             "Make the Distance shorter or the Taper smaller; or round that corner in the sketch, so no sharp corner meets the curve.")),
+             "Make the Distance shorter or the Taper smaller; or choose Rounded for the Corners, or round that corner in the sketch, so no sharp corner meets the curve.")),
         new(["op.extrude"], ["modeling.taper-not-offset", "modeling.taper-inexact"], _ =>
             ("Kerf can't taper this profile and be sure it is right.", "Extrude it straight, with a Taper of 0°, or taper a profile of lines and arcs.")),
 
@@ -633,6 +636,13 @@ public static class Explain
     // The warnings, as the errors.
     private static readonly Row[] Warnings =
     [
+        // Outlines that touch as they are drawn (a bound of nought: the taper's very start). Swarf refuses those the taper
+        // draws together (FeatureDepth.Touching), so in a solid built they are ones it parts.
+        new(["op.extrude"], ["modeling.taper-changes-shape"], c =>
+            c.Value("modeling.taper-changes-shape", DiagnosticValue.Bound) is >= 0 and < 1e-9
+                ? ("Two outlines of the profile touch, so there is nothing between them where the taper starts. It draws them apart from there.",
+                   "Draw them apart in the profile, if there should be a wall between them all the way.")
+                : ($"Kerf warns about this {c.Noun}.", null)),
         // Kerf 0.12's loft strays past its sections (a vase's bulge, unevenly spaced sections): lofts that built silently
         // in 0.11 warn of it. The shape is as before; straight lofts stray least.
         // Its `largest` is a share of the largest section's size, not a length (it was once said here in millimetres).

@@ -81,7 +81,7 @@ public sealed class FeatureDepthUiTests
         Assert.False(Present(view, "Edit.distance"));
         Assert.False(Present(view, "Source.face"));
 
-        // A taper given: shown in its place, and More options holds the Direction alone.
+        // A taper given: shown in its place, and More options holds the Direction and what a taper has more to say.
         view.Store.Dispatch(s => Commands.SetArgument(s, extrusion, "extent", new Core.Graphs.Literal(new ChoiceValue("distance")), registry));
         view.Store.Dispatch(s => Commands.SetArgument(s, extrusion, "taper", new Core.Graphs.Literal(new NumberValue(5, Dimension.Angle)), registry));
         await Settle(view);
@@ -90,6 +90,17 @@ public sealed class FeatureDepthUiTests
         Assert.True(Shown(view, "MoreOptions"));
         Assert.False(Shown(view, "Edit.direction"));
         Assert.False(Present(view, "Edit.try-for"));
+        Assert.False(Shown(view, "Edit.corners"));
+        view.GetVisualDescendants().OfType<Expander>().Single(e => e.Name == "MoreOptions").IsExpanded = true;
+        await Settle(view);
+        Assert.True(Shown(view, "Edit.corners"));
+        Assert.True(Shown(view, "Edit.holes"));
+
+        // Straight again, neither is there.
+        view.Store.Dispatch(s => Commands.SetArgument(s, extrusion, "taper", new Core.Graphs.Literal(new NumberValue(0, Dimension.Angle)), registry));
+        await Settle(view);
+        Assert.False(Present(view, "Edit.corners"));
+        Assert.False(Present(view, "Edit.holes"));
 
         // Up to the next face: how long to try for is there too, and no taper.
         view.Store.Dispatch(s => Commands.SetArgument(s, extrusion, "extent", new Core.Graphs.Literal(new ChoiceValue(BuiltIn.UpToNextFace)), registry));

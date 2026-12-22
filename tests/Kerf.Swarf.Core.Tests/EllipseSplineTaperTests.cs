@@ -18,6 +18,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// independently of Kerf: the arch's inward offset with sharp corners made from its own Bézier, its area by the shoelace,
 /// integrated by Simpson's rule over 80 slices; a smooth convex outline's by Steiner, A − P·d + π·d².
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(30, "tapered text and splines, each built in the graph and in compiled C# (22 December 2026).")]
 public sealed class EllipseSplineTaperTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -462,7 +463,9 @@ public sealed class EllipseSplineTaperTests
         Assert.Equal(BuiltIn.TaperCloses, refused.Code);
         Assert.Contains("touches its outer edge in the profile, so leaning in, the hole grows through that edge from the start.", refused.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(" 0 mm along", refused.Message, StringComparison.Ordinal);
-        Assert.StartsWith("Lean it out (a negative Taper)", refused.Try, StringComparison.Ordinal);
+        // Leaning out isn't offered: the profile's faces touch one another too, and would grow into each other.
+        Assert.Equal("Draw the hole clear of the edge.", refused.Try);
+        Assert.IsType<ErrorValue>(await Last(crescent, Tapered(crescent, 2, -5)));
 
         // One face, a hole tangent inside it: the same.
         var tangent = SketchNodes.Create("circle big (0, 0) 5\ncircle small (1, 0) 4\nfix big\nfix small");
