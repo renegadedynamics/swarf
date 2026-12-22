@@ -140,25 +140,32 @@ public static partial class BuiltIn
     private static Operation Split() => new()
     {
         Id = "op.split", DisplayName = "Split", Category = "Features", Icon = "scissors", NameStem = "split",
-        Documentation = "Cuts a solid with a plane (a standard plane, moved along its normal if need be, a plane node, or a flat face) and keeps " +
-                        "the top, the bottom or both (two solids, as for a box and its lid). The top is the side the plane faces: +Z for XY, -Y " +
-                        "for XZ, +X for YZ, out of the solid for a face. A new Split's plane starts through the middle of the solid.",
+        Documentation = "Cuts a solid with a plane (a standard plane, moved along its normal if need be, a plane node, or a flat face), or along " +
+                        "curved faces picked on another solid, and keeps " +
+                        "the top, the bottom or both (two solids, as for a box and its lid). The top is the side the plane or the faces point to: +Z for XY, -Y " +
+                        "for XZ, +X for YZ, out of its own solid for a face. A new Split's plane starts through the middle of the solid.",
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "split", Documentation = "The solid to cut in two." },
             PlaneInput("plane", "Plane", "XY") with
             {
                 Documentation = "The plane that cuts it: XY moved up (XY + 18 mm cuts the top 2 mm off a 20 mm tall box standing on the bed); " +
-                                "a plane node, or a flat face, cuts there. A new node's starts through the middle of the solid.",
-                StartsThroughMiddle = true,
+                                "a plane node, or a flat face, cuts there, right across. A curved face, or several faces joined edge to edge, cut " +
+                                "along themselves, and must reach right through the solid. A new node's starts through the middle of the solid.",
+                StartsThroughMiddle = true, TakesFaces = true,
             },
-            ChoiceOf("keep", "Keep", Keeps, "top") with { Documentation = "The side the plane faces, the other, or both as two solids." },
+            ChoiceOf("keep", "Keep", Keeps, "top") with { Documentation = "The side the plane or the faces point to, the other, or both as two solids." },
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("shape", carriesOn: "shape"),
         Evaluate = i =>
         {
             var keep = KeepOf(i.Choice("keep"));
+            if (i["plane"] is FacesValue faces)
+            {
+                return SplitByFaces(i.Part("shape"), faces.Faces, keep);
+            }
+
             var (shape, plane) = (i.Part("shape"), i.Plane("plane"));
             // Kerf gives a split as a result (Kerf 0.10.0): its failure is the node's error, said by Explain. By a plane, Kerf
             // judges nothing itself: it refuses a split that doesn't divide (modeling.not-split) only by a face.
@@ -201,8 +208,28 @@ public static partial class BuiltIn
                 }
                 : new PartValue(part) { Warnings = kerf };
         },
-        Export = e => $"Warned.Kept(Split({e["shape"]}, {e["plane"]}, Keep.{KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top")})).Value",
+        Export = e => (KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top"), e.Kind("plane")) switch
+        {
+            (var keep, ValueKind.Faces) => $"FaceRules.Split({e["shape"]}, {e["plane"]}, Keep.{keep})",
+            var (keep, _) => $"Warned.Kept(Split({e["shape"]}, {e["plane"]}, Keep.{keep})).Value",
+        },
     };
+
+    // A split along faces that aren't one flat face: the rule the exported code runs too, its refusals the node's errors.
+    private static Value SplitByFaces(Part shape, IReadOnlyList<Face> faces, Keep keep)
+    {
+        try
+        {
+            var part = FaceRules.SplitAlong(shape, faces, keep, out var nothing);
+            return nothing
+                ? new PartValue(part) { Warnings = [new Notice(SplitNothing, FaceRules.SplitNothingSaid) { Try = FaceRules.ReachAcross }] }
+                : new PartValue(part);
+        }
+        catch (Refused refused)
+        {
+            return Refusal(refused);
+        }
+    }
 
     /// <summary>The warning of a split whose plane doesn't cross the solid, so the whole of it comes back.</summary>
     public const string SplitNothing = "swarf.split-nothing";

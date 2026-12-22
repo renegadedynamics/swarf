@@ -139,6 +139,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public bool StartsThroughMiddle { get; init; }
 
     /// <summary>
+    /// For a plane: whether faces that aren't one flat face are taken too, as the faces themselves (a Split cuts along
+    /// them, D10). One flat face still stands for its whole plane, as anywhere a plane goes, so a file that gives one means
+    /// what it always did.
+    /// </summary>
+    public bool TakesFaces { get; init; }
+
+    /// <summary>
     /// For an axis of an operation that takes a sketch (a Revolve's): the name of that sketch's parameter, whose own axes
     /// this may be given (<see cref="SketchFrame.Vertical"/>, <see cref="SketchFrame.Horizontal"/>; <c>{"sketch": "y"}</c>
     /// in the file, D10 of docs/format-4.md): its plane's Y or X through its origin, worked out when the node runs from the
@@ -232,7 +239,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>What it takes, in words, for a message: "a solid or a sketch", "a plane, or one flat face".</summary>
     public string Wanted => Kind switch
     {
-        ValueKind.Plane => "a plane, or one flat face",
+        ValueKind.Plane => TakesFaces ? "a plane, or faces" : "a plane, or one flat face",
         ValueKind.Axis => "an axis, one straight edge, or one face (round, for its axis, or flat, for its normal)",
         _ => string.Join(" or ", AlsoAccepts.Prepend(Kind).Select(Describe)) + (MeshAsSolid ? " (or a mesh, taken as its solid)" : ""),
     };
@@ -250,7 +257,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
             return value is ErrorValue ? $"{DisplayName} can't be an error." : null;
         }
 
-        if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind) && !(MeshAsSolid && value.Kind == ValueKind.Mesh))
+        if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind) && !(MeshAsSolid && value.Kind == ValueKind.Mesh) && !(TakesFaces && value.Kind == ValueKind.Faces))
         {
             return $"{DisplayName} needs {Wanted}, not {Describe(value.Kind)}.";
         }

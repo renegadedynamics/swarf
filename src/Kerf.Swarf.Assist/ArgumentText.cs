@@ -455,7 +455,7 @@ public static partial class ArgumentText
         }
 
         throw new AssistException(plane
-            ? $"{p.DisplayName} takes a plane: XY, XZ or YZ, moved along its normal if need be (XY + 5 mm), a plane node (@plane1), or one flat face " +
+            ? $"{p.DisplayName} takes a plane: XY, XZ or YZ, moved along its normal if need be (XY + 5 mm), a plane node (@plane1), or {(p.TakesFaces ? "faces to cut along" : "one flat face")} " +
               $"(faces(@plate: .GroupBy(Axis.Z).Last())); not \"{text}\"."
             : $"{p.DisplayName} takes an axis: {(p.SketchAxesOf is null ? "" : "sketch vertical or sketch horizontal (the sketch's own, which follow it), ")}" +
               $"X, Y or Z, an axis node (@axis1), one straight edge (edges(@plate: …)), one round face (faces(@bore: .Where(GeomType.Cylinder))), or one flat face, its normal; not \"{text}\".");

@@ -227,6 +227,12 @@ public static class CSharpExport
                 "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
         }
 
+        // A Split by faces (docs/kerf-features.md, step 1).
+        if (Calls("FaceRules."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FaceRules.cs", "FaceRules", "Swarf's rules for a Split by faces (C9).");
+        }
+
         // Threads (phase 3): their form, the tool that cuts them and its checks, Swarf's own code.
         if (Calls("Threads."))
         {
@@ -431,7 +437,7 @@ public static class CSharpExport
     /// program names may share (a test holds it).</summary>
     public static readonly IReadOnlyList<string> HelperClasses =
     [
-        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
+        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "FaceRules", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
         "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 
@@ -2031,6 +2037,8 @@ public static class CSharpExport
             var items = Items(value);
             return (value, (parameter.Kind, value.Shape.Kind) switch
             {
+                // Where the faces may be cut along as they are, the operation's own C# tells one flat face from the rest.
+                (ValueKind.Plane, ValueKind.Faces) when parameter.TakesFaces => (items, value.Shape),
                 (ValueKind.Plane, ValueKind.Faces) => ($"FaceFrame({items})", new Shape(ValueKind.Plane)),
                 (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items})", new Shape(ValueKind.Axis)),
                 (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items})", new Shape(ValueKind.Axis)),

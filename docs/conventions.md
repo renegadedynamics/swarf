@@ -8409,6 +8409,14 @@ radii, and so do a sketch's circles and arcs, which are where the solver put the
 Symmetric, the whole distance (C22). Move, Rotate, Join, Cut, Intersect and Offset work on sketches as on solids, one
 operation each (C11).
 
+*Proposed* (22 December 2026, step 1 of `docs/kerf-features.md`): **a Split's Plane takes faces as they are**
+(`Parameter.TakesFaces`, only `op.split`'s `plane`). One flat face is still its whole plane, however small the face, so
+what a file or a maker gave before means the same (D10). A curved face, or several faces, cut where they are, through
+Kerf's split by a face or a shell: several are sewn edge to edge first, and ones that don't make one surface are
+`swarf.split-faces-apart`, as there is no one cut to make. **Top is the side the faces point to**, out of the solid they
+were picked on, so the Top of a cut along a drum's round side is what lies outside the drum. Faces that stop short of the
+solid's sides are an error (Kerf's `modeling.not-split`, in words that speak of faces), never a cut carried on past them.
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and

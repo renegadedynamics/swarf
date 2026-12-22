@@ -363,7 +363,8 @@ radius left = 8 mm                            # or a value written here
   target, for `result=Cut` or `Intersect` only; `taper`, an angle, positive leaning the sides in as they go, not with
   Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
   thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
-  plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
+  plane: a new one's goes through the middle of the solid; or `faces(@drum: …)`, one flat face for its whole plane, or a curved
+  face or several that join edge to edge, cut along where they are and reaching right through the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
   Symmetric).
 - **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an

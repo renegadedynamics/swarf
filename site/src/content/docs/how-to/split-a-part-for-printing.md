@@ -1,6 +1,6 @@
 ---
 title: Split a part for printing
-description: Cut a solid in two with a plane, keeping one side or both, such as a box and its lid.
+description: Cut a solid in two with a plane or along a face, keeping one side or both, such as a box and its lid.
 sidebar:
   order: 7
 ---
@@ -25,6 +25,19 @@ keep only the half you need.
 
 ![A 20 × 20 × 10 mm box split by the XY plane at 7 mm, kept both, the two pieces showing the cut.](../../../assets/generated/screens/split-box-both.png)
 
+## Cut along a curved face
+
+The Plane can also be faces that aren't flat, so a part can be cut along a curve:
+
+1. Make a solid whose face has the shape of the cut, such as a large **Cylinder** laid across the part. It must reach
+   past the part's sides.
+2. Select that solid, click its round face in the view, and choose **Selector node**. Move the node above the Split if it
+   isn't already, and choose it as the Split's Plane.
+3. Keep's **Top** is the side the face points to: for a cylinder's side, what lies outside the cylinder.
+
+Several faces work too, if they join edge to edge, such as the two faces of a step. One flat face is always its whole
+plane, however small the face is.
+
 ## What you should see
 
 With Keep on Top, the box's top 3 mm: 1,200 mm³. With Bottom, the other 7 mm: 2,800 mm³. With Both, the part looks
@@ -47,5 +60,10 @@ To print one piece on its own, keep Top or Bottom. To print it the other way up,
 - **"The plane, XY, doesn't cross the solid":** a warning: the plane is outside the solid, or along one of its faces,
   so the whole solid came back (or one piece, where you asked for both). XY with no distance is the bottom of a part
   standing on the bed. Move the plane through the part.
+
+- **"The faces don't join edge to edge into one surface":** the cut must be one surface. Pick faces that share edges, or
+  use one Split after another.
+- **The faces don't divide the solid:** the face stops short of the part's sides, or misses it. Make the solid it's on
+  larger, or use a plane, which has no edges.
 
 The [Split reference](/swarf/reference/operations/features/op-split/) lists every parameter.

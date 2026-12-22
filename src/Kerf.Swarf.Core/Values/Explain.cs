@@ -350,8 +350,10 @@ public static class Explain
 
         // A split whose plane passes through a solid without dividing it (Kerf 0.10.0): it touches it along a face or an
         // edge, so there is nothing to cut off.
-        new(["op.split"], ["modeling.not-split"], _ =>
-            ("The plane doesn't divide the solid: it only meets it, along a face or an edge, so there is nothing to cut off.",
+        new(["op.split"], ["modeling.not-split"], c => TryInput(c, "plane") is FacesValue
+            ? ("The faces don't cut right through the solid: they stop short of its far side, miss it, or only touch it, so there is no side to keep.",
+               Operations.FaceRules.ReachAcross + " A part of several solids must have every one of them cut.")
+            : ("The plane doesn't divide the solid: it only meets it, along a face or an edge, so there is nothing to cut off.",
              "Move the plane through the part: XY + 5 mm goes through the middle of a part 10 mm tall standing on the bed. Or pick a plane node or a face to cut along.")),
 
         // Kerf 0.12 never guesses which side of a face or shell a piece is on (its changes, 3.2): a piece touching the
@@ -559,9 +561,10 @@ public static class Explain
             ($"The solve made a line much shorter than it was drawn{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
              "Check the line is the length you meant; give it a dimension if it matters.")),
         // A solid of a part a split's plane doesn't reach, kept whole on its side (Kerf 0.10.0).
-        new(["op.split"], ["modeling.not-split"], _ =>
-            ("A solid of the part lies wholly on one side of the plane, so it was kept whole, not split.",
-             "Move the plane through that solid too, if it was meant to be split.")),
+        new(["op.split"], ["modeling.not-split"], c =>
+            ($"A solid of the part lies wholly on one side of the {(TryInput(c, "plane") is FacesValue ? "faces" : "plane")}, so it was kept whole, not split.",
+             TryInput(c, "plane") is FacesValue ? "Pick faces that reach through that solid too, if it was meant to be split."
+                 : "Move the plane through that solid too, if it was meant to be split.")),
         new([], ["sketching.ambiguous"], c =>
             ($"The sketch could solve more than one way{(c.Where.Count > 0 ? $" at {Join(c.Where.Select(p => p.Description))}" : "")}.",
              "Add a constraint that says which.")),

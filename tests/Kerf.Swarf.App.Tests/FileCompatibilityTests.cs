@@ -1201,6 +1201,21 @@ public sealed class FileCompatibilityTests
                 ("taper", new Literal(new NumberValue(5, Dimension.Angle))))));
         }
 
+        // A Split along a curved face, and along the two faces of a step (docs/kerf-features.md, step 1).
+        {
+            var box = N("part.box", ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(20)), ("align", Choice("centre")));
+            var drum = N("part.cylinder", ("diameter", Mm(120)), ("height", Mm(100)), ("align", Choice("centre")));
+            var lying = N("op.rotate", ("shape", Ref(drum)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", new Literal(new NumberValue(90, Dimension.Angle))));
+            var under = N("op.move", ("shape", Ref(lying)), ("by", By(0, 0, -60)));
+            yield return ("split-by-a-curved-face", Graph.Of(box, drum, lying, under, N("op.split", ("shape", Ref(box)),
+                ("plane", Sel.Faces(Ref(under), ".Where(GeomType.Cylinder)")), ("keep", Choice("top")))));
+            var blank = N("part.box", ("length", Mm(100)), ("width", Mm(100)), ("height", Mm(50)), ("align", Choice("centre")));
+            var away = N("op.move", ("shape", Ref(blank)), ("by", By(50, 0, 25)));
+            var step = N("op.cut", ("target", Ref(blank)), ("tool", Ref(away)));
+            yield return ("split-by-joined-faces", Graph.Of(box, blank, away, step, N("op.split", ("shape", Ref(box)),
+                ("plane", Sel.Faces(Ref(step), ".Near(0, 0, 0, 2)")), ("keep", Choice("both")))));
+        }
+
         foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
         {
             yield return ($"{op[5..]}-centred", Graph.Of(N(op, ("align", Choice("centre")))));
@@ -1726,6 +1741,14 @@ public sealed class FileCompatibilityTests
             var raised = N("op.move", ("shape", Ref(box)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 30)));
             yield return ("extrude-up-to-a-face-along-its-way", Graph.Of(box, raised, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("up-to-face"))),
                 ("face", Sel.Faces(Ref(raised), ".GroupBy(Axis.X).Last()")), ("result", new Literal(new ChoiceValue("new"))))));
+        }
+
+        {
+            // Faces to split along that don't join (docs/kerf-features.md, step 1).
+            var box = Box();
+            var plate = N("part.box", ("length", Mm(100)), ("width", Mm(100)), ("height", Mm(2)));
+            yield return ("split-by-faces-apart", Graph.Of(box, plate, N("op.split", ("shape", Ref(box)), ("plane", Sel.Faces(Ref(plate), ".Near(0, 0, 1, 2)")),
+                ("keep", new Literal(new ChoiceValue("both"))))));
         }
 
         {

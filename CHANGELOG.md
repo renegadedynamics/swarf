@@ -9,6 +9,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **Split by a face:** Split's Plane also takes a curved face, or several faces that join edge to edge, and cuts along
+  them where they are. Keep's Top is the side the faces point to. Faces that don't join, or don't reach right through
+  the solid, are errors that say so. One flat face still means its whole plane, as before.
+
 ## 0.12.0 (not yet released)
 
 The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0.12 is built on Kerf 0.12, and a later
