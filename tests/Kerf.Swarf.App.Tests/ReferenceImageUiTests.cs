@@ -128,6 +128,15 @@ public sealed class ReferenceImageUiTests
         Assert.Equal(16, ((PictureValue)view.Store.State.ResultOf(id)!).Width, 9);
         Assert.Empty(view.Store.State.ResultOf(id)!.Warnings);
 
+        // Emptied, it is not given again, and the picture says it is wanted.
+        var typed = view.GetVisualDescendants().OfType<TextBox>().Single(b => b.Name == "Edit.distance");
+        typed.Focus();
+        typed.Text = "";
+        typed.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        await Until(view, () => !view.Store.State.Graph[id].Arguments.ContainsKey("distance") && view.Store.State.ResultOf(id) is PictureValue { Scaled: false }, "the distance taken away");
+        view.Store.Dispatch(Commands.Undo);
+        await Until(view, () => view.Store.State.ResultOf(id) is PictureValue { Scaled: true }, "the distance back");
+
         // A click off the picture is said, and taken as nothing.
         view.Model.ScaleByTwoPoints(id);
         Assert.True(view.Model.ScalingClick(new Vector3(500, 500, 0)));

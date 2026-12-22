@@ -663,8 +663,9 @@ public sealed partial class Inspector : UserControl
                 return;
             }
 
-            // Emptied where left out means driven (a line pattern's spacing, C20): taken out, so the sketch's solve sets it.
-            if (p.EmptyIsDriven && string.IsNullOrWhiteSpace(box.Text))
+            // Emptied where left out means driven (a line pattern's spacing, C20): taken out, so the sketch's solve sets it. And
+            // where it may be left out (a picture's Distance): not given again.
+            if ((p.EmptyIsDriven || p.Optional) && string.IsNullOrWhiteSpace(box.Text))
             {
                 if (current is not null)
                 {
