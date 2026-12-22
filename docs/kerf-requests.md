@@ -617,9 +617,282 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
-*Requests 84 to 107 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
-22 December 2026. The figures are the ones measured then. **85 to 89 and 103 to 105 matter most: each gives a wrong answer
-without saying so.** Where Swarf already works round one, the request says how, so the way round can go when Kerf answers.*
+*Requests 84 to 130 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
+22 December 2026. The figures are the ones measured then; where one wasn't recorded, the request says so. **85 to 88,
+102 to 105, 108 to 117, 119 and 120 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
+one, the request says how, so the way round can go when Kerf answers.*
+
+### 130. A disc swept round a tilted loop fails, by where it starts
+
+- **What:** the sweep, whichever point of the loop it starts from and whichever way it runs.
+- **Why:** the same loop and disc build from most starts, all at the same volume. It fails with `kerf.invalid-result`,
+  so it isn't silent, but the words say the section may cross itself, and there is nothing a maker can change but the
+  start. Swarf passes the failure on.
+- **Example:** the rectangle (-13.8294, -13.3462, 12.4751), (-15.0222, 6.2826, 16.1202), (-20.2314, 7.5341, 7.6764),
+  (-19.0386, -12.0947, 4.0312), which is a 20 × 10 face of a 40 × 20 × 10 box turned 33° about (0.3, 1, 0.2). A disc of
+  radius 1 is swept round it, corners round, from a point some way along from the first corner:
+  - Run in that order: 187.351016 mm³ from each of 14 starts.
+  - Run the other way: the same from most starts, but it fails from 0 ("Not closed"), and from 25, 53, 57 and 57.036 mm.
+    Some of those say "Invalid multi connexity".
+  - A 1.5 mm square profile builds from all of them, both ways.
+
+### 129. A sweep through several sections at a sharp corner, and small sweeps along a rail
+
+- **What:** a path with a sharp corner taken by a sweep whose section changes size, as one of a single section is; and a
+  rail that works at any size.
+- **Why:** a duct that tapers round a square bend is ordinary. Swarf refuses a cornered path with several sections
+  itself, and says to round the corner. The small case reaches a maker as a sweep that couldn't be built.
+- **Examples:**
+  - A size change across a sharp corner failed every time it was tried. *No figures were recorded.*
+  - Several sections with a rail 0.2 mm from a path 0.6 mm long give `engine.construction-error`. The same at 0.9 mm
+    works, and one section alone works at 0.3 mm.
+
+### 128. Rails and a centreline on a ring, along a hole, and with a tapered end
+
+- **What:**
+  1. `Rails` and `Centerline` with `Closed = true`. They are refused as `modeling.loft-options-conflict`. A handle that
+     is a ring needs them.
+  2. A rail along a hole's loop, not only the outer one.
+  3. A tapered end on a centreline that bends. It is refused as inexact.
+  4. A cause in the failure when a ring's first section is given again as its last: it says `modeling.loft-failed`,
+     "singular".
+- **Why:** each is refused, so nothing is silent. Swarf passes the refusals on in its own words. *No figures were
+  recorded.*
+
+### 127. A rail a rounding away from its section
+
+- **What:** a rail accepted when it crosses a section within a small tolerance, about 1e-5 mm, with the distance
+  reported; or moved on to the section, and that reported.
+- **Why:** a rail 1e-7 mm off a section is refused, so one typed with rounded figures fails. The owner prefers refusing
+  with a little slack, set by whatever Kerf 0.13.0 settles about tolerances and accuracy (22 December 2026). Swarf never
+  moves the rail; it refuses, giving the distance.
+- **Example:** a rail typed at 7.0711 for 7.0710678…, which is 0.0000455 mm off, is refused, and seven decimals pass.
+  (The slack asked for wouldn't take that one, and needn't.)
+
+### 126. Rails that meet at a point
+
+- **What:** a loft from sections to a point that isn't over their centre, along rails; and rails that meet at the point
+  not taken for rails that cross.
+- **Why:** a boat's bow, a beak and a leaning spire are all this shape. Both are refused, so neither is silent. The same
+  hull builds without rails, and with rails but no bow point. Swarf tells the maker to end on a small section instead.
+- **Examples:**
+  - Squares or discs, 2 to 4 sections, with 1, 2 or 4 rails to a point 3 mm to one side of their centre: 18 of 18
+    refused with `modeling.loft-inexact`, "no B-spline of moderate degree holds it". With the point over the centre they
+    build.
+  - Four hull sections on YZ, half-breadths 30, 38, 32 and 14, with a bow point at x = 200 and one or two rails along
+    the gunwales to it: refused every time, for three shapes of section.
+  - A point and three discs, `Smooth`, with four rails: `modeling.loft-rails-cross`, rails 1 and 2 "near (0.11, -0.41,
+    0.22)", just above the point where all four must meet. Sampled at nine places each, the two stay about 90° apart
+    round the loft. *It came from a random run, and the sizes and rails weren't recorded.*
+
+### 125. `FromWires`: a hole that touches the outline, and many holes
+
+- **What:** `ShapeFactory.FromWires` making the face where a hole touches the outline at a point, as `Subtract` does;
+  and time in proportion to the holes.
+- **Why:** the two ways of asking for one face disagree. It refuses, so it isn't silent. Swarf works round the first,
+  and refuses a band with more than 2,000 holes.
+- **Examples:**
+  - A 20 × 20 box with a hole of radius 3 whose centre is 3 from a side: refused, though `Subtract` makes the same face,
+    valid.
+  - 3,215 holes take about 10 s, and 13,745 take 143 s.
+
+### 124. Tapers of ordinary outlines that fail
+
+- **What:** the solid, for each of these. All of them fail with an error.
+- **Why:** a near-tangent fillet is what a sketch typed to four decimals gives, and a hole's corner on an edge is a
+  common way to draw a notch. Where a rounded taper fails, Swarf offers sharp corners if those build.
+- **Examples:**
+  - *A fillet not quite tangent:* with a fillet about 1e-5 radians off tangent, rounded corners at -30° fail from 0.9 of
+    the limit. With an exact fillet they build to 0.999 of it.
+  - *A hole whose corner touches an edge:* a 20 mm square with a square hole turned 45°, its corner on the edge, at -5°
+    with the hole leaning away. *The hole's size wasn't recorded.*
+  - *Two edges and one corner:* a tapered `Extrude` of an outline of two edges with one corner between them fails, and
+    the same curve in three edges works. *No figures were recorded.*
+  - *A shell of one:* a 20 mm square, 10 mm high, tapered -10° with rounded corners, then shelled 1 mm outside with
+    rounded joins, fails with `modeling.offset-failed`. With sharp joins it builds.
+
+### 123. `Offset` of a sketch fails at some distances, and works further on
+
+- **What:** an offset that works at every distance up to where the outline changes shape.
+- **Why:** Swarf offsets an outline to find how far a taper can go, and read these failures as the outline closing up,
+  so it refused good extrusions. It now counts them as unknown and lets Kerf's own taper decide. A maker's plain Offset
+  still fails.
+- **Examples:**
+  - Liberation Sans, 10 mm high, "8": fails between about 0.0005 and 0.0175, and works beyond.
+  - The hole of its "A", `JoinKind.Arc`: 0.37 and 0.45 work, 0.39 and 0.57735 don't. The outline hasn't changed shape
+    between them.
+  - A spline whose knots don't fall on exact halves: `geometry.conversion-inexact`. Knots 0, 1, 2, 3, 4 work; the same
+    cubic with knots 0, 0.048, 0.096… doesn't.
+  - A joint kinked by 1e-11 is refused, where 1e-13 passes.
+  - An end that meets the side tangentially, even only to 1e-6, going inwards: `offset.not-planar`. For example a band 2
+    wide with round ends along an ellipse 10 × 6 from 20° to 200°.
+
+### 122. A sweep whose section starts tilted to its path
+
+- **What:** a warning with the angle when the section isn't square to the path where it starts, as
+  `modeling.sweep-tilted` gives under `Up`.
+- **Why:** the solid holds less than the section's area times the path's length, by the cosine of the tilt. That is
+  right for a leaning section, but it is seldom what was meant, and nothing says so.
+- **Example:** a section tilted 60° to a straight path gives half the volume, with no diagnostic.
+
+### 121. `SurfaceLoft`: sketches, tags, and a result that closed
+
+- **What:**
+  1. `SurfaceLoft` taking a `Sketch`, as `Loft` does, so that `Tags` can be used. It takes only wires and vertices, and
+     a sketch throws `LayerArgumentException`.
+  2. A note when the surface has closed on itself. A point, a circle and a point give a closed shell called valid, with
+     a volume (9187 mm³ in the case tried), where a sheet was asked for.
+  3. `CornerPairing.DrawingOrder` settling which way open curves run. On its own it still gives
+     `modeling.loft-direction-ambiguous`, and `Seams` are needed too. (*Possibly meant; please confirm.*)
+- **Why:** Swarf gives named points as `Connectors`, each start as a seam, and refuses a closed result, pointing to
+  `Loft`.
+
+### 120. A closed sweep through several sections isn't smooth where it starts (a bug)
+
+- **What:** the same ring wherever its path starts, smooth all round; or a warning that it creases.
+- **Why:** a ring has no start, but the solid has a crease at the path's, and its volume depends on where that is.
+  Nothing says so. Swarf measures the crease on the solid and warns.
+- **Examples:** two sections on one ring:
+  - at 0 and 0.5 of the way round, 4526.86 mm³; at 0.1 and 0.6, 4169.66;
+  - at 0, 0.5 and 1, `construction.pipe-not-done`.
+  - *The ring's radius and the sections' sizes weren't recorded in the report.*
+- **Beside it:** on a closed path, a first section about 1e-14 mm before the start gives `engine.out-of-range`, for 3 of
+  150 random starts. Swarf moves that section 1e-9 mm forward.
+
+### 119. A surface written to a file for printing or viewing (a bug)
+
+- **What:** a warning from the STL writer when a shape holds faces that enclose nothing; and `doubleSided` true in glTF
+  for such faces.
+- **Why:** an STL of an open sheet can't be printed, and nothing says so. A sheet in glTF is written one-sided, so from
+  behind it isn't there. Swarf refuses to write a surface to either.
+- **Example:** any `SurfaceLoft` between two open curves, written to each.
+
+### 118. `Intersect` by a surface (withdrawn)
+
+*Withdrawn, 22 December 2026: the result isn't empty. It is the piece of the surface inside the solid, with the right area
+(400 mm² for a flat one), and a volume of 0 is right for a surface.*
+
+### 117. `Offset` gives a wrong outline, quietly (a bug)
+
+- **What:** the true outline, or a failure.
+- **Why:** the area is wrong and nothing says so. These were found by comparing areas and outlines in reviews; a maker
+  would have no sign of them.
+- **Examples:**
+  - *A gap:* a band 2 wide along the spline (0, 0), (10, 2), (20, 1), (30, 0), its sides drawn as degree-9 splines,
+    offset by -0.2: 47.56119 mm² for 47.55119, and the wire has a gap in it.
+  - *A side lost:* a hole with a Bézier side, moved in 0.15 with sharp joins, loses its line 0.5463 long. *It came from
+    a random run, and the outline's coordinates weren't recorded.*
+  - *A spur:* with rounded joins, beyond 0.095, one is left beside a slight corner. *The outline is missing here too.*
+
+### 116. `LargestTilt` is 0 for a section that tilts (a bug)
+
+- **What:** `LoftReport.Centerline.LargestTilt` giving the largest of `Tilts`, the end sections' included, and a warning
+  past a degree or so.
+- **Why:** a section tilted to the centreline builds with no warning, and the one figure meant to say so reads 0. Swarf
+  reads `Tilts` and warns.
+- **Example:** two 20 mm squares 30 mm apart, with a straight centreline leaning 18.4° from square to them.
+
+### 115. Circles drawn in between sections when a rail turns the sweep (a bug)
+
+- **What:** round sections joined without twisting between their seams, whatever the rail turns.
+- **Why:** each circle is joined to the next by where its seam was drawn. When the rail turns the frame and the circle's
+  seam hasn't turned with it, the round is drawn in half-way between them, with nothing said. Nobody can see a circle's
+  seam. Swarf turns a circle's start itself where it can.
+- **Examples**, each through two sections on a path where a rail turns the frame by the angle given:
+  - Two discs centred on the path, 30°: 2251 mm³ for 2356.
+  - A 20 × 20 bar with a 10 mm bore about the path, the second section turned with the rail, 30°: the bore loses 4.5% of
+    its volume, and is about 9.66 mm across half-way. At 35°, 6.0%.
+  - It is right at 40°, 44°, 45°, 60°, 90° and 170°, where Kerf joins the circles another way.
+
+### 114. A sweep turned to a rail: tilt and flips it doesn't mention (a bug)
+
+- **What:**
+  1. The rail's point taken in the plane square to the path, not at the same fraction of its length.
+  2. A warning with the angle when the section tilts, as `modeling.sweep-tilted` gives under `Up`.
+  3. A refusal, or a warning, when the rail passes so near the path that the section flips.
+  4. A refusal for a rail that crosses the path, which now gives `kerf.engine-fault`.
+- **Why:** the first three give a solid that is short of material or twisted over, with nothing said. Swarf makes a rail
+  of its own, paired square to the path, and measures the tilt and the turn.
+- **Examples**, `ModelSweepFrame.Rail`:
+  - A rail half as long as its path tilts the section 68.2°: 1186 mm³ for 1800.
+  - A rail beside a corner in the path tilts it 45°: 1586 for 1800.
+  - A rail that passes 0.005 mm from the path turns the section over, 180°.
+
+### 113. A sweep through several sections runs on past them, and sorts them (a bug)
+
+- **What:** a solid that ends at its first and last sections, or a report that it runs on; and a refusal, or a report,
+  when the sections are out of order along the path.
+- **Why:** an end comes out a size nobody drew, with nothing said, and a list in the wrong order gives a solid that
+  looks intended. Swarf checks the places and the order itself.
+- **Example:** a cone's two sections at 0.2 and 0.8 of the path: the solid runs the path's whole length, and its end has
+  a radius of 4.667. *The two radii weren't recorded.*
+
+### 112. A sweep through several sections swells and pinches between them (a bug)
+
+- **What:** a way to sweep without overshoot, like the loft's `NoOvershoot`; and a warning where it does, like
+  `modeling.loft-overshoot`.
+- **Why:** the solid passes through every section, but between them it can be far bigger or thinner than either
+  neighbour, down to almost nothing, and nothing says so. **It matters most for thin walls.** Swarf measures slices of
+  each solid, and three reviews in turn found shapes its check missed.
+- **Examples**, sections evenly spaced along a straight path, 30 mm long except for the discs, whose path wasn't
+  recorded:
+
+  | Sections | Made between them |
+  |---|---|
+  | discs of radius 5, 5, 5, 1, 5, 5 | radius 8.44 |
+  | discs of radius 2, 4, 4 | radius 4.25 |
+  | a strip 40 wide, 6, 6, 1, 1, 6 thick | 0.14 thick between the two of 1 |
+  | an I-beam 40 × 40 with 4 mm flanges, its web 3, 3, 0.5, 0.5, 3 | web 0.072 |
+  | a 40 × 40 bar with a 30 × 30 hole, off centre by 4, 4, 2.5, 4, 4, so a wall of 1 or more | wall 0.158 |
+  | a 200 × 10 plate with a round-bottomed slot 2 wide, leaving 3, 3, 0.5, 0.5, 3 | 0.070 |
+
+### 111. A sweep through several sections fills their holes (a bug)
+
+- **What:** the holes swept too, or a refusal.
+- **Why:** a tube comes out solid with nothing said. `ModelSweepOptions.Multisection` is documented as using the outer
+  wires, so it is as written, but a section given with a hole shouldn't lose it in silence. Swarf sweeps each hole by
+  itself and cuts it out, which is slow along a helix (100).
+- **Example:** two sections, each a ring of outer radius 4 and inner radius 2, on a straight path 30 long: 1507.96 mm³
+  for 1130.97.
+
+### 110. `Thicken` at a corner (a bug)
+
+- **What:** faces that meet at a corner thickened together: the join mitred or rounded on the outside, and trimmed on
+  the inside. Until then, a warning that says the corner was left open.
+- **Why:** each face is thickened as a slab of its own. Outside a corner that leaves a gap, and the "solid" is two
+  solids touching along a line, called valid. Inside a corner sharper than 90°, the slabs' ends stick out through the
+  other face. Nothing says so. Swarf is adding a warning of its own.
+- **Examples**, 2 mm thick, 20 mm sides:
+  - *Outside:* a box's top and one side, outwards: 1600 mm³ in two solids, where the corner filled is 1680. Joined to
+    the box, a 2 × 2 groove is left along the edge. Three faces at a vertex give three solids, 2400 for 2648.
+  - *Barely a corner:* two faces that turn by 0.003° still give two solids.
+  - *Inside:* two sides of a triangular prism, 20 a side and 20 tall, inwards: joined to the prism it should add
+    nothing, and the prism goes from 3464.10 mm³ to 3556.48.
+  - *Walls that merge:* a U 3 mm wide, thickened 2 mm inwards, joins its two walls together without a word.
+  - *Right already:* tangent faces, and the inside of a corner of 90° or more.
+
+### 109. A ring of sections joined by shape twists back in its last gap (a bug)
+
+- **What:** the ring built without the twist; or a refusal, as named points get (`modeling.loft-ring-twisted`). `Twists`
+  reported for holes as well.
+- **Why:** when the corners come back round one on, the last pair is joined another way from the rest, so the ring
+  wrings back on itself between the last section and the first. Nothing says so. Swarf compares each pair with an open
+  loft of those two sections, and refuses.
+- **Example:** four 8 mm squares stood round Z at 40 mm, turning on evenly by 90° in all, `Closed`, `Straight`,
+  `Matched`: every pair twists 22.5°, except the last, which twists 67.5°. The same two sections lofted alone twist
+  22.5°. With 8 and 12 sections the last pair twists 78.75° and 82.5°.
+
+### 108. A loft leaves out a rail and reports that it followed it (a bug)
+
+- **What:** the rail followed; or a failure, or its true `Deviation`.
+- **Why:** the solid is wrong and the report says it is right: `Deviation` is 0 and there is no diagnostic. It happens
+  when only one section isn't a point, and the rail doesn't start at a corner, or at a circle's seam. Swarf can't trust
+  the report, so it looks for each rail along the solid's own edges and refuses if one isn't there.
+- **Examples:**
+  - A 20 mm square at z = 0, the vertex (0, 0, 30), and a rail `Spline((10, 0, 0), (8, 0, 15), (0, 0, 30))`: the plain
+    pyramid, 4000 mm³, up to 2.86 mm off the rail. A rail from a corner works, and so does one with a section in
+    between.
+  - A point, a rectangle or disc, and a point, with a rail that crosses the shape off its corners.
 
 ### 107. Fuses and cuts of everyday shapes that fail
 
@@ -660,6 +933,8 @@ without saying so.** Where Swarf already works round one, the request says how, 
 - **Example:** two cubics, (0, 0) (3, 4) (6, 12) (0, 12) and (0, 12) (-6, 12) (-3, 4) (0, 0), as a hole in a box by
   `ShapeFactory.FromWires`, then `Fillet(sketch, sketch.Vertices(), 0.05)`: 1942.40 mm² becomes 1999.99. With both edges
   reversed it is right.
+- Nearby, and loud: at a smooth joint between two splines `Fillet` says the radius is too large. No radius is small enough, as
+  there is no corner there.
 
 ### 102. A spline given a tangent changes shape when it is turned (a bug)
 
@@ -687,6 +962,8 @@ without saying so.** Where Swarf already works round one, the request says how, 
 - **Examples:** a shape of three crossing tubes (15 faces) gave no answer in 4 minutes; two cones and a ring (11 faces)
   took about 110 s, then `kerf.invalid-result`; a ball, a cone and a leaning rod under a plate (13 faces) took 31 to
   42 s, then the same, though 13 other turned placements of it worked.
+- Long helical tools are slow too: four tools swept along a helix of 3 turns, cut from a bar swept along it, take about
+  4.4 s cut together, and about 27 s one after another.
 - Cutting by a ball's or cylinder's face extruded along a direction also fails at times (`boolean.builder-failed`,
   `boolean.section-edge-lost`, `kerf.invalid-result`): about 5 in 700 random cases. One body failed when scaled to 0.1
   and 0.01, and worked at 0.001 and from 10 to 1,000.
@@ -716,6 +993,7 @@ without saying so.** Where Swarf already works round one, the request says how, 
   - An extrude `Direction` in the profile's own plane throws "result vector has zero norm".
   - `Chamfer` throws on a circle's vertex, where `Fillet` leaves it alone. It also cuts flats at smooth joints, where
     `Fillet` refuses.
+  - `Chamfer` of an open sketch throws "Sequence contains no elements".
   - `Text` throws `FileNotFoundException` for a missing font file. A font could also be given as bytes, as a web app has
     no path to give.
   - `TangentAt` throws at the end of a two-point spline (request 91).
@@ -802,15 +1080,17 @@ without saying so.** Where Swarf already works round one, the request says how, 
 - **Example:** the side of `Cylinder(10, 20)`, 2 mm thick, thickens inwards for (1, 0, 0) and outwards for (-1, 0, 0). A
   flat face square to the direction is thickened all the same.
 
-### 89. `Trace` counts tight bends twice, quietly (a bug)
+### 89. `Trace` where the pen is too wide for a bend, and off the XY plane
 
-- **What:** the band a pen of that width covers, or a failure.
-- **Why:** at an arc tighter than half the width the band folds over itself and its area is counted twice, with nothing
-  said; or it fails, saying nothing useful. Off XY it gives faces on two planes, also unsaid. Swarf's Line to shape
-  builds the band itself.
-- **Example:** an arc of radius 5 traced 12 wide fails with "Unorientable shape".
-- A round end can go missing too: an arc of radius 10 whose ends are 0.001 mm apart, traced 5 mm wide with round ends, gives
-  314.154265 mm² for 314.159265.
+*Corrected, 22 December 2026: this said that tight bends are counted twice, quietly. On 0.12.1 every bend tried that is tighter
+than half the width fails instead, so it isn't a silent wrong answer.*
+
+- **What:** the band a pen of that width covers, or a failure that says the pen is too wide for the bend; and one flat sketch
+  from a flat path on any plane.
+- **Why:** the refusal gives the maker nothing to change, and a sketch whose faces lie in two planes looks like a success.
+  Swarf's Line to shape builds the band itself.
+- **Examples:** an arc of radius 5 traced 12 wide fails with "Unorientable shape". The polyline (0, 0, 0), (20, 0, 0),
+  (20, 0, 15), 2 wide, gives two faces square to each other, with nothing said.
 
 ### 88. A mirrored placement's volume and mesh disagree (a bug)
 
