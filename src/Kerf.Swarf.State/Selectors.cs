@@ -320,15 +320,14 @@ public static class Selectors
     /// at (0, 0, 10) mm"; "nothing chosen" for a curve that starts where it was made from.</summary>
     public static string Took(Expectation took)
     {
-        if (took.Places is not { Count: > 0 } places)
+        if (took.ChosenAt is not { } p)
         {
             return "nothing chosen (the curve starts where it was made or drawn from)";
         }
 
-        var p = places[took.Chosen];
         var at = string.Create(CultureInfo.InvariantCulture, $"({p[0]:0.####}, {p[1]:0.####}, {p[2]:0.####}) mm");
         return took.Types is ["meetings"]
-            ? places.Count == took.Count ? $"place {(took.Chosen + 1).ToString(CultureInfo.InvariantCulture)} of {took.Count.ToString(CultureInfo.InvariantCulture)}, at {at}" : $"one of {took.Count.ToString(CultureInfo.InvariantCulture)} places, at {at}"
+            ? $"place {(took.Chosen + 1).ToString(CultureInfo.InvariantCulture)} of {took.Count.ToString(CultureInfo.InvariantCulture)}, at {at}"
             : $"a start at {at}";
     }
 

@@ -147,6 +147,7 @@ public static class CSharpExport
             parts.Add($"Places = [{string.Join(", ", places.Select(A))}]");
             parts.Add($"Chosen = {e.Chosen.ToString(CultureInfo.InvariantCulture)}");
             parts.Add($"Run = [{string.Join(", ", e.Run.Select(n => n.ToString(CultureInfo.InvariantCulture)))}]");
+            parts.Add($"Corners = [{string.Join(", ", e.Corners.Select(A))}]");
             parts.Add($"On = [{string.Join(", ", e.On.Select(o => $"({o.Edge.ToString(CultureInfo.InvariantCulture)}, {N(o.Part)})"))}]");
         }
 

@@ -744,9 +744,11 @@ public static partial class GraphFile
 
             w.WriteEndArray();
             w.WriteNumber("chosen", expect.Chosen);
-            // The curve's edges by number, and where on them each place is: [which of them, what part of its length].
+            // The curve's edges by number, where each begins, and where on them each place is: [which of them, what part of its length].
             w.WritePropertyName("run");
             w.WriteRawValue(() => $"[{string.Join(", ", expect.Run.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)))}]", 1);
+            w.WritePropertyName("corners");
+            w.WriteRawValue(() => $"[{string.Join(", ", expect.Corners.Select(Numbers))}]", 2);
             w.WritePropertyName("on");
             w.WriteRawValue(() => $"[{string.Join(", ", expect.On.Select(o => Numbers([o.Edge, o.Part])))}]", 2);
         }
@@ -1804,11 +1806,11 @@ public static partial class GraphFile
     {
         if (aCase)
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "on", "as-made");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on", "as-made");
         }
         else
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "on");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on");
         }
 
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
@@ -1833,6 +1835,9 @@ public static partial class GraphFile
                 Chosen = Int(e, "chosen", where),
                 Run = [.. Property(e, "run", where, JsonValueKind.Array).EnumerateArray().Select(n => n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out var whole)
                     ? whole : throw new GraphFileException($"{where}: \"run\" is a list of whole numbers: the curve's edges by number, in order."))],
+                Corners = [.. Property(e, "corners", where, JsonValueKind.Array).EnumerateArray().Select(p => p.ValueKind == JsonValueKind.Array
+                    ? p.EnumerateArray().Select(c => Number(c, where)).ToArray()
+                    : throw new GraphFileException($"{where}: \"corners\" is a list of places, each three numbers: [[x, y, z], …]."))],
                 On = [.. Property(e, "on", where, JsonValueKind.Array).EnumerateArray().Select(p => p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 2 &&
                                                                                                 p[0].ValueKind == JsonValueKind.Number && p[0].TryGetInt32(out var edge)
                     ? (edge, Number(p[1], where))
@@ -1840,7 +1845,7 @@ public static partial class GraphFile
             };
         }
 
-        if (new[] { "chosen", "run", "on" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } alone)
+        if (new[] { "chosen", "run", "corners", "on" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } alone)
         {
             throw new GraphFileException($"{where}: \"{alone}\" says more of the \"places\" a node took, and it has none.");
         }

@@ -264,7 +264,14 @@ public sealed class SpaceTakenTests
         Assert.Null(Said(await Edited(made, plate, "height", Mm(9))));
         Assert.Null(Said(await Edited(made, plate, "length", Mm(76))));
         // The first tooth goes and one is added at the other end: as many as there were, but the first is another.
-        Assert.StartsWith("Which place the curve meets the face is taken has changed", Said(await Edited(made, comb, "points", Comb(-10, 10, 30).Arguments["points"])), StringComparison.Ordinal);
+        // That is also the comb moved by its own pitch, so which it is can't be told; and it is still said once the plate changes too.
+        var settled = await Filled(Linked(made));
+        var edited = settled.Replace(settled[comb.Id].WithArgument("points", Comb(-10, 10, 30).Arguments["points"]));
+        foreach (var height in new[] { 4, 5, 9 })
+        {
+            var said = Said(await Last(edited.Replace(edited[plate.Id].WithArgument("height", Mm(height)))));
+            Assert.StartsWith("Which place the curve meets the face is taken may have changed", said, StringComparison.Ordinal);
+        }
     }
 
     [Theory]
@@ -313,7 +320,144 @@ public sealed class SpaceTakenTests
         Node Numbered(Node to) => Node("point.meeting", ("curve", Ref(line)), ("face", Faces(pin, Side)), ("which", Choice("number")), ("number", Ref(to)));
         var other = await Edited([n, pin, line, Numbered(n)], n, "value", Plain(2));
         At(8, 0, 15, other);
-        Assert.Equal("Which place the curve meets the face is taken has changed: it is at (8, 0, 15) mm, not the one that was at (-8, 0, 15) mm when this was made.", Said(other));
+        Assert.Equal("Which place the curve meets the face is taken has changed: it is now number 2 along the curve, at (8, 0, 15) mm, not number 1, which was at (-8, 0, 15) mm when this was made.", Said(other));
+
+        // And whatever else the edit changes: the pin moved by its own width, so that the other side is where this one was.
+        foreach (var by in new[] { -16, -14, -20, 5 })
+        {
+            var (slid, number) = (Moved(pin, 0, 0, 0), Node("value.number", ("value", Plain(1)), ("kind", Choice("number"))));
+            var settled = await Filled(Linked(number, pin, slid, line, Node("point.meeting", ("curve", Ref(line)), ("face", Faces(slid, Side)), ("which", Choice("number")), ("number", Ref(number)))));
+            var edited = settled.Replace(settled[number.Id].WithArgument("value", Plain(2)));
+            Assert.Contains("now number 2 along the curve", Said(await Last(edited.Replace(edited[slid.Id].WithArgument("by", Vector(by, 0, 0))))), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData(4, 6)]
+    [InlineData(3, 4)]
+    [InlineData(2, 1)]
+    public async Task A_number_that_changes_with_the_faces_size_is_said(double was, double now)
+    {
+        // The third review's case: one parameter for which tooth, and how long and thick the plate is.
+        var n = Node("value.number", ("value", Plain(was)), ("kind", Choice("number")));
+        var comb = Polyline("open", [.. Enumerable.Range(0, 8).SelectMany(k => new[] { (-35.0 + (k * 10), 0.0, k % 2 == 0 ? 20.0 : -20), (-35.0 + (k * 10), 0.0, k % 2 == 0 ? -20.0 : 20) })]);
+        var plate = Node("part.box", ("length", Expression(Mm(200), "+", Expression(Ref(n), "×", Mm(20)))), ("width", Mm(40)), ("height", Expression(Mm(4), "+", Expression(Ref(n), "×", Mm(1)))));
+        var point = Node("point.meeting", ("curve", Ref(comb)), ("face", Faces(plate, Top)), ("which", Choice("number")), ("number", Ref(n)));
+        Assert.Contains($"now number {now} along the curve", Said(await Edited([n, comb, plate, point], n, "value", Plain(now))), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("first", 0)]
+    [InlineData("last", 0)]
+    [InlineData("first", 3)]
+    public async Task A_curve_run_the_other_way_is_said_until_it_is_put_back(string which, double aside)
+    {
+        // Ends swapped, or a polyline's points listed backwards: then other edits, none of which puts it right.
+        foreach (var points in new[] { new[] { (-30.0, 0.0), (30, 0) }, [(-40, 0), (-20, 5), (20, 5), (40, 0)] })
+        {
+            Node Path(bool back, double by) => Polyline("open", [.. (back ? points.Reverse() : points).Select(p => (p.Item1, p.Item2 - by, 15.0))]);
+            var (pin, path) = (Pin(16, 30), Path(false, 0));
+            var settled = await Filled(Linked(pin, path, Meeting(Ref(path), Faces(pin, Side), which)));
+            Graph Now(Node path2, double diameter) => settled.Replace(settled[path.Id].WithArgument("points", path2.Arguments["points"])).Replace(settled[pin.Id].WithArgument("diameter", Mm(diameter)));
+            foreach (var diameter in new[] { 16, 18, 16, 21 })
+            {
+                Assert.StartsWith("Which place the curve meets the face is taken may have changed", Said(await Last(Now(Path(true, aside), diameter))), StringComparison.Ordinal);
+            }
+
+            Assert.Null(Said(await Last(Now(Path(false, aside), 18))));
+            Assert.Null(Said(await Last(Now(Path(false, 0), 16))));
+        }
+    }
+
+    [Fact]
+    public async Task A_typed_curve_and_its_face_turned_as_one_say_nothing()
+    {
+        // The line typed again as it lies once turned by 120 degrees, and the slab turned with it. The slab alone, or the line
+        // alone, is another matter.
+        static Node Line(double degrees)
+        {
+            var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+            Argument At(double x, double y) => Vector((cos * x) - (sin * y), (sin * x) + (cos * y), 0);
+            return Node("curve.polyline", ("points", new ArgumentList([At(-30, 4), At(30, 4)])), ("ends", Choice("open")));
+        }
+
+        var (box, line) = (Box(20, 60, 60), Line(0));
+        var hole = Pin(12, 100);
+        var ring = Node("op.cut", ("target", Ref(box)), ("tool", Ref(hole)));
+        var turned = Turned(ring, "Z", 0);
+        var settled = await Filled(Linked(box, hole, ring, turned, line, Meeting(Ref(line), Faces(turned, Side), "first")));
+        async Task<string?> After(double lineBy, double slabBy) => Said(await Last(
+            settled.Replace(settled[line.Id].WithArgument("points", Line(lineBy).Arguments["points"])).Replace(settled[turned.Id].WithArgument("angle", Deg(slabBy)))));
+        Assert.Null(await After(120, 120));
+        Assert.Null(await After(40, 40));
+        Assert.NotNull(await After(180, 0));
+    }
+
+    // ----- Loops of one edge
+
+    private static Node Smooth(params (double X, double Y)[] points) => Node("curve.spline", ("points", new ArgumentList([.. points.Select(p => (Argument)Vector(p.X, p.Y, 0))])), ("ends", Choice("closed")));
+
+    private static readonly (double X, double Y)[] Egg = [(33.3, -0.9), (10, 8), (-20, 6), (-20, -6), (10, -8)];
+
+    private static (double, double)[] Lobes(double lower) => [(0, 0), (lower, 0), (lower, 10), (10, 12), (10, 28), (40, 30), (40, 40), (0, 40)];
+
+    [Fact]
+    public async Task A_loop_of_one_smooth_edge_that_starts_elsewhere_on_it_says_so_and_a_round_one_has_no_elsewhere()
+    {
+        async Task<string?> Says((double, double)[] was, (double, double)[] now, bool raised)
+        {
+            var spline = Smooth(was);
+            var regions = Node("sketch.regions", ("curves", Ref(spline)));
+            var plate = Node("op.extrude", ("profile", Ref(regions)), ("distance", Mm(10)), ("result", Choice("new")));
+            return Said(await Edited(raised ? [spline, regions, plate, Along(Edges(plate, Top), 0)] : [spline, regions, Along(Ref(regions), 0)], spline, "points", Smooth(now).Arguments["points"]));
+        }
+
+        static (double, double)[] Turned((double X, double Y)[] points, double degrees)
+        {
+            var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+            return [.. points.Select(p => ((cos * p.X) - (sin * p.Y), (sin * p.X) + (cos * p.Y)))];
+        }
+
+        foreach (var raised in new[] { false, true })
+        {
+            foreach (var (was, now) in new[] { (Lobes(30), Lobes(50)), (Lobes(38), Lobes(42)), (Egg, Turned(Egg, 90)), (Egg, Turned(Egg, 180)) })
+            {
+                Assert.Contains("can't be told", await Says(was, now, raised), StringComparison.Ordinal);
+            }
+
+            // Resized, moved, or turned a little: it still starts at its point, or near it.
+            foreach (var now in new (double, double)[][] { [.. Egg.Select(p => (p.X * 1.5, p.Y * 1.5))], [.. Egg.Select(p => (p.X * 1.3, p.Y))], [.. Egg.Select(p => (p.X, p.Y * 1.4))], [.. Egg.Select(p => (p.X - 70, p.Y + 9))], Turned(Egg, 20), Turned(Egg, -20) })
+            {
+                Assert.Null(await Says(Egg, now, raised));
+            }
+
+            Assert.Null(await Says(Lobes(30), Lobes(34), raised));
+        }
+    }
+
+    [Fact]
+    public async Task A_lofts_top_turned_and_enlarged_says_so_though_its_edges_keep_their_numbers()
+    {
+        // The third review's case: a loft joins corners by shape, so the edges of a turned section take one another's numbers.
+        static Node Section(double z, double size, double degrees)
+        {
+            var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+            return Polyline("closed", [.. new[] { (0.0, 0.0), (size, 0), (size * 1.2, size * 0.6), (0, size * 0.5) }.Select(p => (Math.Round((cos * p.Item1) - (sin * p.Item2), 6), Math.Round((sin * p.Item1) + (cos * p.Item2), 6), z))]);
+        }
+
+        foreach (var ruled in new[] { true, false })
+        {
+            var (low, high) = (Section(0, 30, 0), Section(20, 20, 0));
+            var (lowRegions, highRegions) = (Node("sketch.regions", ("curves", Ref(low))), Node("sketch.regions", ("curves", Ref(high))));
+            var sections = Node("value.list").WithBlocks(Graphs.Block.Of("items", Moved(lowRegions, 0, 0, 0), Moved(highRegions, 0, 0, 0)));
+            var loft = Node("op.loft", ("sections", Ref(sections)), ("ruled", new Literal(new BooleanValue(ruled))), ("result", Choice("new")));
+            Node[] made = [low, high, lowRegions, highRegions, sections, loft, Along(Edges(loft, Top), 0)];
+            Assert.Null(Said(await Edited(made, high, "points", Section(20, 45, 0).Arguments["points"])));
+            foreach (var degrees in new[] { 90, 180 })
+            {
+                Assert.Contains("can't be told", Said(await Edited(made, high, "points", Section(20, 45, degrees).Arguments["points"])), StringComparison.Ordinal);
+            }
+        }
     }
 
     [Theory]
@@ -434,6 +578,7 @@ public sealed class SpaceTakenTests
         var taken = settled.Nodes[^1].Taken!.Expect!;
         Assert.Equal((300, 1), (taken.Count, taken.Places!.Count));
         Assert.Empty((await Last(settled)).Warnings);
+        Assert.Equal(299, taken.Chosen);
         Assert.StartsWith("The curve now meets the face 280 times, not 300 times", Said(await Edited(made, helix, "height", Mm(140))), StringComparison.Ordinal);
     }
 
@@ -453,6 +598,7 @@ public sealed class SpaceTakenTests
         }
 
         Refuses("\"chosen\": 0", "\"chosen\": 3", "there is no 3");
+        Refuses("\"corners\": [[", "\"corners\": [[0, 0, 0], [", "\"corners\" is where each of");
         Refuses("\"open\"", "\"closed\"", "it holds 8 places");
         Refuses("\"open\"", "\"line\"", "its one type is");
         Refuses("\"taken\"", "\"took\"", "unknown field \"took\"");

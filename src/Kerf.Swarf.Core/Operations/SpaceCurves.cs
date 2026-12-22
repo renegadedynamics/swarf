@@ -653,10 +653,11 @@ public static class SpaceCurves
         Course course, params System.Collections.Generic.IReadOnlyList<double> distances)
     {
         var (run, into) = course.FromStart();
+        // A circle's own end is no place on it that a maker could tell from another: it is counted from where the curve starts.
+        into = run.Count == 1 && run[0].Edge.GeometryKind == GeometryKind.Circle ? 0 : into;
         (int Edge, double Part) On(double distance)
         {
-            // One closed edge has no corner to count from: from where the curve starts.
-            var left = run.Count == 1 ? distance : (distance + into) % course.Length;
+            var left = course.Closed ? (distance + into) % course.Length : distance;
             for (var k = 0; k < run.Count; k++)
             {
                 if (left <= run[k].Length || k == run.Count - 1)

@@ -947,7 +947,7 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: it holds {wanted} places ({kind}), each three finite numbers, not {places.Count}.");
             }
 
-            if (expect.Chosen < 0 || expect.Chosen > 0 && (kind != "meetings" || expect.Chosen >= places.Count))
+            if (expect.Chosen < 0 || expect.Chosen > 0 && (kind != "meetings" || expect.Chosen >= expect.Count))
             {
                 throw new GraphFileException($"{remembered}: \"chosen\" says which of its places it took, counted from 0, and there is no {expect.Chosen}.");
             }
@@ -955,6 +955,13 @@ internal static class GraphCheck
             if (expect.Run.Any(n => n is 0 or int.MinValue) || expect.Run.Select(Math.Abs).Distinct().Count() < expect.Run.Count || kind == "made" && expect.Run.Count > 0)
             {
                 throw new GraphFileException($"{remembered}: \"run\" is the curve's edges by number, each once, counted from 1 and negative where it runs against the edge's own way; none for \"made\".");
+            }
+
+            // A closed curve has as many corners as edges, an open one the end of its last besides; none where its edges have no numbers.
+            var (edges, corners) = (expect.Run.Count, expect.Corners.Count);
+            if (expect.Corners.Any(p => !Three(p)) || (edges == 0 ? corners != 0 : corners != edges + (kind == "open" ? 1 : 0) && !(kind == "meetings" && corners == edges + 1)))
+            {
+                throw new GraphFileException($"{remembered}: \"corners\" is where each of \"run\"'s edges begins, and for an open curve where the last ends, each three finite numbers.");
             }
 
             var on = kind == "meetings" ? places.Count : kind == "made" ? 0 : 1;

@@ -94,6 +94,7 @@
           "places": [],
           "chosen": 0,
           "run": [],
+          "corners": [],
           "on": []
         }
       }

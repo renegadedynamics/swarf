@@ -13,8 +13,8 @@ namespace Kerf.Swarf.Core.Tests;
 /// <summary>
 /// Many random edits of closed loops of picked edges, each checked against the corner of the part the loop truly starts at,
 /// known from how the shape was made: a start that moves to another corner, or a loop that turns to run the other way, is
-/// always said. How many edits that move nothing are said too is counted, and held down, as a warning that comes for nothing
-/// teaches a maker to pass over it. (The second review of points and curves in space found 1,364 of 1,604 such moves silent.)
+/// always said; and nothing is stated that isn't so: where the start did stay, at most that it can't be told. How many edits that
+/// move nothing are said too is counted, and held down, as a warning that comes for nothing teaches a maker to pass over it. (The second review of points and curves in space found 1,364 of 1,604 such moves silent.)
 /// </summary>
 [Kerf.Swarf.Tests.RunsLong(20, "Hundreds of edits a case, each worked out three times: a minute in all on a loaded machine (22 December 2026).")]
 public sealed class SpaceStartSweepTests
@@ -45,9 +45,11 @@ public sealed class SpaceStartSweepTests
     }
 
     // A plate 10 thick, by its corners, whose top is run round; or, not raised, the sketch's own outline.
-    private static Made Plate(Point3D[] corners, bool raised = true)
+    // Its points may be listed from another corner, or backwards: the same plate, its edges numbered otherwise.
+    private static Made Plate(Point3D[] corners, bool raised = true, int from = 0, bool back = false)
     {
-        var line = Polygon(corners.Select(c => new Point3D(c.X, c.Y, 0)));
+        var listed = corners.Skip(from).Concat(corners.Take(from));
+        var line = Polygon((back ? listed.Reverse() : listed).Select(c => new Point3D(c.X, c.Y, 0)));
         var regions = Node("sketch.regions", ("curves", Ref(line)));
         return raised ? new([line, regions, Node("op.extrude", ("profile", Ref(regions)), ("distance", Mm(10)), ("result", Choice("new")))], Top, [.. corners.Select(c => new Point3D(c.X, c.Y, 10))])
             : new([line, regions], "", [.. corners.Select(c => new Point3D(c.X, c.Y, 0))]);
@@ -79,12 +81,17 @@ public sealed class SpaceStartSweepTests
                    [.. At(5, (-length / 2, -width / 2), (length / 2, -width / 2), (length / 2, width / 2), (-length / 2, width / 2)).Select(p => Turn(p, axis, turn) + new Vector3D(x, 0, 0))]);
     }
 
-    private static Made Eased(double length, double width, double radius, bool eased)
+    // A box with some of its upright corners rounded, never the one the loop starts at, as its corners are listed.
+    private static Made Eased(double length, double width, double radius, params int[] eased)
     {
-        // The corner towards -X and -Y rounded, or not: never the one the loop starts at.
         var box = Box(length, width, 10);
-        var fillet = Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".ParallelTo(Axis.Z).GroupBy(Axis.X).First().GroupBy(Axis.Y).First()")), ("radius", Mm(radius))) with { Suppressed = !eased };
-        return new([box, fillet], Top, At(5, (-length / 2, -width / 2), (length / 2, -width / 2), (length / 2, width / 2), (-length / 2, width / 2)));
+        var nodes = new List<Node> { box };
+        foreach (var (k, steps) in new[] { (0, ".GroupBy(Axis.X).First().GroupBy(Axis.Y).First()"), (1, ".GroupBy(Axis.X).Last().GroupBy(Axis.Y).First()"), (3, ".GroupBy(Axis.X).First().GroupBy(Axis.Y).Last()") })
+        {
+            nodes.Add(Node("op.fillet", ("edges", Select("select.edges", Ref(nodes[^1]), ".ParallelTo(Axis.Z)" + steps)), ("radius", Mm(radius))) with { Suppressed = !eased.Contains(k) });
+        }
+
+        return new([.. nodes], Top, At(5, (-length / 2, -width / 2), (length / 2, -width / 2), (length / 2, width / 2), (-length / 2, width / 2)));
     }
 
     private static int Corner(Made made, Point3D at) => Enumerable.Range(0, made.Corners.Length).MinBy(k => made.Corners[k].DistanceTo(at));
@@ -135,10 +142,13 @@ public sealed class SpaceStartSweepTests
 
     private static bool Says(Value value) => value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && w.Message.StartsWith("The ", StringComparison.Ordinal));
 
+    // Something stated of the start, and not only that it can't be told.
+    private static bool States(Value value) => Says(value) && !value.Warnings.Any(w => w.Message.StartsWith("The ", StringComparison.Ordinal) && w.Message.Contains("can't be told", StringComparison.Ordinal));
+
     private static async Task Sweep(int edits, double harmless, Func<Random, (Made Was, Made Now)> make)
     {
         var random = new Random(20261222);
-        var (moved, still, warned) = (0, 0, 0);
+        var (moved, still, warned, stated) = (0, 0, 0, 0);
         var silent = new List<string>();
         for (var k = 0; k < edits; k++)
         {
@@ -150,10 +160,12 @@ public sealed class SpaceStartSweepTests
             {
                 still++;
                 warned += says ? 1 : 0;
+                Assert.False(States(after), $"It starts where it did, and yet: {string.Join("; ", after.Warnings.Select(w => w.Message))}");
                 continue;
             }
 
             moved++;
+            stated += States(after) ? 1 : 0;
             if (!says)
             {
                 silent.Add($"{string.Join(" ", was.Corners)} => {string.Join(" ", now.Corners)}");
@@ -165,7 +177,7 @@ public sealed class SpaceStartSweepTests
             }
         }
 
-        TestContext.Current.TestOutputHelper?.WriteLine($"{edits} edits: {moved} moved the start, {silent.Count} of them silent; {still} didn't, {warned} of them said.");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{edits} edits: {moved} moved the start, {silent.Count} of them silent, {stated} stated and {moved - stated - silent.Count} \"can't be told\"; {still} didn't, {warned} of them \"can't be told\", none stated.");
         Assert.True(silent.Count == 0, $"{silent.Count} of {moved} moved without a word: {string.Join("; ", silent.Take(5))}");
         Assert.True(moved > edits / 20, $"Only {moved} of {edits} edits moved the start, so they try nothing.");
         Assert.True(warned <= harmless * still, $"{warned} of {still} edits that moved nothing were said.");
@@ -198,11 +210,21 @@ public sealed class SpaceStartSweepTests
     });
 
     [Fact]
-    public Task Polygons_whose_corners_move() => Sweep(800, 0, r =>
+    public Task Polygons_whose_corners_move() => Sweep(800, 0.005, r =>
     {
         var (n, x, y, by) = (r.Next(3, 9), r.Next(20, 100), r.Next(10, 100), new[] { 0.02, 0.1, 0.25 }[r.Next(0, 3)]);
         var was = Enumerable.Range(0, n).Select(k => (k + (0.5 * r.NextDouble())) * Math.Tau / n).Select(a => (X: Math.Round(x * Math.Cos(a), 2), Y: Math.Round(y * Math.Sin(a), 2))).ToArray();
         return (Plate(At(0, was)), Plate(At(0, [.. was.Select(p => (p.X + Between(r, -by * x, by * x), p.Y + Between(r, -by * y, by * y)))])));
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Outlines_whose_points_are_listed_afresh_and_resized(bool raised) => Sweep(400, 1, r =>
+    {
+        // Each edge takes another's number, and now and then all of them the numbers they would have had for another start.
+        Point3D[] One() => At(0, Bracket(r.Next(12, 80), r.Next(12, 80), r.Next(3, 11), r.Next(30, 80)));
+        return (Plate(One(), raised), Plate(One(), raised, r.Next(0, 8), r.Next(0, 2) == 0));
     });
 
     [Fact]
@@ -250,19 +272,21 @@ public sealed class SpaceStartSweepTests
         // place taken is on says whether it is the one it was.
         var random = new Random(20261222);
         var (moved, still, warned) = (0, 0, 0);
-        for (var k = 0; k < 400; k++)
+        for (var k = 0; k < 800; k++)
         {
             var (thick, high) = (random.Next(3, 11), random.Next(30, 80));
             var which = new[] { "first", "last", "number" }[random.Next(0, 3)];
             (Made Plate, Node Box, Node Wall, Point3D[] Corners) One()
             {
                 var corners = At(10, Bracket(random.Next(15, 80), random.Next(15, 80), thick, high));
-                var box = Box(100, 400, 60);
+                var box = Box(100, random.Next(0, 2) == 0 ? 400 : random.Next(400, 500), 60);
                 return (Plate(corners), box, Moved(box, random.Next(12, 60) + 50.5, 0, 0), corners);
             }
 
             var (was, now) = (One(), One());
-            var number = random.Next(1, 3);
+            // The number changed too, a time in three: then it is another place, but for a few that come to the same edge.
+            var number = random.Next(1, 5);
+            var another = random.Next(0, 3) == 0 ? random.Next(1, 5) : number;
             Node Met((Made Plate, Node Box, Node Wall, Point3D[]) of) => Node("point.meeting", ("curve", Select("select.edges", Ref(of.Plate.Nodes[^1]), Top)),
                 ("face", Select("select.faces", Ref(of.Wall), ".GroupBy(Axis.X).First()")), ("which", Choice(which)), ("number", Plain(number)));
             var graph = Linked([.. was.Plate.Nodes, was.Box, was.Wall, Met(was)]);
@@ -270,7 +294,9 @@ public sealed class SpaceStartSweepTests
             var settled = await Filled(graph);
             var edited = settled.Replace(settled[was.Plate.Nodes[0].Id].WithArgument("points", now.Plate.Nodes[0].Arguments["points"]));
             edited = edited.Replace(edited[was.Wall.Id].WithArgument("by", now.Wall.Arguments["by"]));
+            edited = edited.Replace(edited[was.Box.Id].WithArgument("width", now.Box.Arguments["width"]));
             var last = graph.Nodes[^1].Id;
+            edited = edited.Replace(edited[last].WithArgument("number", Plain(another)));
             if ((await new Evaluator().Evaluate(settled, token))[last] is not VectorValue before || (await new Evaluator().Evaluate(edited, token))[last] is not VectorValue after)
             {
                 continue; // it misses both arms, or there is no second place
@@ -278,7 +304,9 @@ public sealed class SpaceStartSweepTests
 
             int Edge(Point3D[] c, VectorValue v) => Enumerable.Range(0, c.Length).Single(e =>
                 Math.Abs(c[e].Y - v.Y) < 1e-6 && Math.Abs(c[(e + 1) % c.Length].Y - v.Y) < 1e-6);
+            var renumbered = which == "number" && another != number;
             var says = after.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && !w.Message.StartsWith("Curve:", StringComparison.Ordinal) && !w.Message.StartsWith("Face:", StringComparison.Ordinal));
+            Assert.True(says || !renumbered, $"{number} made {another}, and nothing said.");
             if (Edge(was.Corners, before) != Edge(now.Corners, after))
             {
                 moved++;
@@ -287,7 +315,7 @@ public sealed class SpaceStartSweepTests
             else
             {
                 still++;
-                warned += says && !after.Warnings.Any(w => w.Message.StartsWith("The curve now meets the face", StringComparison.Ordinal)) ? 1 : 0;
+                warned += says && !renumbered && !after.Warnings.Any(w => w.Message.StartsWith("The curve now meets the face", StringComparison.Ordinal)) ? 1 : 0;
             }
         }
 
@@ -300,13 +328,32 @@ public sealed class SpaceStartSweepTests
     [InlineData(0.5)]
     [InlineData(2)]
     [InlineData(5)]
-    public async Task Another_corner_rounded_is_no_other_start(double radius)
+    public async Task Corners_rounded_elsewhere_never_say_that_the_start_moved(double radius)
     {
-        // One more edge in the loop leaves only its shape to tell it by, which is plainly where it was.
+        // The start stays where it is in each of these, but the loop's edges are renumbered. A rectangle is the same turned round, so
+        // that it lies where it did proves nothing: that it can't be told is all there is to say.
         foreach (var (length, width) in new[] { (40.0, 20.0), (30, 30), (25, 60) })
         {
-            var (_, after, _) = await Edit(Eased(length, width, radius, eased: false), Eased(length, width, radius, eased: true));
-            Assert.False(Says(after), string.Join("; ", after.Warnings.Select(w => w.Message)));
+            foreach (var (was, now) in new[] { (new int[0], new[] { 0 }), ([0], [3]), ([0], [1]), ([3], [0]), ([1], [0]), ([0, 1], [1, 3]) })
+            {
+                var (_, after, _) = await Edit(Eased(length, width, radius, was), Eased(length, width, radius, now));
+                Assert.False(States(after), string.Join("; ", after.Warnings.Select(w => w.Message)));
+            }
         }
+    }
+
+    [Fact]
+    public async Task A_warning_isnt_cleared_by_a_feature_added_elsewhere()
+    {
+        // Turned by half, so that it starts at the opposite corner; then a corner rounded, which numbers the edges afresh.
+        var (box, turned) = (Box(40, 20, 10), default(Node)!);
+        turned = Turned(box, "Z", 0);
+        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(40)));
+        var cut = Node("op.cut", ("target", Ref(turned)), ("tool", Ref(pin))) with { Suppressed = true };
+        var settled = await Filled(Linked(box, turned, pin, cut, Node("curve.of-edges", ("edges", Select("select.edges", Ref(cut), ".Where(GeomType.Line)" + Top)))));
+        var half = settled.Replace(settled[turned.Id].WithArgument("angle", Deg(180)));
+        Assert.True(Says(await Last(half)));
+        Assert.True(Says(await Last(half.Replace(half[cut.Id] with { Suppressed = false }))));
+        Assert.False(Says(await Last(settled)));
     }
 }

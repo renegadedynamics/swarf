@@ -83,8 +83,12 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// </summary>
     public System.Collections.Generic.IReadOnlyList<double[]>? Places { get; init; }
 
-    /// <summary>Of <see cref="Places"/>, the one chosen: 0 for a run, its start.</summary>
+    /// <summary>Of <see cref="Places"/>, the one chosen: 0 for a run, its start. Which of all the meetings there were, from 0,
+    /// where they are too many to hold and only that one is.</summary>
     public int Chosen { get; init; }
+
+    /// <summary>Where the one chosen is; null where there is none.</summary>
+    public double[]? ChosenAt => Places is not { Count: > 0 } places ? null : places.Count == 1 ? places[0] : places[Chosen];
 
     /// <summary>
     /// The curve's edges in order from its start, each by its number among those of the shape they were picked on, counted from
@@ -94,9 +98,16 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// </summary>
     public System.Collections.Generic.IReadOnlyList<int> Run { get; init; } = [];
 
+    /// <summary>
+    /// Where each of <see cref="Run"/>'s edges begins, the way the curve goes, and for an open curve where its last ends. An edge
+    /// may be given another's number (points listed afresh, a part made another way), so the numbers alone prove nothing: they
+    /// are believed only where the edges numbered alike also lie alike.
+    /// </summary>
+    public System.Collections.Generic.IReadOnlyList<double[]> Corners { get; init; } = [];
+
     /// <summary>Where on <see cref="Run"/> each of <see cref="Places"/> is (for a run, only its start): which of its edges, from
-    /// 0, and what part of its length along it, the way the curve goes (round one closed edge, which has no corner to count
-    /// from, from where the curve starts).</summary>
+    /// 0, and what part of its length along it, the way the curve goes. Round one closed edge it is counted from the edge's own
+    /// end, or on a circle, whose own end is no place on it a maker could tell, from where the curve starts.</summary>
     public System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On { get; init; } = [];
 
     // For a run worked out now: its places as they would be, had it started elsewhere or run the other way. Never stored.
@@ -152,14 +163,26 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         int[] run = [.. course.Run.Select((r, k) => (of is null ? k : Measures.For(of, false).IndexOf(r.Edge.AsShape())) + 1 is var n && r.Down ? -n : n)];
         // Beyond the most remembered one by one, the chosen place alone, with how many there were.
         var on = many ? [course.On[chosen]] : course.On;
+        // An edge that isn't the shape's own has no number, and then none is any use.
+        run = run.Contains(0) || run.Select(Math.Abs).Distinct().Count() < run.Length ? [] : run;
+        var length = course.Run.Sum(r => r.Edge.Length);
+        var open = run.Length > 0 && course.At(0).DistanceTo(course.At(length)) >= 1e-4;
+        var corners = new System.Collections.Generic.List<double[]>();
+        var along = -course.Into;
+        for (var k = 0; k < run.Length + (open ? 1 : 0); k++)
+        {
+            corners.Add(At(course.At(along < 0 ? along + length : Math.Min(along, length))));
+            along += k < run.Length ? course.Run[k].Edge.Length : 0;
+        }
+
         return new Expectation(kind == "meetings" ? places.Count : 1, [kind])
         {
             Shape = Extent.Of(shape is null || shape.IsEmpty ? null : Boxes.Of(shape).Known).Rounded(),
             Mean = shape is not null && Measures.For(shape, false).Mean is { } mean ? [.. mean.Select(Round)] : [0, 0, 0],
             Places = many ? [At(places[chosen])] : [.. places.Select(At)],
-            Chosen = many ? 0 : chosen,
-            // An edge that isn't the shape's own has no number, and then none is any use.
-            Run = run.Contains(0) || run.Select(Math.Abs).Distinct().Count() < run.Length ? [] : run,
+            Chosen = chosen,
+            Run = run,
+            Corners = corners,
             On = [.. on.Select(o => (o.Edge, Math.Clamp(Math.Round(o.Part, 6), 0, 1)))],
             _others = [.. others.Select(o => o.Select(At).ToArray())],
             _course = ([.. course.Run.Select(r => r.Edge.Length)], course.Into, course.At, of is null),
@@ -181,17 +204,17 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     /// <summary>
     /// How what a rule took differs from what was remembered, or null where it is shown to be the same: anything else is said,
-    /// that it can't be told included.
+    /// that it can't be told included, and nothing is said as a fact that isn't shown.
     /// <para>
-    /// Which corner of the part a run starts at, and which way it goes, is told by its edges (<see cref="Run"/>): the same edges in
-    /// the same order, however long each is now and wherever the part is. Their lengths and places can't tell it, as an edit that
-    /// moves the start changes them too. Where the edges aren't numbered as they were (one was added, a corner rounded), it is
-    /// the same only where the run is plainly where it was, or is the same shape and fits itself no other way.
+    /// Which corner of the part a run starts at, and which way it goes, is told by its edges twice over: by their numbers
+    /// (<see cref="Followed"/>), and by how the edges so numbered lie (<see cref="Lies"/>). Neither will do alone. An edit that moves
+    /// the start changes the lengths and places too, so no measuring tells it; and an edit that makes the part another way may
+    /// give each edge another's number. Where the numbers are lost (a hole or a rounded corner added), it is the same only
+    /// where the run is plainly where it was, or its edges are in the same order and lie so and no other way.
     /// </para>
     /// <para>
-    /// A meeting is the same where there are as many, and it is on the same part of the curve (the one chosen now is nearest, along
-    /// the curve, to where the one chosen then is on it now, and the other way about) or, the face having moved, on the same
-    /// part of the face, by the ways its shape could have changed (<see cref="Frames"/>).
+    /// A meeting is the same where there are as many, it is the same one counted along the curve, and the curve, told as above, has
+    /// it on the same part of its edges or, the face having moved, on the same part of the face (<see cref="Frames"/>).
     /// </para>
     /// </summary>
     private string? PlacesDiffer(Expectation now)
@@ -226,38 +249,51 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     private static double[] Xyz(Kerf.Geometry.Point3D p) => [p.X, p.Y, p.Z];
 
-    private string? OpenDiffers(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places) =>
-        (Followed(now) is { Numbered: true, Other: { } other } ? !other : Told(now, old, places)) switch
+    private string? OpenDiffers(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places)
+    {
+        var unsure = Distance(old[0], places[0]) <= Frames.Fine ? $"The curve still starts at {Mm(places[0])}, but its part has changed since this was made: whether it runs the same way along its edges can't be told."
+            : $"The curve now runs from {Mm(places[0])} to {Mm(places[^1])}, where it ran from {Mm(old[0])} to {Mm(old[^1])} when this was made: whether that is the same way along its edges can't be told.";
+        if (Followed(now) is not { Other: { } other } run)
         {
-            true => null,
-            false => $"The curve now runs the other way along its edges: it starts at {Mm(places[0])}, the end it ended at when this was made ({Mm(old[^1])} then).",
-            _ => $"The curve now runs from {Mm(places[0])} to {Mm(places[^1])}, where it ran from {Mm(old[0])} to {Mm(old[^1])} when this was made: whether that is the same way along its edges can't be told.",
-        };
+            return InPlace(now, old, places) ? null : unsure;
+        }
+
+        var (alike, alone) = Lies(now, run.At, other);
+        if (!run.Numbered)
+        {
+            return !other && (alone || InPlace(now, old, places)) ? null : unsure;
+        }
+
+        return other && alone ? $"The curve now runs the other way along its edges: it starts at {Mm(places[0])}, the end it ended at when this was made ({Mm(old[^1])} then)."
+            : other || !alike ? unsure : null;
+    }
 
     private string? LoopDiffers(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places)
     {
-        var unsure = $"The loop now starts at {Mm(places[0])}. It started at {Mm(old[0])} when this was made, and whether that is the same place on the part can't be told.";
-        if (Followed(now) is not { Numbered: true, Other: { } other } run || now._course is not { } course)
+        var unsure = Distance(old[0], places[0]) <= Frames.Fine ? $"The loop still starts at {Mm(places[0])}, but its part has changed since this was made: whether that is the same place on the part can't be told."
+            : $"The loop now starts at {Mm(places[0])}. It started at {Mm(old[0])} when this was made, and whether that is the same place on the part can't be told.";
+        if (Followed(now) is not { Other: { } other } run || now._course is not { } course)
         {
-            return Told(now, old, places) == true ? null : unsure;
+            return InPlace(now, old, places) ? null : unsure;
         }
 
-        // Where the place it started from is now, round the loop from where it starts now. One closed edge has no corner to
-        // start from: it starts at its furthest point, wherever that is on it.
-        if (Run.Count > 1)
+        // Where the place it started from is now, round the loop from where it starts now. A start part-way along an edge (a slot's
+        // rounded end) moves a little along it as the part is turned or resized, and more so round one smooth edge.
+        var (start, length) = (Position(course, run.At[On[0].Edge], On[0].Part, other), course.Lengths.Sum());
+        var one = Run.Count == 1;
+        var most = one ? length / 16 : On[0].Part == 0 && now.On[0].Part == 0 ? Frames.Fine : Math.Min(length / 100, course.Lengths[run.At[On[0].Edge]] / 4);
+        var moved = Math.Min(start, length - start) > most;
+        var (alike, alone) = Lies(now, run.At, other);
+        if (moved || other)
         {
-            var (start, length) = (Position(course, run.At[On[0].Edge], On[0].Part, other), course.Lengths.Sum());
-            // A start part-way along an edge (a slot's rounded end) moves a little along it as the part is turned or resized.
-            var most = On[0].Part == 0 && now.On[0].Part == 0 ? Frames.Fine : Math.Min(length / 100, course.Lengths[run.At[On[0].Edge]] / 4);
-            if (Math.Min(start, length - start) > most)
-            {
-                return $"The loop now starts at {Mm(places[0])}: the place it started from when this was made ({Mm(old[0])} then) is now at {Mm(Xyz(course.At(start)))}.";
-            }
+            return !run.Numbered || !alone || moved && one ? unsure
+                : moved ? $"The loop now starts at {Mm(places[0])}: the place it started from when this was made ({Mm(old[0])} then) is now at {Mm(Xyz(course.At(start)))}."
+                : $"The loop now runs the other way round from its start at {Mm(places[0])}.";
         }
 
-        if (other)
+        if (one ? !alike : run.Numbered ? !alike : !alone && !InPlace(now, old, places))
         {
-            return $"The loop now runs the other way round from its start at {Mm(places[0])}.";
+            return unsure;
         }
 
         // Its edges say it is the same, and its shape that it was turned (a box whose two sides changed places): which can't be told.
@@ -266,47 +302,226 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     private string? MeetingDiffers(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places)
     {
+        // Beyond the most kept one by one, only the chosen place is held.
+        var (was, at) = (ChosenAt!, now.ChosenAt!);
         if (now.Count != Count)
         {
-            return $"The curve now meets the face {Times(now.Count)}, not {Times(Count)} as when this was made. The place taken is at {Mm(places[now.Chosen])}; it was at {Mm(old[Chosen])}.";
+            return $"The curve now meets the face {Times(now.Count)}, not {Times(Count)} as when this was made. The place taken is at {Mm(at)}; it was at {Mm(was)}.";
         }
 
-        // Beyond the most kept one by one, only the chosen place is held, so there is nothing to tell it from.
-        if (Count <= 1 || old.Count != places.Count)
+        // Another number is another choice, made where nobody saw this one: said whatever else is so.
+        if (now.Chosen != Chosen)
+        {
+            return $"Which place the curve meets the face is taken has changed: it is now number {now.Chosen + 1} along the curve, at {Mm(at)}, not number {Chosen + 1}, which was at {Mm(was)} when this was made.";
+        }
+
+        if (Count <= 1 || Count > old.Count)
         {
             return null;
         }
 
-        bool same;
-        if (places.All(p => old.Any(o => Distance(o, p) <= Frames.Fine)) && old.All(o => places.Any(p => Distance(o, p) <= Frames.Fine)))
+        // The same places, and the one taken where it was; or the same places, and it is another of them.
+        var still = places.All(p => old.Any(o => Distance(o, p) <= Frames.Fine)) && old.All(o => places.Any(p => Distance(o, p) <= Frames.Fine));
+        var here = Distance(was, at) <= Frames.Fine;
+        var followed = Followed(now);
+        var (same, another) = (false, false);
+        if (followed is { Other: { } other } run && now._course is { } course)
         {
-            // Every place is where one was, so it is the same one only if it is where it was.
-            same = Distance(old[Chosen], places[now.Chosen]) <= Frames.Fine;
-        }
-        else if (Followed(now) is { Other: { } other } run && now._course is { } course)
-        {
-            var length = course.Lengths.Sum();
-            // Past the end of a closed curve is its start.
-            var closed = course.At(0).DistanceTo(course.At(length)) < 1e-4;
-            double Apart(double a, double b) => Math.Abs(a - b) is var d && closed ? Math.Min(d, length - d) : d;
-            double[] then = [.. On.Select(o => Position(course, run.At[o.Edge], o.Part, other))], today = [.. now.On.Select(o => Position(course, o.Edge, o.Part, false))];
-            int Nearest(double[] all, double to) => Enumerable.Range(0, all.Length).MinBy(i => Apart(all[i], to));
-            same = run.Numbered && Nearest(today, then[Chosen]) == now.Chosen && Nearest(then, today[now.Chosen]) == Chosen;
-            // A curve that was made is numbered only by the order of its points: moved so that one meeting is where another was, it
-            // can't be told from one that lost its first point and gained a last.
-            same &= !course.Made || !old.Where((o, i) => i != Chosen && Distance(o, places[now.Chosen]) <= Frames.Fine).Any();
-            // Or the face is what moved, along a curve that still starts where it did: a pin slid along the line through it is
-            // entered where it was, on another part of the line.
-            same = same || run.At[0] == 0 && !other && !(run.Numbered && Equals(Shape, now.Shape) && Mean!.SequenceEqual(now.Mean!)) && ByPlace();
-        }
-        else
-        {
-            same = ByPlace();
+            var (alike, alone) = Lies(now, run.At, other, turns: !course.Made);
+            if (course.Made && (Relisted(now) || !alike))
+            {
+                // Typed points say nothing of which end they were typed from but by how they lie. Only the lot turned whole, curve and
+                // face, is the same however far it is turned.
+                alike = !still && !Relisted(now) && Turned(now, old, places);
+            }
+
+            if (run.Numbered ? alike : alone)
+            {
+                var length = course.Lengths.Sum();
+                // Past the end of a closed curve is its start.
+                var closed = Corners.Count == Run.Count;
+                double Apart(double a, double b) => Math.Abs(a - b) is var d && closed ? Math.Min(d, length - d) : d;
+                double[] then = [.. On.Select(o => Position(course, run.At[o.Edge], o.Part, other))], today = [.. now.On.Select(o => Position(course, o.Edge, o.Part, false))];
+                int Nearest(double[] all, double to) => Enumerable.Range(0, all.Length).MinBy(i => Apart(all[i], to));
+                same = Nearest(today, then[Chosen]) == now.Chosen && Nearest(then, today[now.Chosen]) == Chosen;
+                // A typed curve moved so that this meeting is where another was can't be told from one that lost its first point and gained a last.
+                same &= !course.Made || !old.Where((o, i) => i != Chosen && Distance(o, at) <= Frames.Fine).Any();
+                var faceMoved = !(Equals(Shape, now.Shape) && Mean!.SequenceEqual(now.Mean!));
+                var starts = run.At[0] == 0 && !other;
+                another = !same && run.Numbered && alone && On[Chosen].Edge is var edge && run.At[edge] != now.On[now.Chosen].Edge && !(starts && faceMoved);
+                // Or the face is what moved, along a curve that still starts where it did: a pin slid along the line through it is
+                // entered where it was, on another part of the line.
+                same = same || starts && faceMoved && Frames.Of(Shape, now.Shape, Mean, now.Mean).Any(f =>
+                    Expectation.Nearest(places, f.Place(was)) == now.Chosen && Expectation.Nearest([.. old.Select(f.Place)], at) == Chosen);
+                same &= !still || here;
+            }
         }
 
-        bool ByPlace() => Frames.Of(Shape, now.Shape, Mean, now.Mean).Any(f =>
-            Expectation.Nearest(places, f.Place(old[Chosen])) == now.Chosen && Expectation.Nearest([.. old.Select(f.Place)], places[now.Chosen]) == Chosen);
-        return same ? null : $"Which place the curve meets the face is taken has changed: it is at {Mm(places[now.Chosen])}, not the one that was at {Mm(old[Chosen])} when this was made.";
+        if (followed is not { Numbered: true })
+        {
+            // Its edges can't be followed: the same only where nothing moved, on a curve that fits itself no other way.
+            same = same || still && here && followed is not { Other: true } && !FitsItself();
+        }
+
+        return same ? null
+            : another ? $"Which place the curve meets the face is taken has changed: it is at {Mm(at)}, not the one that was at {Mm(was)} when this was made."
+            : here ? $"Which place the curve meets the face is taken may have changed: it is still at {Mm(at)}, but the curve's part has changed since this was made, and whether it is the same one can't be told."
+            : $"Which place the curve meets the face is taken may have changed: it is at {Mm(at)}. It was at {Mm(was)} when this was made, and whether that is the same one can't be told.";
+    }
+
+    // Whether half a typed curve's points, or more, are just where others of its points were: a comb that lost a tooth and gained
+    // one, or was moved by its own pitch. Which it was can't be told.
+    private bool Relisted(Expectation now) =>
+        now.Corners.Where((c, k) => (k >= Corners.Count || Distance(Corners[k], c) > Frames.Fine) && Corners.Any(o => Distance(o, c) <= Frames.Fine)).Count() * 2 >= now.Corners.Count;
+
+    // Whether the curve, the places and the face are all as far from one another as they were: everything moved or turned as one.
+    private bool Turned(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places) =>
+        Corners.Count == now.Corners.Count && Congruent([.. Corners, .. old, Mean!], [.. now.Corners, .. places, now.Mean!]);
+
+    /// <summary>
+    /// Whether the edges numbered alike also lie alike (Alike), and whether they lie so and no other way (Alone, which is what a
+    /// thing said as a fact needs). An edit of a size leaves each edge the way it faced, and a turn turns them all as one, so either
+    /// will do; an edge given another's number faces another way. Edges that every reading fits as well, as a turned
+    /// rectangle's do, are alike and not alone. A typed curve's edges are numbered as they come, whichever end they were typed
+    /// from, so a turn is no reading of it (<paramref name="turns"/> false): a line given its ends the other way round would be one.
+    /// </summary>
+    private (bool Alike, bool Alone) Lies(Expectation now, System.Collections.Generic.IReadOnlyList<int> at, bool other, bool turns = true)
+    {
+        // How far the edges may be off, on the whole, in degrees: said to be alike with no more asked; at most, where no other
+        // reading fits better (a polygon whose corners were dragged), nor exactly; and how plainly the others must be worse to say it as a fact.
+        const double exact = 1, near = 5, most = 60, plain = 15;
+        var n = Run.Count;
+        if (Corners.Count == 0 || Corners.Count != now.Corners.Count)
+        {
+            return (false, false);
+        }
+
+        var closed = Corners.Count == n;
+        if (closed && n == 1)
+        {
+            // One closed edge faces no way. That it runs the other way round is seen where it is in the model.
+            return (true, other && Types is ["closed"] && Dot(Area(Places!), Area(now.Places!)) < 0);
+        }
+
+        double[][] then = Ways(Corners, n), today = Ways(now.Corners, n);
+        double[] area = Area(Corners), areaNow = Area(now.Corners);
+        double[][] Read(int from, bool back) => [.. Enumerable.Range(0, n).Select(k => back ? [.. today[(((from - k) % n) + n) % n].Select(x => -x)] : today[(from + k) % n])];
+        (double Kept, double Turned) Fit(int from, bool back) => Read(from, back) is var read
+            ? (Off(then, read), turns ? OffTurned(then, read, area, back ? [.. areaNow.Select(x => -x)] : areaNow) : 180) : default;
+        var (kept, turned) = Fit(at[0], other);
+        if (n > MostElements)
+        {
+            return (kept <= near || turned <= near, false); // too many to try each against each
+        }
+
+        var (keptElse, turnedElse) = (double.MaxValue, double.MaxValue);
+        for (var from = 0; from < n; from++)
+        {
+            foreach (var back in new[] { false, true })
+            {
+                if (from == at[0] && back == other || !closed && from != (back ? n - 1 : 0))
+                {
+                    continue;
+                }
+
+                var fit = Fit(from, back);
+                (keptElse, turnedElse) = (Math.Min(keptElse, fit.Kept), Math.Min(turnedElse, fit.Turned));
+            }
+        }
+
+        // The best of its own kind, but not where another reading fits almost exactly and this doesn't: a loft's top, made larger and turned a
+        // quarter, takes its edges' numbers from the ones they now lie nearest.
+        var (best, bestElse) = (Math.Min(kept, turned), Math.Min(keptElse, turnedElse));
+        var rough = best <= most && (kept <= Math.Min(most, keptElse) || turned <= Math.Min(most, turnedElse)) && bestElse > exact;
+        return (best <= near || rough, kept <= plain && keptElse > 2 * kept + plain);
+    }
+
+    // Whether the curve as it was fits itself another way: turned, or run backwards. Then where it is doesn't say which way it is.
+    private bool FitsItself()
+    {
+        var n = Run.Count;
+        if (Corners.Count == 0 || n > MostElements || Corners.Count == n && n == 1)
+        {
+            return true;
+        }
+
+        var closed = Corners.Count == n;
+        var ways = Ways(Corners, n);
+        double[] lengths = [.. Enumerable.Range(0, n).Select(k => Distance(Corners[k], Corners[(k + 1) % Corners.Count]))], area = Area(Corners);
+        for (var from = 0; from < n; from++)
+        {
+            foreach (var back in new[] { false, true })
+            {
+                if (from == 0 && !back || !closed && from != (back ? n - 1 : 0))
+                {
+                    continue;
+                }
+
+                int At(int k) => back ? (((from - k) % n) + n) % n : (from + k) % n;
+                if (Enumerable.Range(0, n).All(k => Math.Abs(lengths[k] - lengths[At(k)]) <= 2 * Frames.Fine) &&
+                    OffTurned(ways, [.. Enumerable.Range(0, n).Select(k => back ? [.. ways[At(k)].Select(x => -x)] : ways[At(k)])], area, back ? [.. area.Select(x => -x)] : area) < 0.5)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // The way each edge goes, from its start to its end; nothing for one that ends where it starts.
+    private static double[][] Ways(System.Collections.Generic.IReadOnlyList<double[]> corners, int n) =>
+        [.. Enumerable.Range(0, n).Select(k => Unit(Enumerable.Range(0, 3).Select(i => corners[(k + 1) % corners.Count][i] - corners[k][i]).ToArray()))];
+
+    private static double[] Unit(double[] v) => Math.Sqrt(Dot(v, v)) is var size && size > 1e-9 ? [.. v.Select(x => x / size)] : [0, 0, 0];
+
+    private static double Dot(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+    private static double[] Cross(double[] a, double[] b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+    // Which way a loop of places faces, as big as twice its area: the way it is seen to run anticlockwise from.
+    private static double[] Area(System.Collections.Generic.IReadOnlyList<double[]> places)
+    {
+        var sum = new double[3];
+        for (var k = 1; k + 1 < places.Count; k++)
+        {
+            var c = Cross([.. places[k].Zip(places[0], (a, b) => a - b)], [.. places[k + 1].Zip(places[0], (a, b) => a - b)]);
+            sum = [sum[0] + c[0], sum[1] + c[1], sum[2] + c[2]];
+        }
+
+        return sum;
+    }
+
+    // How far, on the whole, some ways are off others, in degrees.
+    private static double Off(double[][] a, double[][] b) => Math.Sqrt(a.Zip(b).Average(p => Math.Pow(Math.Atan2(Math.Sqrt(Dot(Cross(p.First, p.Second), Cross(p.First, p.Second))), Dot(p.First, p.Second)) * 180 / Math.PI, 2)));
+
+    // The same once the first have been turned as one to fit: by the turn that carries one edge's way, and the way the loop faces,
+    // onto the other's, tried from several of the edges. A turn never mirrors.
+    private static double OffTurned(double[][] a, double[][] b, double[] areaA, double[] areaB)
+    {
+        static double[][]? Axes(double[] way, double[] area)
+        {
+            var side = Unit(Cross(Unit(area), way));
+            if (Dot(way, way) < 0.5)
+            {
+                return null;
+            }
+
+            // A straight run faces no way: any side of it will do.
+            side = Dot(side, side) > 0.5 ? side : Unit(Cross(way, Math.Abs(way[2]) < 0.7 ? [0, 0, 1] : [1, 0, 0]));
+            return [way, side, Cross(way, side)];
+        }
+
+        var best = double.MaxValue;
+        for (var k = 0; k < a.Length; k += Math.Max(1, a.Length / 8))
+        {
+            if (Axes(a[k], areaA) is { } from && Axes(b[k], areaB) is { } to)
+            {
+                best = Math.Min(best, Off([.. a.Select(v => Enumerable.Range(0, 3).Select(i => Enumerable.Range(0, 3).Sum(j => Dot(v, from[j]) * to[j][i])).ToArray())], b));
+            }
+        }
+
+        return best;
     }
 
     // Whether the curve now is of the edges it was, in the order it was: where each remembered is among those now, and whether
@@ -357,36 +572,23 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     private static double Position((double[] Lengths, double Into, Func<double, Kerf.Geometry.Point3D> At, bool Made) course, int edge, double part, bool other)
     {
         var length = course.Lengths.Sum();
-        var round = course.Lengths.Length == 1; // one edge, round which a place is counted from where the curve starts
-        var at = course.Lengths.Take(edge).Sum() + ((other ? 1 - part : part) * course.Lengths[edge]) - (round ? 0 : course.Into);
+        var at = course.Lengths.Take(edge).Sum() + ((other ? 1 - part : part) * course.Lengths[edge]) - course.Into;
         return at < -Frames.Fine ? at + length : at;
     }
 
-    // Whether a run whose edges can't tell it is plainly the one remembered: moved, or turned, as it was, and fitting itself no
-    // other way; or where it was, nearly, and nowhere near as well any other; or, its edges in the order they were, fitting best so.
-    // False for one that plainly fits only the other way; null where it can't be told.
-    private bool? Told(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places)
+    // Whether a run whose edges' numbers can't tell it is plainly the one remembered: just where it was, or nearly and nowhere near as
+    // well any other way (a corner rounded), or the same shape moved. Never one that fits itself another way: that it is where it was
+    // is then so of one turned round too.
+    private bool InPlace(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places)
     {
-        var (same, other) = (Congruent(old, places), now._others.Any(o => Congruent(old, o)));
+        if (FitsItself())
+        {
+            return false;
+        }
+
         var by = Shift(old, places);
-        if (by <= 2 * Frames.Fine || same && !other)
-        {
-            return true;
-        }
-
-        if (!same && other)
-        {
-            return Types is ["open"] ? false : null;
-        }
-
         var size = Enumerable.Range(1, old.Count - 1).Sum(k => Distance(old[k - 1], old[k]));
-        if (by <= size / 50 && by <= now._others.Min(o => Shift(old, o)) / 4)
-        {
-            return true;
-        }
-
-        var (fit, best) = (Misfit(old, places), now._others.Min(o => Misfit(old, o)));
-        return Followed(now) is { Other: false } run && run.At[0] == 0 && fit <= 0.8 * best ? true : null;
+        return by <= 2 * Frames.Fine || Congruent(old, places) && !now._others.Any(o => Congruent(old, o)) || by <= size / 50 && by <= now._others.Min(o => Shift(old, o)) / 4;
     }
 
     // Whether two runs' places are as far from one another in each: the one moved or turned whole, by any angle.
@@ -404,32 +606,6 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     private static int Nearest(System.Collections.Generic.IReadOnlyList<double[]> places, double[] to) =>
         Enumerable.Range(0, places.Count).MinBy(i => Distance(places[i], to));
-
-    // How far one run's places are off another's, on the whole, once each is taken about its own middle and the first is stretched
-    // along each axis as fits best: so moving or resizing a run is no misfit. Never turned over: a stretch isn't negative.
-    private static double Misfit(System.Collections.Generic.IReadOnlyList<double[]> then, System.Collections.Generic.IReadOnlyList<double[]> now)
-    {
-        var sum = 0.0;
-        for (var i = 0; i < 3; i++)
-        {
-            var (a, b) = (then.Average(p => p[i]), now.Average(p => p[i]));
-            var (dot, size) = (0.0, 0.0);
-            for (var k = 0; k < then.Count; k++)
-            {
-                dot += (then[k][i] - a) * (now[k][i] - b);
-                size += (then[k][i] - a) * (then[k][i] - a);
-            }
-
-            var stretch = size > 1e-12 ? Math.Max(0, dot / size) : 0;
-            for (var k = 0; k < then.Count; k++)
-            {
-                var off = now[k][i] - b - stretch * (then[k][i] - a);
-                sum += off * off;
-            }
-        }
-
-        return Math.Sqrt(sum / then.Count);
-    }
 
     /// <summary>A geometry type's key, as a selector's steps and a remembered element name it ("line", "plane"):
     /// <see cref="SelectorKeys.Of(GeometryKind)"/> is this.</summary>
@@ -578,7 +754,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     public override string ToString() =>
         $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
         (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") +
-        (Elements is { } elements ? $";e={elements.Count}" : "") + (Places is { } places ? $";p={string.Join("|", places.Select(Join))}@{Chosen};r={string.Join(",", Run)};on={string.Join("|", On.Select(o => Join([o.Edge, o.Part])))}" : "");
+        (Elements is { } elements ? $";e={elements.Count}" : "") + (Places is { } places ? $";p={string.Join("|", places.Select(Join))}@{Chosen};r={string.Join(",", Run)};on={string.Join("|", On.Select(o => Join([o.Edge, o.Part])))};c={string.Join("|", Corners.Select(Join))}" : "");
 
     internal static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
 
@@ -676,12 +852,12 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// <param name="what">"edges" or "faces".</param>
     public System.Collections.Generic.IReadOnlyList<Values.Place> Where(Expectation now, System.Collections.Generic.IReadOnlyList<Shape> selected, string what)
     {
-        if (Places is { Count: > 0 } old && now.Places is { Count: > 0 } took)
+        if (ChosenAt is { } old && now.ChosenAt is { } took)
         {
             // Where a run started, or the meeting taken was, and where it is.
             static Values.Place Mark(string said, double[] p, Values.PlaceSource source) => new(said) { At = new Kerf.Geometry.Point3D(p[0], p[1], p[2]), Source = source };
-            return [Mark($"where it was when this was made, {Point(old[Chosen])} mm", old[Chosen], Values.PlaceSource.WasSelected),
-                Mark($"where it is now, {Point(took[now.Chosen])} mm", took[now.Chosen], Values.PlaceSource.NowSelected)];
+            return [Mark($"where it was when this was made, {Point(old)} mm", old, Values.PlaceSource.WasSelected),
+                Mark($"where it is now, {Point(took)} mm", took, Values.PlaceSource.NowSelected)];
         }
 
         if (now.Count != Count || !now.Types.SequenceEqual(Types) || Elements is null || Compared(now) is not { } verdict)
@@ -797,7 +973,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []) &&
         (Elements is null) == (other.Elements is null) && (Elements ?? []).SequenceEqual(other.Elements ?? []) &&
         (Places is null) == (other.Places is null) && Chosen == other.Chosen && (Places ?? []).Count == (other.Places ?? []).Count &&
-        (Places ?? []).Zip(other.Places ?? []).All(p => p.First.SequenceEqual(p.Second)) && Run.SequenceEqual(other.Run) && On.SequenceEqual(other.On);
+        (Places ?? []).Zip(other.Places ?? []).All(p => p.First.SequenceEqual(p.Second)) && Run.SequenceEqual(other.Run) && On.SequenceEqual(other.On) &&
+        Corners.Count == other.Corners.Count && Corners.Zip(other.Corners).All(p => p.First.SequenceEqual(p.Second));
 
     public override int GetHashCode() => ToString().GetHashCode(StringComparison.Ordinal);
 
