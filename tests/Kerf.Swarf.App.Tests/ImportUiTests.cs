@@ -108,6 +108,33 @@ public sealed class ImportUiTests
     }
 
     [AvaloniaFact]
+    public async Task Import_brings_a_font_in_as_a_text_in_it()
+    {
+        var (window, view) = Open();
+        _files.ToImport = ("tiny.ttf", null, TinyFont.Bytes());
+        await view.ImportAsync();
+        await Settle(view);
+        Assert.Contains("Imported tiny.ttf", Find<TextBlock>(view, "BannerText").Text, StringComparison.Ordinal);
+        var node = Assert.Single(view.Store.State.Graph.Nodes);
+        Assert.Equal("sketch.text", node.Operation);
+        Assert.Equal(new Core.Graphs.Literal(new ChoiceValue("file")), node.Arguments["source"]);
+        // The words a new Text has, which this font hasn't the letters of: said, never shown as nothing or as another font's.
+        Assert.Equal("font.missing-glyph", Assert.IsType<ErrorValue>(view.Store.State.ResultOf(node.Id)).Code);
+        view.Store.Dispatch(s => Commands.SetArgument(s, node.Id, "text", new Core.Graphs.Literal(new TextValue("AI")), view.Store.Registry));
+        await Settle(view);
+        // The triangle and the bar, their em 10 mm: 21 and 14 square millimetres.
+        Assert.Equal(35, Assert.IsType<SketchValue>(view.Store.State.ResultOf(node.Id)).Sketch.Area, 6);
+
+        // One that isn't a font is refused in the words a font's failure has, and nothing is added.
+        _files.ToImport = ("bad.ttf", null, [1, 2, 3, 4]);
+        await view.ImportAsync();
+        await Settle(view);
+        Assert.Contains("(font.", Find<TextBlock>(view, "BannerText").Text, StringComparison.Ordinal);
+        Assert.Single(view.Store.State.Graph.Nodes);
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task A_file_outside_the_documents_folder_asks_to_be_read_and_the_choice_is_remembered_for_that_document_only()
     {
         var root = Directory.CreateTempSubdirectory("swarf-outside-ui-").FullName;

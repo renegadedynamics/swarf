@@ -274,7 +274,7 @@ public static class SwarfKeys
         "print.checks", "print.check-fit", "print.as-drawn", "print.turn-exports",
         "example.bracket", "example.sketched-link", "example.constrained-link", "example.hole-plate", "example.spacer",
         "example.gridfinity-bin", "example.insert-mount", "example.lidded-box",
-        "starter.rectangle", "starter.circle", "starter.polygon", "starter.slot", "starter.rounded-rectangle",
+        "starter.rectangle", "starter.circle", "starter.polygon", "starter.slot", "starter.rounded-rectangle", "starter.trapezoid",
         "check.model", "problems.toggle", "problems.next", "problems.previous", "problems.show",
         "view.fit", "view.expand-all", "view.collapse-all", "view.section-x", "view.section-y", "view.section-z", "view.section-box", "view.section-box-picks",
         "view.section-none", "view.grid", "view.origin", "view.bed", "view.bed-centred", "view.bed-corner", "view.bed-own", "view.back", "view.forward",

@@ -26,6 +26,7 @@ public static partial class BuiltIn
         // Join, Cut and Intersect of sketches, Move sketch, Offset sketch and Extrude sketch are one operation each with the
         // solids' own (D12 of docs/format-4.md: BuiltIn.Merged).
         Offset(), RoundCorners(), NamePoint(), Place(), Revolve(), Loft(), Sweep(),
+        .. ShapesOfSketches(), .. SketchesOfSolids(),
         DrawnSketch(), .. Sketching.SketchNodes.Operations(),
     ];
 
@@ -84,64 +85,6 @@ public static partial class BuiltIn
     /// (C22's Join or Cut). Kerf's Text.Make, in Liberation Sans unless another font is named; a font that isn't there is
     /// replaced by Liberation Sans with a warning, and a character the font lacks is an error naming it.
     /// </summary>
-    private static Operation Text() => new()
-    {
-        Id = "sketch.text", DisplayName = "Text", Category = "Sketches", Icon = "pen-line", NameStem = "text",
-        Documentation = "Text as a sketch of its letters, to extrude onto a face (emboss) or into it (engrave). The size is the font's em in " +
-                        "millimetres. Liberation Sans, which Kerf ships, is the same everywhere; another font is used if it's installed.",
-        Parameters =
-        [
-            new Parameter("text", "Text", ValueKind.Text)
-            {
-                Default = new TextValue("Swarf"),
-                Documentation = "The words; a line feed starts a new line.",
-            },
-            Length("size", "Size", 10) with { Documentation = "The font's em, in millimetres: about the height of a capital and a bit." },
-            new Parameter("font", "Font", ValueKind.Text) { Default = new TextValue("Liberation Sans"), Documentation = "A font's family name." },
-            ChoiceOf("style", "Style", [new("regular", "Regular"), new("bold", "Bold"), new("italic", "Italic"), new("bold-italic", "Bold italic")], "regular") with
-            {
-                Documentation = "Regular, bold, italic, or bold and italic.",
-            },
-            ChoiceOf("across", "Across", [new("left", "Left"), new(Centre, "Centre"), new("right", "Right")], Centre) with
-            {
-                Documentation = "Where the origin is across the text.",
-            },
-            ChoiceOf("down", "Down", [new("bottom", "Bottom"), new(Centre, "Centre"), new("top", "Top")], Centre) with
-            {
-                Documentation = "Where the origin is up and down the text.",
-            },
-            // D12's last row, built with F11: Text makes a sketch, so it takes a plane as a Sketch does.
-            PlaneInput("plane", "Plane", "XY") with
-            {
-                Documentation = "The plane the text is on: XY, XZ or YZ, moved along its normal if need be, a plane node, or one flat face, by " +
-                                "the face's frame, as a Sketch's.",
-                PassesWarnings = true, // its warnings are the text's (OnPlane)
-            },
-        ],
-        Output = ValueKind.Sketch,
-        Chain = Chain.None,
-        Evaluate = i =>
-        {
-            var result = global::Kerf.Modeling.Text.Make(i.Text("text"), i.Number("size"), new global::Kerf.Modeling.ModelTextOptions
-            {
-                Font = i.Text("font"), FontStyle = StyleOf(i.Choice("style")),
-                HorizontalAlignment = AlignOf(i.Choice("across")), VerticalAlignment = AlignOf(i.Choice("down")),
-            });
-            if (!result.TryGetValue(out var sketch))
-            {
-                return ErrorValue.From(result);
-            }
-
-            // A font replaced by Liberation Sans: right, but not what was asked (loud, not wrong). The plane's warnings (a
-            // face whose selection changed, a plane node's own) are the text's too, as a Sketch's are.
-            return OnPlane(new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) }, (PlaneValue)i["plane"]);
-        },
-        Export = e => OnPlane(e, $"Warned.Kept(Text.Make({e["text"]}, {e["size"]}, new ModelTextOptions {{ Font = {e["font"]}, " +
-                                 $"FontStyle = Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
-                                 $"HorizontalAlignment = Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
-                                 $"VerticalAlignment = Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)} }})).Value"),
-    };
-
     /// <summary>
     /// A sketch drawn in its own XY put on its plane (D11): a Sketch's and a Text's result. On XY itself it is left as it
     /// is, not moved by nothing, so a sketch on XY is the very sketch it was before sketches took a plane. The plane's
@@ -326,7 +269,7 @@ public static partial class BuiltIn
     private static Operation RoundCorners() => new()
     {
         Id = "sketch.round-corners", DisplayName = "Round corners", Category = "Sketches", Icon = "square-round-corner", NameStem = "rounded",
-        Documentation = "Rounds every corner of a sketch to a radius.",
+        Documentation = "Rounds every corner of a sketch to a radius. Where a line runs smoothly into a curve there is no corner.",
         Parameters =
         [
             SketchInput("sketch", "Sketch") with { Documentation = "The sketch whose corners are rounded." },
@@ -342,18 +285,26 @@ public static partial class BuiltIn
                 return points;
             }
 
-            var result = Kerf.Modeling.Operations.Fillet(sketch, sketch.Vertices(), i.Number("radius"));
+            Kerf.Result<Sketch> result;
+            try
+            {
+                result = Cornering.Rounded(sketch, i.Number("radius"));
+            }
+            catch (Refused refused)
+            {
+                return ErrorValue.Of(refused) with { Input = "sketch" };
+            }
+
             if (!result.TryGetValue(out var shape))
             {
                 return ErrorValue.From(result);
             }
 
-            // Kerf gives a sketch's fillet as a Sketch; anything else would be wrong to show as one.
             // Rounded where it lies, so its own plane is the sketch's (D10).
             // Kerf's warnings travel on its result alone (Kerf 0.10.0), so they are read from it.
-            return shape is Sketch s ? new SketchValue(s) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) } : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
+            return new SketchValue(shape) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) };
         },
-        Export = e => $"(Sketch)Warned.Kept(Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]})).Value",
+        Export = e => $"Warned.Kept(Cornering.Rounded({e["sketch"]}, {e["radius"]})).Value",
     };
 
     /// <summary>

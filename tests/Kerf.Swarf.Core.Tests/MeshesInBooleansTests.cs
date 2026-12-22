@@ -258,7 +258,8 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
     {
         string[] taking = ["op.join/target", "op.join/tool", "op.cut/target", "op.cut/tool", "op.intersect/target", "op.intersect/tool", "op.extrude/target", "op.extrude/of", "op.revolve/target",
                            "op.loft/target", "op.sweep/target", "op.thicken/target", "op.mirror/shape", "op.mirror/target", "op.pattern-line/shape", "op.pattern-circle/shape",
-                           "op.pattern-path/shape", "op.pattern-line/target", "op.pattern-circle/target", "op.pattern-path/target", "op.hole/target"];
+                           "op.pattern-path/shape", "op.pattern-line/target", "op.pattern-circle/target", "op.pattern-path/target", "op.hole/target",
+                           "sketch.section/shape"];
         foreach (var path in taking)
         {
             var (op, name) = (path[..path.IndexOf('/', StringComparison.Ordinal)], path[(path.IndexOf('/', StringComparison.Ordinal) + 1)..]);

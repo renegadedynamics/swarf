@@ -217,6 +217,35 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // Round corners and Chamfer corners: Swarf's own check of them.
+        if (Calls("Cornering."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Cornering.cs", "Cornering", "Swarf's check of a sketch's corners, rounded or cut (C9).");
+        }
+
+        // Superellipse, Hull, Full round and Line to shape: Swarf's own code.
+        if (Calls("SketchShapes."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.SketchShapes.cs", "SketchShapes", "Swarf's rules for the shapes it makes of a sketch's curves (C9).");
+        }
+
+        // The outline of a line given a width, worked out: Swarf's own code. After the shapes, whose code runs it.
+        if (Calls("Covering."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Covering.cs", "Covering", "Swarf's outline of all that a band's pieces cover (C9).");
+        }
+
+        // Section and Project: Swarf's own code. Before a sketch's faces, some of whose code Project runs.
+        if (Calls("Sections."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Sections.cs", "Sections", "Swarf's rules for the sketch a plane cuts from a solid (C9).");
+        }
+
+        if (Calls("Projections."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Projections.cs", "Projections", "Swarf's rules for a shape drawn on a plane as it is seen from it (C9).");
+        }
+
         // A sketch's faces by Every closed path (C20, draft 32): Swarf's own even-odd rule, as the node keeps them.
         if (Calls("SketchFaces."))
         {
@@ -323,6 +352,12 @@ public static class CSharpExport
         if (Calls("MeshSolids."))
         {
             Nested("Kerf.Swarf.Core.Imports.MeshSolids.cs", "MeshSolids", "A mesh taken as the solid it bounds (C9, C28): Kerf's conversion, in the node's words.");
+        }
+
+        // Text along a path or in a file's font: Swarf's own code. Before a pattern along a path's, whose reading of a path it uses.
+        if (Calls("Lettering."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Lettering.cs", "Lettering", "Swarf's rules for text along a path, and in a font from a file (C9).");
         }
 
         // Pattern along a path's rules: Swarf's own code, as Swarf runs it.
@@ -492,7 +527,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1054,7 +1089,8 @@ public static class CSharpExport
                     : throw new ExportException("swarf.empty-block", $"{context.Where}s: an empty block gives what its node works on, its From, and it has none.");
         }
 
-        // The plane a sketch-making node's sketch is on, as the graph's sketch keeps it (SketchValue.Frame, D10): a Text's own;
+        // The plane a sketch-making node's sketch is on, as the graph's sketch keeps it (SketchValue.Frame, D10): a Text's, a Section's or a
+        // Project's own;
         // a Place's, a Move's or a Rotate's, its sketch's carried as its points are (Planes.Carried, written into the class
         // as FrameCarried); an Offset's, a Round corners' or a Regions' of one sketch, its sketch's; a Join's, a Cut's or an
         // Intersect's of sketches, the target's where each tool is on its plane (OnePlane throws where one isn't, as the
@@ -1065,10 +1101,14 @@ public static class CSharpExport
             string Arg(string name) => Argument(operation, operation.Parameter(name)!, node.Arguments, context, nodes, index, where).Expression;
             var frame = operation.Id switch
             {
-                "sketch.text" => Arg("plane"),
+                "sketch.text" when (node.Arguments.GetValueOrDefault("lies") as Literal)?.Value is ChoiceValue { Choice: "path" } => Of("path"),
+                "sketch.text" or "sketch.superellipse" or "sketch.section" or "sketch.project" => Arg("plane"),
                 "sketch.place" => Of("sketch") is { } f ? $"FramePlaced({f}, {Arg("plane")})" : null,
                 "op.move" => Of("shape") is { } f ? $"FrameMoved({f}, {Arg("by")})" : null,
                 "op.rotate" => Of("shape") is { } f ? $"FrameTurned({f}, {Arg("axis")}, {Arg("angle")})" : null,
+                "sketch.chamfer-corners" or "sketch.hull" or "sketch.line-to-shape" => Of("sketch"),
+                "sketch.full-round" => Of("edge"),
+                "select.edges" => Of("select"),
                 "sketch.round-corners" or "sketch.name-point" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
                 "op.offset" => Of("shape"),
                 "op.join" or "op.cut" or "op.intersect" => Of("target") is { } f && Of("tool") is { } t ? $"OnePlane({f}, {t})" : null,
@@ -1088,6 +1128,8 @@ public static class CSharpExport
             {
                 case NodeReference r:
                     return Shaped(r.Node);
+                case Selector selector: // a selection's sketch is the one it is made of (SelectionValue.Frame)
+                    return FrameNode(selector.Of);
                 case PathReference { Root: NodeReference root } path:
                 {
                     var at = root.Node;
@@ -1892,6 +1934,16 @@ public static class CSharpExport
                 if ((operation.Chain.Base == parameter.Name || parameter.OfSolid) && given.Shape.IsSelection)
                 {
                     shapes[parameter.Name] = SolidOf(given, where);
+                }
+                else if (operation.Id == "sketch.full-round" && given.Shape.IsSelection)
+                {
+                    // Kerf's full round takes the sketch and its edge; a solid's edge is refused by the code, as by the node.
+                    shapes[parameter.Name] = given.Shape switch
+                    {
+                        { Carried: true } => $"{given.Expression}.Of",
+                        { Of: { } made } => made,
+                        _ => throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which sketch this edge is of."),
+                    };
                 }
                 else if (operation.Takes.Contains(parameter.Name) && given.Shape.IsSelection)
                 {

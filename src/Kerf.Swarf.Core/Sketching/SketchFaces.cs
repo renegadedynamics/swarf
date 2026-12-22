@@ -472,11 +472,13 @@ public static class SketchFaces
         var edges = shape.Edges().Select(e => (Edge: e, Box: Bounds(e))).ToList();
         var box = Boxes.Of(shape).Box;
         var size = Math.Max(1e-9, Math.Max(box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y));
+        // How finely Kerf is asked: 1e-12, or on a face metres across no finer than its figures go, where Kerf can't finish.
+        var fine = Math.Max(1e-12, size * 1e-14);
         bool Good(double x, double y, double margin)
         {
             var p = new Point3D(x, y, 0);
             // Only the edges whose boxes come within the margin can be within it.
-            return face.IsInside(p, 1e-12) &&
+            return face.IsInside(p, fine) &&
                    !edges.Any(e => x >= e.Box.X0 - margin && x <= e.Box.X1 + margin && y >= e.Box.Y0 - margin && y <= e.Box.Y1 + margin && ((Shape)e.Edge).DistanceTo(p) <= margin);
         }
 

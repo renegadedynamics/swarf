@@ -109,6 +109,8 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
             "kept by SketchFollow.Solve",
         ["SketchFollow.Follow: its warnings aren't kept: trial.Solve(Nearness)"] =
             "following's last step, asked whether another answer lies near (request 24): given back in Followed.Solved where following ends on it, kept by SketchFollow.Solve",
+        ["Lettering.Letters: its warnings aren't kept: font.Outline(font.GlyphIndex(c))"] =
+            "asked only whether a character draws anything, to tell which shape is which character's: the shapes, and what Kerf warned of them, are TextShapes.Make's, kept",
         ["SketchFollow.Follow: its warnings aren't kept: trial.Solve()"] =
             "a step of following's search, given back in Followed.Solved only where it is the one following ends on, kept by SketchFollow.Solve",
     };

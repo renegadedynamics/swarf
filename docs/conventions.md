@@ -10043,6 +10043,82 @@ nut a row of the document's nut table, and it prints.**
 - **The exported program** runs the same code (`NutTraps`, embedded and written into the exported class, as `Threads`
   is), refusing and warning as the node does.
 
+*Proposed* (22 December 2026; [kerf-features.md](kerf-features.md), step 5): **text along a path, and a font from a file.** Both
+are choices of the one Text node, whose defaults, and so every Text there was, are as they were.
+
+- **The path is a sketch**, whose plane says which way up the letters go; a solid's edges are Projected into one. Kerf lays
+  the letters out and Swarf puts each on the path (`Lettering`, C9), as Kerf puts those past a path's end somewhere without a
+  word. An open path runs as drawn. A closed one is read from its top, clockwise, letters outside; the other way, from its
+  bottom, letters inside, so either reads from left to right. Text that doesn't fit is **refused**, and letters that lie on one
+  another at a tight bend are joined and **warned** of. A character goes on the path whole, by its own middle, however many
+  parts it has (an i, a %, a quotation mark), and an accent typed after a letter goes with it.
+- **Text read from right to left** is **warned** of, on a plane too (`swarf.text-right-to-left`): Kerf sets every letter
+  from left to right, in the order typed, and joins none. The warning says that and no more, as text typed in the opposite
+  order reads rightly. Two such letters side by side are needed for it: one alone (א as a sign) has no order.
+- **A font file is a file like an import's** (D19): in the document, or by path, with the same warnings and the same rule for
+  what is read (C28). Importing one makes a Text in it. A collection's font is chosen by its full name; with none named, its
+  first is used and that is **warned** of, with the names there are.
+
+*Proposed* (22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
+sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
+
+- **Chamfer corners** is Round corners' twin: every corner, one length, the same refusals. A corner is where two
+  curves meet at an angle; where one runs smoothly into the next (a slot's side into its end) neither does anything.
+- **What Round corners and Chamfer corners make is checked** (`Cornering`, C9), as Kerf 0.12.1 fills in a hole of two curves
+  with one corner between them and says nothing: as many faces and holes as before, an arc or a line across every corner,
+  and the length and the area changed by no more than those account for. A wrong answer is asked for again with the curves of
+  such an outline each in two halves, which Kerf gets right, and is **refused** if that is wrong too (`swarf.corners-wrong`).
+- **Trapezoid** is a starter, not a node, as the other plain shapes are: the same both sides, held so by a construction
+  line up its middle, sized by `width`, `topWidth` and `height`. Sketch mode has no tool for one.
+- **Superellipse** is a node, as no constraint can hold a sketch to that curve. What Kerf draws is measured against the
+  curve itself, and warned of past a hundredth of a millimetre.
+- **Full round** takes one edge of a sketch by a selector, which knows its sketch, so it has a lead and no base. A
+  selection of a sketch knows the sketch's plane too (`SelectionValue.Frame`).
+- **Hull** goes round everything drawn, loose points among it. **Line to shape** uses every curve, open or closed, and says
+  its corners and its ends apart. Both check what Kerf made against what was drawn (`SketchShapes`, C9).
+- **A band is all a pen of its width passes over**, square across the line as it goes along it, so at a bend tighter
+  than half the width the inside fills. Kerf's own trace folds over itself there, and joining many pieces with Kerf
+  leaves gaps or never ends, so neither is used. Swarf works the outline out itself (`Covering`, C9): the band is simple
+  pieces, a bar or a ring's part for each line or arc and a wedge or a disc for each corner and end, and its outline is
+  every stretch of their sides that no other piece covers. Lines and arcs stay exact; a spline's side is drawn within a
+  hundred-thousandth of a millimetre, bending as smoothly as the spline does, as Kerf's offsets and tapers of it give up at
+  the least kink; and where one closes on itself it is three edges, never two, for Kerf's sake (Round corners, above). The
+  outline's area must be the area Kerf measures of the faces made of it, or the
+  band is **refused**. Past 2000 lines and curves it is refused at once (`swarf.band-too-many-lines`), and so is one whose
+  lines cross so often that it has more than 2000 holes, as Kerf's time to make a face goes by the square of them.
+- **Parts of a band that only touch**, at a point, are what they look like: two outlines that touch there stay two faces,
+  and a hole that touches the outline or another hole stays a hole, both joined at a point of no width. Kerf makes no face of
+  such outlines directly, so the holes are cut out of the whole instead. No shape is known that this doesn't make; one that
+  Kerf couldn't hold would be **refused** (`swarf.band-only-touches`), with where.
+- **How tight a band may bend.** Arcs may be as tight as you like; any other curve tighter than half the width is **refused**, with the
+  width that would do for the tightest bend in the whole sketch. An arc of less than half a turn, that tight and cut
+  square at both ends, narrows to a point at its middle, and is **warned** of.
+- **A sharp corner has no limit short of one degree**, where it is **refused**; one that runs on more than twice the width
+  (narrower than about 29°) is **warned** of, with how far. No bevel is put there unasked, as that is neither choice.
+
+*Proposed* (22 December 2026; [kerf-features.md](kerf-features.md), step 9): **a sketch made of a solid.** **Section**
+(`sketch.section`) is the cut a plane makes, **Project** (`sketch.project`) what is seen looking straight at a plane. Both
+read the solid and carry nothing on (a lead and no base), so what is below the solid goes on using it, and both lie on
+the plane they are given: it is the sketch's own (D10), and their faces face its way.
+
+- **Section** cuts each body by itself (`Sections`, C9) and joins what overlaps. Kerf gives an empty sketch without a word
+  for a plane that misses or only touches, so each is an error of its own, a miss saying how far and which way. A plane
+  along the solid's end face gives that face and says nothing: there is no other answer. Along a face with solid on both
+  sides of it (a step, a pocket's floor), where the section jumps, the wider side is given and **warned** of; so it is where one
+  body ends at the plane and another goes through it or starts there. Kerf is given an origin beside each body, as from the
+  plane's own, far to one side, Kerf 0.12.1 leaves some of the section out; the sketch keeps the plane it was given.
+- **Project** is Swarf's own work over Kerf's curves (`Projections`, C9), since Kerf's Project takes faces alone. An edge is
+  dropped exactly (a tilted circle is an ellipse, a spline the spline of its dropped points); Kerf's line drawing gives
+  where a curved face turns out of sight. Two answers, each named for what it is: the **filled shape**, the shadow, where
+  a region is shade if a line of sight through it meets the shape; and **lines**, hidden ones among them, each once (those
+  that partly overlap drawn over all they cover, lines and arcs of one circle or ellipse as one). An outline
+  whose own lines don't lie on it is refused, never a sketch with a piece missing.
+- What Project draws is a choice (the whole solid, faces, edges) with an input for each, not one input of three kinds: the
+  inspector shows one, and a pick made before the node is added sets the choice (`Commands.AddForSelection`).
+- An outline cut into something finds its target through the solid it was made of (`PlaneArguments.Through`, C22), and through
+  what was made of it since: Round corners, Chamfer corners, Hull, Full round, Line to shape and Offset. A Text along a path
+  leads by its path, never by the plane it has no use for.
+
 ## Assistants
 
 **C21. Claude and other assistants work through Swarf's own tools.** *Settled* (owner, 15 November 2026; proposed

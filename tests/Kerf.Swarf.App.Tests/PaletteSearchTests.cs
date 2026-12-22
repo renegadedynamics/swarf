@@ -123,7 +123,7 @@ public sealed class PaletteSearchTests
         var found = Find("round").Found;
         Assert.Equal(
             [("Round corners", PaletteTier.TitleStart), ("Rounded rectangle", PaletteTier.TitleStart), ("Fillet", PaletteTier.ExactSynonym),
-             ("Pattern round a circle", PaletteTier.Title), ("Sketch: Rounded rectangle", PaletteTier.Title)],
+             ("Pattern round a circle", PaletteTier.Title), ("Full round", PaletteTier.Title)],
             found.Take(5).Select(f => (f.Item.Title, f.Tier)));
         Assert.Equal("matches ‘round’", found[2].Hint);
     }
@@ -218,7 +218,7 @@ public sealed class PaletteSearchTests
     [InlineData("assembly", new[] { "List", "Group" })]
     [InlineData("joint", new[] { "List", "Group" })]
     [InlineData("stretch", new[] { "Scale", "Number" })]
-    [InlineData("hull", new[] { "Loft", "Offset" })]
+    [InlineData("minkowski", new[] { "Offset", "Hull" })]
     [InlineData("gear", new[] { "New function", "Pattern round a circle" })]
     public void A_word_for_something_Swarf_hasnt_got_says_so_and_offers_only_the_ways_round_it(string query, string[] ways)
     {

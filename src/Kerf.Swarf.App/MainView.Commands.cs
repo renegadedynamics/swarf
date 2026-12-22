@@ -124,6 +124,7 @@ public sealed partial class MainView
                     "Circle" => "a circle, sized by its diameter.",
                     "Polygon" => "a regular polygon (you choose how many sides), sized by the radius to its corners.",
                     "Slot" => "a slot along X, sized by the distance between its ends' centres and their radius.",
+                    "Trapezoid" => "a trapezoid, the same both sides, sized by its width, the width of its top and its height.",
                     _ => "a rectangle with rounded corners, sized by its width, height and corner radius.",
                 };
                 items.Add(new PaletteItem(kind, "Sketches", Icons.PenLine, () => Starter(kind), Description: $"{where}: {description}",

@@ -119,10 +119,11 @@ public sealed class StorageFiles(Func<TopLevel?> top) : IDocumentFiles
         return file.Name;
     }
 
-    private static readonly FilePickerFileType ImportFiles = new("STEP, FreeCAD, BREP, STL, 3MF, glTF, SVG and DXF files, and pictures")
+    private static readonly FilePickerFileType ImportFiles = new("STEP, FreeCAD, BREP, STL, 3MF, glTF, SVG and DXF files, pictures and fonts")
     {
-        Patterns = ["*.step", "*.stp", "*.FCStd", "*.fcstd", "*.FCSTD", "*.stl", "*.3mf", "*.glb", "*.gltf", "*.brep", "*.brp", "*.GLB", "*.GLTF", "*.BREP", "*.BRP", "*.svg", "*.dxf", "*.png", "*.jpg", "*.jpeg", "*.STEP", "*.STP", "*.STL", "*.3MF", "*.SVG", "*.DXF", "*.PNG", "*.JPG", "*.JPEG"],
-        MimeTypes = ["model/step", "model/stl", "model/3mf", "model/gltf-binary", "model/gltf+json", "image/svg+xml", "image/vnd.dxf", "image/png", "image/jpeg", "application/octet-stream"],
+        Patterns = ["*.step", "*.stp", "*.FCStd", "*.fcstd", "*.FCSTD", "*.stl", "*.3mf", "*.glb", "*.gltf", "*.brep", "*.brp", "*.GLB", "*.GLTF", "*.BREP", "*.BRP", "*.svg", "*.dxf", "*.png", "*.jpg", "*.jpeg", "*.STEP", "*.STP", "*.STL", "*.3MF", "*.SVG", "*.DXF", "*.PNG", "*.JPG", "*.JPEG",
+                    "*.ttf", "*.otf", "*.ttc", "*.otc", "*.TTF", "*.OTF", "*.TTC", "*.OTC"],
+        MimeTypes = ["model/step", "model/stl", "model/3mf", "model/gltf-binary", "model/gltf+json", "image/svg+xml", "image/vnd.dxf", "image/png", "image/jpeg", "font/ttf", "font/otf", "font/collection", "application/octet-stream"],
     };
 
     private static readonly FilePickerFileType PictureFiles = new("Pictures (PNG, JPEG)")

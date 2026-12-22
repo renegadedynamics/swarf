@@ -32,8 +32,34 @@ Then Swarf can't tell which solid you mean, so set Result and Target yourself.
 
 The plate with the letters cut into it or raised from it. Holes in letters such as "a" and "o" stay holes.
 
+## Along a curve, or round a circle
+
+1. Draw the line the text is to follow in a [Sketch](/swarf/reference/operations/sketches/sketch-drawn/): lines, arcs and
+   splines joined end to end, or one closed shape such as a circle.
+2. In the Text, set **Lies** to **Along a path** and **Path** to that sketch. The text is on the sketch's plane, so draw the
+   sketch on the face you're lettering.
+3. **Across** puts the text at the path's start, about its middle, or up to its end, and **Shift** moves it further on.
+   **Sits** stands it on the path, astride it or hung under it.
+
+Round a circle or another closed shape, the text is read clockwise from the top, outside the line. Turn on **Run the other
+way** and it goes inside, along the bottom, still reading from left to right. For a badge, use one Text of each.
+
+## In a font of your own
+
+Drop a font file (.ttf, .otf or .ttc) on the window, or choose it with **Import…**: Swarf adds a Text in that font. Or set a
+Text's **Font from** to **A file** and choose it there. A small font is kept in the document, so it goes wherever the document
+does, and works in the browser, where Swarf can't see the fonts you have installed. A .ttc file holds several fonts: name
+the one you want under **Which font**.
+
 ## If it goes wrong
 
+- **"The text is 82 mm long and its path only 60 mm"**, or it **runs past the end of its path**: make the text smaller, the
+  path longer, or the Shift less.
+- **"The path bends so tightly that letters lie on one another"**: they've been joined where they do. Make the text smaller,
+  or the bend wider.
+- **"This text has letters of a script read from right to left"**: Swarf sets every letter from left to right, in the order
+  typed, so check that Hebrew reads as you meant, and if it doesn't, type it in the opposite order. The note stays either way, as
+  Swarf can't tell which you did. Arabic's letters aren't joined either: import a drawing of the words instead.
 - **A warning that the font was replaced:** the font named isn't installed, so Liberation Sans is used. Liberation
   Sans ships with Kerf, so it's the same on every computer.
 - **"The font has no shape for some of the characters":** choose a font that has them, or leave them out.

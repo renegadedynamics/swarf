@@ -1062,6 +1062,38 @@ public sealed class FileCompatibilityTests
         }
 
         {
+            // The shapes made of a sketch's curves, on a plane of their own: a band with round corners and ends along an open
+            // line, the scooped end of a rectangle, and a superellipse's hull with a disc beside it.
+            var on = ("plane", (Argument)new Literal(PlaneValue.Named("XZ")!));
+            var line = Core.Sketching.SketchNodes.Create("line a (0, 0) (30, 0)\nline b (30, 0) (30, 20)\nfix a\nfix b").WithArgument("plane", on.Item2);
+            yield return ("line-to-shape-round", Graph.Of(line, N("sketch.line-to-shape", ("sketch", Ref(line)), ("width", Mm(4)), ("corners", Choice("round")), ("ends", Choice("round")))));
+            var plate = Rectangle();
+            var end = SelectorSteps.Parse(".GroupBy(Axis.X).Last()");
+            yield return ("full-round-hollow", Graph.Of(plate, N("sketch.full-round", ("edge", new Selector(Selects.Edges, Ref(plate), end, null)), ("hollow", new Literal(new BooleanValue(true))))));
+            var squircle = N("sketch.superellipse", ("width", Mm(30)), ("height", Mm(20)), on);
+            var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(8)).WithArgument("plane", on.Item2);
+            var beside = N("op.move", ("shape", Ref(disc)), ("by", By(40, 0, 0)));
+            var both = N("op.join", ("target", Ref(squircle)), ("tool", Ref(beside)));
+            yield return ("hull-of-two-shapes", Graph.Of(squircle, disc, beside, both, N("sketch.hull", ("sketch", Ref(both)))));
+        }
+
+        {
+            // A plate with a hole through it and a rod standing in the hole's place, leaning: cut through, and drawn on planes each
+            // way Project can (the whole solid filled, its lines, a face's outline, picked edges filled).
+            var plate = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(6)));
+            var rod = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(30)), ("align", Choice("centre")));
+            var lean = N("op.rotate", ("shape", Ref(rod)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", new Literal(new NumberValue(20, Dimension.Angle))));
+            var cut = N("op.cut", ("target", Ref(plate)), ("tool", Ref(lean)));
+            Literal On(string key) => new(PlaneValue.Named(key)!);
+            var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+            yield return ("section-of-a-slanted-hole", Graph.Of(plate, rod, lean, cut, N("sketch.section", ("shape", Ref(cut)), ("plane", On("YZ")))));
+            yield return ("project-a-solid", Graph.Of(plate, rod, lean, cut, N("sketch.project", ("shape", Ref(cut)), ("plane", On("XY")))));
+            yield return ("project-lines", Graph.Of(plate, rod, lean, cut, N("sketch.project", ("shape", Ref(cut)), ("plane", On("XZ")), ("gives", Choice("lines")))));
+            yield return ("project-faces", Graph.Of(plate, rod, lean, cut, N("sketch.project", ("of", Choice("faces")), ("faces", new Selector(Selects.Faces, Ref(cut), top, null)), ("plane", On("XY")))));
+            yield return ("project-edges", Graph.Of(plate, rod, lean, cut, N("sketch.project", ("of", Choice("edges")), ("edges", new Selector(Selects.Edges, Ref(cut), top, null)), ("plane", On("XY")))));
+        }
+
+        {
             // A plate 60 × 20 with a hole of radius 3, patterned in a line 5 in all, 10 apart, every face extruded 4 (the plate
             // less five holes, and each hole's disc: 1200 · 4 mm³ in all; C20, 22 November 2026).
             var sketch = Core.Sketching.SketchNodes.Create(string.Join('\n',
@@ -1297,6 +1329,15 @@ public sealed class FileCompatibilityTests
             var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(plate));
             var words = N("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(8)), ("plane", top));
             yield return ("text-on-a-face", Graph.Of(plate, words, N("op.extrude", ("profile", Ref(words)), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(plate)))));
+        }
+
+        {
+            // A Text's other choices: under the inside of a circle, off its middle; and in a font the document holds.
+            var ring = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(40)).WithArgument("plane", new Literal(PlaneValue.Named("XZ")!));
+            yield return ("text-round-a-circle", Graph.Of(ring, N("sketch.text", ("text", new Literal(new TextValue("Swarf"))), ("size", Mm(6)), ("lies", Choice("path")),
+                ("path", Ref(ring)), ("across", Choice("left")), ("sits", Choice("astride")), ("shift", Mm(3)), ("reverse", new Literal(new BooleanValue(true))))));
+            yield return ("text-in-a-files-font", Graph.Of(N("sketch.text", ("text", new Literal(new TextValue("AI"))), ("source", Choice("file")),
+                ("file", new Literal(Core.Imports.ImportFiles.Embedded("tiny.ttf", TinyFont.Bytes()))), ("face", new Literal(new TextValue("Swarf Tiny Regular"))))));
         }
 
         // Model edges (D11, F11b): a hole on the plate's top face held 10 mm in from its left and
