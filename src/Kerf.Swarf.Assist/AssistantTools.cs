@@ -274,6 +274,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         return string.Join("; ", parts);
     }
 
+    // Why an input isn't used, each choice that would use it: by its option, or, where that choice isn't used itself, why it
+    // isn't (a Straight loft keeps the Start it had, and its Start taper goes unused for being Straight, not for its Start).
+    private static IEnumerable<string> Unmet(Operation op, Parameter p, IReadOnlyDictionary<string, Argument> arguments) =>
+        p.OnlyWhen!.Any.SelectMany(w => op.Parameter(w.Choice) is { } choice && !op.Uses(choice, arguments) ? Unmet(op, choice, arguments)
+            : [$"{w.Choice} {(w.Unless ? "is" : "isn't")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"]);
+
     /// <summary>One node in full: what it does, each parameter and what it's given, its result in detail, and the nodes
     /// it can refer to.</summary>
     public async Task<string> Describe(string node, CancellationToken cancellationToken = default)
@@ -298,7 +304,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             if (!op.Uses(p, r.Arguments))
             {
                 text.AppendLine(CultureInfo.InvariantCulture,
-                    $"  {p.Name}: not used, as {string.Join(" and ", p.OnlyWhen!.Any.Select(w => $"{w.Choice} {(w.Unless ? "is" : "isn't")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"))}");
+                    $"  {p.Name}: not used, as {string.Join(" and ", Unmet(op, p, r.Arguments).Distinct(StringComparer.Ordinal))}");
                 continue;
             }
 

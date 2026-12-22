@@ -37,5 +37,13 @@ public sealed class LoftToolsTests
         Assert.Contains("may be left out (not given: 1,", listed, StringComparison.Ordinal);
         await tools.Set("spire", Args(("end", "Square to the section")), Token);
         Assert.IsType<PartValue>(w.State.ResultOf(spire.Id));
+
+        // Straight keeps the Start it had and uses none of it: what goes unused goes unused for being Straight.
+        await tools.Set("spire", Args(("start", "Square to the section"), ("between", "Straight")), Token);
+        said = await tools.Describe("spire", Token);
+        foreach (var unused in new[] { "start", "start-taper", "start-faces", "start-weight", "try-for" })
+        {
+            Assert.Contains($"  {unused}: not used, as between isn't Smooth, Don't bulge{Environment.NewLine}", said, StringComparison.Ordinal);
+        }
     }
 }
