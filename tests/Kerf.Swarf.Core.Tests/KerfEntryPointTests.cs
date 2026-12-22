@@ -90,6 +90,7 @@ public sealed class KerfEntryPointTests
         [("SolidMesh.cs", "mesh")] = (1, "the entry point for every mesh an export writes or a check measures"),
         [("Boxes.cs", "triangles")] = (1, "Boxes.Triangulated, the box seam's mesh at a shape's viewing fineness (C32), behind SolidMesh.Triangulated, the entry point for triangles whose figures are read, and the view's dragged sketch"),
         [("SketchFaces.cs", "triangles")] = (1, "exported code, a sketch's planar face's triangles for a point inside it, each confirmed by Good before it is used"),
+        [("ThickenedFaces.cs", "triangles")] = (1, "exported code, a curved face's triangles and its thickness's, for whether it hangs over itself and runs into itself: a warning only, never a figure"),
         [("SceneItem.cs", "triangles")] = (1, "the view's display mesh: drawn, never measured"),
         [("ModelView.cs", "triangles")] = (1, "the view's display meshes, every body's through MeshOf, at ViewTolerances' fineness: drawn, never measured"),
         [("Pictures.cs", "mesh")] = (1, "an assistant's picture: drawn, never measured"),

@@ -3,6 +3,8 @@
 // code. It uses only Kerf and System, with names written in full where the exported file has no using for them.
 using Kerf.Geometry;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Imports;
+using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
@@ -220,10 +222,15 @@ public static class ThickenedFaces
             break;
         }
 
-        (string, string, string?)? meet = of is not Part && given is Assembly && Meeting(faces, eachSide ? [thickness, -thickness] : [Way(faces[0])]) is { } met
-            ? ("swarf.thicken-walls-meet", $"The thickness is more than there is room for: two walls of the surface run into each other near ({F(met.X)}, {F(met.Y)}, {F(met.Z)}), and are joined there.",
-                "Give a smaller Thickness, or move the walls of the surface apart, if they were meant to be separate.")
-            : null;
+        (string, string, string?)? meet = null;
+        if (of is not Part && given is Assembly && Meeting(faces, eachSide ? thickness : Way(faces[0]), eachSide) is var (met, sure))
+        {
+            var (what, where) = met is { } p ? ("two walls of the surface run into each other", $" near ({F(p.X)}, {F(p.Y)}, {F(p.Z)})") : ("a curved wall of the surface bends too tightly for it, or comes round to itself, so its thickness runs into itself", "");
+            meet = ("swarf.thicken-walls-meet", sure ? $"The thickness is more than there is room for: {what}{where}{(met is null ? "" : ", and are joined there")}."
+                    : $"The thickness may be more than there is room for: whether {what}{where} isn't known, as Kerf couldn't work it out.",
+                met is null ? "Give a smaller Thickness, or make the wall's bends wider and its ends farther apart." : "Give a smaller Thickness, or move the walls of the surface apart, if they were meant to be separate.");
+        }
+
         return new[] { open, past, meet }.OfType<(string, string, string?)>();
     }
 
@@ -313,53 +320,176 @@ public static class ThickenedFaces
         return null;
     }
 
-    // Where the thicknesses of two walls that don't touch share a place: one in the thickness of each, and not in that of a
-    // face between them, whose own thickness fills the inside of a bend whatever they do.
-    private static Point3D? Meeting(System.Collections.Generic.IReadOnlyList<Face> faces, double[] ways)
+    // Where the thicknesses of two walls run into each other away from any edge between them: each face is thickened alone, and Kerf asked what
+    // two of them have in common, however little of either it is. What a face between them fills with its own thickness is the
+    // inside of a bend, which is filled whatever they do, so it is left out. Where Kerf can't say of two and none are found, that
+    // is given instead, not Sure. No place where one face runs into itself.
+    private static (Point3D? At, bool Sure)? Meeting(System.Collections.Generic.IReadOnlyList<Face> faces, double way, bool eachSide)
     {
+        var reach = System.Math.Abs(way);
         var corners = faces.Select(f => f.Vertices().ToList()).ToList();
+        var boxes = faces.Select(f => Boxes.Loose((Shape)f)).ToList();
+        var flat = faces.Select((f, i) => Prism(f, corners[i], way, eachSide)).ToList();
+        var slabs = new Part?[faces.Count];
+        Part? Slab(int i) => slabs[i] ??= Checks.Ask(Made(new[] { faces[i] }, way, eachSide), out var doubtful) is var made && !doubtful && made.TryGetValue(out var slab) ? slab : null;
         bool Touch(int a, int b) => corners[a].Any(v => corners[b].Any(w => w.IsSame(v)));
+        bool Near(int a, int b) => !boxes[a].TryGet(out var one) || !boxes[b].TryGet(out var other) ||
+            Overlap(one.Minimum.X, one.Maximum.X, other.Minimum.X, other.Maximum.X) && Overlap(one.Minimum.Y, one.Maximum.Y, other.Minimum.Y, other.Maximum.Y) &&
+            Overlap(one.Minimum.Z, one.Maximum.Z, other.Minimum.Z, other.Maximum.Z);
+        bool Overlap(double low1, double high1, double low2, double high2) => low1 - reach < high2 + reach && low2 - reach < high1 + reach;
+        (Point3D?, bool)? unsure = null;
+        // The ways the triangles of a curved face face. Where those of a face, or of two side by side, all look one way, however
+        // steeply, nothing hangs over anything else, so it can't come round to itself and nothing slower is asked.
+        var ways = new System.Collections.Generic.List<Vector3D>?[faces.Count];
+        System.Collections.Generic.List<Vector3D> Ways(int i) => ways[i] ??= flat[i] is var (_, sides) ? [sides[0]] : Facing(faces[i]) ?? [];
+        bool Overhangs(params int[] those)
+        {
+            var all = those.SelectMany(Ways).ToList();
+            return Unit(all.Aggregate(new Vector3D(0, 0, 0), (sum, n) => sum + n)) is not { } mean || all.Any(n => n.Dot(mean) < -1e-6);
+        }
+
         for (var a = 0; a < faces.Count; a++)
         {
-            for (var b = 0; b < faces.Count; b++)
+            if (flat[a] is null && Overhangs(a) && (Slab(a) is { } alone ? Crosses(alone) : null) is not false and var crosses)
             {
-                if (a == b || Touch(a, b) || ((Shape)faces[a]).DistanceTo((Shape)faces[b]) >= 2 * System.Math.Abs(ways[0]) - Touching)
+                if (crosses == true)
+                {
+                    return (null, true);
+                }
+
+                unsure ??= (null, false);
+            }
+        }
+
+        for (var a = 0; a < faces.Count; a++)
+        {
+            for (var b = a + 1; b < faces.Count; b++)
+            {
+                // Two flat faces side by side meet along their edge and nowhere else; a curved one may come round to the other again.
+                var touching = Touch(a, b);
+                if (!Near(a, b) || Apart(flat[a], flat[b]) || touching && (flat[a] is not null && flat[b] is not null || !Overhangs(a, b)) || !touching && ((Shape)faces[a]).DistanceTo((Shape)faces[b]) >= 2 * reach - Touching)
                 {
                     continue;
                 }
 
-                var between = Enumerable.Range(0, faces.Count).Where(c => c != a && c != b && Touch(a, c) && Touch(b, c)).ToList();
-                foreach (var (u, v) in from u in Across from v in Across select (u, v))
+                if (Slab(a) is not { } first || Slab(b) is not { } second)
                 {
-                    // A face with a slanted edge doesn't fill its own sides, so not every place asked for is on it.
-                    var at = faces[a].PositionAt(u, v);
-                    if (!faces[a].IsInside(at, Touching))
-                    {
-                        continue;
-                    }
+                    unsure ??= (faces[a].Center(), false);
+                    continue;
+                }
 
-                    foreach (var q in from way in ways from deep in new[] { 1, 0.75, 0.5, 0.25 } select at + faces[a].NormalAt(u, v) * (way * deep))
+                var least = 1e-6 * System.Math.Min(first.Volume, second.Volume);
+                var asked = Checks.Ask(first.Intersect(second), first.Shape, second.Shape);
+                for (var c = 0; !touching && c < faces.Count && asked.Sure is { } so && so.Volume > least; c++)
+                {
+                    if (c != a && c != b && Touch(a, c) && Touch(b, c) && Slab(c) is { } between)
                     {
-                        if (ways.Any(w => Covers(faces[b], q, w)) && !between.Any(c => ways.Any(w => Covers(faces[c], q, w))))
-                        {
-                            return q;
-                        }
+                        asked = Checks.Ask(so.Subtract(between), so.Shape, between.Shape);
+                    }
+                }
+
+                if (asked.Sure is not { } common)
+                {
+                    unsure ??= (faces[a].Center(), false);
+                }
+                else if (common.Volume > least)
+                {
+                    // Beside each other, what they have in common at the edge between them is the inside of the corner.
+                    var shared = corners[a].Where(v => corners[b].Any(w => w.IsSame(v))).ToList();
+                    var met = common.Solids().Where(s => s.Volume > least && !shared.Any(v => ((Shape)s).DistanceTo(v.Point) < Touching)).OrderByDescending(s => s.Volume).ToList();
+                    if (met.Count > 0)
+                    {
+                        return (met[0].Center(), true);
                     }
                 }
             }
         }
 
-        return null;
+        return unsure;
     }
 
-    private static readonly double[] Across = [0.5, 0.02, 0.98, 0.25, 0.75];
-
-    // Whether a place is within the thickness of a face: straight out from somewhere on it, to the side it is thickened to,
-    // and nearer than its end.
-    private static bool Covers(Face face, Point3D q, double way)
+    // Which way each triangle of a curved face faces; null where Kerf can't mesh it.
+    private static System.Collections.Generic.List<Vector3D>? Facing(Face face)
     {
-        var far = ((Shape)face).DistanceTo(q);
-        return far < System.Math.Abs(way) - Touching && ((Shape)face).DistanceTo(q + face.NormalAt(q) * (-System.Math.Sign(way) * far)) < Touching;
+        if (Triangles((Shape)face) is not var (p, t))
+        {
+            return null;
+        }
+
+        Point3D At(int corner) => new(p[3 * t[corner]], p[(3 * t[corner]) + 1], p[(3 * t[corner]) + 2]);
+        return Enumerable.Range(0, t.Length / 3).Select(i => Unit((At((3 * i) + 1) - At(3 * i)).Cross(At((3 * i) + 2) - At(3 * i)))).OfType<Vector3D>().ToList();
+    }
+
+    // Whether one face's thickness runs into itself, which Kerf calls valid: by the triangles of its outside. Null where that
+    // can't be told.
+    private static bool? Crosses(Part slab) => Triangles(slab.Shape) is var (p, t) && MeshCheck.Crossings(p, t, System.Threading.CancellationToken.None) is { } count ? count > 0 : null;
+
+    private static (double[] P, int[] T)? Triangles(Shape shape)
+    {
+        Kerf.Modeling.ViewerMesh mesh;
+        try
+        {
+            mesh = shape.Triangulate();
+        }
+        catch (System.Exception e) when (KerfFaults.Catches(e, asWas: false, out var threw))
+        {
+            KerfFaults.Caught(e, threw, "a mesh, to see whether a thickness runs into itself");
+            return null;
+        }
+
+        var points = new System.Collections.Generic.List<double>();
+        var triangles = new System.Collections.Generic.List<int>();
+        foreach (var face in mesh.Faces)
+        {
+            var first = points.Count / 3;
+            foreach (var x in face.NodePositions.Span)
+            {
+                points.Add(x);
+            }
+
+            foreach (var corner in face.Triangles.Span)
+            {
+                triangles.Add(first + corner);
+            }
+        }
+
+        return MeshCheck.Weld([.. points], [.. triangles]);
+    }
+
+    // The thickness of a flat face with straight edges, by its corners and the ways its sides face; null for any other face.
+    private static (System.Collections.Generic.List<Point3D> Corners, System.Collections.Generic.List<Vector3D> Sides)? Prism(
+        Face face, System.Collections.Generic.IReadOnlyList<Vertex> corners, double way, bool eachSide)
+    {
+        if (!face.TryGetPlane(out _) || face.Edges().Any(e => !e.TryGetCurve(out var curve, out _) || curve.Kind != CurveKind.Line))
+        {
+            return null;
+        }
+
+        var normal = face.NormalAt();
+        var sides = face.Edges().Select(e => Unit(normal.Cross(e.TangentAt(0.5)))).OfType<Vector3D>().Prepend(normal).ToList();
+        return (corners.SelectMany(v => new[] { v.Point + normal * (eachSide ? -way : 0), v.Point + normal * way }).ToList(), sides);
+    }
+
+    // Whether two such thicknesses are certainly apart: all of one is past all of the other, square to a side of either. This only
+    // saves asking Kerf, so whatever it can't tell is asked.
+    private static bool Apart((System.Collections.Generic.List<Point3D> Corners, System.Collections.Generic.List<Vector3D> Sides)? one,
+        (System.Collections.Generic.List<Point3D> Corners, System.Collections.Generic.List<Vector3D> Sides)? other)
+    {
+        if (one is not var (corners1, sides1) || other is not var (corners2, sides2))
+        {
+            return false;
+        }
+
+        foreach (var side in sides1.Concat(sides2))
+        {
+            double Along(Point3D p) => (p - Point3D.Origin).Dot(side);
+            if (corners1.Max(Along) <= corners2.Min(Along) + Touching || corners2.Max(Along) <= corners1.Min(Along) + Touching)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Kerf can't always decide; a place it can't decide is no evidence either way, and the next is asked.

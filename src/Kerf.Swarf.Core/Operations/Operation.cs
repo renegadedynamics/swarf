@@ -265,6 +265,9 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// default, so an operation written later refuses one until it is made to work with it.</summary>
     public bool TakesSurface => Kind is ValueKind.Any or ValueKind.Surface || AlsoAccepts.Contains(ValueKind.Surface) || KeepsItems;
 
+    /// <summary>Whether a list goes in it as a list, with whatever is in it.</summary>
+    public bool TakesLists => Kind is ValueKind.Any or ValueKind.List || AlsoAccepts.Contains(ValueKind.List) || KeepsItems;
+
     /// <summary>The error of a surface given to an input that doesn't take one.</summary>
     public const string SurfaceNotTaken = "swarf.surface-not-taken";
 
@@ -275,6 +278,11 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// came from (<paramref name="source"/>, empty where that isn't known); null where there is nothing to refuse.</summary>
     public ErrorValue? RefusesSurface(Value value, string source)
     {
+        if (TakesSurface && !TakesLists && value is ListValue list && list.Items.ToList().FindIndex(SurfaceValue.Holds) is >= 0 and var at)
+        {
+            return new ErrorValue(SurfaceNotTaken, $"{DisplayName} takes one surface, not a list: item {at + 1} of {(source == "" ? "the list" : source)} is {(list.Items[at] is ListValue ? "a list with a surface in it" : "a surface")}.") { Try = Surfaces.OneOnly };
+        }
+
         if (TakesSurface || !SurfaceValue.Holds(value))
         {
             return null;

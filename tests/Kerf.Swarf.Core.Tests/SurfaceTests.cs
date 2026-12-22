@@ -300,6 +300,138 @@ public sealed class SurfaceTests
         Assert.Equal((10 + 3 + 10 - 2) * 20, PartOf(room).Volume, 6);
     }
 
+    // A wall's end that runs into another wall anywhere along it, by however little: seen by what the two thicknesses have in
+    // common, never by asking at places along them. The volume is what the walls would make apart, less what is welded.
+    [Theory]
+    [InlineData(1, 2720, 2730, new double[] { 0, 0, 50, 0, 50, 30, 20, 30, 20, 0.5 })]
+    [InlineData(1, 3100, 3110, new double[] { 0, 0, 60, 0, 60, 30.5, 22, 30.5, 22, 0.5 })]
+    [InlineData(1.2, 5126.4, 5150.4, new double[] { 0, 0, 60, 0, 60, 60.2, 22, 60.2, 22, 0.2 })]
+    [InlineData(3, 41184, 41352, new double[] { 0, 0, 60, 0, 60, 300.2, 22, 300.2, 22, 0.2 })]
+    public async Task A_walls_end_that_runs_into_another_wall_is_warned_of(double thickness, double volume, double apart, double[] at)
+    {
+        var made = await Walls(thickness, "in", [.. at.Chunk(2).Select(p => (p[0], p[1]))]);
+        Assert.Equal(volume, made.Made.Part.Volume, 4);
+        Assert.True(volume < apart);
+        Assert.Equal(ThickenedFaces.WallsMeet, made.Said);
+        // With room for it, nothing is said.
+        Assert.Equal("", (await Walls(0.09, "in", [.. at.Chunk(2).Select(p => (p[0], p[1]))])).Said);
+    }
+
+    // One curved wall that bends more tightly than its thickness: Kerf calls the solid valid, though its outside runs through
+    // itself. With room for it, nothing is said.
+    [Theory]
+    [InlineData(3, true)]
+    [InlineData(2, false)]
+    public async Task A_curved_wall_whose_thickness_runs_into_itself_is_warned_of(double thickness, bool said)
+    {
+        static Node Hook(double z) => Node("curve.spline", ("points", new ArgumentList([Vector(0, 0, z), Vector(30, 0, z), Vector(42, 8, z), Vector(40, 25, z), Vector(25, 28, z), Vector(18, 15, z), Vector(16, 1, z)])));
+        Node[] nodes = [Sections(Hook(0), Hook(20)), Lofted()];
+        var warnings = (await Last([.. nodes, Thicken(nodes[^1], thickness, "in")])).Warnings;
+        Assert.Equal(said ? [ThickenedFaces.WallsMeet] : [], warnings.Select(w => w.Code));
+        Assert.All(warnings, w => Assert.Contains("runs into itself", w.Message, StringComparison.Ordinal));
+    }
+
+    // Walls that pass near each other at random, and what two of them share in plan worked out by clipping: none missed, none
+    // warned of that keep apart.
+    [Fact]
+    public async Task Walls_that_pass_close_are_warned_of_exactly_where_they_meet()
+    {
+        var random = new Random(23);
+        var (met, kept) = (0, 0);
+        for (var k = 0; k < 3000 && met + kept < 80; k++)
+        {
+            var (at, turned, thickness) = (new List<(double X, double Y)> { (0, 0) }, random.NextDouble() * 6, 1 + random.NextDouble());
+            for (var (i, count) = (0, random.Next(3, 6)); i < count; i++)
+            {
+                turned += i == 0 ? 0 : ((random.NextDouble() * 70) + 50) * Math.PI / 180;
+                var length = 8 + (random.NextDouble() * 32);
+                at.Add((at[^1].X + (length * Math.Cos(turned)), at[^1].Y + (length * Math.Sin(turned))));
+            }
+
+            var walls = at.Zip(at.Skip(1)).ToList();
+            bool Crossed(double each) => Enumerable.Range(0, walls.Count).Any(a => Enumerable.Range(a + 2, Math.Max(0, walls.Count - a - 2)).Any(b => Area(Clip(Slab(walls[a], -each, each), Slab(walls[b], -each, each))) > 0));
+            if (Crossed(0.05) || !Crossed(thickness))
+            {
+                continue; // through each other already, or nowhere near
+            }
+
+            // The turns are all to the left, so the inside is there.
+            double shared = 0;
+            for (var a = 0; a < walls.Count; a++)
+            {
+                for (var b = a + 2; b < walls.Count; b++)
+                {
+                    var both = Clip(Slab(walls[a], 0, thickness), Slab(walls[b], 0, thickness));
+                    shared = Math.Max(shared, Area(both) - (b == a + 2 ? Area(Clip(both, Slab(walls[a + 1], 0, thickness))) : 0));
+                }
+            }
+
+            if (shared is > 1e-9 and < 1e-3)
+            {
+                continue; // too near to touching to say
+            }
+
+            Node[] nodes = [Sections(Bent(0, [.. at]), Bent(20, [.. at])), Lofted(("between", Choice("straight")))];
+            var values = new List<Value>();
+            foreach (var direction in new[] { "out", "in" })
+            {
+                var graph = Linked([.. nodes, Thicken(nodes[^1], thickness, direction)]);
+                values.Add((await new Evaluator().Evaluate(graph, Token))[graph.Nodes[^1].Id]);
+            }
+
+            if (values.FirstOrDefault(v => !v.Warnings.Any(w => w.Code == ThickenedFaces.CornerOpen)) is not PartValue inside)
+            {
+                continue;
+            }
+
+            Assert.True(shared > 0 == inside.Warnings.Any(w => w.Code == ThickenedFaces.WallsMeet),
+                string.Create(CultureInfo.InvariantCulture, $"{shared} mm² shared, {thickness} thick, at {string.Join(" ", at)}: [{string.Join(", ", inside.Warnings.Select(w => w.Code))}]"));
+            (met, kept) = shared > 0 ? (met + 1, kept) : (met, kept + 1);
+        }
+
+        Assert.True(met >= 15 && kept >= 15, $"{met} met, {kept} kept apart");
+    }
+
+    // A wall's thickness in plan, from one distance to its left to another, going round to the left.
+    private static List<(double X, double Y)> Slab(((double X, double Y) From, (double X, double Y) To) wall, double low, double high)
+    {
+        var (dx, dy) = (wall.To.X - wall.From.X, wall.To.Y - wall.From.Y);
+        var length = Math.Sqrt((dx * dx) + (dy * dy));
+        (double X, double Y) Beside((double X, double Y) p, double by) => (p.X - (dy / length * by), p.Y + (dx / length * by));
+        return [Beside(wall.From, low), Beside(wall.To, low), Beside(wall.To, high), Beside(wall.From, high)];
+    }
+
+    // What two outlines that bend only outwards have in common.
+    private static List<(double X, double Y)> Clip(List<(double X, double Y)> one, List<(double X, double Y)> other)
+    {
+        for (var i = 0; i < other.Count && one.Count > 0; i++)
+        {
+            var (a, b) = (other[i], other[(i + 1) % other.Count]);
+            double Left((double X, double Y) p) => ((b.X - a.X) * (p.Y - a.Y)) - ((b.Y - a.Y) * (p.X - a.X));
+            var cut = new List<(double X, double Y)>();
+            for (var j = 0; j < one.Count; j++)
+            {
+                var (p, q) = (one[j], one[(j + 1) % one.Count]);
+                var (from, to) = (Left(p), Left(q));
+                if (from >= 0)
+                {
+                    cut.Add(p);
+                }
+
+                if (from >= 0 != to >= 0)
+                {
+                    cut.Add((p.X + ((q.X - p.X) * from / (from - to)), p.Y + ((q.Y - p.Y) * from / (from - to))));
+                }
+            }
+
+            one = cut;
+        }
+
+        return one;
+    }
+
+    private static double Area(List<(double X, double Y)> p) => p.Count < 3 ? 0 : Math.Abs(p.Zip([.. p.Skip(1), p[0]], (a, b) => (a.X * b.Y) - (b.X * a.Y)).Sum()) / 2;
+
     // Walls joined end to end, 20 high, thickened to the side asked for, and the warnings' codes.
     private static async Task<(PartValue Made, string Said)> Walls(double thickness, string direction, params (double, double)[] at)
     {
@@ -441,6 +573,41 @@ public sealed class SurfaceTests
         var half = Half();
         Assert.Equal(BuiltIn.MirrorSame, Assert.Single((await Last([.. half, Node("op.mirror", ("shape", Ref(half[^1])), ("plane", PlaneOf("YZ", 0)), ("result", Choice("new")))])).Warnings).Code);
         Assert.Empty((await Last([.. half, Node("op.mirror", ("shape", Ref(half[^1])), ("plane", PlaneOf("XZ", 0)), ("result", Choice("new")))])).Warnings);
+    }
+
+    // In its own plane a flat surface stays where it is, but Out is the other side: never said to change nothing.
+    [Fact]
+    public async Task A_flat_surface_mirrored_in_its_own_plane_says_that_out_is_the_other_side()
+    {
+        Node[] sheet = [Sections(Line(0, 0, 0, 20, 0, 0), Line(0, 20, 0, 20, 20, 0)), Lofted()];
+        Node Mirror(string plane, double at) => Node("op.mirror", ("shape", Ref(sheet[^1])), ("plane", PlaneOf(plane, at)), ("result", Choice("new")));
+        var said = Assert.Single((await Last([.. sheet, Mirror("XY", 0)])).Warnings);
+        Assert.Equal(BuiltIn.MirrorSame, said.Code);
+        Assert.Contains("Out and In change places", said.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("changes nothing", said.Message, StringComparison.Ordinal);
+        Assert.Contains("changes nothing", Assert.Single((await Last([.. sheet, Mirror("YZ", 10)])).Warnings).Message, StringComparison.Ordinal);
+
+        var mirrored = Mirror("XY", 0);
+        var (before, after) = (PartOf(await Last([.. sheet, Thicken(sheet[^1], 1, "out")])).Center().Z, PartOf(await Last([.. sheet, mirrored, Thicken(mirrored, 1, "out")])).Center().Z);
+        Assert.Equal(-before, after, 6);
+    }
+
+    [Theory]
+    [InlineData("op.move", "shape")]
+    [InlineData("op.rotate", "shape")]
+    [InlineData("op.mirror", "shape")]
+    [InlineData("op.thicken", "faces")]
+    public async Task A_list_with_a_surface_in_it_is_refused_where_one_surface_goes_saying_which_it_is(string operation, string input)
+    {
+        var sections = Sections(Line(0, 0, 0, 20, 0, 0), Line(0, 20, 0, 20, 20, 0));
+        var list = Sections(Node("part.box"), Node("op.surface-loft", ("sections", Ref(sections))).Named("skin")).Named("things");
+        // A Thicken of a list isn't written as C# (Swarf can't tell whose faces they are), so it is asked of the graph alone.
+        Node[] nodes = [sections, list, Node(operation, (input, Ref(list)))];
+        var error = ErrorOf(operation == "op.thicken" ? (await new Evaluator().Evaluate(Linked(nodes), Token))[nodes[^1].Id] : await Last(nodes));
+        Assert.Equal(Parameter.SurfaceNotTaken, error.Code);
+        Assert.Contains("item 2 of", error.Message, StringComparison.Ordinal);
+        Assert.Contains("things", error.Message, StringComparison.Ordinal);
+        Assert.Contains("the surface itself", error.Try, StringComparison.Ordinal);
     }
 
     // ----- Split

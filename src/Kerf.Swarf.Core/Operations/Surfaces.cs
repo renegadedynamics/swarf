@@ -227,13 +227,29 @@ public static class Surfaces
     /// <summary>A list where none goes: refused for a surface in it, or else as what it is.</summary>
     public static T Unfit<T>(object given, string input, string wrong) => None(given, input) is var _ ? throw new Refused("swarf.wrong-argument", wrong) : default(T)!;
 
+    /// <summary>The same, for an input that takes a surface but no list.</summary>
+    public static T NotListed<T>(object given, string input, string wrong) => One(given, input) is var _ ? throw new Refused("swarf.wrong-argument", wrong) : default(T)!;
+
+    /// <summary>A value where a surface goes but no list, as it is; a list with a surface in it is refused, saying which it is.</summary>
+    public static T One<T>(T given, string input)
+    {
+        if (given is Assembly || given is not System.Collections.Generic.IEnumerable<object> items || items.Select((x, i) => (x, i)).FirstOrDefault(p => Holds(p.x)) is not (not null, var at))
+        {
+            return given;
+        }
+
+        throw new Refused("swarf.surface-not-taken", $"{input} takes one surface, not a list: item {at + 1} of the list is {(items.ElementAt(at) is Assembly ? "a surface" : "a list with a surface in it")}.", OneOnly);
+    }
+
+    public const string OneOnly = "Choose the surface itself, not the list it is in. For several, add one of these for each.";
+
     /// <summary>A surface mirrored, on its own: which way each face faces is mirrored with it, so what Out was is Out still.</summary>
     public static Assembly Mirrored(Assembly surface, Frame3D plane)
     {
         var made = surface.Mirrored(plane);
-        if (LiesOn(made, surface))
+        if (OntoItself(made, surface) is var (said, _))
         {
-            Warned.Add("swarf.mirror-same", MirrorSaid);
+            Warned.Add("swarf.mirror-same", said);
         }
 
         return made;
@@ -242,7 +258,23 @@ public static class Surfaces
     /// <summary>The same, where the code can't tell before it runs whether it is a surface or a solid.</summary>
     public static ModelShape Mirrored(ModelShape given, Frame3D plane) => given is Assembly surface ? Mirrored(surface, plane) : given.Mirrored(plane);
 
-    public const string MirrorSaid = "The mirror lies on the surface itself: the plane cuts it into two halves that mirror each other, so mirroring changes nothing.";
+    /// <summary>What to say of a mirror that lies on the surface itself, and what to try; null where it doesn't. A flat surface
+    /// in the plane stays where it is, but the way it faces is turned over.</summary>
+    public static (string Said, string Try)? OntoItself(Assembly made, Assembly surface)
+    {
+        if (!LiesOn(made, surface))
+        {
+            return null;
+        }
+
+        var face = made.Faces()[0];
+        var at = face.Center();
+        return surface.Faces().MinBy(f => ((Shape)f).DistanceTo(at))!.NormalAt(at).Dot(face.NormalAt(at)) < 0
+            ? ("The surface lies in the plane it is mirrored about, so it stays where it is, and only the side it faces changes: Thicken's Out and In change places.",
+                "If you meant to make a copy of it, mirror it about a plane beside it. If you only wanted to thicken it the other way, change Thicken's Direction instead.")
+            : ("The mirror lies on the surface itself: the plane cuts it into two halves that mirror each other, so mirroring changes nothing.",
+                "Mirror it about a plane beside it, or along its edge.");
+    }
 
     /// <summary>Whether a surface of another's area lies on it all over: places across each of its faces, none off the other.</summary>
     public static bool LiesOn(Assembly one, Assembly other)

@@ -10048,6 +10048,8 @@ rail.**
 - **Move, Rotate and Mirror place one and give one** (owner, 22 December 2026); Scale and the patterns refuse one. The side it
   faces goes with it: thickened and then mirrored is mirrored and then thickened. A mirrored surface is a surface on its
   own, as there is nothing for it to join, so a Mirror added after one has Result New solid, and Join, Cut and Intersect refuse it.
+  One mirrored onto itself is warned of (`swarf.mirror-same`); a flat one in its own plane is told that Out and In change places. A list
+  with a surface in it is refused by naming the item, as each of the three takes one surface.
 - **Surface loft makes one** (`op.surface-loft`), a node of its own and not a choice on Loft, so what a node makes never
   hangs on how it is set. Its sections are sketches of one run of curves, curve nodes, or edges picked on a solid, all
   open or all closed; the first or last may be a point. It has Loft's Between sections, Join corners, Start and End, but no
@@ -10063,7 +10065,11 @@ rail.**
   (`swarf.thicken-corner-open`), and inside one sharper than a right angle each comes out through the other
   (`swarf.thicken-corner-past`). Swarf asks the solid that was built, not the angle, so faces a hair off tangent, which Kerf makes two
   solids of, are caught too. Both are warnings, so a zigzag, or Each side of a corner, can be made. A thickness that runs
-  two walls into each other is warned of (`swarf.thicken-walls-meet`); one that folds a face back on itself is Kerf's to refuse.
+  two walls into each other is warned of (`swarf.thicken-walls-meet`): each face is thickened alone and Kerf asked what two of them
+  have in common, however little, so none is missed for being off the places looked at. Pairs that can't reach each other are left out by
+  their boxes and distances. What a face between two fills with its own thickness is the inside of a bend, and isn't counted. A curved
+  face that bends more tightly than its thickness, or comes round to itself, is mostly Kerf's to refuse; where Kerf calls the solid valid, its triangles
+  are asked whether they cross. Where Kerf can't say, the warning says it isn't known.
 - **Split's Top is the side it faces.** It must reach right through the solid. A plane is moved along its normal; a surface isn't.
 - **In the view** the side it faces is plain and its back is darker and striped, so the two can be told apart and it isn't
   taken for a solid. An assistant's picture, which is Kerf's, can't show that, so it says which way Out faces. A section gives it no cap. Its edges and faces can be picked to measure, but nothing is made from them.

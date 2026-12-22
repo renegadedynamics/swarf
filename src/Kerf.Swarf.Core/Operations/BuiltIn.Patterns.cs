@@ -116,7 +116,7 @@ public static partial class BuiltIn
         }
 
         var made = SurfaceValue.From(surface.Shown.Mirrored(plane).Shells()[0]);
-        return Surfaces.LiesOn(made.Shown, surface.Shown) ? made with { Warnings = [new Notice(MirrorSame, Surfaces.MirrorSaid) { Try = "Mirror it about a plane beside it, or along its edge." }] } : made;
+        return Surfaces.OntoItself(made.Shown, surface.Shown) is var (said, instead) ? made with { Warnings = [new Notice(MirrorSame, said) { Try = instead }] } : made;
     }
 
     /// <summary>The warning of a mirror that lands on the solid it mirrors, so changes nothing.</summary>

@@ -342,12 +342,6 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Imports.ImportNames.cs", "ImportNames", "The one rule for a body's name from a file (C28): Swarf's own code, as Swarf runs it.");
         }
 
-        // A mesh's points made one, and moved and turned, as the node does them: Swarf's own code (MeshCheck).
-        if (Calls("MeshCheck."))
-        {
-            Nested("Kerf.Swarf.Core.Imports.MeshCheck.cs", "MeshCheck", "A mesh's points made one, moved and turned (C9, C28): Swarf's own code, as Swarf runs it.");
-        }
-
         // A mesh taken as its solid: Kerf's conversion, said in the node's words (MeshSolids).
         if (Calls("MeshSolids."))
         {
@@ -370,6 +364,13 @@ public static class CSharpExport
         if (Calls("ThickenedFaces."))
         {
             Nested("Kerf.Swarf.Core.Operations.ThickenedFaces.cs", "ThickenedFaces", "Faces and surfaces thickened, and what is said of a corner between them (C9).");
+        }
+
+        // A mesh's points made one, and moved and turned, as the node does them: Swarf's own code (MeshCheck). A Thicken
+        // asks it whether a face's thickness runs into itself, so it is written after that.
+        if (Calls("MeshCheck."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.MeshCheck.cs", "MeshCheck", "A mesh's points made one, moved and turned (C9, C28): Swarf's own code, as Swarf runs it.");
         }
 
         // A surface's rules, before those they call: a loft's, a curve's and those by faces.
@@ -2202,14 +2203,19 @@ public static class CSharpExport
                 // A function takes a selection carried with its shape, so what is thrown in its place is typed so.
                 var wanted = function ? InputShape(parameter.Kind) : new Shape(parameter.Kind);
                 // A list that may have a surface in it is refused for that first, as in the graph, once the code can tell.
-                var refused = (value.Shape.Kind == ValueKind.List && !parameter.TakesSurface && MakesSurfaces
-                    ? $"Surfaces.Unfit<{TypeOf(wanted)}>({value.Expression}, {StringLiteral(parameter.DisplayName)}, {StringLiteral(wrong)})"
+                var refused = (value.Shape.Kind == ValueKind.List && MakesSurfaces
+                    ? $"Surfaces.{(parameter.TakesSurface ? "NotListed" : "Unfit")}<{TypeOf(wanted)}>({value.Expression}, {StringLiteral(parameter.DisplayName)}, {StringLiteral(wrong)})"
                     : $"Refused.Throw<{TypeOf(wanted)}>(\"{MismatchCode(value.Shape)}\", {StringLiteral(wrong)})", wanted);
                 return (refused, refused);
             }
 
             // What may turn out to be a surface, or a list with one in it, where none is taken: told as the code runs, and refused
             // with the graph's code before the operation reads it as anything else.
+            if (parameter.TakesSurface && !parameter.TakesLists && value.Shape.Kind == ValueKind.Any && MakesSurfaces)
+            {
+                value = ($"Surfaces.One({value.Expression}, {StringLiteral(parameter.DisplayName)})", value.Shape);
+            }
+
             if (!parameter.TakesSurface && value.Shape.Kind is ValueKind.Any or ValueKind.List && MakesSurfaces)
             {
                 value = ($"Surfaces.None({value.Expression}, {StringLiteral(parameter.DisplayName)})", value.Shape);

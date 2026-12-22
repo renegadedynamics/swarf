@@ -50,7 +50,10 @@ At a corner, choose the side inside it: on the outside, the walls part and leave
 
 **Move**, **Rotate** and **Mirror** take a surface and give one. Its plain side goes with it: mirrored, the plain side is the mirror
 image of the plain side, so **Out** still goes to the same side of the wall. Leave a Mirror's Result at **New solid**, as a surface
-can't be joined to anything. To join two mirrored halves, thicken one and mirror the solid.
+can't be joined to anything. To join two mirrored halves, thicken one and mirror the solid. A flat surface mirrored in its own
+plane stays where it is, but **Out** and **In** change places.
+
+Each takes one surface, not a list with a surface in it: choose the surface itself, and add another Move for the next one.
 
 ## Split a part along it
 

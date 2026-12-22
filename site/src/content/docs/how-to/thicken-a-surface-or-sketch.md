@@ -52,7 +52,8 @@ whole surface. **Out** is the side drawn plain in the view, and **In** is the da
 ## If it goes wrong
 
 - **"The thickness is more than there is room for: two walls of the surface run into each other"** (a warning): use a
-  smaller Thickness, unless the walls are meant to join.
+  smaller Thickness, unless the walls are meant to join. Swarf says the same of **"a curved wall of the surface"** that bends
+  too tightly for its thickness: use a smaller Thickness, or make the bend wider.
 - **"These faces are none: the selector selects nothing":** the Faces input selects no faces. Pick them again, or
   check the selector after a change above.
 - **"The thickening doesn't touch the target: the result is 2 separate solids"** (a warning, with Join): the target is
