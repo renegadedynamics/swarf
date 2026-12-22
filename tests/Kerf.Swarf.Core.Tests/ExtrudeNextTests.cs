@@ -230,11 +230,23 @@ public sealed class ExtrudeNextTests
             + Tube(6.163580387441246, 9.660554019576196, new(0.48558864066957996, 0.8002925783809031, 0.3517605166034355), 90, 5.053952118872642, -4.683070002441793, 20.569790659737677);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_profile_that_goes_past_the_solid_is_told_so_before_any_time_is_spent_on_overhangs(bool last)
+    {
+        // The tubes alone, with nothing across the profile's middle: longer would never help, so it isn't what is offered.
+        var ring = (new Part(new Kerf.Modeling.Cylinder(7, 1)) - new Part(new Kerf.Modeling.Cylinder(3, 1))).Moved(Placement.Translation(0, 0, 60.5));
+        var refused = Assert.Throws<Refused>(() => FeatureDepth.UpToNext([.. ring.Faces().Where(f => f.Center().Z > 60.9)], CrossedTubes(), last, true, out _));
+        Assert.Equal("swarf.up-to-past-the-face", refused.Code);
+        Assert.False(refused.RanOutOfTime);
+    }
+
     [Fact]
     public async Task An_extrude_that_runs_out_isnt_worked_out_again_for_an_edit_elsewhere()
     {
-        // The node itself, at the shortest a maker can give it.
-        var solid = new PartValue(CrossedTubes());
+        // The node itself, at the shortest a maker can give it: past the tubes to a plate that lies across the whole profile.
+        var solid = new PartValue(CrossedTubes() + new Part(new Kerf.Modeling.Box(60, 60, 4)).Moved(Placement.Translation(0, 0, 5)));
         var registry = new Registry(BuiltIn.All.Append(new Operation
         {
             Id = "test.tubes", DisplayName = "Tubes", Category = "Test", NameStem = "tubes", Parameters = [],
@@ -244,7 +256,7 @@ public sealed class ExtrudeNextTests
         var (outer, inner, tubes) = (Disc(7), Disc(3), Node("test.tubes"));
         var ring = Node("op.cut", ("target", Ref(outer)), ("tool", Ref(inner)));
         var above = Node("sketch.place", ("sketch", Ref(ring)), ("plane", PlaneOf("XY", 60)));
-        var up = Node("op.extrude", ("profile", Ref(above)), ("extent", Choice(LastFace)), ("result", Choice("cut")), ("target", Ref(tubes)));
+        var up = Node("op.extrude", ("profile", Ref(above)), ("extent", Choice(Next)), ("result", Choice("cut")), ("target", Ref(tubes)));
         var elsewhere = Node("value.number", ("value", Plain(1)));
         async Task<ErrorValue> Run(double n) => Assert.IsType<ErrorValue>((await evaluator.Evaluate(
             Graph.Of(outer, inner, ring, above, tubes, up, elsewhere.WithArgument("value", Plain(n))), TestContext.Current.CancellationToken))[up.Id]);

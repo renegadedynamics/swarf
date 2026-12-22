@@ -8567,12 +8567,24 @@ last, and can slant.**
   way it is a flat map of its parameters, which turns over where a determinant changes sign, and on each span between knots
   that is a polynomial, never below its least Bernstein coefficient. A span is halved until the bound decides it, the one that may hide the
   most first, and what lies outside the face's boundary is left out. This covers splines with weights or without, and extruded,
-  turned, round and offset surfaces. A ball's, a cylinder's and a cone's edges are bounded the same way against the
-  flat plane of its outline.
+  turned, round and offset surfaces. An offset is judged by its own area, bounded by how far its base's normal turns: 5 mm off a tight
+  round, what looks back is far more than on the round. **There is one rule, the area hidden as seen along the way**: up to
+  a millionth of a millimetre times the face's size passes as rounding, and everything else is said or refused. (The edges
+  of a cylinder or a cone nearly in line with the way were once allowed a distance instead, which let through a strip 0.02
+  mm wide.) A ball alone has a shorter proof of the same area, from its edges' depth under its outline's plane, since half a
+  ball at a slant took seconds.
   - It gives up after a **count** of pieces (20,000 a face), never a time, so every computer says the same.
   - What it can't decide is given with the warning `swarf.up-to-unsure`, saying which face and how much of it might turn
-    back. So is a face that does look back on no more than a strip a thousandth of a millimetre wide, as a
-    fillet's side often does where it runs out into a wall. More than that is an overhang.
+    back. A face seen to look back, but on next to nothing, as a fillet's side often does where it runs out into a wall, is
+    given with the same warning, in other words: that it does turn back, and on how much at most. Next to nothing is
+    a strip a thousandth of a millimetre wide on average (the area hidden, over how far apart the places that hide it
+    are), or a face nowhere more than 0.0001 rad off square, which may be rounding. More than that is an overhang. So a lump is judged by its own
+    size, not its face's: one 1 mm across on a 60 mm panel is refused.
+  - It asks as it goes whether to stop, so Cancel and Try for end it too.
+- **A profile that plainly goes past the solid is told so before overhangs are worked round**, since longer would never
+  help. Lines from points spread over the profile are looked at; one that Kerf's distance proves clear of the solid is
+  enough (`swarf.up-to-past-the-face`). That only brings the refusal forward, for at most a quarter of Try for: a line
+  they miss is still found at the end.
 - **Cutting shadows away has a time limit, Try for** (`try-for`, tucked: 20 seconds, 2 or 10 minutes; the one definition a Loft uses too), as
   Kerf's cuts of a few crossing tubes can go on for minutes and then fail. Out of time is `swarf.next-out-of-time`, which says
   that nothing was found wrong, and names Try for. **The time decides whether there is an answer, never which**: a cut

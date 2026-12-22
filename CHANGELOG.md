@@ -23,7 +23,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   inside it, first comes out), or to where it leaves it for good, so steps, bosses and overhangs are each met where they
   are. A solid that isn't across the whole profile is an error. The solid is the Target, or any other given for **Of**.
   A curved face is proved not to turn back on itself on the way: one that does is worked round or refused, and one that
-  can't be proved either way is a warning that says so. **Try for**, under More options, is how long working round
+  does by next to nothing, or can't be proved either way, is a warning that says which. **Try for**, under More options, is how long working round
   overhangs may take before it is refused, and Try again tries it once more, as for a loft.
 - **Extrude: Direction.** **Slanted** leans the whole extrusion over along an axis (**Along**), under More options. The
   Distance is measured along the slant. It can't be tapered too.

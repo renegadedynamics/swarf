@@ -116,7 +116,7 @@ public sealed class OverhangsTests
 
             // Mostly the way it faces, so that some look back nowhere and some a little.
             var way = (face.NormalAt(0.5, 0.5).Normalized() + new Vector3D(Next(-0.9, 0.9), Next(-0.9, 0.9), Next(-0.9, 0.9))).Normalized();
-            var hidden = Overhangs.Unproved(face, way, 1e-5, 1e-3, out var found);
+            var (hidden, _, found) = Overhangs.Unproved(face, way, 1e-5, 1e-4);
             var kind = face.ToSurface().Value.Kind;
 
             // How much of it looks back, by adding up many small squares of it.
@@ -159,6 +159,37 @@ public sealed class OverhangsTests
         }
     }
 
+    [Fact]
+    public void Weights_far_apart_never_hide_what_looks_back()
+    {
+        // The first bounds are then many times what there is, and taking them off again must leave no less than there is.
+        var random = new Random(5);
+        var seenBack = 0;
+        for (var n = 0; n < 10; n++)
+        {
+            var points = Enumerable.Range(0, 30).Select(i => new Point3D(i / 6 * 4 + random.NextDouble(), i % 6 * 4 + random.NextDouble(), 3 * random.NextDouble())).ToArray();
+            var weights = Enumerable.Range(0, 30).Select(_ => Math.Exp(random.NextDouble() * Math.Log(1e7))).ToArray();
+            var surface = new BSplineSurface(new Grid<Point3D>(points, 5, 6), [0.0, 1, 3], [0.0, 1, 1.5, 4], [4, 1, 4], [3, 1, 2, 3], 3, 2, false, false, new Grid<double>(weights, 5, 6));
+            var face = ShapeFactory.FromSurface(surface, null).Value.Faces().OrderByDescending(f => f.Area).First();
+            var seen = face.ToSurface().Value;
+            var ((u0, u1), (v0, v1)) = ((seen.Bounds.Item1.Minimum, seen.Bounds.Item1.Maximum), (seen.Bounds.Item2.Minimum, seen.Bounds.Item2.Maximum));
+            const int steps = 150;
+            var squares = Enumerable.Range(0, steps * steps).Select(i => (U: u0 + (u1 - u0) * (i / steps + 0.5) / steps, V: v0 + (v1 - v0) * (i % steps + 0.5) / steps))
+                .Select(p => (Normal: seen.Normal(p.U, p.V).ToVector(), Area: seen.Derivative(p.U, p.V, 1, 0).Cross(seen.Derivative(p.U, p.V, 0, 1)).Magnitude * (u1 - u0) * (v1 - v0) / steps / steps)).ToList();
+            var middle = squares.Aggregate(new Vector3D(0, 0, 0), (sum, q) => sum + q.Area * q.Normal).Normalized();
+            foreach (var lean in new[] { 0.6, 0.9, 1.2, 1.4 })
+            {
+                var way = (Math.Cos(lean) * middle + Math.Sin(lean) * middle.Cross(new Vector3D(0, 1, 0)).Normalized()).Normalized();
+                var back = squares.Sum(q => Math.Max(0, -q.Area * q.Normal.Dot(way)));
+                var (area, _, _) = Overhangs.Unproved(face, way, 1e-5, 1e-3);
+                Assert.True(area >= 0.9 * back - 1e-3, $"{n}, {lean}: {area} said, {back} looks back.");
+                seenBack += back > 0.01 ? 1 : 0;
+            }
+        }
+
+        Assert.True(seenBack > 10, $"only {seenBack} look back.");
+    }
+
     // A small sheet with weights, uneven knots and hills of its own.
     private static BSplineSurface Rippled(Random random)
     {
@@ -172,12 +203,166 @@ public sealed class OverhangsTests
     {
         // The nub, cut away with a round hole: what is left is flat, though the surface under the hole turns back.
         var sheet = Sheet(61, 13, (x, y) => 20 - 6 * Math.Exp(-(x * x + y * y) / 8));
-        var whole = Overhangs.Unproved(sheet, Leaning, 1e-5, 1e-3, out var found);
+        var (whole, _, found) = Overhangs.Unproved(sheet, Leaning, 1e-5, 1e-3);
         Assert.True(found && whole > 0);
         var holed = Panel(sheet).Subtract((Part)new Cylinder(16, 100)).Value.Faces().Where(f => f.GeometryKind != GeometryKind.Plane && f.GeometryKind != GeometryKind.Cylinder &&
             f.Center().Z < 21 && Math.Abs(f.NormalAt(0.1, 0.1).Z) > 0.9).ToList();
-        Assert.Equal(0, Overhangs.Unproved(Assert.Single(holed), -1 * Leaning, 1e-4, 1e-3, out found));
-        Assert.False(found);
+        Assert.Equal((0, false, false), Overhangs.Unproved(Assert.Single(holed), -1 * Leaning, 1e-4, 1e-3));
+    }
+
+    // A drum's side, a little more than half of it, its flat side towards -Y; leaning about X, so that seen up Z the
+    // little more looks back, on as much as its two strips are seen to be. (Leaning the other way, all but the strips does,
+    // and what is outside the drum is what looks back along them.)
+    private static (Part Drum, double Back) Leant(double radius, double length, double degrees, double lean)
+    {
+        var past = (degrees - 180) / 2;
+        var drum = ((Part)new Cylinder(radius, length, Angle.FromDegrees(degrees), align: new Alignment(Align.None, Align.None, Align.Center)))
+            .Rotated(Axis3D.ZAxis, Angle.FromDegrees(-past)).Rotated(Axis3D.XAxis, Angle.FromRadians(lean));
+        return (drum, 2 * radius * length * Math.Sin(lean) * (1 - Math.Cos(past * Math.PI / 180)));
+    }
+
+    private static Face Side(Part drum) => drum.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
+
+    [Theory]
+    [InlineData(200, 300, 188, 0.001)]
+    [InlineData(200, 300, 184, 0.001)]
+    [InlineData(50, 200, 188, 0.002)]
+    [InlineData(50, 200, 184, 0.002)]
+    [InlineData(50, 200, 182, 0.002)]
+    [InlineData(1000, 1000, 190, 0.001)]
+    public void A_round_side_nearly_in_line_is_never_taken_as_proved(double radius, double length, double degrees, double lean)
+    {
+        // The third review's finding 1: judged by how far its edges were past the outline, a side so nearly in line was let through.
+        var (drum, back) = Leant(radius, length, degrees, lean);
+        var (area, seen, much) = Overhangs.Unproved(Side(drum), new Vector3D(0, 0, 1), 1e-6 * radius, 1e-3);
+        Assert.InRange(area, back * 0.999, Math.Max(2.1 * back, much ? 0 : 1e-3 * 2 * (radius + length)));
+        Assert.True(seen);
+        if (radius >= 1000)
+        {
+            return; // Kerf 0.12.1 refuses to cut the whole solid
+        }
+
+        // Up to it and past it to a plate: refused, or said, never quiet.
+        var solid = Leant(radius, length, degrees, -lean).Drum.Moved(Placement.Translation(0, 0, length / 2 + 10)).Add(new Part(new Box(4 * radius, 4 * radius, 10)).Moved(Placement.Translation(0, 0, length + 60))).Value;
+        try
+        {
+            var made = FeatureDepth.UpToNext([Square(2.5 * radius, 0).Moved(Placement.Translation(0, 0, -20))], solid, false, false, out var doubt);
+            if (doubt is null)
+            {
+                // Then right: nothing is filled above the drum's foot, where the strips lean out over it.
+                for (var n = 0; n < 40; n++)
+                {
+                    var angle = -(degrees - 180) / 2 * Math.PI / 180 * (n + 0.5) / 40;
+                    for (var k = -40; k <= 40; k++)
+                    {
+                        var out1 = radius + k * length * lean / 200;
+                        Point3D At(double z) => new(out1 * Math.Cos(angle), out1 * Math.Sin(angle), z);
+                        if (Enumerable.Range(0, 5).Any(m => solid.IsInside(At(11 + m * length / 50))) && !solid.IsInside(At(0.9 * length)))
+                        {
+                            Assert.False(made.IsInside(At(0.9 * length)), $"filled behind the drum at {At(0.9 * length)}");
+                        }
+                    }
+                }
+            }
+            else
+            {
+                Assert.Contains("turns back on itself a little", doubt, StringComparison.Ordinal);
+            }
+        }
+        catch (Refused refused)
+        {
+            Assert.Equal(FeatureDepth.NextNotJudged, refused.Code);
+        }
+    }
+
+    [Fact]
+    public void Round_sides_at_tiny_leans_are_judged_by_the_strip_that_looks_back()
+    {
+        var random = new Random(11);
+        double Next(double from, double to) => from + (to - from) * random.NextDouble();
+        double Log(double from, double to) => Math.Exp(Next(Math.Log(from), Math.Log(to)));
+        var (proved, not) = (0, 0);
+        for (var n = 0; n < 200; n++)
+        {
+            var (radius, length, lean, past) = (Log(1, 1000), Log(1, 1000), Log(1e-6, 1e-1), Log(0.01, 20));
+            var (drum, back) = Leant(radius, length, 180 + (n % 4 == 0 ? -2 : 2) * past, lean);
+            back = n % 4 == 0 ? 0 : back;
+            // Both ways: a pocket's side faces in, and looks back the other way.
+            var (face, way) = n % 2 == 0 ? (Side(drum), new Vector3D(0, 0, 1)) : (Side(drum).Reversed(), new Vector3D(0, 0, -1));
+            var allowed = 1e-6 * Math.Sqrt(5 * radius * radius + length * length);
+            var (area, _, much) = Overhangs.Unproved(face, way, allowed, 1e-3);
+            Assert.True(area == 0 ? back <= allowed * 1.0001 : area >= back * 0.9999, $"{n}: r {radius}, l {length}, lean {lean}, {past} past: {area} said, {back} looks back.");
+            Assert.True(back > 0 || area == 0, $"{n}: {area} said, and nothing looks back.");
+            // Two strips, as long as the side: no wider than allowed is never refused.
+            Assert.False(much && back < 0.5e-3 * length, $"{n}: refused for {back} mm² over {length} mm.");
+            (proved, not) = area == 0 ? (proved + 1, not) : (proved, not + 1);
+        }
+
+        Assert.True(proved > 40 && not > 40, $"{proved} proved, {not} not.");
+    }
+
+    [Theory]
+    [InlineData(0.3)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void A_small_lump_is_judged_by_its_own_size(double across)
+    {
+        // A lump on a 60 mm sheet, seen at 45 degrees: a real feature however large the sheet is.
+        var steps = Enumerable.Range(0, 24).Select(i => (i - 11.5) * across / 4).Prepend(-30).Append(30).ToArray();
+        var points = steps.SelectMany(x => steps.Select(y => new Point3D(x, y, 20 - 1.2 * across * Math.Exp(-2 * (x * x + y * y) / (across * across))))).ToArray();
+        double[] knots = [steps[0], .. Enumerable.Range(2, 22).Select(i => (steps[i - 1] + steps[i] + steps[i + 1]) / 3), steps[^1]];
+        int[] times = [4, .. Enumerable.Repeat(1, 22), 4];
+        var sheet = ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(points, 26, 26), knots, knots, times, times, 3, 3, false, false), null).Value.Faces().Single();
+        var refused = Assert.Throws<Refused>(() => FeatureDepth.UpToNext([Square(30, -20)], Panel(sheet), false, false, out _, new Vector3D(1, 0, 1).Normalized()));
+        Assert.Equal(FeatureDepth.NextNotJudged, refused.Code);
+        Assert.Contains("overhangs what is behind it", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_far_offset_of_a_tight_round_is_judged_by_its_own_area()
+    {
+        // A quarter round too small to see, 10 mm long, and the face 5 mm off it: where a little of its turn looks back, that is
+        // next to nothing of the one and much of a square millimetre of the other.
+        const double tight = 1e-4;
+        var arc = new TrimmedCurve3D(new CircleCurve3D(new Circle3D(Frame3D.At(Point3D.Origin, xDirection: new Vector3D(1, 0, 0), zDirection: new Vector3D(0, 1, 0)), tight)), 0, Math.PI / 2);
+        var round = new ExtrusionSurface(arc, new Direction3D(0, 1, 0));
+        var face = ShapeFactory.FromSurface(new OffsetSurface(round, 5), (new Interval(0, Math.PI / 2), new Interval(0, 10))).Value.Faces().Single();
+        // Every way round, as which side the offset goes to is the surface's own.
+        var judged = 0;
+        var seen = face.ToSurface().Value;
+        for (var turn = 0; turn < 200; turn++)
+        {
+            var way = new Vector3D(Math.Cos(turn * Math.PI / 100 + 0.01), 0, Math.Sin(turn * Math.PI / 100 + 0.01));
+            var us = seen.Bounds.Item1;
+            Point3D On(double i) => seen.Evaluate(us.Minimum + us.Length * i / 500, 5);
+            var back = Enumerable.Range(0, 500).Sum(i => Math.Max(0, -seen.Normal(us.Minimum + us.Length * (i + 0.5) / 500, 5).ToVector().Dot(way)) * (On(i + 1) - On(i)).Magnitude * 10);
+            var (area, _, much) = Overhangs.Unproved(face, way, 1e-5, 1e-3);
+            Assert.True(area >= back * 0.99 || area == 0 && back < 1e-5, $"{turn}: {area} said, {back} looks back.");
+            Assert.True(back == 0 ? area == 0 : much || back < 0.02, $"{turn}: {area} said, {back} looks back, refused {much}.");
+            judged += back > 1 ? 1 : 0;
+        }
+
+        Assert.InRange(judged, 50, 150);
+    }
+
+    [Fact]
+    public void The_proof_stops_when_it_is_told_to()
+    {
+        // Half a ball, cut across its turns where it stops facing the way: thousands of pieces, all along its edge.
+        var ball = Kerf.Modeling.Operations.Split((Part)new Sphere(10), Frame3D.At(Point3D.Origin, zDirection: Leaning), Keep.Top).Value.Faces().Single(f => f.GeometryKind == GeometryKind.Sphere);
+        var asked = 0;
+        void Stop()
+        {
+            if (++asked == 3)
+            {
+                throw new OperationCanceledException();
+            }
+        }
+
+        Assert.Throws<OperationCanceledException>(() => Overhangs.Unproved(ball, Leaning, 0, 0, Stop));
+        Assert.Equal(3, asked);
+        // Nor does being asked change the answer.
+        Assert.Equal(Overhangs.Unproved(ball, Leaning, 1e-3, 1e-3), Overhangs.Unproved(ball, Leaning, 1e-3, 1e-3, () => { }));
     }
 
     [Fact]

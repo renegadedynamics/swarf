@@ -1,4 +1,5 @@
 using Kerf.Geometry;
+using Kerf.Modeling;
 using Kerf.Topology;
 using Kerf.Swarf.Core.Values;
 
@@ -23,8 +24,9 @@ public static class Overhangs
     /// <summary>
     /// How much of a face may look back along <paramref name="way"/>, as the area it hides seen along the way: 0 where it is
     /// proved to look back nowhere (or on less than <paramref name="allowed"/> mm² in all), infinite where Swarf can't bound
-    /// its kind of surface, and what is left in doubt otherwise. <paramref name="found"/> where it does look back, on more
-    /// than <paramref name="little"/> mm².
+    /// it, and what is left in doubt otherwise. Seen where a point of it does look back; TooMuch where what does hides more
+    /// than a strip <paramref name="width"/> mm wide, as long as the places that look back are apart: so a small lump is
+    /// judged by its own size, never by the size of the face it is on.
     /// <para>
     /// Seen along the way, the surface is a flat map (x, y) of its parameters, and it looks back where the map's area turns
     /// over: where x's and y's derivatives' determinant is of the other sign. On each span between knots that determinant is a
@@ -33,27 +35,28 @@ public static class Overhangs
     /// may hide the most first. What lies outside the face's boundary on the surface is left out, by the boundary's own curves
     /// there, bounded by their control points alike.
     /// </para>
+    /// <para><paramref name="check"/> is asked now and then, and may throw to stop: it can't change the answer.</para>
     /// </summary>
-    public static double Unproved(Face face, Vector3D way, double allowed, double little, out bool found)
+    public static (double Area, bool Seen, bool TooMuch) Unproved(Face face, Vector3D way, double allowed, double width, System.Action? check = null)
     {
-        found = false;
-        if (!face.TryGetSurface(out var surface) || !Warned.Kept(face.UVBounds()).TryGetValue(out var bounds) || !Warned.Kept(face.ToSurface()).TryGetValue(out var seen))
+        var unbounded = (double.PositiveInfinity, false, false);
+        if (!face.TryGetSurface(out var whole) || !Warned.Kept(face.UVBounds()).TryGetValue(out var bounds) || !Warned.Kept(face.ToSurface()).TryGetValue(out var seen))
         {
-            return double.PositiveInfinity;
+            return unbounded;
         }
 
-        // An offset's normal is its base surface's, but where the offset folds, which a sound face's doesn't: so where the base
-        // is proved, it is. Its area isn't the base's, so what is left in doubt is of no size known.
-        var offset = false;
+        // An offset's normal is its base surface's, but where the offset folds, which a sound face's doesn't: so it looks back
+        // where its base does. How much that hides is its own: far off a tight round, it is far more than the base's.
+        var (surface, off) = (whole, 0.0);
         while (surface is OffsetSurface or TrimmedSurface)
         {
-            offset |= surface is OffsetSurface;
+            off += surface is OffsetSurface by ? System.Math.Abs(by.Offset) : 0;
             surface = surface is OffsetSurface o ? o.BasisSurface : ((TrimmedSurface)surface).BasisSurface;
         }
 
         if (Nets(surface, (bounds.Item1.Minimum, bounds.Item1.Maximum), (bounds.Item2.Minimum, bounds.Item2.Maximum)) is not { Count: > 0 } nets)
         {
-            return double.PositiveInfinity;
+            return unbounded;
         }
 
         // The control points are the surface's, or nothing proved from them is: each span's ends must be where Kerf has them.
@@ -62,7 +65,7 @@ public static class Overhangs
             bool Is(double[] p, double s, double t) => (new Point3D(p[0] / p[3], p[1] / p[3], p[2] / p[3]) - surface.Evaluate(net.U.At(s), net.V.At(t))).Magnitude < 1e-6;
             if (!Is(net.Points[0][0], 0, 0) || !Is(net.Points[^1][0], 1, 0) || !Is(net.Points[0][^1], 0, 1) || !Is(net.Points[^1][^1], 1, 1))
             {
-                return double.PositiveInfinity;
+                return unbounded;
             }
         }
 
@@ -72,31 +75,28 @@ public static class Overhangs
         var pieces = new System.Collections.Generic.List<Piece>();
         foreach (var net in nets)
         {
-            if (Turning(net, first, second) is not { } turning)
+            if (net.Points.Min(r => r.Min(p => p[3])) is not > 0)
             {
-                return double.PositiveInfinity;
+                return unbounded;
             }
 
-            pieces.Add(new Piece(net, turning, 0, 1, 0, 1, null));
+            double[][] weights = [.. net.Points.Select(r => r.Select(p => p[3]).ToArray())];
+            double[][][] aside = off > 0 ? [Turning(net, second, along), Turning(net, along, first)] : [];
+            pieces.Add(new Piece(net, Turning(net, first, second), weights, aside, off, 0, 1, 0, 1, null));
         }
 
-        // Which way round the determinant is for the face's outward normal, asked of Kerf where the face is squarest to the way.
-        var (squarest, outward) = (0.0, 0);
-        foreach (var piece in pieces)
+        // Which way round the determinant is for the face's outward normal, asked of Kerf at every span's middle, where the
+        // squarest to the way count the most.
+        var outward = System.Math.Sign(pieces.Sum(p =>
         {
-            var (u, v) = piece.Place(0.5, 0.5);
-            var facing = seen.Normal(u, v).ToVector().Dot(along);
-            if (System.Math.Abs(facing) > squarest && piece.Middle != 0)
-            {
-                (squarest, outward) = (System.Math.Abs(facing), System.Math.Sign(facing) * System.Math.Sign(piece.Middle));
-            }
-        }
-
+            var (u, v) = p.Place(0.5, 0.5);
+            return seen.Normal(u, v).ToVector().Dot(along) * System.Math.Sign(p.Middle);
+        }));
         if (outward == 0)
         {
             // Along the way at every span's middle: either way round, so nothing of it may turn over at all.
             var most = pieces.Sum(p => System.Math.Max(p.Hidden(1), p.Hidden(-1)));
-            return most <= allowed ? 0 : offset ? double.PositiveInfinity : most;
+            return (most <= allowed ? 0 : most, false, false);
         }
 
         var boundary = Boundary(face);
@@ -104,21 +104,53 @@ public static class Overhangs
         bool? Within(double u, double v) => !Warned.Kept(classify.Classify(new Point2D(u, v))).TryGetValue(out var held) ? null : held != Containment.Out;
 
         var queue = new System.Collections.Generic.PriorityQueue<Piece, double>();
-        var (left, sure, seenBack) = (0.0, 0.0, false);
+        // What may look back: the area left, with the pieces of which none is known yet; of it, the pieces that surely do; and
+        // how much those are themselves.
+        var (left, unknown, known, sure) = (0.0, 0, 0.0, 0.0);
+        var (back, steep) = (false, false);
+        // The box round the points seen to look back: how far apart they are is no more than the places that do.
+        var (low, high) = (new double[3], new double[3]);
+        double Strip() => width * System.Math.Sqrt(low.Zip(high, (a, b) => (b - a) * (b - a)).Sum());
+        void See(double u, double v)
+        {
+            var at = whole.Evaluate(u, v);
+            double[] place = [at.X, at.Y, at.Z];
+            (low, high) = back ? ([.. low.Zip(place, System.Math.Min)], [.. high.Zip(place, System.Math.Max)]) : (place, place);
+            back = true;
+        }
+
         void Take(Piece piece)
         {
             var hidden = piece.Hidden(outward);
             if (hidden > 0)
             {
-                left += hidden;
+                (left, unknown) = double.IsFinite(hidden) ? (left + hidden, unknown) : (left, unknown + 1);
                 queue.Enqueue(piece, -hidden);
             }
         }
 
-        pieces.ForEach(Take);
-        for (var n = 0; left > allowed && n < MostPieces && !(seenBack && left <= little) && queue.TryDequeue(out var piece, out var hidden); n++)
+        // Whether what is left is no more than some area. It is added up afresh before that is believed: it has had pieces taken
+        // off it that may be many times what remains, whose rounding could be all of it.
+        bool Under(double most)
         {
-            left = System.Math.Max(0, left + hidden);
+            if (unknown > 0 || left > most)
+            {
+                return false;
+            }
+
+            left = known + queue.UnorderedItems.Sum(item => -item.Priority);
+            return left <= most;
+        }
+
+        pieces.ForEach(Take);
+        for (var n = 0; n < MostPieces && !Under(allowed) && !(back && Under(Strip())) && queue.TryDequeue(out var piece, out var hidden); n++)
+        {
+            if (n % 256 == 0)
+            {
+                check?.Invoke();
+            }
+
+            (left, unknown) = double.IsFinite(hidden) ? (System.Math.Max(0, left + hidden), unknown) : (left, unknown - 1);
             var (u, v) = piece.Place(0.5, 0.5);
             var inside = piece.Inside;
             if (inside is null && boundary is not null && !piece.Crossed(boundary))
@@ -131,32 +163,54 @@ public static class Overhangs
                 }
             }
 
-            if (outward * piece.Middle < 0 && System.Math.Abs(seen.Normal(u, v).ToVector().Dot(along)) > Rounding && (inside ?? Within(u, v)) == true)
+            var facing = outward * piece.Middle < 0 ? System.Math.Abs(seen.Normal(u, v).ToVector().Dot(along)) : 0;
+            if (facing > 1e-9 && (inside ?? Within(u, v)) == true)
             {
                 // It does look back here. How much of it does is what is asked from now on.
-                seenBack = true;
-                if (inside == true && piece.Turned(outward) is > 0 and var turned)
+                See(u, v);
+                steep |= facing > Rounding;
+                if (inside == true && double.IsFinite(hidden) && piece.Turned(outward) is > 0 and var turned)
                 {
                     // All of it does, so there is nothing to halve it for: it stays in what may be hidden.
-                    (sure, left) = (sure + turned, left - hidden);
-                    if (sure > little)
+                    foreach (var (s, t) in new[] { (0, 0), (0, 1), (1, 0), (1, 1) })
                     {
-                        found = true;
-                        return left;
+                        var corner = piece.Place(s, t);
+                        See(corner.U, corner.V);
+                    }
+
+                    if (off > 0)
+                    {
+                        // An offset's own area, as its corners stand: near enough to say how much, and nothing is proved by it.
+                        Point3D Corner(double s, double t) => whole.Evaluate(piece.Place(s, t).U, piece.Place(s, t).V);
+                        turned = facing * (Corner(1, 1) - Corner(0, 0)).Cross(Corner(1, 0) - Corner(0, 1)).Magnitude / 2;
+                    }
+
+                    (sure, known, left) = (sure + turned, known - hidden, left - hidden);
+                    // Half of it settled is enough to say whether it is too much.
+                    if (unknown == 0 && known >= left / 2 && (off > 0 || sure >= left / 2))
+                    {
+                        break;
                     }
 
                     continue;
                 }
             }
 
-            foreach (var half in piece.Quarters(inside))
+            foreach (var part in piece.Quarters(inside))
             {
-                Take(half);
+                Take(part);
             }
         }
 
-        found = seenBack && left > little;
-        return left <= allowed ? 0 : offset ? double.PositiveInfinity : left;
+        if (Under(allowed))
+        {
+            return (0, false, false);
+        }
+
+        Under(double.PositiveInfinity);
+        // An offset's bound may be many times what there is, so whether it is too much goes by what there is.
+        var much = unknown > 0 || (off > 0 && known >= left / 2 ? sure * left / known : left) > Strip();
+        return (unknown > 0 ? double.PositiveInfinity : System.Math.Min(left, face.Area), back, steep && much);
     }
 
     /// <summary>
@@ -213,34 +267,95 @@ public static class Overhangs
     }
 
     // One span of a surface: its control points times their weights, a row for each along U, and the two parameters it runs over.
-    private sealed record Net(double[][][] Points, Span U, Span V);
+    private sealed record Net(double[][][] Points, Span U, Span V)
+    {
+        // The most its points may move for all of U, and of V. With its control points taken from one of them, c, and w their
+        // weights, a point is A / w + c, so it moves by (A' - (A / w) w') / w: no more than the longest step between control
+        // points times weights, and the furthest of them from c times the longest step between weights, over the least weight.
+        public double MostU => Most(Points.Zip(Points.Skip(1), (a, b) => a.Zip(b, Step).Max()), Points.Length - 1);
 
-    // A piece of a span, the determinant's Bernstein coefficients over it (over the least of the weights' cube), and whether it
-    // lies wholly inside the face's boundary, where that is known.
-    private sealed record Piece(Net Net, double[][] Turning, double U0, double U1, double V0, double V1, bool? Inside)
+        public double MostV => Most(Points.Select(r => r.Zip(r.Skip(1), Step).Max()), Points[0].Length - 1);
+
+        // How far off a determinant may be worked out, over the weights' cube there: a hundred roundings of the most it is made from.
+        public double Rounding => 1e-14 * (Points.Length - 1) * (Points[0].Length - 1) * Furthest * Furthest;
+
+        private double Most(System.Collections.Generic.IEnumerable<double> steps, int degree) => degree * steps.Max() / Points.Min(r => r.Min(p => p[3]));
+
+        private double Step(double[] a, double[] b) => (Weighed(b) - Weighed(a)).Magnitude + Furthest * System.Math.Abs(b[3] - a[3]);
+
+        private Vector3D Weighed(double[] p) => new Vector3D(p[0], p[1], p[2]) - p[3] / Points[0][0][3] * new Vector3D(Points[0][0][0], Points[0][0][1], Points[0][0][2]);
+
+        private double Furthest { get; } = Points.Max(r => r.Max(p => (new Vector3D(p[0], p[1], p[2]) / p[3] - new Vector3D(Points[0][0][0], Points[0][0][1], Points[0][0][2]) / Points[0][0][3]).Magnitude));
+    }
+
+    // A piece of a span: over it, the determinant's Bernstein coefficients and the weights', whose cube it is over; for an
+    // offset surface, the same of the determinants seen from the two sides (with the first, a vector along the normal) and how
+    // far off it is; and whether the piece lies wholly inside the face's boundary, where that is known.
+    private sealed record Piece(Net Net, double[][] Turning, double[][] Weights, double[][][] Aside, double Off, double U0, double U1, double V0, double V1, bool? Inside)
     {
         public (double U, double V) Place(double s, double t) => (Net.U.At(U0 + (U1 - U0) * s), Net.V.At(V0 + (V1 - V0) * t));
 
-        // The most area of it that may be turned over, for a face whose outward side is given.
-        public double Hidden(double outward) => System.Math.Max(0, -Turning.Min(r => r.Min(x => outward * x))) * (U1 - U0) * (V1 - V0);
+        // The most area of it that may be turned over, for a face whose outward side is given; infinite where that isn't known yet.
+        public double Hidden(double outward)
+        {
+            // Less than the rounding of what it was worked out from is no sign either way: so it counts as turned over.
+            var least = Turning.Min(r => r.Min(x => outward * x));
+            var rounding = Net.Rounding * System.Math.Pow(Weights.Max(r => r.Max()), 3);
+            return least >= rounding ? 0
+                : least < 0 && Off > 0 ? HiddenOff(rounding - least)
+                : (rounding - least) / System.Math.Pow(Weights.Min(r => r.Min()), 3) * (U1 - U0) * (V1 - V0);
+        }
 
-        // The least area of it that is surely turned over: nothing, unless all of it is. (Over the most of the weights' cube.)
-        public double Turned(double outward) => System.Math.Max(0, Turning.Min(r => r.Min(x => -outward * x))) * (U1 - U0) * (V1 - V0) *
-            System.Math.Pow(Net.Points.Min(r => r.Min(p => p[3])) / Net.Points.Max(r => r.Max(p => p[3])), 3);
+        // The same of an offset surface: the most its unit normal leans back, times the most area it may have. Each of its
+        // sides is the base's own, and as much more as the normal turns times how far off it is.
+        private double HiddenOff(double back)
+        {
+            Vector3D[][] normals = [.. Turning.Select((r, i) => r.Select((x, j) => new Vector3D(Aside[0][i][j], Aside[1][i][j], x)).ToArray())];
+            var middle = new Vector3D(Middled([.. Aside[0].Select(Middled)]), Middled([.. Aside[1].Select(Middled)]), Middle);
+            var length = middle.Magnitude > 0 ? normals.Min(r => r.Min(n => n.Dot(middle))) / middle.Magnitude : 0;
+            if (!(length > 0))
+            {
+                return double.PositiveInfinity;
+            }
 
-        // The determinant at its middle.
+            var (rows, columns) = (normals.Length - 1, normals[0].Length - 1);
+            var turnU = rows == 0 ? 0 : normals.Zip(normals.Skip(1), (a, b) => a.Zip(b, (p, q) => (q - p).Magnitude).Max()).Max() * rows / (U1 - U0);
+            var turnV = columns == 0 ? 0 : normals.Max(r => r.Zip(r.Skip(1), (p, q) => (q - p).Magnitude).Max()) * columns / (V1 - V0);
+            return back / length * (Net.MostU + Off * turnU / length) * (Net.MostV + Off * turnV / length) * (U1 - U0) * (V1 - V0);
+        }
+
+        // The least area of it that is surely turned over: nothing, unless all of it is.
+        public double Turned(double outward) => System.Math.Max(0, Turning.Min(r => r.Min(x => -outward * x))) / System.Math.Pow(Weights.Max(r => r.Max()), 3) * (U1 - U0) * (V1 - V0);
+
+        // The determinant at its middle, times the weight's cube there.
         public double Middle => Middled([.. Turning.Select(Middled)]);
 
         public System.Collections.Generic.IEnumerable<Piece> Quarters(bool? inside)
         {
             var (um, vm) = ((U0 + U1) / 2, (V0 + V1) / 2);
-            var rows = Turning.Select(Halved).ToArray();
-            foreach (var (half, v0, v1) in new[] { (rows.Select(r => r.First).ToArray(), V0, vm), (rows.Select(r => r.Second).ToArray(), vm, V1) })
+            var (turning, weights, aside) = (Quartered(Turning), Quartered(Weights), Aside.Select(Quartered).ToArray());
+            for (var n = 0; n < 4; n++)
             {
-                var (low, high) = HalvedRows(half);
-                yield return new Piece(Net, low, U0, um, v0, v1, inside);
-                yield return new Piece(Net, high, um, U1, v0, v1, inside);
+                yield return this with
+                {
+                    Turning = turning[n],
+                    Weights = weights[n],
+                    Aside = [.. aside.Select(a => a[n])],
+                    U0 = n % 2 == 0 ? U0 : um,
+                    U1 = n % 2 == 0 ? um : U1,
+                    V0 = n < 2 ? V0 : vm,
+                    V1 = n < 2 ? vm : V1,
+                    Inside = inside,
+                };
             }
+        }
+
+        // Its four quarters: the first half of V in both halves of U, then the second.
+        private static double[][][] Quartered(double[][] of)
+        {
+            var rows = of.Select(Halved).ToArray();
+            var ((a, b), (c, d)) = (HalvedRows([.. rows.Select(r => r.First)]), HalvedRows([.. rows.Select(r => r.Second)]));
+            return [a, b, c, d];
         }
 
         // Whether any of the boundary may cross it: each curve's box, halved until it is clear of the piece, or as small.
@@ -369,7 +484,7 @@ public static class Overhangs
                                                                  (double From, double To) u, (double From, double To) v, double roundU, double roundV)
     {
         if (uKnots.Count != points.RowCount + uDegree + 1 || vKnots.Count != points.ColumnCount + vDegree + 1 ||
-            Stretches(uKnots, uDegree, u.From, u.To, roundU) is not { } us || Stretches(vKnots, vDegree, v.From, v.To, roundV) is not { } vs)
+            Stretches(uKnots, uDegree, u.From, u.To, roundU, on: true) is not { } us || Stretches(vKnots, vDegree, v.From, v.To, roundV, on: true) is not { } vs)
         {
             return null;
         }
@@ -449,13 +564,14 @@ public static class Overhangs
             : null;
 
     // The parts of a range between knots, each with its knot span's number, and how many turns of a periodic one it is along by;
-    // null where the range goes past the knots.
+    // null where the range goes past the knots, unless it may go on: an imported face often goes a little past its surface's
+    // last knot, where Kerf carries on the last span's own polynomial (and the surface's ends are checked to be where Kerf has them).
     private static System.Collections.Generic.List<(int Knot, double From, double To, double Shift)>? Stretches(System.Collections.Generic.IReadOnlyList<double> knots, int degree,
-                                                                                                               double from, double to, double round)
+                                                                                                               double from, double to, double round, bool on = false)
     {
         var (first, last) = (knots[degree], knots[knots.Count - degree - 1]);
         var slack = 1e-7 * (last - first);
-        if (round == 0 && (from < first - slack || to > last + slack))
+        if (!on && round == 0 && (from < first - slack || to > last + slack))
         {
             return null;
         }
@@ -466,7 +582,13 @@ public static class Overhangs
         {
             for (var k = degree; k < knots.Count - degree - 1; k++)
             {
-                var (a, b) = (System.Math.Max(knots[k], from - turns * round), System.Math.Min(knots[k + 1], to - turns * round));
+                var (goesBack, goesOn) = (on && round == 0 && knots[k] <= first, on && round == 0 && knots[k + 1] >= last);
+                var (a, b) = (goesBack ? from : System.Math.Max(knots[k], from - turns * round), goesOn ? to : System.Math.Min(knots[k + 1], to - turns * round));
+                if (knots[k + 1] <= knots[k])
+                {
+                    continue;
+                }
+
                 if (b - a > 1e-12 * (last - first))
                 {
                     found.Add((k, a, b, turns * round));
@@ -510,17 +632,11 @@ public static class Overhangs
         return made;
     }
 
-    // The determinant of a span seen along the way, as Bernstein coefficients, over the least it is divided by; null where a
-    // weight isn't more than nothing.
-    private static double[][]? Turning(Net net, Vector3D first, Vector3D second)
+    // The determinant of a span seen along the way, times the weight's cube, as Bernstein coefficients.
+    private static double[][] Turning(Net net, Vector3D first, Vector3D second)
     {
         var least = net.Points.Min(r => r.Min(p => p[3]));
         var most = net.Points.Max(r => r.Max(p => p[3]));
-        if (!(least > 0))
-        {
-            return null;
-        }
-
         // From one of its own points, so that far from the origin no figures are lost.
         var from = net.Points[0][0];
         double[][] Seen(Vector3D to) => [.. net.Points.Select(r => r.Select(p =>
@@ -529,13 +645,13 @@ public static class Overhangs
         double[][] Scaled(double[][] a, double by) => [.. a.Select(r => r.Select(c => c * by).ToArray())];
         if (most - least <= 1e-14 * most)
         {
-            return Scaled(Less(Times(AlongU(x), AlongV(y)), Times(AlongV(x), AlongU(y))), 1 / (most * most));
+            return Scaled(Less(Times(AlongU(x), AlongV(y)), Times(AlongV(x), AlongU(y))), most);
         }
 
         double[][] w = [.. net.Points.Select(r => r.Select(p => p[3]).ToArray())];
         var (xu, xv, yu, yv, wu, wv) = (AlongU(x), AlongV(x), AlongU(y), AlongV(y), AlongU(w), AlongV(w));
         var whole = Less(Times(x, Less(Times(yu, wv), Times(wu, yv))), Times(y, Less(Times(xu, wv), Times(wu, xv))));
-        return Scaled(Less(whole, Times(w, Less(Times(yu, xv), Times(xu, yv)))), 1 / (least * least * least));
+        return Less(whole, Times(w, Less(Times(yu, xv), Times(xu, yv))));
     }
 
     private static double[][] Less(double[][] a, double[][] b) => [.. a.Zip(b, (r, s) => r.Zip(s, (p, q) => p - q).ToArray())];

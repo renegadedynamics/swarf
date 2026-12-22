@@ -72,8 +72,8 @@ The solid must lie across the whole of the sketch's path; if part of the sketch 
 
 A few overhangs on the way to the next face can't be worked round, such as a ring standing on edge, or a smooth lump that
 hangs down. The node then says which face is in the way. If the extrusion may go on past it, choose Up to the last face, which
-looks only at where the solid ends. Now and then Swarf can't be sure that a curved face doesn't turn back: it makes the
-solid, and a warning asks you to check it.
+looks only at where the solid ends. Now and then a curved face turns back by next to nothing, or Swarf can't be sure that
+it doesn't: it makes the solid, and a warning says which, and asks you to check it.
 
 Working round overhangs may take a while on a busy solid. **Try for**, under **More options**, says how long to go on: 20
 seconds unless you choose longer. If it runs out, the node says so, and nothing is shown. A busy computer
