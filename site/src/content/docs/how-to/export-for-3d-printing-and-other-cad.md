@@ -139,8 +139,10 @@ which says its unit.
 ## To show it: glTF
 
 Run **Export as glTF… (to show it: a web page, Blender)** for a `.glb`, one file that web pages, presentations and
-Blender open. It holds the same mesh as a 3MF, made to the same tolerance, each body its own object with **its name** and
-**the colour the view gives it** (the light theme's, whichever you use). glTF is always in metres with Y up, and Swarf
+Blender open. It holds the same triangles as a 3MF, made to the same tolerance, each body its own object with **its name** and
+**a colour from the view's palette** (the light theme's, whichever you use), given by its place in the list of bodies:
+the view keeps a body's colour as you edit, so the two can differ. Sharp edges are drawn sharp and curved faces smooth;
+in an imported mesh, an edge is sharp where the surface turns by more than 30°. glTF is always in metres with Y up, and Swarf
 writes it so: the part opens at its true size, the right way up. It is for looking at: export 3MF to print and STEP to go
 on modelling. A sketch has no surface to show, so is refused, as for an STL.
 

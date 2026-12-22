@@ -3,8 +3,8 @@ using System.Numerics;
 namespace Kerf.Swarf.Scene;
 
 /// <summary>
-/// The bodies' colours where several are shown, in turn (C17): here, not in the viewer, so a glTF export gives each body the
-/// colour the view draws it in from the one table. sRGB, each part from 0 to 1. The dark theme's own are the theme's.
+/// The bodies' colours where several are shown, in turn (C17): here, not in the viewer, so a glTF export takes its bodies' colours
+/// from the one table, by their places in the list (the view keeps a body's colour across edits; a file knows none). sRGB, each part from 0 to 1. The dark theme's own are the theme's.
 /// </summary>
 public static class BodyPalette
 {

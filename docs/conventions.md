@@ -5740,11 +5740,19 @@ the choices are there for those who want them.
   holds a time, a machine's name or a path, and every number is written with a point in any culture (a test writes
   each in German and in French).
 - **glTF** (*added*, *proposed*, 22 December 2026, docs/kerf-features.md, step 6) is a `.glb`, for showing a model rather
-  than making it: the mesh a 3MF of it holds, at the same tolerance and with the same checks, written by Kerf
-  (`Gltf.Write`) in metres with Y up, as the format has them. Each body is an object with its name and **the colour the
-  view gives it**: the light theme's palette, by the body's place among all of them, a hidden one's place kept
-  (`BodyPalette`, one table for the viewer and the export), as a file has no theme and must be the same bytes from every
-  way in. A sketch is refused, as for an STL. The document's turn for printing is applied, as to every solid's export,
+  than making it: the triangles a 3MF of it holds, at the same tolerance and with the same checks, written by Kerf
+  (`Gltf.Write`) in metres with Y up, as the format has them. Each body is an object with its name and **a colour from
+  the view's palette by its place in the list**: the light theme's, a hidden body's place kept (`BodyPalette`, one table
+  for the viewer and the export). The view keeps a body's colour across edits that move it in the list, and a file knows
+  no edits: it must be the same bytes from every way in, so after such an edit the two can differ (*reworded* by the
+  first review, which found "the colour the view gives it" said more than is so).
+  **Its shading keeps each face's own** (*changed* by the first review: every corner of a box was drawn rounded): Kerf
+  is given the solid, not the welded mesh a 3MF needs, so a point on an edge is there once for each face, with that face's
+  own surface normal: a box's edges are sharp and a cylinder's side smooth. Nothing is guessed by angle. What is written
+  is held to what was checked: each body's triangles are counted in the file, and one that differs from the mesh checked
+  is refused (`swarf.export-not-meshed`). **An imported mesh has no faces to go by**, so there an angle decides: triangles
+  that meet at a turn of more than **30 degrees** are drawn with a sharp edge between them, at less smoothly
+  (`BodyMeshes.SmoothUpTo`); an edge that isn't of just two triangles, wound alike, is sharp. A sketch is refused, as for an STL. The document's turn for printing is applied, as to every solid's export,
   and said without a word of slicers; the print checks aren't mentioned (`ShapeExport.IsForPrinting`: STL and 3MF).
 - **BREP** (*added*, *proposed*, the same day) is Open CASCADE's text format, the exact shape: whatever a STEP takes, it
   takes, a sketch and a closed mesh's solid too, and an open mesh is refused by name. It holds no unit, names or colours,
@@ -6390,6 +6398,12 @@ node after the selected one, named after the file, one undo step. Every head imp
   - **Refused, each with its way round:** triangles in another file (`swarf.import-gltf-outside-file`: use a `.glb`; the
     file named is never opened), compressed or quantized data, sparse accessors, glTF 1, a point over a kilometre away,
     a scene with no triangles, and any other extension the file requires that isn't of its looks alone.
+  - **Named by Kerf** where a node has a mesh and other nodes under it: that body has its mesh's name, not the node's.
+  - **What the file hides is left out and said** (*added* by the first review; `swarf.import-gltf-hidden`): a node of
+    `KHR_node_visibility` with `visible: false`, and all it holds, as Swarf imports what a glTF shows. A file that hides
+    everything is refused. Kerf passes over the extension, so it is given the file with those nodes taken out.
+  - **Any other extension the file uses is named** (`swarf.import-gltf-extension-unread`), as what it adds isn't read
+    (levels of detail, `MSFT_lod`, say), unless it is of the file's looks alone, or a compression it doesn't need.
   - **Said:** other scenes and meshes the scene doesn't place, points and lines, triangles of no area, copies made by an
     extension, and a figure with a skeleton or shape keys, which comes in as stored and not as posed (warnings). Its
     looks (colours, pictures, animations, cameras, lights) are one quiet note, as nearly every file has them and nothing
@@ -6405,6 +6419,20 @@ node after the selected one, named after the file, one undo step. Every head imp
   belongs with the Surface kind, step 13.) A binary BREP is refused, though Kerf reads one: few programs write it, and
   the text kind is what this node is documented to read. Read within the bounds a FreeCAD document's shapes are
   (`FreeCadLimits`), and what it holds counted before anything walks it. A shape placed at a scale comes in at it, said.
+  **The exported C# reads it by the same code** (*changed* by the first review: `BrepFile`, `ExactSolids`, compiled into
+  Swarf and written into the program, `ImportedBrep(file, "part.brep")`): what the node refuses the program throws, with
+  its code and words, and what the node warns of the program keeps. A STEP of no solid is thrown there too
+  (`ImportedStep(file, "part.step")`).
+- **A solid stored inside out** (*added* by the first review, *proposed*, 22 December 2026) comes in **turned round and
+  said**, by one rule for STEP, BREP and FreeCAD (`ExactSolids`; `swarf.import-step-inside-out`,
+  `swarf.import-brep-inside-out`, `swarf.import-freecad-inside-out`): its faces are where they should be and only its
+  sense is wrong, which FreeCAD's Reverse shapes leaves. Before, a BREP took it with a negative volume, so beside a
+  sound solid it was subtracted, and one that outweighed the rest was refused as of no volume; a FreeCAD document left it
+  out. A BREP's solid placed by a mirror has the mirror worked into its faces first, a quiet matter, as it is the shape
+  the file says; one with a single face mirrored within it is refused (`swarf.import-brep-mirrored`). A FreeCAD document's
+  mirrored shape is still left out (below), as FreeCAD never writes one.
+  **What is left out beside solids** is counted by what lies outside them, so a solid listed beside its own face or
+  edge leaves nothing out and says nothing.
 - **A FreeCAD document** (*settled*, owner, 1 December 2026, before 1.0, "Switching, annoyances and reviewers"; built 5
   December 2026, below): **Import…** opens a `.FCStd` directly, **as its final shapes**: each solid it holds comes in as an imported
   solid, a body named from the document's own label, with no history (no sketches, no features, no expressions). It is a
@@ -6646,8 +6674,9 @@ node after the selected one, named after the file, one undo step. Every head imp
     damaged face) comes in, said (`swarf.box-unknown`, "… in … comes in, but Kerf can't bound it (no finite box is known
     to hold it), so its size and where it lies aren't known."; *corrected* by review 8, N4), never measured as lying 1e100 mm away (*changed* 6 December 2026,
     unparking: the reader read `Bounds()` as a figure, which C32's source test refuses, and said such a solid as
-    farther than Swarf imports; the branch's targeted runs never ran that test). A solid stored mirrored
-    or scaled (a negative volume, or a location that isn't rigid, which FreeCAD never writes) is left out, said
+    farther than Swarf imports; the branch's targeted runs never ran that test). A solid stored inside out but rightly
+    placed is turned round, said (*changed* 22 December 2026, *proposed*: the rule every exact import shares, above). One
+    stored mirrored or scaled (a location that isn't rigid, which FreeCAD never writes) is left out, said
     (`swarf.import-freecad-mirrored`, "… stored mirrored or scaled, or placed sheared or scaled unevenly (inside out, the
     wrong size, or at a turn the file doesn't give) …"), never brought in inside out or the wrong size. That includes a **shape placed as
     a whole** with a scale or a mirror (*changed* by review 5, S1): Kerf's `Brep.Read` makes a scale on the root's own
@@ -6661,7 +6690,7 @@ node after the selected one, named after the file, one undo step. Every head imp
     no room (`MaxExpandedShapes` 0, *changed* by ko25's review 1, N2, where it was what was left of the parts), so a
     scaled root is refused unbuilt, told by the `scale` Kerf gives, never by the limit. Kerf takes a
     scale within a part in a billion of one as a turn written short (its decision 5105), as Swarf did. A mirror at the
-    root is read, and found by the solid's volume and its faces' placements. **A placement that isn't rigid** (*changed*
+    root is read, and found by its faces' placements. **A placement that isn't rigid** (*changed*
     by review 6, S1; *changed* on Kerf 0.10.0-offline.22): OCCT's `gp_Trsf::SetValues` takes the cube root of a matrix's
     determinant as its scale and squares the rest up without a word, so a shear `y += x` came in turned 45°, and a scale
     of 2, 1 and 0.5 at the box's stored size, at the root or below it. Swarf judged every item of the table itself; Kerf

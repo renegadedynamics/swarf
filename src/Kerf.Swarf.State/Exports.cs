@@ -228,8 +228,8 @@ public static class Exports
         var left = new List<string>();
         var unnamed = new List<string>();
         var flat = new List<string>();
-        // Each body's place among all of them, hidden ones too: the view's colour for it, which a glTF keeps, so a body is
-        // the colour it has in the view whether or not another beside it is hidden.
+        // Each body's place among all of them, hidden ones too, which gives a glTF's body its colour from the view's palette,
+        // so hiding one body doesn't change the colour of another beside it.
         var place = 0;
         static Kerf.Color Colour(int at)
         {

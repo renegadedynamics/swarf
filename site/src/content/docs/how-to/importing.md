@@ -105,6 +105,7 @@ solids come in as a STEP's do, each a body. The format holds the shape alone, so
 - **It has no names or colours.** Its bodies are listed by number. Where the program can write STEP too, choose that.
 - **What isn't a solid is left out and said**: loose faces, shells and curves. A file with no solid at all is refused.
 - **A binary BREP is refused**: save it as text, or as STEP.
+- **A solid stored inside out is turned round**, with a warning, as in a STEP or a FreeCAD document.
 
 A file that lists its parts so many times over that reading them would take minutes is refused, as a FreeCAD document's
 shape is.
@@ -184,6 +185,8 @@ upright.
   meshopt): export it without compression.
 - **Its looks are left out, and a note says so**: colours, materials, pictures, animations, cameras and lights. Points,
   lines, other scenes and meshes the scene doesn't show are left out with a warning.
+- **Parts the file hides are left out**, with a warning that counts them. An extension of glTF that Swarf doesn't read is
+  named, as it may change what the file shows: levels of detail, for example, come in side by side.
 - **A figure with a skeleton or shape keys** comes in as its triangles are stored, which may not be the pose you see, and
   Swarf warns. Apply the pose in Blender first.
 
@@ -288,9 +291,9 @@ kept.
 part.swarf bracket.stl --units in` (`mm`, `cm`, `m` or `in`; the tool's `units`). Without it, the mesh is read as
 millimetres with the warning above, never guessed from its size, so the same file always reads the same way. The
 exported C# does the same: `ImportedStl(file, units: "in")`, or without `units` millimetres, keeping the warning; a BREP
-is `ImportedBrep(file)`, and a FreeCAD document `ImportedFreeCad(file, "part.FCStd")`, read by the same code as the node,
-its warnings kept. A file from outside the document's folder is kept in the document unless you say `--embed no`, so
-later commands have it. When a command opens a document, its files outside its folder are read
+is `ImportedBrep(file, "part.brep")`, a STEP `ImportedStep(file, "part.step")`, and a FreeCAD document
+`ImportedFreeCad(file, "part.FCStd")`, each refusing what the node refuses, its warnings kept. A file from outside the
+document's folder is kept in the document unless you say `--embed no`, so later commands have it. When a command opens a document, its files outside its folder are read
 only with `--read-outside yes`.
 
 A document saved straight into your home folder, Desktop, Documents or Downloads asks before reading any file it keeps

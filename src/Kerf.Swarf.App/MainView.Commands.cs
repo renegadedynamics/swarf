@@ -296,7 +296,7 @@ public sealed partial class MainView
             new("Export as STL… (for 3D printing)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Stl)), Command: "export.stl"),
             new("Export as 3MF… (for 3D printing)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.ThreeMf)), Command: "export.3mf"),
             new("Export as glTF… (to show it: a web page, Blender)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Gltf)),
-                Description: "A .glb file for a web page, a presentation or Blender: the same mesh as a 3MF's, each body with its name and the colour the view gives it. " +
+                Description: "A .glb file for a web page, a presentation or Blender: the same triangles as a 3MF's, each body with its name and a colour from the view's palette. " +
                              "glTF is in metres with Y up, and the file is written so, so it opens at true size and the right way up.", Command: "export.gltf"),
             new("Export as STEP… (for other CAD programs)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Step)), Command: "export.step"),
             new("Export as BREP… (for FreeCAD and Open CASCADE)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Brep)),

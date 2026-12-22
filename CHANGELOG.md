@@ -9,20 +9,23 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
-- **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same mesh as a 3MF's,
-  each body with its name and the colour the view gives it, at its true size and the right way up. In the palette,
-  `swarf export FILE gltf` and the assistants' `export`.
+- **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
+  3MF's, each body with its name and a colour from the view's palette, sharp edges sharp and curved faces smooth, at its
+  true size and the right way up. In the palette, `swarf export FILE gltf` and the assistants' `export`.
 - **Export as BREP** (`.brep`), Open CASCADE's own exact format, for FreeCAD, build123d and CadQuery. It holds no unit,
   names or colours, and the export says so.
 - **Import BREP** (`.brep`, `.brp`): its solids, each a body, read as millimetres, with a note of the size read, as the
   format says no unit.
 - **Import glTF** (`.glb`, or a `.gltf` that holds its own data) as a mesh, as a 3MF's: each part a body, named and
   placed as the file's scene has it, turned Z up and converted from metres. Swarf warns where the size is unlikely for a
-  part, and refuses a file compressed or kept in several, saying how to export it instead.
+  part, and refuses a file compressed or kept in several, saying how to export it instead. Parts the file hides are left out
+  and said, and an extension Swarf doesn't read is named.
 
 ### Changed
 
 - The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
+- **A solid stored inside out in a FreeCAD document** is turned round and said, as in a STEP or a BREP. It was left out.
+- **Exported C# refuses a STEP that holds no solid**, as Import STEP does.
 
 ## 0.12.0 (not yet released)
 

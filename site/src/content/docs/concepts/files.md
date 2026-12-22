@@ -184,7 +184,7 @@ that is said.
 | **Export as STL…** | 3D printing | A mesh of triangles, all bodies together, in millimetres. Needs a solid. |
 | **Export as STEP…** | Other CAD programs | Exact geometry, curves and all. A solid or a sketch. |
 | **Export as BREP…** | FreeCAD, build123d, CadQuery | The same exact geometry in Open CASCADE's text format, with no unit, names or colours. |
-| **Export as glTF…** | Web pages, presentations, Blender | The same mesh as a 3MF, each body with its name and its colour, in a `.glb`. Needs a solid. |
+| **Export as glTF…** | Web pages, presentations, Blender | The same triangles as a 3MF, each body with its name and a colour, in a `.glb`. Needs a solid. |
 | **Export as SVG…** | Laser and vinyl cutters, templates | A sketch's or a flat face's outline at true size, in millimetres. |
 | **Export as DXF…** | Laser cutters, other CAD programs | The same outline as lines, arcs, circles, ellipses and splines. |
 
