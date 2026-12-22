@@ -550,21 +550,34 @@ public static partial class BuiltIn
             return selection;
         }
 
-        var what = of == Selects.Edges ? "edges" : "faces";
+        var what = of switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" };
         Notice? warning = null;
+        if (expect is null && now.Types is ["made"])
+        {
+            return selection; // a curve that was made starts where it was made from: nothing was chosen, so nothing is missed
+        }
+
         if (expect is null)
         {
             warning = new Notice(NotRemembered, Selection.Instance.NotRememberedWords(what))
             {
-                Try = "Check the selection, then remember it.",
+                Try = of == Selects.Places ? now.Types is ["meetings"] ? "Check it is the place you mean, then remember it." : "Check where it starts and which way it runs, then remember it."
+                    : "Check the selection, then remember it.",
             };
         }
         else if (expect.Differences(now, what) is { } difference)
         {
             warning = new Notice(SelectionChanged, difference)
             {
-                Try = "Check the selection; if it's right, remember it, so the node warns only if it changes again.",
-                Where = expect.Where(now, value is EdgesValue e ? [.. e.Edges.Select(x => x.AsShape())] : [.. ((FacesValue)value).Faces.Select(x => x.AsShape())], what),
+                Try = of != Selects.Places ? "Check the selection; if it's right, remember it, so the node warns only if it changes again."
+                    : now.Types is ["meetings"] ? "If it's the place you mean, remember it, so the node warns only if that changes again. If not, choose another with Which."
+                    : "If it's right as it is, remember it, so the node warns only if that changes again. If not, turn on the switch that runs it the other way, or pick other edges.",
+                Where = expect.Where(now, value switch
+                {
+                    EdgesValue e => [.. e.Edges.Select(x => x.AsShape())],
+                    FacesValue f => [.. f.Faces.Select(x => x.AsShape())],
+                    _ => [],
+                }, what),
             };
         }
 

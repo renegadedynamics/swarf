@@ -29,6 +29,17 @@ public sealed class Registry
             throw new ArgumentException($"{operation.Id}: parameter names must be unique.", nameof(operation));
         }
 
+        // What its rule takes (Operation.Takes) is of its inputs, and what a node remembers of it has a name no input has.
+        if (operation.Takes.FirstOrDefault(t => operation.Parameter(t) is null) is { } taken)
+        {
+            throw new ArgumentException($"{operation.Id}: what it takes is of an input, and it has none called {taken}.", nameof(operation));
+        }
+
+        if (operation.Parameter(Graphs.SelectorPlace.Taken) is not null)
+        {
+            throw new ArgumentException($"{operation.Id}: an input can't be called \"{Graphs.SelectorPlace.Taken}\", which is what a node remembers of its rule.", nameof(operation));
+        }
+
         CheckChoices(operation);
         CheckOutput(operation);
         // A tucked option is left out of a new node, so it must mean something when it is.

@@ -279,6 +279,30 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: {operation.DisplayName} ({operation.Id}) goes only in a sketch.");
                 }
 
+                // What it remembers of its own rule (Node.Taken): only where its rule takes something, and whole.
+                if (node.Taken is { } taken)
+                {
+                    if (operation.Takes.Count == 0)
+                    {
+                        throw new GraphFileException($"{where}: {operation.DisplayName} ({operation.Id}) takes nothing to remember, so it has no \"taken\".");
+                    }
+
+                    if (taken.Selects != Selection.Selects.Places)
+                    {
+                        throw new GraphFileException($"{where}: its \"taken\" is what its own rule took, not a selector of edges or faces.");
+                    }
+
+                    if (taken.Expect is { } took)
+                    {
+                        Remembered(took, taken.Selects, $"{where}, what it took when made");
+                    }
+
+                    foreach (var (way, entry) in taken.Cases.Entries)
+                    {
+                        Remembered(entry.Expect, taken.Selects, $"{where}, what it took for \"{way}\"");
+                    }
+                }
+
                 // Only a step of the model is suppressed (D2): a sketch's nodes are its drawing, which the solve takes whole.
                 if (node.Suppressed && inSketch)
                 {
@@ -499,6 +523,12 @@ internal static class GraphCheck
                     if (BuiltIn.IsSelectorNode(call.Operation))
                     {
                         throw new GraphFileException($"{where}: a selector is written as a selector ({{\"select\": …, \"of\": …, \"steps\": …, \"expect\": …}}), not as a call of {call.Operation}.");
+                    }
+
+                    // One whose rule takes something an edit may change unseen remembers it in its node, which a call has none of.
+                    if (registry.Find(call.Operation) is { Takes.Count: > 0 } takes)
+                    {
+                        throw new GraphFileException($"{where}: {takes.DisplayName} goes in a node of its own, which remembers what it took, not written inside another step.");
                     }
 
                     // A call's own arguments aren't a sketch's points: an inline vector's numbers are numbers.
@@ -799,6 +829,17 @@ internal static class GraphCheck
         // What a selector selected (D6), "expect" or one of its cases, checked whole: nothing written that isn't read.
         static void Remembered(Selection.Expectation expect, Selection.Selects selects, string remembered)
         {
+            if ((selects == Selection.Selects.Places) != (expect.Places is not null))
+            {
+                throw new GraphFileException($"{remembered}: {(expect.Places is null ? "it needs its \"places\"" : "\"places\" are a node's own (\"taken\"), not a selector's")}.");
+            }
+
+            if (selects == Selection.Selects.Places)
+            {
+                TookPlaces(expect, remembered);
+                return;
+            }
+
             if (expect.Count < 1)
             {
                 throw new GraphFileException($"{remembered}: its count must be 1 or more: a selector that selected nothing was never made.");
@@ -872,6 +913,43 @@ internal static class GraphCheck
                 {
                     throw new GraphFileException($"{here}: a face faces one way: its facing is one direction, its outward normal, not {element.Facing.Count}.");
                 }
+            }
+        }
+
+        // What a node's own rule took, checked whole: its kind, its places, and which of them was chosen.
+        static void TookPlaces(Selection.Expectation expect, string remembered)
+        {
+            if (expect.Types is not [("made" or "open" or "closed" or "meetings") and var kind])
+            {
+                throw new GraphFileException($"{remembered}: its one type is \"made\", \"open\", \"closed\" or \"meetings\".");
+            }
+
+            if (expect.Elements is not null || expect.Box is not null || expect.FrameX is not null || expect.FrameNormal is not null)
+            {
+                throw new GraphFileException($"{remembered}: it holds places, and no elements, box or frame.");
+            }
+
+            if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))
+            {
+                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of (centre, three finite numbers, and size, three from 0) " +
+                                             "and the mean of the shape's vertices (mean, three finite numbers).");
+            }
+
+            var most = Selection.Expectation.MostElements;
+            var (places, wanted) = (expect.Places!, kind switch { "made" => 0, "open" => 5, "closed" => 8, _ => expect.Count > most ? 1 : expect.Count });
+            if (expect.Count < 1 || kind != "meetings" && expect.Count != 1)
+            {
+                throw new GraphFileException($"{remembered}: its count is {(kind == "meetings" ? "how many meetings there were, 1 or more" : "1")}, not {expect.Count}.");
+            }
+
+            if (places.Count != wanted || places.Any(p => !Three(p)))
+            {
+                throw new GraphFileException($"{remembered}: it holds {wanted} places ({kind}), each three finite numbers, not {places.Count}.");
+            }
+
+            if (expect.Chosen < 0 || expect.Chosen > 0 && (kind != "meetings" || expect.Chosen >= places.Count))
+            {
+                throw new GraphFileException($"{remembered}: \"chosen\" says which of its places it took, counted from 0, and there is no {expect.Chosen}.");
             }
         }
 

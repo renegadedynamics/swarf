@@ -1361,6 +1361,7 @@ public sealed class Evaluator
             }
 
             value = Threaded(operation, arguments, values, value);
+            value = Taking(operation, value, scope, index, within);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
             // operation already passed on as it is (a Text's plane's, as a Sketch's) isn't said twice.
@@ -1462,6 +1463,29 @@ public sealed class Evaluator
             GroupValue g => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()).Concat(g.Named.Values.SelectMany(Travelling)).Concat(Travelling(g.Shape)),
             _ => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()),
         };
+
+        // A result without what its operation's rule took (Operation.Takes), which is checked against what its node remembers,
+        // as a selection is (Checked, for this instance; Off, below a suppressed step) and told as one, so that it is paid
+        // and remembered as one: with the warning that it changed. Nothing is said for a node that holds no memory.
+        private Value Taking(Operation operation, Value value, Scope scope, int index, string within)
+        {
+            if (value.Took is not { } took)
+            {
+                return value;
+            }
+
+            value = value with { Took = null };
+            var node = scope.Nodes[index];
+            if (within.Length > 0 || node.Taken is not { } taken || operation.Takes.Count == 0)
+            {
+                return value;
+            }
+
+            var place = new SelectorPlace(node.Id, SelectorPlace.Taken, scope.Way);
+            var told = Off(Checked(new PlacesValue { Now = took }, taken, scope, place.Written), node.Id);
+            OnSelection?.Invoke(new SelectorResult(place, told) { Shown = scope.Shows });
+            return told.Warnings.Count == 0 ? value : value with { Warnings = [.. value.Warnings, .. told.Warnings] };
+        }
 
         // A value without its warnings, and so a list's items and a group's values: what an operation is given.
         private static Value Bare(Value value) => value switch
@@ -2397,7 +2421,7 @@ public sealed class Evaluator
             return selection with
             {
                 Warnings = [.. selection.Warnings.Select(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered
-                    ? w with { Try = $"A step above, {name}, is suppressed: this is what it selects of the model without it. Switch {name} back on before remembering, or what is remembered is the model without it." }
+                    ? w with { Try = $"A step above, {name}, is suppressed: this is what it {(selection is PlacesValue ? "takes" : "selects")} of the model without it. Switch {name} back on before remembering, or what is remembered is the model without it." }
                     : w)],
             };
         }
@@ -2437,7 +2461,8 @@ public sealed class Evaluator
             }
 
             var value = BuiltIn.Remembered(selection, entry?.Expect, selector.Selects);
-            if (entry is { AsMade: true } && value is SelectionValue { Now: { } } && !value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
+            // Where a rule had nothing to choose (a made curve's start is its own) there is nothing to check.
+            if (entry is { AsMade: true, Expect.Types: not ["made"] } && value is SelectionValue { Now: { } } && !value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
             {
                 NotChecked(way);
                 value = value with
@@ -2446,16 +2471,18 @@ public sealed class Evaluator
                     [
                         .. value.Warnings,
                         new Notice(BuiltIn.SelectionNotChecked,
-                            $"Not checked yet: this selector remembers what it selected when {Made(way)} was made ({entry.Expect.Count} " +
-                            $"{(selector.Selects == Selects.Edges ? entry.Expect.Count == 1 ? "edge" : "edges" : entry.Expect.Count == 1 ? "face" : "faces")}). " +
-                            "Check it, and choose Remember this selection.")
+                            selector.Selects == Selects.Places
+                                ? $"Not checked yet: this remembers {(entry.Expect.Types is ["meetings"] ? "which place it took" : "where it started")} when {Made(way)} was made. Check it, and remember it."
+                                : $"Not checked yet: this selector remembers what it selected when {Made(way)} was made ({entry.Expect.Count} " +
+                                  $"{(selector.Selects == Selects.Edges ? entry.Expect.Count == 1 ? "edge" : "edges" : entry.Expect.Count == 1 ? "face" : "faces")}). " +
+                                  "Check it, and choose Remember this selection.")
                         {
                             Note = true, Way = way,
                         },
                     ],
                 };
             }
-            else if (entry is { AsMade: true })
+            else if (entry is { AsMade: true, Expect.Types: not ["made"] })
             {
                 NotChecked(way);
             }

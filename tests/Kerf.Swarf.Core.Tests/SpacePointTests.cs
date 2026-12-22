@@ -87,6 +87,9 @@ public sealed class SpacePointTests
         var error = ErrorOf(await Last(block, Off(Edges(block, TopAlongX), 40.5)));
         Assert.Equal(("swarf.past-the-end", "distance"), (error.Code, error.Input));
         Assert.Equal("The curve is 40 mm long, so 40.5 mm along it is past its end.", error.Message);
+        // By a hair: two figures that read differently.
+        Assert.Equal("The curve is 40 mm long, so 40.00001 mm along it is past its end.", ErrorOf(await Last(block, Off(Edges(block, TopAlongX), 40.00001))).Message);
+        Assert.Equal("The curve is 40 mm long, so 40.000002 mm along it is past its end.", ErrorOf(await Last(block, Off(Edges(block, TopAlongX), 40.0000015))).Message);
         Assert.Equal("swarf.wrong-argument", ErrorOf(await Last(block, Off(Edges(block, TopAlongX), -1))).Code);
         Assert.Equal("swarf.wrong-argument", ErrorOf(await Last(block, Along(Edges(block, TopAlongX), 1.01))).Code);
     }
@@ -325,6 +328,95 @@ public sealed class SpacePointTests
         // A tangent runs within a micron of the side for some eight, so Kerf's place along it is as near as that.
         Near(new(0, 8, 15), value is VectorValue v ? new(v.X, v.Y, v.Z) : throw new Xunit.Sdk.XunitException(value.ToString()), 1e-2);
         Assert.Equal(BuiltIn.OnlyTouches, Assert.Single(value.Warnings).Code);
+    }
+
+    [Theory]
+    [InlineData(8)]
+    [InlineData(5000)]
+    [InlineData(50000)]
+    public async Task A_tangent_of_a_pin_however_large_touches_it(double radius)
+    {
+        var pin = Node("part.cylinder", ("diameter", Mm(2 * radius)), ("height", Mm(30)));
+        var line = Node("curve.line", ("start", Vector(-50, radius, 15)), ("end", Vector(50, radius, 15)));
+        var value = await Last(pin, line, Meeting(Ref(line), Faces(pin, Side)));
+        Near(new(0, radius, 15), value is VectorValue v ? new(v.X, v.Y, v.Z) : throw new Xunit.Sdk.XunitException(value.ToString()), 1e-2);
+        Assert.Equal(BuiltIn.OnlyTouches, Assert.Single(value.Warnings).Code);
+    }
+
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0.05)]
+    [InlineData(1)]
+    public async Task One_that_lies_in_the_face_is_refused_however_short(double length)
+    {
+        var plate = Box(40, 40, 4);
+        var line = Node("curve.line", ("start", Vector(0, 0, 2)), ("end", Vector(length, 0, 2)));
+        Assert.Equal("swarf.edge-in-face", ErrorOf(await Last(plate, line, Meeting(Ref(line), Faces(plate, Top)))).Code);
+        // A pin's side, along one of its lines.
+        var pin = Node("part.cylinder", ("diameter", Mm(16)), ("height", Mm(30)));
+        var ruling = Node("curve.line", ("start", Vector(0, 8, 15)), ("end", Vector(0, 8, 15 + length)));
+        Assert.Equal("swarf.edge-in-face", ErrorOf(await Last(pin, ruling, Meeting(Ref(ruling), Faces(pin, Side)))).Code);
+    }
+
+    private static Node Polyline(string ends, params (double X, double Y, double Z)[] points) =>
+        Node("curve.polyline", ("points", new ArgumentList([.. points.Select(p => (Argument)Vector(p.X, p.Y, p.Z))])), ("ends", Choice(ends)));
+
+    [Fact]
+    public async Task A_corner_that_only_touches_warns_and_one_that_goes_through_does_not()
+    {
+        var plate = Box(40, 40, 4);
+        var top = Faces(plate, Top);
+        async Task<bool> Warns(params (double, double, double)[] points)
+        {
+            var path = Polyline("open", points);
+            var value = await Last(plate, path, Meeting(Ref(path), top));
+            At(0, 0, 2, value);
+            return value.Warnings.Any(w => w.Code == BuiltIn.OnlyTouches);
+        }
+
+        Assert.True(await Warns((-10, 0, 12), (0, 0, 2), (10, 0, 12)));
+        Assert.True(await Warns((-10, 0, -8), (0, 0, 2), (10, 0, -8)));
+        Assert.False(await Warns((-10, 0, 12), (0, 0, 2), (10, 0, -8)));
+        Assert.False(await Warns((-10, 0, 12), (0, 0, 2))); // ends on it
+        // A closed one that starts at the corner that touches.
+        var loop = Polyline("closed", (0, 0, 2), (10, 0, 12), (-10, 0, 12));
+        var closed = await Last(plate, loop, Meeting(Ref(loop), top));
+        At(0, 0, 2, closed);
+        Assert.Equal(BuiltIn.OnlyTouches, Assert.Single(closed.Warnings).Code);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    [InlineData(45)]
+    [InlineData(89)]
+    public async Task A_rim_that_meets_a_wall_at_its_own_seam_meets_it_where_it_is(double turned)
+    {
+        // A wall whose side goes through (8, 0), turned about it: the rim meets it there and, by hand, at 180° + twice the turn.
+        var disc = Node("part.cylinder", ("diameter", Mm(16)), ("height", Mm(30)), ("align", Choice("centre")));
+        var block = Box(60, 60, 80);
+        var behind = Node("op.move", ("shape", Ref(block)), ("by", Vector(0, -30, 0)));
+        var spun = Node("op.rotate", ("shape", Ref(behind)), ("axis", AxisOf("Z")), ("angle", Deg(turned)));
+        var wall = Node("op.move", ("shape", Ref(spun)), ("by", Vector(8, 0, 0)));
+        Node[] made = [disc, block, behind, spun, wall];
+        var a = turned * Math.PI / 180;
+        var faces = ((PartValue)await Last(made)).Part.Faces();
+        var number = Enumerable.Range(0, faces.Count).MaxBy(k => (-Math.Sin(a) * faces[k].Center().X) + (Math.Cos(a) * faces[k].Center().Y));
+        var (rim, side) = (Edges(disc, Top), Faces(wall, $".Numbered({number})"));
+        At(8, 0, 15, await Last([.. made, Meeting(rim, side, "first")]));
+        At(-8 * Math.Cos(2 * a), -8 * Math.Sin(2 * a), 15, await Last([.. made, Meeting(rim, side, "last")]));
+        Assert.Contains("meets the face twice", ErrorOf(await Last([.. made, Meeting(rim, side)])).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_closed_spline_that_starts_on_a_face_meets_it_there_and_where_it_comes_back()
+    {
+        var spline = Node("curve.spline", ("points", new ArgumentList([Vector(8, 0, 0), Vector(0, 8, 0), Vector(-8, 0, 0), Vector(0, -8, 0)])), ("ends", Choice("closed")));
+        var block = Box(60, 60, 80);
+        var wall = Node("op.move", ("shape", Ref(block)), ("by", Vector(0, -30, 0)));
+        var side = Faces(wall, ".GroupBy(Axis.Y).Last()");
+        At(8, 0, 0, await Last(spline, block, wall, Meeting(Ref(spline), side, "first")));
+        At(-8, 0, 0, await Last(spline, block, wall, Meeting(Ref(spline), side, "last")));
     }
 
     [Fact]

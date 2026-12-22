@@ -1,6 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
+using static Kerf.Modeling.Operations;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -28,15 +29,32 @@ public static class SpaceCurves
     // leave between two ends that are drawn level, so its rounding never decides which way an edge runs.
     private const double Level = 1e-6;
 
-    // A run along a face shorter than this is a touch, not a stretch lying in it: an edge that is a tangent of a round face
-    // stays within a micron of it for several, so Kerf's own measure (a micron's thousandfold) calls a plain touch a stretch.
-    private const double Touching = 0.1;
+    // A curve nearer a face than this, either side of the middle of the run where it is within a micron of it, lies in the
+    // face; a tangent of a round one, however large, has left it by more than twice this there (by the square of the way
+    // along: a quarter of a micron). Length can't tell the two apart: a tangent of a 5 m cylinder runs 0.2 mm in the micron.
+    private const double Lying = 1e-7;
 
     // A figure as a maker reads it: up to four places, no trailing zeros, the invariant culture; never "-0".
     private static string F(double x)
     {
         var r = System.Math.Round(x, 4);
         return (r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    // Two figures told apart: to four places, or to as many more as it takes for them not to read the same.
+    private static (string A, string B) Apart(double a, double b)
+    {
+        for (var places = 4; places < 12; places++)
+        {
+            var form = "0." + new string('#', places);
+            var (x, y) = (a.ToString(form, System.Globalization.CultureInfo.InvariantCulture), b.ToString(form, System.Globalization.CultureInfo.InvariantCulture));
+            if (x != y)
+            {
+                return (x, y);
+            }
+        }
+
+        return (F(a), F(b));
     }
 
     private static string P(Point3D p) => $"({F(p.X)}, {F(p.Y)}, {F(p.Z)}) mm";
@@ -83,11 +101,14 @@ public static class SpaceCurves
 
     /// <summary>One connected run of edges, in order, each starting where the one before ends: where it starts, which way it
     /// goes and whether it closes are all settled.</summary>
-    public sealed class Course(System.Collections.Generic.IReadOnlyList<Stretch> stretches, bool closed, double offset = 0)
+    public sealed class Course(System.Collections.Generic.IReadOnlyList<Stretch> stretches, bool closed, double offset = 0, bool made = false)
     {
         public System.Collections.Generic.IReadOnlyList<Stretch> Stretches { get; } = stretches;
 
         public bool Closed { get; } = closed;
+
+        /// <summary>Whether its start and way were given, by how it was made or drawn; else Swarf's rule chose them.</summary>
+        public bool Made { get; } = made;
 
         /// <summary>Where a closed course starts, as a distance along its stretches: its start may be part-way along an edge
         /// (a circle has no end to start at).</summary>
@@ -117,10 +138,10 @@ public static class SpaceCurves
             return Stretches[^1].End;
         }
 
-        /// <summary>How far along it, from its start, a parameter of one of its stretches' curves is.</summary>
-        public double DistanceTo(int stretch, double parameter)
+        /// <summary>How far along it, from its start, a place on one of its stretches is, given how far along that one.</summary>
+        public double DistanceTo(int stretch, double along)
         {
-            var at = Stretches.Take(stretch).Sum(s => s.Length) + Stretches[stretch].DistanceTo(parameter) - Offset;
+            var at = Stretches.Take(stretch).Sum(s => s.Length) + along - Offset;
             if (Closed)
             {
                 at = at < -Level ? at + Length : at;
@@ -177,7 +198,7 @@ public static class SpaceCurves
             // no branch there, as which way it goes on is known.
             if (InOrder(edges) is { } known)
             {
-                return reverse ? new Course([.. Enumerable.Reverse(known.Stretches).Select(s => s.Turned())], known.Closed) : known;
+                return reverse ? new Course([.. Enumerable.Reverse(known.Stretches).Select(s => s.Turned())], known.Closed, made: true) : known;
             }
         }
         else
@@ -200,7 +221,7 @@ public static class SpaceCurves
             }
         }
 
-        return edges.Count == 0 ? null : new Course([.. edges.Select(e => new Stretch(e, false))], edges[^1].EndPoint().DistanceTo(edges[0].StartPoint()) < Join);
+        return edges.Count == 0 ? null : new Course([.. edges.Select(e => new Stretch(e, false))], edges[^1].EndPoint().DistanceTo(edges[0].StartPoint()) < Join, made: true);
     }
 
     // The edges as one course.
@@ -251,7 +272,7 @@ public static class SpaceCurves
             var first = run.First(s => s.Edge.IsSame(edges[0]));
             var against = !closed && Meeting(edges[0].StartPoint()) > 1 && Meeting(edges[0].EndPoint()) == 1;
             run = first.Backwards == against ? run : Turned();
-            return new Course(reverse ? Turned() : run, closed);
+            return new Course(reverse ? Turned() : run, closed, made: true);
         }
 
         if (!closed)
@@ -404,7 +425,8 @@ public static class SpaceCurves
 
     /// <summary>The point part-way along a curve, a sketch's curves or edges: <paramref name="measured"/> <c>part</c>, a
     /// fraction of its true length (0 its start, 1 its end); <c>distance</c>, millimetres along it from its start.</summary>
-    public static Vector3D Along(object given, string measured, double amount, bool reverse = false)
+    /// <param name="took">Told where the curve's start and way were taken from (<see cref="Told"/>).</param>
+    public static Vector3D Along(object given, string measured, double amount, bool reverse = false, Took? took = null)
     {
         var part = measured == "part";
         if (Checks.Problem(amount, part ? "Part" : "Distance", part ? "" : " mm", 0, false, part ? 1 : null) is { } wrong)
@@ -416,10 +438,12 @@ public static class SpaceCurves
         var s = part ? amount * course.Length : amount;
         if (s > course.Length + Level)
         {
-            throw new Refused("swarf.past-the-end", $"The curve is {F(course.Length)} mm long, so {F(s)} mm along it is past its end.",
+            var (length, asked) = Apart(course.Length, s);
+            throw new Refused("swarf.past-the-end", $"The curve is {length} mm long, so {asked} mm along it is past its end.",
                 "Give a distance no longer than the curve, or measure it as part of the way.");
         }
 
+        Told(course, took);
         return Vector(course.At(System.Math.Min(s, course.Length)));
     }
 
@@ -438,16 +462,32 @@ public static class SpaceCurves
         var found = new System.Collections.Generic.List<Met>();
         for (var k = 0; k < course.Stretches.Count; k++)
         {
-            var meetings = Warned.Kept(ReferencePoints.Intersections(course.Stretches[k].Edge, face, new Kerf.Measurement.MeetingOptions { StretchLength = Touching })).Value;
-            foreach (var m in meetings)
+            var stretch = course.Stretches[k];
+            // An edge that closes on itself is asked about by halves: Kerf gives a meeting at its seam half-way round instead,
+            // and can give one there that isn't on the face at all.
+            var pieces = stretch.Start.DistanceTo(stretch.End) < Join
+                ? new[] { (Piece: new Stretch(stretch.Piece(0, stretch.Length / 2), false), From: 0.0), (Piece: new Stretch(stretch.Piece(stretch.Length / 2, stretch.Length), false), From: stretch.Length / 2) }
+                : [(Piece: stretch, From: 0.0)];
+            foreach (var (piece, from) in pieces)
             {
-                if (m.Kind == Kerf.Measurement.MeetingKind.Stretch)
+                foreach (var m in Warned.Kept(ReferencePoints.Intersections(piece.Edge, face, new Kerf.Measurement.MeetingOptions { StretchLength = Join })).Value)
                 {
-                    throw new Refused("swarf.edge-in-face", $"The curve lies in the face from {P(m.Start.Point)} to {P(m.End.Point)}, so there is no one point where it meets it.",
-                        "Pick a face the curve passes through, or use Point along a curve for a point on the curve.");
-                }
+                    if (m.Kind == Kerf.Measurement.MeetingKind.Stretch && LiesIn(piece, face, m))
+                    {
+                        throw new Refused("swarf.edge-in-face", $"The curve lies in the face from {P(m.Start.Point)} to {P(m.End.Point)}, so there is no one point where it meets it.",
+                            "Pick a face the curve passes through, or use Point along a curve for a point on the curve.");
+                    }
 
-                found.Add(new Met(course.DistanceTo(k, m.Point.Parameter), m.Point.Point, m.Kind == Kerf.Measurement.MeetingKind.Touch, m.Flags.HasFlag(Kerf.Measurement.MeetingFlags.AtEdgeEnd)));
+                    var along = course.DistanceTo(k, from + piece.DistanceTo(m.Point.Parameter));
+                    // What Kerf says is on both is looked at: a place that isn't is never given as a point.
+                    if (course.At(along).DistanceTo(m.Point.Point) > OnBoth || OffFace(m.Point.Point, face) > OnBoth)
+                    {
+                        throw new Refused("swarf.meeting-unsure", $"Kerf found the curve meeting the face at {P(m.Point.Point)}, which isn't on both, so where they meet can't be told.",
+                            "Move the curve or the face a little, or use Point along a curve.");
+                    }
+
+                    found.Add(new Met(along, m.Point.Point, m.Kind != Kerf.Measurement.MeetingKind.Crossing, m.Flags.HasFlag(Kerf.Measurement.MeetingFlags.AtEdgeEnd)));
+                }
             }
         }
 
@@ -456,18 +496,54 @@ public static class SpaceCurves
         {
             if (!places.Any(p => p.AtEnd && met.AtEnd && p.At.DistanceTo(met.At) < Join))
             {
-                places.Add(met);
+                // Where two of its edges join, or a closed one was cut, each only ends on the face: whether the curve goes
+                // through there is seen from either side. At an end of the whole curve there is no other side to see.
+                var ends = !course.Closed && (met.Along < Join || met.Along > course.Length - Join);
+                places.Add(met with { AtEnd = met.AtEnd, Touches = met.AtEnd ? !ends && !GoesThrough(course, met, face) : met.Touches });
             }
         }
 
         return places;
     }
 
+    // How far from both a point Kerf says is on a curve and a face may be, in millimetres: its point of a tangent of a large
+    // cylinder is off along the tangent by a few ten-thousandths; a place that isn't one is off by the size of the part.
+    private const double OnBoth = 0.01;
+
+    private static double OffFace(Point3D p, Face face) =>
+        Warned.Kept(Kerf.Measurement.MeasureOperations.Distance(Kerf.Construction.ShapeFactory.VertexAt(p), face)).Value.Value;
+
+    // Whether a run of a curve within a micron of a face lies in it, or only passes that near at a touch.
+    private static bool LiesIn(Stretch piece, Face face, Kerf.Measurement.EdgeFaceMeeting run)
+    {
+        var curve = piece.Edge.AsCurve();
+        var (from, to) = (run.Start.Parameter, run.End.Parameter);
+        return OffFace(curve.Evaluate(from + (to - from) / 4), face) < Lying && OffFace(curve.Evaluate(from + (to - from) * 3 / 4), face) < Lying;
+    }
+
+    // Whether a curve goes through a face where two of its edges join on it: whether it is on one side of the face a little
+    // before, and on the other a little after.
+    private static bool GoesThrough(Course course, Met met, Face face)
+    {
+        var step = System.Math.Min(0.01, course.Stretches.Min(s => s.Length) / 4);
+        var normal = face.NormalAt(met.At);
+        double Side(double along)
+        {
+            var p = course.At(along < 0 ? along + course.Length : along > course.Length ? along - course.Length : along);
+            return (p - met.At).Dot(normal) / step;
+        }
+
+        var (before, after) = (Side(met.Along - step), Side(met.Along + step));
+        // Nearer level than this, it runs along the face there, and doesn't plainly go through it.
+        const double level = 1e-3;
+        return System.Math.Abs(before) > level && System.Math.Abs(after) > level && before > 0 != after > 0;
+    }
+
     /// <summary>The point where a curve meets a face, as the node gives it, keeping what it would warn of where the exported
     /// code runs (<see cref="Warned"/>).</summary>
-    public static Vector3D Meeting(object given, object face, string which, double number = 1)
+    public static Vector3D Meeting(object given, object face, string which, double number = 1, Took? took = null)
     {
-        var (at, doubt) = Chosen(given, face, which, number);
+        var (at, doubt) = Chosen(given, face, which, number, took);
         if (doubt is not null)
         {
             Warned.Add("swarf.only-touches", doubt);
@@ -481,7 +557,7 @@ public static class SpaceCurves
     /// picked without a word; <c>first</c> or <c>last</c> from the curve's start; or <c>number</c>, counted from 1. With
     /// what to warn of, if it only touches the face there.
     /// </summary>
-    public static (Vector3D At, string? Doubt) Chosen(object given, object face, string which, double number)
+    public static (Vector3D At, string? Doubt) Chosen(object given, object face, string which, double number, Took? took = null)
     {
         if (face is System.ValueTuple<ModelShape, ShapeList<Face>> carried)
         {
@@ -521,13 +597,100 @@ public static class SpaceCurves
                 places.Count == 1 ? "Choose the only one." : $"Give a whole number from 1 to {places.Count}.");
         }
 
-        var chosen = which switch { "last" => places[^1], "number" => places[(int)number - 1], _ => places[0] };
-        return (Vector(chosen.At), chosen.Touches && !chosen.AtEnd
+        var index = which switch { "last" => places.Count - 1, "number" => (int)number - 1, _ => 0 };
+        var chosen = places[index];
+        if (which == "only")
+        {
+            took?.Invoke("made", [], 0, []); // there is no other it could have been
+        }
+        else
+        {
+            took?.Invoke("meetings", [.. places.Select(p => p.At)], index, []);
+        }
+
+        return (Vector(chosen.At), chosen.Touches
             ? $"The curve only touches the face at {P(chosen.At)}, and doesn't pass through it: a small change to either may leave no point there."
             : null);
     }
 
+    // ----- What a rule took, for the node to remember
+
+    /// <summary>
+    /// Told what a rule took, so that a node can remember it and say when an edit changes it (<c>Expectation.OfPlaces</c>): what
+    /// it is (<c>made</c>, whose start and way were given; <c>open</c> or <c>closed</c>, a run whose start and way the rule
+    /// chose; <c>meetings</c>, the places a curve meets a face), the places, which of them was chosen, and for a run, the
+    /// places as they would be had it started elsewhere or run the other way.
+    /// </summary>
+    public delegate void Took(string kind, System.Collections.Generic.IReadOnlyList<Point3D> places, int chosen,
+                              System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Point3D>> others);
+
+    // A run told by places along it, an even share of its length apart, from its start.
+    private static void Told(Course course, Took? took)
+    {
+        if (took is null)
+        {
+            return;
+        }
+
+        if (course.Made)
+        {
+            took("made", [], 0, []);
+            return;
+        }
+
+        var length = course.Length;
+        if (!course.Closed)
+        {
+            Point3D[] run = [.. Enumerable.Range(0, 5).Select(k => course.At(length * k / 4))];
+            took("open", run, 0, [[.. Enumerable.Reverse(run)]]);
+            return;
+        }
+
+        // Round a loop: as it would be from each of the other places, and from the corners nearest its start on either side
+        // (a thin plate's are nearer than any share of its length), each way round.
+        const int shares = 8;
+        Point3D[] From(double start) => [.. Enumerable.Range(0, shares).Select(k => course.At((start + length * k / shares) % length))];
+        Point3D[] Shifted(Point3D[] loop, int by) => [.. Enumerable.Range(0, shares).Select(k => loop[(k + by) % shares])];
+        Point3D[] Back(Point3D[] loop) => [.. Enumerable.Range(0, shares).Select(k => loop[(shares - k) % shares])];
+        var loop = From(0);
+        var others = new System.Collections.Generic.List<System.Collections.Generic.IReadOnlyList<Point3D>> { Back(loop) };
+        for (var k = 1; k < shares; k++)
+        {
+            others.Add(Shifted(loop, k));
+            others.Add(Back(Shifted(loop, k)));
+        }
+
+        var corners = new System.Collections.Generic.List<double>();
+        var at = -course.Offset;
+        foreach (var stretch in course.Stretches)
+        {
+            corners.Add(at < 0 ? at + length : at);
+            at += stretch.Length;
+        }
+
+        foreach (var corner in corners.Where(c => c > Join && c < length - Join).OrderBy(c => System.Math.Min(c, length - c)).Take(8))
+        {
+            var other = From(corner);
+            others.Add(other);
+            others.Add(Back(other));
+        }
+
+        took("closed", loop, 0, others);
+    }
+
     // ----- Curves
+
+    /// <summary>A sweep's path: a curve in the order and from the end it runs from (Kerf's joining may start a closed one at any
+    /// of its edges); a sketch's open curves or edges, joined in any order. Every wire they make.</summary>
+    public static System.Collections.Generic.IReadOnlyList<Wire> Path(object given)
+    {
+        if (given is System.Collections.Generic.IEnumerable<Curve> curves && Kerf.Construction.ShapeFactory.FromEdges(curves.SelectMany(c => c.Edges())).TryGetValue(out var ordered))
+        {
+            return [ordered];
+        }
+
+        return [.. ConnectEdges((System.Collections.Generic.IEnumerable<IShape1D>)given).Value];
+    }
 
     /// <summary>A straight line from one point to another.</summary>
     public static System.Collections.Immutable.ImmutableList<Curve> Line(Vector3D from, Vector3D to)
@@ -610,6 +773,15 @@ public static class SpaceCurves
             through[^1] = Along(at[^1], last, "Ends along");
         }
 
+        if (at.Count == 2 && !closed && leaves.HasValue != arrives.HasValue)
+        {
+            // Between two points with one end given a way, the free end takes the way that leaves the curve straight there, as a
+            // free end of more points does: said to Kerf, which would stop dead at that end instead, with no way to sweep along.
+            var (chord, way) = (at[1] - at[0], (leaves ?? arrives)!.Value);
+            var free = chord * 3 - way * (chord.Magnitude / way.Magnitude);
+            through[leaves.HasValue ? 1 : 0] = new SplinePoint(at[leaves.HasValue ? 1 : 0]).With(new SplineTangent.Along(free));
+        }
+
         Curve made = Warned.Kept(Kerf.Modeling.Spline.Make(through, closed)).Value;
         var curve = made.Edges()[0].AsCurve();
         foreach (var (u, name) in new[] { (curve.Range.Minimum, "start"), (curve.Range.Maximum, "end") })
@@ -631,9 +803,10 @@ public static class SpaceCurves
 
     /// <summary>Edges picked on a solid (or a sketch's curves) as one curve, in the order and the way its course runs: each edge
     /// a segment, and a closed one that starts part-way along an edge cut there.</summary>
-    public static System.Collections.Immutable.ImmutableList<Curve> OfEdges(object given, bool reverse = false)
+    public static System.Collections.Immutable.ImmutableList<Curve> OfEdges(object given, bool reverse = false, Took? took = null)
     {
         var course = CourseOf(given, reverse);
+        Told(course, took);
         var (stretches, start) = (course.Stretches, 0);
         var into = course.Offset;
         while (start < stretches.Count - 1 && into >= stretches[start].Length - Level)
@@ -694,8 +867,11 @@ public static class SpaceCurves
         var n = corners.Count - 1;
         // How far a chord may stand off its curve: a chord's own length bounds the bow of a smooth stretch amply.
         double Near(int k) => settled is null ? Join / 2 : corners[k].DistanceTo(corners[k + 1]) / 4;
-        var least = Enumerable.Range(0, n).Select(k => System.Math.Min(corners[k].X, corners[k + 1].X) - Near(k)).ToArray();
-        var most = Enumerable.Range(0, n).Select(k => System.Math.Max(corners[k].X, corners[k + 1].X) + Near(k)).ToArray();
+        // Looked for along the way the curve spreads furthest, so chords far apart are never compared, whatever plane it is in.
+        var ways = new System.Func<Point3D, double>[] { p => p.X, p => p.Y, p => p.Z };
+        var on = ways.MaxBy(way => corners.Max(way) - corners.Min(way))!;
+        var least = Enumerable.Range(0, n).Select(k => System.Math.Min(on(corners[k]), on(corners[k + 1])) - Near(k)).ToArray();
+        var most = Enumerable.Range(0, n).Select(k => System.Math.Max(on(corners[k]), on(corners[k + 1])) + Near(k)).ToArray();
         var order = Enumerable.Range(0, n).OrderBy(k => least[k]).ToArray();
         (int First, Point3D At)? found = null;
         for (var a = 0; a < n; a++)

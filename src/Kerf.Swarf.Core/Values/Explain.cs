@@ -311,6 +311,10 @@ public static class Explain
         new(["op.sweep"], ["modeling.sweep-too-tight", "modeling.sweep-corner-too-tight"], _ =>
             ("The profile is too large for a bend or corner of the path: swept round it, the solid would fold through itself, so it was refused.",
              "Make the profile smaller than the path's tightest bend, or the bend gentler; at a corner, round it in the path's sketch.")),
+        // Kerf turns every corner but one that comes straight back (Swarf always asks it to turn them).
+        new(["op.sweep"], ["modeling.sweep-corner"], c =>
+            ($"The path turns straight back on itself where {(c.Value("modeling.sweep-corner", "join") is { } j ? $"its pieces {NumberValue.Format(j + 1)} and {NumberValue.Format(j + 2)} join" : "two of its pieces join")}, so the solid would run back through itself.",
+             "Move the point there, or take out the one after it, so that the path goes on and doesn't double back.")),
         new(["op.sweep"], ["construction.sweep-closed-corners-turned"], _ =>
             ("The path closes on itself with sharp corners, which Kerf can't turn the profile round and still close the sweep.",
              "Round the path's corners in its sketch (a fillet at each), so the profile turns smoothly all the way round.")),

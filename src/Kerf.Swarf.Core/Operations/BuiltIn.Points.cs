@@ -1,3 +1,4 @@
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
@@ -37,6 +38,21 @@ public static partial class BuiltIn
         _ => throw new ArgumentException($"A curve is a curve, a sketch's curves or edges, not {value.Summary}."),
     };
 
+    // What a node's rule took, kept with its result for the evaluator to check against what the node remembers: of the shape its
+    // edges, or its face, are of, by which it is told from the shape having moved.
+    private static SpaceCurves.Took Taking(Action<Expectation> told, Value of) =>
+        (kind, places, chosen, others) => told(Expectation.OfPlaces(kind, places, chosen, others, of switch
+        {
+            SelectionValue selection => selection.Of,
+            SketchValue sketch => sketch.Sketch,
+            _ => null,
+        }));
+
+    // The same in the exported code: what the rule took, checked there against what the node remembers, of the solid its edges or
+    // its face are of. Nothing, for a node that remembers nothing at all (a graph built without it).
+    private static string Taking(ExportInputs e, string of) =>
+        e.Remembers is not { } check ? "" : $", took: (kind, places, chosen, others) => {check("kind, places, chosen, others, " + (e.HasShape(of) ? e.Of(of) : e.Kind(of) == ValueKind.Sketch ? e[of] : "null"))}";
+
     // A rule of the curves' and points' own refused: the node's error, on the input it is about.
     private static ErrorValue RefusedAt(Refused refused, string input) => ErrorValue.Of(refused) with { Input = input };
 
@@ -74,13 +90,15 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Vector,
         Chain = Chain.None,
+        Takes = ["curve", "reverse"],
         Evaluate = i =>
         {
             var measured = i.Choice("measured");
             try
             {
-                var at = SpaceCurves.Along(Along(i["curve"]), measured, i.Number(measured), ((BooleanValue)i["reverse"]).Boolean);
-                return new VectorValue(at.X, at.Y, at.Z);
+                Expectation? took = null;
+                var at = SpaceCurves.Along(Along(i["curve"]), measured, i.Number(measured), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["curve"]));
+                return new VectorValue(at.X, at.Y, at.Z) { Took = took };
             }
             catch (Refused refused)
             {
@@ -90,7 +108,7 @@ public static partial class BuiltIn
         Export = e =>
         {
             var measured = (e.Literal("measured") as ChoiceValue)?.Choice ?? "part";
-            return $"SpaceCurves.Along({e["curve"]}, {Results.String(measured)}, {e[measured]}, {e["reverse"]})";
+            return $"SpaceCurves.Along({e["curve"]}, {Results.String(measured)}, {e[measured]}, {e["reverse"]}{Taking(e, "curve")})";
         },
     };
 
@@ -122,19 +140,22 @@ public static partial class BuiltIn
             new Parameter("number", "Number", ValueKind.Number)
             {
                 Dimension = Dimension.None, Default = new NumberValue(1, Dimension.None), Minimum = 1, OnlyWhen = new UsedWhen("which", ["number"]),
-                Documentation = "Which place, counted from 1 at the curve's start. An edit that adds or takes away a meeting moves the count.",
+                Documentation = "Which place, counted from 1 at the curve's start. Where an edit adds or takes away a meeting, so that the count moves, the node warns.",
             },
         ],
         Output = ValueKind.Vector,
         Chain = Chain.None,
+        Takes = ["curve", "face", "which", "number"],
         Evaluate = i =>
         {
             try
             {
                 var which = i.Choice("which");
-                var (at, doubt) = SpaceCurves.Chosen(Along(i["curve"]), i.Faces("face").Faces, which, which == "number" ? i.Number("number") : 1);
+                Expectation? took = null;
+                var (at, doubt) = SpaceCurves.Chosen(Along(i["curve"]), i.Faces("face").Faces, which, which == "number" ? i.Number("number") : 1, Taking(t => took = t, i["face"]));
                 return new VectorValue(at.X, at.Y, at.Z)
                 {
+                    Took = took,
                     Warnings = doubt is null ? [] :
                     [
                         new Notice(OnlyTouches, doubt) { Try = "Move the curve or the face so that it passes through, if that is what you meant." },
@@ -155,7 +176,7 @@ public static partial class BuiltIn
         Export = e =>
         {
             var which = (e.Literal("which") as ChoiceValue)?.Choice ?? "only";
-            return $"SpaceCurves.Meeting({e["curve"]}, {e["face"]}, {Results.String(which)}{(which == "number" ? $", {e["number"]}" : "")})";
+            return $"SpaceCurves.Meeting({e["curve"]}, {e["face"]}, {Results.String(which)}{(which == "number" ? $", {e["number"]}" : "")}{Taking(e, "face")})";
         },
     };
 

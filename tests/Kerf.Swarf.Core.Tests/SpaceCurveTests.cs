@@ -153,8 +153,34 @@ public sealed class SpaceCurveTests
         Assert.Equal(("swarf.no-direction", "leaves", "Starts along is (0, 0, 0), which points no way."), (leaves.Code, leaves.Input, leaves.Message));
         var arrives = ErrorOf(await Last(Spline(Pts(Bent), "arrives", arrives: (0, 0, 0))));
         Assert.Equal(("swarf.no-direction", "arrives"), (arrives.Code, arrives.Input));
-        // Sent straight back from where it is going, Kerf's spline of two points stops dead at its end.
-        Assert.Equal("swarf.no-way-at-its-end", ErrorOf(await Last(Spline(Pts((0, 0, 0), (10, 0, 0)), "leaves", (-1, 0, 0)))).Code);
+    }
+
+    [Theory]
+    [InlineData(1, 0, 0)]
+    [InlineData(1, 1, 0)]
+    [InlineData(0, 0, 0.01)]
+    [InlineData(0, 700, 0)]
+    [InlineData(-1, 1, 0)]
+    public async Task Two_points_and_one_end_given_a_way_make_a_curve_that_can_be_swept(double x, double y, double z)
+    {
+        var size = Math.Sqrt((x * x) + (y * y) + (z * z));
+        foreach (var leaves in new[] { true, false })
+        {
+            var spline = leaves ? Spline(Pts((0, 0, 0), (30, 0, 0)), "leaves", leaves: (x, y, z)) : Spline(Pts((0, 0, 0), (30, 0, 0)), "arrives", arrives: (x, y, z));
+            var curve = Curve(await Last(spline));
+            Near(new Point3D(0, 0, 0), curve.Start);
+            Near(new Point3D(30, 0, 0), curve.End);
+            var way = curve.Segments[0].TangentAt(leaves ? 0 : 1);
+            Assert.True(Math.Abs(way.X - (x / size)) + Math.Abs(way.Y - (y / size)) + Math.Abs(way.Z - (z / size)) < 1e-6, $"{way}");
+            if (y == 0 && z == 0)
+            {
+                Assert.Equal(30, curve.Length, 1e-6);
+            }
+
+            var disc = Sketch(Kerf.Swarf.Core.Sketching.Starters.Circle(1));
+            var swept = Assert.IsType<PartValue>(await Last(spline, disc, Node("op.sweep", ("path", Ref(spline)), ("sketch", Ref(disc)), ("result", Choice("new")))));
+            Assert.Equal(Math.PI * 0.25 * curve.Length, swept.Part.Volume, 0.02 * swept.Part.Volume);
+        }
     }
 
     [Theory]
@@ -264,6 +290,33 @@ public sealed class SpaceCurveTests
         Assert.True((await Swept(block, OfEdges(Edges(block, ".GroupBy(Axis.Z).Last()")))).Part.Volume > Math.PI * 115);
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(37)]
+    [InlineData(90)]
+    public async Task A_sweep_round_a_rim_starts_where_the_curve_says_wherever_the_seam_is(double seam)
+    {
+        // A disc of radius 2 standing at the rim's stated start, (30, 0, 15), left where it is: a ring, 2π·30 by π·2².
+        var pin = Node("part.cylinder", ("diameter", Mm(60)), ("height", Mm(30)), ("align", Choice("centre")));
+        var turned = Node("op.rotate", ("shape", Ref(pin)), ("axis", AxisOf("Z")), ("angle", Deg(seam)));
+        var rim = OfEdges(Edges(turned, ".GroupBy(Axis.Z).Last()"));
+        var disc = Sketch("circle a (30, 15) 2");
+        var standing = Node("sketch.place", ("sketch", Ref(disc)), ("plane", PlaneOf("XZ")));
+        var ring = Assert.IsType<PartValue>(await Last(pin, turned, rim, disc, standing,
+            Node("op.sweep", ("path", Ref(rim)), ("sketch", Ref(standing)), ("profile", Choice("where-it-is")), ("result", Choice("new")))));
+        Assert.Equal(Math.Tau * 30 * 4 * Math.PI, ring.Part.Volume, 0.5);
+    }
+
+    [Fact]
+    public async Task A_sweep_along_a_path_that_doubles_back_says_so()
+    {
+        var path = Polyline(Pts((0, 0, 0), (40, 0, 0), (20, 0, 0)));
+        var disc = Sketch(Kerf.Swarf.Core.Sketching.Starters.Circle(2));
+        var error = ErrorOf(await Last(path, disc, Node("op.sweep", ("path", Ref(path)), ("sketch", Ref(disc)), ("result", Choice("new")))));
+        Assert.Equal("modeling.sweep-corner", error.Code);
+        Assert.StartsWith("The path turns straight back on itself where its pieces 1 and 2 join", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_point_part_way_along_a_curve_that_crosses_itself_goes_the_way_it_was_drawn()
     {
@@ -364,6 +417,12 @@ public sealed class SpaceCurveTests
         }
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed}");
+
+        // And as quick whichever way it runs: none is all at one X.
+        var across = System.Diagnostics.Stopwatch.StartNew();
+        var spline = Spline(Pts([.. Enumerable.Range(0, 1000).Select(k => (0.0, k * 0.5, 5 * Math.Sin(k * 0.2)))]));
+        Assert.Empty(Curve((await new Evaluator().Evaluate(Linked([spline]), token))[spline.Id]).Warnings);
+        Assert.True(across.Elapsed < TimeSpan.FromSeconds(3) || across.Elapsed < clock.Elapsed * 2, $"{across.Elapsed} against {clock.Elapsed}");
     }
 
     [Fact]

@@ -495,6 +495,14 @@ public sealed class Operation
     public bool Copies { get; init; }
 
     /// <summary>
+    /// The inputs its rule takes something of that the maker sees but doesn't write (which end a curve of picked edges starts
+    /// at, which of several meetings is the first): its nodes remember what was taken (<see cref="Graphs.Node.Taken"/>), and
+    /// warn when an edit elsewhere changes it. An edit to one of these inputs themselves is a new choice, remembered afresh.
+    /// Empty for an operation that takes nothing so.
+    /// </summary>
+    public IReadOnlyList<string> Takes { get; init; } = [];
+
+    /// <summary>
     /// Works out the result from checked inputs. Pure: the same inputs give the same result (C12). Kerf's failures
     /// come back as <see cref="ErrorValue"/>s, through <see cref="Results"/>; an exception is caught by the evaluator.
     /// </summary>
@@ -580,6 +588,16 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 
     /// <summary>Whether an input is given: an optional one left out isn't (the export writes it as not given).</summary>
     public bool Given(string name) => expressions.ContainsKey(name);
+
+    /// <summary>
+    /// For an operation whose rule takes something (<see cref="Operation.Takes"/>), in a node that remembers what: the C# that
+    /// checks what it takes as the code runs, given what it took, against what the node remembers. Null where the node holds no
+    /// memory.
+    /// </summary>
+    public Func<string, string>? Remembers { get; init; }
+
+    /// <summary>Whether the solid an input's selection is of is known, as C# (<see cref="Of"/>).</summary>
+    public bool HasShape(string name) => shapes?.ContainsKey(name) == true;
 
     /// <summary>The solid a selection given for an input was selected of, as C# (D4 of docs/format-4.md): Kerf's Fillet
     /// takes the solid and its edges, and the graph's fillet takes only the edges, which know their solid.</summary>

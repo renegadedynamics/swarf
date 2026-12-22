@@ -1,0 +1,383 @@
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+using static Kerf.Swarf.Core.Tests.BothWays;
+using static Kerf.Swarf.Core.Tests.S;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// What a node remembers of what its own rule took (<see cref="Node.Taken"/>): where a curve of picked edges starts and which
+/// way it runs, and which of several places a curve meets a face. Each test makes a model, lets it settle, edits it, and
+/// looks at what the node then says, in the graph, the graph reopened and the C# it exports: a flip or a change of count warns,
+/// naming both places; a part moved, resized or turned a quarter says nothing.
+/// </summary>
+public sealed class SpaceTakenTests
+{
+    private const string Top = ".GroupBy(Axis.Z).Last()";
+    private const string TopAlongX = ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()";
+    private const string Side = ".Where(GeomType.Cylinder)";
+
+    private static Graphs.Selector Edges(Node of, string steps) => Select("select.edges", Ref(of), steps);
+
+    private static Graphs.Selector Faces(Node of, string steps) => Select("select.faces", Ref(of), steps);
+
+    private static Node Along(Argument curve, double part) => Node("point.along", ("curve", curve), ("measured", Choice("part")), ("part", Plain(part)));
+
+    private static Node OfEdges(Argument edges) => Node("curve.of-edges", ("edges", edges));
+
+    private static Node Meeting(Argument curve, Argument face, string which, double? number = null) =>
+        number is { } n ? Node("point.meeting", ("curve", curve), ("face", face), ("which", Choice(which)), ("number", Plain(n)))
+        : Node("point.meeting", ("curve", curve), ("face", face), ("which", Choice(which)));
+
+    private static Node Polyline(string ends, params (double X, double Y, double Z)[] points) =>
+        Node("curve.polyline", ("points", new ArgumentList([.. points.Select(p => (Argument)Vector(p.X, p.Y, p.Z))])), ("ends", Choice(ends)));
+
+    private static Node Pin(double diameter, double height) => Node("part.cylinder", ("diameter", Mm(diameter)), ("height", Mm(height)));
+
+    private static Node Turned(Node shape, string axis, double degrees) => Node("op.rotate", ("shape", Ref(shape)), ("axis", AxisOf(axis)), ("angle", Deg(degrees)));
+
+    private static Node Moved(Node shape, double x, double y, double z) => Node("op.move", ("shape", Ref(shape)), ("by", Vector(x, y, z)));
+
+    // The last node of a model that has settled and then had one node's input changed, all three ways.
+    private static async Task<Value> Edited(Node[] made, Node node, string input, Argument to)
+    {
+        var settled = await Filled(Linked(made));
+        Assert.All((await new Evaluator().Evaluate(settled, TestContext.Current.CancellationToken))[made[^1].Id].Warnings, w => Assert.NotEqual(BuiltIn.SelectionChanged, w.Code));
+        return await Last(settled.Replace(settled[node.Id].WithArgument(input, to)));
+    }
+
+    // What a node says of its own rule, not of its selectors.
+    private static string? Said(Value value)
+    {
+        Assert.False(value is ErrorValue, (value as ErrorValue)?.Message);
+        return value.Warnings.SingleOrDefault(w => w.Code == BuiltIn.SelectionChanged &&
+            (w.Message.StartsWith("The ", StringComparison.Ordinal) || w.Message.StartsWith("Which place", StringComparison.Ordinal)))?.Message;
+    }
+
+    // A plate 10 thick in Y whose top edge slopes from z = 10 at x = 0 to z = far at x = 40.
+    private static (Node[] Made, Node Profile) Ramp(double far)
+    {
+        var profile = RampProfile(far);
+        var regions = Node("sketch.regions", ("curves", Ref(profile)));
+        var ramp = Node("op.extrude", ("profile", Ref(regions)), ("distance", Mm(10)), ("result", Choice("new")));
+        return ([profile, regions, ramp], profile);
+    }
+
+    private static Node RampProfile(double far) => Polyline("closed", (0, 0, 0), (40, 0, 0), (40, 0, far), (0, 0, 10));
+
+    private const string Slope = ".GroupBy(Axis.Y).First().GroupBy(Axis.Z).Last()";
+
+    [Theory]
+    [InlineData(9.9, 10.1, true)]
+    [InlineData(9.9, 9.5, false)]
+    [InlineData(9.9, 2, false)]
+    [InlineData(12, 30, false)]
+    public async Task An_edge_that_tips_the_other_way_says_so(double was, double now, bool warns)
+    {
+        foreach (var point in new[] { true, false })
+        {
+            var (made, profile) = Ramp(was);
+            var edge = Edges(made[^1], Slope);
+            var value = await Edited([.. made, point ? Along(edge, 0.25) : OfEdges(edge)], profile, "points", RampProfile(now).Arguments["points"]);
+            var said = Said(value);
+            Assert.Equal(warns, said is not null);
+            if (warns)
+            {
+                Assert.Contains("now runs the other way", said, StringComparison.Ordinal);
+                Assert.Contains("starts at (0, 0, 10) mm", said, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task The_result_is_still_by_the_rule_and_what_follows_carries_the_warning()
+    {
+        var (made, profile) = Ramp(9.9);
+        var point = Along(Edges(made[^1], Slope), 0.25);
+        var box = Box(1, 1, 1);
+        var settled = await Filled(Linked([.. made, point, box, Node("op.move", ("shape", Ref(box)), ("by", Ref(point)))]));
+        var edited = settled.Replace(settled[profile.Id].WithArgument("points", RampProfile(10.1).Arguments["points"]));
+        var results = await new Evaluator().Evaluate(edited, TestContext.Current.CancellationToken);
+        At(10, 0, 10.025, results[point.Id]);
+        Assert.Contains(results[edited.Nodes[^1].Id].Warnings, w => w.Code == BuiltIn.MadeFromChangedSelection);
+        var warning = results[point.Id].Warnings.Single(w => w.Code == BuiltIn.SelectionChanged);
+        Assert.Contains("remember it", warning.Try, StringComparison.Ordinal);
+        Assert.Equal(2, warning.Where.Count);
+    }
+
+    [Theory]
+    [InlineData(-0.001, 0.001, true)]
+    [InlineData(5, 40, false)]
+    [InlineData(0, 90, true)] // the corner furthest along X and Y is another of its corners
+    public async Task A_boxs_top_loop_that_starts_at_another_corner_says_so(double was, double now, bool warns)
+    {
+        var box = Box(40, 20, 10);
+        var turned = Turned(box, "Z", was);
+        foreach (var last in new[] { Along(Edges(turned, Top), 0), OfEdges(Edges(turned, Top)) })
+        {
+            var said = Said(await Edited([box, turned, last], turned, "angle", Deg(now)));
+            Assert.True(warns == said is not null, said);
+        }
+    }
+
+    [Fact]
+    public async Task A_pins_rim_that_turns_over_says_so()
+    {
+        var pin = Pin(16, 30);
+        var lying = Turned(pin, "X", 89.9);
+        var said = Said(await Edited([pin, lying, Along(Edges(lying, ".GroupBy(Axis.Y).Last()"), 0.25)], lying, "angle", Deg(90.1)));
+        Assert.Contains("runs the other way round", said, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("length", 40, 90)]
+    [InlineData("length", 40, 4)]
+    [InlineData("width", 20, 200)]
+    [InlineData("width", 20, 0.5)]
+    [InlineData("height", 10, 70)]
+    public async Task A_part_resized_says_nothing(string size, double was, double now)
+    {
+        var box = Box(40, 20, 10).WithArgument(size, Mm(was));
+        foreach (var steps in new[] { TopAlongX, Top, ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()" })
+        {
+            Assert.Null(Said(await Edited([box, OfEdges(Edges(box, steps))], box, size, Mm(now))));
+        }
+    }
+
+    [Theory]
+    [InlineData(500, 0, 0)]
+    [InlineData(-37, 12, 0.25)]
+    [InlineData(0, 0, -1000)]
+    public async Task A_part_moved_says_nothing(double x, double y, double z)
+    {
+        var box = Box(40, 20, 10);
+        var pin = Pin(16, 30);
+        var (movedBox, movedPin) = (Moved(box, 0, 0, 0), Moved(pin, 0, 0, 0));
+        foreach (var steps in new[] { TopAlongX, Top })
+        {
+            Assert.Null(Said(await Edited([box, movedBox, Along(Edges(movedBox, steps), 0.3)], movedBox, "by", Vector(x, y, z))));
+        }
+
+        Assert.Null(Said(await Edited([pin, movedPin, Along(Edges(movedPin, Top), 0.3)], movedPin, "by", Vector(x, y, z))));
+        // A pin made fatter, and spun so that its seam moves.
+        Assert.Null(Said(await Edited([pin, Along(Edges(pin, Top), 0.3)], pin, "diameter", Mm(90))));
+        var spun = Turned(pin, "Z", 0);
+        Assert.Null(Said(await Edited([pin, spun, Along(Edges(spun, Top), 0.3)], spun, "angle", Deg(133))));
+    }
+
+    [Theory]
+    [InlineData("X", 90)]
+    [InlineData("Y", 90)]
+    [InlineData("Z", 90)]
+    [InlineData("Z", 270)]
+    public async Task An_edge_of_a_part_turned_a_quarter_runs_the_way_it_ran_or_says_so(string axis, double angle)
+    {
+        // The edge from (-20, 10, 5) to (20, 10, 5): carried by the turn, does the rule start it at the end it did?
+        var box = Box(40, 20, 10);
+        var turned = Turned(box, axis, 0);
+        var number = ((PartValue)await Last(box)).Part.Edges().Select((e, i) => (e, i)).Single(e => e.e.AsShape().Center().DistanceTo(new Geometry.Point3D(0, 10, 5)) < 1e-6).i;
+        var value = await Edited([box, turned, Along(Edges(turned, $".Numbered({number})"), 0)], turned, "angle", Deg(angle));
+        var a = angle * Math.PI / 180;
+        var start = axis switch
+        {
+            "X" => (-20.0, 10 * Math.Cos(a) - 5 * Math.Sin(a), 10 * Math.Sin(a) + 5 * Math.Cos(a)),
+            "Y" => (-20 * Math.Cos(a) + 5 * Math.Sin(a), 10.0, 20 * Math.Sin(a) + 5 * Math.Cos(a)),
+            _ => (-20 * Math.Cos(a) - 10 * Math.Sin(a), -20 * Math.Sin(a) + 10 * Math.Cos(a), 5.0),
+        };
+        var point = Assert.IsType<VectorValue>(value);
+        var same = new Geometry.Point3D(point.X, point.Y, point.Z).DistanceTo(new(start.Item1, start.Item2, start.Item3)) < 1e-6;
+        Assert.Equal(same, Said(value) is null);
+    }
+
+    [Fact]
+    public async Task A_loop_whose_corners_are_rounded_says_nothing_and_one_whose_sides_swap_is_read_as_turned()
+    {
+        // The corners by their number, so that only the loop is asked about.
+        var box = Box(40, 20, 10);
+        var eased = Node("op.fillet", ("edges", Edges(box, ".ParallelTo(Axis.Z)")), ("radius", Mm(0.01)));
+        Node[] made = [box, eased, Along(Edges(eased, Top), 0.1)];
+        foreach (var radius in new[] { 0.5, 4, 9 })
+        {
+            Assert.Null(Said(await Edited(made, eased, "radius", Mm(radius))));
+        }
+
+        // A sketch's own outline, made longer than it was wide: no. Made exactly as wide as it was long, it can't be told from
+        // one turned a quarter, whose start is another corner: said, as a selector's elements are read then.
+        foreach (var (was, now, warns) in new[] { ((40, 20), (20, 41), false), ((40, 4), (4, 41), false), ((40, 20), (20, 40), true) })
+        {
+            var (before, after) = (Rect(was.Item1, was.Item2), Rect(now.Item1, now.Item2));
+            var settled = await Filled(Linked(before, Along(Ref(before), 0.1)));
+            Assert.Equal(warns, Said(await Last(settled.Replace(after with { Id = before.Id }))) is not null);
+        }
+    }
+
+    [Fact]
+    public async Task Several_edges_as_one_run_are_one_and_a_loop_opened_says_so()
+    {
+        // Two top edges that join at (20, 10): from (20, -10) round to (-20, 10), or the other way? Resized, the same.
+        var box = Box(40, 20, 10);
+        var edges = ((PartValue)await Last(box)).Part.Edges();
+        string Numbers(Func<Geometry.Point3D, bool> which) => $".Numbered({string.Join(", ", Enumerable.Range(0, edges.Count).Where(k => which(edges[k].AsShape().Center())))})";
+        var two = Numbers(c => c.Z > 4 && c.X + c.Y > 5);
+        Assert.Null(Said(await Edited([box, OfEdges(Edges(box, two))], box, "length", Mm(44))));
+        // Its selector given one edge fewer where the node can't see it chosen: made here by an edit of the graph itself.
+        var loop = Along(Edges(box, Numbers(c => c.Z > 4)), 0);
+        var settled = await Filled(Linked(box, loop));
+        var opened = settled.Replace(settled[loop.Id].WithArgument("curve", Edges(box, two)));
+        Assert.StartsWith("The curve is now open, where it was closed", Said(await Last(opened)), StringComparison.Ordinal);
+    }
+
+    // ----- Meetings
+
+    private static Node Path(bool fromOutside) => fromOutside
+        ? Polyline("open", (-30, 0, 0), (30, 0, 0), (30, 10, 0), (-30, 10, 0))
+        : Polyline("open", (0, 0, 0), (30, 0, 0), (30, 10, 0), (-30, 10, 0));
+
+    [Theory]
+    [InlineData("number", 1.0)]
+    [InlineData("first", null)]
+    public async Task A_meeting_added_before_the_one_chosen_says_so(string which, double? number)
+    {
+        // The wall's side at x = -3: a path from inside the wall meets it once, one from outside it twice.
+        var wall = Box(6, 40, 60);
+        var path = Path(false);
+        var value = await Edited([wall, path, Meeting(Ref(path), Faces(wall, ".GroupBy(Axis.X).First()"), which, number)], path, "points", Path(true).Arguments["points"]);
+        At(-3, 0, 0, value);
+        Assert.Equal("The curve now meets the face twice, not once as when this was made. The place taken is at (-3, 0, 0) mm; it was at (-3, 10, 0) mm.", Said(value));
+    }
+
+    [Fact]
+    public async Task Meetings_whose_part_is_moved_or_resized_say_nothing_and_one_taken_for_another_does()
+    {
+        // Three posts' worth of crossings: a comb of a path going down and up through a plate's top.
+        static Node Comb(params double[] at) => Polyline("open", [.. at.SelectMany((x, k) => k % 2 == 0 ? new[] { (x, 0.0, 10.0), (x, 0.0, -10.0) } : [(x, 0.0, -10.0), (x, 0.0, 10.0)])]);
+        var plate = Box(80, 40, 4);
+        var comb = Comb(-30, -10, 10);
+        Node[] made = [plate, comb, Meeting(Ref(comb), Faces(plate, Top), "number", 1)];
+        Assert.Null(Said(await Edited(made, comb, "points", Comb(-27, -8, 11).Arguments["points"])));
+        Assert.Null(Said(await Edited(made, plate, "height", Mm(9))));
+        Assert.Null(Said(await Edited(made, plate, "length", Mm(76))));
+        // The first tooth goes and one is added at the other end: as many as there were, but the first is another.
+        Assert.StartsWith("Which place the curve meets the face is taken has changed", Said(await Edited(made, comb, "points", Comb(-10, 10, 30).Arguments["points"])), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_only_meeting_and_a_curve_that_was_made_have_nothing_to_remember()
+    {
+        var wall = Box(6, 40, 60);
+        var path = Path(false);
+        var only = Linked(wall, path, Meeting(Ref(path), Faces(wall, ".GroupBy(Axis.X).First()"), "only"));
+        Assert.Empty((await Last(only)).Warnings);
+        var helix = Node("curve.helix", ("pitch", Mm(5)), ("height", Mm(20)), ("diameter", Mm(16)));
+        var value = await Edited([helix, Along(Ref(helix), 0.5)], helix, "height", Mm(60));
+        Assert.Empty(value.Warnings);
+        // Nor is it missed where nothing is recorded.
+        var unset = Linked(helix, Along(Ref(helix), 0.5) with { Taken = Graphs.Selector.OfPlaces() });
+        Assert.Empty((await new Evaluator().Evaluate(unset, TestContext.Current.CancellationToken))[unset.Nodes[^1].Id].Warnings);
+    }
+
+    [Fact]
+    public async Task One_that_remembers_nothing_says_so()
+    {
+        var box = Box(40, 20, 10);
+        var graph = Linked(box, Along(Edges(box, TopAlongX), 0.5));
+        var value = (await new Evaluator().Evaluate(GraphFile.Read(GraphFile.Write(graph)), TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];
+        Assert.Contains(value.Warnings, w => w.Code == BuiltIn.NotRemembered && w.Message.StartsWith("Where this was taken", StringComparison.Ordinal));
+    }
+
+    // ----- Inside a loop and a function
+
+    [Fact]
+    public async Task In_a_loop_each_pass_remembers_its_own()
+    {
+        // Two passes: the slope as made, and one whose far end is 0.4 lower.
+        var profile = RampProfile(9.9);
+        var regions = Node("sketch.regions", ("curves", Ref(profile)));
+        var ramp = Node("op.extrude", ("profile", Ref(regions)), ("distance", Mm(10)), ("result", Choice("new")));
+        var start = Node("value.list");
+        var loop = Node("flow.repeat", ("count", Plain(2)), ("from", Ref(start)));
+        var turned = Node("op.rotate", ("shape", Ref(ramp)), ("axis", AxisOf("Y")), ("angle", Expression(new LoopVariable(loop.Id), "×", Deg(-20))));
+        var point = Along(Edges(turned, ".GroupBy(Axis.Y).First().GroupBy(Axis.Z).Last()"), 0);
+        loop = loop.WithBlocks(Graphs.Block.Of("body", turned, point, Node("list.push", ("list", Ref(loop)), ("item", Ref(point)))));
+        var settled = await Filled(Linked(profile, regions, ramp, start, loop));
+        Assert.Equal(2, settled.EveryNode().Single(n => n.Operation == "point.along").Taken!.Cases.Count);
+        Assert.IsType<ListValue>(await Last(settled));
+
+        // Tipped a little, only the first pass's edge runs the other way; the second still slopes as it did.
+        var edited = settled.Replace(settled[profile.Id].WithArgument("points", RampProfile(10.1).Arguments["points"]));
+        var told = new List<SelectorResult>();
+        await new Evaluator().Evaluate(edited, TestContext.Current.CancellationToken, onSelection: t => { lock (told) { told.Add(t); } });
+        var places = told.Where(t => t.Place.Path == SelectorPlace.Taken).OrderBy(t => t.Place.Way, StringComparer.Ordinal).ToList();
+        Assert.Equal([true, false], places.Select(t => t.Value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged)));
+        // And so does the code it exports, which knows which pass it is in.
+        var said = new List<IReadOnlyList<string>>();
+        Assert.IsNotType<Exception>(ExportSweep.Build([Export.CSharpExport.Export(edited)], said)[0], exactMatch: false);
+        Assert.Contains(BuiltIn.SelectionChanged, said[0]);
+        said.Clear();
+        ExportSweep.Build([Export.CSharpExport.Export(settled)], said);
+        Assert.DoesNotContain(BuiltIn.SelectionChanged, said[0]);
+    }
+
+    [Fact]
+    public async Task In_a_function_each_call_remembers_its_own_and_the_code_says_which()
+    {
+        // A function that tilts a block by its input and gives the start of its top edge: called with -1 and with -30 degrees.
+        var tilt = new FunctionInput("tilt", ValueKind.Number, Dimension.Angle);
+        var box = Box(40, 20, 10);
+        var tilted = Node("op.rotate", ("shape", Ref(box)), ("axis", AxisOf("Y")), ("angle", new Input("tilt")));
+        var function = new Function("fn.start", "Start", [tilt], Body(box, tilted, Along(Edges(tilted, ".GroupBy(Axis.Y).Last().GroupBy(Axis.Z).Last()"), 0)));
+        var (one, two) = (Node("fn.start", ("tilt", Deg(-1))), Node("fn.start", ("tilt", Deg(-30))));
+        var settled = await Filled(new Graph(Body(one, two)) { Functions = [function] });
+        Assert.Equal(2, settled.EveryNode().Single(n => n.Operation == "point.along").Taken!.Cases.Count);
+        Assert.Empty((await Last(settled)).Warnings);
+        var edited = settled.Replace(settled[two.Id].WithArgument("tilt", Deg(1)));
+        var results = await new Evaluator().Evaluate(edited, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain(results[one.Id].Warnings, w => w.Code is BuiltIn.SelectionChanged or BuiltIn.MadeFromChangedSelection);
+        Assert.Contains(results[two.Id].Warnings, w => w.Code is BuiltIn.SelectionChanged or BuiltIn.MadeFromChangedSelection);
+        var said = new List<IReadOnlyList<string>>();
+        ExportSweep.Build([Export.CSharpExport.Export(edited)], said);
+        Assert.Contains(BuiltIn.SelectionChanged, said[0]);
+    }
+
+    [Fact]
+    public async Task More_meetings_than_are_remembered_one_by_one_keep_their_count()
+    {
+        var helix = Node("curve.helix", ("pitch", Mm(1)), ("height", Mm(150)), ("diameter", Mm(16)));
+        var wall = Box(6, 40, 400);
+        Node[] made = [helix, wall, Meeting(Ref(helix), Faces(wall, ".GroupBy(Axis.X).Last()"), "last")];
+        var settled = await Filled(Linked(made));
+        var taken = settled.Nodes[^1].Taken!.Expect!;
+        Assert.Equal((300, 1), (taken.Count, taken.Places!.Count));
+        Assert.Empty((await Last(settled)).Warnings);
+        Assert.StartsWith("The curve now meets the face 280 times, not 300 times", Said(await Edited(made, helix, "height", Mm(140))), StringComparison.Ordinal);
+    }
+
+    // ----- The file
+
+    [Fact]
+    public async Task The_file_holds_it_and_refuses_what_it_couldnt_be()
+    {
+        var box = Box(40, 20, 10);
+        var text = GraphFile.Write(await Filled(Linked(box, Along(Edges(box, TopAlongX), 0.5))));
+        Assert.Contains("\"taken\"", text, StringComparison.Ordinal);
+        Assert.Contains("\"chosen\": 0", text, StringComparison.Ordinal);
+        void Refuses(string from, string to, string why)
+        {
+            Assert.Contains(from, text, StringComparison.Ordinal);
+            Assert.Contains(why, Assert.Throws<GraphFileException>(() => GraphFile.Read(text.Replace(from, to, StringComparison.Ordinal))).Message, StringComparison.Ordinal);
+        }
+
+        Refuses("\"chosen\": 0", "\"chosen\": 3", "there is no 3");
+        Refuses("\"open\"", "\"closed\"", "it holds 8 places");
+        Refuses("\"open\"", "\"line\"", "its one type is");
+        Refuses("\"taken\"", "\"took\"", "unknown field \"took\"");
+        Refuses("\"operation\": \"point.along\"", "\"operation\": \"value.list\"", "");
+        var inline = Linked(box, Node("op.move", ("shape", Ref(box)), ("by", new Call("point.along", 1, Along(Edges(box, TopAlongX), 0.5).Arguments))));
+        Assert.Contains("goes in a node of its own", Assert.Throws<GraphFileException>(() => GraphFile.Read(GraphFile.Write(inline))).Message, StringComparison.Ordinal);
+    }
+}

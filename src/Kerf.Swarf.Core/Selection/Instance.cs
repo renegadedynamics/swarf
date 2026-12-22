@@ -104,7 +104,9 @@ public static class Instance
 
     /// <summary>Swarf's words for a selection whose selector remembers nothing for it.</summary>
     public static string NotRememberedWords(string what) =>
-        $"What these {what} were when the selector was made isn't recorded, so it can't warn if they change.";
+        what == "places"
+            ? "Where this was taken when it was made isn't recorded, so it can't warn if that changes."
+            : $"What these {what} were when the selector was made isn't recorded, so it can't warn if they change.";
 
     /// <summary>Swarf's words for an instance beyond the most cases a selector keeps, naming it.</summary>
     public static string CasesFullWords(string named) =>
@@ -124,13 +126,31 @@ public static class Instance
             throw Selections.NothingSelected.Of(cases.What);
         }
 
+        Check(() => Selections.Expectation.Of(selection, shape), cases);
+        return selection;
+    }
+
+    /// <summary>What a node's rule took in a function's or a loop's body, checked as a selection there is.</summary>
+    public static void CheckedPlaces(string kind, System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D> places, int chosen,
+                                     System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<Kerf.Geometry.Point3D>> others, ModelShape? shape, Cases cases) =>
+        Check(() => Selections.Expectation.OfPlaces(kind, places, chosen, others, shape), cases, kind == "made");
+
+    // Something worked out now against what is remembered of it for the instance the code is in; where there was nothing to
+    // choose there, it isn't missed that nothing is remembered.
+    private static void Check(System.Func<Selections.Expectation> now, Cases cases, bool nothingChosen = false)
+    {
+        if (nothingChosen && (Current.Value is not { } here || !cases.ContainsKey(here.Way)))
+        {
+            return;
+        }
+
         if (Current.Value is not { } at)
         {
             Warned.Add(NotRemembered, $"Outside the model's own calls and passes, so Swarf remembers nothing for it: {NotRememberedWords(cases.What)}");
         }
         else if (cases.TryGetValue(at.Way, out var then))
         {
-            if (then.Differences(Selections.Expectation.Of(selection, shape), cases.What) is { } difference)
+            if (then.Differences(now(), cases.What) is { } difference)
             {
                 Warned.Add(Selections.Expectation.SelectionChanged, $"{Capital(at.Named)}: {difference}");
             }
@@ -143,8 +163,16 @@ public static class Instance
         {
             Warned.Add(NotRemembered, $"{Capital(at.Named)}: {NotRememberedWords(cases.What)}");
         }
+    }
 
-        return selection;
+    /// <summary>What a node took, outside every function and loop, where it remembers nothing: Swarf's warning,
+    /// unless there was nothing to choose.</summary>
+    public static void NoPlacesRemembered(string kind)
+    {
+        if (kind != "made")
+        {
+            Warned.Add(NotRemembered, NotRememberedWords("places"));
+        }
     }
 
     /// <summary>A selection outside every function and loop whose selector remembers nothing: Swarf's warning, as Swarf

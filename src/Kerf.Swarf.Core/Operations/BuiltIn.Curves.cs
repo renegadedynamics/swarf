@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 using Kerf.Geometry;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
@@ -168,17 +169,20 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Curve,
         Chain = Chain.None,
+        Takes = ["edges", "reverse"],
         Evaluate = i =>
         {
             try
             {
-                return new CurveValue(SpaceCurves.OfEdges(Along(i["edges"]), ((BooleanValue)i["reverse"]).Boolean));
+                Expectation? took = null;
+                var curve = SpaceCurves.OfEdges(Along(i["edges"]), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["edges"]));
+                return new CurveValue(curve) { Took = took };
             }
             catch (Refused refused)
             {
                 return RefusedAt(refused, "edges");
             }
         },
-        Export = e => $"SpaceCurves.OfEdges({e["edges"]}, {e["reverse"]})",
+        Export = e => $"SpaceCurves.OfEdges({e["edges"]}, {e["reverse"]}{Taking(e, "edges")})",
     };
 }
