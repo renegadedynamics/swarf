@@ -76,7 +76,7 @@ public sealed class BrepImportTests
         var value = await Part(Compound.Create([Box(10, 10, 10), Box(5, 5, 5, 20), (Shape)Box(3, 3, 3, 40).Faces()[0], (Shape)Box(3, 3, 3, 60).Edges()[0]]));
         Assert.Equal(2, value.Part.Solids().Count);
         Assert.Equal(1125, value.Part.Volume, 6);
-        Assert.Contains("1 face that is part of no solid (a surface) and 1 curve left out", Assert.Single(value.Warnings, w => w.Code == "swarf.import-brep-left-out").Message, StringComparison.Ordinal);
+        Assert.Contains("1 face that is part of no solid (a surface), 1 curve left out", Assert.Single(value.Warnings, w => w.Code == "swarf.import-brep-left-out").Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -89,13 +89,114 @@ public sealed class BrepImportTests
         Assert.Contains("6 faces that are part of no solid (surfaces)", shell.Message, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_solid_inside_out_is_said()
+    // What the program a graph is exported as does with a file: the part it builds, or the refusal it throws.
+    private static async Task<(Value Node, Part? Built, string? Refused)> Both(byte[] bytes, string operation = BuiltIn.ImportBrepId, string name = "part.brep")
     {
-        // One among sound ones is a warning, as a STEP's is; a file of nothing else has no volume to use, so is refused as what it is.
-        var mixed = await Part(Compound.Create([Box(20, 20, 20), Box(10, 10, 10, 40).Reversed()]));
-        Assert.Contains("Body 2 of part.brep", Assert.Single(mixed.Warnings, w => w.Code == "swarf.import-brep-inside-out").Message, StringComparison.Ordinal);
-        Assert.Equal("swarf.import-brep-inside-out", await Refused(Written(Box(10, 10, 10).Reversed())));
+        var node = Graphs.Node.Create(operation, 1, ("file", new Literal(ImportFiles.Embedded(name, bytes))));
+        var graph = Graph.Of(node);
+        var value = (await new Evaluator { Caches = false }.Evaluate(graph, Token))[node.Id];
+        try
+        {
+            return (value, (Part)ExportTests.Run(CSharpExport.Export(graph)), null);
+        }
+        catch (Exception e) when ((e.InnerException ?? e) is var thrown and not Xunit.Sdk.XunitException)
+        {
+            return (value, null, thrown.Message);
+        }
+    }
+
+    // A solid stored inside out is turned round and said, however many there are and however much they outweigh the sound
+    // ones, by the one rule for every exact file (ExactSolids); the program builds the same.
+    [Theory]
+    [InlineData(10, 40, 1125)] // one inside out, smaller or larger than the sound one beside it, or as large
+    [InlineData(5, 40, 250)]
+    [InlineData(2, 40, 133)]
+    public async Task A_solid_inside_out_is_turned_round_and_said(double sound, double at, double volume)
+    {
+        var other = Math.Cbrt(volume - Math.Pow(sound, 3));
+        var (value, built, _) = await Both(Written(Compound.Create([Box(sound, sound, sound), Box(other, other, other, at).Reversed()])));
+        var part = Assert.IsType<PartValue>(value);
+        Assert.Equal(volume, part.Part.Volume, 6);
+        Assert.All(part.Part.Solids(), s => Assert.True(((Shape)s).Volume > 0 && ((Shape)s).IsValid));
+        Assert.Contains("Body 2 of part.brep was stored inside out", Assert.Single(part.Warnings, w => w.Code == "swarf.import-brep-inside-out").Message, StringComparison.Ordinal);
+        Assert.Equal(volume, built!.Volume, 6);
+    }
+
+    [Fact]
+    public async Task A_file_of_nothing_but_solids_inside_out_or_mirrored_comes_in_facing_out_and_is_cut_and_meshed_as_any_is()
+    {
+        var mirror = Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
+        // The mirrored one isn't inside out: it is the solid's mirror image, made so (as Kerf makes a STEP's).
+        foreach (var (shape, said) in new[] { (Box(10, 20, 30).Reversed(), true), (Box(10, 20, 30, 5).Moved(mirror), false), (Box(10, 20, 30, 5).Moved(mirror).Reversed(), true), (Compound.Create([Box(10, 20, 30, 5)]).Moved(mirror), false), (((Shape)Compound.Create([Box(10, 20, 15), Box(10, 20, 15, 50)])).Reversed(), true) })
+        {
+            var (value, built, _) = await Both(Written(shape));
+            var part = Assert.IsType<PartValue>(value).Part;
+            Assert.Equal(6000, part.Volume, 6);
+            Assert.Equal(6000, built!.Volume, 6);
+            Assert.Equal(said, value.Warnings.Any(w => w.Code == "swarf.import-brep-inside-out" && w.Try is not null));
+            var mesh = SolidMesh.Of(part.Shape, new Kerf.Meshing.MeshOptions(), cancellationToken: Token).Result.Value;
+            Assert.InRange(BodyMeshes.Volume(mesh.Positions, mesh.Triangles), 5999, 6001); // its mesh faces out too
+            var bounds = part.Bounds().Value;
+            var (x, y) = ((bounds.Minimum.X + bounds.Maximum.X) / 2, (bounds.Minimum.Y + bounds.Maximum.Y) / 2);
+            var bar = Kerf.Construction.Primitives.Box(200, 2, 2).Value.Shape.Translated(new Vector3D(x, y, 0));
+            Assert.InRange(Core.Operations.Booleans.Cut(part, new Part(bar)).Volume, 5900, 5999);
+        }
+    }
+
+    [Fact]
+    public async Task A_STEPs_solids_and_a_BREPs_are_judged_by_one_rule()
+    {
+        var (solids, said, volume) = ExactSolids.Of("part.step", "swarf.import-step", [Box(1, 1, 1), Box(10, 10, 10, 5).Reversed()]);
+        Assert.Equal((2, 1001), (solids.Count, Math.Round(volume, 6)));
+        Assert.All(solids, s => Assert.True(s.Volume > 0));
+        Assert.Equal("swarf.import-step-inside-out", Assert.Single(said).Code);
+        // A STEP written of one: Kerf's reader turns it round itself.
+        using var stream = new MemoryStream();
+        Assert.True(Exporters3D.ExportStep(new Part(Box(10, 20, 30).Reversed()), stream, StepWriteOptions.Default, Token).IsSuccess);
+        var (value, built, _) = await Both(stream.ToArray(), BuiltIn.ImportStepId, "part.step");
+        Assert.Equal((6000, 6000), (Math.Round(Assert.IsType<PartValue>(value).Part.Volume, 6), Math.Round(built!.Volume, 6)));
+    }
+
+    // What the node refuses, the exported program refuses, by the same code (C9).
+    [Fact]
+    public async Task The_exported_code_refuses_what_the_node_refuses_and_warns_of_what_it_warns()
+    {
+        var whole = Written(Box(10, 10, 10));
+        var nested = Box(1, 1, 1);
+        for (var level = 0; level < 5; level++)
+        {
+            nested = Compound.Create(Enumerable.Range(0, 10).Select(i => nested.Moved(Placement.Translation(new Vector3D(i * Math.Pow(10, level + 0.5), 0, 0)))));
+        }
+
+        foreach (var (bytes, code) in new[]
+                 {
+                     (Written(Box(10, 10, 10), binary: true), "swarf.import-brep-binary"), (Written(nested), "swarf.import-too-large"),
+                     (Written((Shape)Box(3, 3, 3).Faces()[0]), "swarf.import-brep-no-solid"), (whole[..(whole.Length / 2)], "swarf.import-brep-unreadable"),
+                     (Written(Box(10, 10, 10, 2e7)), "swarf.import-brep-too-far"), ([], "swarf.import-brep-unreadable"),
+                 })
+        {
+            var (value, built, refused) = await Both(bytes);
+            var error = Assert.IsType<ErrorValue>(value);
+            Assert.Equal(code, error.Code);
+            Assert.Null(built);
+            Assert.StartsWith($"{code}: {error.Message}", refused, StringComparison.Ordinal);
+        }
+
+        using var stream = new MemoryStream();
+        Assert.True(Step.Write(ModelNode.Part((Shape)Box(3, 3, 3).Faces()[0]), stream, cancellationToken: Token).IsSuccess);
+        var (step, none, said) = await Both(stream.ToArray(), BuiltIn.ImportStepId, "part.step");
+        Assert.Equal("swarf.import-step-no-solid", Assert.IsType<ErrorValue>(step).Code);
+        Assert.Null(none);
+        Assert.StartsWith("swarf.import-step-no-solid: part.step holds no solid (only 1 face", said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_solid_listed_beside_a_face_of_its_own_loses_nothing_and_says_nothing()
+    {
+        var box = Box(10, 10, 10);
+        Assert.Single((await Part(Compound.Create([box, (Shape)box.Faces()[0], (Shape)box.Edges()[0], (Shape)box.Vertices()[0]]))).Warnings); // the unit's note
+        var point = await Part(Compound.Create([box, (Shape)Box(1, 1, 1, 50).Vertices()[0]]));
+        Assert.Contains("1 point left out", Assert.Single(point.Warnings, w => w.Code == "swarf.import-brep-left-out").Message, StringComparison.Ordinal);
     }
 
     [Fact]

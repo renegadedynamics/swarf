@@ -207,7 +207,7 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.None,
         Evaluate = i => Imported(i, ImportStepId, (file, bytes) => StepImport.Read(file, bytes, Kerf.Cancellation.Current)),
-        Export = e => $"ImportedStep({e["file"]})",
+        Export = e => $"ImportedStep({e["file"]}, {Results.String((e.Literal("file") as FileValue)?.Name ?? "the STEP file")})",
     };
 
     private static Operation ImportFreeCad() => new()
@@ -235,7 +235,7 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.None,
         Evaluate = i => Imported(i, ImportBrepId, (file, bytes) => BrepImport.Read(file, bytes, Kerf.Cancellation.Current)),
-        Export = e => $"ImportedBrep({e["file"]})",
+        Export = e => $"ImportedBrep({e["file"]}, {Results.String((e.Literal("file") as FileValue)?.Name ?? "the BREP file")})",
     };
 
     private static Parameter MeshUnit() =>
@@ -516,6 +516,11 @@ public static partial class BuiltIn
     /// million.</summary>
     private static string Base64Code(ReadOnlySpan<byte> bytes)
     {
+        if (bytes.IsEmpty)
+        {
+            return "Array.Empty<byte>()"; // an empty file, which the program refuses as the node does
+        }
+
         var lines = new List<string>();
         var all = Convert.ToBase64String(bytes);
         for (var i = 0; i < all.Length; i += 100)
@@ -654,13 +659,20 @@ public static partial class BuiltIn
                 return new SwarfMesh(face, null, null, name == "the STL" ? null : name);
             }
 
-            /// <summary>A STEP file's solids, placed, as one part (Swarf's Import STEP).</summary>
-            private static Part ImportedStep(byte[] file) =>
-                new Part(((Shape)Warned.Kept(Importers.ImportStep(new System.IO.MemoryStream(file))).Value).Solids().Select(s => (Shape)s));
+            /// <summary>A STEP file's solids, placed, as one part (Swarf's Import STEP): a file of none refused, and one stored
+            /// inside out turned round, as the node does.</summary>
+            private static Part ImportedStep(byte[] file, string name)
+            {
+                var read = (Shape)Warned.Kept(Importers.ImportStep(new System.IO.MemoryStream(file))).Value;
+                var solids = read.Solids().Select(s => (Shape)s).ToList();
+                return solids.Count > 0 ? ExactSolids.Taken(name, "swarf.import-step", "Import STEP", solids)
+                    : throw new Refused("swarf.import-step-no-solid", $"{name} holds no solid{ExactSolids.Loose.Of(read).Said(" (only ", ")")}: Swarf imports a STEP file's solids.",
+                        "Export it again as solids (a \"solid\" or \"body\" export, not surfaces). A mesh is better imported as STL.");
+            }
 
-            /// <summary>A BREP file's solids as one part (Swarf's Import BREP), its numbers taken as millimetres.</summary>
-            private static Part ImportedBrep(byte[] file) =>
-                new Part(Warned.Kept(Kerf.Exchange.Brep.Read(new System.IO.MemoryStream(file))).Value.Solids().Select(s => (Shape)s));
+            /// <summary>A BREP file's solids as one part (Swarf's Import BREP), its numbers taken as millimetres, read by Swarf's
+            /// own reader, so what the node refuses is refused here.</summary>
+            private static Part ImportedBrep(byte[] file, string name) => BrepFile.Taken(file, name);
 
             /// <summary>A FreeCAD document's final solids as one part (Swarf's Import FreeCAD), read by Swarf's own reader, what it
             /// says kept as the node says it.</summary>

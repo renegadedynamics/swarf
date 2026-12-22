@@ -928,6 +928,24 @@ public sealed class FreeCadImportTests
         Assert.Contains("mirrored", alone.Message, StringComparison.Ordinal);
     }
 
+    // One FreeCAD's Reverse shapes made, inside out where it stands: turned round and said, by the rule a BREP's is
+    // (ExactSolids), and one mirrored too still left out.
+    [Fact]
+    public async Task A_shape_stored_inside_out_is_turned_round_and_said()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Turned", "Part::Reverse") { Shape = Box(10, 10, 10).Reversed() },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.Equal(["Turned", "Other"], value.BodyNames);
+        Assert.Equal(1001, value.Part.Volume, 6);
+        Assert.Contains("\"Turned\" in part.FCStd was stored inside out", Warned(value, "swarf.import-freecad-inside-out").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-mirrored");
+        var mirrored = Box(10, 10, 10).Moved(Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0))).Reversed();
+        Assert.Contains("mirrored", (await Error(Fcstd([new Fc("Mirror", "Part::Box") { Shape = mirrored }]))).Message, StringComparison.Ordinal);
+    }
+
     // A 10 mm box's text BREP with the placements given added to its table (each "1" and a matrix's three rows, or "2" and
     // pairs of a number and a power, ending 0), its root placed by the one numbered `root` (review 5, S1). Kerf writes the
     // box with no placements and its root as "+1 0".
@@ -1462,6 +1480,10 @@ public sealed class FreeCadImportTests
         // Two solids sharing nothing loose: nothing said.
         var two = await Part(Fcstd([new Fc("Pair", "Part::Compound") { Shape = Compound.Create([Box(1, 1, 1), Box(1, 1, 1, at: 1)]) }]));
         Assert.Empty(two.Warnings);
+
+        // A solid listed beside its own face: nothing is lost, so nothing is said, as of a BREP.
+        var box = Box(1, 1, 1);
+        Assert.Empty((await Part(Fcstd([new Fc("Own", "Part::Compound") { Shape = Compound.Create([box, (Shape)box.Faces()[0]]) }]))).Warnings);
     }
 
     [Fact]
