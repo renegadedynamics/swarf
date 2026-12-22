@@ -373,7 +373,7 @@ public static class FitChecks
         if (bodies.Count == 0)
         {
             throw left > 0
-                ? new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden") { Try = "Show a body (its eye in the list of bodies, or Show all) and check again." }
+                ? new ShapeExportException($"Every body of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden") { Try = "Show a body (its eye in the list of bodies, or Show all) and check again." }
                 : new ShapeExportException($"{what} is no solid, so there are no bodies to check.", "swarf.export-not-a-solid");
         }
 

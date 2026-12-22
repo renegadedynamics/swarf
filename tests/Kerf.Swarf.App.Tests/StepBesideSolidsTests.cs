@@ -38,6 +38,7 @@ public sealed class StepBesideSolidsTests
         "two" => Box("two", 20),
         "plate" => Drawn("plate", Square),
         "disc" => Drawn("disc", "circle c (0, 0) 5"),
+        "blank" => Make(Flow.Sketch).WithName("blank"), // nothing drawn in it yet
         "lump" => Make(BuiltIn.ImportMeshId, ("file", new Literal(ImportFiles.Embedded("lump.stl", Tetrahedron())))).WithName("lump"),
         _ => Make("curve.helix").WithName("wire"), // 16 mm across, 20 mm tall
     };
@@ -113,6 +114,9 @@ public sealed class StepBesideSolidsTests
     [InlineData("lump plate", "plate", 1, 4, 6)]
     [InlineData("plate disc", "", 0, 2, 5)]
     [InlineData("plate disc", "disc", 0, 1, 4)]
+    [InlineData("one blank", "", 1, 6, 12)]
+    [InlineData("one two blank plate", "one", 1, 7, 16)]
+    [InlineData("plate disc blank", "disc", 0, 1, 4)]
     public async Task A_STEP_holds_all_that_is_shown_and_says_what_is_hidden(string items, string hide, int solids, int faces, int edges)
     {
         var drawn = Hide(await Listed(items), hide);
@@ -148,6 +152,15 @@ public sealed class StepBesideSolidsTests
         Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-sketch-left-out");
     }
 
+    [Fact]
+    public async Task The_print_checks_check_the_one_left_shown_of_two_that_show_the_same_solid()
+    {
+        var first = Item("one");
+        var again = Make("op.move", ("shape", new NodeReference(first.Id))).WithName("again") with { Suppressed = true };
+        var state = await Worked(Graph.Of(Make(Flow.List).WithName("all").WithBlocks(Block.Of("items", [first, again]))));
+        Assert.True(PrintChecks.Run(Hide(state, "one"), Printer.Default, cancellationToken: Token).Finished);
+    }
+
     // On its +X face the boxes stand 0 to 10 mm up. The sketch, drawn on the plane of their undersides about the origin, stands
     // on edge 5 mm up, and the helix, 8 mm out from the Z axis, reaches 3 mm below the bed, which is said.
     [Theory]
@@ -168,6 +181,7 @@ public sealed class StepBesideSolidsTests
         Assert.Contains("resting on the bed", Assert.Single(file.Warnings, w => w.Code == "swarf.export-turned-for-print").Message, StringComparison.Ordinal);
         var below = Assert.Single(file.Warnings, w => w.Code == "swarf.export-beside-below-bed");
         Assert.StartsWith("Wire, a curve, reaches 3 mm below the bed", below.Message, StringComparison.Ordinal);
+        Assert.Equal("Export as drawn.", below.Try); // no file is of a curve alone
     }
 
     [Theory]
@@ -176,6 +190,11 @@ public sealed class StepBesideSolidsTests
     [InlineData("lump plate", "lump plate", ShapeFormat.Step, "swarf.export-all-hidden", "Every body")]
     [InlineData("one wire", "one", ShapeFormat.Step, "swarf.export-all-hidden", "Every solid")]
     [InlineData("one plate", "one", ShapeFormat.Stl, "swarf.export-all-hidden", "Every solid")]
+    [InlineData("plate wire", "plate", ShapeFormat.Step, "swarf.export-all-hidden", "Every solid, mesh or sketch of what node 1 shows")]
+    [InlineData("lump wire", "lump", ShapeFormat.Step, "swarf.export-all-hidden", "Every solid, mesh or sketch")]
+    [InlineData("lump wire", "lump", ShapeFormat.Stl, "swarf.export-all-hidden", "Every solid or mesh")]
+    [InlineData("one blank", "one", ShapeFormat.Step, "swarf.export-all-hidden", "Every body")]
+    [InlineData("plate blank", "plate", ShapeFormat.Step, "swarf.export-all-hidden", "Every body")]
     [InlineData("wire", "", ShapeFormat.Step, "swarf.export-not-a-solid", "curves only")]
     [InlineData("plate wire", "", ShapeFormat.Stl, "swarf.export-not-a-solid", "sketches or curves, not solids")]
     public async Task With_nothing_shown_that_the_file_holds_it_is_refused_in_true_words(string items, string hide, ShapeFormat format, string code, string words)
@@ -184,6 +203,21 @@ public sealed class StepBesideSolidsTests
         var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(state, format, cancellationToken: Token));
         Assert.Equal(code, refused.Code);
         Assert.Contains(words, refused.Message, StringComparison.Ordinal);
+        Assert.Equal(code == "swarf.export-all-hidden", refused.Try?.Contains("Show all", StringComparison.Ordinal) ?? false);
+    }
+
+    // A sketch, or a solid, and a step after it switched off, which hands the very same one on: two bodies, each its own eye.
+    [Theory]
+    [InlineData("plate", 1, 7, 16)]
+    [InlineData("one", 1, 7, 16)]
+    public async Task Hiding_one_of_two_that_show_the_same_shape_leaves_the_other(string twice, int solids, int faces, int edges)
+    {
+        var first = Item(twice);
+        var again = Make("op.move", ("shape", new NodeReference(first.Id))).WithName("again") with { Suppressed = true };
+        var state = await Worked(Graph.Of(Make(Flow.List).WithName("all").WithBlocks(Block.Of("items", [first, again, Item(twice == "one" ? "plate" : "one")]))));
+        var file = Exports.Write(Hide(state, twice), ShapeFormat.Step, cancellationToken: Token);
+        Assert.Equal((solids, faces, edges), Held(file));
+        Assert.StartsWith("1 body hidden", Assert.Single(file.Warnings, w => w.Code == "swarf.export-hidden-left-out").Message, StringComparison.Ordinal);
     }
 
     // A mesh shown with every solid hidden, turned: an STL holds it as drawn, said.
@@ -200,7 +234,9 @@ public sealed class StepBesideSolidsTests
     public async Task A_hidden_sketch_is_said_left_out_of_an_STL_as_a_sketch()
     {
         var file = Exports.Write(Hide(await Listed("one plate"), "plate"), ShapeFormat.Stl, cancellationToken: Token);
-        Assert.Contains("(plate)", Assert.Single(file.Warnings, w => w.Code == "swarf.export-sketch-left-out").Message, StringComparison.Ordinal);
+        var said = Assert.Single(file.Warnings, w => w.Code == "swarf.export-sketch-left-out");
+        Assert.Contains("(plate)", said.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Show what is hidden, and export as STEP", said.Try, StringComparison.Ordinal);
         Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-hidden-left-out");
     }
 

@@ -364,20 +364,21 @@ public static class ShapeExport
 
         if (shape is Part && target.Bodies.Count == 0 && !(format == ShapeFormat.Step && target.Flat.Any(f => f.Shape is Sketch)))
         {
-            var needs = format == ShapeFormat.Step ? "a solid or a sketch" : "a solid";
-            if (target.Flat.Count > 0 && shape.Solids().Count == 0)
+            // Curves, or for a mesh file sketches too, are shown and the file can't be of them alone. Where something hidden
+            // could have been in it, that is said, with the way out; else what is shown is all there is.
+            var step = format == ShapeFormat.Step;
+            if (target.Flat.Count > 0 && target.Partial)
             {
-                // Sketches and curves with no solid at all: nothing is hidden, so nothing is said to be.
-                throw new ShapeExportException($"{what} is {(target.Flat.All(f => f.Shape is not Sketch) ? "curves only" : "sketches or curves, not solids")}; {TypeName(format)} needs {needs}." +
-                                               (format == ShapeFormat.Step ? "" : " STEP takes sketches."), "swarf.export-not-a-solid");
+                throw new ShapeExportException($"Every {(step ? "solid, mesh or sketch" : "solid or mesh")} of {Lower(what)} is hidden in the view, and {TypeName(format)} needs one, so there's nothing to export.", "swarf.export-all-hidden")
+                {
+                    Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
+                };
             }
 
             if (target.Flat.Count > 0)
             {
-                throw new ShapeExportException($"Every solid of {Lower(what)} is hidden in the view, and {TypeName(format)} needs {needs}, so there's nothing to export.", "swarf.export-all-hidden")
-                {
-                    Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
-                };
+                throw new ShapeExportException($"{what} is {(target.Flat.All(f => f.Shape is not Sketch) ? "curves only" : "sketches or curves, not solids")}; {TypeName(format)} needs {(step ? "a solid or a sketch" : "a solid. STEP takes sketches")}.",
+                                               "swarf.export-not-a-solid");
             }
 
             throw new ShapeExportException($"Every body of {Lower(what)} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
@@ -729,7 +730,7 @@ public static class ShapeExport
     private static IEnumerable<Notice> MeshesBelowBed(ExportTarget target, IReadOnlyList<Shape> placed)
     {
         var meshes = Enumerable.Range(0, placed.Count).Skip(target.Resting ?? placed.Count).Select(i => (target.Bodies[i].Name, Box: Boxes.Of(placed[i])))
-                               .Where(m => m.Box.IsKnown).GroupBy(m => m.Name, m => m.Box.Box.Minimum.Z);
+                               .Where(m => m.Box.IsKnown && !m.Box.Box.IsEmpty).GroupBy(m => m.Name, m => m.Box.Box.Minimum.Z);
         foreach (var mesh in meshes)
         {
             var below = -mesh.Min();
@@ -753,13 +754,14 @@ public static class ShapeExport
         for (var i = 0; i < those.Count; i++)
         {
             var box = Boxes.Of(placed[i]);
-            if (box.IsKnown && -box.Box.Minimum.Z is var below && below > PrintBelow)
+            if (box.IsKnown && !box.Box.IsEmpty && -box.Box.Minimum.Z is var below && below > PrintBelow)
             {
                 yield return new Notice("swarf.export-beside-below-bed",
                                         $"{Capital(those[i].Name)}, a {(those[i].Shape is Sketch ? "sketch" : "curve")}, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
                                         "it is turned and set down with the solids, so it stays where it is beside them.")
                 {
-                    Try = "Export as drawn, or export it on its own.",
+                    // No file is of a curve alone.
+                    Try = those[i].Shape is Sketch ? "Export as drawn, or export it on its own." : "Export as drawn.",
                 };
             }
         }
@@ -859,5 +861,6 @@ public static class ShapeExport
     }
 
     // "The graph's result, node 4," as it reads mid-sentence.
-    private static string Lower(string what) => what.Length > 0 && what.StartsWith("The ", StringComparison.Ordinal) ? "the " + what[4..] : what;
+    /// <summary>What an export is of (<see cref="ExportTarget.What"/>) as it reads within a sentence.</summary>
+    public static string Lower(string what) => what.StartsWith("The ", StringComparison.Ordinal) || what.StartsWith("What ", StringComparison.Ordinal) ? char.ToLowerInvariant(what[0]) + what[1..] : what;
 }

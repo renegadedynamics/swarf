@@ -145,6 +145,12 @@ public static class Exports
         return Bodies.Of(seen, Shown.For(seen)).Bodies.Where(b => b.Hidden);
     }
 
+    /// <summary>Whether a body of an item is one of the hidden: the same solid in the same item, as two items may show the very
+    /// same shape (a sketch, and a step switched off that hands it on), each with its own eye. Where the view drew it under
+    /// another item than the export has, the solid alone tells.</summary>
+    public static bool IsHidden(IReadOnlyList<Body> hidden, IReadOnlyList<ShownItem> items, ShownItem item, Kerf.Topology.Shape solid) =>
+        hidden.Any(h => h.Solid.IsSame(solid) && (h.Item == item.Id || items.All(i => i.Id != h.Item)));
+
     /// <summary>
     /// The node a format's export (and the print checks, which check what is exported) takes, how messages name it, its
     /// whole shape, and the items it is drawn as: a list's or a group's shapes each with its own node, or the node's result
@@ -219,7 +225,7 @@ public static class Exports
         // The bodies hidden in the view, by the shapes themselves: the view's own list, for the same results, where a sketch
         // and a curve have an eye as a solid has. Sketches alone need it only for a STEP, as no mesh is made of them.
         var hidden = withHidden || (alone && (format != ShapeFormat.Step || s.View.HiddenBodies.Count == 0))
-            ? [] : Hidden(s, format, node).Select(b => b.Solid).ToList();
+            ? [] : Hidden(s, format, node).ToList();
         if (alone && hidden.Count == 0)
         {
             return new ExportTarget(id, what, shape, []) { Notes = Suppressed(s) };
@@ -230,7 +236,7 @@ public static class Exports
         var left = new List<string>();
         var unnamed = new List<string>();
         var flat = new List<ExportBeside>();
-        var outlines = new List<string>(); // the sketches and curves, hidden or not: no mesh file holds one either way
+        var outlines = new List<(string Name, bool Sketch, bool Hidden)>(); // the sketches and curves, hidden or not: no mesh file holds one either way
         // In the list's order, so a 3MF lists its objects as the view lists its shapes; a mesh among them remembers how
         // many bodies come before it.
         foreach (var item in items)
@@ -240,7 +246,7 @@ public static class Exports
             var label = own ?? (item.Node is { } m && s.Graph.Find(m) is not null ? Tree.Label(s.Graph, m) : item.Id);
             if (MeshValue.Of(item.Shape) is { } mesh)
             {
-                if (hidden.Any(h => h.IsSame(BodyMap.Of(item.Shape).Solids[0])))
+                if (IsHidden(hidden, items, item, BodyMap.Of(item.Shape).Solids[0]))
                 {
                     left.Add(label);
                     continue;
@@ -258,8 +264,15 @@ public static class Exports
 
             if (item.Shape is not Part)
             {
-                outlines.Add(label);
-                if (!hidden.Any(h => h.IsSame(item.Shape.Shape)))
+                var off = IsHidden(hidden, items, item, item.Shape.Shape);
+                outlines.Add((label, item.Shape is Sketch, off));
+                // With nothing drawn in it yet there is nothing to write, or to say was left out.
+                if (item.Shape.IsEmpty || item.Shape.Edges().Count == 0)
+                {
+                    continue;
+                }
+
+                if (!off)
                 {
                     flat.Add(new ExportBeside(label, item.Shape));
                 }
@@ -276,7 +289,7 @@ public static class Exports
             for (var i = 0; i < map.Count; i++)
             {
                 var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
-                if (hidden.Any(h => h.IsSame(map.Solids[i])))
+                if (IsHidden(hidden, items, item, map.Solids[i]))
                 {
                     left.Add(name);
                     continue;
@@ -291,9 +304,9 @@ public static class Exports
             }
         }
 
-        if (shape is not Part && meshes.Count == 0 && (format != ShapeFormat.Step || flat.Count == 0))
+        if (shape is not Part && meshes.Count == 0 && left.Count > 0 && (format != ShapeFormat.Step || flat.Count == 0))
         {
-            throw new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
+            throw new ShapeExportException($"Every body of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
             {
                 Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
             };
@@ -314,9 +327,11 @@ public static class Exports
         if (outlines.Count > 0 && ShapeExport.IsMesh(format))
         {
             notes.Add(new Notice("swarf.export-sketch-left-out",
-                                 $"{(outlines.Count == 1 ? "A sketch or curve" : $"{outlines.Count} sketches or curves")} ({string.Join(", ", outlines)}) {(outlines.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume to print.")
+                                 $"{(outlines.Count == 1 ? "A sketch or curve" : $"{outlines.Count} sketches or curves")} ({string.Join(", ", outlines.Select(o => o.Name))}) {(outlines.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume to print.")
             {
-                Try = "Export as STEP to have them with the rest, or as SVG or DXF for a cutter.",
+                // A STEP leaves a hidden one out too, and SVG and DXF are written from a sketch.
+                Try = (outlines.Any(o => o.Hidden) ? "Show what is hidden, and export as STEP to have them with the rest" : "Export as STEP to have them with the rest") +
+                      (outlines.Any(o => o.Sketch) ? ", or export a sketch as SVG or DXF for a cutter." : "."),
             });
         }
 
