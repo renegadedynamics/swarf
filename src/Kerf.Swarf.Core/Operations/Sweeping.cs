@@ -541,8 +541,8 @@ public static class Sweeping
                 }
             }
 
-            var joined = solids[0][0].Add(solids.Skip(1).Select(s => (IShape)s[0]));
-            return joined.IsSuccess && joined.Value.Solids().Count == 1 && System.Math.Abs(joined.Value.Volume / solids.Sum(s => s[0].Volume) - 1) < 1e-6
+            var joined = Warned.Kept(solids[0][0].Add(solids.Skip(1).Select(s => (IShape)s[0])));
+            return joined.IsSuccess && joined.Value.Solids().Count == 1 && System.Math.Abs(joined.Value.Volume / solids.Sum(s => s[0].Volume) - 1) < 1e-5
                 ? (joined.Value, [.. solids.SelectMany(s => s.Skip(1))], new Seen(read, places), said!) : null;
         }
     }
@@ -1266,6 +1266,7 @@ public static class Sweeping
         /// <summary>The place at a mark.</summary>
         public (double X, double Y) On(double mark)
         {
+            mark -= System.Math.Floor(mark); // half-way along the side past the last mark may be past 1, where they begin again
             var k = Before(mark);
             var a = k < 0 ? (_points[^1].Mark - 1, _points[^1].X, _points[^1].Y) : _points[k];
             var b = k + 1 < _points.Length ? _points[k + 1] : (_points[0].Mark + 1, _points[0].X, _points[0].Y);

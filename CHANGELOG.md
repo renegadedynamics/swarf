@@ -87,7 +87,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   Between sections, in place of Ruled.
 - **Sweep through several sections.** Further sections, under a Sweep's More options, is a List of sketches it passes through
   after the first: a duct that goes from square to round, a pipe that narrows. They are spaced along the path for you, or
-  left where you drew them. Holes are kept, and it never swells or pinches past its sections, down to a thin web or wall.
+  left where you drew them. Holes are kept, and it never swells or pinches more than 1% past its sections, down to a thin
+  web or wall.
 - **Turn a sweep to face a rail**, a second curve beside the path: a twisted bar, a handrail that stays level. A rail that
   isn't beside the whole path, or meets it, is refused or warned of.
 - **Such a sweep says what it did**, under Result: where its sections are, how far it turned and tilted, how the tightest bend

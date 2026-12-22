@@ -18,6 +18,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// against figures worked out by hand, what can't be made or would be made wrong refused or warned of in a maker's words, and
 /// the exported C# compiled and compared.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(120, "Thin-walled sweeps, each made in the graph and in compiled C#, and cut across to be measured: 2 min in all (22 December 2026).")]
 public sealed class SweepSectionsTests
 {
     private static async Task<(Graph Graph, IReadOnlyDictionary<NodeId, Value> Results)> Run(params Node[] nodes)
@@ -353,6 +354,31 @@ public sealed class SweepSectionsTests
         await Quiet(Rect(20, 4), Rect(4, 20));
         Assert.Equal(1, (await Quiet(Beam(0.5), Beam(0.5), Beam(0.5), Beam(0.5))).Volume / (30 * (320 + 32 * 0.5)), 6);
         Assert.Equal(1, (await Quiet(Beam(0.5), Beam(1), Beam(1.5))).Volume / (30 * (320 + 32)), 6);
+    }
+
+    // Two found by random thin sections: a corner marked both 0 and 1 round the outline, whose next side was read off the plate and
+    // warned of where nothing was wrong; and a thin wedge whose stretches' volumes come to theirs joined only within 2 parts in a million.
+    [Fact]
+    public void A_way_that_holds_is_made_and_nothing_said_wherever_the_sections_are()
+    {
+        static Sketch Drawn(params (double X, double Y)[] corners) => new(new Polygon([.. corners.Select(c => new Point3D(c.X, c.Y, 0))]).Faces());
+        static Sketch Moved(Sketch sketch, double x, double y, double z) => Kerf.Topology.Placement.Translation(new Vector3D(x, y, z)) * sketch;
+        static Sketch Slot(double round, double web) =>
+            new Sketch(new Rectangle(120, 10).Faces()).Subtract(Moved(new Sketch(new Rectangle(2 * round, 10).Faces()), 0, web + round, 0)).Value
+                .Subtract(Moved(new Sketch(new Circle(round).Faces()), 0, web + round - 5, 0)).Value;
+        static Sketch Wedge(double far, double step, double thin) => Drawn((-20, 0), (far, 0), (far + 3, step), (0, thin + 2), (-15, thin));
+
+        void Quiet(double[] at, params Sketch[] sections)
+        {
+            var path = SpaceCurves.Path(new Curve[] { new Line(new Point3D(0, 0, 0), new Point3D(0, 0, at[^1])) }).Single();
+            var made = Sweeping.Through(path, sections[0], [.. sections.Skip(1).Select((s, k) => (object)Moved(s, 0, 0, at[k + 1]))], false, null, null, SweepCorners.Round);
+            Assert.True(made.Part.IsValid);
+            Assert.Empty(made.Doubts);
+        }
+
+        Quiet([0, 10.09, 11.46, 20.42, 34.42], Slot(1.2512, 1.7312), Slot(1.2512, 1.7312), Slot(1, 1.2314), Slot(1, 1.7818), Slot(1.1144, 1.5385));
+        Quiet([0, 10.374, 12.564, 23.271, 37.861, 44.672], Wedge(16.1505, 1.3553, 1.2871), Wedge(16.1505, 1.3553, 1.2871), Wedge(16.1505, 1.3553, 1.2871),
+            Wedge(10.7261, 3.1198, 3.033), Wedge(10.974, 1.6834, 1.3714), Wedge(13.2872, 1.6278, 1.6616));
     }
 
     // Kerf's one curve through these crosses itself in the web, and it makes nothing; a stretch at a time, there is nothing to cross.

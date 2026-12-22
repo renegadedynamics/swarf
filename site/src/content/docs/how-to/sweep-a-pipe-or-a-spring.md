@@ -82,9 +82,9 @@ XY, about the origin: the last goes to the path's end and the rest are spaced ev
 the path yourself, the first at its start and the last at its end.
 
 Each section is one shape, and all have the same number of holes. The path must have no sharp corner, so round any first.
-Through three sections or more the sweep curves smoothly from one to the next, and never swells or pinches past them. Where it
-curves you may see an edge at a section, with no crease there. Between just two sections, on a path that isn't a loop, it runs
-straight.
+Through three sections or more the sweep curves smoothly from one to the next, and never swells or pinches more than 1% past
+them. Where it curves you may see an edge at a section, with no crease there. Between just two sections, on a path that
+isn't a loop, it runs straight.
 
 ## Turn the profile to face a rail
 
