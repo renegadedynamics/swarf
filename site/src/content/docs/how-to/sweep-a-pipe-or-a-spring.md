@@ -64,7 +64,8 @@ Sweep node's path is those edges; set its Sketch. Corners chooses how the profil
 round it (**Round**, the default), or mitred, the two stretches cut where they meet (**Mitred**).
 
 If the profile isn't the same both ways round, put a **Curve from edges** between the edges and the Sweep. It warns you if an
-edit makes the edges start at another corner or run the other way, which a Sweep given the edges directly doesn't.
+edit makes the edges start at another corner or run the other way, which a Sweep given the edges directly doesn't. Its **Start** lets you
+[choose the corner](/swarf/concepts/planes-and-axes/#choosing-where-a-curve-starts) the profile starts at.
 
 ## If it goes wrong
 

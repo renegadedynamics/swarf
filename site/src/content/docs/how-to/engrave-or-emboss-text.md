@@ -44,6 +44,9 @@ The plate with the letters cut into it or raised from it. Holes in letters such 
 Round a circle or another closed shape, the text is read clockwise from the top, outside the line. Turn on **Run the other
 way** and it goes inside, along the bottom, still reading from left to right. For a badge, use one Text of each.
 
+To put it about another place than the top, make the sketch into a **Curve from edges** with a
+[Start](/swarf/concepts/planes-and-axes/#choosing-where-a-curve-starts), and choose that as the Path.
+
 ## In a font of your own
 
 Drop a font file (.ttf, .otf or .ttc) on the window, or choose it with **Import…**: Swarf adds a Text in that font. Or set a

@@ -29,6 +29,10 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Curves in space.** Line in space, Polyline, and Curve through points (a spline, open or closed, its ends free or set
   along a direction) give paths that needn't lie in a plane. Curve from edges makes picked edges one curve. Sweep along
   them, put copies along them, or put points on them.
+- **Choose where a curve starts.** Curve from edges has a **Start**: click a corner, or give a point, and a sweep, copies, text or
+  points along the curve start there. It follows the corner as the model changes. A circle can start anywhere on it. A start
+  that isn't on the curve, or isn't an open curve's end, is an error saying where it could be. Text can follow a Curve from edges
+  made from a sketch. With no Start, everything starts where it did.
 - **A curve or a point that changes ends says so.** Point along a curve and Curve from edges remember which corner of the part
   picked edges start at and which way they run, and Point where a curve meets a face remembers which place it took, of how
   many. An edit that changes either, such as a bracket's lower arm made longer than its upper, gives a warning naming both

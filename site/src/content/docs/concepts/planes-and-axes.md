@@ -121,6 +121,22 @@ may say so at once. It stays until you look and click **Remember where it starts
 - Edges given straight to a Sweep or a Pattern along a path aren't remembered this way. Put a
   [Curve from edges](/swarf/reference/operations/curves/curve-of-edges/) between them, and it is.
 
+## Choosing where a curve starts
+
+Swarf's own start is often good enough. To choose it, for a sweep's profile, the first of a row of copies or the middle of some
+text:
+
+1. Add a **Curve from edges** and pick the edges, or choose a sketch or a curve as its **Edges**.
+2. Set its **Start** to **A selector**, press **Choose in the view** and click the corner. Swarf remembers an edge that ends there. You can
+   click that edge yourself instead: the upright edge at a box's corner, for its rim.
+3. Give the curve to the Sweep, the Pattern along a path or the Text as its **Path**.
+
+The arrow in the view shows where it starts and which way it goes. The start stays at its corner as the part changes. For a
+place that is no corner, such as a point round a circle, choose a **Point along a curve** as the Start.
+
+An open curve starts at one of its two ends, and runs to the other. If the Start isn't on the curve, isn't an open curve's end, or could mean
+two places, the node is an error saying where; it never goes back to Swarf's own start.
+
 ## How a face stands for a plane
 
 A plane has an origin and directions in it, X and Y, as well as a normal: a sketch on it is drawn in them, its own origin at the plane's. Swarf
