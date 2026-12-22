@@ -928,7 +928,7 @@ public sealed partial class Drawing
     // The same curves with their names, as Every closed path names them where it can't be said (a pattern's copies as "a
     // copy").
     private string NamedEdges(string solution) => Lines.Any(l => Derived.Contains(l.Kind))
-        ? $"{Edges(solution)}.Select(c => (\"a copy\", c))"
+        ? $"{Edges(solution)}.Select(c => (\"a copy\", (IShape)c))"
         : Edges(solution).Replace(".Select(e => (IShape)e.Edge)", ".Select(e => (e.Id, (IShape)e.Edge))", StringComparison.Ordinal);
 
     // Without what's given.
