@@ -345,7 +345,8 @@ radius left = 8 mm                            # or a value written here
 - **Solids:** `part.box`, `part.cylinder` (diameter, height), `part.sphere` (diameter), `part.cone` (diameter at the
   bottom, tip: the diameter at the top, 0 for a point), `part.torus` (diameter: the outside diameter, as callipers
   measure it; tube: the tube's diameter, less than half the outside), `part.wedge` (a ramp: length, width, height, top
-  length from the -X end), each with `align` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
+  length from the -X end), each with `align` (`base`, standing on XY, or `centre`);
+  the round ones take `angle`, less than 360° for part of a turn from +X, the axis still on Z, and a sphere `from` and `to`, latitudes (0° to 90° is a dome); `op.move`, `op.rotate` (a solid or
   a sketch); `op.place-against` (a solid placed against another by a face of each: `face`, a selector of one face of the
   solid to move, which names it; `against`, a selector of one face of the other solid; `how` `on` (faces together,
   centre on centre: a lid on a box), `flush` (faces level, moved only along the normal) or `axes` (two round faces'
@@ -363,12 +364,16 @@ radius left = 8 mm                            # or a value written here
   edges; to swap the sides, swap the lengths);
   `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way, `extent=Up to a face` with
   `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the
-  target, for `result=Cut` or `Intersect` only; `taper`, an angle, positive leaning the sides in as they go, not with
+  target, for `result=Cut` or `Intersect` only, or `extent=Up to the next face` or `Up to the last face`, each point of the
+  profile to where it first meets a solid (or, from inside, leaves it), or leaves it for good: `of`, or the target if that is left out; the solid must
+  lie across the whole profile; `try-for` (`20 seconds`, `2 minutes`, `10 minutes`) if it says it ran out of time; `direction=Slanted` with `along`, an axis, leans the
+  extrusion over, the distance measured along the slant, and takes no taper; `taper`, an angle, positive leaning the sides in as they go, not with
   Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
-  thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
-  plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
+  thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
+  plane: a new one's goes through the middle of the solid; or `faces(@drum: …)`, one flat face for its whole plane, or a curved
+  face or several that join edge to edge, cut along where they are and reaching right through the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
-  Symmetric).
+  Symmetric; or `To one side`, every face the way the axis `towards` points, Z unless given, or `To the other side`, against it).
 - **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an
   Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), a
   step that does nothing (a Cut that removes nothing, `swarf.cut-nothing`; a Join whose tool lies wholly inside the

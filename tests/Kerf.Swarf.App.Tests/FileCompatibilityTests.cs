@@ -1212,6 +1212,56 @@ public sealed class FileCompatibilityTests
                 ("taper", new Literal(new NumberValue(5, Dimension.Angle))))));
         }
 
+        // A Split along a curved face, and along the two faces of a step (docs/kerf-features.md, step 1).
+        {
+            var box = N("part.box", ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(20)), ("align", Choice("centre")));
+            var drum = N("part.cylinder", ("diameter", Mm(120)), ("height", Mm(100)), ("align", Choice("centre")));
+            var lying = N("op.rotate", ("shape", Ref(drum)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", new Literal(new NumberValue(90, Dimension.Angle))));
+            var under = N("op.move", ("shape", Ref(lying)), ("by", By(0, 0, -60)));
+            yield return ("split-by-a-curved-face", Graph.Of(box, drum, lying, under, N("op.split", ("shape", Ref(box)),
+                ("plane", Sel.Faces(Ref(under), ".Where(GeomType.Cylinder)")), ("keep", Choice("top")))));
+            var blank = N("part.box", ("length", Mm(100)), ("width", Mm(100)), ("height", Mm(50)), ("align", Choice("centre")));
+            var away = N("op.move", ("shape", Ref(blank)), ("by", By(50, 0, 25)));
+            var step = N("op.cut", ("target", Ref(blank)), ("tool", Ref(away)));
+            yield return ("split-by-joined-faces", Graph.Of(box, blank, away, step, N("op.split", ("shape", Ref(box)),
+                ("plane", Sel.Faces(Ref(step), ".Near(0, 0, 0, 2)")), ("keep", Choice("both")))));
+        }
+
+        // A Shell's square corners, and a Thicken to one side (docs/kerf-features.md, step 3).
+        {
+            var box = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+            yield return ("shell-with-sharp-corners", Graph.Of(box, N("op.shell", ("openings", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).Last()")),
+                ("thickness", Mm(2)), ("side", Choice("outside")), ("corners", Choice("sharp")))));
+            yield return ("thicken-to-one-side", Graph.Of(box, N("op.thicken", ("faces", Sel.Faces(Ref(box), ".Near(0, 0, 5, 2)")), ("thickness", Mm(2)),
+                ("direction", Choice("one-side")), ("towards", new Literal(AxisValue.Named("Z")!)), ("result", Choice("new")))));
+        }
+
+        // Part of a turn of each round primitive, and a dome (docs/kerf-features.md, step 4).
+        foreach (var op in new[] { "part.cylinder", "part.sphere", "part.cone", "part.torus" })
+        {
+            yield return ($"{op[5..]}-part-turn", Graph.Of(N(op, ("angle", new Literal(new NumberValue(120, Dimension.Angle))))));
+        }
+
+        yield return ("sphere-dome", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from", new Literal(new NumberValue(0, Dimension.Angle))))));
+
+        // An Extrude up to a solid's next and last face, and at a slant (docs/kerf-features.md, step 2).
+        {
+            var low = N("part.box", ("length", Mm(100)), ("width", Mm(80)), ("height", Mm(4)));
+            var high = N("op.move", ("shape", Ref(low)), ("by", By(0, 0, 20)));
+            var both = N("op.join", ("target", Ref(low)), ("tool", Ref(high)));
+            var circle = Circle();
+            var raised = N("op.move", ("shape", Ref(circle)), ("by", By(0, 0, 4)));
+            yield return ("extrude-up-to-the-next-face", Graph.Of(low, high, both, circle, raised, N("op.extrude", ("profile", Ref(raised)), ("extent", Choice("up-to-next")),
+                ("result", Choice("join")), ("target", Ref(both)))));
+            yield return ("extrude-up-to-the-last-face", Graph.Of(low, high, both, circle, raised, N("op.extrude", ("profile", Ref(raised)), ("extent", Choice("up-to-last")),
+                ("of", Ref(both)), ("result", Choice("new")))));
+            var leaning = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(20)));
+            var leant = N("op.rotate", ("shape", Ref(leaning)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
+            var sketch = Circle();
+            yield return ("extrude-slanted", Graph.Of(leaning, leant, sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("direction", Choice("slanted")),
+                ("along", Sel.Edges(Ref(leant), ".Near(5.866, 1, 8.16)")))));
+        }
+
         foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
         {
             yield return ($"{op[5..]}-centred", Graph.Of(N(op, ("align", Choice("centre")))));
@@ -1828,6 +1878,38 @@ public sealed class FileCompatibilityTests
             var raised = N("op.move", ("shape", Ref(box)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 30)));
             yield return ("extrude-up-to-a-face-along-its-way", Graph.Of(box, raised, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("up-to-face"))),
                 ("face", Sel.Faces(Ref(raised), ".GroupBy(Axis.X).Last()")), ("result", new Literal(new ChoiceValue("new"))))));
+        }
+
+        {
+            // Faces to split along that don't join (docs/kerf-features.md, step 1).
+            var box = Box();
+            var plate = N("part.box", ("length", Mm(100)), ("width", Mm(100)), ("height", Mm(2)));
+            yield return ("split-by-faces-apart", Graph.Of(box, plate, N("op.split", ("shape", Ref(box)), ("plane", Sel.Faces(Ref(plate), ".Near(0, 0, 1, 2)")),
+                ("keep", new Literal(new ChoiceValue("both"))))));
+        }
+
+        {
+            // A face that lies along the way a Thicken to one side goes (docs/kerf-features.md, step 3).
+            var box = Box();
+            yield return ("thicken-with-no-side", Graph.Of(box, N("op.thicken", ("faces", Sel.Faces(Ref(box), ".GroupBy(Axis.X).Last()")), ("thickness", Mm(2)),
+                ("direction", new Literal(new ChoiceValue("one-side"))), ("result", new Literal(new ChoiceValue("new"))))));
+        }
+
+        // A sphere with nothing between its latitudes (docs/kerf-features.md, step 4).
+        yield return ("sphere-between-no-latitudes", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from", Deg(45)), ("to", Deg(10)))));
+
+        // What an Extrude up to the next face, and a slanted one, can't do (docs/kerf-features.md, step 2).
+        {
+            var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle);
+            Literal Choice(string key) => new(new ChoiceValue(key));
+            var box = Box();
+            yield return ("extrude-up-to-next-of-nothing", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", Choice("up-to-next")), ("result", Choice("new")))));
+            yield return ("extrude-up-to-next-half-inside", Graph.Of(box, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", Choice("up-to-next")), ("of", Ref(box)),
+                ("result", Choice("new")))));
+            yield return ("extrude-slanted-in-its-plane", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("direction", Choice("slanted")),
+                ("along", new Literal(AxisValue.Named("X")!)))));
+            yield return ("extrude-slanted-and-tapered", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("direction", Choice("slanted")),
+                ("taper", Deg(5)))));
         }
 
         {

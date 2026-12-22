@@ -24,13 +24,6 @@ public static partial class BuiltIn
         new(TangentEnd, "Carry on faces"), new(CurvatureEnd, "Carry on faces, curvature too"),
     ];
 
-    // How long Kerf may take to prove a curvature end, in seconds, by the choice's key. No "for ever": Kerf's proof can't be
-    // stopped once begun, so a loft that never finished would hold its part of the computer until Swarf closed.
-    private static readonly IReadOnlyDictionary<string, double> LoftTimes =
-        new Dictionary<string, double>(StringComparer.Ordinal) { ["20-seconds"] = 20, ["2-minutes"] = 120, ["10-minutes"] = 600 };
-
-    private static ChoiceOption[] LoftTries => [new("20-seconds", "20 seconds"), new("2-minutes", "2 minutes"), new("10-minutes", "10 minutes")];
-
     /// <summary>
     /// A solid through sketches placed one above another (a funnel, a transition from square to round): Kerf's Loft.
     /// Smooth by default; straight joins neighbouring sections with straight sides.
@@ -69,15 +62,9 @@ public static partial class BuiltIn
             },
             .. LoftEnd("start", "Start", "leaves the first section"),
             .. LoftEnd("end", "End", "arrives at the last section"),
-            ChoiceOf("try-for", "Try for", LoftTries, "20-seconds") with
-            {
-                // Kerf times nothing but the proof of a curvature end.
-                OnlyWhen = new UsedWhen("start", [CurvatureEnd]) { Or = new UsedWhen("end", [CurvatureEnd]) },
-                Tucked = true,
-                Documentation = "How long Kerf may take to prove that the loft bends as the faces do. Most take a moment. One that runs out is " +
-                                "refused, never shown unproved; a busy computer takes longer, so try for longer if a loft that built is refused, or " +
-                                "try the same again when the computer is quiet.",
-            },
+            // Kerf times nothing but the proof of a curvature end.
+            TryForInput(new UsedWhen("start", [CurvatureEnd]) { Or = new UsedWhen("end", [CurvatureEnd]) },
+                "Kerf may take to prove that the loft bends as the faces do", "a loft"),
             .. Combining("loft"),
         ],
         Output = ValueKind.Part,
@@ -99,9 +86,9 @@ public static partial class BuiltIn
                 }
             }
 
-            if (e.Given("try-for") && LoftTimes[((ChoiceValue)e.Literal("try-for")!).Choice] is var seconds && seconds != 20)
+            if (TryForSeconds(e) is { } seconds)
             {
-                set.Add($"TimeLimit = TimeSpan.FromSeconds({Results.CSharp(seconds)})");
+                set.Add($"TimeLimit = TimeSpan.FromSeconds({seconds})");
             }
 
             return Combined(e, "loft", $"Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{(Chosen(e.Literal("joins")) == NamedJoins ? ", named: true" : "")})");
@@ -199,7 +186,7 @@ public static partial class BuiltIn
                 },
                 Start = EndOf(i, "start"),
                 End = EndOf(i, "end"),
-                TimeLimit = TimeSpan.FromSeconds(Given(i, "try-for") ? LoftTimes[i.Choice("try-for")] : 20),
+                TimeLimit = TimeSpan.FromSeconds(TryForSeconds(i)),
             };
             // Lofts.Made's steps, as the exported code runs them, but keeping Kerf's own refusal, and its infos, for the node.
             var shapes = Lofts.SectionsOf(sections);
@@ -215,17 +202,15 @@ public static partial class BuiltIn
         }
     }
 
-    // An input the node's choices use, and has: a straight loft has no ends, and a weight may be left out.
-    private static bool Given(Inputs i, string name) => i.All.Any(kv => kv.Key == name);
-
     private static SectionCondition EndOf(Inputs i, string end)
     {
-        if (!Given(i, end))
+        // A straight loft has no ends, and a weight may be left out.
+        if (!i.Given(end))
         {
             return new SectionCondition.Free();
         }
 
-        double? weight = Given(i, $"{end}-weight") ? i.Number($"{end}-weight") : null;
+        double? weight = i.Given($"{end}-weight") ? i.Number($"{end}-weight") : null;
         return i.Choice(end) switch
         {
             FreeEnd => new SectionCondition.Free(),

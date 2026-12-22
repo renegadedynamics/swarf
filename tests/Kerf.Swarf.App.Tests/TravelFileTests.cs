@@ -80,15 +80,20 @@ public sealed class TravelFileTests
     // The same five codes moved again that day (feat/points-and-curves-in-space): the Expectation they carry can also remember
     // where a curve starts and which meeting was taken, which none of these models has. The files' figures held, and so did
     // every code's without its Expectation (WithoutExpectation, below). Text only.
+    // Every code but constrained-link's moved that day too: the Refused they carry says whether the time ran out (RanOutOfTime,
+    // C12), which none of them asks. Four (bracket, hole-plate, sketched-link, spacer) were compared line by line with
+    // next/0.13's: those lines alone. Text only.
+    // Where the two met (next/0.13) the codes that carry an Expectation moved to a figure of their own: hole-plate, which carries
+    // none, has the second's, and every code without its Expectation held.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("83A492D1E6E7FEBB", "9D1E1023211E11C0"),
+        ["bracket"] = ("83A492D1E6E7FEBB", "3D6F19DE46EB5810"),
         ["constrained-link"] = ("9685E10010B55553", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "D9F4AFA4C5AD4218"),
-        ["flange, the bolt holes suppressed"] = ("", "1DD3AFCF11C50337"),
-        ["hole-plate"] = ("4F96B2355EB602AF", "BA1B67B57DC4831D"),
-        ["sketched-link"] = ("BB1A958C8F14CC14", "E92D5F9C8DA4F795"),
-        ["spacer"] = ("0A811681EC061B25", "712629CA9FFCF833"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "F8D86E292FAF6BD9"),
+        ["flange, the bolt holes suppressed"] = ("", "97A76DDC718C7BD5"),
+        ["hole-plate"] = ("4F96B2355EB602AF", "231D1946602EFC74"),
+        ["sketched-link"] = ("BB1A958C8F14CC14", "153E0B43DD821A36"),
+        ["spacer"] = ("0A811681EC061B25", "685B6651AC318BB8"),
     };
 
     [Fact]
@@ -249,11 +254,12 @@ public sealed class TravelFileTests
     // And again on 7 December 2026 (kerf/offline-24): the seam reads a box Kerf measured as a size with its note, and, in
     // its first review's answer, gained Boxed.Holding. Text only. All five moved on 9 December 2026 (kerf/0.11-early): the
     // code in Kerf 0.11.0's names, Kerf's results kept. Text only. Bracket, sketched-link and spacer moved again on 14
-    // December 2026: the code tells Kerf's argument errors by their types' names (trimmed builds, IL2075). Text only.
+    // December 2026: the code tells Kerf's argument errors by their types' names (trimmed builds, IL2075). Text only. All but
+    // constrained-link moved on 22 December 2026 with Refused.RanOutOfTime (above). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "532E54662FC21A08", ["constrained-link"] = "1A9A908507C889FC", ["hole-plate"] = "BA1B67B57DC4831D",
-        ["sketched-link"] = "B449217CAEFD22E1", ["spacer"] = "EB450E1FEC4D95CC",
+        ["bracket"] = "8D44155772D9AD65", ["constrained-link"] = "1A9A908507C889FC", ["hole-plate"] = "231D1946602EFC74",
+        ["sketched-link"] = "E13502D89D0A517E", ["spacer"] = "66660386029C5B81",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

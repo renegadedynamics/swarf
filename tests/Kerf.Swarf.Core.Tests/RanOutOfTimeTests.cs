@@ -1,3 +1,4 @@
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -12,12 +13,13 @@ namespace Kerf.Swarf.Core.Tests;
 /// A refusal that came of running out of time says how busy the computer was, not what the inputs give (C12), so it is never
 /// remembered as their result: tried again when the maker asks, or changes the node and changes it back; and not tried again,
 /// at the whole limit each time, for every edit elsewhere. Kerf's own clock can't be run out in a test (a maker's least limit
-/// is 20 seconds), so a loft's refusal is given by an operation of the tests' own, as Kerf gives it.
+/// is 20 seconds), so a loft's refusal, or an Extrude's to the next face, is given by an operation of the tests' own, as Kerf
+/// or Swarf gives it.
 /// </summary>
 public sealed class RanOutOfTimeTests
 {
     /// <summary>An operation that runs out of time until <see cref="Quiet"/> (but for a tag under 1), then gives its tag, counting its tries.</summary>
-    private sealed class Hurried
+    private sealed class Hurried(bool extrude = false)
     {
         public bool Quiet { get; set; }
         public List<double> Tries { get; } = [];
@@ -39,10 +41,19 @@ public sealed class RanOutOfTimeTests
 
                 Began?.Invoke(i.Number("tag"));
 
-                return quiet || i.Number("tag") < 1 ? i["tag"] : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20));
+                return quiet || i.Number("tag") < 1 ? i["tag"] : extrude ? ExtrudeOutOfTime.Value
+                    : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20));
             },
         })), scheduler);
     }
+
+    // Up to the next face past a ball, given no time at all: Swarf's own refusal, as the node makes an error of it.
+    private static readonly Lazy<ErrorValue> ExtrudeOutOfTime = new(() =>
+    {
+        var plate = new Kerf.Modeling.Part(Kerf.Topology.Placement.Translation(0, 0, 40) * new Kerf.Modeling.Box(60, 60, 4));
+        var solid = plate.Add(new Kerf.Modeling.Part(Kerf.Topology.Placement.Translation(0, 0, 15) * new Kerf.Modeling.Sphere(3))).Value;
+        return ErrorValue.Of(Assert.Throws<Refused>(() => FeatureDepth.UpToNext([new Kerf.Modeling.Rectangle(10, 10).Faces().Single()], solid, false, false, out _, seconds: 0)));
+    });
 
     /// <summary>A pool whose work's results are put away before it says it ended (<see cref="Last"/>), and that never stops
     /// work once begun, as Kerf's proof isn't stopped.</summary>
@@ -101,10 +112,12 @@ public sealed class RanOutOfTimeTests
     private static async Task<Value> Run(Evaluator evaluator, params Node[] nodes) =>
         (await evaluator.Evaluate(Graph.Of(nodes), TestContext.Current.CancellationToken))[nodes[0].Id];
 
-    [Fact]
-    public async Task An_edit_elsewhere_doesnt_spend_the_time_again()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_edit_elsewhere_doesnt_spend_the_time_again(bool extrude)
     {
-        var hurried = new Hurried();
+        var hurried = new Hurried(extrude);
         var evaluator = hurried.Evaluator();
         for (var n = 0; n < 40; n++)
         {
@@ -114,10 +127,12 @@ public sealed class RanOutOfTimeTests
         Assert.Equal([1], hurried.Tries);
     }
 
-    [Fact]
-    public async Task Changed_and_changed_back_it_is_tried_again()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Changed_and_changed_back_it_is_tried_again(bool extrude)
     {
-        var hurried = new Hurried();
+        var hurried = new Hurried(extrude);
         var evaluator = hurried.Evaluator();
         await Run(evaluator, Tagged(A, 10));
         await Run(evaluator, Tagged(A, 2));
@@ -146,10 +161,12 @@ public sealed class RanOutOfTimeTests
         Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 10)));
     }
 
-    [Fact]
-    public async Task Asked_for_again_it_is_tried_again_and_nothing_else_is()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Asked_for_again_it_is_tried_again_and_nothing_else_is(bool extrude)
     {
-        var hurried = new Hurried();
+        var hurried = new Hurried(extrude);
         var evaluator = hurried.Evaluator();
         await Run(evaluator, Tagged(A, 1), Elsewhere(1));
         var worked = evaluator.Computations;
@@ -365,10 +382,12 @@ public sealed class RanOutOfTimeTests
         Assert.Equal([4], hurried.Tries);
     }
 
-    [Fact]
-    public async Task A_calls_body_that_ran_out_says_so_on_the_call()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_calls_body_that_ran_out_says_so_on_the_call(bool extrude)
     {
-        var hurried = new Hurried();
+        var hurried = new Hurried(extrude);
         var evaluator = hurried.Evaluator();
         var function = new Function("fn.slowly", "Slowly", SchematiqList.Create(new FunctionInput("tag", ValueKind.Number, Dimension.None)),
             SchematiqList.Create(Node("test.hurried", ("tag", new Input("tag")))));

@@ -1,0 +1,102 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 31999.999999999996,
+    "area": 17440,
+    "bounds": [
+      -50,
+      -40,
+      0,
+      50,
+      40,
+      4
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 31999.999999999996,
+    "area": 17440,
+    "bounds": [
+      -50,
+      -40,
+      20,
+      50,
+      40,
+      24
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 2,
+    "faces": 12,
+    "edges": 24,
+    "volume": 63999.99999999999,
+    "area": 34880,
+    "bounds": [
+      -50,
+      -40,
+      0,
+      50,
+      40,
+      24
+    ],
+    "warnings": [
+      "swarf.join-apart"
+    ]
+  },
+  "4": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 78.53981633974483,
+    "bounds": [
+      -5,
+      -5,
+      0,
+      5,
+      5,
+      0
+    ],
+    "warnings": []
+  },
+  "5": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 78.53981633974483,
+    "bounds": [
+      -5,
+      -5,
+      4,
+      5,
+      5,
+      4
+    ],
+    "warnings": []
+  },
+  "6": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 3,
+    "edges": 3,
+    "volume": 1570.7963267948967,
+    "area": 785.398163397448,
+    "bounds": [
+      -5,
+      -5,
+      4,
+      5,
+      5,
+      24
+    ],
+    "warnings": []
+  }
+}

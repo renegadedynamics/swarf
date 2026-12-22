@@ -18,6 +18,10 @@ public sealed class Refused(string code, string said, string tryThis = "") : Sys
     /// <summary>Kerf's own words, where Kerf refused it: shown under Swarf's, never in their place.</summary>
     public string? Detail { get; init; }
 
+    /// <summary>Whether it was refused only because the time it was given ran out: the same again may work, on a computer less
+    /// busy.</summary>
+    public bool RanOutOfTime { get; init; }
+
     /// <summary>Kerf's diagnostics that bear on the refusal beyond its words: where a search or judgement behind it met a
     /// fault in Kerf, Swarf's notice of the step and the fault's own entries (<see cref="KerfFaulted.After"/>), so the
     /// refusal is said with the bug after it (<see cref="KerfFaults"/>).</summary>

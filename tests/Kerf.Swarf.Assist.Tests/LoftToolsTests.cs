@@ -50,21 +50,24 @@ public sealed class LoftToolsTests
         }
     }
 
-    // An operation that runs out of time as a loft can, in Kerf's words, until it is quiet (a maker's least limit is 20 seconds).
-    private static Registry Hurried(Func<bool> quiet) => new(BuiltIn.All.Append(new Operation
+    // An operation that runs out of time as a loft can, in Kerf's words, or as an Extrude to the next face can, in Swarf's, until it is quiet (a maker's least limit is 20 seconds).
+    private static Registry Hurried(Func<bool> quiet, bool extrude) => new(BuiltIn.All.Append(new Operation
     {
         Id = "test.hurried", DisplayName = "Hurried", Category = "Test", NameStem = "hurried",
         Parameters = [new Parameter("tag", "Tag", ValueKind.Number) { Default = new NumberValue(1, Dimension.None) }],
         Output = ValueKind.Number, Chain = Chain.None, Export = e => e["tag"],
-        Evaluate = i => quiet() ? i["tag"] : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20)),
+        Evaluate = i => quiet() ? i["tag"] : extrude ? ErrorValue.Of(new Core.Refused(FeatureDepth.NextOutOfTime, "Swarf ran out of time.") { RanOutOfTime = true })
+            : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20)),
     }));
 
-    [Fact]
-    public async Task What_ran_out_of_time_says_how_to_try_again_by_what_the_reader_can_do()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_ran_out_of_time_says_how_to_try_again_by_what_the_reader_can_do(bool extrude)
     {
         // A file is worked out afresh at each call, so asking again is trying again: never a button that isn't there.
         var quiet = false;
-        var registry = Hurried(() => quiet);
+        var registry = Hurried(() => quiet, extrude);
         var file = new FileWorkspace(Graph.Empty, registry: registry);
         var tools = new AssistantTools(file);
         await tools.Add("test.hurried", name: "slow", cancellationToken: Token);

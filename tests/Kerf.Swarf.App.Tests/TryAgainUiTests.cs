@@ -19,7 +19,7 @@ namespace Kerf.Swarf.App.Tests;
 /// </summary>
 public sealed class TryAgainUiTests
 {
-    private sealed class Hurried
+    private sealed class Hurried(bool extrude = false)
     {
         public volatile bool Quiet;
         public int Tries;
@@ -36,6 +36,7 @@ public sealed class TryAgainUiTests
                     Interlocked.Increment(ref Tries);
                     Go.Wait(TimeSpan.FromSeconds(30));
                     return Quiet ? new NumberValue(1, Dimension.None)
+                        : extrude ? ErrorValue.Of(new Core.Refused(FeatureDepth.NextOutOfTime, "Swarf ran out of time.") { RanOutOfTime = true })
                         : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20));
                 },
             }));
@@ -61,10 +62,12 @@ public sealed class TryAgainUiTests
 
     private static Button? Again(MainView view) => view.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "TryAgain" && b.IsEffectivelyVisible);
 
-    [AvaloniaFact]
-    public async Task Try_again_on_the_node_works_it_out_again_and_edits_nothing()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Try_again_on_the_node_works_it_out_again_and_edits_nothing(bool extrude)
     {
-        var hurried = new Hurried();
+        var hurried = new Hurried(extrude);
         var store = hurried.Store();
         var view = new MainView(store, new FakeFiles());
         new Window { Width = 1440, Height = 1000, Content = view }.Show();

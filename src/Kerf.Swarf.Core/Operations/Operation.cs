@@ -147,6 +147,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public bool StartsThroughMiddle { get; init; }
 
     /// <summary>
+    /// For a plane: whether faces that aren't one flat face are taken too, as the faces themselves (a Split cuts along
+    /// them, D10). One flat face still stands for its whole plane, as anywhere a plane goes, so a file that gives one means
+    /// what it always did.
+    /// </summary>
+    public bool TakesFaces { get; init; }
+
+    /// <summary>
     /// For an axis of an operation that takes a sketch (a Revolve's): the name of that sketch's parameter, whose own axes
     /// this may be given (<see cref="SketchFrame.Vertical"/>, <see cref="SketchFrame.Horizontal"/>; <c>{"sketch": "y"}</c>
     /// in the file, D10 of docs/format-4.md): its plane's Y or X through its origin, worked out when the node runs from the
@@ -240,7 +247,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>What it takes, in words, for a message: "a solid or a sketch", "a plane, or one flat face".</summary>
     public string Wanted => Kind switch
     {
-        ValueKind.Plane => "a plane, or one flat face",
+        ValueKind.Plane => TakesFaces ? "a plane, or faces" : "a plane, or one flat face",
         ValueKind.Axis => "an axis, one straight edge, or one face (round, for its axis, or flat, for its normal)",
         _ => string.Join(" or ", AlsoAccepts.Prepend(Kind).Select(Describe)) + (MeshAsSolid ? " (or a mesh, taken as its solid)" : ""),
     };
@@ -258,7 +265,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
             return value is ErrorValue ? $"{DisplayName} can't be an error." : null;
         }
 
-        if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind) && !(MeshAsSolid && value.Kind == ValueKind.Mesh))
+        if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind) && !(MeshAsSolid && value.Kind == ValueKind.Mesh) && !(TakesFaces && value.Kind == ValueKind.Faces))
         {
             return $"{DisplayName} needs {Wanted}, not {Describe(value.Kind)}.";
         }
@@ -472,6 +479,13 @@ public sealed class Operation
     public Parameter? Lead => Chain.Lead is { } name ? Parameter(name) : null;
 
     /// <summary>
+    /// The solid a new node is given besides its lead: the target it joins, cuts or intersects (C22), or a solid it always
+    /// works on, filled from its sketch (a hole's). Not any other solid a choice reveals (the one an Extrude goes up to the
+    /// next face of), which is the maker's to give.
+    /// </summary>
+    public Parameter? FilledTarget => Chain.Combining is { } combining ? Parameter(combining) : Parameters.FirstOrDefault(p => p.FilledFromSketch);
+
+    /// <summary>
     /// The base of a node with these arguments: the input whose shape its result carries on, if it has one as it is
     /// set. A feature has one only while it joins, cuts or intersects (its target); a mirror or a pattern that makes a
     /// new solid carries on its shape.
@@ -565,6 +579,9 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
 
     /// <summary>Every input given, in the parameters' order: the places an error names are numbered against them (D17).</summary>
     public IEnumerable<KeyValuePair<string, Value>> All => values;
+
+    /// <summary>Whether an input is given: an optional one left out, or one another choice makes unused, isn't.</summary>
+    public bool Given(string name) => values.ContainsKey(name);
 
     public double Number(string name) => ((NumberValue)this[name]).Number;
     public string Text(string name) => ((TextValue)this[name]).Text;

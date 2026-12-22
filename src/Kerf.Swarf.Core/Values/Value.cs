@@ -590,10 +590,15 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// fit (<c>bound</c>), for <see cref="Values.Explain"/> to say as numbers, never read from Kerf's words.</summary>
     internal IReadOnlyList<(string Code, string Name, double Value)> KerfValues { get; init; } = [];
 
-    /// <summary>Whether it was refused only because Kerf ran out of the time it was given (a loft's proof, from Kerf's
-    /// <c>time-limit</c>): it says how busy the computer was, not what the inputs give, so it is never remembered as their
+    /// <summary>Whether it was refused only because the time it was given ran out (a loft's proof, from Kerf's
+    /// <c>time-limit</c>; or Swarf's own limit, from <see cref="Refused.RanOutOfTime"/>, as an Extrude's overhangs on the way to
+    /// the next face): it says how busy the computer was, not what the inputs give, so it is never remembered as their
     /// result (C12; <see cref="Evaluation.Evaluator.ForgetRanOut"/>).</summary>
-    public bool RanOutOfTime => KerfValues.Any(v => v.Name == "time-limit");
+    public bool RanOutOfTime
+    {
+        get => field || KerfValues.Any(v => v.Name == "time-limit");
+        init;
+    }
 
     /// <summary>Whether the message is still the general one <see cref="From(Diagnostic)"/> gives, waiting for
     /// <see cref="Values.Explain"/> to say it for the operation.</summary>
@@ -649,7 +654,7 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// </summary>
     public static ErrorValue Of(Refused refused)
     {
-        var error = new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+        var error = new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail, RanOutOfTime = refused.RanOutOfTime };
         var bug = refused.Diagnostics.Where(d => d.IsError && KerfFaults.IsBug(d.Code.Value)).ToList();
         if (bug.Count == 0)
         {

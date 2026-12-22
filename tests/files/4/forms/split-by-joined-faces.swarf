@@ -1,0 +1,156 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "afsvakfkrd",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "hctqpqahet",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 100,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 100,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 50,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "jgj2yxmqfw",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "hctqpqahet"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 50,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 25,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "dwrc7v7e7m",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "hctqpqahet"
+        },
+        "tool": {
+          "node": "jgj2yxmqfw"
+        }
+      }
+    },
+    {
+      "id": "mbf4hgy7dy",
+      "operation": "op.split",
+      "arguments": {
+        "shape": {
+          "node": "afsvakfkrd"
+        },
+        "plane": {
+          "select": "faces",
+          "of": {
+            "node": "dwrc7v7e7m"
+          },
+          "steps": [
+            {
+              "step": "near",
+              "point": {
+                "call": "value.vector",
+                "arguments": {
+                  "x": {
+                    "number": 0,
+                    "unit": "mm"
+                  },
+                  "y": {
+                    "number": 0,
+                    "unit": "mm"
+                  },
+                  "z": {
+                    "number": 0,
+                    "unit": "mm"
+                  }
+                }
+              },
+              "count": {
+                "number": 2
+              }
+            }
+          ],
+          "expect": {
+            "count": 2,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 0], "size": [100, 100, 50], "mean": [0, 0, 0]},
+            "elements": [
+              {"type": "plane", "at": [25, 0, 0], "size": [50, 100, 0], "measure": 5000, "facing": [[0, 0, 1]]},
+              {"type": "plane", "at": [0, 0, 12.5], "size": [0, 100, 25], "measure": 2500, "facing": [[1, 0, 0]]}
+            ]
+          }
+        },
+        "keep": {
+          "choice": "both"
+        }
+      }
+    }
+  ]
+}

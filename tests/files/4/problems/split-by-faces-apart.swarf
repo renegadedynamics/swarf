@@ -1,0 +1,112 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "47d7mr5ejb",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "43wq2c593b",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 100,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 100,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "xu5xz6f37c",
+      "operation": "op.split",
+      "arguments": {
+        "shape": {
+          "node": "47d7mr5ejb"
+        },
+        "plane": {
+          "select": "faces",
+          "of": {
+            "node": "43wq2c593b"
+          },
+          "steps": [
+            {
+              "step": "near",
+              "point": {
+                "call": "value.vector",
+                "arguments": {
+                  "x": {
+                    "number": 0,
+                    "unit": "mm"
+                  },
+                  "y": {
+                    "number": 0,
+                    "unit": "mm"
+                  },
+                  "z": {
+                    "number": 1,
+                    "unit": "mm"
+                  }
+                }
+              },
+              "count": {
+                "number": 2
+              }
+            }
+          ],
+          "expect": {
+            "count": 2,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 1], "size": [100, 100, 2], "mean": [0, 0, 1]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 0], "size": [100, 100, 0], "measure": 10000, "facing": [[0, 0, -1]]},
+              {"type": "plane", "at": [0, 0, 2], "size": [100, 100, 0], "measure": 10000, "facing": [[0, 0, 1]]}
+            ]
+          }
+        },
+        "keep": {
+          "choice": "both"
+        }
+      }
+    }
+  ]
+}
