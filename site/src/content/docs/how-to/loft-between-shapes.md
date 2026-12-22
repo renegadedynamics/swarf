@@ -52,7 +52,8 @@ If the loft twists, or a corner runs to the wrong one, name the points that belo
 
 One name on each section says where the loft starts, and the other corners follow round in order. Name more points to pin
 more of them. Between two named points, the corners join in order if both sections have as many there; if not, they join by
-how far round the outline they are. An outline or a hole with no name on it joins by shape.
+how far round the outline they are. A name part-way along a side counts from there: the first corner after it on one section
+joins the first corner after it on the next. An outline or a hole with no name on it joins by shape.
 
 To change a name, select it in the graph, inside the sketch, and rename it. A point's name stays with the point when you edit
 the sketch, and goes when you delete the point.
@@ -108,13 +109,14 @@ straight up instead, choose **Along a direction** and set its direction to Z.
 - **"A loft needs at least two sections; the list has 1":** add another placed sketch to the list's block.
 - **"Sections must all be sketches, or a point first or last; item 1 is …":** an item in the list is neither. Items count from 0, so item 1
   is the second node in the block.
-- **"Section 2 has no point named a, which section 1 has":** every section needs every name. Name the point on that section,
-  or take the name off the others. If the node says the names were lost, a step after the sketch made a new one: name the
-  points after that step.
+- **"This makes a new sketch, which doesn't keep the names on the points":** a cut, a scale, a rounding or another step that
+  makes a new sketch says which names it dropped. If the loft is to join at them, name the points again after that step.
+- **"Section 2 has no point named a, which section 1 has":** every section needs every name, written the same. Name the point
+  on that section, or take the name off the others.
 - **"The named points don't come in the same order round sections 1 and 2":** the joins would cross. Check each name is on
   the corner you meant.
 - **"Every section has a point of the same name, and the loft doesn't join them":** set **Join corners** to **At named
-  points**, or delete the names.
+  points**. If the names are for another loft that shares a sketch, leave them.
 - **"The sections have different numbers of holes":** every section must have the same number of holes. A square with a hole in it
   can't loft to a plain circle. Kerf's words beneath the error say which.
 - **"A section lies edge on to the way the loft goes there":** a section shares a plane with its neighbour, so there

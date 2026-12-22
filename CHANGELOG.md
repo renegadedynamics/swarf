@@ -19,7 +19,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   corners to **At named points**: the loft runs from each to the next, and the corners between follow in order. One name on
   each is enough to say where the loft starts. In a sketch, select the point and choose **Name**. For text, an imported
   drawing or a rounded sketch, pick the two edges that meet at the corner and choose **Name this corner**, which adds the
-  new **Name a point** step. A name lost before it reaches the loft is an error.
+  new **Name a point** step. A step that makes a new sketch says which names it dropped, and a loft that can't find a name
+  is an error.
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
