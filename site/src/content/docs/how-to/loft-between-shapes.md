@@ -104,7 +104,48 @@ to a point.
 is off to one side, the nose leans that way, and the solid can reach a little past the point. To make the nose point
 straight up instead, choose **Along a direction** and set its direction to Z.
 
+## Run its sides along a curve
+
+A **rail** is a curve the loft's side follows exactly, such as the outline of a hull seen from the side. You need the sections and,
+for each rail, a curve that crosses the outline of every one.
+
+1. Draw the rail as an open curve in a sketch, or add a **Curve through points** and give it a point on each section's outline.
+   To use the edge of a solid, add a **Curve from edges** and pick it.
+2. On the loft, under **More options**, set **Follow** to **Rails**.
+3. Under **Rails**, choose **Add a rail…** and pick the curve. Add as many as you need.
+
+A rail has to meet each section exactly, so start and end it on a corner, or on a **Point along a curve** of the section's
+edge, rather than at figures you've rounded. It can run on past the first and last sections. One rail part-way along a flat side pulls
+it into a ridge, and the node warns you; rails at the corners, or on both sides, shape it more evenly.
+
+## Bend it along a centreline
+
+A **centreline** is a curve the loft stays square to all the way, so it bends as a pipe does, while its section changes.
+
+1. Draw the path as open curves in a sketch, or use any curve in space. It must turn smoothly, with no corners.
+2. Place each section where the path passes, square to it.
+3. On the loft, under **More options**, set **Follow** to **A centreline**, and choose the path as its **Centreline**.
+
+The path needn't go through the middle of the sections, but it must reach the plane of every one. If a section isn't square to it, the
+loft leans there, and the node says by how much. **Rails and a centreline** does both.
+
+## Join it in a ring
+
+For a handle, a frame or a ring whose section changes on the way round, put three or more sections in the list, in order round it, and set **Ends**,
+under **More options**, to **Joined in a ring**. The last section runs on to the first, so don't give the first again at the
+end. A ring has no Start or End, and can't follow rails or a centreline.
+
 ## If it goes wrong
+
+- **"Rail 1 misses section 2 by 0.01 mm":** the rail has to cross the section's outline exactly. End it on a corner, or on a Point along a
+  curve of that section's edge.
+- **"Rail 1 turns a corner of 29.9° between its first section and its last":** join the rail's curves smoothly, or use a Curve through points.
+- **"Rail 1 and rail 2 meet or cross":** keep the rails apart, in the same order round every section.
+- **"The loft was built away from rail 1":** between one shape and a point, a loft follows a rail only from a corner of the
+  shape. Start the rail at a corner, or add a section between.
+- **"The centreline bends too tightly for the loft there":** the inside of the bend would fold through itself. Ease the bend, or make the
+  sections smaller.
+- **"The centreline doesn't pass through the plane of section 2":** make it long enough to reach every section.
 
 - **"A loft needs at least two sections; the list has 1":** add another placed sketch to the list's block.
 - **"Sections must all be sketches, or a point first or last; item 1 is …":** an item in the list is neither. Items count from 0, so item 1

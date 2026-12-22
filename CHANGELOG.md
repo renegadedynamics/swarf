@@ -52,6 +52,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   drawing or a rounded sketch, pick the two edges that meet at the corner and choose **Name this corner**, which adds the
   new **Name a point** step. A step that makes a new sketch says which names it dropped, and a loft that can't find a name
   is an error.
+- **A loft can follow rails, a centreline, or both.** Follow, under More options. The sides run exactly along each **rail**, a
+  curve that crosses every section's outline. A **centreline** is a curve the loft is kept square to, so it bends as a pipe
+  does. Each may be a sketch's open curve, a curve in space or picked edges. A loft built off a rail is an error, and a section that
+  leans from the centreline is a warning.
+- **A ring of sections:** set a loft's Ends, under More options, to **Joined in a ring** and the last section runs on to the first.
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
