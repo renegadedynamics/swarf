@@ -120,30 +120,30 @@ public static partial class BuiltIn
                                 "Centre puts the whole sphere's middle on the origin, even where only part of it is made.",
             },
             TurnInput("it"),
-            Latitude("from", "From latitude", -90, "Where the part of the sphere kept begins, as a latitude on a globe: -90° is the bottom, 0° the middle. Cut flat there."),
-            Latitude("to", "To latitude", 90, "Where the part of the sphere kept ends: 90° is the top, 0° the middle. More than From latitude. Cut flat there."),
+            Latitude("from-latitude", "From latitude", -90, "Where the part of the sphere kept begins, as a latitude on a globe: -90° is the bottom, 0° the middle. Cut flat there."),
+            Latitude("to-latitude", "To latitude", 90, "Where the part of the sphere kept ends: 90° is the top, 0° the middle. More than From latitude. Cut flat there."),
         ],
         Output = ValueKind.Part,
         Chain = Chain.None,
         Evaluate = i =>
         {
-            if (IsWhole(i) && i.Number("from") == -90 && i.Number("to") == 90)
+            if (IsWhole(i) && i.Number("from-latitude") == -90 && i.Number("to-latitude") == 90)
             {
                 return new PartValue(new Sphere(i.Number("diameter") / 2, align: AlignmentOf(Centred(i))));
             }
 
             try
             {
-                return new PartValue(PartTurns.Sphere(i.Number("diameter"), i.Number("angle"), i.Number("from"), i.Number("to"), Centred(i)));
+                return new PartValue(PartTurns.Sphere(i.Number("diameter"), i.Number("angle"), i.Number("from-latitude"), i.Number("to-latitude"), Centred(i)));
             }
             catch (Refused refused)
             {
                 return Refusal(refused);
             }
         },
-        Export = e => IsWhole(e) && e.Literal("from") is NumberValue { Number: -90 } && e.Literal("to") is NumberValue { Number: 90 }
+        Export = e => IsWhole(e) && e.Literal("from-latitude") is NumberValue { Number: -90 } && e.Literal("to-latitude") is NumberValue { Number: 90 }
             ? $"new Sphere({Halved(e["diameter"])}, align: {AlignmentOf(e)})"
-            : $"PartTurns.Sphere({e["diameter"]}, {e["angle"]}, {e["from"]}, {e["to"]}, {(Centred(e) ? "true" : "false")})",
+            : $"PartTurns.Sphere({e["diameter"]}, {e["angle"]}, {e["from-latitude"]}, {e["to-latitude"]}, {(Centred(e) ? "true" : "false")})",
     };
 
     private static Parameter Latitude(string name, string display, double most, string says) => new(name, display, ValueKind.Number)

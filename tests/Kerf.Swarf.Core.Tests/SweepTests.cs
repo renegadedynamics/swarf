@@ -106,6 +106,12 @@ public sealed class SweepTests
         var circle = Circle(1);
         var part = PartOf(await Last(box, circle, top, SweepNode(circle, corners: "mitred")));
         Assert.Equal(Math.PI * 80, part.Volume, 4);
+
+        // Its C# too, from the picked edges by name or picked in the Path itself: it cast them to curves, which failed as it ran.
+        var code = CSharpExport.Export(Linked(box, circle, top, SweepNode(circle, corners: "mitred")));
+        Assert.Equal(part.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 9);
+        var picked = SweepNode(circle, corners: "mitred").WithArgument("path", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()"));
+        Assert.Equal(part.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(Linked(box, circle, picked)))).Volume, 9);
     }
 
     [Fact]

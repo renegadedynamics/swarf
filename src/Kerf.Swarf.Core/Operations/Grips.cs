@@ -359,7 +359,7 @@ public static class GripsOf
         // Halfway up, by the size each has: a cylinder's or a cone's height, a ring's tube, a ball's own diameter.
         var tall = ((i["height"] ?? i["tube"] ?? diameter) as NumberValue)?.Number ?? 0;
         // Part of a ball stands by its lowest point, so its middle is lower than the whole one's.
-        var middle = i["from"] is NumberValue from ? -diameter.Number / 2 * Math.Sin(from.Number * Math.PI / 180) : tall / 2;
+        var middle = i["from-latitude"] is NumberValue from ? -diameter.Number / 2 * Math.Sin(from.Number * Math.PI / 180) : tall / 2;
         var across = Math.Max(diameter.Number, (i["tip"] as NumberValue)?.Number ?? 0);
         return
         [

@@ -26,11 +26,11 @@
           "number": 20,
           "unit": "mm"
         },
-        "from": {
+        "from-latitude": {
           "number": 45,
           "unit": "deg"
         },
-        "to": {
+        "to-latitude": {
           "number": 10,
           "unit": "deg"
         }
