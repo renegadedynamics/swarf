@@ -9684,6 +9684,42 @@ last.**
 - **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
 - **Every loft goes through one class** (`Lofts`), the graph's and the exported C#'s, step for step, so both refuse alike.
 
+*Proposed* (22 December 2026, step 15 of docs/kerf-features.md): **a sweep through several sections, and turned to face a
+rail.**
+
+- **Two more inputs on Sweep, both left out of a new one** and shown under More options until given (`sections`, `rail`): a
+  sweep of one profile looks, saves and builds as it did. An input that may be left out can now be tucked, and one that was
+  given can be taken away again: Not given, in its list.
+- **The Sketch is section 1** and Further sections, a List of sketches, follow it in order. A message says a section by that
+  number.
+- **Profile says where they go,** as it does for one. *At the start:* the last goes to the path's end and those between are
+  spaced evenly by length (round a loop, evenly all the way round), each turned as the sweep would have carried the Sketch
+  there, so sections drawn alike give exactly the sweep of one. *Where it is:* each stays where it was drawn, across the path.
+- **Where it is, the sections must run in order, from the path's start to its end.** Kerf puts them in order itself and runs on
+  past the first and the last of them, both without a word; Swarf refuses, saying where along the path each is
+  (`swarf.sweep-sections-order`, `swarf.sweep-sections-ends`), as it does one the path never crosses or that lies along it
+  (`swarf.sweep-section-off-path`). Round a loop, the first may be anywhere, and the sweep starts there.
+- **A sharp corner in the path is refused with several sections** (`swarf.sweep-sections-corner`), as Kerf can't carry a
+  change of shape round one.
+- **Every section has as many holes as the first.** Kerf's sweep through sections drops holes silently, so Swarf sweeps each
+  hole and cuts it out, the same hole in each section told by where it is and never by drawing order. Holes that can't be told
+  apart, or that break out between sections, are refused (`swarf.sweep-holes`).
+- **A sweep that swells or pinches between its sections is made with a warning** (`swarf.sweep-strays`): Kerf runs one smooth
+  curve through three or more and doesn't say how it strays, so Swarf measures it: more than 5% of the largest section past
+  both neighbours, as Kerf judges a loft, or in to less than three quarters of the smaller. A loop whose sides meet at more
+  than 5° where it closes is warned of too (`swarf.sweep-crease`).
+- **A rail turns the profile and never stretches it.** At the start, the Sketch's own X points at it. Which way along it runs
+  doesn't matter, nor where a loop starts. It is refused with Keep facing, which answers the same question
+  (`swarf.sweep-rail-and-facing`); where it meets the path (`swarf.sweep-rail-meets-path`); and where it doesn't keep beside
+  the whole of it (`swarf.sweep-rail-short`). Kerf pairs the two by how far along each is, as a part of its length, and leans
+  the profile where the pair aren't side by side, without a word: over 1° is warned of, as for Keep facing, and over 45°
+  refused. A rail so near that the profile spins a quarter turn within its own size is warned of
+  (`swarf.sweep-rail-spins`).
+- **The node's result says what a maker can act on** (`PartValue.Figures`, which a loft's report can use too): where the
+  sections are, the turn, the tilt, the tightest bend beside the profile's reach, and how far the rail is. Only with one of
+  these inputs, on this node alone, in the document's unit; the assistants and the command line say the same.
+- **One class** (`Sweeping`) makes such a sweep in the graph and in the exported C#.
+
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**
 

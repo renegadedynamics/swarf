@@ -43,9 +43,9 @@ public sealed class Registry
         CheckChoices(operation);
         CheckOutput(operation);
         // A tucked option is left out of a new node, so it must mean something when it is.
-        if (operation.Parameters.FirstOrDefault(p => p.Tucked && !p.HasDefault) is { } bare)
+        if (operation.Parameters.FirstOrDefault(p => p.Tucked && !p.HasDefault && !p.Optional) is { } bare)
         {
-            throw new ArgumentException($"{operation.Id}, {bare.Name}: a tucked parameter must have a default.", nameof(operation));
+            throw new ArgumentException($"{operation.Id}, {bare.Name}: a tucked parameter must have a default, or be optional.", nameof(operation));
         }
 
         if (!_operations.TryAdd(operation.Id, operation))

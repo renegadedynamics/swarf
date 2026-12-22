@@ -89,6 +89,24 @@ public static partial class BuiltIn
                 Documentation = "How the profile turns a sharp corner of the path: rounded about the corner, or mitred, the two stretches cut where " +
                                 "they meet.",
             },
+            new Parameter("sections", "Further sections", ValueKind.List)
+            {
+                Optional = true, Tucked = true,
+                NotGiven = "not given: the sketch all the way along",
+                Documentation = "Sketches the sweep passes through after the Sketch, in order, as it goes along the path: a List of them, each one " +
+                                "shape, with as many holes as the Sketch. At the start (Profile) puts the last at the path's end and spaces the " +
+                                "rest evenly along it, each drawn about the origin as the Sketch is; Where it is leaves each where it was drawn, " +
+                                "across the path. The path must have no sharp corner.",
+            },
+            new Parameter("rail", "Rail", ValueKind.Curve)
+            {
+                AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch],
+                Optional = true, Tucked = true,
+                NotGiven = "not given: nothing turns it but the path, or the axis it keeps facing",
+                Documentation = "A second curve beside the path, which the profile turns to face as it goes: At the start, the sketch's own X points " +
+                                "at it. It must run beside the path from its start to its end without meeting it: a copy of the path moved square to " +
+                                "it always does. It turns the profile and never stretches it. Not with Keep facing, which says the same thing another way.",
+            },
             .. Combining("sweep"),
         ],
         Output = ValueKind.Part,
@@ -117,6 +135,11 @@ public static partial class BuiltIn
                 return faceless;
             }
 
+            if (Given(i, "sections") || Given(i, "rail"))
+            {
+                return SweptThrough(i, path, sketch, up?.Direction.ToVector());
+            }
+
             if (i.Choice("profile") == "at-start")
             {
                 // Placed in the frame the sweep starts in: the helix's own (Frenet) frame when it keeps facing an axis, which on a
@@ -139,6 +162,15 @@ public static partial class BuiltIn
             var path = e.Kind("path") is ValueKind.Edges or ValueKind.Sketch ? $"ConnectEdges({curves}).Value.Single()" : $"SpaceCurves.Path({curves}).Single()";
             // Not given, the up axis is left out of the inputs (an optional one), and the sweep twists as little as it can.
             var up = e.Given("up") ? e["up"] : null;
+            if (e.Given("sections") || e.Given("rail"))
+            {
+                // Swarf's own rules round Kerf's Sweep (Sweeping), as the node runs them.
+                var further = e.Given("sections") ? $"{e["sections"]}.Cast<object>()" : "null";
+                var placed = (e.Literal("profile") as ChoiceValue)?.Choice == "where-it-is" ? "false" : "true";
+                return Combined(e, "sweep", $"Sweeping.Made({path}, {e["sketch"]}, {further}, placed: {placed}, {(e.Given("rail") ? e["rail"] : "null")}, " +
+                                            $"{(up is null ? "null" : $"DirectionOf({up})")}, SweepCorners.{CornersOf((e.Literal("corners") as ChoiceValue)?.Choice ?? "round")})");
+            }
+
             var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "where-it-is"
                 ? e["sketch"]
                 : $"({path}.PlacementAt(0, frameMode: CurveFrameMode.{(up is null ? "MinimalTwist" : "Frenet")}) * {e["sketch"]})";
@@ -147,6 +179,50 @@ public static partial class BuiltIn
             return Combined(e, "sweep", $"Warned.Kept(Sweep({sketch}, {path}, new ModelSweepOptions {{ Frame = {frame}, Corners = SweepCorners.{corners} }})).Value.Shape");
         },
     };
+
+    // A sweep through further sections, or turned to face a rail: Swarf's rules (Sweeping), and what the node says of what it made.
+    private static Value SweptThrough(Inputs i, Wire path, Sketch sketch, Vector3D? up)
+    {
+        IEnumerable<object>? further = null;
+        if (Given(i, "sections"))
+        {
+            var items = ((ListValue)i["sections"]).Items;
+            for (var n = 0; n < items.Count; n++)
+            {
+                if (items[n] is not SketchValue { Sketch: var one })
+                {
+                    return new ErrorValue("swarf.wrong-argument", $"Further sections must all be sketches; item {n} is {items[n].Summary}.");
+                }
+
+                if (NoFaces(one, $"sweep through (section {n + 2})") is { } faceless)
+                {
+                    return faceless;
+                }
+            }
+
+            further = items.Select(item => (object)((SketchValue)item).Sketch);
+        }
+
+        object? rail = !Given(i, "rail") ? null : i["rail"] switch
+        {
+            SketchValue s => s.Sketch,
+            CurveValue c => c.Segments,
+            EdgesValue e => e.Edges,
+            var other => throw new ArgumentException($"A rail is a sketch's curves, a curve or edges, not {other.Summary}."),
+        };
+        try
+        {
+            var swept = Sweeping.Through(path, sketch, further, i.Choice("profile") == "at-start", rail, up, CornersOf(i.Choice("corners")));
+            var made = Combined(i, "sweep", swept.Part);
+            var doubts = swept.Doubts.Select(d => new Notice(d.Code, d.Said) { Try = d.Try }).ToList();
+            made = made with { Warnings = [.. doubts, .. made.Warnings] };
+            return made is PartValue solid ? solid with { Figures = SweepFigures.Of(swept) } : made;
+        }
+        catch (Refused refused)
+        {
+            return Refusal(refused);
+        }
+    }
 
     /// <summary>A path's curves: a curve's segments, a sketch's open curves or picked edges.</summary>
     private static IEnumerable<IShape1D> PathOf(Value value) => value switch

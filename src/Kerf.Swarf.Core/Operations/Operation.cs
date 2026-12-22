@@ -180,7 +180,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// Whether it is an option most nodes never change (an Extrude's Taper), kept out of the way so the simple case stays
     /// simple: a new node leaves it out, so it means its default; the inspector shows it under More options while it holds
     /// its default, and in its place once it doesn't; and a node's text says it only when it isn't the default. It must
-    /// have a default: the registry checks.
+    /// have a default, or be one that may be left out (<see cref="Optional"/>: a Sweep's Rail): the registry checks.
     /// </summary>
     public bool Tucked { get; init; }
 
@@ -188,7 +188,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// and kind, whatever its unit; the same choice).</summary>
     public bool IsDefault(Argument? argument) => argument switch
     {
-        null => HasDefault,
+        null => HasDefault || Optional,
         Literal { Value: NumberValue n } => Default is NumberValue d && n.Number == d.Number && n.Dimension == d.Dimension,
         Literal { Value: ChoiceValue c } => Default is ChoiceValue d && c.Choice == d.Choice,
         Literal { Value: var v } => Equals(v, Default),
