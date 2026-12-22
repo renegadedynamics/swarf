@@ -419,6 +419,8 @@ public sealed partial class SketchSolveTests
     // a different board is a change to its inputs: each centred on the origin by a construction point and symmetric about
     // it, level and upright, its spacing an hdistance and a vdistance driven by the inputs. Recorded again from the nodes and
     // checked by hand: the same circles and points to the last digit, (±29, ±24.5) and (±34, 0), 58, 49 and 68 mm apart.)
+    // (22 December 2026, a taper's corners and holes: two kept files added, recorded from the nodes and checked by hand: in
+    // each, a 20 mm square about the origin, 400 mm², and the 8 mm one cut from it, 64 mm².)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>
