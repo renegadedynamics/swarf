@@ -89,13 +89,16 @@ public sealed class EditSweepTests
     };
 
     public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "derived", "selected", "driven", "ruled", "merged", "sketched",
-                                                "holed", "insert-mount"];
+                                                "holed", "insert-mount", "curved", "lofted", "joined"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "holed" => Holed(),
+        "lofted" => Lofted(),
+        "joined" => Joined(),
         "planed" => Planed(),
         "derived" => Derived(),
+        "curved" => Curved(),
         "sketched" => Sketched(),
         "merged" => Merged(),
         "selected" => Selected(),
@@ -303,6 +306,34 @@ public sealed class EditSweepTests
     }
 
     /// <summary>
+    /// Points and curves in space (docs/kerf-features.md, steps 10 and 11): a polyline whose list of points holds figures, a
+    /// number by name, a point taken from an edge and one from where a line meets a face; a rod swept along it; and a curve
+    /// of the block's own edges with a point along it, where a boss is moved. So a step added before the points re-points
+    /// their selectors, and deleting or moving a point the list names is swept.
+    /// </summary>
+    public static Graph Curved()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node n) => new(n.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var reach = N("value.number", ("value", Mm(30))).WithName("reach");
+        var block = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("block");
+        var corner = N("point.along", ("curve", Sel.Edges(Ref(block), ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")),
+            ("measured", new Literal(new ChoiceValue("part"))), ("part", new Literal(new NumberValue(1, Dimension.None)))).WithName("corner");
+        var line = N("curve.line", ("start", Literals.Vector(5, 0, -5)), ("end", Literals.Vector(5, 0, 40)));
+        var out_ = N("point.meeting", ("curve", Ref(line)), ("face", Sel.Faces(Ref(block), ".GroupBy(Axis.Z).Last()"))).WithName("out");
+        var path = N("curve.polyline", ("points", new ArgumentList([Ref(out_), Literals.Vector(Mm(5), Mm(0), Ref(reach)), Literals.Vector(20, 10, 30), Ref(corner)]))).WithName("path");
+        var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(2));
+        var rod = N("op.sweep", ("path", Ref(path)), ("sketch", Ref(disc)), ("corners", new Literal(new ChoiceValue("mitred"))), ("result", new Literal(new ChoiceValue("new"))));
+        var rail = N("curve.of-edges", ("edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()"))).WithName("rail");
+        var half = N("point.along", ("curve", Ref(rail)), ("measured", new Literal(new ChoiceValue("distance"))), ("distance", Mm(20))).WithName("half");
+        var pin = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(6)));
+        var placed = N("op.move", ("shape", Ref(pin)), ("by", Ref(half)));
+        return Graph.Of(reach, block, corner, line, out_, path, disc, rod, rail, half, pin, placed);
+    }
+
+    /// <summary>
     /// What a Sketch takes (D11; pull request F11): a sketch drawn on the plate's top face by a selector of it, held to its
     /// own origin, extruded and joined; and a sketch on a plane of the plate's end face with its origin at the face's
     /// centre, a circle held to that origin, cut in. So a step added before the sketches re-points their planes (D2 rule
@@ -432,6 +463,52 @@ public sealed class EditSweepTests
         var whole = N("op.join", ("target", Ref(soft)), ("tool", Ref(aside))).WithName("whole");
         var last = N("op.move", ("shape", Ref(whole)), ("by", Literals.Vector(0, 0, 1)));
         return Graph.Of(which, plate, corners, eased, lighter, aside, loop, soft, whole, last) with { Functions = [soften] };
+    }
+
+    /// <summary>A loft that carries on the sides of the box it is joined to and ends at a point, by its faces' selector: what
+    /// an edit does to those faces must be said on it (step 12a of docs/kerf-features.md).</summary>
+    public static Graph Lofted()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var tall = N("value.number", ("value", Mm(10))).WithName("tall");
+        var post = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Ref(tall))).WithName("post");
+        var square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20)).WithName("square");
+        var foot = N("op.move", ("shape", Ref(square)), ("by", new Call("value.vector", 1, Node.Args(("x", Mm(0)), ("y", Mm(0)), ("z", Ref(tall)))))).WithName("foot");
+        var tip = N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(40))).WithName("tip");
+        var through = N("value.list").WithName("through").WithBlocks(Block.Of("items", foot, tip));
+        var spire = N("op.loft", ("sections", Ref(through)), ("start", Choice("tangent")), ("start-faces", Sel.Faces(Ref(post), ".GroupBy(Axis.Z)[1]")),
+            ("result", Choice("join")), ("target", Ref(post))).WithName("spire");
+        // A run of its own that nothing else needs, so that runs can move past the loft.
+        var cap = N("part.box", ("length", Mm(6)), ("width", Mm(6)), ("height", Mm(2))).WithName("cap");
+        var eased = N("op.fillet", ("edges", Sel.Edges(Ref(cap), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(0.5))).WithName("eased");
+        var aside = N("op.move", ("shape", Ref(eased)), ("by", Literals.Vector(40, 0, 0))).WithName("aside");
+        return Graph.Of(tall, post, square, through, spire, cap, eased, aside);
+    }
+
+    /// <summary>A loft joined at named points: a corner named in its sketch, and one named by picked edges on a scaled one,
+    /// so what an edit does to a name, or to the edges it was picked by, must be said (step 12c of docs/kerf-features.md).</summary>
+    public static Graph Joined()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var foot = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle + "\na: name bottom.start").WithName("foot");
+        var other = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle + "\na: name bottom.end").WithName("other");
+        var larger = N("op.scale", ("shape", Ref(other)), ("factor", new Literal(new NumberValue(2, Dimension.None)))).WithName("larger");
+        var corner = N("sketch.name-point", ("sketch", Ref(larger)), ("corner", Sel.Edges(Ref(larger), ".Numbered(0, 1)")), ("name", new Literal(new TextValue("a")))).WithName("corner");
+        var raised = N("op.move", ("shape", Ref(corner)), ("by", Literals.Vector(0, 0, 30))).WithName("raised");
+        var through = N("value.list").WithName("through").WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(foot)), ("by", Literals.Vector(0, 0, 0))), raised));
+        var tower = N("op.loft", ("sections", Ref(through)), ("joins", Choice("named"))).WithName("tower");
+        var cap = N("part.box", ("length", Mm(6)), ("width", Mm(6)), ("height", Mm(2))).WithName("cap");
+        var eased = N("op.fillet", ("edges", Sel.Edges(Ref(cap), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(0.5))).WithName("eased");
+        var aside = N("op.move", ("shape", Ref(eased)), ("by", Literals.Vector(80, 0, 0))).WithName("aside");
+        return Graph.Of(foot, other, larger, corner, through, tower, cap, eased, aside);
     }
 
     /// <summary>

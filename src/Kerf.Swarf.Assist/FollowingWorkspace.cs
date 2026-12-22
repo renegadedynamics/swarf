@@ -25,6 +25,8 @@ public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
 
     public string? Folder => inner.Folder;
 
+    public bool Afresh => inner.Afresh;
+
     public event Action<string>? Noticed
     {
         add => inner.Noticed += value;

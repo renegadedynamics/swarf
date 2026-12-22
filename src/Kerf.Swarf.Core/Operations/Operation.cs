@@ -54,8 +54,8 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// node's From, D3 of docs/format-4.md), and nothing says it is missing.</summary>
     public bool Optional { get; init; }
 
-    /// <summary>Whether, left out, it is driven (worked out by a sketch's solve, as a line pattern's spacing is, C20): the
-    /// inspector's box for it, emptied, takes it out.</summary>
+    /// <summary>Whether, left out, it is driven (worked out by a sketch's solve, as a line pattern's spacing is, C20; or by
+    /// Kerf, as a loft's weight is): the inspector's box for it, emptied, takes it out.</summary>
     public bool EmptyIsDriven { get; init; }
 
     /// <summary>For one that is <see cref="Optional"/>: what leaving it out means, in words that stand where a default is
@@ -63,8 +63,16 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public string? NotGiven { get; init; }
 
     /// <summary>Whether it takes several things by reference, in order (<see cref="Graphs.ArgumentList"/>): a sketch's pattern's
-    /// or offset's geometry (C20). Only such a parameter may be given a list.</summary>
+    /// or offset's geometry (C20). Only such a parameter, or one with <see cref="Item"/>, may be given a list.</summary>
     public bool TakesSeveral { get; init; }
+
+    /// <summary>For a list whose items may be written in one by one (<see cref="Graphs.ArgumentList"/>): what each is, a
+    /// polyline's Points being points. Each is a value written in or taken from elsewhere, as a parameter of that kind is,
+    /// and the whole may be taken from elsewhere too (a loop's list). Null for any other parameter.</summary>
+    public Parameter? Item { get; init; }
+
+    /// <summary>One item of such a list, named by its place as a maker counts: "Points, item 3".</summary>
+    public Parameter ItemAt(int index) => Item! with { DisplayName = $"{DisplayName}, item {index + 1}," };
 
     /// <summary>For a choice: its options, in the order shown. Each has a stable key, which the file and the code
     /// use, and a name, which the maker reads (D15 of docs/format-4.md, C11): so a label can be reworded without
@@ -137,6 +145,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// the origin is the bottom face of every primitive standing on the bed, and cuts nothing.
     /// </summary>
     public bool StartsThroughMiddle { get; init; }
+
+    /// <summary>
+    /// For a plane: whether faces that aren't one flat face are taken too, as the faces themselves (a Split cuts along
+    /// them, D10). One flat face still stands for its whole plane, as anywhere a plane goes, so a file that gives one means
+    /// what it always did.
+    /// </summary>
+    public bool TakesFaces { get; init; }
 
     /// <summary>
     /// For an axis of an operation that takes a sketch (a Revolve's): the name of that sketch's parameter, whose own axes
@@ -232,7 +247,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// <summary>What it takes, in words, for a message: "a solid or a sketch", "a plane, or one flat face".</summary>
     public string Wanted => Kind switch
     {
-        ValueKind.Plane => "a plane, or one flat face",
+        ValueKind.Plane => TakesFaces ? "a plane, or faces" : "a plane, or one flat face",
         ValueKind.Axis => "an axis, one straight edge, or one face (round, for its axis, or flat, for its normal)",
         _ => string.Join(" or ", AlsoAccepts.Prepend(Kind).Select(Describe)) + (MeshAsSolid ? " (or a mesh, taken as its solid)" : ""),
     };
@@ -250,7 +265,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
             return value is ErrorValue ? $"{DisplayName} can't be an error." : null;
         }
 
-        if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind) && !(MeshAsSolid && value.Kind == ValueKind.Mesh))
+        if (value.Kind != Kind && !AlsoAccepts.Contains(value.Kind) && !(MeshAsSolid && value.Kind == ValueKind.Mesh) && !(TakesFaces && value.Kind == ValueKind.Faces))
         {
             return $"{DisplayName} needs {Wanted}, not {Describe(value.Kind)}.";
         }
@@ -376,6 +391,13 @@ public sealed record ChoiceOption(string Key, string Name)
 public sealed record UsedWhen(string Choice, IReadOnlyList<string> Options)
 {
     public bool Unless { get; init; }
+
+    /// <summary>Another choice that uses it as well, on its own: a loft's Try for longer, for a curvature end at its start or at
+    /// its end. Null for most, which hang from one choice.</summary>
+    public UsedWhen? Or { get; init; }
+
+    /// <summary>Every choice that may use it, this one first.</summary>
+    public IEnumerable<UsedWhen> Any => Or is { } or ? or.Any.Prepend(this) : [this];
 }
 
 /// <summary>
@@ -457,6 +479,13 @@ public sealed class Operation
     public Parameter? Lead => Chain.Lead is { } name ? Parameter(name) : null;
 
     /// <summary>
+    /// The solid a new node is given besides its lead: the target it joins, cuts or intersects (C22), or a solid it always
+    /// works on, filled from its sketch (a hole's). Not any other solid a choice reveals (the one an Extrude goes up to the
+    /// next face of), which is the maker's to give.
+    /// </summary>
+    public Parameter? FilledTarget => Chain.Combining is { } combining ? Parameter(combining) : Parameters.FirstOrDefault(p => p.FilledFromSketch);
+
+    /// <summary>
     /// The base of a node with these arguments: the input whose shape its result carries on, if it has one as it is
     /// set. A feature has one only while it joins, cuts or intersects (its target); a mirror or a pattern that makes a
     /// new solid carries on its shape.
@@ -487,6 +516,14 @@ public sealed class Operation
     public bool Copies { get; init; }
 
     /// <summary>
+    /// The inputs its rule takes something of that the maker sees but doesn't write (which end a curve of picked edges starts
+    /// at, which of several meetings is the first): its nodes remember what was taken (<see cref="Graphs.Node.Taken"/>), and
+    /// warn when an edit elsewhere changes it. An edit to one of these inputs themselves is a new choice, remembered afresh.
+    /// Empty for an operation that takes nothing so.
+    /// </summary>
+    public IReadOnlyList<string> Takes { get; init; } = [];
+
+    /// <summary>
     /// Works out the result from checked inputs. Pure: the same inputs give the same result (C12). Kerf's failures
     /// come back as <see cref="ErrorValue"/>s, through <see cref="Results"/>; an exception is caught by the evaluator.
     /// </summary>
@@ -505,11 +542,11 @@ public sealed class Operation
     /// </summary>
     public bool Uses(Parameter parameter, IReadOnlyDictionary<string, Argument> arguments, IReadOnlyDictionary<string, string>? chosen = null)
     {
-        if (parameter.OnlyWhen is not { } when)
-        {
-            return true;
-        }
+        return parameter.OnlyWhen is not { } any || any.Any.Any(when => Uses(when, arguments, chosen));
+    }
 
+    private bool Uses(UsedWhen when, IReadOnlyDictionary<string, Argument> arguments, IReadOnlyDictionary<string, string>? chosen)
+    {
         // A choice that isn't used decides nothing (proposed, 22 November 2026): a screw's Fit is used where its Size is,
         // and the Size only where the Hole's Kind takes a screw, so a threaded hole uses neither. (Registry refuses a
         // parameter used only when a choice is that the choice depends on, so this ends.)
@@ -528,9 +565,9 @@ public sealed class Operation
     }
 
     /// <summary>When a parameter is used, for the maker: "Result is Join, Cut or Intersect".</summary>
-    public string Describe(UsedWhen when) =>
-        Parameter(when.Choice) is { } choice ? $"{choice.DisplayName} is{(when.Unless ? " not" : "")} {choice.ChoiceNames(when.Options)}"
-        : $"{when.Choice} is{(when.Unless ? " not" : "")} {string.Join(" or ", when.Options)}";
+    public string Describe(UsedWhen when) => string.Join(", or ", when.Any.Select(w =>
+        Parameter(w.Choice) is { } choice ? $"{choice.DisplayName} is{(w.Unless ? " not" : "")} {choice.ChoiceNames(w.Options)}"
+        : $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(" or ", w.Options)}"));
 
     public override string ToString() => $"{Id} v{Version}";
 }
@@ -542,6 +579,9 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
 
     /// <summary>Every input given, in the parameters' order: the places an error names are numbered against them (D17).</summary>
     public IEnumerable<KeyValuePair<string, Value>> All => values;
+
+    /// <summary>Whether an input is given: an optional one left out, or one another choice makes unused, isn't.</summary>
+    public bool Given(string name) => values.ContainsKey(name);
 
     public double Number(string name) => ((NumberValue)this[name]).Number;
     public string Text(string name) => ((TextValue)this[name]).Text;
@@ -572,6 +612,16 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 
     /// <summary>Whether an input is given: an optional one left out isn't (the export writes it as not given).</summary>
     public bool Given(string name) => expressions.ContainsKey(name);
+
+    /// <summary>
+    /// For an operation whose rule takes something (<see cref="Operation.Takes"/>), in a node that remembers what: the C# that
+    /// checks what it takes as the code runs, given what it took, against what the node remembers. Null where the node holds no
+    /// memory.
+    /// </summary>
+    public Func<string, string>? Remembers { get; init; }
+
+    /// <summary>Whether the solid an input's selection is of is known, as C# (<see cref="Of"/>).</summary>
+    public bool HasShape(string name) => shapes?.ContainsKey(name) == true;
 
     /// <summary>The solid a selection given for an input was selected of, as C# (D4 of docs/format-4.md): Kerf's Fillet
     /// takes the solid and its edges, and the graph's fillet takes only the edges, which know their solid.</summary>

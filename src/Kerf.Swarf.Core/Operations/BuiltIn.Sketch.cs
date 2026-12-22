@@ -25,7 +25,7 @@ public static partial class BuiltIn
         Text(), Helix(), Regions(),
         // Join, Cut and Intersect of sketches, Move sketch, Offset sketch and Extrude sketch are one operation each with the
         // solids' own (D12 of docs/format-4.md: BuiltIn.Merged).
-        Offset(), RoundCorners(), Place(), Revolve(), Loft(), Sweep(),
+        Offset(), RoundCorners(), NamePoint(), Place(), Revolve(), Loft(), Sweep(),
         .. ShapesOfSketches(), .. SketchesOfSolids(),
         DrawnSketch(), .. Sketching.SketchNodes.Operations(),
     ];
@@ -340,95 +340,6 @@ public static partial class BuiltIn
     };
 
     // ----- Into solids
-
-    /// <summary>
-    /// A solid through sketches placed one above another (a funnel, a transition from square to round): Kerf's Loft.
-    /// Smooth by default; ruled joins neighbouring sections with straight sides.
-    /// </summary>
-    private static Operation Loft() => new()
-    {
-        Id = "op.loft", DisplayName = "Loft", Category = "Features", Icon = "layers", NameStem = "loft",
-        Documentation = "A solid through a list of sketches, in order, each drawn where it belongs, its Plane one such as XY + 15 mm: a funnel, a " +
-                        "square becoming round. Smooth through them, or ruled: straight between neighbours. Every section must have the same " +
-                        "number of holes.",
-        Parameters =
-        [
-            new Parameter("sections", "Sections", ValueKind.List)
-            {
-                Documentation = "The sketches to loft through, in order.",
-                // A list is what it takes, and a sketch alone isn't one: say how to make it, as the guide's loft does.
-                WhenMissing = "Add a List (under Structure) above the Loft and put the sketches to loft through in its block, in order: two or more, " +
-                              "each on a plane of its own (such as XY + 15 mm). Then choose the List as the Loft's Sections in the inspector.",
-            },
-            new Parameter("ruled", "Ruled", ValueKind.Boolean)
-            {
-                Default = new BooleanValue(false),
-                Documentation = "Straight sides between neighbouring sections.",
-            },
-            ChoiceOf("joins", "Join corners", LoftJoins, "shape") with
-            {
-                // Kerf 0.12 matches corners by shape; the owner wants drawing order still to be had (15 December 2026).
-                Documentation = "How each section's corners join the next's: by shape (a corner to the one most like it, never a reflex corner to " +
-                                "a convex one, whichever vertex each was drawn from), or in drawing order (vertex to vertex from the vertex each " +
-                                "section was drawn from, as Swarf joined them before 0.12).",
-            },
-            .. Combining("loft"),
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("sections", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i =>
-        {
-            var items = ((ListValue)i["sections"]).Items;
-            if (items.Count < 2)
-            {
-                return new ErrorValue("swarf.loft", $"A loft needs at least two sections; the list has {items.Count}.");
-            }
-
-            var sections = new List<Kerf.Topology.Shape>();
-            for (var n = 0; n < items.Count; n++)
-            {
-                if (items[n] is not SketchValue sketch)
-                {
-                    return new ErrorValue("swarf.wrong-argument", $"Sections must all be sketches; item {n} is {items[n].Summary}.");
-                }
-
-                if (NoFaces(sketch.Sketch, $"loft through (section {n})") is { } faceless)
-                {
-                    return faceless;
-                }
-
-                sections.Add(sketch.Sketch.Shape);
-            }
-
-            // Sections with different numbers of holes, which a maker's sketches can easily have, are Kerf's failure,
-            // construction.loft-sections-differ (Kerf 0.10.0; it threw with no code before), which Explain says.
-            // Kerf 0.12's one loft (its controlled loft): smooth, or straight between sections for ruled, and its report
-            // (what was joined, and how far it strays) left aside for now.
-            var options = LoftOptions(((BooleanValue)i["ruled"]).Boolean, i.Choice("joins"));
-            return Combined(i, "loft", Kerf.Modeling.Operations.Loft(sections, options).Map(lofted => lofted.Part));
-        },
-        // Kerf's Loft: its failure is Kerf's, in the code as in the graph.
-        Export = e =>
-        {
-            var joins = (e.Literal("joins") as ChoiceValue)?.Choice ?? "shape";
-            var pairing = joins == "drawn" ? "CornerPairing.DrawingOrder" : "CornerPairing.Matched";
-            var options = $"new ModelLoftOptions {{ Interpolation = {e["ruled"]} ? LoftInterpolation.Straight : LoftInterpolation.Smooth, CornerPairing = {pairing} }}";
-            return Combined(e, "loft", $"Warned.Kept(Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {options})).Value.Part");
-        },
-    };
-
-    private static ChoiceOption[] LoftJoins => [new("shape", "By shape"), new("drawn", "In drawing order")];
-
-    private static Kerf.Modeling.ModelLoftOptions LoftOptions(bool ruled, string joins) => new()
-    {
-        Interpolation = ruled ? Kerf.Modeling.LoftInterpolation.Straight : Kerf.Modeling.LoftInterpolation.Smooth,
-        CornerPairing = joins switch
-        {
-            "shape" => Kerf.Modeling.CornerPairing.Matched,
-            "drawn" => Kerf.Modeling.CornerPairing.DrawingOrder,
-            _ => throw new ArgumentOutOfRangeException(nameof(joins), joins, "Not a way to join a loft's corners."),
-        },
-    };
 
     private static Operation Revolve() => new()
     {

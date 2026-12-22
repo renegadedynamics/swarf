@@ -1,5 +1,6 @@
 using Kerf.Swarf.Cli;
 using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Operations;
 using Xunit;
 
 namespace Kerf.Swarf.Assist.Tests;
@@ -138,6 +139,25 @@ public sealed class CommandLineTests : IDisposable
         await System.IO.File.WriteAllTextAsync(graph, none, TestContext.Current.CancellationToken);
         var refused = await Assert.ThrowsAsync<GraphFileException>(() => Program.Run(["check", graph], Data));
         Assert.Contains("a selector needs \"expect\"", refused.Message);
+    }
+
+    [Fact]
+    public async Task What_a_point_took_of_the_places_a_line_meets_a_face_is_remembered_and_remembered_anew()
+    {
+        var graph = File("met.swarf");
+        await Program.Run(["new", graph], Data);
+        await Program.Run(["add", graph, "part.cylinder", "diameter=8 mm", "height=30 mm", "--name", "post"], Data);
+        await Program.Run(["add", graph, "curve.line", "start=(-20 mm, 0 mm, 15 mm)", "end=(20 mm, 0 mm, 15 mm)", "--name", "through"], Data);
+        await Program.Run(["add", graph, "point.meeting", "curve=@through", "face=faces(@post: .Where(GeomType.Cylinder))", "which=first", "--name", "met"], Data);
+        Assert.DoesNotContain(BuiltIn.SelectionChanged, await Program.Run(["check", graph], Data));
+
+        // The line now starts inside the post, so it meets it once, on the far side.
+        await Program.Run(["set", graph, "through", "start=(0 mm, 0 mm, 15 mm)"], Data);
+        Assert.Contains(BuiltIn.SelectionChanged, await Program.Run(["check", graph], Data));
+        Assert.Contains("taken: remembered anew: place 1 of 1, at (4, 0, 15) mm, where it remembered place 1 of 2, at (-4, 0, 15) mm.",
+            await Program.Run(["remember", graph, "met", "taken"], Data));
+        Assert.DoesNotContain(BuiltIn.SelectionChanged, await Program.Run(["check", graph], Data));
+        Assert.Contains("taken: nothing to remember anew", await Program.Run(["remember", graph, "met"], Data));
     }
 
     [Fact]

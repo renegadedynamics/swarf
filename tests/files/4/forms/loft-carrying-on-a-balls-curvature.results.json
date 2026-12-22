@@ -1,0 +1,73 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 1,
+    "edges": 1,
+    "volume": 4188.790204786393,
+    "area": 1256.637061435917,
+    "bounds": [
+      -10,
+      -10,
+      -10,
+      10,
+      10,
+      10
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 201.06192982974676,
+    "bounds": [
+      -8,
+      -8,
+      0,
+      8,
+      8,
+      0
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 78.53981633974483,
+    "bounds": [
+      -5,
+      -5,
+      0,
+      5,
+      5,
+      0
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "list",
+    "count": 2,
+    "warnings": []
+  },
+  "5": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 4,
+    "edges": 7,
+    "volume": 4621.771771991278,
+    "area": 1530.9450444292993,
+    "bounds": [
+      -10,
+      -10,
+      -10.0000001,
+      10.0000001,
+      10,
+      20.000000100000005
+    ],
+    "warnings": [
+      "modeling.loft-overshoot"
+    ]
+  }
+}

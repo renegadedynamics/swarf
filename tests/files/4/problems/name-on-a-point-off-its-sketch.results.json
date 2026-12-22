@@ -1,0 +1,10 @@
+{
+  "1": {
+    "kind": "error",
+    "code": "swarf.point-off-sketch",
+    "cause": "1",
+    "warnings": [
+      "swarf.sketch-free"
+    ]
+  }
+}

@@ -78,7 +78,7 @@ fine from 1.5 up. On a low bin the label shelf is only as deep as the room betwe
 It's built as you might build it yourself, and shows Swarf's [programs](/swarf/concepts/programs-in-the-graph/) at work:
 
 - One **function**, Outline, draws a rounded rectangle the size of the bin or of a cell, brought in by an inset at a
-  height. A **ruled Loft** through four of them makes a foot, and one through six makes the inside of the walls with
+  height. A **straight Loft** through four of them makes a foot, and one through six makes the inside of the walls with
   the stacking lip's profile at the top.
 - **If** nodes add the stacking lip, the dividers and the label tab only when you want them.
 - A **Repeat** loop spreads the dividers evenly. Two more, one inside the other, put a foot under each cell of the

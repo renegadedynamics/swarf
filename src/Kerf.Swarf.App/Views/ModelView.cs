@@ -1621,10 +1621,22 @@ public sealed partial class ModelView : UserControl
     }
 
     /// <summary>The selected Boolean's tool, to show ghosted: red for a cut, green for a join, blue for an intersection; or
-    /// what a selected Mirror or pattern is about (its plane, axis, direction or path: <see cref="Guides"/>), in blue.</summary>
+    /// what a selected Mirror or pattern is about (its plane, axis, direction or path: <see cref="Guides"/>), in blue; or a
+    /// selected point, and where a selected curve starts (<see cref="Guides.Mark"/>).</summary>
     private (Part Part, string Id, System.Numerics.Vector3 Tint)? Tool(AppState s, Shown? shown)
     {
-        if (!s.View.Operands || shown is null || s.SelectedNode is not { } node || node.Id != shown.Node)
+        if (!s.View.Operands || shown is null || s.SelectedNode is not { } node)
+        {
+            return null;
+        }
+
+        // A point, marked on whatever shape is shown, as it has none of its own; a curve's start, on the curve.
+        if (!shown.IsWhole && Guides.Mark(s, node.Id, shown.Shape) is { } mark)
+        {
+            return (mark, $"{node.Id.Value}/guide", Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant));
+        }
+
+        if (node.Id != shown.Node)
         {
             return null;
         }

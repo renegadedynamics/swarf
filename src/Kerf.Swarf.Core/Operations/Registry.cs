@@ -29,6 +29,17 @@ public sealed class Registry
             throw new ArgumentException($"{operation.Id}: parameter names must be unique.", nameof(operation));
         }
 
+        // What its rule takes (Operation.Takes) is of its inputs, and what a node remembers of it has a name no input has.
+        if (operation.Takes.FirstOrDefault(t => operation.Parameter(t) is null) is { } taken)
+        {
+            throw new ArgumentException($"{operation.Id}: what it takes is of an input, and it has none called {taken}.", nameof(operation));
+        }
+
+        if (operation.Parameter(Graphs.SelectorPlace.Taken) is not null)
+        {
+            throw new ArgumentException($"{operation.Id}: an input can't be called \"{Graphs.SelectorPlace.Taken}\", which is what a node remembers of its rule.", nameof(operation));
+        }
+
         CheckChoices(operation);
         CheckOutput(operation);
         // A tucked option is left out of a new node, so it must mean something when it is.
@@ -123,20 +134,29 @@ public sealed class Registry
                 }
             }
 
-            if (p.OnlyWhen is { } when && (operation.Parameter(when.Choice) is not { Choices: not null } choice || when.Options.Any(k => choice.Option(k) is null)))
+            if (p.OnlyWhen is { } any && any.Any.Any(when => operation.Parameter(when.Choice) is not { Choices: not null } choice || when.Options.Any(k => choice.Option(k) is null)))
             {
-                throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {when.Choice} is an option it doesn't have.", nameof(operation));
+                throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {string.Join(" or ", any.Any.Select(when => when.Choice))} is an option it doesn't have.", nameof(operation));
             }
 
             // A choice not used decides nothing (Operation.Uses follows the chain), so the chain must end.
-            var seen = new HashSet<string>(StringComparer.Ordinal) { p.Name };
-            for (var at = p.OnlyWhen; at is not null; at = operation.Parameter(at.Choice)?.OnlyWhen)
+            void Ends(Parameter at, IReadOnlyList<string> seen)
             {
-                if (!seen.Add(at.Choice))
+                foreach (var when in at.OnlyWhen?.Any ?? [])
                 {
-                    throw new ArgumentException($"{operation.Id}, {p.Name}: what it is used when goes round in a circle, through {at.Choice}.", nameof(operation));
+                    if (seen.Contains(when.Choice, StringComparer.Ordinal))
+                    {
+                        throw new ArgumentException($"{operation.Id}, {p.Name}: what it is used when goes round in a circle, through {when.Choice}.", nameof(operation));
+                    }
+
+                    if (operation.Parameter(when.Choice) is { } next)
+                    {
+                        Ends(next, [.. seen, when.Choice]);
+                    }
                 }
             }
+
+            Ends(p, [p.Name]);
 
             // A sketch's own axes go only in an axis, of a sketch the same operation takes (D10 of docs/format-4.md); a
             // default of one stands in for a default value, never beside one.

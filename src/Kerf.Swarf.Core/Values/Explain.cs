@@ -39,6 +39,8 @@ public static class Explain
         ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["sketch.chamfer-corners"] = "chamfer", ["sketch.superellipse"] = "superellipse",
         ["sketch.hull"] = "hull", ["sketch.full-round"] = "full round", ["sketch.line-to-shape"] = "band", ["sketch.section"] = "section", ["sketch.project"] = "projection", ["op.offset"] = "offset",
         [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane",
+        ["point.along"] = "point", ["point.meeting"] = "point",
+        ["curve.line"] = "line", ["curve.polyline"] = "polyline", ["curve.spline"] = "spline", ["curve.of-edges"] = "curve",
         ["export"] = "export", ["measure"] = "measurement",
     };
 
@@ -117,8 +119,9 @@ public static class Explain
     private static bool Matches(string pattern, string code) =>
         pattern.EndsWith('*') ? code.StartsWith(pattern[..^1], StringComparison.Ordinal) : pattern == code;
 
-    /// <summary>One row: for these operations (any, if empty), when Kerf gave one of these codes, Swarf's message and what to try.</summary>
-    private sealed record Row(string[] Operations, string[] Codes, Func<Case, (string Message, string? Try)> Say);
+    /// <summary>One row: for these operations (any, if empty), when Kerf gave one of these codes, Swarf's message and what to try;
+    /// null where the row has nothing to say of this case after all, and a later one may.</summary>
+    private sealed record Row(string[] Operations, string[] Codes, Func<Case, (string Message, string? Try)?> Say);
 
     private static readonly string[] Booleans = ["op.join", "op.cut", "op.intersect", "op.split", "op.hole",
                                                  "op.mirror", "op.pattern-line", "op.pattern-circle", "op.pattern-path", "op.extrude",
@@ -150,7 +153,7 @@ public static class Explain
             ? ($"A chamfer with {figures} is too large for {Of(c.Where, c.Count("edges"), "edge")}.",
                "Make the lengths smaller: each must fit on the face it is measured along. Kerf's words below say which is too large.")
             : TooLarge(c)),
-        new(["op.fillet"], ["fillet.too-large"], TooLarge),
+        new(["op.fillet"], ["fillet.too-large"], c => TooLarge(c)),
         // An edge the fillet or chamfer would leave as it is (Kerf 0.10.0-offline.24, its decision 5802): one with a face on
         // one side only (a sheet's border, an open shell's rim), which a fillet makes nothing of. Kerf refuses it rather
         // than give the shape back with that edge still sharp; its words, the detail, give where.
@@ -312,12 +315,83 @@ public static class Explain
              "Draft only flat faces and the sides of cylinders and cones, by a smaller angle, about a neutral plane that crosses them.")),
 
         // A loft or sweep.
+        // How a loft leaves its first section and arrives at its last (Kerf 0.12's SectionCondition), and its nose at a point.
+        // Asked before the rest: each says one end's trouble, where the general words blame the sections. A curvature end Kerf
+        // ran out of time to prove is the computer's speed, not the maker's shape, so its way out is more time.
+        new(["op.loft"], ["modeling.loft-not-proved"], c =>
+            c.Value("modeling.loft-not-proved", "time-limit") is { } limit
+                ? ($"Kerf ran out of time ({(limit < 60 ? $"{limit:0} seconds" : $"{limit / 60:0} minutes")}) proving that the loft bends as the faces do {AtSection(c, "modeling.loft-not-proved")}, so it was refused rather than shown unproved. Nothing was found wrong with it.",
+                   limit < 600 ? "Choose a longer Try for (under More options). A busy computer takes longer, so the same loft tried again when it is quiet may build."
+                               : "Try the same loft again when the computer is quiet; or make that end Carry on faces, without their curvature, which needs no such proof.")
+                : Lighter(c, "modeling.loft-not-proved") is { } lighter
+                    ? ("The loft goes on too far before it turns, so it may fold through itself, and it was refused.", lighter)
+                : c.Value("modeling.loft-not-proved", "section") is not null
+                    // The proof of a curvature end given up for a reason of its own (Kerf's decisions 3210 to 3218), never for
+                    // time: Kerf names the section only there, and a possible fold by its place. Nothing folds, so neither the
+                    // weight nor the other sections are to blame.
+                    ? ($"Kerf couldn't prove that the loft bends as the faces do {AtSection(c, "modeling.loft-not-proved")}, so it was refused rather than shown unproved. It found nothing wrong where it looked, and more time wouldn't help.",
+                       "Make that end Carry on faces, without their curvature, which needs no such proof. Or draw the section exactly on the edges of the faces it carries on; if it is, and a spline in it has points crowded together, space them out.")
+                : Overdone(c) is { } overdone
+                    ? ($"{overdone.Why}, so it may fold through itself, and it was refused.", overdone.Try)
+                    : ("Kerf couldn't show that the loft doesn't fold through itself: somewhere it bends too sharply to tell. So it was refused, as its solid may be wrong.",
+                       $"Add a section between the ones that change most, turn the sections alike, or make it Straight between sections.{NameCorners(c)} Kerf's words below say near where.")),
+        new(["op.loft"], ["construction.loft-folds"], c => Lighter(c, "construction.loft-folds") is { } lighter
+            ? ("The loft goes on too far before it turns, so it folds back through itself, and it was refused.", lighter)
+            : Overdone(c) is { } overdone ? ($"{overdone.Why}, so it folds back through itself, and it was refused.", overdone.Try)
+            : null),
+        new(["op.loft"], ["modeling.loft-face-off-section"], c =>
+            ($"The loft can't carry on the faces chosen {AtSection(c, "modeling.loft-face-off-section")}: part of the section's outline isn't on any of them{(c.Value("modeling.loft-face-off-section", "distance") is { } far ? $" (it is {Operations.FeatureDepth.Millimetres(far)} away at the nearest)" : "")}.",
+             "Choose every face the section's outline lies along, and draw the section exactly on their edges, on the solid as it is now. Or make that end Square to the section, which needs no faces.")),
+        new(["op.loft"], ["modeling.loft-face-in-section"], c =>
+            ($"Part of the section's outline {AtSection(c, "modeling.loft-face-in-section")} lies on none of the faces chosen but one in the section's own plane, and carrying that on would take the loft out sideways, along the section.",
+             "Choose the faces round the outside of the section (the sides that meet it), not the face it is drawn on; and check the whole outline runs along that face's edges, as a part inside them, or off them by a hair, has no side to carry on.")),
+        new(["op.loft"], ["modeling.loft-faces-disagree"], c =>
+            ($"Two of the faces chosen lie along the same part of the section {AtSection(c, "modeling.loft-faces-disagree")} and go different ways from it, so which one the loft should carry on can't be told.",
+             "Choose only the face to carry on there, and leave the other out.")),
+        new(["op.loft"], ["modeling.loft-faces-curvature-differ"], c =>
+            ($"Two of the faces chosen meet smoothly {AtSection(c, "modeling.loft-faces-curvature-differ")} but curve differently (a flat side running into a rounded corner), so nothing can carry on the curvature of both.",
+             "Make that end Carry on faces, without their curvature.")),
+        new(["op.loft"], ["modeling.loft-face-under-loft"], c =>
+            ($"Which side of the section one of the faces chosen lies {AtSection(c, "modeling.loft-face-under-loft")} can't be told, so the loft can't carry it on.",
+             "Choose only the faces on the far side of the section from the loft.")),
+        new(["op.loft"], ["modeling.loft-inexact"], c =>
+            ($"The loft couldn't be made to run as asked {AtSection(c, "modeling.loft-inexact")} closely enough to be right, so it was refused.",
+             c.Number("start-weight") < 0.1 || c.Number("end-weight") < 0.1 ? "Give that end a larger weight, if it builds: with one so small it turns too sharply to follow. Or make that end Free." :
+             "Make that end Carry on faces without their curvature, or Square to the section; or draw the section with fewer, simpler curves.")),
+        new(["op.loft"], ["modeling.loft-direction-not-along"], c =>
+            ($"The direction given {AtSection(c, "modeling.loft-direction-not-along")} runs along the section, not out of it, so the loft can't go that way.",
+             "Choose a direction that crosses the section's plane: the plane's normal, or a line leaning off it.")),
+        new(["op.loft"], ["modeling.loft-monotone-stops"], c =>
+            ($"Not bulging, the loft would have to stop dead at {(c.Value("modeling.loft-monotone-stops", "section") is { } n ? $"section {Math.Round(n) + 1:0}" : "a section")}, where it turns back the way it came.",
+             "Make it Smooth or Straight between sections, or add a section so it goes on past there.")),
+        new(["op.loft"], ["modeling.loft-nose-off-axis"], _ =>
+            ("The loft can't be rounded at its point: seen along the way it arrives there, the point isn't over the section beside it, so the nose would fold.",
+             "Move the point over that section, change the direction, or make that end Free, for a sharp tip.")),
+        new(["op.loft"], ["modeling.loft-options-conflict"], _ =>
+            ("The loft's choices can't be made together.", "Change Start, End or Between sections: Kerf's words below say which two don't go together.")),
+        new(["op.loft"], ["modeling.loft-holes-ambiguous"], c =>
+            ($"Which hole of one section runs to which of the next can't be told{(c.Value("modeling.loft-holes-ambiguous", "section") is { } n ? $", from section {Math.Round(n) + 1:0} to section {Math.Round(n) + 2:0}" : "")}.",
+             "Move the holes so each is nearest the one it should join, or add a section between; or name a corner of each hole, alike on every section, and join At named points; or loft the outside alone and cut the holes as lofts of their own.")),
+        // Joined at named points (step 12c of docs/kerf-features.md): the names themselves are Lofts' to refuse.
+        new(["op.loft"], ["modeling.loft-connectors-cross"], c =>
+            ($"The named points don't come in the same order round {Between(c, "modeling.loft-connectors-cross")}, so the joins between them would cross and the loft fold through itself.",
+             "Name the points in the same order round both sections; or take a name off, and let the corners between the others follow in order.")),
+        new(["op.loft"], ["modeling.loft-tag-loops-differ"], c =>
+            ($"A point of one name is on the outline of one section and on a hole of the next, or on two different holes, at {Between(c, "modeling.loft-tag-loops-differ")}: an outline can't run into a hole, nor one hole into another.",
+             "Give that name to a point of the same outline, or the same hole, on every section.")),
+        new(["op.loft"], ["modeling.loft-tags-collapse"], _ =>
+            ("Named points share a corner on both of two neighbouring sections, so there is nothing between them to loft.",
+             "Move one of the names to a corner of its own on one of the sections, or take it off.")),
+        new(["op.loft"], ["construction.loft-sections-differ"], c => c.Value("construction.loft-sections-differ", "holes") is not null
+            ? ("The sections have different numbers of holes (a point has none), and a loft carries each hole through every section.",
+               "Give every section the same number of holes; or loft the outside alone, and cut the holes afterwards.")
+            : null),
         // One whose surface folds back on itself or crosses itself, or whose solid comes out holding less than nothing
         // (Kerf 0.10.0-offline.6, its decisions 10203 and 10207): it passes the validity check, but its volume is wrong, so
         // Kerf refuses it rather than give it. Asked before the general words, which blame the sections' edges and holes.
-        new(["op.loft"], ["construction.loft-folds"], _ =>
+        new(["op.loft"], ["construction.loft-folds"], c =>
             ("The loft folds back through itself between its sections, so its solid would be wrong, and it was refused.",
-             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or try it ruled.")),
+             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or make it Straight between sections." + NameCorners(c))),
         // Kerf 0.12 finds sections on one plane sooner: one lies edge on to the loft's way there, so which way round it runs
         // can't be told. Its value `section` counts from 0, as Kerf's words count from 1 (settled in Kerf 0.12.0, its decision
         // 3378, Swarf's request 74; the preview named the section before); Swarf's loft takes only sections with edges, so
@@ -340,20 +414,16 @@ public static class Explain
         new(["op.sweep"], ["modeling.sweep-too-tight", "modeling.sweep-corner-too-tight"], _ =>
             ("The profile is too large for a bend or corner of the path: swept round it, the solid would fold through itself, so it was refused.",
              "Make the profile smaller than the path's tightest bend, or the bend gentler; at a corner, round it in the path's sketch.")),
+        // Kerf turns every corner but one that comes straight back (Swarf always asks it to turn them).
+        new(["op.sweep"], ["modeling.sweep-corner"], c =>
+            ($"The path turns straight back on itself where {(c.Value("modeling.sweep-corner", "join") is { } j ? $"its pieces {NumberValue.Format(j + 1)} and {NumberValue.Format(j + 2)} join" : "two of its pieces join")}, so the solid would run back through itself.",
+             "Move the point there, or take out the one after it, so that the path goes on and doesn't double back.")),
         new(["op.sweep"], ["construction.sweep-closed-corners-turned"], _ =>
             ("The path closes on itself with sharp corners, which Kerf can't turn the profile round and still close the sweep.",
              "Round the path's corners in its sketch (a fillet at each), so the profile turns smoothly all the way round.")),
         new(["op.sweep"], ["modeling.sweep-up-along-path"], _ =>
             ("The axis the profile keeps facing runs along the path somewhere, so there is no way for the profile to face it there.",
              "Choose an axis that crosses the path everywhere (for a thread on a helix, the helix's own axis, Z), or leave Keep facing not given.")),
-        new(["op.sweep"], ["modeling.sweep-tilted"], c =>
-            ($"The profile keeps facing its axis, so where the path's slope changes it is tilted to the path{(c.Value("modeling.sweep-tilted", "degrees") is { } d ? $", by as much as {NumberValue.Format(Math.Round(d, 1))}°" : "")}, and the solid is thinner across the path there than the profile drawn.",
-             "Leave Keep facing not given, so the profile stays square to the path; Keep facing suits a path of constant slope, such as a helix about that axis.")),
-        // Kerf 0.12's loft strays past its sections (a vase's bulge, unevenly spaced sections): lofts that built silently
-        // in 0.11 warn of it. The shape is as before; straight lofts stray least.
-        new(["op.loft"], ["modeling.loft-overshoot"], c =>
-            ($"The loft bulges past its sections between them{(c.Value("modeling.loft-overshoot", "largest") is { } l ? $", by as much as {Operations.FeatureDepth.Millimetres(l)}" : "")}: its sides curve further out than the sections it was drawn through.",
-             "Space the sections more evenly, or add one where it bulges; or make it ruled, which runs straight between them.")),
         new(["op.loft"], ["modeling.loft-failed", "construction.loft-*"], _ =>
             ("The sections can't be lofted.", "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.")),
         new(["op.sweep"], ["construction.sweep-failed", "construction.pipe-*", "construction.not-solid", "construction.impossible-contact", "construction.plane-not-intersecting-guide"], _ =>
@@ -381,8 +451,10 @@ public static class Explain
 
         // A split whose plane passes through a solid without dividing it (Kerf 0.10.0): it touches it along a face or an
         // edge, so there is nothing to cut off.
-        new(["op.split"], ["modeling.not-split"], _ =>
-            ("The plane doesn't divide the solid: it only meets it, along a face or an edge, so there is nothing to cut off.",
+        new(["op.split"], ["modeling.not-split"], c => TryInput(c, "plane") is FacesValue
+            ? ("The faces don't cut right through the solid: they stop short of its far side, miss it, or only touch it, so there is no side to keep.",
+               Operations.FaceRules.ReachAcross + " A part of several solids must have every one of them cut.")
+            : ("The plane doesn't divide the solid: it only meets it, along a face or an edge, so there is nothing to cut off.",
              "Move the plane through the part: XY + 5 mm goes through the middle of a part 10 mm tall standing on the bed. Or pick a plane node or a face to cut along.")),
 
         // Kerf 0.12 never guesses which side of a face or shell a piece is on (its changes, 3.2): a piece touching the
@@ -475,6 +547,25 @@ public static class Explain
             ($"The {c.Noun} asked for a point further along a curve than the curve reaches, so Kerf refused it rather than stop short at its end. Kerf's words below give both lengths.",
              "Ask a shorter length: no more than the curve's own.")),
 
+        // A spline through points that Kerf made and, measuring it, found off them or off a direction it was given: refused by
+        // Kerf, never given as near enough.
+        new([], ["modeling.spline-failed", "modeling.spline-tangents-conflict", "modeling.spline-tangent-undefined"], _ =>
+            ("Kerf couldn't make a smooth curve through these points as asked.",
+             "Points very close together beside others far apart, or a direction sharply against the way to the next point, can do it: move or take out a point, or leave the ends free.")),
+
+        // Where a curve meets a face (Kerf 0.12): refused whole rather than answered in part, where Kerf couldn't settle every
+        // place, couldn't tell whether a place near the face's surface is on the face, or can't answer for its kind of curve
+        // or surface.
+        new([], ["measurement.intersection-unsettled"], _ =>
+            ("Kerf couldn't settle every place where the curve meets the face, so it gives none rather than some of them.",
+             "The two may run very close together for a long way, or lie very far from the origin: move or turn one a little (0.01 mm will do), or give a shorter curve.")),
+        new([], ["measurement.intersection-undecided"], _ =>
+            ("Kerf couldn't tell whether the curve meets the face or passes just outside its edge.",
+             "Move the curve or the face a little (0.01 mm will do), so that the curve plainly crosses the face or plainly misses it.")),
+        new([], ["measurement.intersection-unsupported"], _ =>
+            ("Kerf can't yet work out where a curve and a face of these kinds meet: its words below name the kind.",
+             "Use a simpler curve (a line, an arc, a spline) or a simpler face (flat, round), or give the point's own figures.")),
+
         // An approximation Kerf would have kept further from the true shape than its tolerance, where nothing could warn of
         // it (Kerf 0.10.0-offline.21, its decision 5002): refused as an error, where it was an unexpected exception. Its
         // values are as the warning's below: `largest` a proved bound on how far, in Kerf's own measure, and `tolerance`.
@@ -494,6 +585,43 @@ public static class Explain
     // The warnings, as the errors.
     private static readonly Row[] Warnings =
     [
+        // Kerf 0.12's loft strays past its sections (a vase's bulge, unevenly spaced sections): lofts that built silently
+        // in 0.11 warn of it. The shape is as before; straight lofts stray least.
+        // Its `largest` is a share of the largest section's size, not a length (it was once said here in millimetres).
+        new(["op.loft"], ["modeling.loft-overshoot"], c =>
+            ($"The loft strays past its sections between them{(c.Value("modeling.loft-overshoot", "largest") is { } l ? $", by {Share(l)} of the largest section's size" : "")}: its sides curve further out, or in, than the sections it was drawn through.",
+             NotStraying(c))),
+        // An end whose weight is too small to see (Lofts.Held says how small, and why it is warned of and not refused).
+        new(["op.loft"], [Operations.Lofts.EndAbrupt], c =>
+            ($"With a weight of {Weight(c.Value(Operations.Lofts.EndAbrupt, "weight") ?? 0)}, the loft runs as asked {AtSection(c, Operations.Lofts.EndAbrupt)} for so short a way that " +
+             (c.Value(Operations.Lofts.EndAbrupt, "point") is 1 ? "its nose is as good as sharp." : "any turn it makes there looks like a crease."),
+             // No figure: the most that builds isn't known without building it, and may be less than would be seen.
+             c.Value(Operations.Lofts.EndAbrupt, "point") is 1 ? "Give that end a larger weight, if it builds, for a rounder nose; or make it Free, for a sharp tip." :
+             "Give that end a larger weight, if it builds. If it is refused, the turn is too hard for the room there is: bring the sections nearer together, or lean that end less, or make it Free.")),
+        new(["op.loft"], [Operations.Lofts.NamesUnused], _ =>
+            ("Every section has a point of the same name, and the loft doesn't join them.",
+             "To join them, set Join corners to At named points. If the names are for another loft that shares a sketch, leave them: this loft goes by its own Join corners.")),
+        new(["op.loft"], ["modeling.loft-end-shortened"], c =>
+            ($"Bending as the faces do at the usual pace would carry the loft far past its sections {AtSection(c, "modeling.loft-end-shortened")}, so it turns sooner there{(c.Value("modeling.loft-end-shortened", "weight") is { } w ? $", with a weight of {Weight(w)}" : "")}. It still bends as they do at the section.",
+             "If the shape is right, nothing needs doing: giving that end that weight says it is meant. A larger weight carries it on further, if it builds.")),
+        new(["op.loft"], ["modeling.loft-face-under-loft"], c =>
+            ($"The loft runs back over the faces it carries on {AtSection(c, "modeling.loft-face-under-loft")}: they lie on the loft's own side of the section, not beyond it.",
+             "Check it goes the way you mean. To grow away from a solid, draw the section on the far end of its sides, or put the next section on the other side.")),
+        new(["op.loft"], ["modeling.loft-face-sliver"], c =>
+            ($"One of the faces chosen {AtSection(c, "modeling.loft-face-sliver")} is a sliver too thin to say which way the loft should go, so it was taken as part of the section.",
+             "Look over the loft beside that section; and leave the sliver out of the faces chosen, or remove it from the solid.")),
+        new(["op.loft"], ["modeling.loft-pairing-approximate"], c =>
+            (c.Value("modeling.loft-pairing-approximate", "fell-back") is 1
+                ? "The loft couldn't be made with the sections' corners and joins matched as it would match them, so it was made with them spaced evenly round instead."
+                : "The sections' curves don't run evenly together, so the loft's sides lean a little round it between them. It passes through every section exactly.",
+             "Look it over; if it twists, turn the sections alike or add one between.")),
+        new(["op.loft"], [Operations.Lofts.EndUnproved], c =>
+            ($"The loft bends as the faces do {AtSection(c, Operations.Lofts.EndUnproved)} everywhere it was measured, but on a face of this kind Kerf can't prove it everywhere.",
+             "Look over the edge in the view if a perfect reflection matters; Carry on faces, without their curvature, needs no such proof.")),
+        // Kerf 0.12's sweep, keeping its profile's attitude to an axis on a path whose slope changes.
+        new(["op.sweep"], ["modeling.sweep-tilted"], c =>
+            ($"The profile keeps facing its axis, so where the path's slope changes it is tilted to the path{(c.Value("modeling.sweep-tilted", "degrees") is { } d ? $", by as much as {NumberValue.Format(Math.Round(d, 1))}°" : "")}, and the solid is thinner across the path there than the profile drawn.",
+             "Leave Keep facing not given, so the profile stays square to the path; Keep facing suits a path of constant slope, such as a helix about that axis.")),
         new([], ["fillet.creased"], _ => ("The fillet's surface has a crease, where its radius changes at a corner.", "Use one radius along the edges that meet there.")),
         new([], ["offset.join-changed"], _ => ("Round corners couldn't be made at a point, so the corners there are mitred.", null)),
         // Kerf 0.10.0 checks an offset's result for a face left out, and says where it couldn't.
@@ -593,9 +721,10 @@ public static class Explain
             ($"The solve made a line much shorter than it was drawn{(c.Where.Count > 0 ? $": {Join(c.Where.Select(p => p.Description))}" : "")}.",
              "Check the line is the length you meant; give it a dimension if it matters.")),
         // A solid of a part a split's plane doesn't reach, kept whole on its side (Kerf 0.10.0).
-        new(["op.split"], ["modeling.not-split"], _ =>
-            ("A solid of the part lies wholly on one side of the plane, so it was kept whole, not split.",
-             "Move the plane through that solid too, if it was meant to be split.")),
+        new(["op.split"], ["modeling.not-split"], c =>
+            ($"A solid of the part lies wholly on one side of the {(TryInput(c, "plane") is FacesValue ? "faces" : "plane")}, so it was kept whole, not split.",
+             TryInput(c, "plane") is FacesValue ? "Pick faces that reach through that solid too, if it was meant to be split."
+                 : "Move the plane through that solid too, if it was meant to be split.")),
         new([], ["sketching.ambiguous"], c =>
             ($"The sketch could solve more than one way{(c.Where.Count > 0 ? $" at {Join(c.Where.Select(p => p.Description))}" : "")}.",
              "Add a constraint that says which.")),
@@ -652,6 +781,10 @@ public static class Explain
         new([], ["boolean.tolerance-grown"], c =>
             ($"The {c.Noun}'s solids nearly coincide, so Kerf had to loosen the tolerance its faces meet to, far past theirs: its faces meet, and its volume and area are sure, only to within that. Kerf's words below give the figures.",
              "Move the solids apart, or together, by more than a hair (0.01 mm will do), so no faces nearly coincide.")),
+        // A touch that may be two crossings a hair apart (Kerf 0.12): one place is given for the two.
+        new([], ["measurement.intersection-may-be-two"], _ =>
+            ("Where the curve touches the face it may cross it twice, too close together for Kerf to tell apart: they are counted as one place.",
+             "Move the curve or the face a little (0.01 mm will do), so that it plainly crosses or plainly misses.")),
         // A distance Kerf measured but couldn't prove the least (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): the
         // figure is how far apart two real points are, and the least may be as low as `lower`. Swarf's own checks that turn
         // on a distance ask Kerf's proof (Checks.Within, Checks.Near); what is left chooses by Kerf's figure (a selector's
@@ -688,6 +821,10 @@ public static class Explain
                    ? $"Kerf confirms it only to {Precision(confirmed)}."
                    : "Kerf confirms it to no precision, and the figure is its fixed rule's, which can be several per cent out on a curved face."),
                "Where Kerf's words name a face, it is the one Kerf couldn't measure: if the part came from a file, look at that face in the program that made it.")),
+        // A figure by Kerf's fixed rule on faces it can be some per cent out on (its decision 3092): Swarf asks for one only
+        // where Kerf confirms no better, to tell which way an imported solid faces (ExactSolids).
+        new([], ["measurement.accuracy-unchecked"], c =>
+            ($"Kerf measured this {c.Noun} by its quicker rule, which it doesn't check and which can be several per cent out on a curved face.", null)),
         // An approximation Kerf kept further from what it stands for than its tolerance, with no exact form to fall back on
         // (Kerf 0.10.0-offline.8, its decisions 11303 and 11306): `largest` a bound on how far it may be off, proved, and
         // `tolerance` what was asked; with no `largest`, Kerf couldn't prove any bound. A fillet's or chamfer's is the filling
@@ -857,7 +994,7 @@ public static class Explain
 
         // A noun given is used as it is (a body's mesh: "mesh of the M5 bolt"), never lower-cased as a display name is.
         noun ??= Noun(operation, display);
-        return
+        return Once(
         [
             .. notices.Select(n =>
             {
@@ -871,8 +1008,17 @@ public static class Explain
                            ($"Kerf warns about this {noun}.", null);
                 return n with { Message = said.Message, Try = said.Try, Where = where, Unexplained = false };
             }),
-        ];
+        ]);
     }
+
+    // Kerf warns of each face a loft carries on apart, in words of its own (a loft running back over a box's four sides), where
+    // the maker has one thing to look at: said once, with every face's place. Only these codes, whose words here say all there is.
+    private static readonly string[] ByFace = ["modeling.loft-face-under-loft", "modeling.loft-face-sliver"];
+
+    private static IReadOnlyList<Notice> Once(IReadOnlyList<Notice> said) =>
+        said.Count(n => ByFace.Contains(n.Code)) < 2 ? said
+        : [.. said.Select((n, at) => (Notice: n, At: ByFace.Contains(n.Code) ? -1 : at)).GroupBy(n => (n.Notice.Code, n.Notice.Message, n.At), n => n.Notice)
+                  .Select(g => g.Skip(1).Any() ? g.First() with { Where = [.. g.SelectMany(n => n.Where)] } : g.First())];
 
     /// <summary>A value whose error or warnings are said for the operation that made it.</summary>
     public static Value Value(string operation, string? display, Operations.Inputs? inputs, Value value)
@@ -925,6 +1071,100 @@ public static class Explain
                 "Look over the result beside that section before printing; if it is too far for this part, make the sections more alike.");
     }
 
+    // The two neighbouring sections Kerf's failure lies between, by its value `section` (the first, from 0).
+    private static string Between(Case c, string code) =>
+        c.Value(code, "section") is { } n ? $"sections {Math.Round(n) + 1:0} and {Math.Round(n) + 2:0}" : "two neighbouring sections";
+
+    // Which end of a loft Kerf's failure is of, by its value `section` (from 0), as Start and End are said.
+    private static string AtSection(Case c, string code) =>
+        c.Value(code, "section") is { } n ? n == 0 ? "at the first section" : "at the last section" : "at that section";
+
+    // The most an end's weight may be, where Kerf gives it with a loft that goes too far: cut down, so what is said builds.
+    private static string? Lighter(Case c, string code)
+    {
+        var (start, end) = (c.Value(code, "largest-start-weight"), c.Value(code, "largest-end-weight"));
+        return (start, end) switch
+        {
+            (null, null) => null,
+            ({ } s, null) => $"Make the Start weight {Weight(s)} or less.",
+            (null, { } e) => $"Make the End weight {Weight(e)} or less.",
+            ({ } s, { } e) => $"Make the Start weight {Weight(s)} or less{(c.Value(code, "scaled-alike") is not null ? " and" : ", or")} the End weight {Weight(e)} or less.",
+        };
+    }
+
+    // What carries a loft too far where Kerf offers no weight that builds (it stops looking when the search costs too much):
+    // a weight far past the usual, or a direction all but in the section's plane. Else null, and the sections are to blame.
+    private static (string Why, string Try)? Overdone(Case c)
+    {
+        foreach (var (end, name) in Ends)
+        {
+            if (c.Number($"{end}-weight") is { } w && w > 10)
+            {
+                return ($"The {name} weight of {NumberValue.Format(w)} carries the loft a long way before it turns", $"Make the {name} weight much less.");
+            }
+
+            if (TryInput(c, $"{end}-direction") is AxisValue { Axis.Direction: var d } && TryInput(c, "sections") is ListValue { Items: { Count: > 0 } items } &&
+                items[end == "start" ? 0 : ^1] is SketchValue { Sketch: var sketch } && sketch.Faces() is [var face] && face.NormalAt() is var n &&
+                Math.Asin(Math.Min(1, Math.Abs(d.X * n.X + d.Y * n.Y + d.Z * n.Z))) * 180 / Math.PI is var off && off < 1)
+            {
+                return ($"The {name} direction is only {off.ToString("0.##", CultureInfo.InvariantCulture)}° off the section's own plane, so the loft sets off almost sideways",
+                        "Choose a direction that crosses the section's plane more squarely: its normal, or a line leaning off that.");
+            }
+        }
+
+        return null;
+    }
+
+    // Joining corners at names, where that could be what untwists a loft: two neighbouring sections with corners to name. Where
+    // it joins at names already, what they are on is the thing to check.
+    private static string NameCorners(Case c)
+    {
+        static bool Cornered(Value v) => v is SketchValue { Sketch: var sketch } && sketch.Faces() is [var face] && face.OuterWire().TryGetValue(out var outer) && outer.Edges().Count > 1;
+        return TryInput(c, "sections") is not ListValue { Items: var items } || !Enumerable.Range(0, Math.Max(0, items.Count - 1)).Any(n => Cornered(items[n]) && Cornered(items[n + 1])) ? ""
+            : TryInput(c, "joins") is ChoiceValue { Choice: "named" } ? " Check that each name is on the corner you mean, on every section."
+            : " If it twists because corners join to the wrong ones, give the corners that belong together the same name on each section, and set Join corners to At named points.";
+    }
+
+    private static readonly (string Key, string Name)[] Ends = [("start", "Start"), ("end", "End")];
+
+    // What keeps a loft between its sections: never the choice it already has, nor a weight that wouldn't change it.
+    private static string NotStraying(Case c)
+    {
+        if ((Eased(c, "start") ?? Eased(c, "end")) is { } eased)
+        {
+            // Kerf's figure is where the weight begins to carry it out, not a promise: the sections alone may stray too.
+            return $"Give {eased}: with more, that end alone carries it out. If it still strays, make neighbouring sections more alike, or choose Straight between sections.";
+        }
+
+        var ends = Ends.Where(e => TryInput(c, e.Key) is ChoiceValue { Choice: not "free" }).Select(e => e.Name).ToList();
+        var ease = ends.Count == 0 ? "" : $"; or, if {string.Join(" or ", ends)} is what carries it out, give that end a smaller weight or lean, or make it Free";
+        return (TryInput(c, "between") as ChoiceValue)?.Choice switch
+        {
+            "no-bulge" => $"Don't bulge can't always hold it where the sections turn, move sideways or change shape. If that isn't meant, make neighbouring sections more alike, add one where it strays, or choose Straight between sections{ease}.",
+            "straight" => "If that isn't meant, make neighbouring sections more alike, or add one where it strays.",
+            _ => $"If that isn't meant, space the sections more evenly or add one where it strays; choose Don't bulge between sections, or Straight{ease}.",
+        };
+    }
+
+    // The weight that keeps a loft that doesn't bulge between its sections, where Kerf gives one for this end, the straying is
+    // beside that end (Kerf gives a figure for each end, wherever the loft strays most) and its weight is more than that now.
+    private static string? Eased(Case c, string end) =>
+        (c.Value("modeling.loft-overshoot", $"{end}-weight-proved-without-overshoot") ?? c.Value("modeling.loft-overshoot", $"largest-{end}-weight-without-overshoot")) is { } w && w >= 0.1 &&
+        w < (c.Number($"{end}-weight") ?? 1) && TryInput(c, "sections") is ListValue { Items.Count: var count } &&
+        c.Value("modeling.loft-overshoot", "span") is { } span && Math.Round(span) == (end == "start" ? 0 : count - 2)
+            ? $"{(end == "start" ? "Start" : "End")} a weight of {Weight(w)} or less" : null;
+
+    // A weight cut down, so that what is said builds, to hundredths, or to two figures where it is less than a tenth: never said as nought.
+    private static string Weight(double w)
+    {
+        var fine = w >= 0.1 || !(w > 0) ? 100 : Math.Pow(10, Math.Ceiling(-Math.Log10(w)) + 1);
+        return (Math.Floor(w * fine + 1e-6) / fine).ToString("0.################", CultureInfo.InvariantCulture);
+    }
+
+    // A share as a maker reads it, never said as none: "22%", "0.3%", "less than 0.01%".
+    private static string Share(double x) => x * 100 is var p && p < 0.01 ? "less than 0.01%"
+        : p.ToString(p < 1 ? "0.##" : p < 10 ? "0.#" : "0", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
     private static (string Message, string? Try)? Say(Row[] rows, Case c)
     {
         foreach (var row in rows)
@@ -932,7 +1172,10 @@ public static class Explain
             if ((row.Operations.Length == 0 || row.Operations.Contains(c.Operation, StringComparer.Ordinal)) &&
                 row.Codes.Any(pattern => c.Codes.Any(code => Matches(pattern, code))))
             {
-                return row.Say(c);
+                if (row.Say(c) is { } said)
+                {
+                    return said;
+                }
             }
         }
 

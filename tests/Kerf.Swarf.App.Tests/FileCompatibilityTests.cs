@@ -880,6 +880,17 @@ public sealed class FileCompatibilityTests
         var bodies = N(BuiltIn.ImportMeshId, ("file", File("pair.3mf", threeMf)));
         yield return ("3mf-two-bodies-made-solids", Graph.Of(bodies, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(bodies.Id)))));
 
+        // The same plate as a BREP, which says no unit, its hole's edges filleted; and the pair as a glTF by Swarf's own export
+        // (metres, Y up), its bodies' names kept, each made a solid.
+        var brep = N(BuiltIn.ImportBrepId, ("file", File("plate.brep", Core.Export.ShapeExport.Write(new Part(plate), new NodeId("plate"), "plate", Core.Export.ShapeFormat.Brep, settings).Data)));
+        yield return ("brep-plate-filleted", Graph.Of(brep,
+            N("op.fillet", ("edges", new Selector(Selects.Edges, new NodeReference(brep.Id), SelectorSteps.Parse(".Where(GeomType.Circle)"), null)),
+              ("radius", new Literal(new NumberValue(1, Dimension.Length))))));
+        var glb = Core.Export.ShapeExport.Write(new Core.Export.ExportTarget(new NodeId("pair"), "pair", pair, [new("base", pair.Solids()[0]), new("lid", pair.Solids()[1])]),
+                                                 Core.Export.ShapeFormat.Gltf, settings).Data;
+        var scene = N(BuiltIn.ImportMeshId, ("file", File("pair.glb", glb)));
+        yield return ("glb-two-bodies-made-solids", Graph.Of(scene, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(scene.Id)))));
+
         // A 3MF written as a soup (every triangle its own three points, as many programs write one), moved and turned, then
         // made a solid: its points at one place are one (C28), in the graph and the exported code alike.
         var soup = N(BuiltIn.ImportMeshId, ("file", File("soup.3mf", SoupThreeMf())));
@@ -1233,6 +1244,56 @@ public sealed class FileCompatibilityTests
                 ("taper", new Literal(new NumberValue(5, Dimension.Angle))))));
         }
 
+        // A Split along a curved face, and along the two faces of a step (docs/kerf-features.md, step 1).
+        {
+            var box = N("part.box", ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(20)), ("align", Choice("centre")));
+            var drum = N("part.cylinder", ("diameter", Mm(120)), ("height", Mm(100)), ("align", Choice("centre")));
+            var lying = N("op.rotate", ("shape", Ref(drum)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", new Literal(new NumberValue(90, Dimension.Angle))));
+            var under = N("op.move", ("shape", Ref(lying)), ("by", By(0, 0, -60)));
+            yield return ("split-by-a-curved-face", Graph.Of(box, drum, lying, under, N("op.split", ("shape", Ref(box)),
+                ("plane", Sel.Faces(Ref(under), ".Where(GeomType.Cylinder)")), ("keep", Choice("top")))));
+            var blank = N("part.box", ("length", Mm(100)), ("width", Mm(100)), ("height", Mm(50)), ("align", Choice("centre")));
+            var away = N("op.move", ("shape", Ref(blank)), ("by", By(50, 0, 25)));
+            var step = N("op.cut", ("target", Ref(blank)), ("tool", Ref(away)));
+            yield return ("split-by-joined-faces", Graph.Of(box, blank, away, step, N("op.split", ("shape", Ref(box)),
+                ("plane", Sel.Faces(Ref(step), ".Near(0, 0, 0, 2)")), ("keep", Choice("both")))));
+        }
+
+        // A Shell's square corners, and a Thicken to one side (docs/kerf-features.md, step 3).
+        {
+            var box = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(10)));
+            yield return ("shell-with-sharp-corners", Graph.Of(box, N("op.shell", ("openings", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).Last()")),
+                ("thickness", Mm(2)), ("side", Choice("outside")), ("corners", Choice("sharp")))));
+            yield return ("thicken-to-one-side", Graph.Of(box, N("op.thicken", ("faces", Sel.Faces(Ref(box), ".Near(0, 0, 5, 2)")), ("thickness", Mm(2)),
+                ("direction", Choice("one-side")), ("towards", new Literal(AxisValue.Named("Z")!)), ("result", Choice("new")))));
+        }
+
+        // Part of a turn of each round primitive, and a dome (docs/kerf-features.md, step 4).
+        foreach (var op in new[] { "part.cylinder", "part.sphere", "part.cone", "part.torus" })
+        {
+            yield return ($"{op[5..]}-part-turn", Graph.Of(N(op, ("angle", new Literal(new NumberValue(120, Dimension.Angle))))));
+        }
+
+        yield return ("sphere-dome", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from", new Literal(new NumberValue(0, Dimension.Angle))))));
+
+        // An Extrude up to a solid's next and last face, and at a slant (docs/kerf-features.md, step 2).
+        {
+            var low = N("part.box", ("length", Mm(100)), ("width", Mm(80)), ("height", Mm(4)));
+            var high = N("op.move", ("shape", Ref(low)), ("by", By(0, 0, 20)));
+            var both = N("op.join", ("target", Ref(low)), ("tool", Ref(high)));
+            var circle = Circle();
+            var raised = N("op.move", ("shape", Ref(circle)), ("by", By(0, 0, 4)));
+            yield return ("extrude-up-to-the-next-face", Graph.Of(low, high, both, circle, raised, N("op.extrude", ("profile", Ref(raised)), ("extent", Choice("up-to-next")),
+                ("result", Choice("join")), ("target", Ref(both)))));
+            yield return ("extrude-up-to-the-last-face", Graph.Of(low, high, both, circle, raised, N("op.extrude", ("profile", Ref(raised)), ("extent", Choice("up-to-last")),
+                ("of", Ref(both)), ("result", Choice("new")))));
+            var leaning = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(20)));
+            var leant = N("op.rotate", ("shape", Ref(leaning)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
+            var sketch = Circle();
+            yield return ("extrude-slanted", Graph.Of(leaning, leant, sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("direction", Choice("slanted")),
+                ("along", Sel.Edges(Ref(leant), ".Near(5.866, 1, 8.16)")))));
+        }
+
         foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
         {
             yield return ($"{op[5..]}-centred", Graph.Of(N(op, ("align", Choice("centre")))));
@@ -1344,6 +1405,97 @@ public sealed class FileCompatibilityTests
             yield return ("pattern-round-a-bores-axis", Graph.Of(plate, bore, at, drilled, box, pin,
                 N("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(4)), ("axis", Faces(drilled, ".Where(GeomType.Cylinder)")),
                     ("result", Choice("join")), ("target", Ref(drilled)))));
+        }
+
+        // Points taken from geometry (docs/kerf-features.md, step 10): part-way round a rim and in from an edge's
+        // end, and where lines meet a face.
+        {
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
+            var post = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(30)));
+            Selector Rim() => Sel.Edges(Ref(post), ".GroupBy(Axis.Z).Last()");
+            yield return ("point-part-way-round-a-rim", Graph.Of(post, N("point.along", ("curve", Rim()), ("measured", Choice("part")), ("part", Plain(0.25)))));
+            yield return ("point-a-distance-from-an-edges-other-end", Graph.Of(plate, N("point.along", ("curve", Sel.Edges(Ref(plate), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")),
+                ("measured", Choice("distance")), ("distance", Mm(5)), ("reverse", new Literal(new BooleanValue(true))))));
+            var line = N("curve.line", ("start", By(0, 0, -5)), ("end", By(10, 0, 15)));
+            var top = Faces(plate, ".GroupBy(Axis.Z).Last()");
+            yield return ("point-where-a-line-meets-a-face", Graph.Of(plate, line, N("point.meeting", ("curve", Ref(line)), ("face", top))));
+            var across = N("curve.line", ("start", By(-30, 0, 15)), ("end", By(30, 0, 15)));
+            yield return ("point-where-a-line-meets-a-face-again", Graph.Of(post, across, N("point.meeting", ("curve", Ref(across)), ("face", Faces(post, ".Where(GeomType.Cylinder)")),
+                ("which", Choice("number")), ("number", Plain(2)))));
+        }
+
+        // Curves in space (docs/kerf-features.md, step 11), and a sweep along one: points as figures, an expression and a node.
+        {
+            var width = N("value.number", ("value", Mm(12))).WithName("width");
+            var start = N("curve.line", ("start", By(0, 0, 0)), ("end", By(0, 0, 10)));
+            var tip = N("point.along", ("curve", Ref(start)), ("measured", Choice("part")), ("part", Plain(1))).WithName("tip");
+            Argument Points(params Argument[] items) => new ArgumentList([.. items]);
+            var bent = N("curve.polyline", ("points", Points(By(0, 0, 0), Ref(tip), Kerf.Swarf.Core.Operations.Literals.Vector(Ref(width), Mm(0), Mm(20)))));
+            var disc = Circle();
+            yield return ("sweep-along-a-polyline", Graph.Of(width, start, tip, bent, disc, N("op.sweep", ("path", Ref(bent)), ("sketch", Ref(disc)), ("result", Choice("new")))));
+            yield return ("polyline-closed", Graph.Of(N("curve.polyline", ("points", Points(By(0, 0, 0), By(30, 0, 0), By(30, 20, 5))), ("ends", Choice("closed")))));
+            yield return ("spline-along-given-ways", Graph.Of(N("curve.spline", ("points", Points(By(0, 0, 0), By(20, 5, 10), By(30, 0, 30))), ("ends", Choice("both")),
+                ("leaves", By(0, 0, 1)), ("arrives", By(1, 0, 0)))));
+            yield return ("spline-closed", Graph.Of(N("curve.spline", ("points", Points(By(10, 0, 0), By(0, 10, 3), By(-10, 0, 0), By(0, -10, 3))), ("ends", Choice("closed")))));
+            var block = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
+            yield return ("curve-round-a-top", Graph.Of(block, N("curve.of-edges", ("edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()")), ("reverse", new Literal(new BooleanValue(true))))));
+            // In a loop, each pass remembers where the edge it was given starts.
+            var again = N("flow.repeat", ("count", Plain(2)), ("from", Ref(block)));
+            var corner = N("point.along", ("curve", Sel.Edges(Ref(again), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("measured", Choice("part")), ("part", Plain(0.25)));
+            yield return ("point-remembered-by-pass", Graph.Of(block, again.WithBlocks(Block.Of("body", corner, N("op.move", ("shape", Ref(again)), ("by", Ref(corner)))))));
+        }
+
+        // A loft's ends (step 12a, 22 December 2026): each way it leaves a section, a point at its end, and Don't bulge.
+        {
+            static Node At(Node sketch, double height) => N("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneAt(height)));
+            static Node Through(params Node[] items) => N("value.list").WithBlocks(Block.Of("items", items));
+            static Argument PlaneAt(double height) => height == 0 ? new Literal(PlaneValue.Named("XY")!)
+                : new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XY")!)), ("distance", Mm(height))));
+            static Node Tip(double x, double z) => N("value.vector", ("x", Mm(x)), ("y", Mm(0)), ("z", Mm(z)));
+            static Node Round(double diameter) => Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(diameter));
+
+            var box = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(10)));
+            var square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+            var disc = Round(10);
+            var through = Through(At(square, 10), At(disc, 30));
+            yield return ("loft-carrying-on-a-boxs-sides", Graph.Of(box, square, disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("tangent")),
+                ("start-faces", Faces(box, ".GroupBy(Axis.Z)[1]")), ("start-weight", Plain(1.5)), ("result", Choice("join")), ("target", Ref(box)))));
+
+            var ball = N("part.sphere", ("diameter", Mm(20)), ("align", Choice("centre")));
+            var ring = Round(16);
+            disc = Round(10);
+            through = Through(At(ring, 6), At(disc, 20));
+            yield return ("loft-carrying-on-a-balls-curvature", Graph.Of(ball, ring, disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("curvature")),
+                ("start-faces", Faces(ball, "")), ("try-for", Choice("2-minutes")), ("result", Choice("join")), ("target", Ref(ball)))));
+
+            square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+            disc = Round(10);
+            through = Through(At(square, 0), At(disc, 30));
+            yield return ("loft-square-with-a-taper-and-along-a-direction", Graph.Of(square, disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("square")),
+                ("start-taper", new Literal(new NumberValue(10, Dimension.Angle))), ("end", Choice("along")), ("end-direction", new Literal(AxisValue.Named("Z")!)), ("end-weight", Plain(0.5)))));
+
+            disc = Round(20);
+            through = Through(At(disc, 0), Tip(3, 20));
+            yield return ("loft-to-a-point", Graph.Of(disc, through, N("op.loft", ("sections", Ref(through)))));
+            disc = Round(20);
+            through = Through(Tip(0, -20), At(disc, 0));
+            yield return ("loft-from-a-rounded-nose", Graph.Of(disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("square")))));
+
+            var (wide, narrow) = (Round(20), Round(6));
+            through = Through(At(wide, 0), At(wide, 20), At(narrow, 24));
+            yield return ("loft-that-doesnt-bulge", Graph.Of(wide, narrow, through, N("op.loft", ("sections", Ref(through)), ("between", Choice("no-bulge")))));
+
+            // Joined at named points (step 12c): a corner named in its sketch, and one named by the edges that meet there on
+            // a scaled sketch, which has lost the names of the one it was made of.
+            var (low, high) = (Named(20, "a: name l0.start"), Named(30, "a: name l1.start"));
+            var scaled = N("op.scale", ("shape", Ref(high)), ("factor", new Literal(new NumberValue(2, Dimension.None))));
+            var corner = N("sketch.name-point", ("sketch", Ref(scaled)), ("name", new Literal(new TextValue("a"))),
+                ("corner", new Selector(Core.Selection.Selects.Edges, Ref(scaled), Core.Selection.SelectorSteps.Parse(".Numbered(0, 1)"), null)));
+            through = Through(At(low, 0), At(corner, 20));
+            yield return ("loft-at-named-points", Graph.Of(low, high, scaled, corner, through, N("op.loft", ("sections", Ref(through)), ("joins", Choice("named")))));
+
+            static Node Named(double width, string name) => Core.Sketching.SketchNodes.Create(string.Join('\n', $"line l0 (0, 0) ({width}, 0)",
+                $"line l1 ({width}, 0) ({width}, 10)", $"line l2 ({width}, 10) (0, 10)", "line l3 (0, 10) (0, 0)", name));
         }
 
         {
@@ -1770,6 +1922,38 @@ public sealed class FileCompatibilityTests
         }
 
         {
+            // Faces to split along that don't join (docs/kerf-features.md, step 1).
+            var box = Box();
+            var plate = N("part.box", ("length", Mm(100)), ("width", Mm(100)), ("height", Mm(2)));
+            yield return ("split-by-faces-apart", Graph.Of(box, plate, N("op.split", ("shape", Ref(box)), ("plane", Sel.Faces(Ref(plate), ".Near(0, 0, 1, 2)")),
+                ("keep", new Literal(new ChoiceValue("both"))))));
+        }
+
+        {
+            // A face that lies along the way a Thicken to one side goes (docs/kerf-features.md, step 3).
+            var box = Box();
+            yield return ("thicken-with-no-side", Graph.Of(box, N("op.thicken", ("faces", Sel.Faces(Ref(box), ".GroupBy(Axis.X).Last()")), ("thickness", Mm(2)),
+                ("direction", new Literal(new ChoiceValue("one-side"))), ("result", new Literal(new ChoiceValue("new"))))));
+        }
+
+        // A sphere with nothing between its latitudes (docs/kerf-features.md, step 4).
+        yield return ("sphere-between-no-latitudes", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from", Deg(45)), ("to", Deg(10)))));
+
+        // What an Extrude up to the next face, and a slanted one, can't do (docs/kerf-features.md, step 2).
+        {
+            var sketch = Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle);
+            Literal Choice(string key) => new(new ChoiceValue(key));
+            var box = Box();
+            yield return ("extrude-up-to-next-of-nothing", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", Choice("up-to-next")), ("result", Choice("new")))));
+            yield return ("extrude-up-to-next-half-inside", Graph.Of(box, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", Choice("up-to-next")), ("of", Ref(box)),
+                ("result", Choice("new")))));
+            yield return ("extrude-slanted-in-its-plane", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("direction", Choice("slanted")),
+                ("along", new Literal(AxisValue.Named("X")!)))));
+            yield return ("extrude-slanted-and-tapered", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("direction", Choice("slanted")),
+                ("taper", Deg(5)))));
+        }
+
+        {
             var box = Box();
             yield return ("shell-too-thick", Graph.Of(box, N("op.shell", ("openings", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).Last()")),
                                                              ("thickness", Mm(16)), ("side", new Literal(new ChoiceValue("inside"))))));
@@ -2044,6 +2228,74 @@ public sealed class FileCompatibilityTests
             yield return ("plane-between-faces-not-parallel", Graph.Of(box, N("plane.between", ("faces", Faces(box, ".Numbered(0, 2)")))));
             box = Box();
             yield return ("plane-between-one-face", Graph.Of(box, N("plane.between", ("faces", Faces(box, ".GroupBy(Axis.Z).Last()")))));
+
+            // Points and curves in space (docs/kerf-features.md, steps 10 and 11): each refusal and warning.
+            {
+                static Argument Points(params (double X, double Y, double Z)[] points) => new ArgumentList([.. points.Select(p => (Argument)Kerf.Swarf.Core.Operations.Literals.Vector(p.X, p.Y, p.Z))]);
+                static Argument At(double x, double y, double z) => Kerf.Swarf.Core.Operations.Literals.Vector(x, y, z);
+                static Selector Edges(Node of, string steps) => Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(steps), Ref(of));
+                var block = Box();
+                yield return ("curve-of-edges-apart", Graph.Of(block, N("curve.of-edges", ("edges", Edges(block, ".ParallelTo(Axis.Z)")))));
+                yield return ("point-past-an-edges-end", Graph.Of(block, N("point.along", ("curve", Edges(block, ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")),
+                    ("measured", Choice("distance")), ("distance", new Literal(new NumberValue(1000, Dimension.Length))))));
+                var post = N("part.cylinder", ("diameter", new Literal(new NumberValue(8, Dimension.Length))), ("height", new Literal(new NumberValue(30, Dimension.Length))));
+                Node Meets(Node line, string steps) => N("point.meeting", ("curve", Ref(line)), ("face", Faces(post, steps)));
+                var through = N("curve.line", ("start", At(-20, 0, 15)), ("end", At(20, 0, 15)));
+                yield return ("point-where-a-line-meets-a-face-twice", Graph.Of(post, through, Meets(through, ".Where(GeomType.Cylinder)")));
+                yield return ("point-where-a-line-misses-a-face", Graph.Of(post, through, Meets(through, ".GroupBy(Axis.Z).Last()")));
+                var touching = N("curve.line", ("start", At(-20, 4, 15)), ("end", At(20, 4, 15)));
+                yield return ("point-where-a-line-touches-a-face", Graph.Of(post, touching, Meets(touching, ".Where(GeomType.Cylinder)")));
+                var flush = N("curve.line", ("start", At(-20, 0, 30)), ("end", At(20, 0, 30)));
+                yield return ("point-where-a-line-lies-in-a-face", Graph.Of(post, flush, Meets(flush, ".GroupBy(Axis.Z).Last()")));
+                yield return ("polyline-of-one-point", Graph.Of(N("curve.polyline", ("points", Points((0, 0, 0))))));
+                yield return ("polyline-with-a-point-twice", Graph.Of(N("curve.polyline", ("points", Points((0, 0, 0), (9, 0, 0), (9, 0, 0))))));
+                yield return ("polyline-that-crosses-itself", Graph.Of(N("curve.polyline", ("points", Points((0, 0, 0), (20, 20, 0), (20, 0, 0), (0, 20, 0))))));
+                yield return ("spline-that-sets-off-backwards", Graph.Of(N("curve.spline", ("points", Points((0, 0, 0), (10, 0, 0))), ("ends", Choice("leaves")), ("leaves", At(-1, 0, 0)))));
+
+                // What a rule took is not what it took when the node was made: a rim that turned over, and a line made
+                // shorter, so that it meets the post once and not twice. Each settled as made, then edited.
+                static Graph Settled(Graph made) => Selectors.Filled(made, new Evaluator(), CancellationToken.None).GetAwaiter().GetResult();
+                static Argument Degrees(double d) => new Literal(new NumberValue(d, Dimension.Angle));
+                var lying = N("op.rotate", ("shape", Ref(post)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", Degrees(89)));
+                var rim = Settled(Graph.Of(post, lying, N("point.along", ("curve", Edges(lying, ".GroupBy(Axis.Y).Last()")), ("measured", Choice("part")),
+                    ("part", new Literal(new NumberValue(0.25, Dimension.None))))));
+                yield return ("point-on-a-rim-that-turned-over", rim.Replace(rim[lying.Id].WithArgument("angle", Degrees(91))));
+                var last = Settled(Graph.Of(post, through, Meets(through, ".Where(GeomType.Cylinder)").WithArgument("which", Choice("last"))));
+                yield return ("point-where-a-line-no-longer-meets-a-face-twice", last.Replace(last[through.Id].WithArgument("end", At(0, 0, 15))));
+                yield return ("spline-along-no-direction", Graph.Of(N("curve.spline", ("points", Points((0, 0, 0), (10, 0, 0))), ("ends", Choice("arrives")), ("arrives", At(0, 0, 0)))));
+            }
+
+            // A loft's ends (step 12a): faces its section isn't beside, too heavy a weight, a point asked to carry on faces.
+            {
+                static Node At(Node sketch, double height) => N("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneAt(height)));
+                static Node Through(params Node[] items) => N("value.list").WithBlocks(Block.Of("items", items));
+                static Argument PlaneAt(double height) => height == 0 ? new Literal(PlaneValue.Named("XY")!)
+                    : new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XY")!)), ("distance", Mm(height))));
+                box = Box();
+                var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
+                var through = Through(At(disc, 10), At(disc, 30));
+                yield return ("loft-off-its-faces", Graph.Of(box, disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("tangent")),
+                    ("start-faces", Faces(box, ".GroupBy(Axis.Z)[1]")))));
+
+                var sheet = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+                through = Through(At(sheet, 0), At(sheet, 20));
+                yield return ("loft-too-heavy-a-weight", Graph.Of(sheet, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("square")),
+                    ("start-taper", new Literal(new NumberValue(60, Dimension.Angle))), ("start-weight", Count(10)))));
+
+                box = Box();
+                disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
+                through = Through(At(disc, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(20))));
+                yield return ("loft-carrying-on-at-a-point", Graph.Of(box, disc, through, N("op.loft", ("sections", Ref(through)), ("end", Choice("tangent")),
+                    ("end-faces", Faces(box, ".GroupBy(Axis.Z)[1]")))));
+
+                // At named points (step 12c), a name on one section and not on the other; and a name on a point that is no part
+                // of its sketch.
+                static Node Square(string more) => Core.Sketching.SketchNodes.Create(Core.Sketching.Drawing.Rectangle + "\n" + more);
+                var (named, plain) = (Square("a: name bottom.start"), Square(""));
+                through = Through(At(named, 0), At(plain, 20));
+                yield return ("loft-with-a-name-missing", Graph.Of(named, plain, through, N("op.loft", ("sections", Ref(through)), ("joins", new Literal(new ChoiceValue("named"))))));
+                yield return ("name-on-a-point-off-its-sketch", Graph.Of(Square("point mid (20, 10) construction\na: name mid")));
+            }
 
             // An axis along no direction.
             yield return ("axis-along-no-direction", Graph.Of(N("axis.along", ("point", By(0)), ("direction", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0)))));

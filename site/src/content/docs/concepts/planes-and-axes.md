@@ -1,6 +1,6 @@
 ---
-title: Planes and axes
-description: Mirror about a face, turn about a hole, sketch on a face or a work plane. What a plane or an axis can be, and how a face stands for one.
+title: Planes, axes and points
+description: Mirror about a face, turn about a hole, sketch on a face or a work plane, take a point from an edge. What a plane, an axis or a point can be, and how a face stands for one.
 sidebar:
   order: 7
 ---
@@ -76,6 +76,50 @@ line a negative Spacing.
 What can't stand for one is an error that says what it was given: a curved face where a plane goes, several faces, a
 circle's edge where an axis goes, a ball's face where an axis goes. A face or an edge that a change further up removed
 is its selector's error, never quietly replaced by a standard plane or axis.
+
+## Points taken from the model
+
+A point is three lengths from the model's origin. You can type one, or take it from geometry with a node, so it follows
+the model as it changes. Choose the node wherever a point goes: a [Hole](/swarf/reference/operations/features/op-hole/)'s
+At, a [Move](/swarf/reference/operations/placing/op-move/), an axis through a point, or a point of a
+[curve](/swarf/how-to/sweep-a-pipe-or-a-spring/). The view marks it with a ball while the node is selected.
+
+- **[Point along a curve](/swarf/reference/operations/planes-and-axes/point-along/):** pick an edge, or choose a curve or a
+  sketch. **Part** 0.5 is half way along its length; or set **Measured** to **A distance** from the start.
+- **[Point where a curve meets a face](/swarf/reference/operations/planes-and-axes/point-meeting/):** pick an edge or choose
+  a curve, then the face. If it meets the face more than once, the node is an error that lists the places, numbered from
+  the curve's start. Set **Which** to the first, the last, or a number. A curve lying in the face is refused, as it has no
+  one point there. One that only touches the face gives the point, with a warning.
+
+**Where a curve starts:** a curve or an open sketch starts where it was made or drawn from. An edge picked on a solid
+starts at its lower end; a level one, at the end towards −X, or else −Y. A closed loop starts at its point furthest towards
++X and runs anticlockwise seen from above. **From the other end** measures the other way.
+
+**If an edit changes that,** the node says so. Tip a sloping edge the other way, and its lower end is its other end. Make a
+bracket's lower arm longer than its upper, and the loop round it starts at the lower arm's corner. Add a wall before the place
+you chose, and the second meeting is another one. The node still gives the point by its rule, with a warning that says
+where it was and where it is. If it's right, click **Remember where it starts** (or **Remember this place**) in the
+inspector. If not, turn on **From the other end**, or choose another place with **Which**.
+
+Moving a part, or changing its size, doesn't set this off unless the start really is another corner. Turning a part often does
+move it: a box's top starts at another of its corners after a quarter or a half turn.
+
+**Sometimes it can't tell,** and says that too. Swarf knows a corner by the part's edges, and some edits number those afresh: a hole
+added, a sketch's points listed in another order, a part made another way. While the curve lies just where it did, nothing is said. Once the
+part is resized too, in the same edit or a later one, the warning says that whether the start is the same can't be told. A corner rounded
+may say so at once. It stays until you look and click **Remember where it starts**, or put the part back.
+
+**What it doesn't see:**
+
+- A round edge has no corners. Spin a pin about its own axis, and its rim still starts at the point furthest towards +X.
+- A rectangular plate turned by half and then drilled, or remade another way, lies just where the old one did, and then nothing is said. (The turn
+  alone is.)
+- A zigzag of typed points, moved along by a little more than its own spacing, crosses the face at the next tooth. Swarf takes it for the
+  same tooth.
+- Where a curve meets a face more than 256 times, Swarf warns only if the number of places changes, or the number you chose. Check
+  the place yourself after an edit.
+- Edges given straight to a Sweep or a Pattern along a path aren't remembered this way. Put a
+  [Curve from edges](/swarf/reference/operations/curves/curve-of-edges/) between them, and it is.
 
 ## How a face stands for a plane
 

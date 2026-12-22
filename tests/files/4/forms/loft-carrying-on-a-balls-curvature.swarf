@@ -1,0 +1,251 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "cq2m7w2gs2",
+      "operation": "part.sphere",
+      "arguments": {
+        "diameter": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "rukbb5nw6d",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "ma5ayv4u2w",
+              "name": "circle",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 8,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "27cw9yjbb5",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "ma5ayv4u2w"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "rxmmhvubjv",
+              "name": "diameter",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "ma5ayv4u2w"
+                },
+                "value": {
+                  "number": 16,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "p6nshxpche",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "bk2aa9u7aw",
+              "name": "circle",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 5,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "3cmek9cdqn",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "bk2aa9u7aw"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "uhktq4idcu",
+              "name": "diameter",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "bk2aa9u7aw"
+                },
+                "value": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pssnvidzda",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "z7e4gh7k3n",
+              "operation": "sketch.place",
+              "arguments": {
+                "sketch": {
+                  "node": "rukbb5nw6d"
+                },
+                "plane": {
+                  "call": "plane.offset",
+                  "arguments": {
+                    "plane": {
+                      "plane": "XY"
+                    },
+                    "distance": {
+                      "number": 6,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "qi7t4rafkm",
+              "operation": "sketch.place",
+              "arguments": {
+                "sketch": {
+                  "node": "p6nshxpche"
+                },
+                "plane": {
+                  "call": "plane.offset",
+                  "arguments": {
+                    "plane": {
+                      "plane": "XY"
+                    },
+                    "distance": {
+                      "number": 20,
+                      "unit": "mm"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cbktkqfukj",
+      "operation": "op.loft",
+      "arguments": {
+        "sections": {
+          "node": "pssnvidzda"
+        },
+        "start": {
+          "choice": "curvature"
+        },
+        "start-faces": {
+          "select": "faces",
+          "of": {
+            "node": "cq2m7w2gs2"
+          },
+          "steps": [],
+          "expect": {
+            "count": 1,
+            "types": [
+              "sphere"
+            ],
+            "shape": {"centre": [0, 0, 0], "size": [20, 20, 20], "mean": [0, 0, 0]},
+            "elements": [
+              {"type": "sphere", "at": [0, 0, 10], "size": [20, 20, 20], "measure": 1256.6371, "facing": [[0, 0, 1]]}
+            ]
+          }
+        },
+        "try-for": {
+          "choice": "2-minutes"
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "cq2m7w2gs2"
+        }
+      }
+    }
+  ]
+}

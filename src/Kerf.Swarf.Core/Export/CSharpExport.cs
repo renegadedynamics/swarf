@@ -142,6 +142,15 @@ public static class CSharpExport
             parts.Add($"Box = {X(box)}");
         }
 
+        if (e.Places is { } places)
+        {
+            parts.Add($"Places = [{string.Join(", ", places.Select(A))}]");
+            parts.Add($"Chosen = {e.Chosen.ToString(CultureInfo.InvariantCulture)}");
+            parts.Add($"Run = [{string.Join(", ", e.Run.Select(n => n.ToString(CultureInfo.InvariantCulture)))}]");
+            parts.Add($"Corners = [{string.Join(", ", e.Corners.Select(A))}]");
+            parts.Add($"On = [{string.Join(", ", e.On.Select(o => $"({o.Edge.ToString(CultureInfo.InvariantCulture)}, {N(o.Part)})"))}]");
+        }
+
         if (e.FrameX is { } frameX && e.FrameNormal is { } frameNormal)
         {
             parts.Add($"FrameX = {A(frameX)}");
@@ -243,6 +252,13 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // Names on a sketch's points (step 12c of docs/kerf-features.md), put where Swarf puts them, by its own code. The loft
+        // that joins by them finds them itself.
+        if (Calls("PointNames."))
+        {
+            Nested("Kerf.Swarf.Core.Sketching.PointNames.cs", "PointNames", "Names on a sketch's points, for a loft to join by (C9): Swarf's own code, as Swarf runs it.");
+        }
+
         // A sketch's patterns and offsets (C20): Swarf's own code, which works their geometry out.
         if (Calls("SketchDerived."))
         {
@@ -254,6 +270,24 @@ public static class CSharpExport
         {
             Nested("Kerf.Swarf.Core.Operations.FeatureDepth.cs", "FeatureDepth",
                 "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
+        }
+
+        // Whether a curved face turns back, which Up to the next face proves.
+        if (Calls("Overhangs."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Overhangs.cs", "Overhangs", "Whether a curved face turns back on itself, proved from its control points (C9).");
+        }
+
+        // A Split, and a Thicken to one side (docs/kerf-features.md, steps 1 and 3).
+        if (Calls("FaceRules."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FaceRules.cs", "FaceRules", "Swarf's rules for a Split, and a Thicken of faces to one side (C9).");
+        }
+
+        // Part of a sphere (docs/kerf-features.md, step 4).
+        if (Calls("PartTurns."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.PartTurns.cs", "PartTurns", "Part of a sphere, its axis kept on Z (C9).");
         }
 
         // Threads (phase 3): their form, the tool that cuts them and its checks, Swarf's own code.
@@ -277,15 +311,28 @@ public static class CSharpExport
         }
 
         // An import's helpers (D19): only those the code calls.
-        if (Calls("ImportedStep(", "ImportedFreeCad(", "ImportedStl(", "MeshSolid(", "MeshAsSolid(", "SolidsOf(", "SolidIfMesh(", "Mended(", "DrawingRegions(", "DrawingUnited("))
+        if (Calls("ImportedStep(", "ImportedBrep(", "ImportedFreeCad(", "ImportedStl(", "MeshSolid(", "MeshAsSolid(", "SolidsOf(", "SolidIfMesh(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
             Group("Imported", "What an import makes of its file, as the import's node makes it (D19).", ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
+        }
+
+        // A BREP read as the node reads it: Swarf's own reader (BrepFile), before the bounds and the count it takes from the
+        // FreeCAD reader's.
+        if (Calls("BrepFile."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.BrepFile.cs", "BrepFile", "A BREP file's solids (C9, C28): Swarf's own reader, as Swarf runs it.");
         }
 
         // A FreeCAD document read as the node reads it: Swarf's own reader (FreeCadDocument).
         if (Calls("FreeCadDocument."))
         {
             Nested("Kerf.Swarf.Core.Imports.FreeCadDocument.cs", "FreeCadDocument", "A FreeCAD document's final solids (C9, C28): Swarf's own reader, as Swarf runs it.");
+        }
+
+        // What is so of any exact file's solids (ExactSolids): those inside out turned round, what isn't a solid counted.
+        if (Calls("ExactSolids."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.ExactSolids.cs", "ExactSolids", "An exact file's solids, one inside out turned round (C9, C28): Swarf's own code, as Swarf runs it.");
         }
 
         // The one rule for a body's name from a file (ImportNames), where the code reads a file whose bodies it names: a
@@ -319,6 +366,18 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
         }
 
+        // The rules of points and curves in space: Swarf's own code, as Swarf runs it.
+        if (Calls("SpaceCurves."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.SpaceCurves.cs", "SpaceCurves", "Swarf's rules for points and curves in space (C9): where a curve starts, which way it goes.");
+        }
+
+        // Loft's rules: Swarf's own code, as Swarf runs it.
+        if (Calls("Lofts."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Lofts.cs", "Lofts", "Swarf's rules for a loft (C9): which sections are points, which way a direction runs, and whether each end is as asked.");
+        }
+
         // Place against's rules: Swarf's own code, as Swarf runs it.
         if (Calls("Placing."))
         {
@@ -340,12 +399,6 @@ public static class CSharpExport
         if (booleans)
         {
             Nested(solids, "Booleans", "Swarf's checks of a join, a cut or an intersection of solids (C9, D13).");
-        }
-
-        // A number's checks where the code works it out, a pattern's count, and what Kerf refuses with no code (Draft, Loft).
-        if (Calls("Checks."))
-        {
-            Nested("Kerf.Swarf.Core.Operations.Checks.cs", "Checks", "The node's checks of what it is given, where the program works it out (C9).");
         }
 
         // Swarf's own selector steps (D5).
@@ -374,7 +427,7 @@ public static class CSharpExport
                 // that the selector has a rule, always holds here: one with none isn't exported.
                 var full = body.Cases.Count >= CaseMap.Most ? $", {StringLiteral(body.Cases.Last!)}" : "";
                 remembered.Append($"        // {Said(where)}: what it selected for each call and pass, by Swarf's way to it\n");
-                remembered.Append($"        public static readonly Instance.Cases Selection{i + 1} = new(\"{(body.Selects == Selects.Edges ? "edges" : "faces")}\"{full})");
+                remembered.Append($"        public static readonly Instance.Cases Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full})");
                 if (cases.Count == 0)
                 {
                     remembered.Append(";\n");
@@ -396,7 +449,7 @@ public static class CSharpExport
 
         // Which call and pass the code is in, as Swarf keys its cases (C14), and the checks that read it: Swarf's own code.
         // By its entry points: "Instance." alone is also a word of Swarf's own source written above (a comparer's Instance).
-        if (Calls("Instance.Call(", "Instance.Entered(", "Instance.Pass(", "Instance.Checked(", "Instance.NothingRemembered(", "Instance.Cases "))
+        if (Calls("Instance.Call(", "Instance.Entered(", "Instance.Pass(", "Instance.Checked(", "Instance.NothingRemembered(", "Instance.Cases ", "Instance.CheckedPlaces(", "Instance.NoPlacesRemembered("))
         {
             Nested("Kerf.Swarf.Core.Selection.Instance.cs", "Instance",
                 "Which call of a function and which pass of a loop the code is in, by the node ids Swarf keys a selector's cases by (C14), so each is checked against its own.");
@@ -406,6 +459,13 @@ public static class CSharpExport
         {
             Nested("Kerf.Swarf.Core.Selection.Expectation.cs", "Selections",
                 "Swarf's comparison of a selection with what its selector selected when made (C9, D6), as Swarf runs it.");
+        }
+
+        // A number's checks where the code works it out, a pattern's count, and what Kerf refuses with no code (Draft, Loft):
+        // after the comparison of selections, which takes a point on a face by them.
+        if (Calls("Checks."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Checks.cs", "Checks", "The node's checks of what it is given, where the program works it out (C9).");
         }
 
         // The face's frame and the axes' helpers (D10).
@@ -466,8 +526,8 @@ public static class CSharpExport
     /// program names may share (a test holds it).</summary>
     public static readonly IReadOnlyList<string> HelperClasses =
     [
-        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "Lettering", "AlongAPath", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -478,7 +538,7 @@ public static class CSharpExport
         ["HolePlaces"] = ["HoleLocations", "ThroughDepth", "Drilled"],
         ["Places"] = ["GroupPlace"],
         ["ModelEdges"] = ["SketchEdge", "SketchModelEdge"],
-        ["Imported"] = ["ImportedStep", "ImportedFreeCad", "ImportedStl", "MeshSolid", "MeshAsSolid", "SolidsOf", "SolidIfMesh", "Mended", "DrawingRegions", "DrawingUnited"],
+        ["Imported"] = ["ImportedStep", "ImportedBrep", "ImportedFreeCad", "ImportedStl", "MeshSolid", "MeshAsSolid", "SolidsOf", "SolidIfMesh", "Mended", "DrawingRegions", "DrawingUnited"],
         ["Steps"] = ["EdgesOf", "OuterEdgesOf", "HoleEdgesOf", "Chain", "Near", "MadeBy", "MadeEdges", "MadeFaces", "Maker"],
         ["Frames"] = ["FaceFrame", "FaceCentre", "EdgeAxis", "FaceAxis", "AxisThrough", "SketchAxis", "FramePlaced", "FrameMoved", "FrameTurned", "OnePlane",
                       "PlaneBetween", "AxisAlong", "DirectionOf"],
@@ -1049,7 +1109,7 @@ public static class CSharpExport
                 "sketch.chamfer-corners" or "sketch.hull" or "sketch.line-to-shape" => Of("sketch"),
                 "sketch.full-round" => Of("edge"),
                 "select.edges" => Of("select"),
-                "sketch.round-corners" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
+                "sketch.round-corners" or "sketch.name-point" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
                 "op.offset" => Of("shape"),
                 "op.join" or "op.cut" or "op.intersect" => Of("target") is { } f && Of("tool") is { } t ? $"OnePlane({f}, {t})" : null,
                 _ => null,
@@ -1170,6 +1230,11 @@ public static class CSharpExport
 
             return false;
         }
+
+        // Whether any sketch in the graph has a named point.
+        private bool Named => _named ??= _graph.EveryNode().Any(n => n.Operation is "sketch.name-point" or Sketching.SketchNodes.RelationPrefix + Sketching.SketchNodes.NameKind);
+
+        private bool? _named;
 
         private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
 
@@ -1528,16 +1593,16 @@ public static class CSharpExport
                     return;
                 }
 
-                if (drawing.Points.Count == 0 && drawing.Loose.Count == 0)
+                if (drawing.Points.Count == 0 && drawing.Loose.Count == 0 && drawing.PointsNamed.Count == 0)
                 {
                     s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent, Edge, held, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
                     return;
                 }
 
-                // Its points need the solution as well as its faces, so the solution is held first.
+                // Its points, and its points' names, need the solution as well as its faces, so the solution is held first.
                 var solved = Unique(id + "Solved", numberFirst: false);
                 s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent, Edge, held)).AppendLine(";");
-                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpWithPoints(solved, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
+                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpNamed(drawing.CSharpWithPoints(solved, Sketching.SketchNodes.EveryClosedPath(node)), solved))).AppendLine(";");
                 return;
             }
 
@@ -1880,6 +1945,12 @@ public static class CSharpExport
                         _ => throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which sketch this edge is of."),
                     };
                 }
+                else if (operation.Takes.Contains(parameter.Name) && given.Shape.IsSelection)
+                {
+                    // What a curve's start, or its meetings, are remembered of: a solid or a sketch, whichever it is.
+                    shapes[parameter.Name] = given.Shape.Carried ? $"{Wrapped(given.Expression)}.Of"
+                        : given.Shape.Of ?? throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which shape this selection is of.");
+                }
             }
 
             // The planes of the sketches it is given, where the export follows them (a Plane of a sketch's, an Axis of a sketch's).
@@ -1898,8 +1969,41 @@ public static class CSharpExport
                 throw new ExportException(apart.Code, $"{where}: {apart.Message}");
             }
 
-            return operation.Export(new ExportInputs(expressions, literals, shapes, kinds).WithFrames(frames));
+            var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks }.WithFrames(frames));
+
+            // A step that makes a new sketch of one whose points are named says which names it dropped, as the node does. Only in
+            // a graph with names, and not for the steps that only place a sketch, which keep them: the rest read as they did.
+            if (makes == ValueKind.Sketch && Named && operation.Id is not ("sketch.place" or "op.move" or "op.rotate" or "sketch.name-point"))
+            {
+                var given = operation.Parameters.Where(p => kinds.GetValueOrDefault(p.Name) is ValueKind.Sketch or ValueKind.List && arguments.GetValueOrDefault(p.Name) is not (null or Graphs.Literal))
+                                                .Select(p => expressions[p.Name]).Distinct().ToList();
+                return given.Count == 0 ? export : $"PointNames.Kept({export}, {string.Join(", ", given)})";
+            }
+
+            return export;
         }
+
+        // The check of what a node's rule takes against what the node remembers (Node.Taken), as a selection's is written: given
+        // what it took, as C#. One record of it, however many times the node is written (once for each case of a driven choice).
+        private Func<string, string> Taking(Selector taken, Context context, string where)
+        {
+            var inBlock = context.Inputs is not null || context.Loops.Count > 0;
+            if (!inBlock && taken.Expect is null)
+            {
+                return took => $"Instance.NoPlacesRemembered({took[..took.IndexOf(',', StringComparison.Ordinal)]})";
+            }
+
+            if (!_takings.TryGetValue(taken, out var number))
+            {
+                Remembered.Add(inBlock ? ($"{where}: what it took", null, taken) : ($"{where}: what it took", taken.Expect, null));
+                _takings[taken] = number = Remembered.Count;
+            }
+
+            return took => $"{(inBlock ? "Instance" : "Selections.Expectation")}.CheckedPlaces({took}, Remembered.Selection{number})";
+        }
+
+        private readonly Dictionary<Selector, int> _takings = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
         /// A number an operation takes that the code works out as it runs (a parameter of Build, an expression, a function's
@@ -2083,6 +2187,8 @@ public static class CSharpExport
             var items = Items(value);
             return (value, (parameter.Kind, value.Shape.Kind) switch
             {
+                // Where the faces may be cut along as they are, the operation's own C# tells one flat face from the rest.
+                (ValueKind.Plane, ValueKind.Faces) when parameter.TakesFaces => (items, value.Shape),
                 (ValueKind.Plane, ValueKind.Faces) => ($"FaceFrame({items})", new Shape(ValueKind.Plane)),
                 (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items})", new Shape(ValueKind.Axis)),
                 (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items})", new Shape(ValueKind.Axis)),
@@ -2250,6 +2356,14 @@ public static class CSharpExport
                     }
 
                     return (expression, shape);
+                }
+
+                case ArgumentList list:
+                {
+                    // Written in item by item (a polyline's points): the list a loop would build, of the same items.
+                    var items = list.Items.Select((item, k) => Value(item, false, context, nodes, index, $"{where}, item {k + 1}")).ToList();
+                    var kinds = items.Select(i => i.Shape).Distinct().ToList();
+                    return ($"ImmutableList.Create<object>({string.Join(", ", items.Select(i => i.Expression))})", new Shape(ValueKind.List, Item: kinds.Count == 1 ? kinds[0] : Shape.Unknown));
                 }
 
                 case Call c:

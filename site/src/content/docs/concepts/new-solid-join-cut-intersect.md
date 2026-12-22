@@ -52,6 +52,36 @@ When the result is Cut or Intersect, the distance is a **depth**: the extrusion 
 faces' outward direction, or into the face a sketch is drawn on. So "Cut, 4 mm" on a top face makes a pocket 4 mm
 deep. A negative distance goes the other way, and a distance of zero is an error, since nothing would be made.
 
+## How far an Extrude goes
+
+Extrude's **Extent** says how far:
+
+- **One way** and **Symmetric** go a Distance.
+- **Up to a face** goes to the one face you pick.
+- **Up to the next face** goes until it meets a solid, or, if it starts inside one, until it comes out. **Up to the last
+  face** goes to where that solid ends for good. The solid is the Target, or another one you choose for **Of**; a new
+  solid has no Target, so it needs **Of**.
+- **Through** cuts right through the target.
+
+For the next and the last face, each part of the sketch stops where it meets the solid itself. Under a shelf that covers
+half of it, one half stops at the shelf and the other goes on to what is above. A pocket cut up to the next face from the
+top of a block stops at a hole across it only where it comes down on the hole: past the hole's sides, it goes on to where
+it comes out of the block.
+
+The solid must lie across the whole of the sketch's path; if part of the sketch would go past it, the node says so.
+
+A few overhangs on the way to the next face can't be worked round, such as a ring standing on edge, or a smooth lump that
+hangs down. The node then says which face is in the way. If the extrusion may go on past it, choose Up to the last face, which
+looks only at where the solid ends. Now and then a curved face turns back by next to nothing, or Swarf can't be sure that
+it doesn't: it makes the solid, and a warning says which, and asks you to check it.
+
+Working round overhangs may take a while on a busy solid. **Try for**, under **More options**, says how long to go on: 20
+seconds unless you choose longer. If it runs out, the node says so, and nothing is shown. A busy computer
+takes longer, so when it is quieter, press **Try again** under the error.
+
+Under **More options**, **Direction** can be **Slanted**: the extrusion leans over along an axis you choose, and its
+Distance is measured along the slant, so it stands less high than it is long.
+
 ## When it doesn't do what you meant
 
 Each of these is a **warning** on the node, not a quiet result:

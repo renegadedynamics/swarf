@@ -34,6 +34,10 @@ public interface IWorkspace
     /// None for the graph open in the app, whose files a new import keeps in the document or by its full path.</summary>
     string? Folder => null;
 
+    /// <summary>Whether each call works its file out afresh, so that asking again tries again what ran out of time
+    /// (C12): so for a file, not for the graph open in the app, whose store remembers the last try.</summary>
+    bool Afresh => false;
+
     /// <summary>What the store says of something it did without being asked (<see cref="AppStore.Noticed"/>: sketches given
     /// the snapshot they owed), for a tool call during which it happened to say in its reply (<see cref="AssistantTools.Noting"/>).
     /// None where the workspace has no store of its own.</summary>
@@ -115,6 +119,8 @@ public sealed class FileWorkspace : IWorkspace
 
     /// <summary>The file's folder (<see cref="IWorkspace.Folder"/>), set by <see cref="GraphFiles.Work(string, Func{FileWorkspace, Task{string}}, string?, CancellationToken)"/>.</summary>
     public string? Folder { get; set; }
+
+    public bool Afresh => true;
 
     public Registry Registry => _store.Registry;
 

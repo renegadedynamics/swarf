@@ -26,7 +26,7 @@ public sealed class ChainTests
         ["op.mirror"] = ("shape", "shape", "target"), ["op.pattern-line"] = ("shape", "shape", "target"), ["op.pattern-circle"] = ("shape", "shape", "target"),
         ["op.pattern-path"] = ("shape", "shape", "target"),
         ["op.offset"] = ("shape", "shape", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
-        ["sketch.place"] = ("sketch", "sketch", "-"),
+        ["sketch.place"] = ("sketch", "sketch", "-"), ["sketch.name-point"] = ("sketch", "sketch", "-"),
         // Fillet, Chamfer, Shell, Draft.
         ["op.fillet"] = ("edges", "edges", "-"), ["op.chamfer"] = ("edges", "edges", "-"), ["op.shell"] = ("openings", "openings", "-"), ["op.draft"] = ("faces", "faces", "-"),
         // Place against: its face is its lead and its base, the solid placed, as a fillet's edges are.
@@ -53,13 +53,15 @@ public sealed class ChainTests
         // Primitives, Sketch, Text, Helix, Number, Vector, groups and lists: sources.
         ["part.box"] = ("-", "-", "-"), ["part.cylinder"] = ("-", "-", "-"), ["part.sphere"] = ("-", "-", "-"), ["part.cone"] = ("-", "-", "-"),
         ["part.torus"] = ("-", "-", "-"), ["part.wedge"] = ("-", "-", "-"), ["sketch.drawn"] = ("-", "-", "-"), ["sketch.text"] = ("-", "-", "-"),
-        ["import.step"] = ("-", "-", "-"), ["import.freecad"] = ("-", "-", "-"), ["import.mesh"] = ("-", "-", "-"), ["import.drawing"] = ("-", "-", "-"), ["mesh.solid"] = ("mesh", "-", "-"), ["import.image"] = ("-", "-", "-"),
+        ["import.step"] = ("-", "-", "-"), ["import.freecad"] = ("-", "-", "-"), ["import.brep"] = ("-", "-", "-"), ["import.mesh"] = ("-", "-", "-"), ["import.drawing"] = ("-", "-", "-"), ["mesh.solid"] = ("mesh", "-", "-"), ["import.image"] = ("-", "-", "-"),
         ["curve.helix"] = ("-", "-", "-"), ["value.number"] = ("-", "-", "-"), ["value.boolean"] = ("-", "-", "-"), ["value.choice"] = ("-", "-", "-"), ["value.vector"] = ("-", "-", "-"),
         ["value.group"] = ("-", "-", "-"), ["value.list"] = ("-", "-", "-"),
         // Planes and axes (D10): sources too, though made of faces and edges.
         ["plane.offset"] = ("-", "-", "-"), ["plane.of-face"] = ("-", "-", "-"), ["axis.of-edge"] = ("-", "-", "-"),
         ["axis.of-face"] = ("-", "-", "-"), ["axis.through"] = ("-", "-", "-"), ["plane.between"] = ("-", "-", "-"), ["plane.of-sketch"] = ("-", "-", "-"),
         ["axis.along"] = ("-", "-", "-"), ["axis.of-sketch"] = ("-", "-", "-"),
+        ["point.along"] = ("-", "-", "-"), ["point.meeting"] = ("-", "-", "-"),
+        ["curve.line"] = ("-", "-", "-"), ["curve.polyline"] = ("-", "-", "-"), ["curve.spline"] = ("-", "-", "-"), ["curve.of-edges"] = ("-", "-", "-"),
     };
 
     [Fact]

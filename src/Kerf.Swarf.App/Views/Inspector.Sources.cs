@@ -121,6 +121,7 @@ public sealed partial class Inspector
     private Source? Current(List<Source> sources, Argument? argument) => argument switch
     {
         Literal => sources.FirstOrDefault(x => x.Label == "A value"),
+        ArgumentList => sources.FirstOrDefault(x => x.Label == PointsHere),
         // A vector written in is a value, three numbers (D9).
         Call c when Literals.IsVector(c) => sources.FirstOrDefault(x => x.Label == "A value"),
         Selector => sources.FirstOrDefault(x => x.Label == "A selector"),
@@ -135,8 +136,9 @@ public sealed partial class Inspector
         var sources = new List<Source>();
         // What an if or a loop works on is another node's result, never a value typed in.
         var literal = p.Kind is ValueKind.Number or ValueKind.Vector or ValueKind.Boolean or ValueKind.Any && !p.Optional;
-        // Edges or faces, or an input that takes faces besides its own kind: an Extrude's profile (D12).
-        var selector = p.Kind is ValueKind.Edges or ValueKind.Faces || p.Kind == ValueKind.Sketch && p.AlsoAccepts.Contains(ValueKind.Faces);
+        // Edges or faces, or an input that takes them besides its own kind: an Extrude's profile (D12), a sweep's path, the
+        // curve a point is along.
+        var selector = p.Kind is ValueKind.Edges or ValueKind.Faces || p.Kind == ValueKind.Curve && p.AlsoAccepts.Contains(ValueKind.Edges) || p.Kind == ValueKind.Sketch && p.AlsoAccepts.Contains(ValueKind.Faces);
         if (literal)
         {
             sources.Add(new Source("A value", () => Literals.Of(p.Default ?? p.Kind switch
@@ -146,6 +148,11 @@ public sealed partial class Inspector
                 ValueKind.Any => new TextValue(""),
                 _ => new NumberValue(0, p.Dimension ?? Dimension.None),
             }), null));
+        }
+
+        if (p.Item is not null)
+        {
+            sources.Add(new Source(PointsHere, () => argument as ArgumentList ?? Literals.Of(p.Default!), null));
         }
 
         // A selector written here (D4): made by Selectors.New, the one way the app makes one, of the nearest shape above
@@ -195,6 +202,9 @@ public sealed partial class Inspector
         }
         switch (argument)
         {
+            case ArgumentList points when p.Item is not null:
+                panel.Children.Add(PointsEditor(node, p, points));
+                break;
             case Literal { Value: NumberValue } n:
                 panel.Children.Add(NumberEditor(S.Graph, node.Id, p, n, SetTo, $"Edit.{p.Name}"));
                 break;

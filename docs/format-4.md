@@ -1101,6 +1101,28 @@ shown:
 **Touches.** `Fingerprint.cs`, `BuiltIn.Select`, `Commands` and `AssistantTools` (every place a selector is set),
 marks for the old selection in `Shown`. **Conventions:** C14.
 
+*As built (what a node's own rule took, `feat/points-and-curves-in-space`, 22 December 2026, still draft 40; conventions.md,
+step 10 of docs/kerf-features.md):* a node of an operation whose rule takes something an edit may change (`point.along`,
+`point.meeting`, `curve.of-edges`) has a `taken` beside its `arguments`, always written:
+
+```json
+"taken": {
+  "expect": {
+    "count": 1, "types": ["open"], "shape": { "centre": [0, 0, 0], "size": [40, 20, 10], "mean": [0, 0, 0] },
+    "places": [[-20, 10, 5], [-10, 10, 5], [0, 10, 5], [10, 10, 5], [20, 10, 5]], "chosen": 0,
+    "run": [-6], "corners": [[-20, 10, 5], [20, 10, 5]], "on": [[0, 0]] } }
+```
+
+It is an `expect` (or `"unset"`) and `cases` as a selector's are, with `places` and `chosen` where a selection has its
+elements. The one type says of what: `open`, five places an even share along a run, from its start; `closed`, eight round a
+loop; `meetings`, every place the curve meets the face (`count` of them, `chosen` the one taken, from 0; beyond 256 the
+place of the one taken alone, `chosen` still its number of them all); or `made`, none, where nothing was chosen. `run` is the curve's edges in order from its start, each its number in
+the shape it was picked on, from 1, negative where the curve goes against the edge's own way (a made curve's segments, counted;
+empty for `made`); `corners` is where each of `run` begins, and for an open curve where the last ends; and `on`, for a run's start or for each meeting, which of `run` it is on, from 0, and what part of the way along
+it. A file whose node of such an operation has no `taken` is read as
+remembering nothing, which is owed and said. Such an operation can't be written inside another argument as a `call`, which has
+nowhere to remember.
+
 ## D7. No selection is chosen for the maker
 
 **Today.** A new Fillet takes "the top edges of the node above" (`Commands.cs:131-145`, `Selectors.cs:25`). After a
@@ -2732,6 +2754,12 @@ document, undoable, and never a side effect of exporting.
   draft 38 file is refused, as every other draft is; the kept files were written again with only the draft changed
   (some results by an ulp, as at drafts 36 to 38), and two added: `operations/import.freecad` and
   `imports/freecad-body-and-placed-part`.
+
+  *As built (22 December 2026, `feat/gltf-and-brep`, draft 40 as it stands; conventions.md C28, proposed):* **BREP** is a
+  node of its own operation, `import.brep` (**Import BREP**), taking `.brep` and `.brp`, with `file` as every import's and
+  nothing else. **glTF** is a kind of file `import.mesh` takes (`.glb`, `.gltf`), with no change to the node's form: its
+  `unit` is unused, as a 3MF's is, since glTF is always in metres. Two kept files are added, `imports/brep-plate-filleted`
+  and `imports/glb-two-bodies-made-solids`, with `operations/import.brep`.
 
   *Changed (4 December 2026, `feat/stl-units`, draft 36; conventions.md C28, the owner's ruling of 2 December 2026):*
   `import.mesh`'s `unit` has no default. Every STL import asks it, so a new node holds the answer, `{"choice": "mm"}`

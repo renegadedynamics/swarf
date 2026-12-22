@@ -61,11 +61,17 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
         trees.Add(CSharpSyntaxTree.ParseText(
             "global using System; global using System.Collections.Generic; global using System.IO; global using System.Linq; global using System.Net.Http; " +
             "global using System.Threading; global using System.Threading.Tasks;", options));
-        var references = ExportSweep.References.Value.Where(r => Path.GetFileName(r.Display) is { } name && !name.StartsWith("Kerf.Swarf.", StringComparison.Ordinal)).ToList();
+        var references = References.Value;
         var compilation = CSharpCompilation.Create("Kerf.Swarf.Core", trees, references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable, allowUnsafe: true));
         return (compilation, read);
     }
+
+    // What Core is compiled against here: every assembly the tests have loaded but Swarf's own, as Core uses packages an
+    // exported program may not (ExportSweep.References holds only .NET and Kerf).
+    private static readonly Lazy<MetadataReference[]> References = new(() =>
+        [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+            .Where(p => !Path.GetFileName(p).StartsWith("Kerf.Swarf.", StringComparison.Ordinal)).Select(p => MetadataReference.CreateFromFile(p))]);
 
     [Fact]
     public void Every_join_in_a_nodes_work_keeps_its_warnings()
@@ -159,7 +165,7 @@ public sealed class NodeJoinsTests(ITestOutputHelper output)
             }
             """;
         var tree = CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest), cancellationToken: Token);
-        var compilation = CSharpCompilation.Create("Kerf.Swarf.Core", [tree], ExportSweep.References.Value.Where(r => !Path.GetFileName(r.Display)!.StartsWith("Kerf.Swarf.", StringComparison.Ordinal)),
+        var compilation = CSharpCompilation.Create("Kerf.Swarf.Core", [tree], References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         Assert.Empty(compilation.GetDiagnostics(Token).Where(d => d.Severity == DiagnosticSeverity.Error));
         var sites = KeptResults.Find(compilation, KeptResults.Rules.Joins, [tree]);

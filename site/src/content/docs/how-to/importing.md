@@ -1,6 +1,6 @@
 ---
 title: Importing
-description: Bring in a STEP file's solids, a FreeCAD document's, an STL or 3MF mesh with a report of its health, an SVG or DXF drawing as a sketch, or a picture to draw over.
+description: Bring in a STEP file's solids, a FreeCAD document's or a BREP's, an STL, 3MF or glTF mesh with a report of its health, an SVG or DXF drawing as a sketch, or a picture to draw over.
 sidebar:
   order: 13
 ---
@@ -10,7 +10,7 @@ a laser file as DXF. Swarf brings each in at its true size, asking nothing but a
 
 ## Import a file
 
-Run **Import… (STEP, FreeCAD, STL, 3MF, SVG, DXF, PNG, JPEG)** in the palette and choose the file, or **drop the file on the window**. A new node
+Run **Import… (STEP, FreeCAD, BREP, STL, 3MF, glTF, SVG, DXF, PNG, JPEG)** in the palette and choose the file, or **drop the file on the window**. A new node
 appears after the selected one, named after the file, and the message bar says what it became and how it is kept. One
 undo takes it out again.
 
@@ -18,7 +18,8 @@ undo takes it out again.
 |---|---|---|
 | STEP (`.step`, `.stp`) | a solid, each of its solids a body | **Import STEP** |
 | FreeCAD (`.FCStd`) | a solid, each solid FreeCAD shows a body | **Import FreeCAD** |
-| STL (`.stl`), 3MF (`.3mf`) | a mesh, with a report of its health | **Import mesh** |
+| BREP (`.brep`, `.brp`) | a solid, each of its solids a body | **Import BREP** |
+| STL (`.stl`), 3MF (`.3mf`), glTF (`.glb`, `.gltf`) | a mesh, with a report of its health | **Import mesh** |
 | SVG (`.svg`), DXF (`.dxf`) | a sketch, to extrude | **Import drawing** |
 | PNG (`.png`), JPEG (`.jpg`, `.jpeg`) | a picture to draw over, never part of the model | **Reference image** |
 | A font (`.ttf`, `.otf`, `.ttc`) | text in that font, [to emboss or engrave](/swarf/how-to/engrave-or-emboss-text/) | **Text** |
@@ -95,6 +96,24 @@ outline), and so can a few kilobytes made to be slow (hundreds of boxes whose ev
 of hundreds of moves can take minutes). **Cancel** is always heard: it stops the import at any point, Kerf's reading of
 a shape included, though inside a single very detailed solid it can take a few seconds, up to about ten, to stop.
 
+## BREP: solids, with no unit or names
+
+A BREP file (`.brep`, `.brp`) is a shape in Open CASCADE's own text format, from FreeCAD, build123d or CadQuery. Its
+solids come in as a STEP's do, each a body. The format holds the shape alone, so:
+
+- **It says no unit.** Its numbers are read as millimetres, which those programs work in, and a note gives the size
+  read. If it's wrong, **Scale** the part (by 25.4 for inches).
+- **It has no names or colours.** Its bodies are listed by number. Where the program can write STEP too, choose that.
+- **What isn't a solid is left out and said**: loose faces, shells and curves. A file with no solid at all is refused.
+- **A binary BREP is refused**: save it as text, or as STEP.
+- **A solid stored inside out is turned round**, with a warning, as in a FreeCAD document. (A
+  STEP's is turned round as it is read, without one.)
+- **A solid whose faces don't close**, as where one is missing, is refused, naming which. In a FreeCAD document it is left
+  out and named, and the rest comes in.
+
+A file that lists its parts so many times over that reading them would take minutes is refused, as a FreeCAD document's
+shape is.
+
 ## STL: a mesh, cut and joined as its solid
 
 An STL is triangles, and Swarf keeps it as a **mesh**: shown (the view's note says it is a mesh), moved and rotated to
@@ -130,7 +149,7 @@ another.
 
 A mesh whose unit nobody gave (one imported from the command line or by an assistant without `units`) is read as millimetres, its Unit shows **Not given**, and it warns "STL has no unit; … is
 read as millimetres. Give `units` to be sure." (`swarf.mesh-unit-assumed`) until a unit is chosen, Millimetres
-included. A 3MF says its own unit, so nothing is asked.
+included. A 3MF says its own unit and a glTF is always in metres, so nothing is asked.
 
 To have the solid as a node of its own (to fillet its edges, say), add **Mesh to solid** after the mesh: each closed
 piece becomes a solid of flat faces, a piece facing in the cavity of the one round it. A mesh that bounds no solid is
@@ -147,7 +166,7 @@ measured, its health reported, cut and joined as its solid, and **Mesh to solid*
   a solid of each, named the same.
 - **Where each part stands** is the file's: its placing on the plate, and the parts a part is made of, are applied.
 - **Its unit** is the file's, converted to millimetres and said ("pair.3mf, in inches, converted to mm"). A file that
-  states none is in millimetres, as 3MF says. The inspector's Unit is for STL only.
+  states none is in millimetres, as 3MF says. The inspector's Unit is for an STL only.
 - **What isn't triangles is left out and said**: colours and materials, thumbnails, slicer settings, beam lattices and
   slices, and any part the file holds but doesn't place. A file with encrypted content, or one that needs a 3MF
   extension Swarf doesn't know, is refused rather than half read. Parts a slicer keeps in files of their own inside the
@@ -155,6 +174,28 @@ measured, its health reported, cut and joined as its solid, and **Mesh to solid*
 
 A 3MF is a zip of files, so Swarf reads one with care: no more files, bytes, nesting or triangles than any real part
 needs (a file made to fill memory is refused at once), and nothing that would lead outside it.
+
+## glTF: a mesh from Blender or the web
+
+A glTF comes in on the same terms as a 3MF: each part its scene shows is a body, named by its node or its mesh, standing
+where the scene puts it (moved, turned, scaled or mirrored). glTF has Y up and Swarf has Z up, so it is turned to stand
+upright.
+
+- **It is always in metres**, so nothing is asked, and the numbers are converted to millimetres. Some programs write
+  millimetres there all the same, which makes a 40 mm part 40 m across: a size smaller than 3 mm or larger than a metre
+  is warned of (`swarf.import-gltf-size`). **Scale** the mesh by 0.001 to put it right.
+- **Use a `.glb`**, which is one file. A `.gltf` that keeps its triangles in a `.bin` file beside it is refused, as Swarf
+  reads only the file it is given; one that holds its own data is read. So is a **compressed** one refused (Draco or
+  meshopt): export it without compression.
+- **Its looks are left out, and a note says so**: colours, materials, pictures, animations, cameras and lights. Points,
+  lines, other scenes and meshes the scene doesn't show are left out with a warning.
+- **Parts the file hides are left out**, with a warning that counts them. An extension of glTF that Swarf doesn't read is
+  named, as it may change what the file shows: levels of detail, for example, come in side by side.
+- **A figure with a skeleton or shape keys** comes in as its triangles are stored, which may not be the pose you see, and
+  Swarf warns. Apply the pose in Blender first.
+
+Models made to be looked at are often open or run through themselves. The mesh's health says so, and a mesh that isn't
+closed can't be cut or joined.
 
 ## SVG and DXF: a sketch
 
@@ -253,9 +294,10 @@ kept.
 `--embed no` to choose how the file is kept. No one can be asked an STL's unit there, so give it: `swarf import
 part.swarf bracket.stl --units in` (`mm`, `cm`, `m` or `in`; the tool's `units`). Without it, the mesh is read as
 millimetres with the warning above, never guessed from its size, so the same file always reads the same way. The
-exported C# does the same: `ImportedStl(file, units: "in")`, or without `units` millimetres, keeping the warning; a FreeCAD document is
-`ImportedFreeCad(file, "part.FCStd")`, read by the same code as the node, its warnings kept. A file from outside the document's folder is kept in the document unless
-you say `--embed no`, so later commands have it. When a command opens a document, its files outside its folder are read
+exported C# does the same: `ImportedStl(file, units: "in")`, or without `units` millimetres, keeping the warning; a BREP
+is `ImportedBrep(file, "part.brep")`, a STEP `ImportedStep(file, "part.step")`, and a FreeCAD document
+`ImportedFreeCad(file, "part.FCStd")`, each refusing what the node refuses, its warnings kept. A file from outside the
+document's folder is kept in the document unless you say `--embed no`, so later commands have it. When a command opens a document, its files outside its folder are read
 only with `--read-outside yes`.
 
 A document saved straight into your home folder, Desktop, Documents or Downloads asks before reading any file it keeps

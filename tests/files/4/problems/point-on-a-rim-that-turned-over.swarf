@@ -1,0 +1,114 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "8gzup2ide2",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "zvsszqr7jw",
+      "operation": "op.rotate",
+      "arguments": {
+        "shape": {
+          "node": "8gzup2ide2"
+        },
+        "axis": {
+          "axis": "X"
+        },
+        "angle": {
+          "number": 91,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "id": "yk87p8gcri",
+      "operation": "point.along",
+      "arguments": {
+        "curve": {
+          "select": "edges",
+          "of": {
+            "node": "zvsszqr7jw"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Y"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "circle"
+            ],
+            "shape": {"centre": [0, -14.9977, 0.2618], "size": [8, 30.1351, 8.5224], "mean": [4, -14.9977, 0.2618]},
+            "elements": [
+              {"type": "circle", "at": [-4, 0, 0], "size": [8, 0.1396, 7.9988], "measure": 25.1327, "facing": [[-1, 0, 0], [0, 0.9998, -0.0175]]}
+            ]
+          }
+        },
+        "measured": {
+          "choice": "part"
+        },
+        "part": {
+          "number": 0.25
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "closed"
+          ],
+          "shape": {"centre": [0, -14.9977, 0.2618], "size": [8, 30.1351, 8.5224], "mean": [4, -14.9977, 0.2618]},
+          "places": [
+            [4, 0, 0],
+            [2.8284, 0.0494, 2.828],
+            [0, 0.0698, 3.9994],
+            [-2.8284, 0.0494, 2.828],
+            [-4, 0, 0],
+            [-2.8284, -0.0494, -2.828],
+            [0, -0.0698, -3.9994],
+            [2.8284, -0.0494, -2.828]
+          ],
+          "chosen": 0,
+          "run": [3],
+          "corners": [[4, 0, 0]],
+          "on": [[0, 0]]
+        }
+      }
+    }
+  ]
+}

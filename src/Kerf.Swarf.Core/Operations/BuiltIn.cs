@@ -17,7 +17,7 @@ public static partial class BuiltIn
     public static IReadOnlyList<Operation> All { get; } =
     [
         Number(), YesOrNo(), Choice(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), PlaceAgainstOperation(), Scale(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
-        Extrude(), Shell(), Hole(), Thread(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Sketches(), .. ImportOperations(), .. Program(), .. Expressions(), .. Flow.All(),
+        Extrude(), Shell(), Hole(), Thread(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Points(), .. SpaceCurveOperations(), .. Sketches(), .. ImportOperations(), .. Program(), .. Expressions(), .. Flow.All(),
     ];
 
     // Parameters, briefly.
@@ -434,6 +434,14 @@ public static partial class BuiltIn
             },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the walls are." },
             ChoiceOf("side", "Walls", [new("inside", "Inside"), new("outside", "Outside")], "inside") with { Documentation = "Which way the walls go from the solid's faces." },
+            ChoiceOf("corners", "Corners", ShellCorners, RoundedCorners) with
+            {
+                Tucked = true,
+                Documentation = "How the new walls turn a corner that opens out as they move away from the solid's faces: rounded, an arc as wide as " +
+                                "the wall is thick, or sharp, the walls carried on until they meet. Outside walls open out at the solid's outside " +
+                                "corners, so a sharp box stays a sharp box; inside walls, at its inside corners (the crook of an L). Any other " +
+                                "corner is sharp either way.",
+            },
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("openings", carriesOn: "openings"),
@@ -442,11 +450,25 @@ public static partial class BuiltIn
         Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
             solid => OffsetChecks.Rim(
                 Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
-                    new Kerf.Modeling.ModelOffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
+                    new Kerf.Modeling.ModelOffsetOptions
+                    {
+                        Openings = [.. i.Faces("openings").Faces],
+                        Join = i.Choice("corners") == SharpCorners ? JoinKind.Intersection : JoinKind.Arc,
+                    })),
                 solid, i.Faces("openings").Faces, i.Choice("side") == "outside")),
         Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
-                      $"new ModelOffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",
+                      $"new ModelOffsetOptions {{ Openings = [.. {e["openings"]}]{((e.Literal("corners") as ChoiceValue)?.Choice == SharpCorners ? ", Join = JoinKind.Intersection" : "")} }})).Value",
     };
+
+    /// <summary>How an offset's new sides turn a corner that opens out (proposed, 22 December 2026), by key: rounded, as a
+    /// Shell's always were; or sharp.</summary>
+    public static ChoiceOption[] ShellCorners => [new(RoundedCorners, "Rounded"), new(SharpCorners, "Sharp")];
+
+    /// <summary>Corners made as arcs.</summary>
+    public const string RoundedCorners = "rounded";
+
+    /// <summary>Corners whose sides are carried on until they meet.</summary>
+    public const string SharpCorners = "sharp";
 
     // ----- Selectors (C14; D4 of docs/format-4.md). A selector is an argument of its own kind (Graphs.Selector), worked
     // out wherever it is written; the Edges and Faces nodes are named selections, as a Number node is a named number.
@@ -550,21 +572,34 @@ public static partial class BuiltIn
             return selection;
         }
 
-        var what = of == Selects.Edges ? "edges" : "faces";
+        var what = of switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" };
         Notice? warning = null;
+        if (expect is null && now.Types is ["made"])
+        {
+            return selection; // a curve that was made starts where it was made from: nothing was chosen, so nothing is missed
+        }
+
         if (expect is null)
         {
             warning = new Notice(NotRemembered, Selection.Instance.NotRememberedWords(what))
             {
-                Try = "Check the selection, then remember it.",
+                Try = of == Selects.Places ? now.Types is ["meetings"] ? "Check it is the place you mean, then remember it." : "Check where it starts and which way it runs, then remember it."
+                    : "Check the selection, then remember it.",
             };
         }
         else if (expect.Differences(now, what) is { } difference)
         {
             warning = new Notice(SelectionChanged, difference)
             {
-                Try = "Check the selection; if it's right, remember it, so the node warns only if it changes again.",
-                Where = expect.Where(now, value is EdgesValue e ? [.. e.Edges.Select(x => x.AsShape())] : [.. ((FacesValue)value).Faces.Select(x => x.AsShape())], what),
+                Try = of != Selects.Places ? "Check the selection; if it's right, remember it, so the node warns only if it changes again."
+                    : now.Types is ["meetings"] ? "If it's the place you mean, remember it, so the node warns only if that changes again. If not, choose another with Which."
+                    : "If it's right as it is, remember it, so the node warns only if that changes again. If not, turn on the switch that runs it the other way, or pick other edges.",
+                Where = expect.Where(now, value switch
+                {
+                    EdgesValue e => [.. e.Edges.Select(x => x.AsShape())],
+                    FacesValue f => [.. f.Faces.Select(x => x.AsShape())],
+                    _ => [],
+                }, what),
             };
         }
 

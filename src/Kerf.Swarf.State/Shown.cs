@@ -309,6 +309,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                     null => $"{label} is being worked out",
                     ErrorValue { IsNotRun: true } => $"{label} didn't run, as an input failed", // it didn't fail itself
                     ErrorValue => $"{label} failed",
+                    VectorValue point when Core.Operations.BuiltIn.IsPoint(target.Operation) => $"{label} is the point {s.Graph.Settings.Show(point)}, marked in the view",
                     _ => $"{label} is {value.Summary}, not a shape",
                 };
                 return new Shown(node.Id, above, [], [], $"{why}; showing {Tree.Label(graph, node.Id)}.");

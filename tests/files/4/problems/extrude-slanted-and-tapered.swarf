@@ -1,0 +1,312 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "zum4h3tibt",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "39d2eb4hv7",
+              "name": "bottom",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    40,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "edi2uumnvg",
+              "name": "right",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    40,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    40,
+                    20
+                  ]
+                }
+              }
+            },
+            {
+              "id": "np855zd5mc",
+              "name": "top",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    40,
+                    20
+                  ]
+                },
+                "end": {
+                  "point": [
+                    0,
+                    20
+                  ]
+                }
+              }
+            },
+            {
+              "id": "uibwepi3x8",
+              "name": "left",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    0,
+                    20
+                  ]
+                },
+                "end": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "ibvirwd5am",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "39d2eb4hv7"
+                    },
+                    "steps": [
+                      "end"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "edi2uumnvg"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "cck2kgh9yh",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "edi2uumnvg"
+                    },
+                    "steps": [
+                      "end"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "np855zd5mc"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "a4baypcpe4",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "np855zd5mc"
+                    },
+                    "steps": [
+                      "end"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "uibwepi3x8"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "srx86jdpz7",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "uibwepi3x8"
+                    },
+                    "steps": [
+                      "end"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "39d2eb4hv7"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "vkbxe9nw3r",
+              "operation": "constraint.horizontal",
+              "arguments": {
+                "a": {
+                  "node": "39d2eb4hv7"
+                }
+              }
+            },
+            {
+              "id": "qh9g2itnn7",
+              "operation": "constraint.horizontal",
+              "arguments": {
+                "a": {
+                  "node": "np855zd5mc"
+                }
+              }
+            },
+            {
+              "id": "qrt7mw7ujp",
+              "operation": "constraint.vertical",
+              "arguments": {
+                "a": {
+                  "node": "uibwepi3x8"
+                }
+              }
+            },
+            {
+              "id": "73fe3fb38e",
+              "operation": "constraint.vertical",
+              "arguments": {
+                "a": {
+                  "node": "edi2uumnvg"
+                }
+              }
+            },
+            {
+              "id": "ezfzz5drek",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "path": {
+                    "root": {
+                      "node": "39d2eb4hv7"
+                    },
+                    "steps": [
+                      "start"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "8wzmxw5r9z",
+              "operation": "dimension.length",
+              "arguments": {
+                "line": {
+                  "node": "39d2eb4hv7"
+                },
+                "value": {
+                  "number": 40,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "rabw6xpxhw",
+              "operation": "dimension.length",
+              "arguments": {
+                "line": {
+                  "node": "uibwepi3x8"
+                },
+                "value": {
+                  "number": 20,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gkkf262p4n",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "node": "zum4h3tibt"
+        },
+        "distance": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "direction": {
+          "choice": "slanted"
+        },
+        "taper": {
+          "number": 5,
+          "unit": "deg"
+        }
+      }
+    }
+  ]
+}

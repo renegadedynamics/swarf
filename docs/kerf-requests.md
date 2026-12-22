@@ -617,6 +617,246 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
+*Requests 84 to 107 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
+22 December 2026. The figures are the ones measured then. **85 to 89 and 103 to 105 matter most: each gives a wrong answer
+without saying so.** Where Swarf already works round one, the request says how, so the way round can go when Kerf answers.*
+
+### 107. Fuses and cuts of everyday shapes that fail
+
+- **What:** the solid, where it can be had. All of these fail with an error, so none is silent.
+- **Examples:** a pad joined to a lid with raised letters (82 faces) won't fuse; a 90° pipe bend, `Torus(30, 6)` meeting
+  `Cylinder(6, 40)`, cut from a cylinder of radius 4 along X, gives `boolean.builder-failed`, as does extruding up to the
+  last face of NIST's ctc_04; a large profile extruded to NIST's ctc_05 gives `boolean.section-edge-lost`.
+
+### 106. Loft tags: two on one corner, and what one tag leaves unsaid
+
+- **What:** two tags on one vertex giving the same loft in whatever order they are listed; and, where a loft has a tag,
+  the corners with none joined in order or said to be joined by distance.
+- **Why:** Swarf's lofts join at named points by these tags. It orders the tags and joins the corners between them itself.
+- **Examples:**
+  - Points a and b both at (0, 0, 0) on the lower section, a at its own corner and b at (30, 0, 20) on the upper, and c from
+    (20, 10, 0) to (30, 10, 20): `["a", "b", "c"]` fails with NaN, and `["c", "a", "b"]` builds.
+  - 20 × 10 to 30 × 10 at z 20, with one tag at (0, 0): 4972.22 mm³ and 8 faces, where the corners in order give 5000 and 6.
+
+### 105. `OffsetSurface.Derivative` gives the base surface's derivative (a bug)
+
+- **What:** the offset surface's own derivative.
+- **Why:** areas, normals and curvatures worked out from it are wrong with nothing said. Swarf takes differences of points instead.
+- **Example:** a circle of radius 4 extruded, offset by 5, at (0.5, 0.5): `Derivative(u, v, 1, 0)` gives (-1.918, 0, -3.510),
+  which is the base's. Differences of `Evaluate` give (-4.315, 0, -7.898). It is the same for turned and spline bases.
+
+### 104. `FromSurface` on part of a ring gives an unsound face (a bug)
+
+- **What:** the face asked for, or a failure.
+- **Example:** `ToroidalSurface` of radii 9 and 3, u from 1.309 to 3.732 and v from 0.932 to 2.643: an area of 43.97 mm² for about
+  104.8, with no error.
+
+### 103. `Fillet` fills a hole in a sketch, quietly (a bug)
+
+- **What:** the hole rounded, whichever way its wire runs. Any result whose area changes by far more than its corners can
+  account for should fail.
+- **Why:** a hole made of two edges with one real corner and one smooth joint is a teardrop, an ordinary shape. Rounded, it
+  all but disappears, with nothing said.
+- **Example:** two cubics, (0, 0) (3, 4) (6, 12) (0, 12) and (0, 12) (-6, 12) (-3, 4) (0, 0), as a hole in a box by
+  `ShapeFactory.FromWires`, then `Fillet(sketch, sketch.Vertices(), 0.05)`: 1942.40 mm² becomes 1999.99. With both edges
+  reversed it is right.
+
+### 102. A spline given a tangent changes shape when it is turned (a bug)
+
+- **What:** scale a `SplineTangent.Along` by lengths, so that `Spline.Make` of points and directions turned together is the
+  same curve turned. Kerf 0.12.1 seems to scale the direction by the sums of its parts, |x| + |y| + |z|, not by its length.
+- **Why:** how fast a spline leaves its end decides how far it bulges, so the same bent pipe is another length when its sketch
+  is turned, with nothing said. A model turned as a whole should be the same model. (If OCCT does the same, it's wrong there
+  too.) Swarf can't correct it, as the tangent takes a direction only.
+- **Example:** the points (0, 0, 0), (10, 0, 0) and (20, 5, 0), the first along (0, 1, 0), give a curve 23.178303 mm long
+  that leaves with a derivative of length 1.2610. Points and direction all turned about Z give, at 20°, 22.575085 mm and
+  0.9514; at 45°, 22.759240 and 1.0498; at 70°, 22.950714 and 1.1483. With no direction given, all four are 21.357436 mm.
+  Between two points 10 mm apart along X, both ends given a way and the last along X, a first way at 45° gives the
+  derivative (0.5, 0.5), not (0.7071, 0.7071); at 30°, (0.6340, 0.3660).
+
+### 101. Text that reads right to left, or whose letters join
+
+- **What:** `Text` putting right-to-left letters in their order, joining Arabic letters, and placing combining marks.
+- **Why:** Hebrew comes out backwards, with nothing said. Swarf warns (`swarf.text-right-to-left`).
+- **Example:** `Text` of "שלום" draws its first letter leftmost.
+
+### 100. Cuts among a few curved faces that take minutes, or fail
+
+- **What:** a limit on `Subtract`'s retries, with a refusal that says it gave up; and, where it can be had, the cut.
+- **Why:** makers' parts are small and curved. The times were taken on a busy machine, so they are rough.
+- **Examples:** a shape of three crossing tubes (15 faces) gave no answer in 4 minutes; two cones and a ring (11 faces)
+  took about 110 s, then `kerf.invalid-result`; a ball, a cone and a leaning rod under a plate (13 faces) took 31 to
+  42 s, then the same, though 13 other turned placements of it worked.
+- Cutting by a ball's or cylinder's face extruded along a direction also fails at times (`boolean.builder-failed`,
+  `boolean.section-edge-lost`, `kerf.invalid-result`): about 5 in 700 random cases. One body failed when scaled to 0.1
+  and 0.01, and worked at 0.001 and from 10 to 1,000.
+
+### 99. A curvature end on a loft: shorten it, and prove it
+
+- **What:** three things.
+  1. Where a curvature end with no weight given would fold, build it with the weight that works, and warn, as Kerf
+     already does for one that would balloon.
+  2. Prove an end that is plainly right, or return it marked unproved.
+  3. Correct the documentation: `LoftOptionsConflict` says Curvature needs Smooth, but `NoOvershoot` works too, and the
+     remarks still list curvature ends as not done.
+- **Why:** the refusal names a weight that would build, so the maker is sent to type in what Kerf already knows.
+- **Examples:**
+  1. A ball of radius 10, its circle of radius 8 at z = 6, lofted 54 mm to a circle of radius 5: refused, naming a start
+     weight of 0.381.
+  2. A spline through (-10, 0), (-9.7, 7), (-9.6, 10), (-9.57, 4), (4, 7), (8, 5) and (10, 0), closed by a line and
+     lofted straight from z = 0 to 10, then on with curvature to a disc of radius 4 at (0, 4, 20): refused as unproved,
+     though the largest error measured was 2.5e-12, against 1e-6 allowed.
+
+### 98. Failures thrown where a `Result` should fail
+
+- **What:** a failed `Result` with a code, as request 4 asked of Chamfer.
+- **Why:** Swarf can only show a thrown .NET message as Kerf's fault, not say what the maker should change.
+- **Examples:**
+  - `ModelOffsetOptions.Join = Tangent` throws an out-of-range exception.
+  - An extrude `Direction` in the profile's own plane throws "result vector has zero norm".
+  - `Chamfer` throws on a circle's vertex, where `Fillet` leaves it alone. It also cuts flats at smooth joints, where
+    `Fillet` refuses.
+  - `Text` throws `FileNotFoundException` for a missing font file. A font could also be given as bytes, as a web app has
+    no path to give.
+  - `TangentAt` throws at the end of a two-point spline (request 91).
+
+### 97. Extruding up to the next face where the target is close
+
+- **What:** `Extrude(Until.Next)` working where the profile lies on the target's own face, and where the target is
+  narrower than the profile; and a refusal that says what is wrong for a target wholly inside the prism.
+- **Why:** both are ordinary (a boss on a plate). They fail with `modeling.extent-not-reached`, and the last with
+  `healing.sewing-failed`. Swarf's Up to next works it out itself, point by point (`FeatureDepth.UpToNext`).
+
+### 96. glTF: say what is passed over, and count every copy
+
+- **What:**
+  - A warning, like `exchange.primitive-skipped`, for instances (`EXT_mesh_gpu_instancing`), skins, morph targets and
+    optional extensions Kerf doesn't know (`KHR_node_visibility`, `MSFT_lod`), and ideally `visible: false` honoured.
+  - `ReadLimits.MaxTriangles` counting a shared mesh each time it is placed: five nodes sharing a mesh of 4 triangles
+    pass where the plain mesh is refused at a limit of 2.
+  - `exchange.limit-exceeded` for a limit, as BREP gives, and a code each for outside buffers and extensions that are
+    needed but not supported. All come as `exchange.malformed`.
+  - Reading a `.gltf` that starts with a byte-order mark, and a `DATA:` address in capitals.
+  - A node with a mesh and children named by the node: `{"mesh":0,"name":"e","children":[5]}` takes the mesh's name.
+  - `Gltf.Write` giving each facet its own point at a cone's tip, whose one normal is about 65° off the facets.
+- **Why:** a model that arrives with parts missing looks complete. Swarf reads the file's JSON itself to warn, counts
+  the copies and strips the mark.
+
+### 95. STEP: a solid turned round, and one that can't be read back
+
+- **What:** a note when Kerf turns an inside-out solid round, and reading back what Kerf wrote.
+- **Why:** Swarf says so for BREP and FreeCAD files but can't for STEP.
+- **Example:** a solid with a cavity, both its shells inside out, written by Kerf as STEP: Kerf reads it as "Nothing was
+  read".
+
+### 94. Sketch shapes off the XY plane, and superellipses
+
+- **What and examples:**
+  - `ConvexHull` works only on XY. Elsewhere it fails with `modeling.hull-failed`, "they lie along one line".
+  - `Superellipse.Make` is poor at its default 6 points (area 180.58 for a true 185.41 at order 4), and invalid from
+    order 10.
+  - `Shell` of an extruded superellipse takes 13 s at order 4 and 17 s at 10, and at 1.5 fails after 172 s. `Offset` of a
+    60 × 40 one at order 4, by -2, fails with `modeling.path-not-joined`.
+  - `Sketch.Add` can leave touching faces unjoined: a 340° arc of radius 1 and width 1 with half-disc ends gives 8 faces
+    (`modeling.not-cleaned`).
+  - `FindRegions` fails with `kerf.invalid-result` on 12 lines and a circle (a box and a ball seen at an angle), and on a
+    torus's outline.
+  - `Face.IsInside(p, 1e-12)` doesn't finish on a face 5 m across.
+- **Why:** Hull, Superellipse, Line to shape and Project are Swarf nodes now, on any plane.
+- Joining many flat faces that lie edge to edge or overlap is slow, or leaves them unjoined: the bars and wedges of a
+  100-sided outline (radius 5, 12 mm wide) took 75 s, and a 144-sided one ran out of memory.
+
+### 93. Project a solid, and clean hidden-line drawings
+
+- **What:** `Operations.Project` taking solids and edges, and drawing lines that need no cleaning up.
+- **Why:** Swarf's Project node is mostly its own work, as Kerf's takes only faces.
+- **Examples:** `Project(part)` fails with `modeling.nothing-projected`, and a curved or edge-on face with
+  `construction.no-volume`. `DrawingOperations.ProjectLines` fails with `engine.out-of-range` on a drilled box's faces
+  given one by one, and works on the same faces as one compound. Hidden-line drawing calls a cylinder's or ball's seam on
+  the outline Sharp or Seam, not Outline, and a torus gives fragments 0.0003 mm long and curves drawn nearly twice.
+
+### 92. `ConnectEdges`: a branch refused, and a start that can be chosen
+
+- **What:** a failure, or a report, where edges branch or one is given twice; and a closed run starting at the first edge
+  given, or at a point given.
+- **Why:** three edges meeting at a point silently give two wires, and one edge given twice gives a closed wire of two. A
+  closed run starts at an edge of Kerf's choosing, so what is swept from its start can jump. Swarf checks the first two.
+- **Example:** a box's four top edges, given in order from a chosen corner, start elsewhere.
+
+### 91. Polylines and splines that double back
+
+- **What:**
+  - `Polyline` warning where it doubles back or crosses itself, or is closed with two points, and naming the point given
+    twice, where it says only `modeling.construction-failed`.
+  - A `Spline` through two points with one tangent given leaving its other end in its natural direction.
+  - `edge.Reversed(true)` on a reversed edge turning it round. It runs the same way still.
+  - `Edge.Trim`'s documentation: it says "normalised parameters", and they are shares of the length.
+- **Why:** the spline's free end has a zero derivative, so `TangentAt` throws or points backwards, and sweeps along it
+  fail (`engine.construction-error`, `sweep-too-tight`, `sweep-folds`). Swarf gives Kerf that end's direction itself.
+- **Example:** (0, 0, 0) to (10, 0, 0) with only the start tangent given.
+
+### 90. `Thicken` with `NormalOverride` guesses a face's side
+
+- **What:** a refusal, or a warning, where a face has no one side in the direction given.
+- **Why:** it goes by the normal at one point. Swarf refuses such faces itself.
+- **Example:** the side of `Cylinder(10, 20)`, 2 mm thick, thickens inwards for (1, 0, 0) and outwards for (-1, 0, 0). A
+  flat face square to the direction is thickened all the same.
+
+### 89. `Trace` counts tight bends twice, quietly (a bug)
+
+- **What:** the band a pen of that width covers, or a failure.
+- **Why:** at an arc tighter than half the width the band folds over itself and its area is counted twice, with nothing
+  said; or it fails, saying nothing useful. Off XY it gives faces on two planes, also unsaid. Swarf's Line to shape
+  builds the band itself.
+- **Example:** an arc of radius 5 traced 12 wide fails with "Unorientable shape".
+- A round end can go missing too: an arc of radius 10 whose ends are 0.001 mm apart, traced 5 mm wide with round ends, gives
+  314.154265 mm² for 314.159265.
+
+### 88. A mirrored placement's volume and mesh disagree (a bug)
+
+- **What:** one answer from both to which way a solid faces when its placement mirrors it.
+- **Why:** the volume says it is inside out and the mesh says it isn't, so no check can be trusted. `IsValid` is true
+  either way. Swarf works a mirror into the geometry of what it imports.
+- **Example:** `box.Moved(Placement.FromTransform(mirror))` for a 6,000 mm³ box has a volume of -6,000, while its mesh
+  faces out. Reversed, it is the other way about, and a cut of it fails with `kerf.invalid-result`.
+
+### 87. A closed edge crossing a face at its own seam is met in the wrong place (a bug)
+
+- **What:** `ReferencePoints.Intersections` giving the true crossing.
+- **Why:** the wrong point is given as a true one. Swarf meets closed edges in halves, and warns if a point is off the face
+  (`swarf.meeting-unsure`).
+- **Example:** the rim of a cylinder of radius 8 and a wall through its seam at (8, 0): the crossing comes back at
+  (-8, 0), half-way round.
+- Two smaller things nearby. `Meeting.Start.Point` can be about 1e-6 off, and a line tangent to that cylinder is by
+  default a stretch, not a point. `MeasureOperations.Distance` near a very large cylinder's seam is out by up to
+  4.9e-4 mm: a line that touches one reads 7.5e-5 away, where the true gap is about 1e-13.
+
+### 86. An open cylinder is measured as if it were closed (a bug)
+
+- **What:** `measurement.accuracy-unconfirmed`, as for a box with a face missing.
+- **Why:** a volume for something that encloses none. Swarf still warns, as `IsValid` is false.
+- **Example:** a cylinder of radius 4 and height 10 with one of its three faces missing has a volume of 167.55, with no
+  error.
+
+### 85. `Section` loses material where the plane's origin is far off (a bug)
+
+- **What:** the whole section, wherever in the plane its origin lies.
+- **Why:** a plane has no edges, but Kerf sizes the square it cuts with from the document's origin and centres it on the
+  plane's. The area is wrong with nothing said. Swarf moves the origin beside each body first.
+- **Example:** `Operations.Section(new Cylinder(2, 10).Shape, …)` by a plane through its axis: 40 mm² with the origin
+  within 10 mm along the axis, 5.957 at 20 mm, and nothing at 65 mm.
+- It should also say when a plane misses or only touches (it gives an empty sketch), and at a step between two faces,
+  which side it took.
+
+### 84. Tags carried through operations
+
+- **What:** a tag on a face, edge or vertex kept on what a Boolean, fillet, extrusion, mirror or scale makes from it, or
+  said to be lost. Today they warn `modeling.tag-not-carried`.
+- **Why:** a maker could name a face once and select it by name after later edits. Until then Swarf uses tags for lofts
+  only (owner, 21 December 2026).
+- **Example:** a box's top face tagged `lid`, a hole cut through it, and `Selector.Tagged("lid")` finding the top with its
+  hole.
+
 ### 83. A shell of a turned profile is boxed without a warning
 
 - **What:** prove the box of an offset face over a planar revolution whose extremes lie on its edges (a turned bowl's

@@ -1,0 +1,142 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "tmhfjmy2ss",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "q4isq8t5xs",
+      "operation": "curve.line",
+      "arguments": {
+        "start": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": -5,
+              "unit": "mm"
+            }
+          }
+        },
+        "end": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 10,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 15,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "igeh6pq3ah",
+      "operation": "point.meeting",
+      "arguments": {
+        "curve": {
+          "node": "q4isq8t5xs"
+        },
+        "face": {
+          "select": "faces",
+          "of": {
+            "node": "tmhfjmy2ss"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 3], "size": [40, 20, 6], "mean": [0, 0, 3]},
+            "elements": [
+              {"type": "plane", "at": [0, 0, 6], "size": [40, 20, 0], "measure": 800, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "made"
+          ],
+          "shape": {"centre": [0, 0, 3], "size": [40, 20, 6], "mean": [0, 0, 3]},
+          "places": [],
+          "chosen": 0,
+          "run": [],
+          "corners": [],
+          "on": []
+        }
+      }
+    }
+  ]
+}

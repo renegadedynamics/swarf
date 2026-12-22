@@ -345,7 +345,9 @@ public sealed class PerCaseStateTests
         // with the figures in its detail, as the owner ruled; past 0.001 mm the same code is a warning.
         // Beside them, from Kerf 0.12.0, every info of Kerf's (its decision 3371, the owner's request of 15 December 2026),
         // whatever its code: Notice.From makes it a note.
-        Assert.Equal(["swarf.mesh-faces-merged", BuiltIn.SelectionNotChecked], Notice.Notes.Order(StringComparer.Ordinal));
+        // The third and fourth (C28, 22 December 2026): a BREP's millimetres and the size read, said each time as the format
+        // names no unit, and a glTF's looks left out, which loses nothing of the shape.
+        Assert.Equal([Core.Imports.BrepImport.UnitAssumed, Core.Imports.GltfReader.LooksLeftOut, "swarf.mesh-faces-merged", BuiltIn.SelectionNotChecked], Notice.Notes.Order(StringComparer.Ordinal));
     }
 
     // ----- The problems list folds a body's warnings by call

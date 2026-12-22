@@ -241,6 +241,19 @@ public static class NodeText
                 continue;
             }
 
+            // A loft's ends read only where they shape it, each with its name, as both take the same choices: "start square to
+            // the section, start weight 0.5"; and how it goes between sections only where it isn't smooth.
+            if (op.Id == "op.loft" && p.Name != "sections")
+            {
+                if (!p.IsDefault(a))
+                {
+                    var shown = Argument(graph, registry, node.Id, a, p, nameBefore);
+                    parts.Add(p.Name is "between" ? shown.ToLowerInvariant() : a is Literal { Value: ChoiceValue } ? $"{p.DisplayName.ToLowerInvariant()} {shown.ToLowerInvariant()}" : $"{p.DisplayName.ToLowerInvariant()} {shown}");
+                }
+
+                continue;
+            }
+
             // Where a primitive sits and how far an extrusion goes (D13) read only when they aren't what a new node does:
             // "Box: 30 × 20 × 10 mm, centred", "Extrude: 10 mm, symmetric".
             if ((p.Name is "align" or "extent" || op.Id == "op.chamfer" && p.Name == "kind") && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
@@ -330,6 +343,7 @@ public static class NodeText
             "on" => $"{A("point")} on {A("curve")}{(node.Arguments.GetValueOrDefault("within") is Literal { Value: BooleanValue { Boolean: true } } ? ", within its ends" : "")}",
             "midpoint" => $"{A("point")} at the middle of {A("curve")}",
             "symmetric" => $"{A("a")}, {A("b")} about {A("about")}",
+            Core.Sketching.SketchNodes.NameKind => $"{A("point")} is {node.Name ?? "(no name)"}",
             "fix" => node.Arguments.ContainsKey("at") ? $"{A("target")} at {P(node.Arguments["at"])}" : A("target"),
             _ => string.Join(", ", op.Parameters.Where(p => p.Kind == ValueKind.Any && node.Arguments.ContainsKey(p.Name)).Select(p => A(p.Name))),
         };
@@ -505,6 +519,10 @@ public static class NodeText
         // the face or edge a plane or an axis is taken from.
         Selector s when nameBefore => Selectors.Written(graph, from, s),
         Selector s => Selector(graph, registry, from, s, nameBefore),
+        // A list written in item by item (a polyline's points): for the tools in full, as they read it back; on the graph's row
+        // how many, and any that has gone.
+        ArgumentList list when nameBefore => Selectors.Written(graph, from, list),
+        ArgumentList list => string.Join(", ", list.Items.OfType<Missing>().Select(m => $"(missing: was {m.Was})").Prepend($"{list.Items.Count} point{(list.Items.Count == 1 ? "" : "s")}")),
         Call c => $"{Commands.OperationOf(graph, registry, c.Operation)?.DisplayName ?? c.Operation} of " +
             string.Join(", ", c.Arguments.Select(a => Argument(graph, registry, from, a.Value, nameBefore: nameBefore))),
         _ => "?",

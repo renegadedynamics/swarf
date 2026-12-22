@@ -10,11 +10,16 @@ using KerfSelector = Kerf.Modeling.Selector;
 
 namespace Kerf.Swarf.Core.Selection;
 
-/// <summary>What a selector selects of a shape: its edges, or its faces.</summary>
+/// <summary>What a selector selects of a shape: its edges, or its faces; or, for what a node remembers of its own
+/// (<see cref="Node.Taken"/>), the places its rule took.</summary>
 public enum Selects
 {
     Edges,
     Faces,
+
+    /// <summary>Where a curve starts and which way it runs, or which of several meetings is taken: chosen by a node's rule,
+    /// not by steps.</summary>
+    Places,
 }
 
 /// <summary>A selection error: steps that can't be read, or a number past the solid's last edge or face.</summary>

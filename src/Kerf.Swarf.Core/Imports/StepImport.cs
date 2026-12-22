@@ -1,4 +1,3 @@
-using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
@@ -145,15 +144,15 @@ public static class StepImport
         Walk(model, new Placement(), null, solids, names, left, depth: 0);
         if (solids.Count == 0)
         {
-            return new ErrorValue("swarf.import-step-no-solid", $"{file.Name} holds no solid{left.Said(" (only ", ")")}: Swarf imports a STEP file's solids.")
+            return new ErrorValue("swarf.import-step-no-solid", $"{file.Name} holds no solid{left.Loose.Said(" (only ", ")")}: Swarf imports a STEP file's solids.")
             {
                 Try = "Export it again as solids (a \"solid\" or \"body\" export, not surfaces). A mesh is better imported as STL.",
             };
         }
 
-        if (left.Any)
+        if (left.Loose.Any)
         {
-            warnings.Add(new Notice("swarf.import-step-left-out", $"{file.Name}: {left.Said("", "")} left out, as Swarf imports only solids.")
+            warnings.Add(new Notice("swarf.import-step-left-out", $"{file.Name}: {left.Loose.Said()} left out, as Swarf imports only solids.")
             {
                 Try = "If they matter, export them from the program that made the file as solids.",
             });
@@ -165,39 +164,9 @@ public static class StepImport
                 $"{file.Name} is an assembly; its {(solids.Count == 1 ? "solid is" : $"{solids.Count} solids are")} imported where the assembly places them, as bodies of one result, and its structure isn't kept."));
         }
 
-        var invalid = solids.Select((s, i) => (s, i)).Where(x => !((Shape)x.s).IsValid).Select(x => x.i).ToList();
-        if (invalid.Count > 0)
-        {
-            warnings.Add(new Notice("swarf.import-step-invalid-solid",
-                $"{(invalid.Count == 1 ? $"Body {invalid[0] + 1} of {file.Name} isn't" : $"{invalid.Count} bodies of {file.Name} aren't")} a valid solid as read: a cut, a fillet or a hole on {(invalid.Count == 1 ? "it" : "them")} may fail, and {(invalid.Count == 1 ? "its" : "their")} volume may be wrong.")
-            {
-                Try = "Repair it in the program that made it and export it again.",
-            });
-        }
-
-        // Inside out is read from Kerf's usual volume; where Kerf can't confirm that (NIST's CTC-02 in its AP203 file with PMI,
-        // where the throw refused the whole file as one that "couldn't be read"), from its fixed rule, which gives a sign for
-        // any solid, and that is said with the warning.
-        var roughly = new List<int>();
-        double Signed(Solid solid, int i)
-        {
-            try
-            {
-                return ((Shape)solid).Volume;
-            }
-            catch (ModelingException e) when (e.Error.Code == MeasurementDiagnostics.AccuracyUnconfirmed)
-            {
-                roughly.Add(i);
-                return ((Shape)solid).IntegrateVolume(new MassOptions { Tolerance = 0 }).Value;
-            }
-        }
-
-        var inside = solids.Select((s, i) => (s, i)).Where(x => Signed(x.s, x.i) < 0).Select(x => x.i).ToList();
-        if (inside.Count > 0)
-        {
-            warnings.Add(new Notice("swarf.import-step-inside-out", $"{(inside.Count == 1 ? $"Body {inside[0] + 1} of {file.Name} is" : $"{inside.Count} bodies of {file.Name} are")} inside out (a negative volume)." +
-                                    (inside.Any(roughly.Contains) ? " Kerf couldn't confirm the volume, so its sign was read by Kerf's fixed rule." : "")));
-        }
+        // Those inside out turned round and said, and those invalid said, by the one rule for every exact file (ExactSolids).
+        var (facing, said, _) = ExactSolids.Of(file.Name, "swarf.import-step", solids.Select(s => (Shape)s));
+        warnings.AddRange(said.Select(s => new Notice(s.Code, s.Words) { Try = s.Try }));
 
         // Each name the file gives as Swarf's names hold it (ImportNames, the one rule for names from a file), a change said.
         var renamed = new List<(string From, string To)>();
@@ -218,7 +187,7 @@ public static class StepImport
             warnings.Add(ImportNames.Said(file.Name, renamed));
         }
 
-        var part = new Part(solids.Select(s => (Shape)s));
+        var part = new Part(facing);
         return new PartValue(part)
         {
             Warnings = warnings,
@@ -227,40 +196,12 @@ public static class StepImport
         };
     }
 
-    // What was left out of a STEP file: its shapes that aren't solids, by kind, and whether it was an assembly.
+    // What was left out of a STEP file: its shapes that aren't solids, and how many assemblies it was made of.
     private sealed class Left
     {
-        public int Faces { get; set; }
-
-        public int Edges { get; set; }
-
-        public int Points { get; set; }
+        public ExactSolids.Loose Loose { get; set; } = new(0, 0, 0);
 
         public int Assemblies { get; set; }
-
-        public bool Any => Faces + Edges + Points > 0;
-
-        public string Said(string before, string after)
-        {
-            static string Count(int n, string one, string many) => n == 1 ? $"1 {one}" : $"{n} {many}";
-            var parts = new List<string>();
-            if (Faces > 0)
-            {
-                parts.Add(Count(Faces, "face that is part of no solid (a surface)", "faces that are part of no solid (surfaces)"));
-            }
-
-            if (Edges > 0)
-            {
-                parts.Add(Count(Edges, "curve", "curves"));
-            }
-
-            if (Points > 0)
-            {
-                parts.Add(Count(Points, "point", "points"));
-            }
-
-            return parts.Count == 0 ? "" : before + string.Join(", ", parts) + after;
-        }
     }
 
     // Every solid in the tree, placed by its assemblies, with the nearest name; what isn't a solid counted. A part's shape
@@ -307,12 +248,7 @@ public static class StepImport
 
         var placed = placement.IsIdentity ? own : own.Moved(placement);
         var these = placed.Solids();
-        var inSolids = new HashSet<Shape>(these.SelectMany(s => ((Shape)s).Faces().Select(f => (Shape)f)), ShapeComparer.Same);
-        var edgesInFaces = new HashSet<Shape>(placed.Faces().SelectMany(f => ((Shape)f).Edges().Select(e => (Shape)e)), ShapeComparer.Same);
-        left.Faces += placed.Faces().Count(f => !inSolids.Contains(f));
-        left.Edges += placed.Edges().Count(e => !edgesInFaces.Contains(e));
-        var onEdges = new HashSet<Shape>(placed.Edges().SelectMany(e => ((Shape)e).Vertices().Select(v => (Shape)v)), ShapeComparer.Same);
-        left.Points += placed.Vertices().Count(v => !onEdges.Contains(v));
+        left.Loose += ExactSolids.Loose.Of(placed);
         foreach (var solid in these)
         {
             solids.Add(solid);

@@ -34,7 +34,7 @@ namespace Kerf.Swarf.Core.Sketching;
 /// <c>ID.center</c> and <c>ID.major</c>, a spline's <c>ID.start</c>, <c>ID.p1</c>, …, <c>ID.end</c>, as Kerf names them. Constraints: <c>coincident A B</c>, <c>on POINT CURVE [within]</c>, <c>horizontal LINE</c> or
 /// <c>horizontal A B</c> (and vertical), <c>parallel</c>, <c>perpendicular</c>, <c>collinear</c>, <c>tangent</c>,
 /// <c>equal</c>, <c>concentric</c> (two each), <c>midpoint POINT CURVE</c>, <c>symmetric A B about LINE</c>,
-/// <c>fix TARGET [at (x, y)]</c>. Dimensions: <c>distance A B</c>, <c>hdistance A B</c>, <c>vdistance A B</c>,
+/// <c>fix TARGET [at (x, y)]</c>; and <c>NAME: name POINT</c>, which holds nothing: the point's name, for a loft to join by. Dimensions: <c>distance A B</c>, <c>hdistance A B</c>, <c>vdistance A B</c>,
 /// <c>length LINE</c>, <c>radius CURVE</c>, <c>diameter CURVE</c>, <c>angle LINE LINE</c>, <c>arc-angle ARC</c>,
 /// <c>major-radius ELLIPSE</c>, <c>minor-radius ELLIPSE</c>. The sketch's own frame is named by its constraints and
 /// dimensions as its geometry is: <c>origin</c>, the point (0, 0), and (draft 37) <c>x-axis</c> and <c>y-axis</c>, lines
@@ -99,7 +99,7 @@ public sealed partial class Drawing
     public static readonly IReadOnlySet<string> Relations = new HashSet<string>
     {
         "coincident", "on", "horizontal", "vertical", "parallel", "perpendicular", "collinear", "tangent", "equal", "concentric",
-        "midpoint", "symmetric", "fix",
+        "midpoint", "symmetric", "fix", SketchNodes.NameKind,
     };
 
     public static readonly IReadOnlySet<string> Dimensions = new HashSet<string>
@@ -523,6 +523,10 @@ public sealed partial class Drawing
         }
     }
 
+    /// <summary>The sketch's named points: each name, and the point it is held to.</summary>
+    public IReadOnlyList<(string Name, string Point)> PointsNamed =>
+        [.. Lines.Where(l => l.Kind == SketchNodes.NameKind && l is { Name: not null, Words.Count: 1 }).Select(l => (l.Name!, l.Words[0]))];
+
     /// <summary>The points that aren't construction, in the order drawn: kept in the sketch as points, where holes go.</summary>
     public IReadOnlyList<string> Points =>
         [.. Lines.Where(l => l.Kind == "point" && !l.Construction).Select(l => l.Words[0])];
@@ -747,6 +751,19 @@ public sealed partial class Drawing
                 : $"new Sketch(Warned.Kept(FindRegions({Edges(solved)})).Value.Faces().Select(f => (Shape)f){open}.Concat({points}))";
     }
 
+    /// <summary>A sketch made of a solution held in the local <paramref name="solved"/>, as C#, with its named points' names on
+    /// it as the node's evaluation puts them (<see cref="PointNames"/>); as it is where it has none.</summary>
+    public string CSharpNamed(string sketch, string solved)
+    {
+        return PointsNamed is { Count: > 0 } names
+            ? $"PointNames.Named({sketch}, {string.Join(", ", names.Select(n => $"(\"{n.Name}\", {At(n.Point)})"))})"
+            : sketch;
+
+        // A pattern's or an offset's copy may not be made now, which the node refuses in its own words.
+        string At(string point) => point.Contains('/', StringComparison.Ordinal) || point.Contains('[', StringComparison.Ordinal) || Lines.Any(l => Derived.Contains(l.Kind) && l.Words[0] == point.Split('.')[0])
+            ? $"PointNames.At({solved}, \"{point}\")" : $"{solved}.GlobalPoint(\"{point}\")";
+    }
+
     /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>. A model edge is
     /// written as Kerf's <c>Project</c> of the edge <paramref name="reference"/> gives for its id, in the sketch's own
     /// coordinates, its line's ends named by where it was, which the local <paramref name="was"/> holds; and a sketch with
@@ -793,6 +810,11 @@ public sealed partial class Drawing
             {
                 rules.Add(DerivedRule(line, node));
                 continue;
+            }
+
+            if (line.Kind == SketchNodes.NameKind)
+            {
+                continue; // it holds nothing: put on the sketch once it is made (CSharpNamed)
             }
 
             if (line.Kind == ModelEdges.Kind)

@@ -238,7 +238,7 @@ public sealed partial class SketchInput
         // the solve (following its model edges where it has them) places copies and originals together.
         Solving? first = null;
         Kerf.Result<SketchSolution> Whole(ConstrainedSketch s) => (first = Plain(s)).Solved!.Value;
-        var held = Items.Where(i => !i.IsEntity && !i.IsDerived && Holds(i)).ToList();
+        var held = Items.Where(i => !i.IsEntity && !i.IsDerived && i.Kind != SketchNodes.NameKind && Holds(i)).ToList();
         try
         {
             // A sketch that follows its model edges is asked of another answer near (request 24) on whichever solve it ends
@@ -602,6 +602,12 @@ public sealed partial class SketchInput
                 return (null, new Refusal(item.Node, unwritable));
             }
 
+            // A point's name holds nothing: the solve is never given it, and it goes on the sketch the solve gives.
+            if (item.Kind == SketchNodes.NameKind)
+            {
+                continue;
+            }
+
             // A pattern's or an offset's geometry, and what is held to it, come once the rest is solved (Solve).
             if (item.IsDerived || !item.IsEntity && Holds(item))
             {
@@ -657,6 +663,12 @@ public sealed partial class SketchInput
         {
             return $"\"{SketchNodes.Origin}\" is the sketch's own origin, the point (0, 0) on its plane, which every sketch has: a {item.Kind} " +
                    "can't be called that. Rename it.";
+        }
+
+        // A point's name is this node's name, and a Kerf tag: said here, before the words for a constraint's.
+        if (item.Kind == SketchNodes.NameKind && (item.Name is null ? "It has no name: a point's name is this node's own name. Rename it to what the point is to be called." : PointNames.Problem(item.Name)) is { } unnamed)
+        {
+            return unnamed;
         }
 
         if (item.Name is { } name && !ConstraintName().IsMatch(name))

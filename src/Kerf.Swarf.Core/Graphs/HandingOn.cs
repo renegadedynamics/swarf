@@ -266,6 +266,13 @@ public static class HandingOn
                 }
 
                 break;
+            case ArgumentList list:
+                foreach (var item in list.Items)
+                {
+                    Refers(item, into);
+                }
+
+                break;
         }
     }
 
@@ -372,6 +379,17 @@ public static class HandingOn
                     foreach (var inner in call.Arguments.Values)
                     {
                         if (Lost(inner, whole && HandsInto(call)) is { } lost)
+                        {
+                            return lost;
+                        }
+                    }
+
+                    return null;
+                case ArgumentList list:
+                    // A list written in item by item (a polyline's points): a curve with a point left out would be another curve.
+                    foreach (var item in list.Items)
+                    {
+                        if (Lost(item, whole, wantsShape) is { } lost)
                         {
                             return lost;
                         }

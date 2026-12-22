@@ -53,8 +53,9 @@ public delegate Task<Value> Scheduler(Func<Value> work, CancellationToken cancel
 /// Evaluates graphs (C12). Pure and cached by inputs: the key is the operation, its version and its argument values
 /// (shapes by identity, the rest by value). Nodes on independent paths run at once, as tasks, off the caller's thread.
 /// Every node runs inside Kerf's <see cref="Cancellation.Use"/>, so cancelling stops Kerf's work within milliseconds.
-/// A computation in progress is shared by every run that needs it and cancelled only when none still does, so a new
-/// run for an edit, with the old one cancelled, carries on with what the edit didn't change.
+/// A computation in progress is shared by every run that needs it and cancelled only when none still does, and one run
+/// can take another's place (<see cref="Handover"/>), so a new run for an edit carries on with what the edit didn't
+/// change. The same work is never done twice at once: what was told to stop and hasn't yet is waited for.
 /// </summary>
 public sealed class Evaluator
 {
@@ -68,6 +69,15 @@ public sealed class Evaluator
     // Each cached result, and the last run that used it, so results no recent run has used can go (Trim).
     private readonly Dictionary<CacheKey, (Value Value, long Used)> _cache = [];
     private readonly Dictionary<CacheKey, Computation> _running = [];
+    // Each place whose last try ran out of time (ErrorValue.RanOutOfTime), with what it asked for. Such a refusal isn't the
+    // inputs' result (C12), only the last try's: it is served while its place asks for the same thing, so an edit elsewhere
+    // doesn't spend the whole limit again, and forgotten as soon as the place asks for anything else or its node is gone, or
+    // the maker asks for another try (ForgetRanOut).
+    private readonly Dictionary<SelectorPlace, CacheKey> _ranOut = [];
+    // How many runs are taking another's place (Handover): while any is, work nobody wants is let be.
+    private int _handovers;
+    // How many times another try was asked for (ForgetRanOut): a try begun before the last isn't an answer to it.
+    private long _tries;
     private long _computations;
     private long _hits; // read and written under the lock
     private long _runs;
@@ -148,6 +158,96 @@ public sealed class Evaluator
         lock (_lock)
         {
             _cache.Clear();
+            _ranOut.Clear();
+        }
+    }
+
+    /// <summary>Forgets every refusal that came of running out of time (<see cref="ErrorValue.RanOutOfTime"/>), so the next
+    /// evaluation tries each again; every other result is kept. A try still going is joined, not begun beside itself, and
+    /// if it runs out too it is tried once more, as it began before this was asked.</summary>
+    public void ForgetRanOut()
+    {
+        lock (_lock)
+        {
+            _tries++;
+            foreach (var key in _cache.Where(e => e.Value.Value is ErrorValue { RanOutOfTime: true }).Select(e => e.Key).ToList())
+            {
+                _cache.Remove(key);
+            }
+
+            _ranOut.Clear();
+        }
+    }
+
+    // A node deleted from the graph asks for nothing, so a refusal only it was keeping goes, as when a place asks for
+    // something else.
+    private void ForgetGone(Graph graph)
+    {
+        lock (_lock)
+        {
+            if (_ranOut.Count == 0)
+            {
+                return;
+            }
+
+            var nodes = graph.EveryNode().Select(n => n.Id).ToHashSet();
+            foreach (var place in _ranOut.Keys.Where(p => !nodes.Contains(p.Node)).ToList())
+            {
+                LetGo(place);
+            }
+        }
+    }
+
+    // A place's last try is over: what it was refused is forgotten, unless another place (a copy) was refused the same and
+    // still asks for it. Call under the lock.
+    private void LetGo(SelectorPlace place)
+    {
+        if (_ranOut.Remove(place, out var tried) && !_ranOut.ContainsValue(tried))
+        {
+            _cache.Remove(tried);
+        }
+    }
+
+    /// <summary>
+    /// Said before a run is cancelled for another to take its place, and disposed once the new one has asked for all it can
+    /// without waiting: when <see cref="Evaluate"/> has returned its task, as everything cached is walked through before it
+    /// does. Work the old run wanted is let be meanwhile, so the new one joins it where it wants the same, and is cancelled
+    /// at the end if it doesn't. Anything the old run was working on had all its inputs, so they are cached, and a new run
+    /// that wants it gets to it in that walk; only one that must first work out a value again, and gets an equal one (a
+    /// count rounded from the length being dragged), gets there late, and begins again once the old work has stopped.
+    /// </summary>
+    public IDisposable Handover()
+    {
+        lock (_lock)
+        {
+            _handovers++;
+        }
+
+        return new Handing(this);
+    }
+
+    private sealed class Handing(Evaluator evaluator) : IDisposable
+    {
+        private int _over;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _over, 1) == 1)
+            {
+                return;
+            }
+
+            List<Computation> unwanted = [];
+            lock (evaluator._lock)
+            {
+                if (--evaluator._handovers == 0)
+                {
+                    unwanted.AddRange(evaluator._running.Values.Where(c => c.Unwanted));
+                    unwanted.ForEach(c => c.Stopped = true);
+                }
+            }
+
+            unwanted.ForEach(c => c.Cancel()); // outside the lock: cancellation runs callbacks
         }
     }
 
@@ -165,6 +265,7 @@ public sealed class Evaluator
         {
             OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses, OnEnded = onEnded,
         };
+        ForgetGone(graph);
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
         var results = new Dictionary<NodeId, Value>(run.Results);
@@ -307,6 +408,7 @@ public sealed class Evaluator
         // The instance previewed (C14): a call's, checked against what that call remembers, or the function's defaults,
         // under a way of their own; nested calls and passes are instances under it, as in the graph's run.
         var previewed = way ?? Ways.Defaults(function.Id);
+        ForgetGone(graph);
         await run.Block(new Scope
         {
             Nodes = function.Body, Inputs = inputs, Way = previewed,
@@ -875,7 +977,7 @@ public sealed class Evaluator
                         return off;
                     }
 
-                    var (solved, solvedFromCache) = await Solve(node, given, edges, values[0], sizes).ConfigureAwait(false);
+                    var (solved, solvedFromCache) = await Solve(node, given, edges, values[0], sizes, scope.Way).ConfigureAwait(false);
                     _solvedFromCache[(scope, node.Id)] = solvedFromCache;
                     // Told once: a snapshot served again from the cache, the last told for this sketch in this run (a loop's
                     // passes that all solve it alike), isn't told again. One another pass gave in between is, so the last
@@ -1072,7 +1174,7 @@ public sealed class Evaluator
         /// </summary>
         private async Task<(Sketching.SketchNodes.Solved Solved, bool FromCache)> Solve(Node node, IReadOnlyDictionary<NodeId, Value> given,
                                                                                          IReadOnlyDictionary<NodeId, Value> edges, Value? plane,
-                                                                                         IReadOnlyDictionary<(NodeId, string), Value> sizes)
+                                                                                         IReadOnlyDictionary<(NodeId, string), Value> sizes, string? way)
         {
             var nodes = Sketching.SketchNodes.NodesOf(node);
             var names = new Dictionary<NodeId, string?>();
@@ -1120,7 +1222,7 @@ public sealed class Evaluator
                 var solved = Sketching.SketchNodes.Evaluate(node, given, id => names.TryGetValue(id, out var name) ? name : graph.Find(id)?.Node.Name, edges, sizes);
                 // Drawn in its own XY, then put on its plane (D11): its named values stay in its own coordinates.
                 return new SolvedSketch(solved.Result is SketchValue drawn && bare is PlaneValue on ? solved with { Result = BuiltIn.OnPlane(drawn, on) } : solved);
-            }, Number, token, own: true).ConfigureAwait(false);
+            }, Number, token, own: true, place: new SelectorPlace(node.Id, "", way)).ConfigureAwait(false);
 
             // A fault in the solve isn't caught (own: it reaches the store's boundary, as it always did, and is never
             // cached), so what comes back is always a solve.
@@ -1348,7 +1450,7 @@ public sealed class Evaluator
                 return (cycle, false);
             }
 
-            var (value, fromCache) = await evaluator.Compute(operation, bare, Number, token).ConfigureAwait(false);
+            var (value, fromCache) = await evaluator.Compute(operation, bare, new SelectorPlace(scope.Nodes[index].Id, within, scope.Way), Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
             value = MeshNodesNamed(operation, values, value);
 
@@ -1361,6 +1463,8 @@ public sealed class Evaluator
             }
 
             value = Threaded(operation, arguments, values, value);
+            value = NamesDropped(values, value);
+            value = Taking(operation, value, scope, index, within);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
             // operation already passed on as it is (a Text's plane's, as a Sketch's) isn't said twice.
@@ -1463,6 +1567,29 @@ public sealed class Evaluator
             _ => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()),
         };
 
+        // A result without what its operation's rule took (Operation.Takes), which is checked against what its node remembers,
+        // as a selection is (Checked, for this instance; Off, below a suppressed step) and told as one, so that it is paid
+        // and remembered as one: with the warning that it changed. Nothing is said for a node that holds no memory.
+        private Value Taking(Operation operation, Value value, Scope scope, int index, string within)
+        {
+            if (value.Took is not { } took)
+            {
+                return value;
+            }
+
+            value = value with { Took = null };
+            var node = scope.Nodes[index];
+            if (within.Length > 0 || node.Taken is not { } taken || operation.Takes.Count == 0)
+            {
+                return value;
+            }
+
+            var place = new SelectorPlace(node.Id, SelectorPlace.Taken, scope.Way);
+            var told = Off(Checked(new PlacesValue { Now = took }, taken, scope, place.Written), node.Id);
+            OnSelection?.Invoke(new SelectorResult(place, told) { Shown = scope.Shows });
+            return told.Warnings.Count == 0 ? value : value with { Warnings = [.. value.Warnings, .. told.Warnings] };
+        }
+
         // A value without its warnings, and so a list's items and a group's values: what an operation is given.
         private static Value Bare(Value value) => value switch
         {
@@ -1514,6 +1641,37 @@ public sealed class Evaluator
             };
         }
 
+        /// <summary>A step that makes a new sketch without the names on the points of the one it was given says which it dropped
+        /// (<see cref="Sketching.PointNames.Kept"/>, as the exported code says it): a loft after it can't know they were there.</summary>
+        private static Value NamesDropped(Value[] values, Value value)
+        {
+            if (value is ErrorValue || !values.Any(v => Sketches(v) is not null) ||
+                Sketching.PointNames.Lost(Sketches(value), [.. values.Select(Sketches)]) is not { Count: > 0 } lost)
+            {
+                return value;
+            }
+
+            return value with
+            {
+                Warnings =
+                [
+                    .. value.Warnings,
+                    new Notice(Sketching.PointNames.Dropped, Sketching.PointNames.DroppedWords(lost))
+                    {
+                        Try = $"If a loft is to join at {(lost.Count == 1 ? "it, name the point" : "them, name the points")} again after this step, with Name a point. If none is, there is nothing to do.",
+                    },
+                ],
+            };
+
+            static object? Sketches(Value? given) => given switch
+            {
+                SketchValue s => s.Sketch,
+                ListValue l => l.Items.Select(Sketches).OfType<object>().ToArray() is { Length: > 0 } items ? items : null,
+                GroupValue g => g.Named.Values.Append(g.Shape).Select(Sketches).OfType<object>().ToArray() is { Length: > 0 } items ? items : null,
+                _ => null,
+            };
+        }
+
         /// <summary>Every argument's value, in the parameters' order, awaited together and checked; or the error that
         /// stops the operation running.</summary>
         private async Task<(Value[] Values, Value? Failure)> Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index,
@@ -1530,7 +1688,7 @@ public sealed class Evaluator
             // A choice that decides which parameters are used, where it is driven (D15 of docs/format-4.md: a Choice node, a
             // function's input), is worked out first: what is used follows its value, not its literal.
             var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var deciding in operation.Parameters.Select(p => p.OnlyWhen?.Choice).OfType<string>().Distinct(StringComparer.Ordinal))
+            foreach (var deciding in operation.Parameters.SelectMany(p => p.OnlyWhen?.Any ?? []).Select(when => when.Choice).Distinct(StringComparer.Ordinal))
             {
                 if (arguments.GetValueOrDefault(deciding) is { } driven and not Literal and not Missing && operation.Parameter(deciding) is { } decider)
                 {
@@ -2032,9 +2190,36 @@ public sealed class Evaluator
                     return (Walk(root, source, reached), "");
                 }
 
+                case ArgumentList list when parameter.Item is not null:
+                    return (Listed(list, parameter, scope, index, path), "");
                 default:
                     throw new UnreachableException($"An argument of an unknown kind: {argument.GetType().Name}.");
             }
+        }
+
+        // A list written in item by item (a polyline's points): each worked out as an argument of its own kind is, its
+        // failure said of that item. What isn't of that kind is the operation's to refuse, by the rule that judges a list made
+        // elsewhere too, which the exported code runs. An item that is off leaves nothing in its place, as deleting it would,
+        // and a curve with a point left out unsaid would be another curve: so the node is off with it (D2, "Suppress").
+        private async Task<Value> Listed(ArgumentList list, Parameter parameter, Scope scope, int index, string path)
+        {
+            var pending = list.Items.Select((item, k) => Resolve(item, parameter.ItemAt(k), scope, index, $"{path}/{k}")).ToList();
+            var items = new List<Value>();
+            for (var k = 0; k < pending.Count; k++)
+            {
+                var value = Handed(await pending[k].Value.ConfigureAwait(false), parameter.Item);
+                switch (value)
+                {
+                    case OffValue:
+                        return value;
+                    case ErrorValue error:
+                        return pending[k].Source == "" ? error : ErrorValue.NotRun(pending[k].Source, error);
+                }
+
+                items.Add(value);
+            }
+
+            return new ListValue([.. items]);
         }
 
         /// <summary>
@@ -2342,7 +2527,8 @@ public sealed class Evaluator
             }
 
             var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
-            var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
+            var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token,
+                                                         place: new SelectorPlace(scope.Nodes[index].Id, path, scope.Way)).ConfigureAwait(false);
             var remembered = Off(Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
             if (remembered is SelectionValue picked && shape is SketchValue { Frame: { } on })
             {
@@ -2375,7 +2561,7 @@ public sealed class Evaluator
             return selection with
             {
                 Warnings = [.. selection.Warnings.Select(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered
-                    ? w with { Try = $"A step above, {name}, is suppressed: this is what it selects of the model without it. Switch {name} back on before remembering, or what is remembered is the model without it." }
+                    ? w with { Try = $"A step above, {name}, is suppressed: this is what it {(selection is PlacesValue ? "takes" : "selects")} of the model without it. Switch {name} back on before remembering, or what is remembered is the model without it." }
                     : w)],
             };
         }
@@ -2415,7 +2601,8 @@ public sealed class Evaluator
             }
 
             var value = BuiltIn.Remembered(selection, entry?.Expect, selector.Selects);
-            if (entry is { AsMade: true } && value is SelectionValue { Now: { } } && !value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
+            // Where a rule had nothing to choose (a made curve's start is its own) there is nothing to check.
+            if (entry is { AsMade: true, Expect.Types: not ["made"] } && value is SelectionValue { Now: { } } && !value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
             {
                 NotChecked(way);
                 value = value with
@@ -2424,16 +2611,18 @@ public sealed class Evaluator
                     [
                         .. value.Warnings,
                         new Notice(BuiltIn.SelectionNotChecked,
-                            $"Not checked yet: this selector remembers what it selected when {Made(way)} was made ({entry.Expect.Count} " +
-                            $"{(selector.Selects == Selects.Edges ? entry.Expect.Count == 1 ? "edge" : "edges" : entry.Expect.Count == 1 ? "face" : "faces")}). " +
-                            "Check it, and choose Remember this selection.")
+                            selector.Selects == Selects.Places
+                                ? $"Not checked yet: this remembers {(entry.Expect.Types is ["meetings"] ? "which place it took" : "where it started")} when {Made(way)} was made. Check it, and remember it."
+                                : $"Not checked yet: this selector remembers what it selected when {Made(way)} was made ({entry.Expect.Count} " +
+                                  $"{(selector.Selects == Selects.Edges ? entry.Expect.Count == 1 ? "edge" : "edges" : entry.Expect.Count == 1 ? "face" : "faces")}). " +
+                                  "Check it, and choose Remember this selection.")
                         {
                             Note = true, Way = way,
                         },
                     ],
                 };
             }
-            else if (entry is { AsMade: true })
+            else if (entry is { AsMade: true, Expect.Types: not ["made"] })
             {
                 NotChecked(way);
             }
@@ -2558,12 +2747,12 @@ public sealed class Evaluator
     }
 
     // An operation's result for its argument values: from the cache, a computation in progress, or a new one.
-    private Task<(Value Value, bool FromCache)> Compute(Operation operation, Value[] values, long run, CancellationToken token)
+    private Task<(Value Value, bool FromCache)> Compute(Operation operation, Value[] values, SelectorPlace place, long run, CancellationToken token)
     {
         var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
                                                .ToDictionary(x => x.Name, x => x.Value));
         return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => Warmed(BuiltIn.WithVolume(operation, WithMeshes(operation, inputs))), run, token,
-            value => Explain.Value(operation.Id, operation.DisplayName, inputs, value));
+            value => Explain.Value(operation.Id, operation.DisplayName, inputs, value), place: place);
     }
 
     /// <summary>
@@ -2702,7 +2891,7 @@ public sealed class Evaluator
     // Serves a result from the cache, joins a computation in progress, or starts one: an operation's, or a selector's
     // selection, which is cached by its shape and its rule as an operation is by its inputs.
     private async Task<(Value Value, bool FromCache)> Compute(CacheKey key, string what, Func<Value> work, long run, CancellationToken token,
-                                                              Func<Value, Value>? explain = null, bool own = false)
+                                                              Func<Value, Value>? explain = null, bool own = false, SelectorPlace? place = null)
     {
         if (!Caches)
         {
@@ -2718,54 +2907,121 @@ public sealed class Evaluator
             return (worked, false);
         }
 
-        Computation computation;
-        lock (_lock)
+        while (true)
         {
-            if (_cache.TryGetValue(key, out var cached))
+            // A cancelled run asks for nothing: it would only begin work nobody wants, and say its places had moved on.
+            token.ThrowIfCancellationRequested();
+            Computation? computation = null;
+            Value? served = null;
+            var ending = false;
+            List<Computation> unwanted = [];
+            lock (_lock)
             {
-                _cache[key] = (cached.Value, Math.Max(cached.Used, run));
-                _hits++;
-                return (cached.Value, true);
+                // The place asks for something else than what ran out of time there: that try is over, so asking for it again
+                // tries again. So is one still going, which a copy may still want: if it runs out, it isn't this place's.
+                if (place is { } moved)
+                {
+                    if (_ranOut.TryGetValue(moved, out var tried) && !tried.Equals(key))
+                    {
+                        LetGo(moved);
+                    }
+
+                    foreach (var (other, going) in _running)
+                    {
+                        // Let be for a new run to take up (Handover), and the only place it was for wants something else: it
+                        // goes now, as edits that come faster than a large graph is walked through keep a handover open.
+                        if (!other.Equals(key) && going.Places.Remove(moved) && going.Places.Count == 0 && going.Unwanted)
+                        {
+                            going.Stopped = true;
+                            unwanted.Add(going);
+                        }
+                    }
+                }
+
+                if (_cache.TryGetValue(key, out var cached))
+                {
+                    if (place is { } asks && cached.Value is ErrorValue { RanOutOfTime: true })
+                    {
+                        _ranOut[asks] = key;
+                    }
+
+                    _cache[key] = (cached.Value, Math.Max(cached.Used, run));
+                    _hits++;
+                    served = cached.Value;
+                }
+                else if (_running.TryGetValue(key, out computation) && computation.Stopped)
+                {
+                    ending = true;
+                }
+                else
+                {
+                    if (computation is null)
+                    {
+                        computation = _running[key] = new Computation { Tries = _tries };
+                    }
+
+                    computation.Interest++;
+                    // Before it starts: on one thread it has finished by the time Start returns.
+                    if (place is { } waits)
+                    {
+                        computation.Places.Add(waits);
+                    }
+
+                    computation.Task ??= Start(what, work, explain, key, computation, run, own);
+                }
             }
 
-            // A cancelled computation has already left _running (Release), so whatever is here still runs.
-            if (_running.TryGetValue(key, out var running))
+            unwanted.ForEach(c => c.Cancel()); // outside the lock: cancellation runs callbacks
+            if (served is not null)
             {
-                computation = running;
-                computation.Interest++;
+                return (served, true);
             }
-            else
-            {
-                computation = new Computation();
-                _running[key] = computation;
-                computation.Task = Start(what, work, explain, key, computation, run, own);
-            }
-        }
 
-        // This run stops wanting the result once it has it, or the moment it is cancelled (WaitAsync throws then); the
-        // computation stops when nobody wants it. (A token registration would be disposed by this finally before its
-        // callback ran, so it would never release.)
-        try
-        {
-            return (await computation.Task.WaitAsync(token).ConfigureAwait(false), false);
-        }
-        finally
-        {
-            Release(key, computation);
+            if (ending)
+            {
+                // The same work, told to stop and not stopped yet: Kerf can't always stop at once. Begun again beside it,
+                // each quick edit would add a copy, all slowing each other. So it is let end, and then asked for afresh:
+                // what it gave is in the cache if it was finished whole (Start), and otherwise it begins again.
+                await ((Task)computation!.Task).WaitAsync(token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                continue;
+            }
+
+            // This run stops wanting the result once it has it, or the moment it is cancelled (WaitAsync throws then); the
+            // computation stops when nobody wants it. (A token registration would be disposed by this finally before its
+            // callback ran, so it would never release.)
+            Value value;
+            try
+            {
+                value = await computation!.Task.WaitAsync(token).ConfigureAwait(false);
+            }
+            finally
+            {
+                Release(computation!);
+            }
+
+            // It ran out of time, and another try was asked for since it began: it isn't the answer to that.
+            if (value is ErrorValue { RanOutOfTime: true } && computation.Tries != Interlocked.Read(ref _tries))
+            {
+                continue;
+            }
+
+            return (value, false);
         }
     }
 
-    // One run stops wanting a computation. The last one out cancels it and takes it out of _running at once, under the
-    // lock, so a run that starts a moment later begins a new computation rather than joining a cancelled one.
-    private void Release(CacheKey key, Computation computation)
+    // One run stops wanting a computation. The last one out cancels it, unless another run is taking a run's place and may
+    // want it (Handover), which none does once every place it was for has asked for something else. It stays in _running
+    // until it has ended, so that it is never begun again beside itself.
+    private void Release(Computation computation)
     {
         bool cancel;
         lock (_lock)
         {
-            cancel = --computation.Interest == 0 && !computation.Task.IsCompleted;
+            computation.Interest--;
+            cancel = computation.Unwanted && (_handovers == 0 || computation.Places.Count == 0);
             if (cancel)
             {
-                Forget(key, computation);
+                computation.Stopped = true;
             }
         }
 
@@ -2787,15 +3043,11 @@ public sealed class Evaluator
             {
                 _cache.Remove(key);
             }
-        }
-    }
 
-    // Takes a computation out of _running, unless a newer one for the same key has replaced it. Call under the lock.
-    private void Forget(CacheKey key, Computation computation)
-    {
-        if (_running.TryGetValue(key, out var current) && ReferenceEquals(current, computation))
-        {
-            _running.Remove(key);
+            foreach (var place in _ranOut.Where(e => !_cache.ContainsKey(e.Value)).Select(e => e.Key).ToList())
+            {
+                _ranOut.Remove(place);
+            }
         }
     }
 
@@ -2813,8 +3065,30 @@ public sealed class Evaluator
             }, computation.Token).ConfigureAwait(false);
             lock (_lock)
             {
-                Forget(key, computation);
+                _running.Remove(key);
+                // Told to stop, only what was finished whole counts: Kerf throws where it stops, so a result is the inputs'
+                // own; but an error may be only of the stopping, and is dropped.
+                if (computation.Stopped && value is ErrorValue or SolvedSketch { Solved.Result: ErrorValue })
+                {
+                    return value;
+                }
+
+                // A refusal for want of time is kept only for the places that still ask for it, and never where another try
+                // was asked for since it began.
+                var ranOut = value is ErrorValue { RanOutOfTime: true };
+                if (ranOut && (computation.Places.Count == 0 || computation.Tries != _tries))
+                {
+                    return value;
+                }
+
                 _cache[key] = (value, run);
+                if (ranOut)
+                {
+                    foreach (var place in computation.Places)
+                    {
+                        _ranOut[place] = key;
+                    }
+                }
             }
 
             return value;
@@ -2823,7 +3097,7 @@ public sealed class Evaluator
         {
             lock (_lock)
             {
-                Forget(key, computation);
+                _running.Remove(key);
             }
 
             throw;
@@ -2951,7 +3225,19 @@ public sealed class Evaluator
 
         public CancellationToken Token => _cancellation.Token;
 
-        public int Interest { get; set; } = 1;
+        public int Interest { get; set; }
+
+        /// <summary>Whether it was told to stop, so that nobody may join it (under the evaluator's lock).</summary>
+        public bool Stopped { get; set; }
+
+        /// <summary>Whether no run wants it and it still runs, not yet told to stop (under the evaluator's lock).</summary>
+        public bool Unwanted => Interest == 0 && !Stopped && !Task.IsCompleted;
+
+        /// <summary>How many times another try had been asked for as it began (<see cref="ForgetRanOut"/>).</summary>
+        public long Tries { get; init; }
+
+        /// <summary>The places that asked for it (read and written under the evaluator's lock).</summary>
+        public HashSet<SelectorPlace> Places { get; } = [];
 
         public void Cancel() => _cancellation.Cancel();
     }

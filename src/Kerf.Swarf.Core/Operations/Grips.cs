@@ -172,7 +172,7 @@ public static class GripsOf
     // A grip worked out where every input it reads is known, and none where Kerf refuses an answer (a face with no normal,
     // a box it won't give): a picture of an input, which the node itself judges. A bug in Kerf is said as Kerf's, never
     // passed over as no grip (KerfFaults.Caught, C10).
-    private static IReadOnlyList<Grip> Safely(Func<IReadOnlyList<Grip>> make)
+    internal static IReadOnlyList<Grip> Safely(Func<IReadOnlyList<Grip>> make)
     {
         try
         {
@@ -211,6 +211,12 @@ public static class GripsOf
 
         var symmetric = i["extent"] is ChoiceValue { Choice: "symmetric" };
         var into = i["result"] is ChoiceValue { Choice: "cut" or "intersect" } && !symmetric;
+        // Slanted, the arrow leans with it, as the distance is measured along the slant.
+        if (i["direction"] is ChoiceValue { Choice: BuiltIn.Slanted } && i["along"] is AxisValue { Axis: var axis })
+        {
+            normal = FeatureDepth.Slant(faces, axis);
+        }
+
         return [new Grip(GripKind.Along, centre, into ? Times(normal, -1) : normal) { Per = symmetric ? 2 : 1 }];
     });
 
@@ -338,6 +344,33 @@ public static class GripsOf
     }
 
     /// <summary>
+    /// A round primitive's Angle (step 4 of docs/kerf-features.md): a ring round Z, nought along +X, at the outside of its
+    /// widest part and halfway up it. Asked for while the primitive is whole, as most are, so a plain cylinder has no ring
+    /// round it; shown once it is part of one.
+    /// </summary>
+    public static IReadOnlyList<Grip> PrimitiveTurn(GripInputs i)
+    {
+        if (i["diameter"] is not NumberValue diameter)
+        {
+            return [];
+        }
+
+        var centred = i["align"] is ChoiceValue { Choice: BuiltIn.Centre };
+        // Halfway up, by the size each has: a cylinder's or a cone's height, a ring's tube, a ball's own diameter.
+        var tall = ((i["height"] ?? i["tube"] ?? diameter) as NumberValue)?.Number ?? 0;
+        // Part of a ball stands by its lowest point, so its middle is lower than the whole one's.
+        var middle = i["from"] is NumberValue from ? -diameter.Number / 2 * Math.Sin(from.Number * Math.PI / 180) : tall / 2;
+        var across = Math.Max(diameter.Number, (i["tip"] as NumberValue)?.Number ?? 0);
+        return
+        [
+            new Grip(GripKind.Turn, new Point3D(0, 0, centred ? 0 : middle), new Vector3D(0, 0, 1))
+            {
+                Zero = new Vector3D(1, 0, 0), Radius = Math.Max(across / 2, 1), Asked = i["angle"] is not NumberValue { Number: < 360 },
+            },
+        ];
+    }
+
+    /// <summary>
     /// An angle about an axis (a Rotate's, a Revolve's, a pattern's round a circle): a ring about the axis where the
     /// shape's middle drops onto it, nought towards that middle (or, where the middle is on the axis, square to it), as
     /// wide as the shape's middle is from the axis, or half the shape's size where that is nearer.
@@ -373,6 +406,37 @@ public static class GripsOf
         }
 
         return [new Grip(GripKind.Along, centre, d)];
+    });
+
+    /// <summary>
+    /// A point written in (a Line in space's ends): an arrow along each axis with its tip at the point, from as far back as
+    /// that figure is, so a figure is dragged as a Move's is.
+    /// </summary>
+    public static IReadOnlyList<Grip> PointAt(GripInputs i, string name) =>
+        i[name] is not VectorValue at ? [] :
+        [
+            new Grip(GripKind.Along, new Point3D(0, at.Y, at.Z), new Vector3D(1, 0, 0)) { Part = "x", Called = "along X" },
+            new Grip(GripKind.Along, new Point3D(at.X, 0, at.Z), new Vector3D(0, 1, 0)) { Part = "y", Called = "along Y" },
+            new Grip(GripKind.Along, new Point3D(at.X, at.Y, 0), new Vector3D(0, 0, 1)) { Part = "z", Called = "along Z" },
+        ];
+
+    /// <summary>
+    /// A distance along a curve (Point along a curve): an arrow from the curve's start, where the curve is one straight
+    /// run, so the tip is the point itself. None on a bent one, where no straight arrow would end at the point.
+    /// </summary>
+    public static IReadOnlyList<Grip> AlongCurve(GripInputs i) => Safely(() =>
+    {
+        object? given = i["curve"] switch { CurveValue c => c.Segments, EdgesValue e => e.Edges, SketchValue k => k.Sketch, _ => null };
+        if (given is null || i["reverse"] is not BooleanValue reverse)
+        {
+            return [];
+        }
+
+        var course = SpaceCurves.CourseOf(given, reverse.Boolean);
+        var (from, to) = (course.At(0), course.At(course.Length));
+        return !course.Closed && Math.Abs(Length(Minus(to, from)) - course.Length) < 1e-9 * Math.Max(1, course.Length) && Unit(Minus(to, from)) is { } way
+            ? [new Grip(GripKind.Along, from, way)]
+            : [];
     });
 
     /// <summary>

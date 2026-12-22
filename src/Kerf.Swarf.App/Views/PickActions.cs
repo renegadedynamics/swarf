@@ -59,10 +59,20 @@ public static class PickActions
             actions.Add(new("chamfer", "Chamfer", "diamond", () => Add("op.chamfer"), Toolbar: "Chamfer"));
         }
 
+        // A corner of a sketch, by the edges that meet there: named, for a loft to join at (step 12c of docs/kerf-features.md).
+        if (picks.Of == Selects.Edges && picks.Part is Sketch section)
+        {
+            actions.Add(NameCorner(store, picks, section, rule, sketching));
+        }
+
         if (picks.Of == Selects.Edges)
         {
             // A path to sweep a sketch along, which the new node then asks for (a solid's or a sketch's edges alike).
             actions.Add(new("sweep", "Sweep along", "route", () => Add("op.sweep")));
+            // A point part-way along them, to put a hole, an axis or another point at.
+            actions.Add(new("point", "Point along it", "circle-dot", () => Add("point.along")));
+            // They as one curve, for what follows a curve.
+            actions.Add(new("curve", "Curve from them", "route", () => Add("curve.of-edges")));
         }
         else if (picks.Of == Selects.Faces)
         {
@@ -176,6 +186,8 @@ public static class PickActions
         "fillet" or "chamfer" or "sweep" or "extrude" or "thicken" or "shell" or "draft" or "hole" => "op." + id,
         "sketch" => Core.Operations.Flow.Sketch,
         "between" => "plane.between",
+        "point" => "point.along",
+        "curve" => "curve.of-edges",
         "place-on" => "place.on",
         "place-flush" => "place.flush",
         "place-axes" => "place.axes",
@@ -243,6 +255,25 @@ public static class PickActions
     {
         var (steps, selected) = PicksPanel.Simplest(store, picks);
         return new PlacedPick(picks.Source, steps, selected, picks.Numbers is [var number] ? number : null);
+    }
+
+    // Name this corner: where the picked edges meet, or why they aren't a corner.
+    private static PickAction NameCorner(AppStore store, PicksPanel.Picks picks, Sketch sketch, Func<(SelectorSteps Steps, Expectation? Selected)> rule, string? sketching)
+    {
+        const string id = "name-corner", label = "Name this corner", icon = "circle-dot";
+        var edges = sketch.Edges();
+        var picked = picks.Numbers.Where(n => n >= 0 && n < edges.Count).Select(n => edges[n]).ToList();
+        var (corner, why) = Core.Sketching.PointNames.CornerOf(picked);
+        if (corner is not { } at)
+        {
+            return new(id, label, icon, () => { }, sketching ?? why);
+        }
+
+        return new(id, label, icon, () => store.Dispatch(st =>
+        {
+            var (steps, selected) = rule();
+            return SketchCommands.NameCorner(st, store.Registry, picks.Source, at, picked, steps, selected);
+        }), sketching, Toolbar: "Name corner");
     }
 
     /// <summary>Lets go of the picks.</summary>

@@ -80,6 +80,9 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
     // says it, and why; each must still be found, so none outlives its reason.
     private static readonly Dictionary<string, string> Allowed = new(StringComparer.Ordinal)
     {
+        ["SpaceCurves.Smooth: its warnings aren't kept: Kerf.Modeling.Spline.Make(through, false)"] =
+            "a trial spline between two points, made only to ask how fast Kerf leaves the end given a way, and thrown away: the curve the program goes on " +
+            "with is made after it, through the same two points, and its warnings are kept",
         ["SketchDerived.Solve: its warnings aren't kept: built.Solve()"] =
             "a sketch with patterns or offsets solved in one go (request 36): carried out in Solving.Result and kept by SketchDerived.Value, the exported " +
             "code's one taker of it (the node says its solution's issues)",

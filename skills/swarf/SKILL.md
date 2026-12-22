@@ -215,14 +215,16 @@ proportions, not sizes: scale it from one size you know. Say which sizes came fr
 description, and which you estimated.
 
 A file the maker has (a supplier's STEP, an STL, a logo's SVG, a laser DXF) comes in with **`swarf import FILE SOURCE`**
-(the `import` tool): STEP as solids, STL or 3MF as a mesh (not a solid: read its health in the reply; `mesh.solid` makes
-a sound one a solid, each of a 3MF's named bodies its own), SVG or DXF as a sketch at true size, and a PNG or JPEG as a
-reference image to draw over (`import.image`; never part of the model; scale it with `scale=points` and its two points'
-pixels `from-x`, `from-y`, `to-x`, `to-y` and the true `distance`). An STL says no unit: ask the maker; never guess,
-as a unit given is taken as the maker's and nothing warns of it. Give their answer with `--units mm|cm|m|in` (the
-tool's `units`); without it the mesh is read as millimetres and warned (`swarf.mesh-unit-assumed`). Read every warning
-in the reply (a unit assumed, what was left out, a picture not yet scaled) and tell the maker; where an STL's size looks
-25.4 or 10 times wrong, say so and ask, never change its unit yourself.
+(the `import` tool): STEP or BREP as solids, STL, 3MF or glTF (`.glb`) as a mesh (not a solid: read its health in the
+reply; `mesh.solid` makes a sound one a solid, each of a 3MF's or a glTF's named bodies its own), SVG or DXF as a sketch
+at true size, and a PNG or JPEG as a reference image to draw over (`import.image`; never part of the model; scale it
+with `scale=points` and its two points' pixels `from-x`, `from-y`, `to-x`, `to-y` and the true `distance`). A BREP says
+no unit or names and is read as millimetres; a glTF is in metres, and a size far from a part's is warned of
+(`swarf.import-gltf-size`). An STL says no unit: ask the maker; never guess, as a unit given is taken as the maker's and
+nothing warns of it. Give their answer with `--units mm|cm|m|in` (the tool's `units`); without it the mesh is read as
+millimetres and warned (`swarf.mesh-unit-assumed`). Read every warning in the reply (a unit assumed, what was left out,
+a picture not yet scaled) and tell the maker; where an STL's size looks 25.4 or 10 times wrong, say so and ask, never
+change its unit yourself.
 
 ## Keeping the graph tidy
 
@@ -283,7 +285,8 @@ radius left = 8 mm                            # or a value written here
   construction stays in the result as a point, where `op.hole` puts a hole; a sketch may be points alone.
 - **Constraints:** `coincident A B`; `horizontal L`, `vertical L` (or two points); `parallel`, `perpendicular`,
   `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
-  `symmetric A B about L`; `fix POINT`. `origin` is the sketch's own origin, (0, 0) on its plane, which every sketch has:
+  `symmetric A B about L`; `fix POINT`; and `a: name POINT`, which holds nothing but gives the point a name, `a`, for a
+  loft to join by. `origin` is the sketch's own origin, (0, 0) on its plane, which every sketch has:
   hold to it (`coincident c.center origin`, `symmetric a.start b.end about origin`); nothing in a sketch may be called
   `origin` (nor renamed so).
 - **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `arc-angle`,
@@ -342,7 +345,8 @@ radius left = 8 mm                            # or a value written here
 - **Solids:** `part.box`, `part.cylinder` (diameter, height), `part.sphere` (diameter), `part.cone` (diameter at the
   bottom, tip: the diameter at the top, 0 for a point), `part.torus` (diameter: the outside diameter, as callipers
   measure it; tube: the tube's diameter, less than half the outside), `part.wedge` (a ramp: length, width, height, top
-  length from the -X end), each with `align` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
+  length from the -X end), each with `align` (`base`, standing on XY, or `centre`);
+  the round ones take `angle`, less than 360° for part of a turn from +X, the axis still on Z, and a sphere `from` and `to`, latitudes (0° to 90° is a dome); `op.move`, `op.rotate` (a solid or
   a sketch); `op.place-against` (a solid placed against another by a face of each: `face`, a selector of one face of the
   solid to move, which names it; `against`, a selector of one face of the other solid; `how` `on` (faces together,
   centre on centre: a lid on a box), `flush` (faces level, moved only along the normal) or `axes` (two round faces'
@@ -360,12 +364,16 @@ radius left = 8 mm                            # or a value written here
   edges; to swap the sides, swap the lengths);
   `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way, `extent=Up to a face` with
   `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the
-  target, for `result=Cut` or `Intersect` only; `taper`, an angle, positive leaning the sides in as they go, not with
+  target, for `result=Cut` or `Intersect` only, or `extent=Up to the next face` or `Up to the last face`, each point of the
+  profile to where it first meets a solid (or, from inside, leaves it), or leaves it for good: `of`, or the target if that is left out; the solid must
+  lie across the whole profile; `try-for` (`20 seconds`, `2 minutes`, `10 minutes`) if it says it ran out of time; `direction=Slanted` with `along`, an axis, leans the
+  extrusion over, the distance measured along the slant, and takes no taper; `taper`, an angle, positive leaning the sides in as they go, not with
   Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
-  thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
-  plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
+  thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
+  plane: a new one's goes through the middle of the solid; or `faces(@drum: …)`, one flat face for its whole plane, or a curved
+  face or several that join edge to edge, cut along where they are and reaching right through the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
-  Symmetric).
+  Symmetric; or `To one side`, every face the way the axis `towards` points, Z unless given, or `To the other side`, against it).
 - **Shapes from sketches:** `sketch.round-corners` (radius) and `sketch.chamfer-corners` (length) do every corner;
   `sketch.full-round` (`edge`: one edge of a sketch, by a selector; `hollow` scoops it) rounds an end right across;
   `sketch.hull` goes round everything in the sketch, points too; `sketch.line-to-shape` (width, the whole of it; `corners`
@@ -407,7 +415,7 @@ radius left = 8 mm                            # or a value written here
   its way counting, `X` by default; spacing, negative for the other way; `spacing-is` `Between copies`, the default, or
   `First to last`, as a sketch's pattern's `whole`), `op.pattern-circle` (shape, count, axis: any axis; angle: 360° all
   the way round), `op.pattern-path` (shape, path: a sketch's open curves or the boundary of its one closed shape, a
-  helix, or edges picked on a solid joining end to end; `spacing-is` `The whole path`, the default, count spread from
+  helix or any `curve.` node, or edges picked on a solid joining end to end; `spacing-is` `The whole path`, the default, count spread from
   its start to its end and round a closed one evenly, `Between copies` count a spacing apart, or `As many as fit`
   a spacing apart; `turn`, off by default, turns each copy as the path's own frame turns, refused on a path with a
   corner, `swarf.path-corner`). Every count includes the solid itself, which stays where it is: along a path each copy
@@ -480,7 +488,7 @@ radius left = 8 mm                            # or a value written here
   enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
   `op.extrude`, `op.revolve` (its axis, unless given, is `sketch vertical`, the sketch's own vertical: its plane's Y
   through its origin, on whatever plane the sketch is, a slanted face too, and it follows the sketch if its plane
-  changes; `sketch horizontal` is its X; draw the profile to one side of it, or give a fixed axis, `Z`), or `op.loft` (a `value.list` of sketches drawn at their heights, each `plane` `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). A sketch is drawn on its `plane` (XY unless given:
+  changes; `sketch horizontal` is its X; draw the profile to one side of it, or give a fixed axis, `Z`), or `op.loft` (a `value.list` of sketches drawn at their heights, each `plane` `XY + 15 mm` and so on, `between` `Smooth`, `Don't bulge` or `Straight`; every section the same number of holes; the first or last item may be a `value.vector`, which closes it to a point. `start` and `end`, not with Straight: `Free`, `Square to the section` (`start-taper`, positive leans in), `Along a direction` (`start-direction`), or `Carry on faces` / `Carry on faces, curvature too` with `start-faces=faces(@box: .GroupBy(Axis.Z)[1])`, the faces beside that section, never the one it is drawn on; `start-weight` for how far it goes on that way. Where it twists or a corner runs to the wrong one, name the points that join alike on every section, `a: name bottom.start` in each drawing, and give `joins=At named points`: one name on each says where to start, and the corners follow in order; for text, an import or a scaled or rounded sketch, `sketch.name-point` with `corner=edges(…)`, the two edges that meet there, after the last step that changes the sketch). A sketch is drawn on its `plane` (XY unless given:
   `plane=XZ`, `plane=XY + 5 mm`, or a flat face); `sketch.place` puts a finished one on another plane. On a face it
   lands by Swarf's frame: its origin the model's origin dropped onto the face, X along the model's X on a face nearer flat
   than upright, else Y up the model's Z; a `plane.of-face` with `origin=centre` as its plane puts its origin at the face's
@@ -501,6 +509,18 @@ radius left = 8 mm                            # or a value written here
   A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a round face points up (+Z), or
   for a level one towards +X, or else +Y, however the model was built; there is no `-Z`: for the other way, give a
   negative angle (Rotate, Revolve and Pattern round a circle all take one).
+- **Points and curves in space:** a point is a vector, typed or from a node: `point.along` (curve; `measured` `part`, 0 to
+  1 of its length, or `distance`; `reverse`) and `point.meeting` (curve, face; `which` `only`, `first`, `last` or
+  `number`: one that meets the face several times is an error listing the places until you choose). Curves:
+  `curve.line` (start, end), `curve.polyline` (points; `ends` `open` or `closed`), `curve.spline` (points; `ends` `open`,
+  `leaves`, `arrives`, `both` or `closed`, with directions `leaves` and `arrives`), `curve.of-edges` (edges; `reverse`),
+  `curve.helix`. Each is a path for `op.sweep` and `op.pattern-path`. Points are a list, `points=[(0 mm, 0 mm, 0 mm),
+  @corner, (width, 0 mm, 5 mm)]`, or a node that gives a list; don't give the first again to close one. Picked edges
+  start at the lower end (level, towards −X, else −Y), and a closed loop at its corner furthest towards +X (then +Y). The
+  node remembers which end or corner of the part that was, and `point.meeting` which place it took of how many: where an edit
+  above changes it, or it can't be told, it warns (`swarf.selection-changed`: "The loop now starts at …") and still gives the
+  point by its rule. If it's right, `remember` the node; if not, set
+  `reverse`, `which` or `number`, which is a new choice.
 - **Join, cut or intersect in the same node:** `op.extrude` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the

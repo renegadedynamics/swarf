@@ -21,7 +21,7 @@ public static class McpTools
         "Will it print: whether what an export would write fits the maker's printer's bed, the overhangs steeper than their limit (45° from vertical to start) " +
         "and the flat ceilings too long to bridge, and the walls thinner than two of the nozzle's lines (0.8 mm for 0.4 mm), each with its code, figures and faces, " +
         "the way up the document says it prints (as drawn, Z up, to start). Advice from the geometry, not errors in the model: never fix the model for them " +
-        "unasked. Give face (a face of the result by number) to put it on the bed first (an edit the maker can undo); STL, 3MF and STEP exports then turn the part so unless turn_exports is no.";
+        "unasked. Give face (a face of the result by number) to put it on the bed first (an edit the maker can undo); STL, 3MF, glTF, STEP and BREP exports then turn the part so unless turn_exports is no.";
 
     /// <summary>What the fit check tool does, for the MCP server and the chat panel alike.</summary>
     public const string FitCheckWords =
@@ -67,15 +67,16 @@ public static class McpTools
         extent=symmetric goes half the distance each way. A Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the
         XY plane, centred over the origin; align=centre centres it on the origin, as for a tool that goes right
         through a part. Round ones are sized by diameter, as callipers measure them: a Cylinder's diameter, a Cone's
-        diameter (at the bottom) and tip, a Torus's diameter (outside) and tube. A new Split's plane goes through the
-        middle of the solid. An old operation or parameter name (Union all, op.extrude-sketch, a Cylinder's radius) is
+        diameter (at the bottom) and tip, a Torus's diameter (outside) and tube; each takes
+        an angle under 360° for part of one, and a Sphere latitudes, from and to (0° to 90° is a dome). A new Split's plane goes through the
+        middle of the solid; it also takes a curved face, or several that join, and cuts along them (Top is the side they face). An old operation or parameter name (Union all, op.extrude-sketch, a Cylinder's radius) is
         refused naming what replaced it. A result that may not be what you meant warns, by code: read every warning in
         the reply (a cut into pieces, a split or a mirror that changes nothing, an item of a list that missed). An if,
         a switch and a loop work on their From: an empty branch gives
         it, a loop's first pass starts with it, and inside their blocks a reference to the node itself (@drilled) means
         it, or in a loop the running result. Nodes are named by name or place:
         3, 6.body.2, hole:1. Values are text, as the graph shows them: 40 mm, 1.5 in, 4 cm, 90°, (10, 0, 5) (a vector:
-        three numbers or expressions), yes, a choice by its name
+        three numbers or expressions), [(0 mm, 0 mm, 0 mm), @corner] (a list of points, for a curve), yes, a choice by its name
         or its key (Z, "New solid" or new, "To a depth" or to-depth), "text", above,
         a number's expression (inputs.length - 2 * wall, floor(inner / 15 mm), wall + 2 mm: names bare or with @; + - * /,
         min, max, abs, round, floor, ceil, sqrt, sin, cos, tan, asin, acos, atan, atan2, pi), and a condition's
@@ -111,7 +112,7 @@ public static class McpTools
         node's options can't hold a comma or " of ", and are matched in any case. Swarf's holes cut both ways from
         where they start, for now: a hole that takes material away behind its start face (the far arm of a U, the roof over a
         slot, a shoulder beside a cross-hole) warns, swarf.hole-cuts-behind; drill from the outside there. `settings`
-        says what STL and 3MF exports are made to, and changes it; `export` writes a file, each body of a 3MF named by
+        says what STL, 3MF and glTF exports are made to, and changes it; `export` writes a file, each body of a 3MF named by
         its node's name (name the nodes that make the bodies), a sketch or a flat face as SVG or DXF.
 
         Selectors: a selector picks edges or faces of a shape, and knows that shape. edges(@plate: .ParallelTo(Axis.Z))
@@ -149,7 +150,11 @@ public static class McpTools
         holes from one end grown by a pitch or a symmetric part turned, it warns that this may not be what was chosen,
         never guessing; look (`picture`, `describe`), and if the
         new selection is right, say so with `remember`, whose reply says what changed (remembered anew: 5 edges where
-        it remembered 4). Nothing else replaces what a selector remembers. edges(@plate: unset) is a selector with
+        it remembered 4). Nothing else replaces what a selector remembers. A point.along or a curve.of-edges on picked
+        edges remembers in the same way where it starts and which way it runs, and a point.meeting which place it took and
+        of how many: an edit above that flips the edge, or adds a meeting before it, warns with the same code, though a part
+        moved, resized or turned a quarter doesn't; accept it with `remember`, or mend it with reverse, which or number,
+        each of which is a new choice and remembered as one. edges(@plate: unset) is a selector with
         no rule yet, which is not all of them: a Fillet, a Chamfer, a Shell or a Draft then gives its solid unchanged
         and warns (swarf.nothing-chosen), and anything else says it needs them. `selection` gives selectors for what
         the maker has picked in Swarf's view.
@@ -174,7 +179,8 @@ public static class McpTools
         ellipse's ID.center and ID.major; a spline's ID.start, ID.p1, …, ID.end. A spline is tangent at its ends only
         (tangent s.start l.end). Constraints: coincident A B; horizontal L or vertical L (or two
         points); parallel, perpendicular, collinear, equal, tangent, concentric (two each); on POINT CURVE; midpoint POINT
-        LINE; symmetric A B about L; fix POINT. origin is the sketch's own origin, (0, 0) on its plane, a point every sketch
+        LINE; symmetric A B about L; fix POINT; and a: name POINT, which holds nothing but names the point a, for an op.loft
+        with joins=At named points to join to the point of that name on its next section. origin is the sketch's own origin, (0, 0) on its plane, a point every sketch
         has: hold to it (coincident c.center origin, symmetric a.start b.end about origin); nothing in a sketch may be called origin. Dimensions: length L, distance A B, hdistance A B, vdistance A B, radius
         C, diameter C, angle L1 L2, arc-angle ARC, major-radius E, minor-radius E, each = 40 mm, or = a number it can see (width, inputs.width), or driven
         (no value: it measures). Copies and offsets: pattern-line ID of A B count N spacing S [whole] [along L] [angle θ];
@@ -249,7 +255,7 @@ public static class McpTools
                 Run(live, dataFolder, file, t => t.Check()));
         Add("print_check", PrintCheckWords,
             ([Description("The face of the model (its end, as the view shows it) to put on the bed first (an edit), by number from 0, or as-drawn; leave out to keep it.")] string? face = null,
-             [Description("yes or no: whether STL, 3MF and STEP exports turn the part the way up it prints; leave out to keep it.")] string? turn_exports = null,
+             [Description("yes or no: whether STL, 3MF, glTF, STEP and BREP exports turn the part the way up it prints; leave out to keep it.")] string? turn_exports = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.PrintCheck(face, turn_exports)));
         Add("fit_check", FitCheckWords,
@@ -272,7 +278,7 @@ public static class McpTools
                 Run(live, dataFolder, file, t => t.Set(node, arguments)));
         Add("remember", "Remembers anew what a node's selector selects now: the one way to accept a selection that has changed (swarf.selection-changed), once you have looked and it is right. Use it at the node that says swarf.selection-changed or swarf.selection-cases-full: a node that says swarf.made-from-changed-selection or swarf.made-from-unchecked-selection is made from that one, and is cleared by remembering there, never by remembering its own selectors. Inside a loop or a function each pass and call remembers its own: name the case (a call or a loop by name, every pass or call through it; \"defaults\"; or a way as check prints it), or give a call's or a loop's own node to remember every instance under it; that also clears swarf.selection-not-checked, the note on what was remembered as a call or pass was made. The reply says what changed: \"remembered anew: 5 edges where it remembered 4\". Setting a selector again as printed never does this.",
             ([Description("The node: its name, or its place.")] string node,
-             [Description("The input whose selector to remember (edges, openings, plane); leave out for every selector the node holds.")] string? parameter = null,
+             [Description("The input whose selector to remember (edges, openings, plane); \"taken\" for where a curve starts or which meeting a point takes; leave out for all the node holds.")] string? parameter = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null,
              [Description("Inside a loop or a function, which pass or call: a call or a loop by name (every instance through it), \"defaults\", or a way as check prints it.")] string? @case = null) =>
                 Run(live, dataFolder, file, t => t.Remember(node, parameter, @case: @case)));
@@ -315,7 +321,7 @@ public static class McpTools
              [Description("up, down, in or out.")] string how,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Move(node, how)));
-        Add("settings", "The document's settings: its length unit, and what STL and 3MF exports of it are made to, a tolerance (how far a facet may stand off the true surface, a distance in millimetres; 0.01 mm to start, 0.05 mm for a large model) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
+        Add("settings", "The document's settings: its length unit, and what STL, 3MF and glTF exports of it are made to, a tolerance (how far a facet may stand off the true surface, a distance in millimetres; 0.01 mm to start, 0.05 mm for a large model) and an angle between facets along a curve (15° to start). Give a tolerance or an angle to change them: an edit the maker can undo. Every export, the maker's or yours, is made to these.",
             ([Description("A tolerance, a length with its unit (0.01 mm); leave out to keep it.")] string? tolerance = null,
              [Description("An angle (15°); leave out to keep it.")] string? angle = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
@@ -364,14 +370,14 @@ public static class McpTools
              [Description("iso, top, front or right.")] string? view = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Picture(live, file, node, view ?? "iso"));
-        Add("export", "Writes a node's result, or the model (its end, as the view shows it: the last node that gives a part, said where that isn't the last node), to a file: stl or 3mf (a mesh for 3D printing, made to the document's export tolerance; a 3MF has each body as its own object, named by its node's name), step (exact, for other CAD programs), or svg or dxf (a sketch's outline, or a flat face's by its number, at true size in millimetres, construction left out). Of the graph alone, as the command line's export: never of what the maker has selected or hidden in the view. The reply gives the size and every note with its code (a body unnamed, a curve written as points, a mesh not closed).",
-            ([Description("stl, 3mf, step, svg or dxf.")] string format,
+        Add("export", "Writes a node's result, or the model (its end, as the view shows it: the last node that gives a part, said where that isn't the last node), to a file: stl or 3mf (a mesh for 3D printing, made to the document's export tolerance; a 3MF has each body as its own object, named by its node's name), gltf (the same mesh as a .glb, each body named and in its colour, for a web page or Blender), step (exact, for other CAD programs), brep (exact, Open CASCADE's own format, for FreeCAD, build123d and CadQuery; it holds no unit, names or colours), or svg or dxf (a sketch's outline, or a flat face's by its number, at true size in millimetres, construction left out). Of the graph alone, as the command line's export: never of what the maker has selected or hidden in the view. The reply gives the size and every note with its code (a body unnamed, a curve written as points, a mesh not closed).",
+            ([Description("stl, 3mf, gltf, step, brep, svg or dxf.")] string format,
              [Description("The file to write, with its extension.")] string path,
              [Description("The node (name or place); leave out for the model.")] string? node = null,
              [Description("For svg or dxf: a face of the node's result, by its number (as check and describe number faces), to write that flat face's outline in place of a sketch.")] int? face = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.Export(format, path, node, face)));
-        Add("import", "Imports a file into the graph as a node, by its kind: STEP (.step, .stp) as solids, each a body; a FreeCAD document (.FCStd) as the solids FreeCAD shows, each a body named by its label, with no history (hidden shapes, links and what is not a solid left out and said); STL (.stl) or 3MF (.3mf) as a mesh with a report of its health (not a solid: mesh.solid makes a sound one a solid; a 3MF's parts are its bodies, named from the file, in its own unit); SVG (.svg) or DXF (.dxf) as a sketch at true size, its closed paths faces; a picture (.png, .jpg) as a reference image to draw over, never part of the model (scale it by setting scale=points with its two points' pixels and the distance); a font (.ttf, .otf, .ttc) as a Text in it. Only the file named is read (an ordinary file of one of those kinds), nothing it refers to. Kept in the document up to 2 MB, by its path beyond, unless embed says. An STL says no unit: ask the maker and give units; never guess (a unit given is taken as the maker's, and nothing warns of it). Without units it is read as millimetres and warned. The reply says what it became and every warning (what was left out, a unit assumed, a mesh's faults).",
+        Add("import", "Imports a file into the graph as a node, by its kind: STEP (.step, .stp) as solids, each a body; a FreeCAD document (.FCStd) as the solids FreeCAD shows, each a body named by its label, with no history (hidden shapes, links and what is not a solid left out and said); BREP (.brep, .brp: Open CASCADE's text format) as solids, read as millimetres, as it says no unit or names; STL (.stl), 3MF (.3mf) or glTF (.glb, or a .gltf holding its own data) as a mesh with a report of its health (not a solid: mesh.solid makes a sound one a solid; a 3MF's or a glTF's parts are its bodies, named from the file, a 3MF in its own unit, a glTF from metres); SVG (.svg) or DXF (.dxf) as a sketch at true size, its closed paths faces; a picture (.png, .jpg) as a reference image to draw over, never part of the model (scale it by setting scale=points with its two points' pixels and the distance); a font (.ttf, .otf, .ttc) as a Text in it. Only the file named is read (an ordinary file of one of those kinds), nothing it refers to. Kept in the document up to 2 MB, by its path beyond, unless embed says. An STL says no unit: ask the maker and give units; never guess (a unit given is taken as the maker's, and nothing warns of it). Without units it is read as millimetres and warned. The reply says what it became and every warning (what was left out, a unit assumed, a mesh's faults).",
             ([Description("The file to import, with its extension.")] string path,
              [Description("true to keep it in the document, false to keep it by its path beside the document; leave out for Swarf's choice by size.")] bool? embed = null,
              [Description("The node to put it after (name or place); leave out for the end of the graph.")] string? after = null,

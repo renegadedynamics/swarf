@@ -138,6 +138,8 @@ public static class PlaneArguments
             Literal { Value: AxisValue { Key: { } key } } => key,
             // No rule yet (D7): one face or edge is still to be chosen, and it says so, never "the top face".
             Selector { Steps: null } c => $"no {(c.Selects == Core.Selection.Selects.Edges ? "edge" : "face")} chosen yet",
+            // Several faces may be cut along (a Split's), so they are never said as one.
+            Selector c when parameter.TakesFaces => NodeText.Selector(graph, registry, from, c, nameBefore: true),
             Selector c => One(NodeText.Selector(graph, registry, from, c, nameBefore: true)) is var face
                 ? axis ? c.Selects == Core.Selection.Selects.Edges ? $"along {face}" : $"the axis of {face}" : face
                 : "",

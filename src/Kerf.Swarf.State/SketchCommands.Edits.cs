@@ -249,7 +249,9 @@ public static partial class SketchCommands
     {
         if (!kerf.TryGetValue(n.Id, out var id) || view.Solution.Sketch.Constraints.FirstOrDefault(c => c.Id == id) is not { } c)
         {
-            return SketchNodes.KindOf(n.Operation) ?? n.Operation;
+            // A point's name is no constraint of the solve's, so it is told by the node itself: which name, and of what.
+            return n.Operation == SketchNodes.RelationPrefix + SketchNodes.NameKind && view.Drawing.PointsNamed.FirstOrDefault(p => p.Name == n.Name) is { Point: { } point }
+                ? $"Name: {n.Name}, on {point}" : SketchNodes.KindOf(n.Operation) ?? n.Operation;
         }
 
         var line = LineOf(s, sketch, id);

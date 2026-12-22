@@ -1,0 +1,179 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "3v6payj5cu",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "3draw29tnm",
+      "operation": "flow.repeat",
+      "arguments": {
+        "count": {
+          "number": 2
+        },
+        "from": {
+          "node": "3v6payj5cu"
+        }
+      },
+      "blocks": [
+        {
+          "name": "body",
+          "nodes": [
+            {
+              "id": "b5upd7d5eq",
+              "operation": "point.along",
+              "arguments": {
+                "curve": {
+                  "select": "edges",
+                  "of": {
+                    "node": "3draw29tnm"
+                  },
+                  "steps": [
+                    {
+                      "step": "parallel",
+                      "to": {
+                        "axis": "X"
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    },
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Y"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    }
+                  ],
+                  "expect": "unset",
+                  "cases": {
+                    "3draw29tnm#0": {
+                      "count": 1,
+                      "types": [
+                        "line"
+                      ],
+                      "shape": {"centre": [0, 0, 3], "size": [40, 20, 6], "mean": [0, 0, 3]},
+                      "elements": [
+                        {"type": "line", "at": [0, 10, 6], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
+                      ]
+                    },
+                    "3draw29tnm#1": {
+                      "count": 1,
+                      "types": [
+                        "line"
+                      ],
+                      "shape": {"centre": [-10, 10, 9], "size": [40, 20, 6], "mean": [-10, 10, 9]},
+                      "elements": [
+                        {"type": "line", "at": [-10, 20, 12], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
+                      ]
+                    }
+                  }
+                },
+                "measured": {
+                  "choice": "part"
+                },
+                "part": {
+                  "number": 0.25
+                }
+              },
+              "taken": {
+                "expect": "unset",
+                "cases": {
+                  "3draw29tnm#0": {
+                    "count": 1,
+                    "types": [
+                      "open"
+                    ],
+                    "shape": {"centre": [0, 0, 3], "size": [40, 20, 6], "mean": [0, 0, 3]},
+                    "places": [
+                      [-20, 10, 6],
+                      [-10, 10, 6],
+                      [0, 10, 6],
+                      [10, 10, 6],
+                      [20, 10, 6]
+                    ],
+                    "chosen": 0,
+                    "run": [12],
+                    "corners": [[-20, 10, 6], [20, 10, 6]],
+                    "on": [[0, 0]]
+                  },
+                  "3draw29tnm#1": {
+                    "count": 1,
+                    "types": [
+                      "open"
+                    ],
+                    "shape": {"centre": [-10, 10, 9], "size": [40, 20, 6], "mean": [-10, 10, 9]},
+                    "places": [
+                      [-30, 20, 12],
+                      [-20, 20, 12],
+                      [-10, 20, 12],
+                      [0, 20, 12],
+                      [10, 20, 12]
+                    ],
+                    "chosen": 0,
+                    "run": [12],
+                    "corners": [[-30, 20, 12], [10, 20, 12]],
+                    "on": [[0, 0]]
+                  }
+                }
+              }
+            },
+            {
+              "id": "4b65gup9e5",
+              "operation": "op.move",
+              "arguments": {
+                "shape": {
+                  "node": "3draw29tnm"
+                },
+                "by": {
+                  "node": "b5upd7d5eq"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
