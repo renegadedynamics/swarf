@@ -25,6 +25,9 @@
         "ruled": {
           "boolean": false
         },
+        "joins": {
+          "choice": "shape"
+        },
         "result": {
           "choice": "new"
         }

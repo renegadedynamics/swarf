@@ -118,8 +118,9 @@ public sealed class KerfFaultTests
 
     // ----- Swarf's own search for a chamfer that fits
 
+    // The top's four edges, whose corners refuse a chamfer too long (from Kerf 0.12 one edge's is built past the face's end).
     private static Node Chamfer(Node box, double length, double second) =>
-        Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")), ("kind", Choice("two-lengths")),
+        Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()")), ("kind", Choice("two-lengths")),
              ("length", Mm(length)), ("face", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")), ("second", Mm(second)));
 
     // A Kerf result planted where Swarf reads it (KerfSeam.Faults), at one site, by how many that site has seen.
@@ -168,9 +169,11 @@ public sealed class KerfFaultTests
         Assert.EndsWith(fault.Message, error.Detail, StringComparison.Ordinal);
         Assert.Equal(1, Count(error.Detail!, fault.Message));
         // Kerf's own failure of 2 and 25, said by both figures: Kerf's limit is of whichever length it found too large.
-        Assert.StartsWith("A chamfer with lengths of 2 mm and 25 mm is too large for its edge (edge 9). While this was looked into further, Kerf met a fault of its own, a bug in Kerf",
+        // Kerf 0.12 refuses the top's four edges as a chamfer it couldn't make round them (fillet.no-starting-solution), not
+        // as one too large for an edge.
+        Assert.StartsWith("The chamfer couldn't be made on all 4 of its edges (edges 1, 5, 9 and 11) with lengths of 2 mm and 25 mm. While this was looked into further, Kerf met a fault of its own, a bug in Kerf",
                           error.Message, StringComparison.Ordinal);
-        Assert.Equal("Make the lengths smaller: each must fit on the face it is measured along. Kerf's words below say which is too large. And report Kerf's fault, with the file.", error.Try);
+        Assert.EndsWith("And report Kerf's fault, with the file.", error.Try, StringComparison.Ordinal);
         Assert.DoesNotContain("most that fits is", error.Message, StringComparison.Ordinal);
     }
 

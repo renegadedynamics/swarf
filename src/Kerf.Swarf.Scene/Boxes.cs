@@ -150,20 +150,12 @@ static partial class Boxes
         };
     }
 
-    /// <summary>Whether an exception from Kerf's box is Kerf's own refusal: by Kerf's own verdict (from Kerf 0.11,
-    /// <c>Diagnostic.Whose</c>, its decision 3035) its failure, thrown where no result could be returned, and not a bug; or
-    /// one of the kernel's argument errors not of a bug's kind, which Kerf 0.11 calls the caller's (its decision 3034) and
-    /// Swarf reads, as before, as Kerf refusing what the model asked (as <c>KerfMarks.Refusal</c> does). Told by the
-    /// exception alone, so the same in every build.</summary>
+    /// <summary>Whether an exception from Kerf's box is Kerf's own refusal: by Kerf's own verdict (<c>Diagnostic.Whose</c>)
+    /// its failure, thrown where no result could be returned, or an argument error it calls the caller's (Kerf 0.12's
+    /// <c>Whose.Caller</c>), which Swarf reads as Kerf refusing what the model asked (as <c>KerfMarks.Refusal</c> does).
+    /// Told by the exception alone, so the same in every build.</summary>
     public static bool Refuses(System.Exception e) =>
-        e is not System.OperationCanceledException
-        && (Kerf.Diagnostic.Whose(e) == Kerf.Whose.Refusal || KernelArgument(Unwrapped(e)) && Unwrapped(e) is not System.ArgumentOutOfRangeException);
-
-    // One of the kernel's own argument errors, told by its type's name: Kerf keeps them and the interface they share
-    // internal, and asking a type for its interfaces is reflection a trimmed build refuses (IL2075) and may answer wrongly.
-    private static bool KernelArgument(System.Exception e) =>
-        e is System.ArgumentException && e.GetType().FullName is "Kerf.Engine.Foundation.KernelArgumentException"
-            or "Kerf.Engine.Foundation.KernelArgumentNullException" or "Kerf.Engine.Foundation.KernelArgumentOutOfRangeException";
+        e is not System.OperationCanceledException && Kerf.Diagnostic.Whose(e) is Kerf.Whose.Refusal or Kerf.Whose.Caller;
 
     // What a wrapper holds (a reflected call's, a task's of one), as Kerf's Whose reads it.
     private static System.Exception Unwrapped(System.Exception e)

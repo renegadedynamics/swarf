@@ -287,6 +287,13 @@ public static class Explain
         new(["op.loft"], ["construction.loft-folds"], _ =>
             ("The loft folds back through itself between its sections, so its solid would be wrong, and it was refused.",
              "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or try it ruled.")),
+        // Kerf 0.12 finds sections on one plane sooner: one lies edge on to the loft's way there, so which way round it runs
+        // can't be told. Its value `section` counts from 0, as Kerf's words count from 1 (settled in Kerf 0.12.0, its decision
+        // 3378, Swarf's request 74; the preview named the section before); Swarf's loft takes only sections with edges, so
+        // the value plus one is the section's place in the list.
+        new(["op.loft"], ["modeling.loft-section-edge-on"], c =>
+            ($"{(c.Value("modeling.loft-section-edge-on", "section") is { } n ? $"Section {NumberValue.Format(Math.Round(n) + 1)}" : "A section")} lies edge on to the way the loft goes there, so the loft can't pass through it: it shares a plane with its neighbour, or is turned along the loft.",
+             "Check the sections are each on a plane of their own, apart along the loft (each Place's plane), and turned across it.")),
         new(["op.loft"], ["construction.no-volume"], _ =>
             ("The loft encloses no volume, so there is no solid to give.", "Check the sections are each on a plane of their own, apart along the loft, and each encloses a face.")),
         // A section at either end that isn't flat can't close the loft's end with a face (Kerf 0.10.0-offline.6, its
@@ -297,6 +304,17 @@ public static class Explain
         new(["op.sweep"], ["construction.sweep-folds"], _ =>
             ("The sweep folds back through itself, so its solid would be wrong, and it was refused: the profile may be too large for the path's bends, or the path may cross itself.",
              "Make the profile smaller than the path's tightest bend, or the bend gentler; and check the path doesn't cross itself.")),
+        // Kerf 0.12's sweep refusals, each where 0.11 gave a wrong volume silently (its changes, 3.4), and the axis a
+        // profile keeps facing ("Keep facing", Kerf's Up frame) running along the path.
+        new(["op.sweep"], ["modeling.sweep-too-tight", "modeling.sweep-corner-too-tight"], _ =>
+            ("The profile is too large for a bend or corner of the path: swept round it, the solid would fold through itself, so it was refused.",
+             "Make the profile smaller than the path's tightest bend, or the bend gentler; at a corner, round it in the path's sketch.")),
+        new(["op.sweep"], ["construction.sweep-closed-corners-turned"], _ =>
+            ("The path closes on itself with sharp corners, which Kerf can't turn the profile round and still close the sweep.",
+             "Round the path's corners in its sketch (a fillet at each), so the profile turns smoothly all the way round.")),
+        new(["op.sweep"], ["modeling.sweep-up-along-path"], _ =>
+            ("The axis the profile keeps facing runs along the path somewhere, so there is no way for the profile to face it there.",
+             "Choose an axis that crosses the path everywhere (for a thread on a helix, the helix's own axis, Z), or leave Keep facing not given.")),
         new(["op.loft"], ["modeling.loft-failed", "construction.loft-*"], _ =>
             ("The sections can't be lofted.", "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.")),
         new(["op.sweep"], ["construction.sweep-failed", "construction.pipe-*", "construction.not-solid", "construction.impossible-contact", "construction.plane-not-intersecting-guide"], _ =>
@@ -327,6 +345,16 @@ public static class Explain
         new(["op.split"], ["modeling.not-split"], _ =>
             ("The plane doesn't divide the solid: it only meets it, along a face or an edge, so there is nothing to cut off.",
              "Move the plane through the part: XY + 5 mm goes through the middle of a part 10 mm tall standing on the bed. Or pick a plane node or a face to cut along.")),
+
+        // Kerf 0.12 never guesses which side of a face or shell a piece is on (its changes, 3.2): a piece touching the
+        // splitter from both sides is on neither, and a side that can't be read is said. Also met by Up to a face, which
+        // splits a prism by the face.
+        new([], ["modeling.split-no-side"], c =>
+            ($"A piece of the {c.Noun} touches the face it was split by from both sides, so which side it is on can't be said, and Kerf won't guess.",
+             "Split by a face that doesn't fold back on itself across the part, or by a plane.")),
+        new([], ["modeling.split-side-unknown"], c =>
+            ($"Kerf couldn't tell which side of the splitting face a piece of the {c.Noun} is on, and won't guess.",
+             "Move the face or the part a little (0.01 mm will do), so the face clearly crosses the part.")),
 
         // A shell of a part that holds more than solids (Kerf 0.10.0 refuses it where it dropped the rest).
         new(["op.shell"], ["modeling.mixed-dimensions"], _ =>
@@ -427,6 +455,15 @@ public static class Explain
     // The warnings, as the errors.
     private static readonly Row[] Warnings =
     [
+        new(["op.sweep"], ["modeling.sweep-tilted"], c =>
+            ($"The profile keeps facing its axis, so where the path's slope changes it is tilted to the path{(c.Value("modeling.sweep-tilted", "degrees") is { } d ? $", by as much as {NumberValue.Format(Math.Round(d, 1))}°" : "")}, and the solid is thinner across the path there than the profile drawn.",
+             "Leave Keep facing not given, so the profile stays square to the path; Keep facing suits a path of constant slope, such as a helix about that axis.")),
+        // Kerf 0.12's loft strays past its sections (a vase's bulge, unevenly spaced sections): lofts that built silently
+        // in 0.11 warn of it. The shape is as before; straight lofts stray least. `largest` is a share of the largest
+        // section's size, not a length.
+        new(["op.loft"], ["modeling.loft-overshoot"], c =>
+            ($"The loft bulges past its sections between them{(c.Value("modeling.loft-overshoot", "largest") is { } l ? $", by as much as {Share(l)} of the largest section's size" : "")}: its sides curve further out than the sections it was drawn through.",
+             "Space the sections more evenly, or add one where it bulges; or make it ruled, which runs straight between them.")),
         new([], ["fillet.creased"], _ => ("The fillet's surface has a crease, where its radius changes at a corner.", "Use one radius along the edges that meet there.")),
         new([], ["offset.join-changed"], _ => ("Round corners couldn't be made at a point, so the corners there are mitred.", null)),
         // Kerf 0.10.0 checks an offset's result for a face left out, and says where it couldn't.
@@ -439,6 +476,29 @@ public static class Explain
         new([], ["construction.non-manifold-wire"], _ =>
             ("Some edges branch: more than two meet at a point, so they don't make one outline.",
              "Draw each outline so that two edges meet at each corner.")),
+
+        // A Boolean Kerf made again to close tiny gaps where its faces met (Kerf 0.11, its decisions 3022 and 3088). From Kerf
+        // 0.12.0 an info, said as a note, where `exact` is 1 (no gap left) or every gap left is within a tenth of its
+        // corner's tolerance and the result checked valid (`gaps-left-within-tolerance` equal to `gaps-left`, its decisions
+        // 3365 and 3373); else a warning: gaps may remain.
+        new([], ["boolean.made-again-closed"], c => c.Value("boolean.made-again-closed", "exact") == 1
+            ? ($"Kerf made this {c.Noun} a second way, to close tiny gaps where faces met, and checked it: it is exact.", null)
+            : c.Value("boolean.made-again-closed", "gaps-left") is { } gapsLeft && gapsLeft > 0 && c.Value("boolean.made-again-closed", "gaps-left-within-tolerance") == gapsLeft
+            ? ($"Kerf made this {c.Noun} a second way, to close tiny gaps where faces met, and checked it: it is sound, the {NumberValue.Format(gapsLeft)} it left each well within the tolerance its corners are held to.", null)
+            : ($"This {c.Noun} may have tiny gaps where its faces meet{(c.Value("boolean.made-again-closed", "gaps-left") is { } left && left > 0 ? $" ({NumberValue.Format(left)} that Kerf couldn't close)" : "")}, so it may not be sound.",
+               "Move the tool a little (0.01 mm will do), so faces that only graze each other clearly cross or clearly part.")),
+        // A fillet or chamfer wider than a face beside its edge (Kerf 0.12, its decision 3183), which Kerf refused before or
+        // built wrong: built as if the face went on, cut where the part is, the face gone where it ran past; `limit` is the
+        // largest size that keeps the face.
+        new([], ["fillet.past-face-end"], c =>
+            ($"The {c.Noun} is wider than a face beside its edge, so it runs past that face's end: the face is gone where it ran past, and the {c.Noun} meets the faces beyond at an edge, not smoothly.",
+             c.Value("fillet.past-face-end", "limit") is { } limit
+                 ? $"If you meant to keep the face, make it at most {Operations.FeatureDepth.Millimetres(limit)}."
+                 : "If you meant to keep the face, make it smaller.")),
+        // A fillet or chamfer wider than a wall beside its edge (Kerf 0.12, its decision 3179): it cuts through the wall.
+        new([], ["fillet.through-wall"], c =>
+            ($"The {c.Noun} is wider than a wall of the part beside its edge, so it cuts through the wall into the space behind.",
+             "Make it smaller to keep the wall closed.")),
         new([], ["boolean.empty-result"], c => ($"The {c.Noun} is empty.", "Check the solids overlap where you meant.")),
         // A Boolean Kerf proved wrong at its first try and made again (its decision 2366; from 0.10.0-offline.5, its
         // decisions 9602 and 9603, a cut by several tools is checked too, as a thread's is): the result is right by Kerf's
@@ -616,12 +676,10 @@ public static class Explain
              "Look over the result where curves or surfaces were converted (offset curves, swept surfaces, imported shapes); a slightly different size may need no approximation.")),
         // A sweep through two or more sections that passes further from one of them than its tolerance, or that couldn't
         // be measured against them (Kerf 0.10.0-offline.12, its decision 11801): Kerf keeps the sweep, so it is said with
-        // how far and which section. Kerf.Modeling's Sweep gives every warning raised in it under its own code, with the
-        // values it was raised with, and keeps no other trace of the kernel's code (Kerf request 59), so under that code
-        // only a miss's own values (largest, tolerance and section together) are said as a miss; anything else under it,
-        // an approximation's figures or a sweep Kerf couldn't measure among them, is said plainly, with Kerf's words.
-        // Swarf's Sweep takes one profile, which Kerf doesn't measure; this is for any other way in.
-        new([], ["construction.sweep-misses-section", "modeling.sweep-frame-changed"], c => MissesSection(c) ?? ($"Kerf warns about this {c.Noun}.", null)),
+        // how far and which section. (Kerf.Modeling's sweep-frame-changed, under which it was given until 0.12, is gone:
+        // 0.12 tries only the frame asked for.) Swarf's Sweep takes one profile, which Kerf doesn't measure; this is for
+        // any other way in.
+        new([], ["construction.sweep-misses-section"], c => MissesSection(c) ?? ($"Kerf warns about this {c.Noun}.", null)),
         // Kerf's mesh warning, said as BodyMeshes says an export's: "is" off only where Kerf proves a point is (`proven`,
         // Kerf 0.10.0-offline.8, its decision 11301), otherwise "may be", with the figures Kerf carries.
         new([], ["mesh.deflection-exceeded"], c =>
@@ -812,13 +870,11 @@ public static class Explain
 
     // A sweep's miss of a section (decision 11801): its `largest` is the furthest Kerf found where it sampled the section,
     // and no bound on the miss, as the sweep may stray further between the samples, which the words say; it is cut up, as
-    // saying it smaller gains nothing. Under the kernel's own code, no `largest` is a sweep Kerf
-    // couldn't measure; under Kerf.Modeling's, only a miss's three values together are known to be one. Null otherwise.
+    // saying it smaller gains nothing. No `largest` is a sweep Kerf couldn't measure. Null without a tolerance.
     private static (string Message, string? Try)? MissesSection(Case c)
     {
-        const string kernel = "construction.sweep-misses-section";
-        var code = c.Has(kernel) ? kernel : "modeling.sweep-frame-changed";
-        if (c.Value(code, "tolerance") is null || (code != kernel && (c.Value(code, "largest") is null || c.Value(code, "section") is null)))
+        const string code = "construction.sweep-misses-section";
+        if (c.Value(code, "tolerance") is null)
         {
             return null;
         }
@@ -835,6 +891,10 @@ public static class Explain
                 $"further than its tolerance of {tolerance}, so it doesn't pass through that section as drawn; Kerf kept it as made.",
                 "Look over the result beside that section before printing; if it is too far for this part, make the sections more alike.");
     }
+
+    // A share as a maker reads it, never said as none: "22%", "0.3%", "less than 0.01%".
+    private static string Share(double x) => x * 100 is var p && p < 0.01 ? "less than 0.01%"
+        : p.ToString(p < 1 ? "0.##" : p < 10 ? "0.#" : "0", System.Globalization.CultureInfo.InvariantCulture) + "%";
 
     private static (string Message, string? Try)? Say(Row[] rows, Case c)
     {

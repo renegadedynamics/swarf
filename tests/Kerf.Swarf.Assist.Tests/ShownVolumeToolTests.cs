@@ -47,8 +47,12 @@ public sealed class ShownVolumeToolTests
         var finer = Kerf.Measurement.MeasureOperations.IntegrateVolume((Kerf.Topology.Shape)cup, new Kerf.Measurement.MassOptions { Tolerance = 1e-10 }).Value;
         var settings = w.State.Graph.Settings;
         Assert.Contains($"Result: a solid, volume {settings.Volume(finer)}, area", described, StringComparison.Ordinal);
-        // Kerf's usual figure, 0.15% low here, is never what it says.
-        Assert.DoesNotContain(settings.Volume(cup.Volume), described, StringComparison.Ordinal);
+        // Kerf's usual figure, 0.15% low here until Kerf 0.12 (which made Volume right on such parts, its changes 3.2), is
+        // never what it says where the two differ at the places said.
+        if (settings.Volume(cup.Volume) != settings.Volume(finer))
+        {
+            Assert.DoesNotContain(settings.Volume(cup.Volume), described, StringComparison.Ordinal);
+        }
 
         // A box has no offset face: Kerf's usual figure, as it was.
         Assert.Contains($"Result: a solid, volume {settings.Volume(12000)}, area", await tools.Describe("plate", Token), StringComparison.Ordinal);

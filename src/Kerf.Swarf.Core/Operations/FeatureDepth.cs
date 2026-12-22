@@ -163,13 +163,22 @@ public static class FeatureDepth
             touched = true;
             // Kerf.Modeling's split by the face, which gives its result and warnings (the shape's own drops them): a face that
             // doesn't reach the prism's solid is the answer (modeling.not-split), read by what the pieces close off.
-            // From Kerf 0.11 (its decision 3033, gap G7) the split carries its Boolean's warnings, and a face larger than the
-            // prism leaves its own surplus unused (boolean.solid-builder-unused-faces) in every ordinary Up to: read here,
-            // not taken as doubt, where the pieces hold the whole prism, so nothing of it was what went unused.
+            // From Kerf 0.11 (its decision 3033, gap G7) the split carries its Boolean's warnings. In 0.11 a face larger than
+            // the prism left its own surplus unused (boolean.solid-builder-unused-faces) in every ordinary Up to; 0.12 no
+            // longer warns it of a split by a face, but should it come, it is still read here, not taken as doubt, where the
+            // pieces hold the whole prism, so nothing of it was what went unused.
             var split = Checks.Ask(Kerf.Modeling.Operations.Split(prism.Shape, face, Keep.All), out var splitDoubted, Kerf.Modeling.ModelingDiagnostics.NotSplit.Value, UnusedFaces);
             doubted |= splitDoubted && split.IsSuccess;
             if (!split.TryGetValue(out var parts))
             {
+                // Not reaching the prism's solid is an answer (not-split): try the other way. Any other failure is Kerf's
+                // refusal and said as Kerf says it, never as the face missing the profile: from Kerf 0.12 every split checks
+                // its pieces (kerf.invalid-result) and never guesses a side (modeling.split-no-side, -side-unknown).
+                if (split.Diagnostics.Any(d => d.IsError && d.Code.Value != Kerf.Modeling.ModelingDiagnostics.NotSplit.Value))
+                {
+                    throw new KerfRefused(split.Diagnostics);
+                }
+
                 continue;
             }
 

@@ -297,7 +297,8 @@ public sealed class MeshExportTests
         // End to end, through Kerf's own measure (Kerf 0.10.0-offline.6, its decisions 10209 and 10210). A cubic whose knot
         // spans are 0.01 long, a bump in a straight edge, lofted to a gentler one 10 mm above (the review's bump loft, closed
         // into a solid): at 0.001 mm Kerf's bound on the mesh is past the tolerance, though no point it measured is, so it
-        // "may be" further. The same bump extruded: Kerf finds a point past it and proves it (its value `proven`, from Kerf
+        // "may be" further. (Kerf 0.12's loft is its controlled loft, with surfaces of its own, so its figures moved: the
+        // furthest measured 0.0001666 mm to 0.0005168, the bound 0.009655 mm to 0.009869.) The same bump extruded: Kerf finds a point past it and proves it (its value `proven`, from Kerf
         // 0.10.0-offline.8, its decision 11301), so Swarf says it "is" further, with the least it is off and the most.
         static Kerf.Topology.Edge Bump(double z, double width, double height) => new BSpline([P(-10, 0, z), P(-5, 0, z), P(-width, 0, z), P(0, height, z), P(width, 0, z), P(5, 0, z), P(10, 0, z)], [0, 0, 0, 0, 1, 1.01, 1.02, 2, 2, 2, 2], 3).Edge;
         static Kerf.Topology.Wire Closed(Kerf.Topology.Edge bump, double z) => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([
@@ -305,11 +306,11 @@ public sealed class MeshExportTests
         static Kerf.Geometry.Point3D P(double x, double y, double z) => new(x, y, z);
         var fine = new ExportSettings(Mm(0.001), Deg(15));
 
-        var loft = Kerf.Modeling.Operations.Loft([(Shape)global::Kerf.Construction.ShapeFactory.FromWire(Closed(Bump(0, 0.05, 3), 0), planarOnly: true, fix: true).Value, (Shape)global::Kerf.Construction.ShapeFactory.FromWire(Closed(Bump(10, 0.5, 1), 10), planarOnly: true, fix: true).Value]).Value;
+        var loft = Kerf.Modeling.Operations.Loft([(Shape)global::Kerf.Construction.ShapeFactory.FromWire(Closed(Bump(0, 0.05, 3), 0), planarOnly: true, fix: true).Value, (Shape)global::Kerf.Construction.ShapeFactory.FromWire(Closed(Bump(10, 0.5, 1), 10), planarOnly: true, fix: true).Value]).Value.Part;
         var lofted = ShapeExport.Write(loft, new("n"), "The bump", ShapeFormat.Stl, fine, Token);
         var off = Assert.Single(lofted.Warnings, w => w.Code == "swarf.mesh-off-tolerance");
         Assert.Equal("Some of the bump's faces may be meshed further off the true surface than the tolerance of 0.001 mm: Kerf couldn't confirm they're within it. " +
-                     "The furthest point of the mesh it measured is 0.0001666 mm off it, and Kerf bounds the mesh at about 0.009655 mm.", off.Message);
+                     "The furthest point of the mesh it measured is 0.0005168 mm off it, and Kerf bounds the mesh at about 0.009869 mm.", off.Message);
         Assert.Contains("may be further", off.Detail, StringComparison.Ordinal); // Kerf's own words, the detail
 
         var extruded = Kerf.Modeling.Operations.Extrude([global::Kerf.Construction.ShapeFactory.FromWire(Closed(Bump(0, 0.05, 3), 0), planarOnly: true, fix: true).Value], 5).Value;

@@ -836,8 +836,10 @@ public sealed class FeatureDepthReviewTests
     [Fact]
     public async Task A_second_length_or_an_angle_too_large_is_said_and_the_most_that_fits_works()
     {
+        // The top's four edges: from Kerf 0.12 one edge's chamfer too long for a face beside it is built, run past the
+        // face's end and warned (fillet.past-face-end, its decision 3183); round the top, the corners refuse it.
         var box = Box(20, 20, 20);
-        Node Chamfer(string kind, (string, Argument) figure) => Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")),
+        Node Chamfer(string kind, (string, Argument) figure) => Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()")),
             ("kind", Choice(kind)), ("length", Mm(2)), figure, ("face", Select("select.faces", Ref(box), ".GroupBy(Axis.Z).Last()")));
         var second = ErrorOf(await Last(box, Chamfer("two-lengths", ("second", Mm(25)))));
         Assert.StartsWith("The Second length, 25 mm, is too long", second.Message, StringComparison.Ordinal);
@@ -900,9 +902,9 @@ public sealed class FeatureDepthReviewTests
             "chamfer edge off its face" => Linked(box, Chamfer("", ".GroupBy(Axis.Z).Last()")),
             "faces that grow into each other" => Graph.Of([.. two, Distance(two[^1], 0.8, -45)]),
             "a symmetric taper that closes" => Graph.Of([.. ring, Distance(ring[^1], 8, 45, "symmetric")]),
-            "a length too long" => Linked(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")),
+            "a length too long" => Linked(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()")),
                 ("kind", Choice("two-lengths")), ("length", Mm(25)), ("second", Mm(2)), ("face", Faces(box, ".GroupBy(Axis.Z).Last()")))),
-            "a second length too long" => Linked(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")),
+            "a second length too long" => Linked(box, Node("op.chamfer", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()")),
                 ("kind", Choice("two-lengths")), ("length", Mm(2)), ("second", Mm(25)), ("face", Faces(box, ".GroupBy(Axis.Z).Last()")))),
             _ => throw new ArgumentOutOfRangeException(nameof(name)),
         };

@@ -28,8 +28,7 @@ What that means for you:
 - **Warnings when you install.** The Windows installer isn't signed yet, so Windows warns the first time you run it;
   signing it is planned for 1.0. Swarf's macOS releases are signed and notarised, but a release candidate may not be,
   and then macOS won't open it at first. Each platform's page says what to do.
-- **Linux and Intel Macs.** Their packages, and the command line for Intel Macs, come from 0.2.0 on: 0.1 releases
-  don't have them. They have been tried only by the release's automatic checks, not yet on a real Linux desktop or
+- **Linux and Intel Macs.** Their packages, and the command line for Intel Macs, have been tried only by the release's automatic checks, not yet on a real Linux desktop or
   Intel Mac.
 
 ## Updates
@@ -47,7 +46,7 @@ else installed:
 |---|---|
 | Windows (x64) | `swarf-win-x64.zip` |
 | A Mac with Apple silicon | `swarf-osx-arm64.tar.gz` |
-| A Mac with an Intel processor (from 0.2.0) | `swarf-osx-x64.tar.gz` |
+| A Mac with an Intel processor | `swarf-osx-x64.tar.gz` |
 | Linux (x64) | `swarf-linux-x64.tar.gz` |
 
 Each holds a file called `swarf` (`swarf.exe` on Windows). [Swarf with Claude Code](/swarf/claude/claude-code/) sets it

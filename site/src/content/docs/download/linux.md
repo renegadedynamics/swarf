@@ -16,7 +16,7 @@ On the [releases page](https://github.com/renegadedynamics/swarf/releases), open
 
 Swarf hasn't reached 1.0, so every release so far is a preview ([before 1.0](/swarf/download/#before-10)).
 
-The AppImage comes from 0.2.0 on: 0.1 releases don't have one. It has been tried only by the release's automatic checks,
+The AppImage has been tried only by the release's automatic checks,
 which start it under a virtual display and make sure it opens a graph, works it out and draws it, not yet by anyone on a
 real Linux desktop. If something is wrong, please [report it](/swarf/help/reporting-a-problem/).
 

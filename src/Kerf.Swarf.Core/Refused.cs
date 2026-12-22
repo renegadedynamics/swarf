@@ -86,11 +86,11 @@ public static class KerfFaults
     /// <item><see cref="FaultOf.KerfBug"/>: a fault already met (<see cref="KerfFaulted"/>), what Kerf itself calls its bug
     /// (<see cref="KerfMarks.Bug"/>: its failure holding <c>kerf.engine-fault</c>, or an exception it marked), or an
     /// exception of a bug's kind (<see cref="KerfMarks.BugKind"/>: a null reference, a bad cast, an index or argument out of
-    /// range, a division by zero) thrown inside Kerf and not one of the kernel's argument errors.</item>
+    /// range, a division by zero) thrown inside Kerf and not marked by Kerf.</item>
     /// <item><see cref="FaultOf.KerfRefused"/>: Kerf's own failure (its <c>ModelingException</c>, <see cref="KerfMarks.Refusal"/>),
-    /// one of the kernel's argument errors (<see cref="KerfMarks.Argument"/>: a size out of range, refused before any
-    /// geometry, Kerf 0.11's decision 3034), or any other exception thrown inside Kerf: a refusal of what it was asked, which
-    /// a search may read as a size or a shape.</item>
+    /// an argument error Kerf calls the caller's (<see cref="KerfMarks.Argument"/>: a size out of range, refused before any
+    /// geometry, Kerf 0.12's <c>Whose.Caller</c>), or any other exception thrown inside Kerf: a refusal of what it was
+    /// asked, which a search may read as a size or a shape.</item>
     /// <item><see cref="FaultOf.Swarf"/>: anything thrown in Swarf's own code, a null reference among them, which is
     /// never put on Kerf nor read as a size or a shape.</item>
     /// <item><see cref="FaultOf.Unknown"/>: thrown where this build can't read the frames that would say whose it is: a
@@ -367,24 +367,22 @@ public static class KerfFaults
 /// </summary>
 public static class KerfMarks
 {
-    /// <summary>Kerf's refusal: by its own verdict, its failure thrown where no result could be returned; or one of the
-    /// kernel's argument errors not of a bug's kind (<see cref="Argument"/>), which Kerf 0.11 calls the caller's (its
-    /// decision 3034) and Swarf reads, as before 0.11, as Kerf refusing what the model asked of it.</summary>
+    /// <summary>Kerf's refusal: by its own verdict, its failure thrown where no result could be returned; or an argument
+    /// error Kerf calls the caller's (<see cref="Argument"/>), which in Swarf is the model's size or shape, so Kerf refusing
+    /// what the model asked of it.</summary>
     public static bool Refusal(System.Exception e) =>
-        Unwrapped(e) is KerfRefused { Fault: false } || global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Refusal || Argument(e) && !BugKind(e);
+        Unwrapped(e) is KerfRefused { Fault: false } || global::Kerf.Diagnostic.Whose(e) is global::Kerf.Whose.Refusal or global::Kerf.Whose.Caller;
 
     /// <summary>A bug in Kerf: by its own verdict, its failure holding <c>kerf.engine-fault</c>, an engine failure escaping
-    /// it, or an exception it marked; or one of the kernel's argument errors of a bug's kind (a value out of range Kerf
-    /// passed itself), as Kerf's own verdict was before 0.11 (<c>IsKernelBug</c>).</summary>
+    /// it, or an exception it marked, an index past the end of its own collections among them (Kerf 0.12, its decision
+    /// 3369).</summary>
     public static bool Bug(System.Exception e) =>
-        Unwrapped(e) is KerfRefused { Fault: true } || global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Bug || Argument(e) && BugKind(e);
+        Unwrapped(e) is KerfRefused { Fault: true } || global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Bug;
 
-    /// <summary>One of the kernel's own argument errors, never .NET's own, which a fault inside Kerf may throw too. Told by
-    /// the type's name: Kerf keeps the three types, and the interface they share, internal, and asking a type for its
-    /// interfaces is reflection a trimmed build refuses (IL2075) and may answer wrongly. A test holds the names to Kerf's.</summary>
-    public static bool Argument(System.Exception e) =>
-        Unwrapped(e) is System.ArgumentException a && a.GetType().FullName is "Kerf.Engine.Foundation.KernelArgumentException"
-            or "Kerf.Engine.Foundation.KernelArgumentNullException" or "Kerf.Engine.Foundation.KernelArgumentOutOfRangeException";
+    /// <summary>An argument error Kerf threw and calls the caller's (Kerf 0.12's <c>Whose.Caller</c>, its decision 3368,
+    /// asked for by Swarf's requests 70, 80 and 81): told by Kerf, trim-safe and the same ahead of time, where Swarf
+    /// matched Kerf's internal type names before. .NET's own argument errors, whoever threw them, are never one.</summary>
+    public static bool Argument(System.Exception e) => global::Kerf.Diagnostic.Whose(e) == global::Kerf.Whose.Caller;
 
     /// <summary>Whether Kerf marked the exception as its own, by any of the above.</summary>
     public static bool Marked(System.Exception e) => Refusal(e) || Bug(e) || Argument(e);
@@ -411,7 +409,7 @@ public static class KerfMarks
             return refused.Error;
         }
 
-        var code = Argument(inner) && !BugKind(inner) ? global::Kerf.DiagnosticCode.InvalidArgument : global::Kerf.DiagnosticCode.EngineFault;
+        var code = Argument(inner) ? global::Kerf.DiagnosticCode.InvalidArgument : global::Kerf.DiagnosticCode.EngineFault;
         return global::Kerf.Diagnostic.Error(code, $"{inner.GetType().Name}: {inner.Message}");
     }
 

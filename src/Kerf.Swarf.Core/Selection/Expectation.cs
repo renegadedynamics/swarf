@@ -1,5 +1,6 @@
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Selection;
@@ -621,7 +622,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
                 // Kerf's distance itself, not the shorthand, which would raise its warning of a nearest it couldn't prove
                 // into the node's scope: any point of the face Kerf finds will do to remember it by.
                 var p = !faces ? s.As<Edge>().PositionAt(0.5)
-                    : Kerf.Swarf.Core.Operations.Checks.Hinted(s, Kerf.Construction.ShapeFactory.VertexAt((Boxes.Of(s).Known ?? throw new InvalidOperationException("Kerf can't bound the face.")).Center)).TryGetValue(out var near) && near.Solutions.Length > 0
+                    : Checks.Hinted(s, Kerf.Construction.ShapeFactory.VertexAt((Boxes.Of(s).Known ?? throw new InvalidOperationException("Kerf can't bound the face.")).Center)).TryGetValue(out var near) && near.Solutions.Length > 0
                         ? near.Solutions[0].PointOnA
                         : throw new InvalidOperationException("Kerf found no point on the face.");
                 return [p.X, p.Y, p.Z];

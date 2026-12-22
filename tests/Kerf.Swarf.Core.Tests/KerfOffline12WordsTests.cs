@@ -28,7 +28,8 @@ public sealed class KerfOffline12WordsTests
     [Fact]
     public void A_sweep_that_misses_a_section_says_how_far_and_which_under_either_code()
     {
-        foreach (var code in new[] { Kerf.Construction.ConstructionDiagnostics.SweepMissesSection, ModelingDiagnostics.SweepFrameChanged })
+        // Kerf 0.12 gives it under the kernel's code alone: Kerf.Modeling's sweep-frame-changed is gone.
+        foreach (var code in new[] { Kerf.Construction.ConstructionDiagnostics.SweepMissesSection })
         {
             var said = Said("op.sweep", "Sweep", Misses(code, 0.000123401, 1e-4, 3));
             // The figure is the furthest Kerf found where it sampled, cut up, and said as no bound: between the samples the
@@ -48,31 +49,14 @@ public sealed class KerfOffline12WordsTests
         Assert.Equal("Kerf couldn't measure the sweep against its sections, so whether it passes within 0.0001 mm of each isn't known; Kerf kept it as made.", said.Message);
     }
 
-    [Theory]
-    // Kerf.Modeling's Sweep gives every warning raised in it under its own code (Kerf request 59): a frame it fell back
-    // on (no values), an approximation's figures (largest and tolerance), or the kernel's "couldn't be measured" (a
-    // tolerance alone, which an approximation Kerf couldn't bound carries too). None is known to be a miss, so none is
-    // said as one; each is said plainly, with Kerf's words.
-    [InlineData(null, null)]
-    [InlineData(0.0021, 1e-7)]
-    [InlineData(null, 1e-4)]
-    public void Another_sweep_warning_is_said_plainly_with_Kerfs_words(double? largest, double? tolerance)
-    {
-        var warning = Diagnostic.Warning(ModelingDiagnostics.SweepFrameChanged, "Kerf's words.");
-        warning = tolerance is { } t ? warning.WithValue("tolerance", t) : warning;
-        warning = largest is { } l ? warning.WithValue("largest", l) : warning;
-        var said = Said("op.sweep", "Sweep", warning);
-        Assert.Equal("Kerf warns about this sweep.", said.Message);
-        Assert.Equal("Kerf's words.", said.Detail);
-    }
-
     [Fact]
     public void Kerfs_own_miss_carries_the_values_Swarf_reads()
     {
         // Kerf's own case (its SweepThroughSectionsTests): five sections along a spline at a tolerance of 1e-8, under the
         // swept surface's own approximation, so the kernel's sweep warns with its figures.
-        var line = new Spline([new Point3D(-10, 0, 0), new Point3D(0, 0, 5), new Point3D(10, 0, 0)],
-                              tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)], tangentScalars: [1.5, 1.5]);
+        var line = new Spline([new SplinePoint(new Point3D(-10, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, 1))], Weight = 1.5 },
+                               new Point3D(0, 0, 5),
+                               new SplinePoint(new Point3D(10, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, -1))], Weight = 1.5 }]);
         Shape Section(int i)
         {
             var at = line.PlacementAt(i / 4.0);
@@ -125,5 +109,30 @@ public sealed class KerfOffline12WordsTests
         Assert.Equal("0.0036", Core.Operations.Checks.AtLeast(3.6 * 0.001));
         Assert.Equal("0.2", Core.Operations.Checks.AtMost(0.2));
         Assert.Equal("0.2", Core.Operations.Checks.AtLeast(0.2));
+    }
+
+    [Fact]
+    public void A_Boolean_Kerf_made_again_and_checked_sound_is_a_note_and_one_with_gaps_left_a_warning()
+    {
+        // The owner, 15 December 2026: with `exact` 1 Kerf made it valid, checked and with no gap, "as sure as a Boolean
+        // never made again", so it is a note, never counted as a warning; with 0, or no value, gaps may remain. From Kerf
+        // 0.12.0 Kerf gives it as an info (its decision 3371), which is what makes it a note, and so too where every gap
+        // left is within tolerance (decision 3373).
+        var code = new DiagnosticCode("boolean.made-again-closed");
+        var exact = Said("op.intersect", "Intersect", Diagnostic.Info(code, "Kerf's words.").WithValue("exact", 1).WithValue("gaps", 2).WithValue("gaps-left", 0));
+        Assert.True(exact.Note);
+        Assert.Equal("Kerf made this intersection a second way, to close tiny gaps where faces met, and checked it: it is exact.", exact.Message);
+        Assert.Equal("Kerf's words.", exact.Detail);
+
+        var within = Said("op.intersect", "Intersect", Diagnostic.Info(code, "Kerf's words.").WithValue("exact", 0).WithValue("gaps", 2).WithValue("gaps-left", 2).WithValue("gaps-left-within-tolerance", 2));
+        Assert.True(within.Note);
+        Assert.Equal("Kerf made this intersection a second way, to close tiny gaps where faces met, and checked it: it is sound, the 2 it left each well within the tolerance its corners are held to.", within.Message);
+
+        var gaps = Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.").WithValue("exact", 0).WithValue("gaps", 2).WithValue("gaps-left", 2).WithValue("gaps-left-within-tolerance", 1));
+        Assert.False(gaps.Note);
+        Assert.Equal("This intersection may have tiny gaps where its faces meet (2 that Kerf couldn't close), so it may not be sound.", gaps.Message);
+        Assert.NotNull(gaps.Try);
+
+        Assert.False(Said("op.intersect", "Intersect", Diagnostic.Warning(code, "Kerf's words.")).Note);
     }
 }

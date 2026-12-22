@@ -76,14 +76,16 @@ public sealed class LoftTests
     }
 
     [Fact]
-    public async Task Sections_on_one_plane_enclose_no_volume_and_are_refused_saying_so()
+    public async Task Sections_on_one_plane_are_refused_saying_so()
     {
-        // Kerf 0.10.0-offline.6 refuses a loft that encloses nothing (construction.no-volume), which the guide's loft page
-        // names: two circles both on XY.
+        // Two circles both on XY. Kerf 0.10.0-offline.6 refused the loft as enclosing nothing (construction.no-volume),
+        // which the guide's loft page names; Kerf 0.12 finds it sooner, the second section lying edge on to the loft's way
+        // (modeling.loft-section-edge-on). From Kerf 0.12.0 its value and words agree (its decision 3378, Swarf's request
+        // 74): the first section, edge on to the way to the second.
         var wide = Disc(10);
         var narrow = Disc(5);
         var error = Assert.IsType<ErrorValue>(await Last(wide, narrow, Sections(At(wide, 0), At(narrow, 0)), LoftNode()));
-        Assert.Equal("The loft encloses no volume, so there is no solid to give.", error.Message);
+        Assert.Equal("Section 1 lies edge on to the way the loft goes there, so the loft can't pass through it: it shares a plane with its neighbour, or is turned along the loft.", error.Message);
         Assert.Contains("on a plane of their own", error.Try, StringComparison.Ordinal);
         Assert.NotNull(error.Detail);
     }
@@ -98,5 +100,26 @@ public sealed class LoftTests
         var code = CSharpExport.Export(graph);
         Assert.Contains("Loft(", code);
         Assert.Equal(expected.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 9);
+    }
+
+    [Fact]
+    public async Task A_loft_that_bulges_past_its_sections_says_so_as_a_share_of_their_size()
+    {
+        // Two like discs and then a small one, close above: smooth swings past the first two.
+        Node[] Nodes(bool ruled)
+        {
+            var (wide, narrow) = (Disc(10), Disc(3));
+            return [wide, narrow, Sections(At(wide, 0), At(wide, 20), At(narrow, 24)), LoftNode(ruled)];
+        }
+
+        var smooth = await Last(Nodes(false));
+        Assert.True(PartOf(smooth).Bounds().Value.Maximum.X > 10.5);
+        var notice = Assert.Single(smooth.Warnings, w => w.Code == "modeling.loft-overshoot");
+        Assert.False(notice.Unexplained);
+        // Kerf's figure is a share of the largest section's size, so never millimetres.
+        Assert.Matches(@"^The loft bulges past its sections between them, by as much as [\d.]+% of the largest section's size: ", notice.Message);
+        Assert.Contains("make it ruled", notice.Try, StringComparison.Ordinal);
+
+        Assert.DoesNotContain((await Last(Nodes(true))).Warnings, w => w.Code == "modeling.loft-overshoot");
     }
 }

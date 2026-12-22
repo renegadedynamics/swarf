@@ -46,11 +46,8 @@
         "profile": {
           "choice": "at-start"
         },
-        "frenet": {
-          "boolean": false
-        },
         "corners": {
-          "choice": "transformed"
+          "choice": "round"
         },
         "result": {
           "choice": "new"

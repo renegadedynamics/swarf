@@ -70,16 +70,21 @@ public sealed class TravelFileTests
     // (FeatureDepth.UpTo); the files' figures held, and the exported programs' sweeps build and run each, so what each
     // builds is as it was. Text only, worked out on LF text. All seven codes moved again on 14 December 2026: the code they
     // carry tells Kerf's argument errors by their types' names, not by asking a type for its interfaces, which the trimmed
-    // browser build refuses (IL2075; KerfMarks.Argument, Boxes' KernelArgument). The files' figures held. Text only.
+    // browser build refuses (IL2075; KerfMarks.Argument, Boxes' KernelArgument). The files' figures held. Text only. The
+    // codes carrying KerfMarks or the box seam (the bracket's, the sketched link's, the spacer's, the enclosure's and the flange's) moved
+    // again on 18 December 2026 (kerf/0.12.1): they read Kerf 0.12's own verdict, Whose.Caller, where they named the types.
+    // The files' figures held. Text only. The same five moved on 22 December 2026 (release/prep-0.12.0): Expectation no
+    // longer names Swarf's own namespace, which a program compiled without Swarf hasn't got, and the program writes its
+    // Checks after the comparison of selections, which now takes them by name. The files' figures held. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("2E19878A856A0BB7", "B3E50D5DD32B61F9"),
+        ["bracket"] = ("2E19878A856A0BB7", "5D93CFE40FF88987"),
         ["constrained-link"] = ("4868D5322838EC2D", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "061E33A083A79C4B"),
-        ["flange, the bolt holes suppressed"] = ("", "F13D341A7AAA62DC"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "AB33BC087A1D2077"),
+        ["flange, the bolt holes suppressed"] = ("", "05EFC066E35C91A5"),
         ["hole-plate"] = ("271681622E0CE613", "BA1B67B57DC4831D"),
-        ["sketched-link"] = ("D594243C5B0E3BD1", "3029575C4E3389B8"),
-        ["spacer"] = ("1318EA51B1C2CAD3", "C8558DBF722E6502"),
+        ["sketched-link"] = ("D594243C5B0E3BD1", "3E7C47CE9BB53724"),
+        ["spacer"] = ("1318EA51B1C2CAD3", "388B4B6BD0632FF0"),
     };
 
     [Fact]
@@ -243,8 +248,8 @@ public sealed class TravelFileTests
     // December 2026: the code tells Kerf's argument errors by their types' names (trimmed builds, IL2075). Text only.
     private static readonly Dictionary<string, string> WithoutExpectation = new(StringComparer.Ordinal)
     {
-        ["bracket"] = "FE8B1DF1B6116015", ["constrained-link"] = "1A9A908507C889FC", ["hole-plate"] = "BA1B67B57DC4831D",
-        ["sketched-link"] = "999A5EBB6C03754A", ["spacer"] = "D68EFEC3D709CD52",
+        ["bracket"] = "532E54662FC21A08", ["constrained-link"] = "1A9A908507C889FC", ["hole-plate"] = "BA1B67B57DC4831D",
+        ["sketched-link"] = "B449217CAEFD22E1", ["spacer"] = "EB450E1FEC4D95CC",
     };
 
     // The exported code without the class that carries Swarf's Expectation (ExportedSource.Nested's "Selections"), where it

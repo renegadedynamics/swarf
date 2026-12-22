@@ -33,6 +33,10 @@ A solid rising from the square to the circle, its sides smooth. Turn on **Ruled*
 neighbouring sections; with three or more sections the difference shows at the middle ones, where a smooth loft
 curves through and a ruled one has a crease.
 
+**Join corners** says how each section's corners join the next's. **By shape**, the default, joins each corner to the
+one most like it, so the loft is the same whichever corner each section was drawn from. **In drawing order** joins them
+from the corner each section was drawn from, round the way it was drawn.
+
 ## If it goes wrong
 
 - **"A loft needs at least two sections; the list has 1":** add another placed sketch to the list's block.
@@ -40,6 +44,9 @@ curves through and a ruled one has a crease.
   is the second node in the block.
 - **"The sections can't be lofted":** every section must have the same number of holes. A square with a hole in it
   can't loft to a plain circle. Kerf's words beneath the error say which.
+- **"A section lies edge on to the way the loft goes there":** a section shares a plane with its neighbour, so there
+  is nothing between them. Give each section a plane of its own (check each Place's plane); Kerf's words beneath the
+  error say which.
 - **"The loft encloses no volume":** the sections lie on one plane, so there is nothing between them. Give each
   section a plane of its own (check each Place's plane).
 - **"The loft folds back through itself between its sections":** the loft's surface would turn back on itself, so its
