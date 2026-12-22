@@ -227,8 +227,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         if (p.OnlyWhen is { } when)
         {
-            parts.Add($"only when {when.Choice} is{(when.Unless ? " not" : "")} {string.Join(", ", when.Options.Select(k => op.Parameter(when.Choice)?.Option(k)?.Name ?? k))}" +
+            parts.Add($"only when {string.Join(", or ", when.Any.Select(w => $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"))}" +
                       (p.Kind == ValueKind.Part ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
+            if (p is { Optional: true, NotGiven: { } said })
+            {
+                parts.Add($"may be left out ({said})");
+            }
         }
         else if (p.Default is { } value)
         {
@@ -287,7 +291,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             if (!op.Uses(p, r.Arguments))
             {
                 text.AppendLine(CultureInfo.InvariantCulture,
-                    $"  {p.Name}: not used, as {p.OnlyWhen!.Choice} isn't {string.Join(", ", p.OnlyWhen.Options.Select(k => op.Parameter(p.OnlyWhen.Choice)?.Option(k)?.Name ?? k))}");
+                    $"  {p.Name}: not used, as {string.Join(" and ", p.OnlyWhen!.Any.Select(w => $"{w.Choice} {(w.Unless ? "is" : "isn't")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"))}");
                 continue;
             }
 

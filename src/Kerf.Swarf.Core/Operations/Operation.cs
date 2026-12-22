@@ -54,8 +54,8 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// node's From, D3 of docs/format-4.md), and nothing says it is missing.</summary>
     public bool Optional { get; init; }
 
-    /// <summary>Whether, left out, it is driven (worked out by a sketch's solve, as a line pattern's spacing is, C20): the
-    /// inspector's box for it, emptied, takes it out.</summary>
+    /// <summary>Whether, left out, it is driven (worked out by a sketch's solve, as a line pattern's spacing is, C20; or by
+    /// Kerf, as a loft's weight is): the inspector's box for it, emptied, takes it out.</summary>
     public bool EmptyIsDriven { get; init; }
 
     /// <summary>For one that is <see cref="Optional"/>: what leaving it out means, in words that stand where a default is
@@ -376,6 +376,13 @@ public sealed record ChoiceOption(string Key, string Name)
 public sealed record UsedWhen(string Choice, IReadOnlyList<string> Options)
 {
     public bool Unless { get; init; }
+
+    /// <summary>Another choice that uses it as well, on its own: a loft's Try for longer, for a curvature end at its start or at
+    /// its end. Null for most, which hang from one choice.</summary>
+    public UsedWhen? Or { get; init; }
+
+    /// <summary>Every choice that may use it, this one first.</summary>
+    public IEnumerable<UsedWhen> Any => Or is { } or ? or.Any.Prepend(this) : [this];
 }
 
 /// <summary>
@@ -505,11 +512,11 @@ public sealed class Operation
     /// </summary>
     public bool Uses(Parameter parameter, IReadOnlyDictionary<string, Argument> arguments, IReadOnlyDictionary<string, string>? chosen = null)
     {
-        if (parameter.OnlyWhen is not { } when)
-        {
-            return true;
-        }
+        return parameter.OnlyWhen is not { } any || any.Any.Any(when => Uses(when, arguments, chosen));
+    }
 
+    private bool Uses(UsedWhen when, IReadOnlyDictionary<string, Argument> arguments, IReadOnlyDictionary<string, string>? chosen)
+    {
         // A choice that isn't used decides nothing (proposed, 22 November 2026): a screw's Fit is used where its Size is,
         // and the Size only where the Hole's Kind takes a screw, so a threaded hole uses neither. (Registry refuses a
         // parameter used only when a choice is that the choice depends on, so this ends.)
@@ -528,9 +535,9 @@ public sealed class Operation
     }
 
     /// <summary>When a parameter is used, for the maker: "Result is Join, Cut or Intersect".</summary>
-    public string Describe(UsedWhen when) =>
-        Parameter(when.Choice) is { } choice ? $"{choice.DisplayName} is{(when.Unless ? " not" : "")} {choice.ChoiceNames(when.Options)}"
-        : $"{when.Choice} is{(when.Unless ? " not" : "")} {string.Join(" or ", when.Options)}";
+    public string Describe(UsedWhen when) => string.Join(", or ", when.Any.Select(w =>
+        Parameter(w.Choice) is { } choice ? $"{choice.DisplayName} is{(w.Unless ? " not" : "")} {choice.ChoiceNames(w.Options)}"
+        : $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(" or ", w.Options)}"));
 
     public override string ToString() => $"{Id} v{Version}";
 }
