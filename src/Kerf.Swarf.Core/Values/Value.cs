@@ -430,7 +430,16 @@ public sealed record CurveValue(System.Collections.Immutable.ImmutableList<Curve
 
     public override string Summary => Segments.Count == 1 ? "curve, 1 segment" : $"curve, {Segments.Count} segments";
 
-    /// <summary>Where the next segment starts.</summary>
+    /// <summary>Where it starts: a point is measured along it, and a sweep runs, from here.</summary>
+    public Point3D Start => Segments[0].PositionAt(0);
+
+    /// <summary>Whether it comes back to where it starts.</summary>
+    public bool Closed => End.IsNear(Start, Operations.BuiltIn.ClosedTolerance);
+
+    /// <summary>Its true length.</summary>
+    public double Length => Segments.Sum(s => s.Length);
+
+    /// <summary>Where it ends, and the next segment would start.</summary>
     public Point3D End => Segments[^1].PositionAt(1);
 
     /// <summary>The direction the curve ends in.</summary>

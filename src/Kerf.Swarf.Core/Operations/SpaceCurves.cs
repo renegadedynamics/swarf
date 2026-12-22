@@ -76,6 +76,9 @@ public static class SpaceCurves
 
         /// <summary>The edge itself, running the course's way.</summary>
         public Edge Run => Backwards ? Edge.Reversed() : Edge;
+
+        /// <summary>The piece of it between two distances along it, running the course's way.</summary>
+        public Edge Piece(double from, double to) => Run.Trim(from / Length, to / Length); // Trim's positions are parts of the length
     }
 
     /// <summary>One connected run of edges, in order, each starting where the one before ends: where it starts, which way it
@@ -170,6 +173,12 @@ public static class SpaceCurves
         else if (given is System.Collections.Generic.IEnumerable<Curve> curves)
         {
             edges = [.. curves.SelectMany(c => c.Edges())];
+            // A curve that was made runs in the order it was made, wherever it passes: one that crosses itself at a corner has
+            // no branch there, as which way it goes on is known.
+            if (InOrder(edges) is { } known)
+            {
+                return reverse ? new Course([.. Enumerable.Reverse(known.Stretches).Select(s => s.Turned())], known.Closed) : known;
+            }
         }
         else
         {
@@ -177,6 +186,21 @@ public static class SpaceCurves
         }
 
         return Joined(edges, made, what, reverse);
+    }
+
+    // Edges that already run on, each from the end of the one before, as a made curve's do; null where they don't.
+    private static Course? InOrder(System.Collections.Generic.IReadOnlyList<Edge> given)
+    {
+        var edges = given.Where(e => e.Length > 1e-7).ToList();
+        for (var k = 1; k < edges.Count; k++)
+        {
+            if (edges[k - 1].EndPoint().DistanceTo(edges[k].StartPoint()) >= Join)
+            {
+                return null;
+            }
+        }
+
+        return edges.Count == 0 ? null : new Course([.. edges.Select(e => new Stretch(e, false))], edges[^1].EndPoint().DistanceTo(edges[0].StartPoint()) < Join);
     }
 
     // The edges as one course.
@@ -501,6 +525,266 @@ public static class SpaceCurves
         return (Vector(chosen.At), chosen.Touches && !chosen.AtEnd
             ? $"The curve only touches the face at {P(chosen.At)}, and doesn't pass through it: a small change to either may leave no point there."
             : null);
+    }
+
+    // ----- Curves
+
+    /// <summary>A straight line from one point to another.</summary>
+    public static System.Collections.Immutable.ImmutableList<Curve> Line(Vector3D from, Vector3D to)
+    {
+        if ((to - from).Magnitude < Join)
+        {
+            throw new Refused("swarf.points-together", $"The line starts and ends at one point, {P(Point(from))}, so it has no length.", "Move one of its ends.");
+        }
+
+        return System.Collections.Immutable.ImmutableList.Create<Curve>(new Line(Point(from), Point(to)));
+    }
+
+    /// <summary>Straight lines through points, in order, one to each; closed, one more from the last back to the first. With a
+    /// warning kept where the exported code runs, if it crosses itself.</summary>
+    public static System.Collections.Immutable.ImmutableList<Curve> Polyline(System.Collections.IEnumerable points, string ends)
+    {
+        var (curve, doubt) = Lines(points, ends);
+        return Doubted(curve, doubt);
+    }
+
+    /// <summary>A smooth curve through points, in order (<see cref="Smooth"/>), its warning kept as a polyline's is.</summary>
+    public static System.Collections.Immutable.ImmutableList<Curve> Spline(System.Collections.IEnumerable points, string ends, Vector3D? leaves = null, Vector3D? arrives = null)
+    {
+        var (curve, doubt) = Smooth(points, ends, leaves, arrives);
+        return Doubted(curve, doubt);
+    }
+
+    private static System.Collections.Immutable.ImmutableList<Curve> Doubted(System.Collections.Immutable.ImmutableList<Curve> curve, string? doubt)
+    {
+        if (doubt is not null)
+        {
+            Warned.Add("swarf.curve-crosses-itself", doubt);
+        }
+
+        return curve;
+    }
+
+    /// <summary>A polyline, and what to warn of: that it crosses or runs over itself, and where.</summary>
+    public static (System.Collections.Immutable.ImmutableList<Curve> Curve, string? Doubt) Lines(System.Collections.IEnumerable points, string ends)
+    {
+        var closed = ends == "closed";
+        var at = Through(points, closed, "polyline");
+        if (!closed && at.Count > 2 && at[^1].DistanceTo(at[0]) < Join)
+        {
+            throw new Refused("swarf.points-together", $"The polyline's last point is its first, {P(at[0])}, though its ends are open.", "Leave the last point out and choose Closed for its Ends.");
+        }
+
+        var corners = closed ? [.. at, at[0]] : at;
+        var legs = System.Collections.Immutable.ImmutableList.CreateRange(Enumerable.Range(0, corners.Count - 1).Select(k => (Curve)new Line(corners[k], corners[k + 1])));
+        return (legs, Crossing(corners, closed) is { } place ? $"The polyline crosses or runs over itself, near {P(place)}." : null);
+    }
+
+    /// <summary>
+    /// A spline through points, and what to warn of, as a polyline. Its ends: <c>open</c>, free to take the way that is
+    /// smoothest; <c>leaves</c>, <c>arrives</c> or <c>both</c>, along the ways given; or <c>closed</c>, smooth through the
+    /// first point.
+    /// </summary>
+    public static (System.Collections.Immutable.ImmutableList<Curve> Curve, string? Doubt) Smooth(System.Collections.IEnumerable points, string ends, Vector3D? leaves, Vector3D? arrives)
+    {
+        var closed = ends == "closed";
+        var at = Through(points, closed, "spline");
+        SplinePoint Along(Point3D point, Vector3D way, string name)
+        {
+            if (!(way.Magnitude > 0))
+            {
+                throw new Refused("swarf.no-direction", $"{name} is (0, 0, 0), which points no way.", "Give the way the curve goes there: (1, 0, 0) along X.");
+            }
+
+            return new SplinePoint(point).With(new SplineTangent.Along(way));
+        }
+
+        var through = at.Select(p => new SplinePoint(p)).ToArray();
+        if (leaves is { } first)
+        {
+            through[0] = Along(at[0], first, "Starts along");
+        }
+
+        if (arrives is { } last)
+        {
+            through[^1] = Along(at[^1], last, "Ends along");
+        }
+
+        Curve made = Warned.Kept(Kerf.Modeling.Spline.Make(through, closed)).Value;
+        var curve = made.Edges()[0].AsCurve();
+        foreach (var (u, name) in new[] { (curve.Range.Minimum, "start"), (curve.Range.Maximum, "end") })
+        {
+            // A sweep and a loft follow the way a curve sets off and arrives: a spline that turns back on the spot there has none.
+            if (curve.Derivative(u, 1).Magnitude * (curve.Range.Maximum - curve.Range.Minimum) < 1e-6 * made.Length)
+            {
+                throw new Refused("swarf.no-way-at-its-end", $"The spline goes no way at its {name}: it is made to turn back on the spot there.",
+                    "Give a direction nearer the way to the next point, or put another point between them.");
+            }
+        }
+
+        // Straight chords, near enough to see where it may cross itself, each then followed onto the curve.
+        var steps = System.Math.Clamp(6000 / at.Count, 8, 48) * at.Count;
+        var parameters = Enumerable.Range(0, steps + 1).Select(k => curve.Range.Minimum + ((curve.Range.Maximum - curve.Range.Minimum) * k / steps)).ToArray();
+        var place = Crossing([.. parameters.Select(curve.Evaluate)], closed || at[^1].DistanceTo(at[0]) < Join, (i, j) => Settled(made.Edges()[0], parameters, i, j));
+        return (System.Collections.Immutable.ImmutableList.Create(made), place is { } p ? $"The spline crosses or runs over itself, near {P(p)}." : null);
+    }
+
+    /// <summary>Edges picked on a solid (or a sketch's curves) as one curve, in the order and the way its course runs: each edge
+    /// a segment, and a closed one that starts part-way along an edge cut there.</summary>
+    public static System.Collections.Immutable.ImmutableList<Curve> OfEdges(object given, bool reverse = false)
+    {
+        var course = CourseOf(given, reverse);
+        var (stretches, start) = (course.Stretches, 0);
+        var into = course.Offset;
+        while (start < stretches.Count - 1 && into >= stretches[start].Length - Level)
+        {
+            into -= stretches[start].Length;
+            start++;
+        }
+
+        into = into < Level || into > stretches[start].Length - Level ? 0 : into;
+        var run = Enumerable.Range(0, stretches.Count).Select(k => stretches[(start + k) % stretches.Count]).ToList();
+        if (into == 0)
+        {
+            return System.Collections.Immutable.ImmutableList.CreateRange(run.Select(s => new Curve([s.Run])));
+        }
+
+        return [new Curve([run[0].Piece(into, run[0].Length)]), .. run.Skip(1).Select(s => new Curve([s.Run])), new Curve([run[0].Piece(0, into)])];
+    }
+
+    private static Point3D Point(Vector3D v) => new(v.X, v.Y, v.Z);
+
+    // The points a curve is asked to go through, enough of them and each apart from the next.
+    private static System.Collections.Generic.List<Point3D> Through(System.Collections.IEnumerable points, bool closed, string what)
+    {
+        var at = new System.Collections.Generic.List<Point3D>();
+        foreach (var item in points)
+        {
+            at.Add(item is Vector3D v ? Point(v) : throw new Refused("swarf.not-a-point", $"Item {at.Count + 1} of Points isn't a point.", "Give a list of points: each three lengths, or a node that gives a point."));
+        }
+
+        var least = closed ? 3 : 2;
+        if (at.Count < least)
+        {
+            throw new Refused("swarf.too-few-points", $"A {(closed ? "closed " : "")}{what} needs at least {(closed ? "three" : "two")} points; it was given {(at.Count == 0 ? "none" : at.Count == 1 ? "one" : "two")}.",
+                closed && at.Count == 2 ? "Add a point, or choose open Ends." : "Add a point.");
+        }
+
+        for (var k = 1; k < at.Count; k++)
+        {
+            if (at[k].DistanceTo(at[k - 1]) < Join)
+            {
+                throw new Refused("swarf.points-together", $"Points {k} and {k + 1} are at one place, {P(at[k])}: a {what} can't go from a point to itself.", "Take one of them out, or move it.");
+            }
+        }
+
+        if (closed && at[^1].DistanceTo(at[0]) < Join)
+        {
+            throw new Refused("swarf.points-together", $"The last point is the first, {P(at[0])}: a closed {what} comes back to its first point by itself.", "Take the last point out.");
+        }
+
+        return at;
+    }
+
+    // Where a run of straight chords first comes back within a hair of itself; null where it never does. Chords that follow one
+    // another meet, so they count only where one runs back over the other. A chord of a curve only stands near it: `settled`
+    // then says where the curve itself comes back, if it does.
+    private static Point3D? Crossing(System.Collections.Generic.IReadOnlyList<Point3D> corners, bool closed, System.Func<int, int, Point3D?>? settled = null)
+    {
+        var n = corners.Count - 1;
+        // How far a chord may stand off its curve: a chord's own length bounds the bow of a smooth stretch amply.
+        double Near(int k) => settled is null ? Join / 2 : corners[k].DistanceTo(corners[k + 1]) / 4;
+        var least = Enumerable.Range(0, n).Select(k => System.Math.Min(corners[k].X, corners[k + 1].X) - Near(k)).ToArray();
+        var most = Enumerable.Range(0, n).Select(k => System.Math.Max(corners[k].X, corners[k + 1].X) + Near(k)).ToArray();
+        var order = Enumerable.Range(0, n).OrderBy(k => least[k]).ToArray();
+        (int First, Point3D At)? found = null;
+        for (var a = 0; a < n; a++)
+        {
+            for (var b = a + 1; b < n && least[order[b]] <= most[order[a]]; b++)
+            {
+                var (i, j) = (System.Math.Min(order[a], order[b]), System.Math.Max(order[a], order[b]));
+                if (found is { } sooner && sooner.First <= i)
+                {
+                    continue;
+                }
+
+                var (next, round) = (j == i + 1, closed && i == 0 && j == n - 1);
+                Point3D? place = null;
+                if (next || round)
+                {
+                    if (settled is null)
+                    {
+                        // Two legs sharing a corner run over one another where the far end of either lies on the other.
+                        var (one, other) = next ? (corners[i], corners[j + 1]) : (corners[i + 1], corners[j]);
+                        place = Off(one, corners[j], corners[j + 1]) < Level ? one : Off(other, corners[i], corners[i + 1]) < Level ? other : null;
+                    }
+                }
+                else
+                {
+                    var (gap, at) = Gap(corners[i], corners[i + 1], corners[j], corners[j + 1]);
+                    place = gap < Near(i) + Near(j) ? settled is null ? at : settled(i, j) : null;
+                }
+
+                found = place is { } p ? (i, p) : found;
+            }
+        }
+
+        return found?.At;
+    }
+
+    // Two places on a curve, found from a chord near each, moved along it until they are as near one another as they come: the
+    // one place where they are, if the curve passes it twice, and null where they stay apart or are the same place on it.
+    private static Point3D? Settled(Edge edge, double[] parameters, int i, int j)
+    {
+        var curve = edge.AsCurve();
+        var (least, most) = (parameters[0], parameters[^1]);
+        var (u, v) = ((parameters[i] + parameters[i + 1]) / 2, (parameters[j] + parameters[j + 1]) / 2);
+        for (var n = 0; n < 40; n++)
+        {
+            var (p, q) = (curve.Evaluate(u), curve.Evaluate(v));
+            var (du, dv) = (curve.Derivative(u, 1), curve.Derivative(v, 1));
+            var gap = p - q;
+            // Least squares for the two steps that close the gap, damped a hair so stretches that run together settle too.
+            double a = du.Dot(du), b = -du.Dot(dv), c = dv.Dot(dv), e = -du.Dot(gap), f = dv.Dot(gap);
+            var damped = 1e-9 * (a + c);
+            var by = ((a + damped) * (c + damped)) - (b * b);
+            if (!(by > 0))
+            {
+                break;
+            }
+
+            var (su, sv) = (((e * (c + damped)) - (b * f)) / by, (((a + damped) * f) - (b * e)) / by);
+            (u, v) = (System.Math.Clamp(u + su, least, most), System.Math.Clamp(v + sv, least, most));
+        }
+
+        // Its ends meeting are not a crossing, nor are two places nearer along it than a chord, which are one.
+        var (at, other) = (curve.Evaluate(u), curve.Evaluate(v));
+        var chord = parameters[1] - parameters[0];
+        var ends = System.Math.Min(u, v) < least + chord && System.Math.Max(u, v) > most - chord && curve.Evaluate(least).DistanceTo(curve.Evaluate(most)) < Join;
+        return System.Math.Abs(u - v) > chord && !ends && at.DistanceTo(other) < Join ? at : null;
+    }
+
+    private static double Off(Point3D p, Point3D from, Point3D to)
+    {
+        var way = to - from;
+        var part = System.Math.Clamp((p - from).Dot(way) / way.Dot(way), 0, 1);
+        return p.DistanceTo(from + (way * part));
+    }
+
+    // How near two straight stretches come, and where on the first.
+    private static (double Gap, Point3D At) Gap(Point3D a, Point3D b, Point3D c, Point3D d)
+    {
+        var (u, v, w) = (b - a, d - c, a - c);
+        double uu = u.Dot(u), uv = u.Dot(v), vv = v.Dot(v), uw = u.Dot(w), vw = v.Dot(w);
+        var by = (uu * vv) - (uv * uv);
+        // Where neither end is nearest, both lines' nearest places are inside them; else one of the four ends is.
+        if (by > 1e-12 * uu * vv && ((uv * vw) - (vv * uw)) / by is >= 0 and <= 1 and var s && ((uu * vw) - (uv * uw)) / by is >= 0 and <= 1 and var t)
+        {
+            var at = a + (u * s);
+            return (at.DistanceTo(c + (v * t)), at);
+        }
+
+        return new[] { (Off(a, c, d), a), (Off(b, c, d), b), (Off(c, a, b), c), (Off(d, a, b), d) }.MinBy(e => e.Item1);
     }
     // </exported>
 }

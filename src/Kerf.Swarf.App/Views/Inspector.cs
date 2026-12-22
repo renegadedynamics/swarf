@@ -839,10 +839,10 @@ public sealed partial class Inspector : UserControl
             {
                 string At(Kerf.Geometry.Point3D p) => S.Graph.Settings.Show(new VectorValue(p.X, p.Y, p.Z));
                 _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
-                _properties.Children.Add(Property("Starts at", At(curve.Segments[0].PositionAt(0))));
+                _properties.Children.Add(Property("Length", S.Graph.Settings.Show(new NumberValue(curve.Length, Dimension.Length))));
+                _properties.Children.Add(Property("Starts at", At(curve.Start)));
                 _properties.Children.Add(Property("Ends at", At(curve.End)));
-                var closed = curve.End.IsNear(curve.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
-                _properties.Children.Add(Property("Closed", closed ? "yes" : "no"));
+                _properties.Children.Add(Property("Closed", curve.Closed ? "yes" : "no"));
                 Warnings(node, curve);
                 break;
             }

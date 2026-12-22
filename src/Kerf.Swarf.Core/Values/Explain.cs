@@ -39,6 +39,7 @@ public static class Explain
         ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["op.offset"] = "offset",
         [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane",
         ["point.along"] = "point", ["point.meeting"] = "point",
+        ["curve.line"] = "line", ["curve.polyline"] = "polyline", ["curve.spline"] = "spline", ["curve.of-edges"] = "curve",
         ["export"] = "export", ["measure"] = "measurement",
     };
 
@@ -444,6 +445,12 @@ public static class Explain
         new([], ["measurement.length-past-end"], c =>
             ($"The {c.Noun} asked for a point further along a curve than the curve reaches, so Kerf refused it rather than stop short at its end. Kerf's words below give both lengths.",
              "Ask a shorter length: no more than the curve's own.")),
+
+        // A spline through points that Kerf made and, measuring it, found off them or off a direction it was given: refused by
+        // Kerf, never given as near enough.
+        new([], ["modeling.spline-failed", "modeling.spline-tangents-conflict", "modeling.spline-tangent-undefined"], _ =>
+            ("Kerf couldn't make a smooth curve through these points as asked.",
+             "Points very close together beside others far apart, or a direction sharply against the way to the next point, can do it: move or take out a point, or leave the ends free.")),
 
         // Where a curve meets a face (Kerf 0.12): refused whole rather than answered in part, where Kerf couldn't settle every
         // place, couldn't tell whether a place near the face's surface is on the face, or can't answer for its kind of curve

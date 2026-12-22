@@ -1,0 +1,184 @@
+using System.Collections.Immutable;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.Core.Operations;
+
+/// <summary>
+/// Curves in space (step 11 of docs/kerf-features.md): a line, a polyline and a spline through points, and edges picked on a
+/// solid as one curve. Each gives the curve a Helix gives (<see cref="CurveValue"/>): one connected run, whose start, end and
+/// way Swarf states (<see cref="SpaceCurves"/>, which the C# export writes with them), so whatever follows one (a sweep, a
+/// pattern, a point along it) has nothing left to guess.
+/// </summary>
+public static partial class BuiltIn
+{
+    private const string CurvesCategory = "Curves";
+
+    private static IEnumerable<Operation> SpaceCurveOperations() => [CurveLine(), CurvePolyline(), CurveSpline(), CurveOfEdges()];
+
+    /// <summary>The warning of a curve that crosses, touches or runs over itself.</summary>
+    public const string CrossesItself = "swarf.curve-crosses-itself";
+
+    private static VectorValue At(double x, double y, double z) => new(x, y, z);
+
+    // A curve's points, in order: written in one by one, or a list made elsewhere (a loop's).
+    private static Parameter CurvePoints(string what) => new("points", "Points", ValueKind.List)
+    {
+        Item = new Parameter("point", "Point", ValueKind.Vector),
+        Default = new ListValue([At(0, 0, 0), At(0, 0, 20), At(20, 0, 20)]),
+        Documentation = $"The points the {what} goes through, in order, from its start: each three lengths, which may be expressions, or a node that gives a " +
+                        "point; or a list of points a loop makes.",
+    };
+
+    private static ImmutableList<object> PointsGiven(Value points) =>
+        [.. ((ListValue)points).Items.Select(p => p is VectorValue v ? (object)v.ToVector() : p)];
+
+    private static CurveValue Curved((ImmutableList<Curve> Curve, string? Doubt) made) => new(made.Curve)
+    {
+        Warnings = made.Doubt is null ? [] :
+        [
+            new Notice(CrossesItself, made.Doubt) { Try = "Check the points and their order. A sweep along it would run into itself there." },
+        ],
+    };
+
+    private static Operation CurveLine() => new()
+    {
+        Id = "curve.line", DisplayName = "Line in space", Category = CurvesCategory, Icon = "pen-line", NameStem = "line",
+        Documentation = "A straight line between two points anywhere in space, running from its Start to its End: a path to sweep along, or a line to put points on.",
+        Parameters =
+        [
+            new Parameter("start", "Start", ValueKind.Vector) { Default = At(0, 0, 0), Grips = i => GripsOf.PointAt(i, "start"), Documentation = "Where it starts: a point, from the model's origin." },
+            new Parameter("end", "End", ValueKind.Vector) { Default = At(0, 0, 20), Grips = i => GripsOf.PointAt(i, "end"), Documentation = "Where it ends: another point." },
+        ],
+        Output = ValueKind.Curve,
+        Chain = Chain.None,
+        Evaluate = i =>
+        {
+            try
+            {
+                return new CurveValue(SpaceCurves.Line(i.Vector("start").ToVector(), i.Vector("end").ToVector()));
+            }
+            catch (Refused refused)
+            {
+                return RefusedAt(refused, "end");
+            }
+        },
+        Export = e => $"SpaceCurves.Line({e["start"]}, {e["end"]})",
+    };
+
+    private static Operation CurvePolyline() => new()
+    {
+        Id = "curve.polyline", DisplayName = "Polyline", Category = CurvesCategory, Icon = "corner-up-right", NameStem = "polyline",
+        Documentation = "Straight lines from point to point, anywhere in space: a pipe's run or a wire frame's rail, to sweep along. It runs through the points in order. " +
+                        "One that crosses itself is made, with a warning saying where.",
+        Parameters =
+        [
+            CurvePoints("polyline"),
+            ChoiceOf("ends", "Ends", [new("open", "Open"), new("closed", "Closed")], "open") with
+            {
+                Documentation = "Open stops at the last point. Closed goes back to the first in a straight line: don't give the first point again.",
+            },
+        ],
+        Output = ValueKind.Curve,
+        Chain = Chain.None,
+        Evaluate = i =>
+        {
+            try
+            {
+                return Curved(SpaceCurves.Lines(PointsGiven(i["points"]), i.Choice("ends")));
+            }
+            catch (Refused refused)
+            {
+                return RefusedAt(refused, "points");
+            }
+        },
+        Export = e => $"SpaceCurves.Polyline({e["points"]}, {Results.String((e.Literal("ends") as ChoiceValue)?.Choice ?? "open")})",
+    };
+
+    private static ChoiceOption[] SplineEnds =>
+        [new("open", "Free"), new("leaves", "Start along a direction"), new("arrives", "End along a direction"), new("both", "Both along directions"), new("closed", "Closed")];
+
+    private static Operation CurveSpline() => new()
+    {
+        Id = "curve.spline", DisplayName = "Curve through points", Category = CurvesCategory, Icon = "spline", NameStem = "spline",
+        Documentation = "A smooth curve through points anywhere in space, in order, passing exactly through each. Between them it swings wider the further apart and the " +
+                        "sharper the turn: add a point where it should be held in. Two points alone give a straight line, unless an end is given a direction. One that " +
+                        "crosses itself is made, with a warning saying where.",
+        Parameters =
+        [
+            CurvePoints("spline"),
+            ChoiceOf("ends", "Ends", SplineEnds, "open") with
+            {
+                Documentation = "Free leaves each end to go the smoothest way; the start, the end or both can be set along a direction, so the curve carries on from " +
+                                "something else without a corner; Closed comes back smoothly to the first point: don't give it again.",
+            },
+            new Parameter("leaves", "Starts along", ValueKind.Vector)
+            {
+                Default = At(0, 0, 1), OnlyWhen = new UsedWhen("ends", ["leaves", "both"]),
+                Documentation = "The way the curve sets off from its first point: only its direction counts, not its length.",
+            },
+            new Parameter("arrives", "Ends along", ValueKind.Vector)
+            {
+                Default = At(1, 0, 0), OnlyWhen = new UsedWhen("ends", ["arrives", "both"]),
+                Documentation = "The way the curve is going as it reaches its last point: only its direction counts, not its length.",
+            },
+        ],
+        Output = ValueKind.Curve,
+        Chain = Chain.None,
+        Evaluate = i =>
+        {
+            var ends = i.Choice("ends");
+            var (leaves, arrives) = (ends is "leaves" or "both", ends is "arrives" or "both");
+            try
+            {
+                return Curved(SpaceCurves.Smooth(PointsGiven(i["points"]), ends, leaves ? i.Vector("leaves").ToVector() : null, arrives ? i.Vector("arrives").ToVector() : null));
+            }
+            catch (Refused refused)
+            {
+                return RefusedAt(refused, refused.Code == "swarf.no-direction" ? refused.Said.StartsWith("Starts", StringComparison.Ordinal) ? "leaves" : "arrives" : "points");
+            }
+        },
+        Export = e =>
+        {
+            var ends = (e.Literal("ends") as ChoiceValue)?.Choice ?? "open";
+            var ways = (ends is "leaves" or "both" ? $", leaves: {e["leaves"]}" : "") + (ends is "arrives" or "both" ? $", arrives: {e["arrives"]}" : "");
+            return $"SpaceCurves.Spline({e["points"]}, {Results.String(ends)}{ways})";
+        },
+    };
+
+    private static Operation CurveOfEdges() => new()
+    {
+        Id = "curve.of-edges", DisplayName = "Curve from edges", Category = CurvesCategory, Icon = "route", NameStem = "curve",
+        Documentation = "Edges of a solid that join end to end, as one curve that follows them as the solid changes: a rail along a rim, a path round a lip. Edges " +
+                        "that don't join, or that branch, are refused, saying where. " + StartsAt,
+        Parameters =
+        [
+            new Parameter("edges", "Edges", ValueKind.Edges)
+            {
+                AlsoAccepts = [ValueKind.Sketch], Picking = "the curve runs along",
+                WhenMissing = "Pick the edges in the view: one, or several that join end to end.",
+                Documentation = "The edges, picked in any order; or a sketch of one curve.",
+            },
+            new Parameter("reverse", "Run the other way", ValueKind.Boolean)
+            {
+                Default = new BooleanValue(false),
+                Documentation = "Start from its other end; a closed one, from the same start the other way round.",
+            },
+        ],
+        Output = ValueKind.Curve,
+        Chain = Chain.None,
+        Evaluate = i =>
+        {
+            try
+            {
+                return new CurveValue(SpaceCurves.OfEdges(Along(i["edges"]), ((BooleanValue)i["reverse"]).Boolean));
+            }
+            catch (Refused refused)
+            {
+                return RefusedAt(refused, "edges");
+            }
+        },
+        Export = e => $"SpaceCurves.OfEdges({e["edges"]}, {e["reverse"]})",
+    };
+}

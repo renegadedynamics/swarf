@@ -376,6 +376,18 @@ public static class GripsOf
     });
 
     /// <summary>
+    /// A point written in (a Line in space's ends): an arrow along each axis with its tip at the point, from as far back as
+    /// that figure is, so a figure is dragged as a Move's is.
+    /// </summary>
+    public static IReadOnlyList<Grip> PointAt(GripInputs i, string name) =>
+        i[name] is not VectorValue at ? [] :
+        [
+            new Grip(GripKind.Along, new Point3D(0, at.Y, at.Z), new Vector3D(1, 0, 0)) { Part = "x", Called = "along X" },
+            new Grip(GripKind.Along, new Point3D(at.X, 0, at.Z), new Vector3D(0, 1, 0)) { Part = "y", Called = "along Y" },
+            new Grip(GripKind.Along, new Point3D(at.X, at.Y, 0), new Vector3D(0, 0, 1)) { Part = "z", Called = "along Z" },
+        ];
+
+    /// <summary>
     /// A distance along a curve (Point along a curve): an arrow from the curve's start, where the curve is one straight
     /// run, so the tip is the point itself. None on a bent one, where no straight arrow would end at the point.
     /// </summary>

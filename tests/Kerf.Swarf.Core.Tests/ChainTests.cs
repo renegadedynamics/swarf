@@ -57,6 +57,7 @@ public sealed class ChainTests
         ["axis.of-face"] = ("-", "-", "-"), ["axis.through"] = ("-", "-", "-"), ["plane.between"] = ("-", "-", "-"), ["plane.of-sketch"] = ("-", "-", "-"),
         ["axis.along"] = ("-", "-", "-"), ["axis.of-sketch"] = ("-", "-", "-"),
         ["point.along"] = ("-", "-", "-"), ["point.meeting"] = ("-", "-", "-"),
+        ["curve.line"] = ("-", "-", "-"), ["curve.polyline"] = ("-", "-", "-"), ["curve.spline"] = ("-", "-", "-"), ["curve.of-edges"] = ("-", "-", "-"),
     };
 
     [Fact]

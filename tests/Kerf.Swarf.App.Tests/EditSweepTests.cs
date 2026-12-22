@@ -89,12 +89,13 @@ public sealed class EditSweepTests
     };
 
     public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched",
-                                                "holed", "insert-mount"];
+                                                "holed", "insert-mount", "curved"];
 
     private static Graph GraphOf(string name) => name switch
     {
         "holed" => Holed(),
         "planed" => Planed(),
+        "curved" => Curved(),
         "sketched" => Sketched(),
         "merged" => Merged(),
         "selected" => Selected(),
@@ -299,6 +300,34 @@ public sealed class EditSweepTests
         var axis = N("axis.of-face", ("face", Faces(Ref(bored), ".Where(GeomType.Cylinder)"))).WithName("bore");
         var turned = N("op.rotate", ("shape", Ref(mirrored)), ("axis", Ref(axis)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
         return Graph.Of(plate, drill, placed, bored, work, boss, onTop, raised, mirrored, axis, turned);
+    }
+
+    /// <summary>
+    /// Points and curves in space (docs/kerf-features.md, steps 10 and 11): a polyline whose list of points holds figures, a
+    /// number by name, a point taken from an edge and one from where a line meets a face; a rod swept along it; and a curve
+    /// of the block's own edges with a point along it, where a boss is moved. So a step added before the points re-points
+    /// their selectors, and deleting or moving a point the list names is swept.
+    /// </summary>
+    public static Graph Curved()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node n) => new(n.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+
+        var reach = N("value.number", ("value", Mm(30))).WithName("reach");
+        var block = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("block");
+        var corner = N("point.along", ("curve", Sel.Edges(Ref(block), ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")),
+            ("measured", new Literal(new ChoiceValue("part"))), ("part", new Literal(new NumberValue(1, Dimension.None)))).WithName("corner");
+        var line = N("curve.line", ("start", Literals.Vector(5, 0, -5)), ("end", Literals.Vector(5, 0, 40)));
+        var out_ = N("point.meeting", ("curve", Ref(line)), ("face", Sel.Faces(Ref(block), ".GroupBy(Axis.Z).Last()"))).WithName("out");
+        var path = N("curve.polyline", ("points", new ArgumentList([Ref(out_), Literals.Vector(Mm(5), Mm(0), Ref(reach)), Literals.Vector(20, 10, 30), Ref(corner)]))).WithName("path");
+        var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(2));
+        var rod = N("op.sweep", ("path", Ref(path)), ("sketch", Ref(disc)), ("corners", new Literal(new ChoiceValue("mitred"))), ("result", new Literal(new ChoiceValue("new"))));
+        var rail = N("curve.of-edges", ("edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()"))).WithName("rail");
+        var half = N("point.along", ("curve", Ref(rail)), ("measured", new Literal(new ChoiceValue("distance"))), ("distance", Mm(20))).WithName("half");
+        var pin = N("part.cylinder", ("diameter", Mm(4)), ("height", Mm(6)));
+        var placed = N("op.move", ("shape", Ref(pin)), ("by", Ref(half)));
+        return Graph.Of(reach, block, corner, line, out_, path, disc, rod, rail, half, pin, placed);
     }
 
     /// <summary>
