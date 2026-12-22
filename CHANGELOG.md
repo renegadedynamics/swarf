@@ -22,6 +22,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Extrude up to the next face, or the last:** each point of the profile goes until it first meets a solid (or, from
   inside it, first comes out), or to where it leaves it for good, so steps, bosses and overhangs are each met where they
   are. A solid that isn't across the whole profile is an error. The solid is the Target, or any other given for **Of**.
+  A curved face is proved not to turn back on itself on the way: one that does is worked round or refused, and one that
+  can't be proved either way is a warning that says so. **Try for**, under More options, is how long working round
+  overhangs may take before it is refused.
 - **Extrude: Direction.** **Slanted** leans the whole extrusion over along an axis (**Along**), under More options. The
   Distance is measured along the slant. It can't be tapered too.
 - **Exported C#: a Split that misses says so,** as the node does: an error where nothing is on the side kept, a warning

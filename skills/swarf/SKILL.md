@@ -363,7 +363,7 @@ radius left = 8 mm                            # or a value written here
   `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the
   target, for `result=Cut` or `Intersect` only, or `extent=Up to the next face` or `Up to the last face`, each point of the
   profile to where it first meets a solid (or, from inside, leaves it), or leaves it for good: `of`, or the target if that is left out; the solid must
-  lie across the whole profile; `direction=Slanted` with `along`, an axis, leans the
+  lie across the whole profile; `try-for` (`20 seconds`, `2 minutes`, `10 minutes`) if it says it ran out of time; `direction=Slanted` with `along`, an axis, leans the
   extrusion over, the distance measured along the slant, and takes no taper; `taper`, an angle, positive leaning the sides in as they go, not with
   Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
   thickness, side Inside or Outside; `corners=sharp` for square outside edges with Outside, rounded unless given) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
