@@ -148,13 +148,14 @@ end. A ring has no Start or End, and can't follow rails or a centreline.
 - **"Rail 1 turns a corner of 29.9° between its first section and its last":** join the rail's curves smoothly, or use a Curve through points.
 - **"Rail 1 and rail 2 meet or cross":** keep the rails apart, in the same order round every section.
 - **"The loft was built away from rail 1":** between one shape and a point, or a point each side, a loft follows a rail only from a
-  corner of the shape. Take the rail through a corner, or add a section between.
+  corner of the shape. Take the rail through a corner, or add a section between. A circle has no corners, so start the rail where
+  the circle starts: the message says where.
 - **"The loft can't be made to follow its rails to a point that isn't over the middle":** the point is to one side of the sections. End on a small section
   instead.
 - **"Item 2 of the list of rails is off":** the loft was made without it. Turn it on, or take it out of the list.
 - **"The sections can't all be joined by shape":** each section of the ring is turned a little further than the last, so its corners
   don't meet up when they come round. Turn the sections so they do, or name a corner alike on every section and set **Join corners**
-  to **At named points**.
+  to **At named points**. If the sections have different numbers of corners, name as many as the one with the fewest has.
 - **"The centreline bends too tightly for the loft there":** the inside of the bend would fold through itself. Ease the bend, or make the
   sections smaller.
 - **"The centreline doesn't pass through the plane of section 2":** make it long enough to reach every section.

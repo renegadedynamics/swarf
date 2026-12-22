@@ -6,6 +6,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
+using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.BothWays;
 using static Kerf.Swarf.Core.Tests.S;
@@ -75,6 +76,8 @@ public sealed class LoftFollowTests
         var value = (CurveValue)(await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[curve.Id];
         return [.. value.Segments.SelectMany(s => Enumerable.Range(0, 21).Select(k => s.PositionAt(k / 20.0)))];
     }
+
+    private static Literal Bool(bool b) => new(new BooleanValue(b));
 
     private static readonly (double, double, double)[] Bow = [(10, 0, 0), (14, 0, 15), (10, 0, 30)];
 
@@ -334,6 +337,155 @@ public sealed class LoftFollowTests
         Assert.Contains("none that is on", (await Refused("swarf.loft-no-rails", "rails", square, none, List(At(square, 0), At(square, 30)), Loft(("follow", Choice("rails")), ("rails", Ref(none))))).Message);
     }
 
+    public static TheoryData<string> Routes => ["itself", "path", "nested path", "group", "nested group", "group of a path's", "push", "push twice", "push in a loop", "a loop's from", "loop", "if", "else", "from", "function",
+                                                "function's input", "function's push", "function's group", "list in a list", "a push off", "group pushed onto"];
+
+    /// <summary>What a List was made without goes with it by every way a list is handed on: the loft says the same, in the graph
+    /// and in its code, whichever way the list came to it, and makes the same solid.</summary>
+    [Theory]
+    [MemberData(nameof(Routes))]
+    public async Task What_a_list_was_made_without_goes_wherever_the_list_does(string route)
+    {
+        var (square, away) = (Rect(20, 20), Rect(9, 9) with { Suppressed = true });
+        var functions = new List<Function>();
+        Node Group(string name, params Node[] nodes) => Node(Flow.Group).Named(name).WithBlocks(Block.Of("nodes", nodes));
+        Argument Path(Node root, params object[] steps) =>
+            new PathReference(Ref(root), steps.Select(st => st is string name ? (PathStep)new NameStep(name) : new IndexStep((int)st)).ToSchematiqList());
+        Node Push(Argument onto, Node item) => Node("list.push", ("list", onto), ("item", Ref(item)));
+        Node Repeat(Argument? from, double count = 2) => Node(Flow.Repeat, [("count", Plain(count)), .. from is null ? Array.Empty<(string, Argument)>() : [("from", from)]]);
+        Node Function(Node[] body, params (string, Argument)[] given)
+        {
+            functions.Add(new Function("fn.secs", "Secs", given.Select(g => new FunctionInput(g.Item1, ValueKind.List)).ToSchematiqList(), Body(body)));
+            return Graphs.Node.Create("fn.secs", 1, given);
+        }
+
+        // Three items, the second off, and what more is pushed on after; each of 20 mm squares, so a prism whatever its height.
+        var (low, high, more) = (At(square, 0), At(square, 30), At(square, 45));
+        var list = List(low, away with { Id = NodeId.New() }, high).Named("secs");
+        (Node[] Nodes, Argument Sections, double Height) Made()
+        {
+            switch (route)
+            {
+                case "itself": return ([list], Ref(list), 30);
+                case "path": { var g = Group("grp", list); return ([g], Path(g, "secs"), 30); }
+                case "nested path": { var g = Group("outer", Group("grp", list)); return ([g], Path(g, "grp", "secs"), 30); }
+                case "group": { var g = Group("grp", list); return ([g], Ref(g), 30); }
+                case "nested group": { var g = Group("outer", Group("grp", list)); return ([g], Ref(g), 30); }
+                case "group of a path's": { var g = Group("outer", Group("grp", list)); return ([g], Path(g, "grp"), 30); }
+                case "push": { var p = Push(Ref(list), more); return ([list, more, p], Ref(p), 45); }
+                case "push twice": { var (p, top) = (Push(Ref(list), more), At(square, 60)); var q = Push(Ref(p), top); return ([list, more, p, top, q], Ref(q), 60); }
+                case "group pushed onto": { var g = Group("grp", list); var p = Push(Ref(g), more); return ([g, more, p], Ref(p), 45); }
+                case "a push off": { var p = Push(Ref(list), more) with { Suppressed = true }; return ([list, more, p], Ref(p), 30); }
+                case "push in a loop":
+                {
+                    var loop = Repeat(Ref(list), 1);
+                    loop = loop.WithBlocks(Block.Of("body", Push(Ref(loop), more)));
+                    return ([list, more, loop], Ref(loop), 45);
+                }
+
+                case "a loop's from": { var loop = Repeat(Ref(list)); return ([list, loop.WithBlocks(Block.Of("body"))], Ref(loop), 30); }
+                case "loop": { var first = List(At(square, 0), At(square, 9)); var loop = Repeat(Ref(first)).WithBlocks(Block.Of("body", list)); return ([first, loop], Ref(loop), 30); }
+                case "if": { var f = Node(Flow.If, ("condition", Bool(true))).WithBlocks(Block.Of("then", list), Block.Of("else", List(At(square, 0), At(square, 9)))); return ([f], Ref(f), 30); }
+                case "else": { var f = Node(Flow.If, ("condition", Bool(false))).WithBlocks(Block.Of("then", List(At(square, 0), At(square, 9))), Block.Of("else", list)); return ([f], Ref(f), 30); }
+                case "from": { var f = Node(Flow.If, ("condition", Bool(false)), ("from", Ref(list))).WithBlocks(Block.Of("then", List(At(square, 0), At(square, 9)))); return ([list, f], Ref(f), 30); }
+                case "function":
+                {
+                    var own = Rect(20, 20);
+                    var f = Function([own, List(At(own, 0), Rect(9, 9) with { Suppressed = true }, At(own, 30))]);
+                    return ([f], Ref(f), 30);
+                }
+
+                case "function's group":
+                {
+                    var own = Rect(20, 20);
+                    var f = Function([own, Group("grp", List(At(own, 0), Rect(9, 9) with { Suppressed = true }, At(own, 30)).Named("secs"))]);
+                    return ([f], Path(f, "secs"), 30);
+                }
+
+                case "function's input":
+                {
+                    var f = Function([Node(Flow.Group).WithBlocks(Block.Of("nodes", Node(Flow.If, ("condition", Bool(false)), ("from", new Input("all"))).WithBlocks(Block.Of("then")).Named("out")))], ("all", Ref(list)));
+                    return ([list, f], Path(f, "out"), 30);
+                }
+
+                case "function's push":
+                {
+                    var own = Rect(20, 20);
+                    var top = At(own, 45);
+                    var f = Function([own, top, Push(new Input("all"), top)], ("all", Ref(list)));
+                    return ([list, f], Ref(f), 45);
+                }
+
+                case "list in a list": { var outer = List(List(At(square, 0), At(square, 9)), list); return ([outer], Path(outer, 1), 30); }
+                default: throw new ArgumentException(route);
+            }
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        async Task Says(string words, double volume, Graph graph)
+        {
+            var value = (await new Evaluator().Evaluate(graph, token))[graph.Nodes[^1].Id];
+            Assert.Equal(volume, PartOf(value).Volume, 1e-3);
+            Assert.Equal(words, Assert.Single(value.Warnings, w => w.Code == Lofts.ItemOff).Message);
+            var kept = new List<IReadOnlyList<string>>();
+            var part = Assert.IsAssignableFrom<Part>(Assert.Single(ExportSweep.Build([CSharpExport.Export(graph)], null, words: kept)));
+            Assert.Equal(volume, part.Volume, 1e-3);
+            Assert.Contains(words, Assert.Single(kept.Single(), w => w.Contains(Lofts.ItemOff, StringComparison.Ordinal)));
+        }
+
+        var (nodes, sections, height) = Made();
+        await Says("Item 2 of the list of sections is off, so the loft was made without it.", 400 * height,
+            Linked([square, .. nodes, Node("op.loft", ("sections", sections), ("between", Choice("straight")), ("result", Choice("new")))]) with { Functions = functions.ToSchematiqList() });
+    }
+
+    [Fact]
+    public async Task Rails_say_so_by_a_path_and_a_push_and_a_list_with_none_off_never_does()
+    {
+        var square = Rect(20, 20);
+        var token = TestContext.Current.CancellationToken;
+        var (bow, back) = (Through(Bow), Through((-10, 0, 0), (-14, 0, 15), (-10, 0, 30)));
+        foreach (var off in new[] { true, false })
+        {
+            var ribs = List(back with { Suppressed = off }).Named("ribs");
+            var side = Through((0, 10, 0), (0, 12, 15), (0, 10, 30));
+            var some = List(side, Through((0, -10, 0), (0, -12, 15), (0, -10, 30)) with { Suppressed = off }).Named("ribs");
+            var group = Node(Flow.Group).Named("grp").WithBlocks(Block.Of("nodes", some));
+            var path = new PathReference(Ref(group), SchematiqList.Create<PathStep>(new NameStep("ribs")));
+            var push = Node("list.push", ("list", path), ("item", Ref(bow)));
+            Node[] start = [square, bow];
+            Node[] sections = [List(At(square, 0), At(square, 30))];
+            foreach (var graph in new[]
+                     {
+                         Linked([.. start, group, .. sections, Loft(("follow", Choice("rails")), ("rails", path))]),
+                         Linked([.. start, group, push, .. sections, Loft(("follow", Choice("rails")), ("rails", Ref(push)))]),
+                     })
+            {
+                var value = (await new Evaluator().Evaluate(graph, token))[graph.Nodes[^1].Id];
+                PartOf(value);
+                Assert.Equal(off ? ["Item 2 of the list of rails is off, so the loft was made without it."] : Array.Empty<string>(), value.Warnings.Where(w => w.Code == Lofts.ItemOff).Select(w => w.Message));
+                var kept = new List<IReadOnlyList<string>>();
+                var code = CSharpExport.Export(graph);
+                Assert.IsAssignableFrom<Part>(Assert.Single(ExportSweep.Build([code], null, words: kept)));
+                Assert.Equal(off ? 1 : 0, kept.Single().Count(w => w.Contains(Lofts.ItemOff, StringComparison.Ordinal)));
+                Assert.Equal(off, code.Contains("Lists.", StringComparison.Ordinal)); // the rest read as they did
+            }
+
+            // A list with nothing left in it can't say so in the code once more is pushed on: refused, never left unsaid.
+            var filled = Node("list.push", ("list", Ref(ribs)), ("item", Ref(bow)));
+            var bare = Linked([.. start, ribs, filled, .. sections, Loft(("follow", Choice("rails")), ("rails", Ref(filled)))]);
+            var told = (await new Evaluator().Evaluate(bare, token))[bare.Nodes[^1].Id].Warnings.Where(w => w.Code == Lofts.ItemOff).Select(w => w.Message);
+            Assert.Equal(off ? ["Item 1 of the list of rails is off, so the loft was made without it."] : Array.Empty<string>(), told);
+            if (off)
+            {
+                Assert.Contains("every item of this list is off", Assert.Throws<ExportException>(() => CSharpExport.Export(bare)).Message, StringComparison.Ordinal);
+            }
+            else
+            {
+                CSharpExport.Export(bare);
+            }
+        }
+    }
+
     [Fact]
     public async Task Sections_are_looked_at_before_rails_in_the_graph_and_in_its_code()
     {
@@ -355,8 +507,23 @@ public sealed class LoftFollowTests
             {
                 var error = await Refused("swarf.loft-rail-missed", null, shape, rail, sections, Loft(Rails(rail)));
                 Assert.StartsWith("The loft was built away from rail 1", error.Message);
-                Assert.Contains("only from a corner of the shape", error.Try);
+                Assert.Contains(shape == disc ? "only from where its outline starts, at (10, 0, " : "only from a corner of the shape", error.Try);
             }
+        }
+
+        // Each thing it says to try for a disc, tried: a rail from where the outline starts, the disc turned to start at the rail, and
+        // a section between.
+        var start = Through((10, 0, 0), (8, 0, 15), (0, 0, 30));
+        var turned = Node("op.rotate", ("shape", Ref(disc)), ("axis", Call("axis.along", ("point", Vector(0, 0, 0)), ("direction", Vector(0, 0, 1)))), ("angle", Deg(90)));
+        var less = Disc(8);
+        foreach (var (rail, nodes) in new (Node, Node[])[]
+                 {
+                     (start, [disc, start, List(At(disc, 0), Tip(0, 0, 30)), Loft(Rails(start))]),
+                     (side, [disc, turned, side, List(At(turned, 0), Tip(0, 0, 30)), Loft(Rails(side))]),
+                     (side, [disc, less, side, List(At(disc, 0), At(less, 15), Tip(0, 0, 30)), Loft(Rails(side))]),
+                 })
+        {
+            Assert.True(Off((await Made(nodes)).Part, await On(rail)) < 1e-6);
         }
     }
 
@@ -534,6 +701,33 @@ public sealed class LoftFollowTests
 
         // Asked for in drawing order, it is made as drawn.
         await Made([.. before, List(round), Loft(Ring, ("between", Choice("straight")), ("joins", Choice("drawn")))]);
+    }
+
+    [Fact]
+    public async Task A_ring_by_shape_that_Kerf_cant_close_is_said_of_the_shapes_and_what_it_says_to_try_works()
+    {
+        // A square, a 10 by 6 rectangle and a hexagon by turns, each with four corners named (or its first alone), turned on by so much in all.
+        static string Outline(int names, params (double X, double Y)[] at) =>
+            string.Join('\n', at.Select((p, k) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"line l{k} ({p.X}, {p.Y}) ({at[(k + 1) % at.Length].X}, {at[(k + 1) % at.Length].Y})"))) + string.Concat("abcd".Take(names).Select((n, k) => $"\n{n}: name l{k}.start"));
+        var hexagon = Enumerable.Range(0, 6).Select(k => (Math.Round(5 * Math.Cos((k - 2) * Math.PI / 3), 4), Math.Round(5 * Math.Sin((k - 2) * Math.PI / 3), 4))).ToArray();
+        Node[] Shapes(int names) => [Sketch(Outline(names, (-4, -4), (4, -4), (4, 4), (-4, 4))), Sketch(Outline(names, (-5, -3), (5, -3), (5, 3), (-5, 3))), Sketch(Outline(names, hexagon))];
+        Node[] Of(double degrees, string joins, int names = 4)
+        {
+            var parts = Shapes(names).Select(shape => Twisting([shape], 6, degrees)).ToList();
+            // One round of each shape is worked out, and every third section taken of it.
+            var round = Enumerable.Range(0, 6).Select(k => parts[k % 3].Round[k]).ToArray();
+            return [.. parts.SelectMany(p => p.Before), List(round), Loft(Ring, ("between", Choice("straight")), ("joins", Choice(joins)))];
+        }
+
+        var error = await Refused("modeling.loft-ring-twisted", null, Of(42, "shape"));
+        Assert.StartsWith("The sections can't all be joined by shape: followed round the ring", error.Message);
+        Assert.DoesNotContain("named", error.Message, StringComparison.Ordinal);
+        await Made(Of(0, "shape"));
+        await Made(Of(42, "named"));
+        // One name alone is as much on every section, but the corners between aren't.
+        var one = await Refused("modeling.loft-ring-twisted", null, Of(42, "named", 1));
+        Assert.StartsWith("Followed round the ring, the corners between the named points", one.Message);
+        Assert.StartsWith("Name more corners, alike on every section", one.Try);
     }
 
     [Fact]

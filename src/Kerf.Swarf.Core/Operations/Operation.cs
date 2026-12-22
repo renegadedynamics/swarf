@@ -646,9 +646,9 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
     /// </summary>
     public Func<string, string>? Remembers { get; init; }
 
-    /// <summary>For a list given for an input, the places from 1 of its items that are off, and so not in the code's list
-    /// (<see cref="ListValue.LeftOut"/>).</summary>
-    public Func<string, IReadOnlyList<int>> LeftOut { get; init; } = _ => [];
+    /// <summary>For a list given for an input, the C# that says the places from 1 of the items it was made without, as they are
+    /// off (<see cref="ListValue.LeftOut"/>); null where no list of the program's is made without one.</summary>
+    public Func<string, string?> LeftOut { get; init; } = _ => null;
 
     /// <summary>Whether the solid an input's selection is of is known, as C# (<see cref="Of"/>).</summary>
     public bool HasShape(string name) => shapes?.ContainsKey(name) == true;

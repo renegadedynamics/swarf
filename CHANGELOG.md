@@ -81,7 +81,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   leans from the centreline is a warning.
 - **A ring of sections:** set a loft's Ends, under More options, to **Joined in a ring** and the last section runs on to the first.
   Sections whose corners don't come back to where they started round the ring are refused by shape; name a corner to say how they go.
-- **A loft says when a section or a rail in its List is off** and was left out.
+- **A loft says when a section or a rail in its List is off** and was left out, however the list reaches it: through a group, a
+  function, a loop or a Push.
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a

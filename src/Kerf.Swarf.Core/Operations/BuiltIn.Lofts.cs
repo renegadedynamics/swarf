@@ -147,9 +147,12 @@ public static partial class BuiltIn
                 more.Add($"{name}: {e[name]}");
             }
 
-            foreach (var name in new[] { "sections", "rails" }.Where(n => e.Given(n) && e.LeftOut(n).Count > 0))
+            foreach (var name in new[] { "sections", "rails" }.Where(e.Given))
             {
-                more.Add($"{name}Off: [{string.Join(", ", e.LeftOut(name))}]");
+                if (e.LeftOut(name) is { } off)
+                {
+                    more.Add($"{name}Off: {off}");
+                }
             }
 
             if (Chosen(e.Literal("joins")) == NamedJoins)

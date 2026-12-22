@@ -252,6 +252,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // What a list was made without, for a loft of it to say.
+        if (Calls("Lists."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Lists.cs", "Lists", "What a list was made without, its items that are off (C9): Swarf's own code.");
+        }
+
         // Names on a sketch's points (step 12c of docs/kerf-features.md), put where Swarf puts them, by its own code. The loft
         // that joins by them finds them itself.
         if (Calls("PointNames."))
@@ -527,7 +533,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "Lofts", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1363,23 +1369,15 @@ public static class CSharpExport
             s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(_ids[node.Id]).Append(" = ").Append(expression).AppendLine(";");
         }
 
-        // Which items of a list aren't in it, being off (ListValue.LeftOut): of a List node, reached as what is off hands it on.
-        private IReadOnlyList<int> LeftOut(Argument? given)
-        {
-            while (given is NodeReference r && _graph.Find(r.Node)?.Node is { } node)
-            {
-                if (_offs.TryGetValue(node.Id, out var off))
-                {
-                    given = off.Passes ? HandingOn.BaseOf(_graph, _registry, node)?.Reference : null;
-                    continue;
-                }
+        // Whether a list in the graph is made without an item that is off, and there is a loft to say so. Then every such list
+        // is written with what it was made without (Lists), which goes with it wherever it is handed on, as it does in the graph; the
+        // rest read as they did.
+        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation == "op.loft") &&
+                                           _graph.EveryNode().Any(n => n.Operation == Operations.Flow.List && (n.Block("items")?.Nodes ?? []).Any(IsLeftOut));
 
-                return node.Operation != Flow.List ? []
-                    : [.. (node.Block("items")?.Nodes ?? []).Select((item, k) => (item, k)).Where(x => _offs.TryGetValue(x.item.Id, out var o) && !o.Passes).Select(x => x.k + 1)];
-            }
+        private bool? _leaves;
 
-            return [];
-        }
+        private bool IsLeftOut(Node item) => _offs.TryGetValue(item.Id, out var off) && !off.Passes && Operation(item)?.HandsNothingOn != true;
 
         // ----- Selections and their shapes (D4)
 
@@ -1660,8 +1658,22 @@ public static class CSharpExport
                     var items = block.Where(r => !_absent.Contains(r.Id)).Select(r => Carry((Use(r.Id), ShapeOf(r.Id)), where)).ToList();
                     var shapes = items.Select(i => i.Shape).Distinct().ToList();
                     _shapes[node.Id] = new Shape(ValueKind.List, Item: shapes.Count == 1 ? shapes[0] : Shape.Unknown);
-                    s.Append(indent).Append(TypeOf(ValueKind.List)).Append(' ').Append(id).Append(" = ImmutableList.Create<object>(")
-                     .Append(string.Join(", ", items.Select(i => i.Expression))).AppendLine(");");
+                    var made = $"ImmutableList.Create<object>({string.Join(", ", items.Select(i => i.Expression))})";
+                    if (Leaves)
+                    {
+                        // Counted as the graph counts them: what hands nothing on, off or not, is no item (a reference image).
+                        var off = block.Where(r => Operation(r)?.HandsNothingOn != true).Select((r, k) => (r, k)).Where(x => IsLeftOut(x.r)).Select(x => x.k + 1).ToList();
+                        if (off.Count > 0 && items.Count == 0 && _graph.EveryNode().Any(n => n.Operation == "list.push"))
+                        {
+                            // An empty list can't hold what it was made without, and one pushed onto it goes on to be a loft's.
+                            throw new ExportException(ExportException.Unwritten, $"{where}: every item of this list is off, and the C# export can't write that so a loft of what is added to it later says so. " +
+                                                                                 "Delete the items that are off, or turn one on.");
+                        }
+
+                        made = off.Count == 0 ? made : $"Lists.Without({made}, {string.Join(", ", off)})";
+                    }
+
+                    s.Append(indent).Append(TypeOf(ValueKind.List)).Append(' ').Append(id).Append(" = ").Append(made).AppendLine(";");
                 }
 
                 return;
@@ -1995,7 +2007,7 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks, LeftOut = name => LeftOut(arguments.GetValueOrDefault(name)) }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
 
             // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
             // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.

@@ -751,6 +751,8 @@ public sealed class Evaluator
         {
             OffValue { Passed: { } passed } => Handed(passed, parameter),
             ListValue list when list.Items.Any(i => i is OffValue or ListValue || i.HandsNothingOn) => Listed(list),
+            // A group goes where a shape goes as its shape, which may be a list.
+            GroupValue { Shape: ListValue list } group when Handed(list, parameter) is var handed && !ReferenceEquals(handed, list) => group with { Shape = handed },
             _ => value,
         };
 
@@ -758,8 +760,15 @@ public sealed class Evaluator
         {
             var given = list.Items.Select(item => item is OffValue or ListValue ? Handed(item, null) : item).ToList();
             var items = given.Where(item => item is not OffValue && !item.HandsNothingOn).ToSchematiqList();
-            return items.SequenceEqual(list.Items) ? list
-                : list with { Items = items, LeftOut = given.Select((item, k) => (item, k)).Where(x => x.item is OffValue).Select(x => x.k + 1).ToSchematiqList() };
+            if (items.SequenceEqual(list.Items))
+            {
+                return list;
+            }
+
+            // Counted in the list as it was first made, so past any it was already made without.
+            var places = Enumerable.Range(1, given.Count + list.LeftOut.Count).Except(list.LeftOut).ToList();
+            var off = given.Select((item, k) => (item, k)).Where(x => x.item is OffValue).Select(x => places[x.k]);
+            return list with { Items = items, LeftOut = list.LeftOut.Concat(off).Order().ToSchematiqList() };
         }
 
         /// <summary>Gives every node in some blocks the same result: the nodes of a branch not taken, or of a loop that

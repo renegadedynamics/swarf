@@ -9905,13 +9905,18 @@ last.**
   them by more than the length and the distance allow, and they are looked at closer until that is under 0.001 mm (or a
   millionth of the rail's length, if more). Kerf 0.12.1, between one shape and a point, or a point each side, leaves out a rail
   that doesn't start at a corner of the shape, and reports that it was followed; the refusal says to start at a corner or add
-  a section between.
+  a section between. A circle has no corner, so for one the refusal says where its outline starts, from where a rail is followed.
 - **A rail can seldom reach a point that isn't over the middle of the sections,** such as a boat's bow: Kerf refuses it
   (`modeling.loft-inexact`), and the words say to end on a small section instead. One curve given as two rails is refused
   (`swarf.loft-rail-twice`).
 - **A section or a rail that is off in a List node is left out, as every List does, and the loft says so** (a warning,
   `swarf.loft-item-off`, in the graph and the exported C#), since the loft made without it is another loft. Written straight into the
-  loft's own list, one that is off turns the loft off, as before.
+  loft's own list, one that is off turns the loft off, as before. **What a list was made without goes with the list** (*proposed*,
+  22 December 2026), whatever hands it on: a path, a group, a function, a loop, an If, a Push. In the graph the list's value holds
+  it (`ListValue.LeftOut`); in the C#, whose lists are plain ones, it is kept beside the list itself (`Lists`), and only in a
+  program with such a list and a loft. .NET has one empty list for all, so a list with every item off that is then pushed onto isn't
+  exported (`swarf.export-csharp-unwritten`). A Push that is itself off hands its list on, and leaves nothing out of it. A group
+  given for a list gives its own list without what is off, as the C# always did.
 - **How square a loft is to its centreline is Kerf's figure** (`CenterlineReport.LargestTilt`), over 0.00001 rad refused
   (`swarf.loft-centreline-missed`). It was measured apart from Kerf on 30 lofts and was right on each whose sections are square.
 - **A section that isn't square to the centreline is warned of, not refused** (`swarf.loft-section-tilted`, from 0.01°), as Kerf
@@ -9924,7 +9929,9 @@ last.**
   and says nothing. So each pair, holes included, is held to the open loft of those two: a pair turned over 1° further is given that
   loft's own joins and tried once more, and if the ring still twists it is refused (`swarf.loft-ring-turned`), saying which
   pair and to name points. By name the joins are checked on the solid, and a ring that comes back a corner on is as the maker named
-  it. In drawing order is as drawn, and isn't checked.
+  it. In drawing order is as drawn, and isn't checked. Where neighbours have different numbers of corners Kerf may refuse the ring itself
+  (`modeling.loft-ring-twisted`), at named points too: one name on each always comes back, but the corners between may not, so the
+  words say to name as many as the section with the fewest has.
 - **On a closed centreline the order of the sections says which way round the loft goes.**
 - **With a centreline a weight is hidden,** as Kerf allows only its own. Carrying on curvature, or a point that isn't Free, is
   refused with it in words; so is carrying on curvature with rails.
