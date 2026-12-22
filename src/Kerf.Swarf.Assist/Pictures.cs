@@ -84,7 +84,27 @@ public static class Pictures
             throw new AssistException($"Kerf couldn't write the picture. Kerf: {written.Error!.Message}");
         }
 
-        return new Drawing(stream.ToArray(), known ? null : Unbounded);
+        return new Drawing(stream.ToArray(), (known ? null : Unbounded, Sided(shape)) switch
+        {
+            (null, var side) => side,
+            (var box, null) => box,
+            var (box, side) => box + " " + side,
+        });
+    }
+
+    // Which side of a surface is Out, which Kerf's renderer draws no differently from In (the view stripes the In side): said
+    // beside the picture, at the middle of its first face.
+    private static string? Sided(ModelShape shape)
+    {
+        if (SurfaceValue.Of(shape) is not { } surface)
+        {
+            return null;
+        }
+
+        var face = surface.Shell.Faces()[0];
+        var (at, way) = (face.PositionAt(0.5, 0.5), face.NormalAt(0.5, 0.5));
+        static string F(double x) => NumberValue.Format(Math.Round(x, 3) + 0.0);
+        return $"A surface's two sides look alike here. Its Out side faces ({F(way.X)}, {F(way.Y)}, {F(way.Z)}) at ({F(at.X)}, {F(at.Y)}, {F(at.Z)}): Thicken's Out goes that way, and its In the other.";
     }
 }
 

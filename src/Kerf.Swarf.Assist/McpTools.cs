@@ -358,7 +358,7 @@ public static class McpTools
              [Description("The case's value.")] string key,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Run(live, dataFolder, file, t => t.AddCase(node, key)));
-        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group); a default is a number, an expression of numbers or a vector that names no node. Add its nodes with into \"name:\".",
+        Add("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group, surface); a default is a number, an expression of numbers or a vector that names no node. Add its nodes with into \"name:\".",
             ([Description("The function's name.")] string name,
              [Description("Its inputs, as [\"shape:solid\", \"radius:length=3 mm\", \"at:vector=(0, 0, 5 mm)\"].")] string[]? inputs = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>

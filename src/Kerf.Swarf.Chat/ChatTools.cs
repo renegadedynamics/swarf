@@ -66,7 +66,7 @@ public static class ChatTools
             [("node", "string", "The item warned of.", true), ("on", "boolean", "true to keep it as a copy, false to stop.", true)]),
         new("add_case", "Adds a case to a switch node, before its default.",
             [("node", "string", "The switch node.", true), ("key", "string", "The case's value.", true)]),
-        new("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group). Add its nodes with into \"name:\".",
+        new("new_function", "Makes a function with inputs written name:kind=default (kinds: solid, sketch, length, angle, number, vector, yes-or-no, text, list, group, surface). Add its nodes with into \"name:\".",
             [("name", "string", "The function's name.", true), ("inputs", "array", "Its inputs, as [\"shape:solid\", \"radius:length=3\"].", false)]),
         new("picture", "A picture of a node's result, or of the graph's result: look at it to check your work. A selector node shows its faces marked.",
             [("node", "string", "The node (name or place); leave out for the graph's result.", false), ("view", "string", "iso, top, front or right.", false)]),
