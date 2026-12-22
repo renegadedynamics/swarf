@@ -13,7 +13,7 @@ namespace Kerf.Swarf.Core.Export;
 /// </summary>
 public sealed record ExportBody(string? Name, Shape Solid)
 {
-    /// <summary>The colour a glTF gives it, the view's for its place in the list of bodies; null for the format's own.</summary>
+    /// <summary>The colour a glTF gives it, from the view's palette by its place in the list of bodies; null for the format's own.</summary>
     public Kerf.Color? Colour { get; init; }
 }
 
@@ -62,6 +62,13 @@ public sealed record BodyMesh(string? Name, float[] Positions, int[] Triangles, 
 
     /// <summary>The colour a glTF gives it (<see cref="ExportBody.Colour"/>).</summary>
     public Kerf.Color? Colour { get; init; }
+
+    /// <summary>The solid it is the mesh of, which a glTF is written from, so its points have the surfaces' own normals; null
+    /// for an imported mesh.</summary>
+    public Shape? Solid { get; init; }
+
+    /// <summary>The codes of what Kerf warned of in meshing it, each said already.</summary>
+    public IReadOnlyList<Kerf.DiagnosticCode> Warned { get; init; } = [];
 }
 
 /// <summary>
@@ -128,7 +135,10 @@ public static class BodyMeshes
         // Kerf's own warnings of the mesh, every one, each said (SolidMesh.Said).
         notices.AddRange(taken.Said(called, Tolerance(settings)));
 
-        var welded = new BodyMesh(body.Name, mesh.Positions, mesh.Triangles, OpenEdges(mesh.Triangles), Volume(mesh.Positions, mesh.Triangles)) { Source = mesh.Source, Colour = body.Colour };
+        var welded = new BodyMesh(body.Name, mesh.Positions, mesh.Triangles, OpenEdges(mesh.Triangles), Volume(mesh.Positions, mesh.Triangles))
+        {
+            Source = mesh.Source, Colour = body.Colour, Solid = body.Solid, Warned = [.. taken.Warnings.Select(w => w.Code)],
+        };
         Check(welded, body.Solid, called, settings, notices);
         return welded;
     }
@@ -172,6 +182,112 @@ public static class BodyMeshes
         {
             Source = made.Source, Imported = true, Colour = mesh.Colour,
         };
+    }
+
+    /// <summary>
+    /// The most two facets of an imported mesh may turn from one to the next, in degrees, and still be taken as one curved
+    /// surface where a glTF is shaded (C27). A mesh has no faces to say so. 30 is the angle Blender's
+    /// shading long began at, and coarser than a curve is usually meshed.
+    /// </summary>
+    public const double SmoothUpTo = 30;
+
+    /// <summary>
+    /// An imported mesh for a glTF: the same triangles in the same order, each point given once for each run of facets round
+    /// it that turn by no more than <see cref="SmoothUpTo"/> across the edges between them, so Kerf, which averages a point's
+    /// facets for its normal, shades a curve smooth and an edge sharp. An edge of other than two triangles running opposite
+    /// ways (a hole's rim, a facet turned over) is sharp, and a triangle of no area, which faces no way, has points of its own.
+    /// </summary>
+    internal static Kerf.Meshing.TriangleMesh Shaded(Kerf.Meshing.TriangleMesh mesh, CancellationToken cancellationToken = default)
+    {
+        var p = mesh.PointPositions.Span;
+        var t = mesh.Triangles.Span;
+
+        // The points one where their numbers are, as an imported mesh may list each facet's own.
+        var numbers = new Dictionary<(double, double, double), int>();
+        var at = new int[t.Length];
+        for (var c = 0; c < t.Length; c++)
+        {
+            var key = (p[3 * t[c]], p[(3 * t[c]) + 1], p[(3 * t[c]) + 2]);
+            if (!numbers.TryGetValue(key, out var number))
+            {
+                numbers[key] = number = numbers.Count;
+            }
+
+            at[c] = number;
+        }
+
+        var normals = new (double X, double Y, double Z)[t.Length / 3];
+        var edges = new Dictionary<(int, int), int>(); // each edge as its triangle runs along it: the corner it starts at, -1 where two do
+        for (var i = 0; i < normals.Length; i++)
+        {
+            if (i % 65_536 == 0)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            var (a, b, c) = (3 * t[3 * i], 3 * t[(3 * i) + 1], 3 * t[(3 * i) + 2]);
+            var (ux, uy, uz) = (p[b] - p[a], p[b + 1] - p[a + 1], p[b + 2] - p[a + 2]);
+            var (vx, vy, vz) = (p[c] - p[a], p[c + 1] - p[a + 1], p[c + 2] - p[a + 2]);
+            var (x, y, z) = ((uy * vz) - (uz * vy), (uz * vx) - (ux * vz), (ux * vy) - (uy * vx));
+            var length = Math.Sqrt((x * x) + (y * y) + (z * z));
+            normals[i] = length > 0 ? (x / length, y / length, z / length) : default;
+            for (var k = 0; length > 0 && k < 3; k++)
+            {
+                var edge = (at[(3 * i) + k], at[(3 * i) + ((k + 1) % 3)]);
+                edges[edge] = edges.ContainsKey(edge) ? -1 : (3 * i) + k;
+            }
+        }
+
+        // The corners that are one point, joined across each smooth edge.
+        var joined = new int[t.Length];
+        for (var c = 0; c < joined.Length; c++)
+        {
+            joined[c] = c;
+        }
+
+        int Root(int c)
+        {
+            while (joined[c] != c)
+            {
+                c = joined[c] = joined[joined[c]];
+            }
+
+            return c;
+        }
+
+        static int Next(int corner) => corner % 3 == 2 ? corner - 2 : corner + 1;
+        var least = Math.Cos(SmoothUpTo * Math.PI / 180) - 1e-6; // a turn of just the angle is within it, whatever the rounding
+        foreach (var ((from, to), one) in edges)
+        {
+            if (from > to || one < 0 || !edges.TryGetValue((to, from), out var other) || other < 0)
+            {
+                continue;
+            }
+
+            var (n, m) = (normals[one / 3], normals[other / 3]);
+            if ((n.X * m.X) + (n.Y * m.Y) + (n.Z * m.Z) >= least)
+            {
+                joined[Root(one)] = Root(Next(other));
+                joined[Root(Next(one))] = Root(other);
+            }
+        }
+
+        var places = new Dictionary<int, int>();
+        var positions = new List<double>(t.Length * 3);
+        var corners = new int[t.Length];
+        for (var c = 0; c < t.Length; c++)
+        {
+            var root = Root(c);
+            if (!places.TryGetValue(root, out var place))
+            {
+                places[root] = place = places.Count;
+                positions.AddRange([p[3 * t[c]], p[(3 * t[c]) + 1], p[(3 * t[c]) + 2]]);
+            }
+
+            corners[c] = place;
+        }
+
+        return new Kerf.Meshing.TriangleMesh(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(positions), corners);
     }
 
     /// <summary>The name of the value Kerf's <c>meshing.deflection-exceeded</c> carries for the bound on the furthest face's mesh.</summary>

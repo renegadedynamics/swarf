@@ -793,14 +793,25 @@ public static class ShapeExport
     // The meshes checked, written by Kerf's writers as they are (Kerf 0.10.0, its decision 4703): an STL of every body's
     // triangles in one list, under Swarf's header; a 3MF of an object and a build item for each body, named where it has a
     // name, standing where its points are, its Application Swarf's mark. Each point is written in single precision, as each
-    // file holds it. The tolerance and angle are the document's, though Kerf meshes nothing here: the meshes are made already.
+    // file holds it. The tolerance and angle are the document's, though Kerf meshes nothing here but a glTF's solids: the meshes are made already.
     // Kerf's warnings on a file it wrote are said with the export's own, never dropped.
     private static byte[] Written(ShapeFormat format, List<BodyMesh> meshes, ExportSettings settings, List<Notice> notes, CancellationToken cancellationToken)
     {
         // Kerf's writers take a file's mesh (Kerf 0.10.0's TriangleMesh): the checked mesh's triangles on its shared points,
-        // as they were written before.
-        var parts = meshes.Select(m => Kerf.Exchange.ModelNode.Part(m.Source?.ToTriangleMesh() ?? throw new InvalidOperationException("A body's mesh has no mesh of Kerf's to write."), m.Name,
-                                                                         format == ShapeFormat.Gltf ? m.Colour : null)).ToList();
+        // as they were written before. An STL and a 3MF hold points and triangles alone, and a slicer wants each point once. A
+        // glTF holds a normal at each point too, which is how it is lit, so a point on an edge must be there once for each face
+        // that meets it: Kerf is given the solid, and meshes it as it was meshed for the checks, giving each face its own points
+        // with its surface's normals. That it is the same mesh is checked after (SameTriangles). An imported mesh has no faces:
+        // its points are split where it turns sharply (BodyMeshes.Shaded).
+        var parts = meshes.Select(m => format == ShapeFormat.Gltf && m.Solid is { } solid
+                              ? ModelNode.Part(solid, m.Name, m.Colour)
+                              : ModelNode.Part(Mesh(m), m.Name, format == ShapeFormat.Gltf ? m.Colour : null)).ToList();
+        Kerf.Meshing.TriangleMesh Mesh(BodyMesh m)
+        {
+            var mesh = m.Source?.ToTriangleMesh() ?? throw new InvalidOperationException("A body's mesh has no mesh of Kerf's to write.");
+            return format == ShapeFormat.Gltf ? BodyMeshes.Shaded(mesh, cancellationToken) : mesh;
+        }
+
         var (tolerance, angle) = (settings.Millimetres, settings.Degrees * Math.PI / 180);
         using var stream = new MemoryStream();
         var result = format == ShapeFormat.Gltf
@@ -818,8 +829,58 @@ public static class ShapeExport
             };
         }
 
-        notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
-        return stream.ToArray();
+        // What Kerf warned of in meshing a solid is said already, in Swarf's words by the body's name; a glTF's writer, meshing
+        // it again, warns of it again.
+        var said = format == ShapeFormat.Gltf ? meshes.SelectMany(m => m.Warned).ToHashSet() : [];
+        notes.AddRange(Explain.Notices("export", null, null, Notice.Of([.. result.Diagnostics.Where(d => !said.Contains(d.Code))])));
+        var data = stream.ToArray();
+        if (format == ShapeFormat.Gltf)
+        {
+            SameTriangles(data, meshes);
+        }
+
+        return data;
+    }
+
+    // That a glTF holds the meshes checked: as many triangles for each body, in the bodies' order. The checks (closed, within
+    // the tolerance, not inside out) are of Swarf's mesh of each solid, and Kerf meshes the solid again as it writes it, by the
+    // same options and so the same way; a file that isn't what was checked is never written.
+    private static void SameTriangles(byte[] glb, List<BodyMesh> meshes)
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(glb.AsMemory(20, (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(glb.AsSpan(12))));
+        var root = json.RootElement;
+        var written = new List<int>();
+        void Walk(int at)
+        {
+            var node = root.GetProperty("nodes")[at];
+            if (node.TryGetProperty("mesh", out var mesh))
+            {
+                written.Add(root.GetProperty("meshes")[mesh.GetInt32()].GetProperty("primitives").EnumerateArray()
+                    .Sum(p => root.GetProperty("accessors")[p.GetProperty("indices").GetInt32()].GetProperty("count").GetInt32() / 3));
+            }
+
+            if (node.TryGetProperty("children", out var children))
+            {
+                foreach (var child in children.EnumerateArray())
+                {
+                    Walk(child.GetInt32());
+                }
+            }
+        }
+
+        foreach (var node in root.GetProperty("scenes")[0].GetProperty("nodes").EnumerateArray())
+        {
+            Walk(node.GetInt32());
+        }
+
+        if (!written.SequenceEqual(meshes.Select(m => m.TriangleCount)))
+        {
+            throw new ShapeExportException("Kerf wrote other triangles to the glTF than the mesh Swarf checked, so the file isn't written.", "swarf.export-not-meshed")
+            {
+                Try = "This is a fault in Swarf or Kerf, not in your model: please report it with the file. A 3MF of it can still be written.",
+                Detail = $"Triangles checked: {string.Join(", ", meshes.Take(20).Select(m => m.TriangleCount))}; written: {string.Join(", ", written.Take(20))}.",
+            };
+        }
     }
 
     // A STEP's text with Swarf's mark on the line after its first, with the file's own line end.
