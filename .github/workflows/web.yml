@@ -4,10 +4,7 @@
 #   "prerelease" instead, so production stays the latest release while another is being made (owner, 17 November
 #   2026, with release branches). Production is never deployed from a branch: deploying main by hand, for a demo
 #   before the first tag, is gone.
-#   A pull request labelled web-preview deploys to a preview at its own address, closed when the pull request is.
-#     Opt-in: the Free plan has three preview environments, and a fourth deploy fails (16 November 2026, when five
-#     stacked pull requests each deployed one). Label the pull requests whose web app is worth trying.
-#     Pull requests from forks get no secrets, so they don't deploy: right for an open-source repository.
+#   Pull requests no longer deploy previews: only tags do, to save GitHub's minutes (owner, 1 December 2026).
 # The build is the multithreaded one, served cross-origin isolated (web/staticwebapp.config.json), compiled ahead of
 # time (C2), as is the single-threaded one under /basic/: a deploy takes about 13 minutes.
 name: Web app
@@ -15,21 +12,14 @@ name: Web app
 on:
   push:
     tags: ['v*']
-  pull_request:
-    types: [opened, synchronize, reopened, labeled, closed]
-    paths: ['src/**', 'web/**', '.github/workflows/web.yml', 'Directory.*.props', 'global.json', 'tools/web/site.mjs']
 
 permissions:
   contents: read
-  pull-requests: write # the deploy action comments the preview's address on the pull request
 
 jobs:
   build:
     name: Build (${{ matrix.build }})
-    if: >-
-      github.event_name == 'push' ||
-      (github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository &&
-       contains(github.event.pull_request.labels.*.name, 'web-preview'))
+    timeout-minutes: 60
     # Compiled ahead of time (C2, docs/spikes/browser-aot.md): four to five times quicker at Kerf's work than
     # interpreted, for twice the download. About 11 minutes a build, so the two build at once, each in its own job and
     # clean checkout: switching WasmEnableThreads over an old obj/ gives a runtime that fails at start-up (spike A).
@@ -66,6 +56,7 @@ jobs:
 
   deploy:
     name: Deploy
+    timeout-minutes: 30
     needs: build
     # A newer push replaces a deploy in progress.
     concurrency:
@@ -90,8 +81,7 @@ jobs:
           echo "Files: $(find artifacts/web/wwwroot -type f | wc -l); size: $(du -sh artifacts/web/wwwroot | cut -f1)"
       # The action is pinned to its v1 branch's commit (11 September 2024): "@v1" finds its 2021 tag, which doesn't
       # declare deployment_environment (nor skip_api_build, which warned). Both run the same client container.
-      # A pull request's preview is named by the action; a tag with a hyphen names "prerelease"; a release's tag is
-      # production (an empty name).
+      # A tag with a hyphen names "prerelease"; a release's tag is production (an empty name).
       - name: Deploy
         uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1
         with:
@@ -101,23 +91,4 @@ jobs:
           app_location: artifacts/web/wwwroot
           skip_app_build: true
           output_location: ''
-          deployment_environment: ${{ github.event_name == 'push' && contains(github.ref_name, '-') && 'prerelease' || '' }}
-
-  close:
-    name: Close the preview
-    if: >-
-      github.event_name == 'pull_request' && github.event.action == 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(github.event.pull_request.labels.*.name, 'web-preview')
-    # Never cancelled: a cancelled close leaves the preview holding one of the three places (#37's and #38's did).
-    concurrency:
-      group: web-close-${{ github.ref }}
-      cancel-in-progress: false
-    runs-on: ubuntu-latest
-    steps:
-      - name: Close
-        uses: Azure/static-web-apps-deploy@4d27395796ac319302594769cfe812bd207490b1
-        with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          action: close
-          app_location: ''
+          deployment_environment: ${{ contains(github.ref_name, '-') && 'prerelease' || '' }}

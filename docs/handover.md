@@ -69,8 +69,8 @@ multithreaded build's facts.
   `tools/desktop/capture.swift` does the same (`swift tools/desktop/capture.swift --exe <build>/Swarf --out shot.png
   --click 0.66 0.42`); the terminal it runs from needs Screen Recording, and Accessibility to click, and the script
   stops if either is missing rather than saving a picture of the wallpaper.
-- **On Azure:** label a pull request `web-preview` and it deploys a preview (`.github/workflows/web.yml`), and the
-  deploy action comments its address on the pull request. Opt-in, as the Free plan has three preview environments. The preview is public until sign-in is configured.
+- **On Azure:** a tag with a hyphen (`v0.12.0-rc.1`) deploys to the preview called `prerelease`
+  (`.github/workflows/web.yml`). Pull requests no longer deploy previews (owner, 1 December 2026: GitHub's minutes).
 
 ## The web app's state
 
