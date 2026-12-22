@@ -1601,7 +1601,8 @@ public static class FeatureDepth
         manner = manner with { Rounded = manner.Rounded && by > 1e-5 };
         var loops = Loops(faces);
         // Each loop moved, and whether its shape there is known: one Kerf couldn't move, or only nearly, isn't, and nor is a rounded
-        // one whose corners don't agree, as Kerf's rounded offset leaves a spur beside some slight corners (0.12.1).
+        // one whose corners don't agree, as Kerf's rounded offset leaves a spur beside some slight corners, or one with a
+        // free-form side, as its sharp offset may lose a short side beside one (0.12.1), saying nothing of either.
         var moved = new System.Collections.Generic.List<(Face? Region, bool Known)>();
         // What it looks to be where that isn't known, for the words if Kerf's own taper refuses it too.
         Fault? looks = null;
@@ -1644,7 +1645,8 @@ public static class FeatureDepth
                 var now = Corners(edge);
                 if (now != corners || rounds.Any(p => !Checks.Within(edge, p, 1e-5, "whether a rounded corner of the taper keeps its ends")))
                 {
-                    sure &= !manner.Rounded;
+                    Corners(Warned.Kept(loop.Region.OuterWire()).Value, out _, out var freeForm);
+                    sure &= !manner.Rounded && !freeForm;
                     shape = ChangesShape(now > corners ? $"a rounded corner of {what} shrinks to nothing"
                         : grows > 0 && !manner.Rounded && !loop.Hole ? "a gap in the profile closes" : $"an edge of {what} shrinks to nothing");
                 }
@@ -2962,7 +2964,7 @@ public static class FeatureDepth
 
         // How far along what stopped a shorter one is known to stop it, for the limit to be said there instead.
         Refused? Sooner(Fault other, double length) =>
-            turn < 6 && (other.InPlane || other.Check == Check.KerfChangesShape && other.Bound * (both ? 2 : 1) < length)
+            turn < 6 && (other.InPlane || other.Check is Check.KerfChangesShape or Check.KerfCornerUnmet && other.Bound * (both ? 2 : 1) < length)
                 ? Worded(faces, distance, both, taper, manner, other, inLine, length / (both ? 2 : 1) * tan, turn + 1) : null;
 
         if (!fault.InPlane)
