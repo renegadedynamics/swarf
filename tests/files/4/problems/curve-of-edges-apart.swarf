@@ -67,6 +67,9 @@
             ]
           }
         }
+      },
+      "taken": {
+        "expect": "unset"
       }
     }
   ]

@@ -92,6 +92,23 @@
         "reverse": {
           "boolean": true
         }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "open"
+          ],
+          "shape": {"centre": [0, 0, 3], "size": [40, 20, 6], "mean": [0, 0, 3]},
+          "places": [
+            [20, 10, 6],
+            [10, 10, 6],
+            [0, 10, 6],
+            [-10, 10, 6],
+            [-20, 10, 6]
+          ],
+          "chosen": 0
+        }
       }
     }
   ]

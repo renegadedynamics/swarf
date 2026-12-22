@@ -118,6 +118,9 @@
             }
           }
         }
+      },
+      "taken": {
+        "expect": "unset"
       }
     }
   ]

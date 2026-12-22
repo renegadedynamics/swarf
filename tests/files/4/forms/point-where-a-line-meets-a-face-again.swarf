@@ -107,6 +107,20 @@
         "number": {
           "number": 2
         }
+      },
+      "taken": {
+        "expect": {
+          "count": 2,
+          "types": [
+            "meetings"
+          ],
+          "shape": {"centre": [0, 0, 15], "size": [8, 8, 30], "mean": [4, 0, 15]},
+          "places": [
+            [-4, 0, 15],
+            [4, 0, 15]
+          ],
+          "chosen": 1
+        }
       }
     }
   ]

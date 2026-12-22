@@ -89,6 +89,9 @@
           "number": 1000,
           "unit": "mm"
         }
+      },
+      "taken": {
+        "expect": "unset"
       }
     }
   ]

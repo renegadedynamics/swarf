@@ -1,0 +1,9 @@
+{
+  "1": {
+    "kind": "curve",
+    "count": 1,
+    "warnings": [
+      "swarf.curve-crosses-itself"
+    ]
+  }
+}

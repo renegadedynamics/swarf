@@ -31,6 +31,9 @@
         "reverse": {
           "boolean": false
         }
+      },
+      "taken": {
+        "expect": "unset"
       }
     }
   ]
