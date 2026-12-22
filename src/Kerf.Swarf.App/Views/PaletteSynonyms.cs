@@ -45,7 +45,7 @@ public static class PaletteSynonyms
         ["op.fillet"] = ["round", "rounded edge", "round over", "smooth edges", "radius edges"],
         ["op.chamfer"] = ["bevel", "angled edge", "edge break", "two distances", "distance and angle"],
         ["op.shell"] = ["hollow", "wall thickness", "enclosure", "case", "container"],
-        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch", "extrude to face", "up to face", "through all", "tapered extrude", "taper angle of the sides", "extrude to next", "up to next", "up to last", "slanted extrude", "oblique", "extrude along an axis"],
+        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch", "extrude to face", "up to face", "through all", "tapered extrude", "taper angle of the sides", "extrude to next", "up to next", "up to last", "slanted extrude", "oblique", "extrude along an axis", "taper with rounded corners", "tapered holes"],
         ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole", "tapped", "tapped hole", "threaded hole", "thread a hole", "heat-set insert", "insert", "brass insert", "nut trap", "captive nut", "hex nut", "nut pocket", "hex pocket", "nut"],
         ["op.thread"] = ["bolt", "external thread", "stud", "threaded rod", "screw thread", "threads", "threaded"],
         ["op.draft"] = ["taper", "draft angle", "mould", "mold", "demould"],

@@ -1,0 +1,53 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 400,
+    "bounds": [
+      -10,
+      -10,
+      0,
+      10,
+      10,
+      0
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 64,
+    "bounds": [
+      -4,
+      -4,
+      0,
+      4,
+      4,
+      0
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 8,
+    "area": 336,
+    "bounds": [
+      -10,
+      -10,
+      0,
+      10,
+      10,
+      0
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "error",
+    "code": "swarf.taper-closes",
+    "cause": "4",
+    "warnings": []
+  }
+}

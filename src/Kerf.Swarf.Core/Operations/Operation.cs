@@ -387,9 +387,13 @@ public sealed record ChoiceOption(string Key, string Name)
 
 /// <summary>A parameter used only when another, a choice, has one of these options, by key; or, with
 /// <see cref="Unless"/>, when it has none of them (a Hole's Fit, for any size but Custom, whose sizes are the document's
-/// rows and so can't be listed).</summary>
+/// rows and so can't be listed). The other may be a number too, its options figures: an Extrude's Corners, unless its Taper
+/// is 0 (<see cref="NotNought"/>).</summary>
 public sealed record UsedWhen(string Choice, IReadOnlyList<string> Options)
 {
+    /// <summary>Used while a number isn't 0 (proposed, 22 December 2026).</summary>
+    public static UsedWhen NotNought(string number) => new(number, ["0"]) { Unless = true };
+
     public bool Unless { get; init; }
 
     /// <summary>Another choice that uses it as well, on its own: a loft's Try for longer, for a curvature end at its start or at
@@ -557,12 +561,21 @@ public sealed class Operation
 
         var choice = arguments.GetValueOrDefault(when.Choice) switch
         {
-            Literal { Value: ChoiceValue given } => given.Choice,
-            null => (Parameter(when.Choice)?.Default as ChoiceValue)?.Choice,
+            Literal { Value: var given } => Deciding(given),
+            null => Deciding(Parameter(when.Choice)?.Default),
             _ => chosen?.GetValueOrDefault(when.Choice),
         };
         return choice is null ? arguments.ContainsKey(when.Choice) : when.Unless != when.Options.Contains(choice);
     }
+
+    /// <summary>What a value says to a <see cref="UsedWhen"/>: a choice's key, or a number's figure ("0", whichever its sign
+    /// or unit); null for any other, which decides nothing.</summary>
+    public static string? Deciding(Value? value) => value switch
+    {
+        ChoiceValue c => c.Choice,
+        NumberValue n => n.Number == 0 ? "0" : n.Number.ToString("R", CultureInfo.InvariantCulture),
+        _ => null,
+    };
 
     /// <summary>When a parameter is used, for the maker: "Result is Join, Cut or Intersect".</summary>
     public string Describe(UsedWhen when) => string.Join(", or ", when.Any.Select(w =>

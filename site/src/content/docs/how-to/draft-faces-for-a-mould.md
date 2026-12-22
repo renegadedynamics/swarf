@@ -33,6 +33,22 @@ stay flat.
 For a different pull direction, choose the XZ or YZ plane: XZ faces −Y and YZ faces +X, and a positive angle narrows
 the solid that way.
 
+## Or taper as you extrude
+
+An **Extrude** has a **Taper** of its own, under **More options**, so a boss or a pocket can lean without a Draft. A
+positive angle leans the sides in as they go, and a negative one leans them out. Once there is a Taper, two more choices
+are there:
+
+- **Corners:** a corner the taper opens is **Sharp**, or **Rounded** more the further it goes. The outside corners open
+  as the sides lean out, an inside corner as they lean in, and a hole's as the hole widens. A corner that closes stays
+  sharp.
+- **Holes: Lean the other way** widens a hole as the outside narrows, so every wall leans one way and the part lets go
+  of a mould. **Lean with the outside** narrows it as the outside narrows, so the walls keep their thickness: a funnel
+  is a ring with a Taper and this.
+
+A taper goes only as far as the shape stays the same: where a side would shrink to nothing or a hole would close, the
+error says how far it can go.
+
 ## If it goes wrong
 
 - **"The draft can't tilt … by 3°":** one of the faces is parallel to the neutral plane, such as the top of the box

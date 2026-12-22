@@ -376,7 +376,8 @@ public sealed class FeatureDepthReviewTests
             var refused = Assert.Throws<Refused>(() => FeatureDepth.Tapered(faces, 1.5, false, -45));
             Assert.Equal(BuiltIn.TaperCloses, refused.Code);
             Assert.StartsWith("A taper of -45° over a Distance of 1.5 mm can't be made: the profile's outline changes shape 1 mm along", refused.Said, StringComparison.Ordinal);
-            Assert.Equal("Make the Distance at most 1 mm, or the taper smaller.", refused.Try);
+            // Tried before it is said: 1 mm itself isn't made, where the slot's side is just gone.
+            Assert.Equal("Make the Distance at most 0.99 mm, or the taper smaller.", refused.Try);
             Assert.NotNull(refused.Detail);
             Assert.DoesNotContain(refused.Detail!, refused.Said, StringComparison.Ordinal);
         }
@@ -440,7 +441,7 @@ public sealed class FeatureDepthReviewTests
         Assert.IsType<PartValue>(await Last(whole, bit, bitten, bite, Distance(bite, 3, 45)));
 
         // With the first rule on, the curved one is refused by it, where the stub's end goes.
-        Assert.Contains("the profile, or a part of it, narrows to nothing 1 mm along", ErrorOf(await Last(disc, bar, stub, keyhole, Distance(keyhole, 1.5, 45))).Message, StringComparison.Ordinal);
+        Assert.Contains("the profile's outline changes shape near (0, -13, 0) 1 mm along", ErrorOf(await Last(disc, bar, stub, keyhole, Distance(keyhole, 1.5, 45))).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -635,8 +636,9 @@ public sealed class FeatureDepthReviewTests
                         refused.Message.Contains(" 2.75 mm along", StringComparison.Ordinal), refused.Message);
         }
 
-        // A disc of radius 10 with eight bumps of radius 2 on its rim, leaning in 45°: an edge between bumps shrinks to
-        // nothing 1 mm along, long before anything narrows to nothing; over 3 mm it says that, not the far end's state.
+        // A disc of radius 10 with eight bumps of radius 2 on its rim, leaning in 45°: 1 mm along, the disc's circle (9) and a
+        // bump's (1) only just touch, so the corner between them parts, long before anything narrows to nothing; over 3 mm it
+        // says that, not the far end's state.
         var parts = new List<Node> { Disc(10) };
         var joined = parts[0];
         for (var k = 0; k < 8; k++)
@@ -648,8 +650,7 @@ public sealed class FeatureDepthReviewTests
         }
 
         var bumpy = ErrorOf(await Last([.. parts, Distance(joined, 3, 45)]));
-        Assert.True(bumpy.Message.Contains("an edge of the profile shrinks to nothing", StringComparison.Ordinal) &&
-                    bumpy.Message.Contains(" 1 mm along", StringComparison.Ordinal), bumpy.Message);
+        Assert.True(bumpy.Message.Contains("where a curve meets another side, the two sides part 1 mm along", StringComparison.Ordinal), bumpy.Message);
 
         // A dumbbell: two 10 mm squares joined by a bar 2 wide. Leaning in 45°, the bar's neck closes 1 mm along: said so
         // at exactly 1 mm as past it.

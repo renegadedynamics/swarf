@@ -1244,6 +1244,15 @@ public sealed class FileCompatibilityTests
                 ("taper", new Literal(new NumberValue(5, Dimension.Angle))))));
         }
 
+        // A taper's corners rounded, and its hole leaning with the outside (docs/kerf-features.md, step 2): a funnel, square.
+        {
+            var outer = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+            var inner = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(8, 8));
+            var ring = N("op.cut", ("target", Ref(outer)), ("tool", Ref(inner)));
+            yield return ("extrude-tapered-rounded-holes-with-the-outside", Graph.Of(outer, inner, ring, N("op.extrude", ("profile", Ref(ring)), ("distance", Mm(5)),
+                ("taper", new Literal(new NumberValue(-10, Dimension.Angle))), ("corners", Choice("rounded")), ("holes", Choice("with-outside")))));
+        }
+
         // A Split along a curved face, and along the two faces of a step (docs/kerf-features.md, step 1).
         {
             var box = N("part.box", ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(20)), ("align", Choice("centre")));
@@ -1908,6 +1917,11 @@ public sealed class FileCompatibilityTests
             yield return ("extrude-through-a-join", Graph.Of(box, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("through"))),
                 ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(box)))));
             yield return ("extrude-taper-closes", Graph.Of(sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(30)), ("taper", Deg(30)))));
+            // The hole closes, as it leans with the outside (step 2 of docs/kerf-features.md).
+            var (around, hollow) = (Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20)), Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(8, 8)));
+            var ring = N("op.cut", ("target", Ref(around)), ("tool", Ref(hollow)));
+            yield return ("extrude-taper-closes-a-hole-with-the-outside", Graph.Of(around, hollow, ring, N("op.extrude", ("profile", Ref(ring)), ("distance", Mm(5)), ("taper", Deg(45)),
+                ("holes", new Literal(new ChoiceValue("with-outside"))))));
             var middle = N("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(20)), ("align", new Literal(new ChoiceValue("centre"))));
             yield return ("extrude-through-from-the-middle", Graph.Of(middle, sketch, N("op.extrude", ("profile", Ref(sketch)), ("extent", new Literal(new ChoiceValue("through"))),
                 ("result", new Literal(new ChoiceValue("cut"))), ("target", Ref(middle)))));
