@@ -115,6 +115,9 @@ public sealed partial class Inspector
         }
     }
 
+    /// <summary>The choice that takes away an input which may be left out.</summary>
+    private const string NotGivenChoice = "Not given";
+
     /// <summary>What marks the node before in the lists of what an input can use.</summary>
     public const string BeforeMark = "↑ ";
 
@@ -161,6 +164,13 @@ public sealed partial class Inspector
         if (selector && (argument is Selector || Selectors.New(S, Registry, node.Id, p) is not null))
         {
             sources.Add(new Source("A selector", () => Selectors.New(_store.State, Registry, node.Id, p) ?? argument, null));
+        }
+
+        // What may be left out can be again once it is given (a Sweep's Rail); a number is by emptying its box.
+        var leaving = p.Optional && p.Kind != ValueKind.Number && argument is not null ? new Source(NotGivenChoice, () => null, null) : null;
+        if (leaving is not null)
+        {
+            sources.Add(leaving);
         }
 
         sources.AddRange(Sources(node, p.Kind, p.AlsoAccepts));
@@ -272,7 +282,7 @@ public sealed partial class Inspector
                 panel.Children.Add(MissingNumberEditor(S.Graph, node.Id, p, SetTo, $"Edit.{p.Name}"));
                 break;
             case null when p.Optional:
-                panel.Children.Add(Ui.Text("Not given.", Tokens.TextSmall, Tokens.Muted).Note().Also(t => t.Name = $"Default.{p.Name}"));
+                panel.Children.Add(Ui.Text(p.NotGiven is null ? "Not given." : $"{char.ToUpperInvariant(p.NotGiven[0])}{p.NotGiven[1..]}.", Tokens.TextSmall, Tokens.Muted).Note().Also(t => t.Name = $"Default.{p.Name}"));
                 break;
             case null when !p.HasDefault:
                 panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error).Note());

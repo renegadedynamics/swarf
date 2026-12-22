@@ -53,7 +53,7 @@ public static class PaletteSynonyms
         ["op.split"] = ["slice", "divide", "separate", "bisect", "lid", "in half"],
         ["op.revolve"] = ["lathe", "spin", "rotate extrude", "rotate_extrude", "groove", "turned"],
         ["op.loft"] = ["blend", "transition", "morph", "ruled", "nose cone", "tangent loft", "curvature continuous", "loft to a point"],
-        ["op.sweep"] = ["pipe", "tube", "follow path", "handle", "rail"],
+        ["op.sweep"] = ["pipe", "tube", "follow path", "handle", "rail", "guide curve", "multisection", "sections along a path", "changing profile", "tapered pipe", "duct", "twist along path"],
 
         // ----- Patterns
         ["op.mirror"] = ["flip", "reflect", "symmetry", "mirror image"],

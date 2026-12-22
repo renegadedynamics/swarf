@@ -836,6 +836,11 @@ public sealed partial class Inspector : UserControl
 
             case PartValue part:
                 PartProperties(part.Part);
+                foreach (var figure in part.Figures)
+                {
+                    _properties.Children.Add(Property(figure.Name, figure.Text(S.Graph.Settings.Show)));
+                }
+
                 Warnings(node, part);
                 break;
             case SketchValue sketch:

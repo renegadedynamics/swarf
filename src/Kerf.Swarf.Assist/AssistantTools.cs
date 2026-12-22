@@ -257,6 +257,10 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 ? "a new node is given a selection of the nearest shape above it (the node before it, as a rule), unless you give another"
                 : "a new node is given the nearest node above it that fits (the node before it, as a rule), unless you give another");
         }
+        else if (p is { Optional: true, NotGiven: { } without })
+        {
+            parts.Add($"may be left out, or given \"default\" to take it away ({without})");
+        }
         else if (Commands.Swappable(op) is var (_, target) && target == p.Name)
         {
             parts.Add("a new node is given the nearest above it that the tool wasn't made from, unless you give another");
@@ -357,6 +361,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
                     : $"where it lies unknown ({boxed.Said})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"  {where}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
+                foreach (var figure in p.Figures)
+                {
+                    text.AppendLine(CultureInfo.InvariantCulture, $"  {figure.Name}: {figure.Text(settings.Show)}.");
+                }
+
                 break;
             }
 

@@ -114,6 +114,47 @@ public sealed class FeatureDepthUiTests
     }
 
     [AvaloniaFact]
+    public async Task A_sweeps_sections_and_rail_are_tucked_away_until_given_and_can_be_taken_away_again()
+    {
+        static Core.Graphs.Node Line(double x) => Core.Graphs.Node.Create("curve.line", 1, ("start", Literals.Vector(x, 0, 0)), ("end", Literals.Vector(x, 0, 30)));
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        var (path, beside, disc) = (Line(0).WithName("path"), Line(10).WithName("beside"), Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(4)));
+        var sweep = Core.Graphs.Node.Create("op.sweep", 1, ("path", new Core.Graphs.NodeReference(path.Id)), ("sketch", new Core.Graphs.NodeReference(disc.Id)));
+        view.Store.Dispatch(_ => Commands.Opened(Core.Graphs.Graph.Of(path, beside, disc, sweep), "sweep.swarf"));
+        view.Store.Dispatch(s => Commands.Select(s, sweep.Id));
+        await Settle(view);
+
+        // As simple as it was: neither in sight, and nothing more said of the result.
+        Assert.False(Shown(view, "Source.sections") || Shown(view, "Source.rail"));
+        Assert.True(Present(view, "Source.sections") && Present(view, "Source.rail"));
+        Assert.False(Present(view, "Property.Turn"));
+
+        view.Store.Dispatch(s => Commands.Reference(s, registry, sweep.Id, "rail", beside.Id));
+        await Settle(view);
+        Assert.True(Shown(view, "Source.rail"));
+        Assert.True(Shown(view, "Property.Turn") && Shown(view, "Property.Rail"));
+        Assert.Contains("rail beside", NodeText.Describe(view.Store.State.Graph, registry, view.Store.State.Graph[sweep.Id], nameBefore: true), StringComparison.Ordinal);
+
+        // Given a rail and an axis to face, it is refused; each can be taken away in the inspector.
+        view.Store.Dispatch(s => Commands.SetArgument(s, sweep.Id, "up", new Core.Graphs.Literal(AxisValue.Named("X")!), registry));
+        await Settle(view);
+        Assert.Equal("swarf.sweep-rail-and-facing", Assert.IsType<ErrorValue>(view.Store.State.ResultOf(sweep.Id)).Code);
+        foreach (var input in new[] { "up", "rail" })
+        {
+            var box = view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == $"Source.{input}");
+            box.SelectedItem = box.Items.Single(i => i!.ToString() == "Not given");
+            await Settle(view);
+            Assert.False(view.Store.State.Graph[sweep.Id].Arguments.ContainsKey(input));
+            Assert.IsType<PartValue>(view.Store.State.ResultOf(sweep.Id));
+        }
+
+        Assert.False(Shown(view, "Source.rail") || Present(view, "Property.Turn"));
+        view.Store.Dispatch(Commands.Undo);
+        Assert.True(view.Store.State.Graph[sweep.Id].Arguments.ContainsKey("rail"));
+    }
+
+    [AvaloniaFact]
     public async Task A_chamfers_kind_reveals_its_second_figure_and_first_face()
     {
         var (_, view) = Open();
