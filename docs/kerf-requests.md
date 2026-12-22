@@ -622,6 +622,12 @@ S-19's). What changed in Swarf:*
 102 to 105, 108 to 117, 119 and 120 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
 one, the request says how, so the way round can go when Kerf answers.*
 
+*They are issues in Kerf's own repository since 22 December 2026, for Kerf 0.14.0, each example run on 0.12.1 first. One each:
+request 85 is #103, 86 #109, 87 #105, 88 #110, 102 #104, 103 #106, 104 #108, 105 #107, 108 to 115 #111 to #118, 117 #119, 119
+#120 and 120 #121. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
+curves #124 (89, 91 to 94, 101, 123, 125), surfaces and thickening #125 (83, 90, 121), STEP and glTF #126 (95, 96), tapers #127
+(124) and solids #128 (84, 97, 98, 100, 107).*
+
 ### 130. A disc swept round a tilted loop fails, by where it starts
 
 - **What:** the sweep, whichever point of the loop it starts from and whichever way it runs.
