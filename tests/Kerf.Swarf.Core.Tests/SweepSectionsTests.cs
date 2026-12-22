@@ -1,3 +1,4 @@
+using Schematiq.Collections;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
@@ -285,6 +286,9 @@ public sealed class SweepSectionsTests
         var made = await Made(6 * 30, block, bar, Node("op.sweep", ("path", Upright(0)), ("sketch", Ref(bar)), ("rail", Upright(1))));
         Assert.DoesNotContain(made.Warnings, w => w.Code.StartsWith("swarf.sweep", StringComparison.Ordinal));
 
+        // A plain sweep along an edge exports too: its C# cast the edges to curves, which failed as it ran.
+        await Made(6 * 30, block, bar, Node("op.sweep", ("path", Upright(0)), ("sketch", Ref(bar))));
+
         var (wide, bend, list) = (Disc(5), Bend(), Listed(Disc(2)));
         var turned = Node("sketch.place", ("sketch", Ref(bend)), ("plane", PlaneOf("YZ", 100)));
         await Made(Cone(10 * Math.PI, 5, 2), wide, bend, turned, list, Swept(turned, wide, ("sections", Ref(list))));
@@ -319,6 +323,44 @@ public sealed class SweepSectionsTests
         Assert.Equal(joined.Part.Volume, Assert.IsType<PartValue>(again[read.Nodes[^1].Id]).Part.Volume, 9);
         nodes[^1] = Swept(path, bar, ("rail", Ref(rail)), ("result", Choice("cut")), ("target", Ref(block)));
         await Made(4000 - 24 * 5, nodes);
+    }
+
+    [Fact]
+    public async Task It_works_in_a_function_and_a_loop_and_with_its_rail_or_a_section_suppressed()
+    {
+        // A function given the sketch, its section and its rail inside it.
+        var (path, tapers) = (Straight(), Listed(Disc(2)));
+        var beside = Node("curve.line", ("start", Vector(10, 0, 0)), ("end", Vector(10, 0, 30)));
+        var inside = Swept(path, Disc(5), ("sections", Ref(tapers)), ("rail", Ref(beside))).WithArgument("sketch", new Input("profile"));
+        var function = new Function("fn.spike", "Spike", SchematiqList.Create(new FunctionInput("profile", ValueKind.Sketch)), Body(path, tapers, beside, inside));
+        var disc = Disc(5);
+        var call = Graphs.Node.Create("fn.spike", 1, ("profile", Ref(disc)));
+        var alone = Linked(disc, call) with { Functions = SchematiqList.Create(function) };
+        var results = await new Evaluator().Evaluate(alone, TestContext.Current.CancellationToken);
+        Assert.Equal(1, Assert.IsType<PartValue>(results[call.Id]).Part.Volume / Cone(30, 5, 2), 5);
+        Assert.Equal(1, Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(alone))).Volume / Cone(30, 5, 2), 5);
+
+        // In a loop, from a sketch made at each pass.
+        var loop = Node("flow.repeat", ("count", Plain(3)));
+        var sized = Node("sketch.place", ("sketch", Ref(disc)), ("plane", PlaneOf("XY")));
+        var body = Swept(path, disc, ("sections", Ref(tapers)));
+        var repeated = loop.WithBlocks(Block.Of("body", sized, body.WithArgument("sketch", Ref(sized))));
+        Assert.IsNotType<ErrorValue>((await Run(path, tapers, disc, repeated)).Results[loop.Id]);
+
+        // Suppressed, a rail or a list is not there to follow: the sweep is off with it and says so, never made without it.
+        foreach (var off in new[] { "rail", "sections" })
+        {
+            var (list, rail, first) = (Listed(Disc(2)), Node("curve.line", ("start", Vector(10, 0, 0)), ("end", Vector(10, 0, 30))), Disc(5));
+            (list, rail) = (list with { Suppressed = off == "sections" }, rail with { Suppressed = off == "rail" });
+            var sweep = Swept(path, first, ("sections", Ref(list)), ("rail", Ref(rail)));
+            var (_, found) = await Run(path, list, rail, first, sweep);
+            Assert.IsType<OffValue>(found[sweep.Id]);
+        }
+
+        // A section suppressed in its list is left out of it.
+        var two = Listed(Disc(1) with { Suppressed = true }, Disc(2));
+        var made = await Made(Cone(30, 5, 2), path, disc, two, Swept(path, disc, ("sections", Ref(two))));
+        Assert.StartsWith("2, at", made.Figures.Single(f => f.Name == "Sections").Text(v => v.Summary), StringComparison.Ordinal);
     }
 
     [Fact]
