@@ -137,6 +137,28 @@ public sealed class LoftFollowTests
     }
 
     [Fact]
+    public async Task A_turned_solids_own_edges_are_rails_and_a_centreline_to_sections_turned_as_it_is()
+    {
+        // Every place on them is rounded, by the turn: near enough to each other for Kerf's 0.00000005 mm.
+        var axis = Call("axis.along", ("point", Vector(3, -7, 11)), ("direction", Vector(1, 2, 3)));
+        Node Turn(Node of) => Node("op.rotate", ("shape", Ref(of)), ("axis", axis), ("angle", Deg(33)));
+        var box = Node("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(30)));
+        var (square, turned) = (Rect(20, 20), Turn(box));
+        var (low, high) = (At(square, 0), At(square, 30));
+        Selector Side(string rule) => Select("select.edges", Ref(turned), rule);
+        var graph = Linked(box, turned);
+        var part = PartOf((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[turned.Id]);
+        var number = part.Edges().Select((e, n) => (Length: e.PositionAt(0).DistanceTo(e.PositionAt(1)), n)).First(e => Math.Abs(e.Length - 30) < 1e-6).n;
+        var edge = Node("curve.of-edges", ("edges", Side($".Numbered({number})")));
+        Node[] sections = [low, high, List(Turn(low), Turn(high))];
+        Assert.Equal(12000, (await Made([box, square, turned, edge, .. sections, Loft(Rails(edge))])).Part.Volume, 1e-6);
+        Assert.Equal(12000, (await Made([box, square, turned, edge, .. sections, Loft(Centreline(edge))])).Part.Volume, 1e-6);
+        // The centreline picked on the loft itself.
+        Assert.Equal(12000, (await Made([box, square, turned, .. sections,
+            Loft(("follow", Choice("centreline")), ("centreline", Side($".Numbered({number})")))])).Part.Volume, 1e-6);
+    }
+
+    [Fact]
     public async Task Rails_may_be_a_List_node_of_curves()
     {
         var (square, bow) = (Rect(20, 20), Through(Bow));
@@ -342,6 +364,10 @@ public sealed class LoftFollowTests
         Assert.Empty(value.Warnings);
         // No face closes an end: nothing of it is flat.
         Assert.DoesNotContain(torus.Faces(), f => (f.NormalAt(0.1, 0.1) - f.NormalAt(0.9, 0.9)).Magnitude < 1e-6);
+        // A square hole goes round with it.
+        var (outer, inner) = (Rect(10, 10), Rect(4, 4));
+        var (tubes, four) = Around(Node("op.cut", ("target", Ref(outer)), ("tool", Ref(inner))), 4);
+        Assert.Equal(16000 - (2 * 42 * 42 - 2 * 38 * 38) * 4, (await Made([outer, inner, .. tubes, List(four), Loft(Ring, ("between", Choice("straight")))])).Part.Volume, 1e-6);
         // It starts wherever the list does.
         var (turned, _) = await Made([.. discs, List([.. eight[3..], .. eight[..3]]), Loft(Ring)]);
         Assert.Equal(torus.Volume, turned.Volume, 1e-6);
