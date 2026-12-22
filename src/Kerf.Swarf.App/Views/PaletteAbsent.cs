@@ -30,9 +30,9 @@ public static class PaletteAbsent
             "round holes oval and no longer round to any selector. Change the sizes the part is made from instead: give " +
             "them names in Number nodes, and everything after them follows.",
             ["op.scale", "value.number"]),
-        new(["hull", "minkowski"],
-            "Swarf has no hull or Minkowski sum. Loft makes a solid through sketches; Offset grows a sketch.",
-            ["op.loft", "op.offset"]),
+        new(["minkowski"],
+            "Swarf has no Minkowski sum. Offset grows a sketch or a solid all round, and Hull goes round what a sketch holds.",
+            ["op.offset", "sketch.hull"]),
         new(["gear", "gears", "cog", "sprocket"],
             "Swarf has no gear generator. A function can make one from a sketch of a tooth and a Pattern round a circle.",
             ["New function", "op.pattern-circle"]),

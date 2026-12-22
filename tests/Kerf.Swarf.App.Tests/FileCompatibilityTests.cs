@@ -1051,6 +1051,22 @@ public sealed class FileCompatibilityTests
         }
 
         {
+            // The shapes made of a sketch's curves, on a plane of their own: a band with round corners and ends along an open
+            // line, the scooped end of a rectangle, and a superellipse's hull with a disc beside it.
+            var on = ("plane", (Argument)new Literal(PlaneValue.Named("XZ")!));
+            var line = Core.Sketching.SketchNodes.Create("line a (0, 0) (30, 0)\nline b (30, 0) (30, 20)\nfix a\nfix b").WithArgument("plane", on.Item2);
+            yield return ("line-to-shape-round", Graph.Of(line, N("sketch.line-to-shape", ("sketch", Ref(line)), ("width", Mm(4)), ("corners", Choice("round")), ("ends", Choice("round")))));
+            var plate = Rectangle();
+            var end = SelectorSteps.Parse(".GroupBy(Axis.X).Last()");
+            yield return ("full-round-hollow", Graph.Of(plate, N("sketch.full-round", ("edge", new Selector(Selects.Edges, Ref(plate), end, null)), ("hollow", new Literal(new BooleanValue(true))))));
+            var squircle = N("sketch.superellipse", ("width", Mm(30)), ("height", Mm(20)), on);
+            var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(8)).WithArgument("plane", on.Item2);
+            var beside = N("op.move", ("shape", Ref(disc)), ("by", By(40, 0, 0)));
+            var both = N("op.join", ("target", Ref(squircle)), ("tool", Ref(beside)));
+            yield return ("hull-of-two-shapes", Graph.Of(squircle, disc, beside, both, N("sketch.hull", ("sketch", Ref(both)))));
+        }
+
+        {
             // A plate with a hole through it and a rod standing in the hole's place, leaning: cut through, and drawn on planes each
             // way Project can (the whole solid filled, its lines, a face's outline, picked edges filled).
             var plate = N("part.box", ("length", Mm(30)), ("width", Mm(20)), ("height", Mm(6)));

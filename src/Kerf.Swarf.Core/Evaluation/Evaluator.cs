@@ -2344,6 +2344,11 @@ public sealed class Evaluator
             var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
             var remembered = Off(Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
+            if (remembered is SelectionValue picked && shape is SketchValue { Frame: { } on })
+            {
+                remembered = picked with { Frame = on };
+            }
+
             return Carrying(inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] }, carried);
         }
 

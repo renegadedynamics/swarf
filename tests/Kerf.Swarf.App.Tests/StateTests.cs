@@ -316,6 +316,28 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public async Task Full_round_for_a_picked_edge_of_a_sketch_rounds_that_end()
+    {
+        var store = new PumpedStore();
+        store.Dispatch(s => Add(s, "sketch.superellipse"));
+        await store.Settle();
+        store.Dispatch(s => Commands.SetArgument(s, store.State.Graph.Nodes[0].Id, "order", new Literal(new NumberValue(1, Dimension.None)), Registry)); // a diamond
+        store.Dispatch(s => Add(s, "sketch.chamfer-corners"));
+        await store.Settle();
+        var cut = store.State.Graph.Nodes[1];
+        Assert.Equal(new NodeReference(store.State.Graph.Nodes[0].Id), cut.Arguments["sketch"]);
+        store.Dispatch(s => Commands.AddForSelection(s, Registry, "sketch.full-round", Kerf.Swarf.Core.Selection.Selects.Edges,
+            Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.X).Last()"), null, cut.Id));
+        await store.Settle();
+        var round = store.State.Graph.Nodes[2];
+        Assert.Equal(new NodeReference(cut.Id), Sel.Of(round, "edge"));
+        var (before, after) = (((SketchValue)store.State.ResultOf(cut.Id)!).Sketch, (SketchValue)store.State.ResultOf(round.Id)!);
+        Assert.NotEqual(before.Area, after.Sketch.Area, 3);
+        Assert.Single(after.Sketch.Edges(), e => e.GeometryKind == Kerf.Modeling.GeometryKind.Circle);
+        Assert.NotNull(after.Frame);
+    }
+
+    [Fact]
     public async Task Draft_and_thicken_for_picked_faces_work_on_the_solid_they_were_picked_from()
     {
         var store = new PumpedStore();

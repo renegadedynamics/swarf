@@ -124,6 +124,12 @@ public static class PickActions
             }
         }
 
+        if (picks.Of == Selects.Edges && picks.Part is Sketch && picks.Numbers.Length == 1)
+        {
+            // The one edge at the end of a sketch's shape, rounded right across.
+            actions.Add(new("full-round", "Full round", "radius", () => Add("sketch.full-round")));
+        }
+
         if (picks.Part is Part)
         {
             // What is picked drawn on a plane, as a sketch (Project): a gasket from a face, an outline to follow from edges.

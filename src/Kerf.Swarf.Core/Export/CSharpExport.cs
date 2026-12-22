@@ -208,6 +208,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFollow.cs", "SketchFollow", "How a sketch follows its model edges (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // Superellipse, Hull, Full round and Line to shape: Swarf's own code.
+        if (Calls("SketchShapes."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.SketchShapes.cs", "SketchShapes", "Swarf's rules for the shapes it makes of a sketch's curves (C9).");
+        }
+
         // Section and Project: Swarf's own code. Before a sketch's faces, some of whose code Project runs.
         if (Calls("Sections."))
         {
@@ -443,7 +449,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Sections", "Projections", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SketchShapes", "Sections", "Projections", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1017,10 +1023,13 @@ public static class CSharpExport
             string Arg(string name) => Argument(operation, operation.Parameter(name)!, node.Arguments, context, nodes, index, where).Expression;
             var frame = operation.Id switch
             {
-                "sketch.text" or "sketch.section" or "sketch.project" => Arg("plane"),
+                "sketch.text" or "sketch.superellipse" or "sketch.section" or "sketch.project" => Arg("plane"),
                 "sketch.place" => Of("sketch") is { } f ? $"FramePlaced({f}, {Arg("plane")})" : null,
                 "op.move" => Of("shape") is { } f ? $"FrameMoved({f}, {Arg("by")})" : null,
                 "op.rotate" => Of("shape") is { } f ? $"FrameTurned({f}, {Arg("axis")}, {Arg("angle")})" : null,
+                "sketch.chamfer-corners" or "sketch.hull" or "sketch.line-to-shape" => Of("sketch"),
+                "sketch.full-round" => Of("edge"),
+                "select.edges" => Of("select"),
                 "sketch.round-corners" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
                 "op.offset" => Of("shape"),
                 "op.join" or "op.cut" or "op.intersect" => Of("target") is { } f && Of("tool") is { } t ? $"OnePlane({f}, {t})" : null,
@@ -1040,6 +1049,8 @@ public static class CSharpExport
             {
                 case NodeReference r:
                     return Shaped(r.Node);
+                case Selector selector: // a selection's sketch is the one it is made of (SelectionValue.Frame)
+                    return FrameNode(selector.Of);
                 case PathReference { Root: NodeReference root } path:
                 {
                     var at = root.Node;
@@ -1839,6 +1850,16 @@ public static class CSharpExport
                 if ((operation.Chain.Base == parameter.Name || parameter.OfSolid) && given.Shape.IsSelection)
                 {
                     shapes[parameter.Name] = SolidOf(given, where);
+                }
+                else if (operation.Id == "sketch.full-round" && given.Shape.IsSelection)
+                {
+                    // Kerf's full round takes the sketch and its edge; a solid's edge is refused by the code, as by the node.
+                    shapes[parameter.Name] = given.Shape switch
+                    {
+                        { Carried: true } => $"{given.Expression}.Of",
+                        { Of: { } made } => made,
+                        _ => throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which sketch this edge is of."),
+                    };
                 }
             }
 

@@ -26,7 +26,7 @@ public static partial class BuiltIn
         // Join, Cut and Intersect of sketches, Move sketch, Offset sketch and Extrude sketch are one operation each with the
         // solids' own (D12 of docs/format-4.md: BuiltIn.Merged).
         Offset(), RoundCorners(), Place(), Revolve(), Loft(), Sweep(),
-        .. SketchesOfSolids(),
+        .. ShapesOfSketches(), .. SketchesOfSolids(),
         DrawnSketch(), .. Sketching.SketchNodes.Operations(),
     ];
 
@@ -327,7 +327,7 @@ public static partial class BuiltIn
     private static Operation RoundCorners() => new()
     {
         Id = "sketch.round-corners", DisplayName = "Round corners", Category = "Sketches", Icon = "square-round-corner", NameStem = "rounded",
-        Documentation = "Rounds every corner of a sketch to a radius.",
+        Documentation = "Rounds every corner of a sketch to a radius. Where a line runs smoothly into a curve there is no corner.",
         Parameters =
         [
             SketchInput("sketch", "Sketch") with { Documentation = "The sketch whose corners are rounded." },
@@ -343,7 +343,7 @@ public static partial class BuiltIn
                 return points;
             }
 
-            var result = Kerf.Modeling.Operations.Fillet(sketch, sketch.Vertices(), i.Number("radius"));
+            var result = Kerf.Modeling.Operations.Fillet(sketch, SketchShapes.ToRound(sketch), i.Number("radius"));
             if (!result.TryGetValue(out var shape))
             {
                 return ErrorValue.From(result);
@@ -354,7 +354,7 @@ public static partial class BuiltIn
             // Kerf's warnings travel on its result alone (Kerf 0.10.0), so they are read from it.
             return shape is Sketch s ? new SketchValue(s) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) } : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
         },
-        Export = e => $"(Sketch)Warned.Kept(Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]})).Value",
+        Export = e => $"(Sketch)Warned.Kept(Fillet({e["sketch"]}, SketchShapes.ToRound({e["sketch"]}), {e["radius"]})).Value",
     };
 
     /// <summary>

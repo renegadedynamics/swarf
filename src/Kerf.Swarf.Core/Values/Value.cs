@@ -460,6 +460,10 @@ public abstract record SelectionValue(ModelShape Of) : Value
     /// selection with no rule.</summary>
     public Selection.Expectation? Now { get; init; }
 
+    /// <summary>The plane of the sketch they were selected of (<see cref="SketchValue.Frame"/>, D10), so a sketch made of
+    /// them can be on it too; null for a solid's, and for a sketch whose plane isn't known.</summary>
+    public Kerf.Geometry.Frame3D? Frame { get; init; }
+
     /// <summary>How many edges or faces.</summary>
     public abstract int Count { get; }
 }

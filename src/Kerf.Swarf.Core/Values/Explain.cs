@@ -36,7 +36,8 @@ public static class Explain
         ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
         ["op.hole"] = "hole", ["op.mirror"] = "mirror", ["op.pattern-line"] = "pattern", ["op.pattern-circle"] = "pattern", ["op.pattern-path"] = "pattern",
         ["op.move"] = "move", ["op.rotate"] = "rotation", ["op.scale"] = "scale", ["curve.helix"] = "helix", ["sketch.text"] = "text",
-        ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["sketch.section"] = "section", ["sketch.project"] = "projection", ["op.offset"] = "offset",
+        ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["sketch.chamfer-corners"] = "chamfer", ["sketch.superellipse"] = "superellipse",
+        ["sketch.hull"] = "hull", ["sketch.full-round"] = "full round", ["sketch.line-to-shape"] = "band", ["sketch.section"] = "section", ["sketch.project"] = "projection", ["op.offset"] = "offset",
         [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane",
         ["export"] = "export", ["measure"] = "measurement",
     };
@@ -159,9 +160,23 @@ public static class Explain
         new(["op.fillet", "op.chamfer"], ["modeling.fillet-failed", "modeling.chamfer-failed", "fillet.*"], c =>
             ($"The {c.Noun} couldn't be made on {Of(c.Where, c.Count("edges"), "edge")} with {(c.Operation == "op.fillet" ? $"a radius of {c.Mm("radius")}" : Figures(c) ?? $"a length of {c.Mm("length")}")}{Unnamed(c.Where)}.",
              "Try a smaller size, or fewer edges in one node. Where three fillets meet at a corner, round all three edges in one node; and shell a solid before filleting it, not after.")),
-        new(["op.fillet", "op.chamfer", "sketch.round-corners"], ["modeling.mixed-dimensions"], c =>
+        new(["op.fillet", "op.chamfer", "sketch.round-corners", "sketch.chamfer-corners"], ["modeling.mixed-dimensions"], c =>
             ($"The {c.Noun} was given a shape that mixes faces with loose points or curves.",
              "Make the points and open curves construction, or round a sketch of the faces alone.")),
+
+        // Every corner of a sketch at once (Round corners, Chamfer corners): one side too short for the two at its ends.
+        new(["sketch.round-corners", "sketch.chamfer-corners"], ["fillet.too-large", "modeling.fillet-failed", "modeling.chamfer-failed"], c =>
+            c.Operation == "sketch.round-corners"
+                ? ($"A rounding of radius {c.Mm("radius")} is too large for some of the sketch's corners: the sides beside them aren't long enough.",
+                   "Make the radius smaller: on a rectangle, no more than half its shorter side.")
+                : ($"A chamfer of {c.Mm("length")} is too large for some of the sketch's corners: the sides beside them aren't long enough.",
+                   "Make the length smaller: on a rectangle, no more than half its shorter side.")),
+        new(["sketch.full-round"], ["modeling.no-solution"], _ =>
+            ("This edge has no full round: no arc inside the shape touches it and the edge on each side of it.",
+             "Pick the edge across the end of a shape, with a longer edge on each side. For a hollow, the shape must be deeper than the scoop.")),
+        new(["sketch.line-to-shape"], ["kerf.invalid-result", "modeling.*", "construction.*"], c =>
+            ($"The band can't be made {c.Mm("width")} wide: it folds over itself, at a bend tighter than half the width or a piece of line shorter than it.",
+             "Make the width smaller, or choose Round for the corners.")),
 
         // A shell or thickening that can't be made. Faces that meet (Kerf 0.10.0) carry how thick a wall can be: a limit
         // where Kerf proved it, else a bound past which none can be, and less may still fail.
