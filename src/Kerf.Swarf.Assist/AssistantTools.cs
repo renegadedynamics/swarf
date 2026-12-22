@@ -386,6 +386,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 if (v is ErrorValue e)
                 {
                     Explained(text, e.Try, e.Where, e.Detail, e.DetailCountsGiven, all: true);
+                    TryingAgain(text, e);
                 }
 
                 break;
@@ -433,6 +434,18 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
     }
 
+    // How to try the same again where Kerf ran out of time (C12), by what a reader of this reply can do: the app's Try again
+    // is a button under the error, which neither an assistant nor the command line has.
+    private void TryingAgain(StringBuilder text, Value? value)
+    {
+        if (value is ErrorValue { RanOutOfTime: true })
+        {
+            text.AppendLine(workspace.Afresh
+                ? "  To try the same again: ask again, as a file is worked out afresh each time."
+                : "  To try the same again: set one of its inputs in use to something else, then back (two edits); or ask the maker to choose Try again under the error, in the inspector.");
+        }
+    }
+
     private static string F(double x) => NumberValue.Format(Math.Round(x, 4));
 
     // ----- Checking
@@ -474,6 +487,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             text.AppendLine(CultureInfo.InvariantCulture, $"ERROR at {Named(problem.Node)}: {problem.Message} ({problem.Code})");
             Explained(text, problem.Try, problem.Where, problem.Detail, problem.DetailCountsGiven, all: false);
+            TryingAgain(text, s.ResultOf(problem.Node));
             // What waits on it: reachable from here, and not counted again.
             var notRun = problem.Waiting.Where(id => s.ResultOf(id) is ErrorValue { IsNotRun: true }).ToList();
             var failedToo = problem.Waiting.Where(id => s.ResultOf(id) is ErrorValue { IsNotRun: false }).ToList();

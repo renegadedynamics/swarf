@@ -1,5 +1,8 @@
+using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.State;
 using Xunit;
 
 namespace Kerf.Swarf.Assist.Tests;
@@ -45,5 +48,46 @@ public sealed class LoftToolsTests
         {
             Assert.Contains($"  {unused}: not used, as between isn't Smooth, Don't bulge{Environment.NewLine}", said, StringComparison.Ordinal);
         }
+    }
+
+    // An operation that runs out of time as a loft can, in Kerf's words, until it is quiet (a maker's least limit is 20 seconds).
+    private static Registry Hurried(Func<bool> quiet) => new(BuiltIn.All.Append(new Operation
+    {
+        Id = "test.hurried", DisplayName = "Hurried", Category = "Test", NameStem = "hurried",
+        Parameters = [new Parameter("tag", "Tag", ValueKind.Number) { Default = new NumberValue(1, Dimension.None) }],
+        Output = ValueKind.Number, Chain = Chain.None, Export = e => e["tag"],
+        Evaluate = i => quiet() ? i["tag"] : ErrorValue.From(Kerf.Diagnostic.Error(new Kerf.DiagnosticCode("modeling.loft-not-proved"), "Kerf's words.").WithValue("time-limit", 20)),
+    }));
+
+    [Fact]
+    public async Task What_ran_out_of_time_says_how_to_try_again_by_what_the_reader_can_do()
+    {
+        // A file is worked out afresh at each call, so asking again is trying again: never a button that isn't there.
+        var quiet = false;
+        var registry = Hurried(() => quiet);
+        var file = new FileWorkspace(Graph.Empty, registry: registry);
+        var tools = new AssistantTools(file);
+        await tools.Add("test.hurried", name: "slow", cancellationToken: Token);
+        foreach (var said in new[] { await tools.Describe("slow", Token), await tools.Check(Token) })
+        {
+            Assert.Contains("To try the same again: ask again", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("inspector", said, StringComparison.Ordinal);
+        }
+
+        var graph = file.State.Graph;
+        quiet = true;
+        Assert.DoesNotContain("ERROR", await new AssistantTools(new FileWorkspace(graph, registry: registry)).Check(Token), StringComparison.Ordinal);
+
+        // In the graph open in the app the last try is remembered: two edits try it again, as it says.
+        quiet = false;
+        var store = new AppStore(a => a(), registry, new Evaluator(registry));
+        store.Dispatch(s => Commands.Opened(graph, "Untitled.swarf"));
+        tools = new AssistantTools(new FollowingWorkspace(new StoreWorkspace(store, a => a())));
+        Assert.Contains("set one of its inputs in use to something else, then back", await tools.Describe("slow", Token), StringComparison.Ordinal);
+        Assert.Contains("set one of its inputs in use to something else, then back", await tools.Check(Token), StringComparison.Ordinal);
+        await tools.Set("slow", Args(("tag", "2")), Token);
+        quiet = true;
+        await tools.Set("slow", Args(("tag", "1")), Token);
+        Assert.DoesNotContain("ERROR", await tools.Check(Token), StringComparison.Ordinal);
     }
 }
