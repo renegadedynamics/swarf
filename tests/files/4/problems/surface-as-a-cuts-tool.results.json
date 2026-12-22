@@ -1,0 +1,46 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 24000,
+    "area": 5200,
+    "bounds": [
+      -20,
+      -15,
+      0,
+      20,
+      15,
+      20
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "list",
+    "count": 2,
+    "warnings": []
+  },
+  "3": {
+    "kind": "surface",
+    "faces": 1,
+    "edges": 4,
+    "open": 4,
+    "area": 200,
+    "bounds": [
+      -1E-07,
+      -1E-07,
+      -1E-07,
+      10.0000001,
+      1E-07,
+      20.0000001
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "error",
+    "code": "swarf.surface-not-taken",
+    "cause": "4",
+    "warnings": []
+  }
+}

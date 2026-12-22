@@ -1503,6 +1503,28 @@ public sealed class FileCompatibilityTests
             through = Through(At(low, 0), At(corner, 20));
             yield return ("loft-at-named-points", Graph.Of(low, high, scaled, corner, through, N("op.loft", ("sections", Ref(through)), ("joins", Choice("named")))));
 
+            // Surfaces (step 13): thickened, split along, carried on from a solid's face, and beside a solid in a list.
+            static Node Edge(double y, double z) => N("curve.line", ("start", Kerf.Swarf.Core.Operations.Literals.Vector(-30, y, z)), ("end", Kerf.Swarf.Core.Operations.Literals.Vector(30, y, z)));
+            var arch = Core.Sketching.SketchNodes.Create("arc a (0, 0) (10, 0) (-10, 0)\nfix a");
+            through = Through(At(arch, 0), At(arch, 20));
+            var skin = N("op.surface-loft", ("sections", Ref(through))).WithName("skin");
+            yield return ("surface-thickened", Graph.Of(arch, through, skin, N("op.thicken", ("faces", Ref(skin)), ("thickness", Mm(2)), ("direction", Choice("each-side")))));
+
+            var slab = N("part.box", ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(20)), ("align", Choice("centre")));
+            through = Through(Edge(-30, -4), Edge(0, 5), Edge(30, -4));
+            var wave = N("op.surface-loft", ("sections", Ref(through))).WithName("wave");
+            yield return ("surface-splits-a-solid", Graph.Of(slab, through, wave, N("op.split", ("shape", Ref(slab)), ("plane", Ref(wave)), ("keep", Choice("both")))));
+
+            box = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(10)));
+            var rim = N("select.edges", ("select", Sel.Edges(Ref(box), ".GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()")));
+            through = Through(rim, N("curve.line", ("start", Kerf.Swarf.Core.Operations.Literals.Vector(-10, 5, 30)), ("end", Kerf.Swarf.Core.Operations.Literals.Vector(10, 5, 30))));
+            yield return ("surface-carrying-on-a-boxs-side", Graph.Of(box, through, N("op.surface-loft", ("sections", Ref(through)), ("start", Choice("tangent")),
+                ("start-faces", Faces(box, ".GroupBy(Axis.Y).First()")))));
+
+            through = Through(Edge(0, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(20))));
+            yield return ("surface-to-a-point-beside-a-solid", Graph.Of(through, N("value.list").WithBlocks(Block.Of("items", N("part.box"),
+                N("op.surface-loft", ("sections", Ref(through)), ("between", Choice("straight")))))));
+
             static Node Named(double width, string name) => Core.Sketching.SketchNodes.Create(string.Join('\n', $"line l0 (0, 0) ({width}, 0)",
                 $"line l1 ({width}, 0) ({width}, 10)", $"line l2 ({width}, 10) (0, 10)", "line l3 (0, 10) (0, 0)", name));
         }
@@ -2311,6 +2333,29 @@ public sealed class FileCompatibilityTests
                 yield return ("name-on-a-point-off-its-sketch", Graph.Of(Square("point mid (20, 10) construction\na: name mid")));
             }
 
+            {
+                // Surfaces (step 13): a Cut by one, one that closes on itself, one thickened to the outside of a corner, and one
+                // that stops short of what it is to split.
+                static Node Through(params Node[] items) => N("value.list").WithBlocks(Block.Of("items", items));
+                static Node Bent(double z, params (double X, double Y)[] at) => N("curve.polyline",
+                    ("points", new ArgumentList([.. at.Select(a => (Argument)Kerf.Swarf.Core.Operations.Literals.Vector(a.X, a.Y, z))])));
+                static Node Tip(double z) => N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(z)));
+                static Node Skin(Node through, string between = "smooth") => N("op.surface-loft", ("sections", Ref(through)), ("between", new Literal(new ChoiceValue(between))));
+                box = Box();
+                var through = Through(Bent(0, (0, 0), (10, 0)), Bent(20, (0, 0), (10, 0)));
+                var skin = Skin(through);
+                yield return ("surface-as-a-cuts-tool", Graph.Of(box, through, skin, N("op.cut", ("target", Ref(box)), ("tool", Ref(skin)))));
+                yield return ("surface-too-short-to-split", Graph.Of(box, through, skin, N("op.split", ("shape", Ref(box)), ("plane", Ref(skin)))));
+
+                var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
+                through = Through(Tip(-10), N("sketch.place", ("sketch", Ref(disc)), ("plane", new Literal(PlaneValue.Named("XY")!))), Tip(10));
+                yield return ("surface-closed-on-itself", Graph.Of(disc, through, Skin(through)));
+
+                through = Through(Bent(0, (0, 0), (10, 0), (10, 10)), Bent(20, (0, 0), (10, 0), (10, 10)));
+                skin = Skin(through, "straight");
+                yield return ("surface-thickened-outside-a-corner", Graph.Of(through, skin, N("op.thicken", ("faces", Ref(skin)), ("thickness", Mm(1)), ("direction", new Literal(new ChoiceValue("each-side"))))));
+            }
+
             // An axis along no direction.
             yield return ("axis-along-no-direction", Graph.Of(N("axis.along", ("point", By(0)), ("direction", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0)))));
 
@@ -2664,6 +2709,13 @@ public sealed class FileCompatibilityTests
                     break;
                 case CurveValue o:
                     r["count"] = o.Segments.Count;
+                    break;
+                case SurfaceValue f:
+                    r["faces"] = f.Shown.Faces().Count;
+                    r["edges"] = f.Shown.Edges().Count;
+                    r["open"] = f.Boundary.Count;
+                    r["area"] = f.Area;
+                    r["bounds"] = Bounds(f.Shown);
                     break;
                 case MeshValue m:
                     r["triangles"] = m.Health.Triangles;

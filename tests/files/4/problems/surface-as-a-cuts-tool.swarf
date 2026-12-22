@@ -1,0 +1,164 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "ncrfnfpcta",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "efiug9eyni",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "v2jcg7hbee",
+              "operation": "curve.polyline",
+              "arguments": {
+                "points": {
+                  "list": [
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 0,
+                          "unit": "mm"
+                        }
+                      }
+                    },
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 10,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 0,
+                          "unit": "mm"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "id": "cstpxjeffy",
+              "operation": "curve.polyline",
+              "arguments": {
+                "points": {
+                  "list": [
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 20,
+                          "unit": "mm"
+                        }
+                      }
+                    },
+                    {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 10,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 20,
+                          "unit": "mm"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ap2hqb75yi",
+      "operation": "op.surface-loft",
+      "arguments": {
+        "sections": {
+          "node": "efiug9eyni"
+        },
+        "between": {
+          "choice": "smooth"
+        }
+      }
+    },
+    {
+      "id": "yu5v3c3kg7",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "ncrfnfpcta"
+        },
+        "tool": {
+          "node": "ap2hqb75yi"
+        }
+      }
+    }
+  ]
+}
