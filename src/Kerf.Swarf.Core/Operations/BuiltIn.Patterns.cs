@@ -232,7 +232,8 @@ public static partial class BuiltIn
                                 "boundary of a sketch of one closed shape; a helix, from its foot; or edges picked on a solid, joining end to end, which " +
                                 "start at their end nearest the solid copied, whatever order they were picked in. A closed path, a sketch's or edges, " +
                                 "starts at its point nearest the solid, so the first copy is the solid where it stands, and runs anticlockwise seen " +
-                                "from above (else from +X, else +Y). The view's arrow on the path shows where it starts and which way it goes. A " +
+                                "from above (else from +X, else +Y); but a closed Curve from edges given a Start starts there, and goes the way that curve " +
+                                "goes. The view's arrow on the path shows where it starts and which way it goes. A " +
                                 "sketch used here can be another node's profile too.",
                 WhenMissing = "Draw the path in a sketch (lines, arcs and splines, open or closed into one loop) above the pattern, then choose it as the " +
                               "pattern's Path in the inspector; or pick edges of a solid in the view.",

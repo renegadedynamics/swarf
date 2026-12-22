@@ -68,7 +68,7 @@ public static partial class BuiltIn
                 set.Add($"TimeLimit = TimeSpan.FromSeconds({seconds})");
             }
 
-            return $"Surfaces.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{(Chosen(e.Literal("joins")) == NamedJoins ? ", named: true" : "")})";
+            return $"Surfaces.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{(Chosen(e.Literal("joins")) == NamedJoins ? ", named: true, gone: PointNames.GoneFrom" : "")}{(e.LeftOut("sections") is { } off ? $", sectionsOff: {off}" : "")})";
         },
     };
 
@@ -91,6 +91,8 @@ public static partial class BuiltIn
                 Documentation = "The faces beside the curve that the surface carries on, whose edges the curve lies along. Faces it doesn't touch are passed over.",
                 WhenMissing = $"Choose A selector for its {display} faces, then click the faces beside the curve, which the surface is to carry on.",
             }
+            // It has no centreline, which a loft's weight can't go with.
+            : p.Name == $"{name}-weight" ? p with { OnlyWhen = new UsedWhen(name, [FreeEnd]) { Unless = true } }
             : p);
 
     private static Value EvaluateSurfaceLoft(Inputs i)
@@ -123,7 +125,7 @@ public static partial class BuiltIn
 
         try
         {
-            return SurfaceValue.From(Surfaces.Loft(sections, new ModelLoftOptions
+            var made = SurfaceValue.From(Surfaces.Loft(sections, new ModelLoftOptions
             {
                 Interpolation = i.Choice("between") switch
                 {
@@ -142,6 +144,7 @@ public static partial class BuiltIn
                 End = EndOf(i, "end"),
                 TimeLimit = TimeSpan.FromSeconds(TryForSeconds(i)),
             }, i.Choice("joins") == NamedJoins));
+            return made with { Warnings = [.. made.Warnings, .. LoftSaid(i, "sections")] };
         }
         catch (Refused refused)
         {

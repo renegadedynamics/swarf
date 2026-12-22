@@ -1,0 +1,281 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "8279wkgpcq",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "5au58ev2aw",
+              "name": "circle",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 6,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "3xufn6wmtb",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "5au58ev2aw"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "c6fxn54vvh",
+              "name": "diameter",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "5au58ev2aw"
+                },
+                "value": {
+                  "number": 12,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ndiwvu6t4j",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "j2xdurfan3",
+              "name": "r",
+              "operation": "geometry.arc",
+              "arguments": {
+                "center": {
+                  "point": [
+                    40,
+                    0
+                  ]
+                },
+                "start": {
+                  "point": [
+                    40,
+                    40
+                  ]
+                },
+                "end": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "kd335xugqs",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "j2xdurfan3"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "agapxmbxws",
+      "operation": "sketch.place",
+      "arguments": {
+        "sketch": {
+          "node": "ndiwvu6t4j"
+        },
+        "plane": {
+          "plane": "XZ"
+        }
+      }
+    },
+    {
+      "id": "v69fq5n872",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "5v3p2d8fj4",
+              "name": "circle",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 4,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "rhu4j9kxfv",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "5v3p2d8fj4"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "mhdamswi68",
+              "name": "diameter",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "5v3p2d8fj4"
+                },
+                "value": {
+                  "number": 8,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hkrqmbnk74",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "mfb78f5qsz",
+              "operation": "sketch.place",
+              "arguments": {
+                "sketch": {
+                  "node": "8279wkgpcq"
+                },
+                "plane": {
+                  "plane": "XY"
+                }
+              }
+            },
+            {
+              "id": "wyvzbuvprs",
+              "operation": "op.rotate",
+              "arguments": {
+                "shape": {
+                  "node": "v69fq5n872"
+                },
+                "axis": {
+                  "call": "axis.through",
+                  "arguments": {
+                    "axis": {
+                      "axis": "Y"
+                    },
+                    "point": {
+                      "call": "value.vector",
+                      "arguments": {
+                        "x": {
+                          "number": 40,
+                          "unit": "mm"
+                        },
+                        "y": {
+                          "number": 0,
+                          "unit": "mm"
+                        },
+                        "z": {
+                          "number": 0,
+                          "unit": "mm"
+                        }
+                      }
+                    }
+                  }
+                },
+                "angle": {
+                  "number": 90,
+                  "unit": "deg"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rbuvwgc83x",
+      "operation": "op.loft",
+      "arguments": {
+        "sections": {
+          "node": "hkrqmbnk74"
+        },
+        "follow": {
+          "choice": "centreline"
+        },
+        "centreline": {
+          "node": "agapxmbxws"
+        }
+      }
+    }
+  ]
+}

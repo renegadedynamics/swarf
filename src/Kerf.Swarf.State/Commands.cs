@@ -242,8 +242,9 @@ public static partial class Commands
 
             // An option kept out of the way (an Extrude's Taper) is left out, and means its default; and a selection
             // another choice reveals (the face an Extrude goes up to) is left for the maker, since nothing chooses which
-            // shape it is of, and the node says what it needs once it is used.
-            if (p.Tucked || p.OnlyWhen is not null && Chain.IsSelection(p.Kind))
+            // shape it is of, and the node says what it needs once it is used. So is one the node does without (where a curve
+            // starts): a selector with nothing chosen would be an error in a node that needs none.
+            if (p.Tucked || (p.Optional || p.OnlyWhen is not null) && Chain.IsSelection(p.Kind))
             {
                 continue;
             }
@@ -2022,7 +2023,13 @@ public static partial class Commands
             foreach (var p in op.Parameters)
             {
                 // Its own kind or one it also takes: a sweep's path is a curve or edges. Not a plane or an axis a face or an
-                // edge would stand for (D10): a draft's neutral plane isn't the faces it tilts.
+                // edge would stand for (D10): a draft's neutral plane isn't the faces it tilts. Nor a corner of the curve the
+                // picks are (where it starts).
+                if (p.CornerOf is not null)
+                {
+                    continue;
+                }
+
                 if (p.Kind != ValueKind.Any && (of == Selects.Edges ? ValueKind.Edges : ValueKind.Faces) is var kind && (p.Kind == kind || p.AlsoAccepts.Contains(kind)))
                 {
                     arguments.Add((p.Name, selector));

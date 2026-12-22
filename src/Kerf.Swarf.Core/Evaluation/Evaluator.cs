@@ -751,13 +751,24 @@ public sealed class Evaluator
         {
             OffValue { Passed: { } passed } => Handed(passed, parameter),
             ListValue list when list.Items.Any(i => i is OffValue or ListValue || i.HandsNothingOn) => Listed(list),
+            // A group goes where a shape goes as its shape, which may be a list.
+            GroupValue { Shape: ListValue list } group when Handed(list, parameter) is var handed && !ReferenceEquals(handed, list) => group with { Shape = handed },
             _ => value,
         };
 
         private static ListValue Listed(ListValue list)
         {
-            var items = list.Items.Select(item => item is OffValue or ListValue ? Handed(item, null) : item).Where(item => item is not OffValue && !item.HandsNothingOn).ToSchematiqList();
-            return items.SequenceEqual(list.Items) ? list : list with { Items = items };
+            var given = list.Items.Select(item => item is OffValue or ListValue ? Handed(item, null) : item).ToList();
+            var items = given.Where(item => item is not OffValue && !item.HandsNothingOn).ToSchematiqList();
+            if (items.SequenceEqual(list.Items))
+            {
+                return list;
+            }
+
+            // Counted in the list as it was first made, so past any it was already made without.
+            var places = Enumerable.Range(1, given.Count + list.LeftOut.Count).Except(list.LeftOut).ToList();
+            var off = given.Select((item, k) => (item, k)).Where(x => x.item is OffValue).Select(x => places[x.k]);
+            return list with { Items = items, LeftOut = list.LeftOut.Concat(off).Order().ToSchematiqList() };
         }
 
         /// <summary>Gives every node in some blocks the same result: the nodes of a branch not taken, or of a loop that
@@ -1463,7 +1474,7 @@ public sealed class Evaluator
             }
 
             value = Threaded(operation, arguments, values, value);
-            value = NamesDropped(values, value);
+            value = NamesDropped(scope.Nodes[index].Name ?? $"the {operation.DisplayName}", values, value);
             value = Taking(operation, value, scope, index, within);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
@@ -1641,12 +1652,22 @@ public sealed class Evaluator
             };
         }
 
-        /// <summary>A step that makes a new sketch without the names on the points of the one it was given says which it dropped
-        /// (<see cref="Sketching.PointNames.Kept"/>, as the exported code says it): a loft after it can't know they were there.</summary>
-        private static Value NamesDropped(Value[] values, Value value)
+        /// <summary>A step that makes a new sketch without the names on the points of the one it was given notes which it dropped.
+        /// It is no warning: most sketches are for no loft, and a name may be given again. The names go on with the sketch
+        /// (<see cref="Sketching.PointNames.Carried"/>, as the exported code keeps them), and a loft that joins without them warns.</summary>
+        private static Value NamesDropped(string step, Value[] values, Value value)
         {
-            if (value is ErrorValue || !values.Any(v => Sketches(v) is not null) ||
-                Sketching.PointNames.Lost(Sketches(value), [.. values.Select(Sketches)]) is not { Count: > 0 } lost)
+            if (value is ErrorValue || !values.Any(v => Sketches(v) is not null))
+            {
+                return value;
+            }
+
+            if (value is SketchValue made && Sketching.PointNames.Carried(step, made.Sketch, values.SelectMany(Given)) is var gone && (gone.Count > 0 || made.NamesGone.Count > 0))
+            {
+                value = made with { NamesGone = gone };
+            }
+
+            if (Sketching.PointNames.Lost(Sketches(value), [.. values.Select(Sketches)]) is not { Count: > 0 } lost)
             {
                 return value;
             }
@@ -1659,13 +1680,24 @@ public sealed class Evaluator
                     new Notice(Sketching.PointNames.Dropped, Sketching.PointNames.DroppedWords(lost))
                     {
                         Try = $"If a loft is to join at {(lost.Count == 1 ? "it, name the point" : "them, name the points")} again after this step, with Name a point. If none is, there is nothing to do.",
+                        Note = true,
                     },
                 ],
+            };
+
+            static IEnumerable<(Sketch, IReadOnlyList<(string, IReadOnlyList<string>)>)> Given(Value? given) => given switch
+            {
+                SketchValue s => [(s.Sketch, s.NamesGone)],
+                SelectionValue { Of: Sketch of } s => [(of, s.NamesGone)], // an edge of a sketch, which a Full round makes a new one of
+                ListValue l => l.Items.SelectMany(Given),
+                GroupValue g => g.Named.Values.Append(g.Shape).SelectMany(Given),
+                _ => [],
             };
 
             static object? Sketches(Value? given) => given switch
             {
                 SketchValue s => s.Sketch,
+                SelectionValue { Of: Sketch of } => of,
                 ListValue l => l.Items.Select(Sketches).OfType<object>().ToArray() is { Length: > 0 } items ? items : null,
                 GroupValue g => g.Named.Values.Append(g.Shape).Select(Sketches).OfType<object>().ToArray() is { Length: > 0 } items ? items : null,
                 _ => null,
@@ -1688,7 +1720,7 @@ public sealed class Evaluator
             // A choice that decides which parameters are used, where it is driven (D15 of docs/format-4.md: a Choice node, a
             // function's input), is worked out first: what is used follows its value, not its literal.
             var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var deciding in operation.Parameters.SelectMany(p => p.OnlyWhen?.Any ?? []).Select(when => when.Choice).Distinct(StringComparer.Ordinal))
+            foreach (var deciding in operation.Parameters.SelectMany(p => p.OnlyWhen?.Every ?? []).Select(when => when.Choice).Distinct(StringComparer.Ordinal))
             {
                 if (arguments.GetValueOrDefault(deciding) is { } driven and not Literal and not Missing && operation.Parameter(deciding) is { } decider)
                 {
@@ -2542,9 +2574,9 @@ public sealed class Evaluator
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token,
                                                          place: new SelectorPlace(scope.Nodes[index].Id, path, scope.Way)).ConfigureAwait(false);
             var remembered = Off(Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
-            if (remembered is SelectionValue picked && shape is SketchValue { Frame: { } on })
+            if (remembered is SelectionValue picked && shape is SketchValue of && (of.Frame is not null || of.NamesGone.Count > 0))
             {
-                remembered = picked with { Frame = on };
+                remembered = picked with { Frame = of.Frame, NamesGone = of.NamesGone };
             }
 
             return Carrying(inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] }, carried);
@@ -3286,13 +3318,17 @@ public sealed class Evaluator
             a.Warnings.Count == b.Warnings.Count && a.Warnings.Zip(b.Warnings).All(w => w.First.Equals(w.Second) && w.First.RaisedAt == w.Second.RaisedAt) &&
             (a, b) switch
             {
-                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame) && s.Parts.Count == t.Parts.Count &&
+                (SelectionValue s, SelectionValue t) => SameGone(s.NamesGone, t.NamesGone),
+                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame) && SameGone(s.NamesGone, t.NamesGone) && s.Parts.Count == t.Parts.Count &&
                                                   s.Parts.All(p => t.Parts.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),
                 (ListValue l, ListValue m) => l.Items.Zip(m.Items).All(p => Alike(p.First, p.Second)),
                 (GroupValue g, GroupValue h) => (g.Shape is null ? h.Shape is null : h.Shape is not null && Alike(g.Shape, h.Shape)) &&
                                                 g.Named.All(p => h.Named.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),
                 _ => true,
             };
+
+        private static bool SameGone(IReadOnlyList<(string Step, IReadOnlyList<string> Names)> a, IReadOnlyList<(string Step, IReadOnlyList<string> Names)> b) =>
+            a.Count == b.Count && a.Zip(b).All(g => g.First.Step == g.Second.Step && g.First.Names.SequenceEqual(g.Second.Names));
 
         private static int Hash(string operation, int version, object?[] values)
         {

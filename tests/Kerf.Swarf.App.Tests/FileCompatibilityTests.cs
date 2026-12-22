@@ -1448,6 +1448,14 @@ public sealed class FileCompatibilityTests
             yield return ("spline-closed", Graph.Of(N("curve.spline", ("points", Points(By(10, 0, 0), By(0, 10, 3), By(-10, 0, 0), By(0, -10, 3))), ("ends", Choice("closed")))));
             var block = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
             yield return ("curve-round-a-top", Graph.Of(block, N("curve.of-edges", ("edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()")), ("reverse", new Literal(new BooleanValue(true))))));
+            // Started where the maker picked (22 December 2026): at a corner, by the edge that ends there, for copies; at a point on a circle, for text.
+            var started = N("curve.of-edges", ("edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()")), ("start", Sel.Edges(Ref(block), ".ParallelTo(Axis.Z).GroupBy(Axis.X)[0].GroupBy(Axis.Y)[0]")));
+            var stud = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(12)));
+            yield return ("copies-from-a-picked-start", Graph.Of(block, started, stud, N("op.pattern-path", ("shape", Ref(stud)), ("path", Ref(started)), ("count", Plain(4)))));
+            var ring = Circle();
+            var quarter = N("point.along", ("curve", Ref(ring)), ("measured", Choice("part")), ("part", Plain(0.5)));
+            var from = N("curve.of-edges", ("edges", Ref(ring)), ("start", Ref(quarter)));
+            yield return ("text-from-a-picked-start", Graph.Of(ring, quarter, from, N("sketch.text", ("text", new Literal(new TextValue("I"))), ("size", Mm(2)), ("lies", Choice("path")), ("path", Ref(from)))));
             // In a loop, each pass remembers where the edge it was given starts.
             var again = N("flow.repeat", ("count", Plain(2)), ("from", Ref(block)));
             var corner = N("point.along", ("curve", Sel.Edges(Ref(again), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("measured", Choice("part")), ("part", Plain(0.25)));
@@ -1526,6 +1534,39 @@ public sealed class FileCompatibilityTests
             through = Through(Edge(0, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(20))));
             yield return ("surface-to-a-point-beside-a-solid", Graph.Of(through, N("value.list").WithBlocks(Block.Of("items", N("part.box"),
                 N("op.surface-loft", ("sections", Ref(through)), ("between", Choice("straight")))))));
+
+            // What a loft follows (step 12b): rails given as nodes in a written list, a bend in a sketch as its centreline, both
+            // together, and a ring.
+            static Node Curve(params (double X, double Y, double Z)[] points) => N("curve.spline", ("points", new ArgumentList([.. points.Select(p =>
+                (Argument)Kerf.Swarf.Core.Operations.Literals.Vector(p.X, p.Y, p.Z))])));
+            square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+            var tower = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(30)));
+            var bow = Curve((10, 10, 0), (14, 14, 15), (10, 10, 30));
+            var side = N("curve.of-edges", ("edges", Sel.Edges(Ref(tower), ".ParallelTo(Axis.Z).GroupBy(Axis.X)[0].GroupBy(Axis.Y)[0]")));
+            through = Through(At(square, 0), At(square, 30));
+            yield return ("loft-along-rails", Graph.Of(square, tower, bow, side, through, N("op.loft", ("sections", Ref(through)), ("follow", Choice("rails")),
+                ("rails", new ArgumentList([Ref(bow), Ref(side)])))));
+
+            disc = Round(12);
+            var bend = Core.Sketching.SketchNodes.Create("arc r (40, 0) (40, 40) (0, 0)\nfix r");
+            var path = N("sketch.place", ("sketch", Ref(bend)), ("plane", new Literal(PlaneValue.Named("XZ")!)));
+            var pivot = new Call("axis.through", 1, Node.Args(("axis", new Literal(AxisValue.Named("Y")!)), ("point", Kerf.Swarf.Core.Operations.Literals.Vector(40, 0, 0))));
+            var smaller = Round(8);
+            through = Through(At(disc, 0), N("op.rotate", ("shape", Ref(smaller)), ("axis", pivot), ("angle", new Literal(new NumberValue(90, Dimension.Angle)))));
+            yield return ("loft-round-a-bend", Graph.Of(disc, bend, path, smaller, through, N("op.loft", ("sections", Ref(through)), ("follow", Choice("centreline")), ("centreline", Ref(path)))));
+
+            square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+            bow = Curve((10, 10, 0), (14, 14, 15), (10, 10, 30));
+            var middle = N("curve.line", ("start", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0)), ("end", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 30)));
+            through = Through(At(square, 0), At(square, 30));
+            yield return ("loft-along-a-rail-and-a-centreline", Graph.Of(square, bow, middle, through, N("op.loft", ("sections", Ref(through)), ("follow", Choice("both")),
+                ("rails", new ArgumentList([Ref(bow)])), ("centreline", Ref(middle)))));
+
+            disc = Round(10);
+            var stood = N("sketch.place", ("sketch", Ref(disc)), ("plane", new Literal(PlaneValue.Named("XZ")!)));
+            var outwards = N("op.move", ("shape", Ref(stood)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(40, 0, 0)));
+            through = Through([.. Enumerable.Range(0, 6).Select(k => N("op.rotate", ("shape", Ref(outwards)), ("angle", new Literal(new NumberValue(60 * k, Dimension.Angle)))))]);
+            yield return ("loft-in-a-ring", Graph.Of(disc, stood, outwards, through, N("op.loft", ("sections", Ref(through)), ("ends", Choice("ring")))));
 
             static Node Named(double width, string name) => Core.Sketching.SketchNodes.Create(string.Join('\n', $"line l0 (0, 0) ({width}, 0)",
                 $"line l1 ({width}, 0) ({width}, 10)", $"line l2 ({width}, 10) (0, 10)", "line l3 (0, 10) (0, 0)", name));
@@ -2274,6 +2315,10 @@ public sealed class FileCompatibilityTests
                 static Selector Edges(Node of, string steps) => Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(steps), Ref(of));
                 var block = Box();
                 yield return ("curve-of-edges-apart", Graph.Of(block, N("curve.of-edges", ("edges", Edges(block, ".ParallelTo(Axis.Z)")))));
+                yield return ("curve-start-off-the-curve", Graph.Of(block, N("curve.of-edges", ("edges", Edges(block, ".GroupBy(Axis.Z).Last()")), ("start", At(0, 0, 0)))));
+                var side = Edges(block, ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()");
+                var half = N("point.along", ("curve", side));
+                yield return ("curve-start-part-way-along-an-open-one", Graph.Of(block, half, N("curve.of-edges", ("edges", side), ("start", Ref(half)))));
                 yield return ("point-past-an-edges-end", Graph.Of(block, N("point.along", ("curve", Edges(block, ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")),
                     ("measured", Choice("distance")), ("distance", new Literal(new NumberValue(1000, Dimension.Length))))));
                 var post = N("part.cylinder", ("diameter", new Literal(new NumberValue(8, Dimension.Length))), ("height", new Literal(new NumberValue(30, Dimension.Length))));
@@ -2332,6 +2377,23 @@ public sealed class FileCompatibilityTests
                 var (named, plain) = (Square("a: name bottom.start"), Square(""));
                 through = Through(At(named, 0), At(plain, 20));
                 yield return ("loft-with-a-name-missing", Graph.Of(named, plain, through, N("op.loft", ("sections", Ref(through)), ("joins", new Literal(new ChoiceValue("named"))))));
+
+                // What a loft follows (step 12b): a rail off its section, one Kerf leaves out, sections askew to a centreline, and a
+                // ring of two.
+                sheet = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+                through = Through(At(sheet, 0), At(sheet, 30));
+                static Node Curve(params (double X, double Y, double Z)[] points) => N("curve.spline", ("points", new ArgumentList([.. points.Select(p =>
+                    (Argument)Kerf.Swarf.Core.Operations.Literals.Vector(p.X, p.Y, p.Z))])));
+                static Node Railed(Node through, Node rail) => N("op.loft", ("sections", Ref(through)), ("follow", new Literal(new ChoiceValue("rails"))), ("rails", new ArgumentList([Ref(rail)])));
+                var rail = Curve((10.01, 0, 0), (14, 0, 15), (10, 0, 30));
+                yield return ("loft-off-its-rail", Graph.Of(sheet, rail, through, Railed(through, rail)));
+                rail = Curve((10, 0, 0), (8, 0, 15), (0, 0, 30));
+                var pointed = Through(At(sheet, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(30))));
+                yield return ("loft-to-a-point-by-a-rail-off-its-corners", Graph.Of(sheet, rail, pointed, Railed(pointed, rail)));
+                var slanted = N("curve.line", ("start", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0)), ("end", Kerf.Swarf.Core.Operations.Literals.Vector(10, 0, 30)));
+                yield return ("loft-askew-to-its-centreline", Graph.Of(sheet, slanted, through, N("op.loft", ("sections", Ref(through)),
+                    ("follow", new Literal(new ChoiceValue("centreline"))), ("centreline", Ref(slanted)))));
+                yield return ("loft-in-a-ring-of-two", Graph.Of(sheet, through, N("op.loft", ("sections", Ref(through)), ("ends", new Literal(new ChoiceValue("ring"))))));
                 yield return ("name-on-a-point-off-its-sketch", Graph.Of(Square("point mid (20, 10) construction\na: name mid")));
             }
 

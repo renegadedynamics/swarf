@@ -100,8 +100,13 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.List,
         Chain = Chain.Leads("list", carriesOn: "list"),
-        Evaluate = i => new ListValue(((ListValue)i["list"]).Items.Push(i["item"])),
-        Export = e => $"{e["list"]}.Add({e["item"]})",
+        // The same list with one more, so with what it was made without.
+        Evaluate = i =>
+        {
+            var list = (ListValue)i["list"];
+            return new ListValue(list.Items.Push(i["item"])) { LeftOut = list.LeftOut };
+        },
+        Export = e => e.LeftOut("list") is null ? $"{e["list"]}.Add({e["item"]})" : $"Lists.Push({e["list"]}, {e["item"]})",
     };
 
     private static Operation ListCount() => new()

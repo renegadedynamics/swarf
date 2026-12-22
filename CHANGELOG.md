@@ -29,6 +29,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Curves in space.** Line in space, Polyline, and Curve through points (a spline, open or closed, its ends free or set
   along a direction) give paths that needn't lie in a plane. Curve from edges makes picked edges one curve. Sweep along
   them, put copies along them, or put points on them.
+- **Choose where a curve starts.** Curve from edges has a **Start**: click a corner, or give a point, and a sweep, copies, text or
+  points along the curve start there. A corner you pick is followed as the model changes, with a warning where a turn may have
+  put the start at another; a point you type stays where you typed it. A circle can start anywhere on it. A start
+  that isn't on the curve, or isn't an open curve's end, is an error saying where it could be. Text can follow a Curve from edges
+  made from a sketch. With no Start, everything starts where it did.
 - **A curve or a point that changes ends says so.** Point along a curve and Curve from edges remember which corner of the part
   picked edges start at and which way they run, and Point where a curve meets a face remembers which place it took, of how
   many. An edit that changes either, such as a bracket's lower arm made longer than its upper, gives a warning naming both
@@ -73,8 +78,16 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   corners to **At named points**: the loft runs from each to the next, and the corners between follow in order. One name on
   each is enough to say where the loft starts. In a sketch, select the point and choose **Name**. For text, an imported
   drawing or a rounded sketch, pick the two edges that meet at the corner and choose **Name this corner**, which adds the
-  new **Name a point** step. A step that makes a new sketch says which names it dropped, and a loft that can't find a name
-  is an error.
+  new **Name a point** step. A step that makes a new sketch notes which names it dropped, and a loft that joins without
+  them warns, naming the step. A loft that can't find a name another section has is an error.
+- **A loft can follow rails, a centreline, or both.** Follow, under More options. The sides run exactly along each **rail**, a
+  curve that crosses every section's outline. A **centreline** is a curve the loft is kept square to, so it bends as a pipe
+  does. Each may be a sketch's open curve, a curve in space or picked edges. A loft built off a rail is an error, and a section that
+  leans from the centreline is a warning.
+- **A ring of sections:** set a loft's Ends, under More options, to **Joined in a ring** and the last section runs on to the first.
+  Sections whose corners don't come back to where they started round the ring are refused by shape; name a corner to say how they go.
+- **A loft says when a section or a rail in its List is off** and was left out, however the list reaches it: through a group, a
+  function, a loop or a Push.
 - **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges
   picked on a solid, and makes a surface: a sail, a wing's skin, a curved lid's underside. **Thicken** makes it a solid,
   and **Split** cuts a solid along it. **Move**, **Rotate** and **Mirror** place it, and the side it faces goes with it. It has

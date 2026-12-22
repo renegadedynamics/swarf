@@ -85,6 +85,33 @@ public sealed class SurfaceTests
 
     // ----- What a Surface loft makes
 
+    // What it was given and made without is said, in the graph and by its code, as a Loft says it.
+    [Fact]
+    public async Task A_section_that_is_off_and_a_name_lost_on_the_way_are_said()
+    {
+        async Task Says(string code, string words, params Node[] nodes)
+        {
+            var graph = Linked(nodes);
+            var value = (await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[graph.Nodes[^1].Id];
+            SurfaceOf(value);
+            Assert.Equal(words, Assert.Single(value.Warnings, w => w.Code == code).Message);
+            var kept = new List<IReadOnlyList<string>>();
+            ExportSweep.Build([CSharpExport.Export(graph)], null, words: kept);
+            Assert.Contains(kept.Single(), w => w.Contains(words, StringComparison.Ordinal));
+        }
+
+        await Says(Lofts.ItemOff, "Item 2 of the list of sections is off, so the loft was made without it.",
+            Sections(Line(0, 0, 0, 10, 0, 0), Line(0, 9, 10, 10, 9, 10) with { Suppressed = true }, Line(0, 0, 20, 10, 0, 20)), Lofted());
+
+        const string bent = "line a (0, 0) (10, 0)\nline b (10, 0) (10, 10)\ncoincident a.end b.start\nfix a\nfix b\n";
+        var one = Sketch(bent + "front: name a.end");
+        var both = Sketch(bent + "front: name a.end\nback: name b.end");
+        var wider = Node("op.scale", ("shape", Ref(both)), ("factor", Plain(1.5))).Named("Wider");
+        var front = Node("sketch.name-point", ("sketch", Ref(wider)), ("corner", Select("select.edges", Ref(wider), ".Numbered(0, 1)")), ("name", new Literal(new TextValue("front"))));
+        await Says(Lofts.NamesDropped, "Wider dropped the name back from the points of this loft's sections, so it joins them without it.",
+            one, both, wider, front, Sections(At(one, 0), At(front, 20)), Lofted(("joins", Choice("named"))));
+    }
+
     [Fact]
     public async Task Straight_lines_make_a_flat_sheet_measured_by_one_side_and_its_open_edges()
     {

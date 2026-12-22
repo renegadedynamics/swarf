@@ -121,7 +121,7 @@ public sealed partial class Inspector
     private Source? Current(List<Source> sources, Argument? argument) => argument switch
     {
         Literal => sources.FirstOrDefault(x => x.Label == "A value"),
-        ArgumentList => sources.FirstOrDefault(x => x.Label == PointsHere),
+        ArgumentList => sources.FirstOrDefault(x => x.Label is PointsHere or CurvesHere),
         // A vector written in is a value, three numbers (D9).
         Call c when Literals.IsVector(c) => sources.FirstOrDefault(x => x.Label == "A value"),
         Selector => sources.FirstOrDefault(x => x.Label == "A selector"),
@@ -152,7 +152,9 @@ public sealed partial class Inspector
 
         if (p.Item is not null)
         {
-            sources.Add(new Source(PointsHere, () => argument as ArgumentList ?? Literals.Of(p.Default!), null));
+            // Nothing given yet is a list with none in it, shown as one to add to; the node says what it needs.
+            sources.Add(new Source(HereFor(p), () => argument as ArgumentList ?? (p.Default is { } points ? Literals.Of(points) : new ArgumentList([])), null));
+            argument ??= p.Default is null ? new ArgumentList([]) : null;
         }
 
         // A selector written here (D4): made by Selectors.New, the one way the app makes one, of the nearest shape above
@@ -164,6 +166,12 @@ public sealed partial class Inspector
         }
 
         sources.AddRange(Sources(node, p.Kind, p.AlsoAccepts));
+        if (p.Optional && argument is not null)
+        {
+            // Given, one that may be left out can be left out again (a curve's Start, a sweep's Keep facing).
+            sources.Add(new Source("Not given", () => null, null));
+        }
+
         var current = Current(sources, argument);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
         // An input that is another node's result is always named here (D1 of docs/format-4.md), even where there is
@@ -203,7 +211,7 @@ public sealed partial class Inspector
         switch (argument)
         {
             case ArgumentList points when p.Item is not null:
-                panel.Children.Add(PointsEditor(node, p, points));
+                panel.Children.Add(p.Item.Kind == ValueKind.Vector ? PointsEditor(node, p, points) : CurvesEditor(node, p, points));
                 break;
             case Literal { Value: NumberValue } n:
                 panel.Children.Add(NumberEditor(S.Graph, node.Id, p, n, SetTo, $"Edit.{p.Name}"));

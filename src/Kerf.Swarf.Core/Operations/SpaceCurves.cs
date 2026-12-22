@@ -728,6 +728,20 @@ public static class SpaceCurves
         took("closed", loop, 0, others, Whole(course, 0));
     }
 
+    // A run whose start the maker gave: which way round a closed one goes is still the rule's, to be remembered, and where edges said
+    // its start, which corner of the part that was. (An open one runs from its start to its other end, which leaves nothing to choose.)
+    private static void ToldWay(Course course, Took? took, bool corner)
+    {
+        if (took is not null && (course.Made || !course.Closed))
+        {
+            took("made-start", [], 0, [], ([], 0, [], course.At));
+        }
+        else
+        {
+            Told(course, took is null ? null : (_, places, chosen, others, whole) => took(corner ? "closed-corner" : "closed-start", places, chosen, others, whole));
+        }
+    }
+
     // ----- Curves
 
     /// <summary>A sweep's path: a curve in the order and from the end it runs from (Kerf's joining may start a closed one at any
@@ -856,19 +870,225 @@ public static class SpaceCurves
         return (System.Collections.Immutable.ImmutableList.Create(made), place is { } p ? $"The spline crosses or runs over itself, near {P(p)}." : null);
     }
 
-    /// <summary>Edges picked on a solid (or a sketch's curves) as one curve, in the order and the way its course runs: each edge
-    /// a segment, and a closed one that starts part-way along an edge cut there.</summary>
-    public static System.Collections.Immutable.ImmutableList<Curve> OfEdges(object given, bool reverse = false, Took? took = null)
+    /// <summary>The first piece of a curve whose start the maker gave (<see cref="OfEdges"/>): what tells whatever follows the
+    /// curve to start here, where it has a rule of its own for a curve given none. It is the curve's own first piece, not a flag
+    /// kept beside it, so it goes wherever the curve does: into a list, a function, the exported code.</summary>
+    /// <param name="edges">The piece.</param>
+    /// <param name="partWay">Whether it starts part-way along an edge, which was cut there: the curve's last piece is the rest of it.</param>
+    public sealed class StartsHere(System.Collections.Generic.IEnumerable<Edge> edges, bool partWay) : Curve(edges)
     {
-        var course = CourseOf(given, reverse);
-        Told(course, took);
-        var (run, into) = course.FromStart();
-        if (into == 0)
+        /// <summary>Whether the curve starts part-way along an edge, and not at a corner.</summary>
+        public bool PartWay { get; } = partWay;
+    }
+
+    /// <summary>Edges picked on a solid (or a sketch's curves, or a curve) as one curve, in the order and the way its course runs:
+    /// each edge a segment, and a closed one that starts part-way along an edge cut there. <paramref name="start"/>, where given,
+    /// is where it starts: a point, or edges that end there; else it starts by <see cref="CourseOf"/>'s rule.</summary>
+    public static System.Collections.Immutable.ImmutableList<Curve> OfEdges(object given, bool reverse = false, Took? took = null, object? start = null)
+    {
+        var course = start is null ? CourseOf(given, reverse) : StartedAt(CourseOf(given), start, reverse);
+        if (start is null)
         {
-            return System.Collections.Immutable.ImmutableList.CreateRange(run.Select(s => new Curve([s.Run])));
+            Told(course, took);
+        }
+        else
+        {
+            ToldWay(course, took, corner: start is not Vector3D);
         }
 
-        return [new Curve([run[0].Piece(into, run[0].Length)]), .. run.Skip(1).Select(s => new Curve([s.Run])), new Curve([run[0].Piece(0, into)])];
+        var (run, into) = course.FromStart();
+        Curve[] made = into == 0 ? [.. run.Select(s => new Curve([s.Run]))]
+            : [new Curve([run[0].Piece(into, run[0].Length)]), .. run.Skip(1).Select(s => new Curve([s.Run])), new Curve([run[0].Piece(0, into)])];
+        // A curve that was given a start keeps it, taken on as a curve once more.
+        var kept = start is null && course.Closed ? (given as System.Collections.Generic.IEnumerable<Curve>)?.FirstOrDefault() as StartsHere : null;
+        if (start is not null || kept is not null)
+        {
+            made[0] = new StartsHere(made[0].Edges(), into > 0 || kept is { PartWay: true });
+        }
+
+        return System.Collections.Immutable.ImmutableList.Create(made);
+    }
+
+    // ----- A start the maker gave
+
+    // How far off its curve a start may be, in millimetres, and still be on it: figures typed to three places are, and the start
+    // is then put on the curve, at its corner where one is as near.
+    private const double OnCurve = 1e-3;
+
+    // The course from the place given: a closed one from there, the way it ran; an open one from whichever end that is.
+    private static Course StartedAt(Course course, object start, bool reverse)
+    {
+        if (start is System.ValueTuple<ModelShape, ShapeList<Edge>> carried)
+        {
+            start = carried.Item2;
+        }
+
+        // Every place meant: the one point given, or the points where the edges given all end.
+        var picked = start as System.Collections.Generic.IEnumerable<Edge>;
+        var meant = start is Vector3D v ? [Point(v)] : picked is not null ? Ends([.. picked])
+            : throw new Refused("swarf.wrong-argument", "The Start isn't a point or edges.", "Give a point, or edges that meet at the corner to start from.");
+        var ends = course.Closed ? "" : $" It is open, so it starts at one of its ends: {P(course.At(0))} or {P(course.At(course.Length))}.";
+        var found = meant.Select(p => (At: p, Near: Nearest(course, p))).ToList();
+        var on = found.Where(f => f.Near.Any(n => n.Off <= OnCurve)).ToList();
+        if (on.Count == 0)
+        {
+            var (at, near) = found.MinBy(f => f.Near[0].Off);
+            throw new Refused("swarf.start-off-curve",
+                $"The Start, at {P(at)}, isn't on the curve: the nearest place on it is {P(near[0].At)}, {Apart(0, near[0].Off).B} mm away.{ends}",
+                !course.Closed ? "Give one of its ends: a point there, or edges that end there."
+                    : picked is null ? "Give a point on the curve, such as one from Point along a curve." : "Pick edges that end at a corner of the curve itself, on the same part, where it is now.");
+        }
+
+        if (!course.Closed)
+        {
+            // Only an end will do, so a point the curve also passes on its way is the end it is at.
+            var (a, b) = (course.At(0), course.At(course.Length));
+            var (first, last) = (on.Min(f => f.At.DistanceTo(a)) is var x && x <= OnCurve, on.Min(f => f.At.DistanceTo(b)) is var y && y <= OnCurve);
+            if (first && last)
+            {
+                throw new Refused("swarf.start-unclear", $"The Start is at both ends of the curve, {P(a)} and {P(b)}, so which is meant can't be told.",
+                    "Give one end: pick another edge that ends there too, or give a point.");
+            }
+
+            if (!first && !last)
+            {
+                throw new Refused("swarf.start-not-an-end", $"The Start, at {P(on[0].At)}, is part-way along the curve.{ends}", "Pick one of its ends, or leave edges out so that the curve ends there.");
+            }
+
+            if (reverse)
+            {
+                throw new Refused("swarf.start-and-reverse", $"The curve is open and starts at {P(first ? a : b)}, as its Start says, so it can only run to its other end, not the other way.",
+                    "Switch off Run the other way; or, to start from the other end, give that end as the Start.");
+            }
+
+            return first ? new Course(course.Stretches, false, made: course.Made)
+                : new Course([.. Enumerable.Reverse(course.Stretches).Select(s => s.Turned())], false, made: course.Made);
+        }
+
+        if (on.Count > 1)
+        {
+            throw new Refused("swarf.start-unclear", $"The edges given for the Start end at {on.Count} places on the curve, {P(on[0].At)} and {P(on[1].At)}, so which is meant can't be told.",
+                "Pick another edge that ends at the corner too, so that they all meet only there; or give a point.");
+        }
+
+        // Edges say a corner, so it must be one of the curve's: part-way along one of its edges, the corner has been rounded off or
+        // the edges are of the part before it was moved, and starting there would be no start anyone picked.
+        var corner = course.Stretches.MinBy(s => s.Start.DistanceTo(on[0].At))!.Start;
+        if (picked is not null && corner.DistanceTo(on[0].At) > OnCurve)
+        {
+            throw new Refused("swarf.start-not-a-corner",
+                $"The edges given for the Start meet at {P(on[0].At)}, which is part-way along the curve and not at one of its corners: the nearest is {P(corner)}, {F(corner.DistanceTo(on[0].At))} mm away.",
+                "Pick edges that meet at a corner of the curve, on the same part, where it is now; or, to start part-way along, give a point there, such as one from Point along a curve.");
+        }
+
+        var here = on[0].Near.Where(n => n.Off <= OnCurve).ToList();
+        if (here.Count > 1)
+        {
+            throw new Refused("swarf.start-unclear", $"The curve comes to {P(on[0].At)} more than once, {F(here[0].Along)} mm and {F(here[1].Along)} mm along it, so where on it to start can't be told.",
+                "Start from a place it passes once.");
+        }
+
+        var turned = reverse ? [.. Enumerable.Reverse(course.Stretches).Select(s => s.Turned())] : course.Stretches;
+        var along = course.Offset + here[0].Along;
+        along = reverse ? course.Length - along : along;
+        along = along < 0 ? along + course.Length : along >= course.Length ? along - course.Length : along;
+        return new Course(turned, true, along, course.Made);
+    }
+
+    // The points where edges all end: usually one, the corner they meet at. An edge alone has its two ends, or, closed on itself,
+    // its one corner; where it closes smoothly it has none, and where Kerf happens to start it isn't a place a maker picked.
+    private static System.Collections.Generic.List<Point3D> Ends(System.Collections.Generic.IReadOnlyList<Edge> edges)
+    {
+        const string pick = "Pick the edges that meet at the corner to start from, and nothing else; for a place that is no corner, give a point, such as one from Point along a curve.";
+        if (edges.Count == 0)
+        {
+            throw new Refused("swarf.start-unclear", "No edges are given for the Start.", pick);
+        }
+
+        var shared = new System.Collections.Generic.List<Point3D>();
+        foreach (var p in new[] { edges[0].StartPoint(), edges[0].EndPoint() })
+        {
+            if (!shared.Any(q => q.DistanceTo(p) < Join) && edges.All(e => p.DistanceTo(e.StartPoint()) < Join || p.DistanceTo(e.EndPoint()) < Join))
+            {
+                shared.Add(p);
+            }
+        }
+
+        if (shared.Count == 0)
+        {
+            throw new Refused("swarf.start-unclear", $"The {edges.Count} edges given for the Start don't all end at one point, so there is no corner to start from.", pick);
+        }
+
+        if (edges.All(e => e.StartPoint().DistanceTo(e.EndPoint()) < Join && Smoothly(e)))
+        {
+            throw new Refused("swarf.start-unclear", "The edge given for the Start closes on itself with no corner, so it says no place to start.", pick);
+        }
+
+        return shared;
+    }
+
+    // Whether a closed edge runs on where it comes round, with no corner there.
+    private static bool Smoothly(Edge edge)
+    {
+        var curve = edge.AsCurve();
+        var (from, to) = (curve.Derivative(curve.Range.Minimum, 1), curve.Derivative(curve.Range.Maximum, 1));
+        double Size(Vector3D v) => System.Math.Sqrt(v.Dot(v));
+        return from.Dot(to) >= System.Math.Cos(1e-3) * Size(from) * Size(to);
+    }
+
+    // The places on a course nearest a point, nearest first: how far off, how far along from its start, and where. Every place as
+    // near as a start may be is given, each once, so that a curve which comes back to one says so; else the nearest alone.
+    private static System.Collections.Generic.List<(double Off, double Along, Point3D At)> Nearest(Course course, Point3D p)
+    {
+        var found = new System.Collections.Generic.List<(double Off, double Along, Point3D At)>();
+        for (var k = 0; k < course.Stretches.Count; k++)
+        {
+            var stretch = course.Stretches[k];
+            // At one of its ends first, so that a start by a corner is the corner, and leaves no sliver of an edge.
+            foreach (var (end, at) in new[] { (stretch.Start, 0.0), (stretch.End, stretch.Length) })
+            {
+                found.Add((p.DistanceTo(end), course.DistanceTo(k, at), end));
+            }
+
+            var curve = stretch.Edge.AsCurve();
+            var (from, to) = (curve.Range.Minimum, curve.Range.Maximum);
+            double Off(double u) => curve.Evaluate(u).DistanceTo(p);
+            // A line is nearest once, and a circle; a spline may come by as often as it has points.
+            var steps = stretch.Edge.GeometryKind == GeometryKind.Line ? 2 : stretch.Edge.GeometryKind == GeometryKind.Circle ? 64 : 4096;
+            double At(int i) => from + (to - from) * i / steps;
+            var offs = Enumerable.Range(0, steps + 1).Select(i => Off(At(i))).ToArray();
+            for (var i = 0; i <= steps; i++)
+            {
+                if (i > 0 && offs[i - 1] < offs[i] || i < steps && offs[i + 1] < offs[i])
+                {
+                    continue;
+                }
+
+                var (lo, hi) = (At(System.Math.Max(i - 1, 0)), At(System.Math.Min(i + 1, steps)));
+                for (var n = 0; n < 80; n++)
+                {
+                    var (a, b) = (lo + (hi - lo) * 0.381966011250105, hi - (hi - lo) * 0.381966011250105);
+                    (lo, hi) = Off(a) <= Off(b) ? (lo, b) : (a, hi);
+                }
+
+                var u = (lo + hi) / 2;
+                found.Add((Off(u), course.DistanceTo(k, stretch.DistanceTo(u)), curve.Evaluate(u)));
+            }
+        }
+
+        // The ends come first of those near enough, then the nearest; and of two found by one another, along the curve, the first.
+        var near = new System.Collections.Generic.List<(double Off, double Along, Point3D At)>();
+        double Round(double a, double b) => System.Math.Abs(a - b) is var d && course.Closed ? System.Math.Min(d, course.Length - d) : d;
+        var corners = found.Where(f => f.Off <= OnCurve && course.Stretches.Any(s => s.Start.DistanceTo(f.At) == 0 || s.End.DistanceTo(f.At) == 0)).OrderBy(f => f.Off).ToList();
+        foreach (var f in corners.Concat(found.Where(f => f.Off <= OnCurve).OrderBy(f => f.Off)))
+        {
+            if (!near.Any(n => Round(n.Along, f.Along) <= 4 * OnCurve))
+            {
+                near.Add(f);
+            }
+        }
+
+        return near.Count > 0 ? near : [found.MinBy(f => f.Off)];
     }
 
     private static Point3D Point(Vector3D v) => new(v.X, v.Y, v.Z);
@@ -1009,4 +1229,17 @@ public static class SpaceCurves
         return new[] { (Off(a, c, d), a), (Off(b, c, d), b), (Off(c, a, b), c), (Off(d, a, b), d) }.MinBy(e => e.Item1);
     }
     // </exported>
+
+    /// <summary>Where a curve would start, given a start; null where it would be refused.</summary>
+    public static Point3D? StartOf(object given, object start)
+    {
+        try
+        {
+            return OfEdges(given, start: start)[0].PositionAt(0);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
+    }
 }

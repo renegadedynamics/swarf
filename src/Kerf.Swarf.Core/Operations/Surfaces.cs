@@ -22,8 +22,25 @@ public static class Surfaces
 
     // <exported>
     /// <summary>The surface through a list's items, as the exported code makes it: Kerf's warnings and Swarf's kept.</summary>
-    public static Assembly Made(System.Collections.Generic.IEnumerable<object> items, ModelLoftOptions options, bool named = false) =>
-        new((Shape)Loft([.. items], options, named));
+    /// <param name="sectionsOff">Which items of the sections' List are off, counted from 1, as a loft of a solid says.</param>
+    /// <param name="gone">Gives the names a section's points lost on the way to it (PointNames.GoneFrom), for one at named points.</param>
+    public static Assembly Made(System.Collections.Generic.IEnumerable<object> items, ModelLoftOptions options, bool named = false, int[]? sectionsOff = null,
+        System.Func<object, System.Collections.Generic.IReadOnlyList<(string Step, System.Collections.Generic.IReadOnlyList<string> Names)>>? gone = null)
+    {
+        System.Collections.Generic.IReadOnlyList<object> given = [.. items];
+        var made = new Assembly((Shape)Loft(given, options, named));
+        if (Lofts.LeftOut("sections", sectionsOff ?? []) is { } off)
+        {
+            Warned.Add("swarf.loft-item-off", off);
+        }
+
+        if (named && gone is not null && Lofts.Without(given.SelectMany(gone)) is { } without)
+        {
+            Warned.Add("swarf.loft-names-dropped", without);
+        }
+
+        return made;
+    }
 
     /// <summary>The surface through a list's items: Kerf's loft through curves, which are the sections' edges alone.</summary>
     /// <param name="named">Join corners is At named points.</param>
