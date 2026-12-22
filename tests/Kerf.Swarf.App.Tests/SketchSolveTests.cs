@@ -424,6 +424,10 @@ public sealed partial class SketchSolveTests
     // the Trapezoid starter, 40 along the bottom and 24 along the top, 20 high (640 mm²).)
     // (22 December 2026, a sweep's sections and rail, step 15: nineteen sketches of the kept sweeps added, recorded from the
     // nodes and checked by hand: discs about the origin, πr² each, and two rectangles of 8 × 4, 32 mm².)
+    // (22 December 2026, a taper's corners and holes: two kept files added, recorded from the nodes and checked by hand: in
+    // each, a 20 mm square about the origin, 400 mm², and the 8 mm one cut from it, 64 mm².)
+    // (22 December 2026, what a loft follows: ten sketches of eight kept files added, recorded from the nodes and checked by
+    // hand: squares of 20 mm, 400 mm²; circles of radius 5, 6 and 4, 25π, 36π and 16π; and a quarter arc of radius 40, open.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>

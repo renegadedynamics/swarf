@@ -24,6 +24,18 @@ public static partial class BuiltIn
         new(TangentEnd, "Carry on faces"), new(CurvatureEnd, "Carry on faces, curvature too"),
     ];
 
+    // Whether it runs from its first section to its last, or on round to the first again. Kerf's ring has no ends to shape, follows
+    // nothing and closes to no point, so all of that hangs from this one choice.
+    private const string OpenLoft = "open", RingLoft = "ring";
+
+    private static ChoiceOption[] LoftCloses => [new(OpenLoft, "Open"), new(RingLoft, "Joined in a ring")];
+
+    // What it follows besides its sections.
+    private const string FollowNothing = "sections", FollowRails = "rails", FollowCentreline = "centreline", FollowBoth = "both";
+
+    private static ChoiceOption[] LoftFollows =>
+        [new(FollowNothing, "The sections alone"), new(FollowRails, "Rails"), new(FollowCentreline, "A centreline"), new(FollowBoth, "Rails and a centreline")];
+
     /// <summary>
     /// A solid through sketches placed one above another (a funnel, a transition from square to round): Kerf's Loft.
     /// Smooth by default; straight joins neighbouring sections with straight sides.
@@ -60,6 +72,39 @@ public static partial class BuiltIn
                                 "section to the point of that name on the next, and the corners between in order. One name on each section says where " +
                                 "to start. Name a point in its sketch, or with Name a point; every section needs every name.",
             },
+            ChoiceOf("ends", "Ends", LoftCloses, OpenLoft) with
+            {
+                Tucked = true,
+                Documentation = "Open: it runs from the first section to the last, and each closes an end of the solid. Joined in a ring: the last section " +
+                                "runs on to the first, as a handle or a frame goes all the way round, so it needs three sections or more, each given " +
+                                "once. A ring has no Start or End, follows no rails or centreline, and can't be Don't bulge. If its sections turn on as " +
+                                "they go round, so that the corners don't come back to where they started, name a corner on each to say which runs to which.",
+            },
+            ChoiceOf("follow", "Follow", LoftFollows, FollowNothing) with
+            {
+                Tucked = true, OnlyWhen = new UsedWhen("ends", [OpenLoft]),
+                Documentation = "What shapes it between its sections besides the sections. Rails: curves its sides run along, such as the edge of a " +
+                                "bottle seen from the side. A centreline: a curve it keeps square to all the way, so it bends as a pipe does.",
+            },
+            new Parameter("rails", "Rails", ValueKind.List)
+            {
+                OnlyWhen = new UsedWhen("follow", [FollowRails, FollowBoth]),
+                Item = new Parameter("rail", "Rail", ValueKind.Curve) { AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch] },
+                Documentation = "The curves the loft's sides run along, exactly: each a curve, a sketch of one open curve, or edges (a Curve from edges). Each " +
+                                "must cross the edge of every section, once, and turn no corner between them; it may run on past the first and the last, " +
+                                "and may be drawn either way. At a point, it must pass through the point, and the point be over the middle of the sections: for a " +
+                                "boat's bow, end on a small section instead. Between rails the sections are turned " +
+                                "and scaled to reach them. A rail can't run along a hole.",
+                WhenMissing = "Add a curve to the Loft's Rails, in the inspector: one that crosses the edge of every section, such as a Curve through points.",
+            },
+            new Parameter("centreline", "Centreline", ValueKind.Curve)
+            {
+                AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch], OnlyWhen = new UsedWhen("follow", [FollowCentreline, FollowBoth]),
+                Documentation = "The curve the loft is kept square to: a curve, a sketch's open curves, or edges, turning smoothly. It must pass through every " +
+                                "section's plane, in the sections' order; it needn't pass through the sections themselves. A section that isn't square " +
+                                "to it leans the loft beside it, and the node says so. On a closed curve, the loft goes round the way the sections' order does.",
+                WhenMissing = "Choose the curve the Loft is to keep square to: a sketch's open curves, or a curve such as Curve through points, then choose it as the Loft's Centreline in the inspector.",
+            },
             .. LoftEnd("start", "Start", "leaves the first section"),
             .. LoftEnd("end", "End", "arrives at the last section"),
             // Kerf times nothing but the proof of a curvature end.
@@ -78,6 +123,11 @@ public static partial class BuiltIn
                 $"Interpolation = LoftInterpolation.{Chosen(e.Literal("between")) switch { StraightLoft => "Straight", NoBulgeLoft => "NoOvershoot", _ => "Smooth" }}",
                 $"CornerPairing = CornerPairing.{((e.Literal("joins") as ChoiceValue)?.Choice == "drawn" ? "DrawingOrder" : "Matched")}", // for named points, how an outline without one joins
             };
+            if (Chosen(e.Literal("ends")) == RingLoft)
+            {
+                set.Add("Closed = true");
+            }
+
             foreach (var (name, property) in new[] { ("start", "Start"), ("end", "End") })
             {
                 if (ExportedEnd(e, name) is { } end)
@@ -91,7 +141,27 @@ public static partial class BuiltIn
                 set.Add($"TimeLimit = TimeSpan.FromSeconds({seconds})");
             }
 
-            return Combined(e, "loft", $"Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{(Chosen(e.Literal("joins")) == NamedJoins ? ", named: true" : "")})");
+            var more = new List<string>();
+            foreach (var (name, given) in new[] { ("rails", e.Given("rails")), ("centreline", e.Given("centreline")) }.Where(x => x.Item2))
+            {
+                more.Add($"{name}: {e[name]}");
+            }
+
+            foreach (var name in new[] { "sections", "rails" }.Where(e.Given))
+            {
+                if (e.LeftOut(name) is { } off)
+                {
+                    more.Add($"{name}Off: {off}");
+                }
+            }
+
+            if (Chosen(e.Literal("joins")) == NamedJoins)
+            {
+                more.Insert(0, "named: true");
+                more.Add("gone: PointNames.GoneFrom");
+            }
+
+            return Combined(e, "loft", $"Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{string.Concat(more.Select(m => $", {m}"))})");
         },
     };
 
@@ -103,7 +173,8 @@ public static partial class BuiltIn
         ChoiceOf(name, display, LoftEnds, FreeEnd) with
         {
             // A straight loft has no ends to shape: its sides are set by the sections alone (Kerf refuses the two together).
-            OnlyWhen = new UsedWhen("between", [SmoothLoft, NoBulgeLoft]),
+            // A ring has none at all.
+            OnlyWhen = new UsedWhen("between", [SmoothLoft, NoBulgeLoft]) { And = new UsedWhen("ends", [OpenLoft]) },
             Documentation = $"How the loft {does}. Free: as the sections alone shape it. Square to the section: straight out of its plane, or " +
                             "leaning by a taper. Along a direction: all of it one way. Carry on faces: running on from the faces beside the section " +
                             "with no crease, as a handle grows from a boss; or with their curvature too, so a reflection runs on across the edge. At a " +
@@ -132,7 +203,8 @@ public static partial class BuiltIn
         },
         new Parameter($"{name}-weight", $"{display} weight", ValueKind.Number)
         {
-            OnlyWhen = new UsedWhen(name, [FreeEnd]) { Unless = true },
+            // A centreline sets how fast the loft leaves its ends, and Kerf takes no weight with one.
+            OnlyWhen = new UsedWhen(name, [FreeEnd]) { Unless = true, And = new UsedWhen("follow", [FollowCentreline, FollowBoth]) { Unless = true } },
             Dimension = Dimension.None, Minimum = 0, MinimumExclusive = true, Optional = true, EmptyIsDriven = true,
             NotGiven = "not given: 1, or less for a curvature end that would balloon, which the node says",
             Documentation = "How far the loft goes on that way before it turns towards the next section: 1 is its usual pace, 2 carries on twice as " +
@@ -184,22 +256,84 @@ public static partial class BuiltIn
                     "drawn" => CornerPairing.DrawingOrder,
                     var other => throw new ArgumentOutOfRangeException(nameof(i), other, "Not a way to join a loft's corners."),
                 },
+                Closed = i.Choice("ends") == RingLoft,
                 Start = EndOf(i, "start"),
                 End = EndOf(i, "end"),
                 TimeLimit = TimeSpan.FromSeconds(TryForSeconds(i)),
             };
             // Lofts.Made's steps, as the exported code runs them, but keeping Kerf's own refusal, and its infos, for the node.
-            var shapes = Lofts.SectionsOf(sections);
+            var shapes = Lofts.SectionsOf(sections, options.Closed);
+            if (i.Given("rails"))
+            {
+                options = At("rails", () => Lofts.Following(options, rails: ((ListValue)i["rails"]).Items.Select(Followed)));
+            }
+
+            if (i.Given("centreline"))
+            {
+                options = At("centreline", () => Lofts.Following(options, centreline: Along(i["centreline"])));
+            }
+
             var named = i.Choice("joins") == NamedJoins;
-            var made = named ? Lofts.AtNames(sections, shapes, options) : Lofts.Lofted(shapes, options);
-            return made.TryGetValue(out var lofted)
-                ? Combined(i, "loft", Result<Part>.Success(lofted.Part, [.. made.Diagnostics, .. Lofts.Held(lofted, shapes), .. named ? [] : Lofts.Unjoined(sections, shapes)]))
-                : ErrorValue.From(made);
+            var made = Lofts.Joining(sections, shapes, options, named);
+            if (!made.TryGetValue(out var lofted))
+            {
+                return ErrorValue.From(made);
+            }
+
+            var loft = Combined(i, "loft", Result<Part>.Success(lofted.Part, [.. made.Diagnostics, .. Lofts.Held(lofted, shapes, options), .. named ? [] : Lofts.Unjoined(sections, shapes)]));
+            return loft is ErrorValue ? loft : loft with { Warnings = [.. loft.Warnings, .. Said(i)] };
+        }
+        catch (RefusedInput refused)
+        {
+            return RefusedAt(refused.Refused, refused.Input);
         }
         catch (Refused refused)
         {
             return Refusal(refused);
         }
+
+        // What the loft says of what it was given: the items of its Lists that are off, and the names its sections lost.
+        static IEnumerable<Notice> Said(Inputs i)
+        {
+            foreach (var name in new[] { "sections", "rails" }.Where(i.Given))
+            {
+                if (Lofts.LeftOut(name, ((ListValue)i[name]).LeftOut) is { } words)
+                {
+                    yield return new Notice(Lofts.ItemOff, words) { Try = "If that isn't meant, turn it on again; if it is, take it out of the list." };
+                }
+            }
+
+            if (i.Choice("joins") == NamedJoins && Lofts.Without(((ListValue)i["sections"]).Items.OfType<SketchValue>().SelectMany(s => s.NamesGone)) is { } gone)
+            {
+                yield return new Notice(Lofts.NamesDropped, gone)
+                {
+                    Try = "If the loft is to join there too, name the point again after that step, with Name a point. If it isn't, take the name away before the step.",
+                };
+            }
+        }
+
+        // A list's item as Lofts takes one: what is no curve is left as it is, for Lofts to refuse by its number.
+        static object Followed(Value rail) => rail is CurveValue or EdgesValue or SketchValue ? Along(rail) : rail;
+
+        static ModelLoftOptions At(string input, Func<ModelLoftOptions> following)
+        {
+            try
+            {
+                return following();
+            }
+            catch (Refused refused)
+            {
+                throw new RefusedInput(refused, input);
+            }
+        }
+    }
+
+    // A refusal, with the input it is of.
+    private sealed class RefusedInput(Refused refused, string input) : Exception(refused.Message)
+    {
+        public Refused Refused { get; } = refused;
+
+        public string Input { get; } = input;
     }
 
     private static SectionCondition EndOf(Inputs i, string end)

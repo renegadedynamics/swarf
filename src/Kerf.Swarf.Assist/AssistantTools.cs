@@ -234,7 +234,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         if (p.OnlyWhen is { } when)
         {
-            parts.Add($"only when {string.Join(", or ", when.Any.Select(w => w.Without ? $"{w.Choice} isn't given" : $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"))}" +
+            parts.Add($"only when {string.Join(", or ", when.Any.Select(each => string.Join(" and ", each.All.Select(w => w.Without ? $"{w.Choice} isn't given" : $"{w.Choice} is{(w.Unless ? " not" : "")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"))))}" +
                       (p == op.FilledTarget ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
             if (p is { Optional: true, NotGiven: { } said })
             {
@@ -281,7 +281,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     // Why an input isn't used, each choice that would use it: by its option, or, where that choice isn't used itself, why it
     // isn't (a Straight loft keeps the Start it had, and its Start taper goes unused for being Straight, not for its Start).
     private static IEnumerable<string> Unmet(Operation op, Parameter p, IReadOnlyDictionary<string, Argument> arguments) =>
-        p.OnlyWhen!.Any.SelectMany(w => op.Parameter(w.Choice) is { } choice && !op.Uses(choice, arguments) ? Unmet(op, choice, arguments)
+        p.OnlyWhen!.Any.SelectMany(each => each.All.Where(w => each.And is null || !op.Meets(w, arguments))).SelectMany(w => op.Parameter(w.Choice) is { } choice && !op.Uses(choice, arguments) ? Unmet(op, choice, arguments)
             : w.Without ? [$"{w.Choice} is given"] : [$"{w.Choice} {(w.Unless ? "is" : "isn't")} {string.Join(", ", w.Options.Select(k => op.Parameter(w.Choice)?.Option(k)?.Name ?? k))}"]);
 
     /// <summary>One node in full: what it does, each parameter and what it's given, its result in detail, and the nodes

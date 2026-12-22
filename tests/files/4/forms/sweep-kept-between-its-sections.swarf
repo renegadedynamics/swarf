@@ -19,7 +19,7 @@
   },
   "nodes": [
     {
-      "id": "gu2qwec9s6",
+      "id": "x2x25fu62x",
       "operation": "curve.line",
       "arguments": {
         "start": {
@@ -59,7 +59,7 @@
       }
     },
     {
-      "id": "b9nrrtudxb",
+      "id": "fhhwac7svm",
       "operation": "sketch.drawn",
       "arguments": {},
       "blocks": [
@@ -67,7 +67,7 @@
           "name": "nodes",
           "nodes": [
             {
-              "id": "45w8pet3ad",
+              "id": "tzi4pfyhc4",
               "name": "circle",
               "operation": "geometry.circle",
               "arguments": {
@@ -84,13 +84,13 @@
               }
             },
             {
-              "id": "zbdy6q4avt",
+              "id": "z8d27thg5i",
               "operation": "constraint.coincident",
               "arguments": {
                 "a": {
                   "path": {
                     "root": {
-                      "node": "45w8pet3ad"
+                      "node": "tzi4pfyhc4"
                     },
                     "steps": [
                       "center"
@@ -103,12 +103,12 @@
               }
             },
             {
-              "id": "nn2r9na38p",
+              "id": "fitpa8fgpq",
               "name": "diameter",
               "operation": "dimension.diameter",
               "arguments": {
                 "curve": {
-                  "node": "45w8pet3ad"
+                  "node": "tzi4pfyhc4"
                 },
                 "value": {
                   "number": 8,
@@ -121,7 +121,7 @@
       ]
     },
     {
-      "id": "fxxjfc9rgy",
+      "id": "cpv2f4wzvx",
       "operation": "value.list",
       "arguments": {},
       "blocks": [
@@ -129,7 +129,7 @@
           "name": "items",
           "nodes": [
             {
-              "id": "7k49sbuvrv",
+              "id": "wcyxwu2ukr",
               "operation": "sketch.drawn",
               "arguments": {},
               "blocks": [
@@ -137,7 +137,7 @@
                   "name": "nodes",
                   "nodes": [
                     {
-                      "id": "6rhs2hh4ak",
+                      "id": "pdj49b56gq",
                       "name": "circle",
                       "operation": "geometry.circle",
                       "arguments": {
@@ -154,13 +154,13 @@
                       }
                     },
                     {
-                      "id": "icqjqujfaw",
+                      "id": "nsy7i2my9d",
                       "operation": "constraint.coincident",
                       "arguments": {
                         "a": {
                           "path": {
                             "root": {
-                              "node": "6rhs2hh4ak"
+                              "node": "pdj49b56gq"
                             },
                             "steps": [
                               "center"
@@ -173,12 +173,12 @@
                       }
                     },
                     {
-                      "id": "8szzat94fv",
+                      "id": "bj3x5j92j7",
                       "name": "diameter",
                       "operation": "dimension.diameter",
                       "arguments": {
                         "curve": {
-                          "node": "6rhs2hh4ak"
+                          "node": "pdj49b56gq"
                         },
                         "value": {
                           "number": 8,
@@ -191,7 +191,7 @@
               ]
             },
             {
-              "id": "dgji9u4xkx",
+              "id": "wxftnvutw9",
               "operation": "sketch.drawn",
               "arguments": {},
               "blocks": [
@@ -199,7 +199,7 @@
                   "name": "nodes",
                   "nodes": [
                     {
-                      "id": "tanh6zhp2d",
+                      "id": "df4buha88w",
                       "name": "circle",
                       "operation": "geometry.circle",
                       "arguments": {
@@ -216,13 +216,13 @@
                       }
                     },
                     {
-                      "id": "cwdfbzi48e",
+                      "id": "ygy2x6ca8y",
                       "operation": "constraint.coincident",
                       "arguments": {
                         "a": {
                           "path": {
                             "root": {
-                              "node": "tanh6zhp2d"
+                              "node": "df4buha88w"
                             },
                             "steps": [
                               "center"
@@ -235,12 +235,12 @@
                       }
                     },
                     {
-                      "id": "6fxhg7j3kw",
+                      "id": "k54dz2wmy3",
                       "name": "diameter",
                       "operation": "dimension.diameter",
                       "arguments": {
                         "curve": {
-                          "node": "tanh6zhp2d"
+                          "node": "df4buha88w"
                         },
                         "value": {
                           "number": 8,
@@ -253,7 +253,7 @@
               ]
             },
             {
-              "id": "tb9cnn6s8j",
+              "id": "bwt8hzik33",
               "operation": "sketch.drawn",
               "arguments": {},
               "blocks": [
@@ -261,7 +261,7 @@
                   "name": "nodes",
                   "nodes": [
                     {
-                      "id": "beak3yj9c5",
+                      "id": "ycaajx5dw8",
                       "name": "circle",
                       "operation": "geometry.circle",
                       "arguments": {
@@ -278,13 +278,13 @@
                       }
                     },
                     {
-                      "id": "qnmgayn292",
+                      "id": "ph2fjbmpay",
                       "operation": "constraint.coincident",
                       "arguments": {
                         "a": {
                           "path": {
                             "root": {
-                              "node": "beak3yj9c5"
+                              "node": "ycaajx5dw8"
                             },
                             "steps": [
                               "center"
@@ -297,12 +297,12 @@
                       }
                     },
                     {
-                      "id": "t7h2wj8k99",
+                      "id": "gea4dt6t4d",
                       "name": "diameter",
                       "operation": "dimension.diameter",
                       "arguments": {
                         "curve": {
-                          "node": "beak3yj9c5"
+                          "node": "ycaajx5dw8"
                         },
                         "value": {
                           "number": 2,
@@ -315,7 +315,7 @@
               ]
             },
             {
-              "id": "mx86vfuznb",
+              "id": "87ssf69my3",
               "operation": "sketch.drawn",
               "arguments": {},
               "blocks": [
@@ -323,7 +323,7 @@
                   "name": "nodes",
                   "nodes": [
                     {
-                      "id": "kkdm57gk3y",
+                      "id": "jrr355abf4",
                       "name": "circle",
                       "operation": "geometry.circle",
                       "arguments": {
@@ -340,13 +340,13 @@
                       }
                     },
                     {
-                      "id": "7kqygix4hu",
+                      "id": "asbw63dst5",
                       "operation": "constraint.coincident",
                       "arguments": {
                         "a": {
                           "path": {
                             "root": {
-                              "node": "kkdm57gk3y"
+                              "node": "jrr355abf4"
                             },
                             "steps": [
                               "center"
@@ -359,12 +359,12 @@
                       }
                     },
                     {
-                      "id": "spt5k3v57w",
+                      "id": "ps5xazr7bp",
                       "name": "diameter",
                       "operation": "dimension.diameter",
                       "arguments": {
                         "curve": {
-                          "node": "kkdm57gk3y"
+                          "node": "jrr355abf4"
                         },
                         "value": {
                           "number": 8,
@@ -377,7 +377,7 @@
               ]
             },
             {
-              "id": "j4q7pqi9fy",
+              "id": "uj2crhqgak",
               "operation": "sketch.drawn",
               "arguments": {},
               "blocks": [
@@ -385,7 +385,7 @@
                   "name": "nodes",
                   "nodes": [
                     {
-                      "id": "zfq3ej773n",
+                      "id": "8bnz9yci4e",
                       "name": "circle",
                       "operation": "geometry.circle",
                       "arguments": {
@@ -402,13 +402,13 @@
                       }
                     },
                     {
-                      "id": "f73btbs473",
+                      "id": "qkvpu5awz8",
                       "operation": "constraint.coincident",
                       "arguments": {
                         "a": {
                           "path": {
                             "root": {
-                              "node": "zfq3ej773n"
+                              "node": "8bnz9yci4e"
                             },
                             "steps": [
                               "center"
@@ -421,12 +421,12 @@
                       }
                     },
                     {
-                      "id": "vgdzwauc39",
+                      "id": "v68gnvrayf",
                       "name": "diameter",
                       "operation": "dimension.diameter",
                       "arguments": {
                         "curve": {
-                          "node": "zfq3ej773n"
+                          "node": "8bnz9yci4e"
                         },
                         "value": {
                           "number": 8,
@@ -443,20 +443,17 @@
       ]
     },
     {
-      "id": "3khei4x7kd",
+      "id": "aa3xnhue7u",
       "operation": "op.sweep",
       "arguments": {
         "path": {
-          "node": "gu2qwec9s6"
+          "node": "x2x25fu62x"
         },
         "sketch": {
-          "node": "b9nrrtudxb"
-        },
-        "profile": {
-          "choice": "at-start"
+          "node": "fhhwac7svm"
         },
         "sections": {
-          "node": "fxxjfc9rgy"
+          "node": "cpv2f4wzvx"
         }
       }
     }

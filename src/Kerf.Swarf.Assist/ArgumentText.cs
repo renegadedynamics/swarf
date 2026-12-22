@@ -137,6 +137,8 @@ public static partial class ArgumentText
             ValueKind.Choice => new Given(new Literal(Choice(graph, t, p, from, library ?? TableLibrary.Swarf))),
             ValueKind.Text => new Given(new Literal(new TextValue(Unquote(t)))),
             ValueKind.Any => new Given(TryNumber(graph, t, null) ?? new Literal(new TextValue(Unquote(t)))),
+            ValueKind.List when p.Item is { Kind: not ValueKind.Vector } => throw new AssistException(
+                $"{p.DisplayName} takes a list in square brackets of nodes that each give {p.Item.Wanted}, as [@left, @right], or a list from another node, as @{p.Name}; not \"{t}\"."),
             ValueKind.List when p.Item is not null => throw new AssistException(
                 $"{p.DisplayName} takes a list of points in square brackets, as [(0, 0, 0), @corner, (width, 0, 5 mm)], or a list from another node, as @points; not \"{t}\"."),
             ValueKind.File => throw new AssistException(
@@ -183,7 +185,8 @@ public static partial class ArgumentText
             var item = p.ItemAt(k) with { DisplayName = $"{p.DisplayName}, item {k + 1}" };
             if (part.Length == 0 || part.Equals("default", StringComparison.OrdinalIgnoreCase))
             {
-                throw new AssistException($"{item.DisplayName} is empty: give three lengths in brackets, as (0, 0, 5), or a node that gives a point, as @corner.");
+                throw new AssistException(p.Item!.Kind != ValueKind.Vector ? $"{item.DisplayName} is empty: give a node that gives {p.Item.Wanted}, as @left."
+                    : $"{item.DisplayName} is empty: give three lengths in brackets, as (0, 0, 5), or a node that gives a point, as @corner.");
             }
 
             var argument = StepArgument(graph, part, item, from, held);

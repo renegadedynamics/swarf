@@ -134,16 +134,18 @@ public sealed class Registry
                 }
             }
 
-            if (p.OnlyWhen is { } any && any.Any.Any(when => when.Without ? operation.Parameter(when.Choice) is not { Optional: true, HasDefault: false }
-                    : operation.Parameter(when.Choice) is not { Choices: not null } choice || when.Options.Any(k => choice.Option(k) is null)))
+            if (p.OnlyWhen is { } any && any.Every.Any(when => when.Without ? operation.Parameter(when.Choice) is not { Optional: true, HasDefault: false }
+                : operation.Parameter(when.Choice) is not { } choice ||
+                (choice.Choices is null ? choice.Kind != Values.ValueKind.Number || when.Options.Any(k => !double.TryParse(k, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
+                    : when.Options.Any(k => choice.Option(k) is null))))
             {
-                throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {string.Join(" or ", any.Any.Select(when => when.Choice))} is an option it doesn't have.", nameof(operation));
+                throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {string.Join(" or ", any.Every.Select(when => when.Choice))} is an option it doesn't have.", nameof(operation));
             }
 
             // A choice not used decides nothing (Operation.Uses follows the chain), so the chain must end.
             void Ends(Parameter at, IReadOnlyList<string> seen)
             {
-                foreach (var when in at.OnlyWhen?.Any ?? [])
+                foreach (var when in at.OnlyWhen?.Every ?? [])
                 {
                     if (seen.Contains(when.Choice, StringComparer.Ordinal))
                     {

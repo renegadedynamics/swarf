@@ -252,6 +252,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // What a list was made without, for a loft of it to say.
+        if (Calls("Lists."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Lists.cs", "Lists", "What a list was made without, its items that are off (C9): Swarf's own code.");
+        }
+
         // Names on a sketch's points (step 12c of docs/kerf-features.md), put where Swarf puts them, by its own code. The loft
         // that joins by them finds them itself.
         if (Calls("PointNames."))
@@ -373,16 +379,16 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.Sweeping.cs", "Sweeping", "Swarf's rules for a sweep through several sections, or turned to face a rail (C9): where each section goes, and what the sweep did.");
         }
 
+        // Loft's rules: Swarf's own code, as Swarf runs it. Before the curves', which its rails are read by.
+        if (Calls("Lofts."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Lofts.cs", "Lofts", "Swarf's rules for a loft (C9): which sections are points, which way a direction runs, and whether each end is as asked.");
+        }
+
         // The rules of points and curves in space: Swarf's own code, as Swarf runs it.
         if (Calls("SpaceCurves."))
         {
             Nested("Kerf.Swarf.Core.Operations.SpaceCurves.cs", "SpaceCurves", "Swarf's rules for points and curves in space (C9): where a curve starts, which way it goes.");
-        }
-
-        // Loft's rules: Swarf's own code, as Swarf runs it.
-        if (Calls("Lofts."))
-        {
-            Nested("Kerf.Swarf.Core.Operations.Lofts.cs", "Lofts", "Swarf's rules for a loft (C9): which sections are points, which way a direction runs, and whether each end is as asked.");
         }
 
         // Place against's rules: Swarf's own code, as Swarf runs it.
@@ -534,7 +540,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "Lofts", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1238,8 +1244,9 @@ public static class CSharpExport
             return false;
         }
 
-        // Whether any sketch in the graph has a named point.
-        private bool Named => _named ??= _graph.EveryNode().Any(n => n.Operation is "sketch.name-point" or Sketching.SketchNodes.RelationPrefix + Sketching.SketchNodes.NameKind);
+        // Whether any sketch in the graph has a named point, and there is a loft to join at one.
+        private bool Named => _named ??= _graph.EveryNode().Any(n => n.Operation is "sketch.name-point" or Sketching.SketchNodes.RelationPrefix + Sketching.SketchNodes.NameKind) &&
+                                         _graph.EveryNode().Any(n => n.Operation == "op.loft");
 
         private bool? _named;
 
@@ -1368,6 +1375,16 @@ public static class CSharpExport
             s.Append(indent).Append("// ").Append(Said(said)).AppendLine(": left out, handing on what it works on.");
             s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(_ids[node.Id]).Append(" = ").Append(expression).AppendLine(";");
         }
+
+        // Whether a list in the graph is made without an item that is off, and there is a loft to say so. Then every such list
+        // is written with what it was made without (Lists), which goes with it wherever it is handed on, as it does in the graph; the
+        // rest read as they did.
+        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation == "op.loft") &&
+                                           _graph.EveryNode().Any(n => n.Operation == Operations.Flow.List && (n.Block("items")?.Nodes ?? []).Any(IsLeftOut));
+
+        private bool? _leaves;
+
+        private bool IsLeftOut(Node item) => _offs.TryGetValue(item.Id, out var off) && !off.Passes && Operation(item)?.HandsNothingOn != true;
 
         // ----- Selections and their shapes (D4)
 
@@ -1648,8 +1665,22 @@ public static class CSharpExport
                     var items = block.Where(r => !_absent.Contains(r.Id)).Select(r => Carry((Use(r.Id), ShapeOf(r.Id)), where)).ToList();
                     var shapes = items.Select(i => i.Shape).Distinct().ToList();
                     _shapes[node.Id] = new Shape(ValueKind.List, Item: shapes.Count == 1 ? shapes[0] : Shape.Unknown);
-                    s.Append(indent).Append(TypeOf(ValueKind.List)).Append(' ').Append(id).Append(" = ImmutableList.Create<object>(")
-                     .Append(string.Join(", ", items.Select(i => i.Expression))).AppendLine(");");
+                    var made = $"ImmutableList.Create<object>({string.Join(", ", items.Select(i => i.Expression))})";
+                    if (Leaves)
+                    {
+                        // Counted as the graph counts them: what hands nothing on, off or not, is no item (a reference image).
+                        var off = block.Where(r => Operation(r)?.HandsNothingOn != true).Select((r, k) => (r, k)).Where(x => IsLeftOut(x.r)).Select(x => x.k + 1).ToList();
+                        if (off.Count > 0 && items.Count == 0 && _graph.EveryNode().Any(n => n.Operation == "list.push"))
+                        {
+                            // An empty list can't hold what it was made without, and one pushed onto it goes on to be a loft's.
+                            throw new ExportException(ExportException.Unwritten, $"{where}: every item of this list is off, and the C# export can't write that so a loft of what is added to it later says so. " +
+                                                                                 "Delete the items that are off, or turn one on.");
+                        }
+
+                        made = off.Count == 0 ? made : $"Lists.Without({made}, {string.Join(", ", off)})";
+                    }
+
+                    s.Append(indent).Append(TypeOf(ValueKind.List)).Append(' ').Append(id).Append(" = ").Append(made).AppendLine(";");
                 }
 
                 return;
@@ -1904,6 +1935,7 @@ public static class CSharpExport
             var literals = new Dictionary<string, Value>(StringComparer.Ordinal);
             var shapes = new Dictionary<string, string>(StringComparer.Ordinal);
             var kinds = new Dictionary<string, ValueKind>(StringComparer.Ordinal);
+            var picked = new List<string>(); // the sketches its selections are of, or the shapes that may be one
             foreach (var parameter in operation.Parameters.Where(p => operation.Uses(p, arguments)))
             {
                 var written = arguments.GetValueOrDefault(parameter.Name) ?? parameter.DefaultArgument;
@@ -1934,6 +1966,11 @@ public static class CSharpExport
                 {
                     var follows = used.Shape.Kind;
                     makes = operation.Gives(arguments, _ => follows);
+                }
+
+                if (given.Shape is { IsSelection: true, OfKind: not ValueKind.Part } && (given.Shape.Carried ? $"{given.Expression}.Of" : given.Shape.Of) is { } pickedOf)
+                {
+                    picked.Add(pickedOf);
                 }
 
                 // The solid an operation's base selection is of (D4): Kerf's Fillet takes the solid and its edges; and a
@@ -1977,15 +2014,15 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
 
-            // A step that makes a new sketch of one whose points are named says which names it dropped, as the node does. Only in
-            // a graph with names, and not for the steps that only place a sketch, which keep them: the rest read as they did.
-            if (makes == ValueKind.Sketch && Named && operation.Id is not ("sketch.place" or "op.move" or "op.rotate" or "sketch.name-point"))
+            // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
+            // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.
+            if (makes == ValueKind.Sketch && Named)
             {
                 var given = operation.Parameters.Where(p => kinds.GetValueOrDefault(p.Name) is ValueKind.Sketch or ValueKind.List && arguments.GetValueOrDefault(p.Name) is not (null or Graphs.Literal))
-                                                .Select(p => expressions[p.Name]).Distinct().ToList();
-                return given.Count == 0 ? export : $"PointNames.Kept({export}, {string.Join(", ", given)})";
+                                                .Select(p => expressions[p.Name]).Concat(picked).Distinct().ToList();
+                return given.Count == 0 ? export : $"PointNames.Kept({StringLiteral(nodes[index].Name ?? $"the {operation.DisplayName}")}, {export}, {string.Join(", ", given)})";
             }
 
             return export;
@@ -2130,7 +2167,7 @@ public static class CSharpExport
 
             // A value of a kind the parameter doesn't take is the node's error in the graph (Parameter.Check), so the code
             // throws it there, with the graph's code and words, rather than not compiling or building something else.
-            if (Mismatched(value.Shape, parameter) is { } wrong)
+            if ((Mismatched(value.Shape, parameter) ?? OtherDimension(argument, parameter)) is { } wrong)
             {
                 var refused = ($"Refused.Throw<{TypeOf(parameter.Kind)}>(\"swarf.wrong-argument\", {StringLiteral(wrong)})", new Shape(parameter.Kind));
                 return (refused, refused);
@@ -2264,6 +2301,50 @@ public static class CSharpExport
             }
 
             return $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
+        }
+
+        /// <summary>
+        /// Why a number of another dimension can't be given to a parameter (a length driven into a taper), in the words of
+        /// the graph's own check: C#'s numbers are bare doubles, so 6 mm would otherwise be built as 6°. Null where it can
+        /// be, or where the dimension isn't known before the code runs (a function's input, a loop's variable).
+        /// </summary>
+        private string? OtherDimension(Argument argument, Parameter parameter) =>
+            parameter.Kind == ValueKind.Number && parameter.Dimension is { } needs && DimensionOf(argument) is { } has && has != needs
+                ? $"{parameter.DisplayName} needs {Parameter.Describe(needs)}, not {Parameter.Describe(has)}."
+                : null;
+
+        // A number's dimension, by the rules the evaluator works one out by: what is written, a Number node's kind, or a sum
+        // of those. Null where it isn't known, or where the sum itself is the graph's error (a length added to an angle).
+        private Dimension? DimensionOf(Argument? argument)
+        {
+            switch (argument)
+            {
+                case Literal { Value: NumberValue n }:
+                    return n.Dimension;
+                case NodeReference r when _graph.Find(r.Node)?.Node is { Operation: "value.number" } number:
+                    var kind = number.Arguments.GetValueOrDefault("kind") switch
+                    {
+                        null => (Dimension?)Dimension.Length, // its default
+                        Literal { Value: ChoiceValue c } => BuiltIn.KindOfNumber(c.Choice),
+                        _ => null,
+                    };
+                    return number.Arguments.TryGetValue("value", out var holds) && DimensionOf(holds) is { } held && held != kind ? null : kind;
+                case Call c:
+                    var (a, b) = (DimensionOf(c.Arguments.GetValueOrDefault("a")), DimensionOf(c.Arguments.GetValueOrDefault("b")));
+                    return c.Operation switch
+                    {
+                        "math.negate" or "math.abs" => a,
+                        "math.add" or "math.subtract" or "math.min" or "math.max" => a == b ? a : null,
+                        "math.multiply" => a == Dimension.None ? b : b == Dimension.None ? a : null,
+                        "math.divide" => b == Dimension.None ? a : a == b && a is not null ? Dimension.None : null,
+                        "math.round" or "math.floor" or "math.ceil" => a == Dimension.Length ? null : a,
+                        "math.sqrt" or "math.sin" or "math.cos" or "math.tan" or "math.pi" => Dimension.None,
+                        "math.asin" or "math.acos" or "math.atan" or "math.atan2" => Dimension.Angle,
+                        _ => null,
+                    };
+                default:
+                    return null;
+            }
         }
 
         // A shape as Kerf's ModelShape: cast where the exporter can't type it (an item of a mixed list).

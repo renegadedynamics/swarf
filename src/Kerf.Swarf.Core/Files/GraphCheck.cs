@@ -546,8 +546,16 @@ internal static class GraphCheck
                         // the node says how many it needs.
                         for (var i = 0; i < list.Items.Count; i++)
                         {
-                            if (list.Items[i] is not (NodeReference or PathReference or Input or Missing) && !Literals.IsVector(list.Items[i]))
+                            var vectors = each.Kind == ValueKind.Vector;
+                            if (list.Items[i] is not (NodeReference or PathReference or Input or Missing) && !(vectors && Literals.IsVector(list.Items[i])))
                             {
+                                // A rail (a loft's): a curve is a node's result, and edges picked for one are a node of their own, which
+                                // remembers them (Curve from edges).
+                                if (!vectors)
+                                {
+                                    throw new GraphFileException($"{where}, item {i}: each is a {each.DisplayName.ToLowerInvariant()}: a node that gives {each.Wanted} ({{\"node\": …}} or a path).");
+                                }
+
                                 throw new GraphFileException($"{where}, item {i}: each is a point: three numbers ({{\"call\": \"{Literals.VectorOperation}\", …}}), or a node that gives one ({{\"node\": …}} or a path).");
                             }
 
@@ -559,7 +567,7 @@ internal static class GraphCheck
 
                     if (parameter is not { TakesSeveral: true })
                     {
-                        throw new GraphFileException($"{where}: a list of arguments goes only where several things are taken: by reference (a pattern's or an offset's geometry), or as points (a polyline's).");
+                        throw new GraphFileException($"{where}: a list of arguments goes only where several things are taken: by reference (a pattern's or an offset's geometry), or as items of one kind (a polyline's points, a loft's rails).");
                     }
 
                     if (list.Items.Count == 0)
