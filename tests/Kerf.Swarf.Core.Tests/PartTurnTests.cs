@@ -110,10 +110,26 @@ public sealed class PartTurnTests
     [InlineData(45, 10)]
     [InlineData(90, 90)]
     [InlineData(20, 20.000000001)]
+    // Near a pole the ball is all but flat: 17 millionths of a millimetre along it, and next to no height.
+    [InlineData(89.9999, 90)]
+    [InlineData(-90, -89.9999)]
+    // Just over a millionth of a millimetre high, and of no volume the graph takes for one: the code refuses it too.
+    [InlineData(89.97, 90)]
     public async Task Latitudes_with_nothing_between_them_are_refused(double from, double to)
     {
         var error = ErrorOf(await Last(Of("part.sphere", null).WithArgument("from", Deg(from)).WithArgument("to", Deg(to))));
         Assert.Equal("swarf.sphere-latitudes", error.Code);
+    }
+
+    [Theory]
+    [InlineData(89.92, 90)]
+    [InlineData(-90, -89.92)]
+    public async Task A_cap_only_just_thick_enough_is_made_right(double from, double to)
+    {
+        // 0.0000097 mm high on a 20 mm ball: a cap's volume is π h² (3r - h) / 3.
+        var h = 10 * (1 - Math.Sin(89.92 * Math.PI / 180));
+        var cap = PartOf(await Last(Of("part.sphere", null).WithArgument("from", Deg(from)).WithArgument("to", Deg(to))));
+        Assert.Equal(1, cap.Volume / (Math.PI * h * h * (30 - h) / 3), 6);
     }
 
     [Fact]

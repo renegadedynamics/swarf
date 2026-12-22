@@ -8431,7 +8431,8 @@ half of a cylinder's side), would go a way nobody chose: it is `swarf.thicken-no
 *Proposed* (22 December 2026, step 4 of `docs/kerf-features.md`): **the round primitives can be part of a turn.** Cylinder,
 Cone, Sphere and Torus have an **Angle** (`angle`, tucked, 360° by default, more than 0), anticlockwise from +X seen from
 above; a Sphere has also **From latitude** (`from`) and **To latitude** (`to`), -90° and 90° by default, the second the
-larger, by enough to make a solid (a millionth of a millimetre round the ball), or it is `swarf.sphere-latitudes`. **The axis stays on Z**, where the whole one's is, whatever the angle: Kerf
+larger, by enough to make a solid (a height up the axis and a volume, not a way round the ball: near a pole it is all but
+flat), or it is `swarf.sphere-latitudes`, in the graph and the code alike. **The axis stays on Z**, where the whole one's is, whatever the angle: Kerf
 would centre part of one by its box, which moves its axis as the angle changes, so Swarf doesn't. Up and down, Base and
 Centre put it where the whole one goes, but that part of a sphere stands by its own lowest point with Base, and with
 Centre keeps the whole ball's middle at the origin. Whole, each is made and exported exactly as before. The angle's ring in the view is shown on request while it is whole. A Torus's tube can't be part

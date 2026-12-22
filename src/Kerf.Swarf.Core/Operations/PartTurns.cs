@@ -24,20 +24,26 @@ public static class PartTurns
     /// </summary>
     public static Part Sphere(double diameter, double turn, double from, double to, bool centred)
     {
-        // Latitudes a millionth of a millimetre apart along the ball are the same to Kerf: a solid between them has no
-        // thickness, and was given as one of no volume.
-        if (!(diameter / 2 * (to - from) * System.Math.PI / 180 > 1e-6))
+        // What there is of the ball between them: its height up the axis and its volume, not the way round the ball, which near a
+        // pole, where the ball is all but flat, is far longer. A millionth of a millimetre high, or a millionth of a thousandth
+        // of a cubic millimetre, is as good as nothing: the graph takes no solid as small, so the code mustn't either (C9).
+        // (Worked out so that no figures are lost where the two are close.)
+        var (low, high) = (from * System.Math.PI / 180, to * System.Math.PI / 180);
+        var height = diameter * System.Math.Cos((low + high) / 2) * System.Math.Sin((high - low) / 2);
+        var (lower, upper) = (diameter / 2 * System.Math.Cos(low), diameter / 2 * System.Math.Cos(high));
+        var volume = System.Math.PI * height * (3 * lower * lower + 3 * upper * upper + height * height) / 6 * turn / 360;
+        if (!(height > 1e-6) || !(volume > 2e-9) && (from > -90 || to < 90))
         {
-            static string Of(double x) => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            static string Of(double x) => x.ToString("0.#########", System.Globalization.CultureInfo.InvariantCulture);
             throw new Refused(NoLatitudes, to > from
-                    ? $"There is next to nothing of the sphere between its two latitudes, both {Of(to)}° or as good as: Kerf makes no solid as thin as that."
+                    ? $"There is next to nothing of the sphere between {Of(from)}° and {Of(to)}°: too thin to be a solid."
                     : $"There is nothing of the sphere between {Of(from)}° and {Of(to)}°: it goes up from the first latitude to the second.",
                 "Make To latitude more than From latitude: 0° is the middle, 90° the top and -90° the bottom, so 0° to 90° is a dome.");
         }
 
         Part ball = new Sphere(diameter / 2, Angle.FromDegrees(from), Angle.FromDegrees(to), Angle.FromDegrees(turn),
             align: new Alignment(Align.None, Align.None, Align.None));
-        var lowest = diameter / 2 * System.Math.Sin(from * System.Math.PI / 180);
+        var lowest = diameter / 2 * System.Math.Sin(low);
         return centred ? ball : (Part)(Placement.Translation(new Vector3D(0, 0, -lowest)) * ball);
     }
     // </exported>
