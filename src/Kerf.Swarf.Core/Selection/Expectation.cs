@@ -255,7 +255,12 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             : $"The curve now runs from {Mm(places[0])} to {Mm(places[^1])}, where it ran from {Mm(old[0])} to {Mm(old[^1])} when this was made: whether that is the same way along its edges can't be told.";
         if (Followed(now) is not { Other: { } other } run)
         {
-            return InPlace(now, old, places) ? null : unsure;
+            return Unmoved(now, old, places) || InPlace(now, old, places) ? null : unsure;
+        }
+
+        if (Unmoved(now, old, places) && !(run.Numbered && other && TurnedOnto(now, run.At, other)))
+        {
+            return null;
         }
 
         var (alike, alone) = Lies(now, run.At, other);
@@ -274,7 +279,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             : $"The loop now starts at {Mm(places[0])}. It started at {Mm(old[0])} when this was made, and whether that is the same place on the part can't be told.";
         if (Followed(now) is not { Other: { } other } run || now._course is not { } course)
         {
-            return InPlace(now, old, places) ? null : unsure;
+            return Unmoved(now, old, places) || InPlace(now, old, places) ? null : unsure;
         }
 
         // Where the place it started from is now, round the loop from where it starts now. A start part-way along an edge (a slot's
@@ -283,6 +288,11 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         var one = Run.Count == 1;
         var most = one ? length / 16 : On[0].Part == 0 && now.On[0].Part == 0 ? Frames.Fine : Math.Min(length / 100, course.Lengths[run.At[On[0].Edge]] / 4);
         var moved = Math.Min(start, length - start) > most;
+        if (Unmoved(now, old, places) && !(run.Numbered && (moved || other) && TurnedOnto(now, run.At, other)))
+        {
+            return null;
+        }
+
         var (alike, alone) = Lies(now, run.At, other);
         if (moved || other)
         {
@@ -363,6 +373,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             same = same || still && here && followed is not { Other: true } && !FitsItself();
         }
 
+        // Or curve and meetings all lie just where they did: then it is the place that was accepted, whatever the edges' numbers say.
+        same = same || still && here && Lie(Corners, now.Corners);
         return same ? null
             : another ? $"Which place the curve meets the face is taken has changed: it is at {Mm(at)}, not the one that was at {Mm(was)} when this was made."
             : here ? $"Which place the curve meets the face is taken may have changed: it is still at {Mm(at)}, but the curve's part has changed since this was made, and whether it is the same one can't be told."
@@ -435,6 +447,27 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         var rough = best <= most && (kept <= Math.Min(most, keptElse) || turned <= Math.Min(most, turnedElse)) && bestElse > exact;
         return (best <= near || rough, kept <= plain && keptElse > 2 * kept + plain);
     }
+
+    // Whether a run lies just where it was remembered, every corner in place, the same way round and from the same point. Then it is the
+    // one that was accepted, though a hole put in the part has numbered its edges afresh; but for a part turned onto itself (below).
+    private bool Unmoved(Expectation now, System.Collections.Generic.IReadOnlyList<double[]> old, System.Collections.Generic.IReadOnlyList<double[]> places) =>
+        Lie(Corners, now.Corners) && Lie(old, places);
+
+    // Whether the part, its edges numbered as they were, was turned onto itself, so that another corner has come to where the start was:
+    // its middle stayed (a plate turned under a hole that stands still), or went with the turn that carries each edge onto the one that has
+    // its number now. A blind hole may give a plate's edges one another's numbers just as a half turn does, but its corners move the middle.
+    private bool TurnedOnto(Expectation now, System.Collections.Generic.IReadOnlyList<int> at, bool other)
+    {
+        var (n, count) = (Run.Count, now.Corners.Count);
+        double[] Begins(int k) => now.Corners[other ? (at[k] + 1) % count : at[k]];
+        double[] Ends(int k) => now.Corners[other ? at[k] : (at[k] + 1) % count];
+        System.Collections.Generic.IEnumerable<double[]> then = Corners, today = Enumerable.Range(0, n).Select(Begins);
+        today = count > n ? today.Append(Ends(n - 1)) : today;
+        return FitsItself() && (Distance(Mean!, now.Mean!) <= Frames.Fine || Congruent([.. then, Mean!], [.. today, now.Mean!]));
+    }
+
+    private static bool Lie(System.Collections.Generic.IReadOnlyList<double[]> then, System.Collections.Generic.IReadOnlyList<double[]> now) =>
+        then.Count > 0 && then.Count == now.Count && then.Zip(now).All(p => Distance(p.First, p.Second) <= Frames.Fine);
 
     // Whether the curve as it was fits itself another way: turned, or run backwards. Then where it is doesn't say which way it is.
     private bool FitsItself()

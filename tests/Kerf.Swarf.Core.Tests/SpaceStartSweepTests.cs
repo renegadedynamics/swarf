@@ -342,18 +342,77 @@ public sealed class SpaceStartSweepTests
         }
     }
 
-    [Fact]
-    public async Task A_warning_isnt_cleared_by_a_feature_added_elsewhere()
+    // A plate, and a feature put in it that leaves the picked loop as it was, or not yet: its nodes, and which of them switches it on.
+    private static (Node[] Nodes, Node Box, Node Turned, Node Feature) Featured(double length, double width, string feature, double x)
     {
-        // Turned by half, so that it starts at the opposite corner; then a corner rounded, which numbers the edges afresh.
-        var (box, turned) = (Box(40, 20, 10), default(Node)!);
-        turned = Turned(box, "Z", 0);
-        var pin = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(40)));
-        var cut = Node("op.cut", ("target", Ref(turned)), ("tool", Ref(pin))) with { Suppressed = true };
-        var settled = await Filled(Linked(box, turned, pin, cut, Node("curve.of-edges", ("edges", Select("select.edges", Ref(cut), ".Where(GeomType.Line)" + Top)))));
-        var half = settled.Replace(settled[turned.Id].WithArgument("angle", Deg(180)));
-        Assert.True(Says(await Last(half)));
-        Assert.True(Says(await Last(half.Replace(half[cut.Id] with { Suppressed = false }))));
-        Assert.False(Says(await Last(settled)));
+        var box = Box(length, width, 10);
+        var turned = Turned(box, "Z", 0);
+        // A cylinder stands on its base, a box is about its middle. A pocket goes in from below and a boss stands on the bottom, so that the top's straight edges are still the one loop.
+        var tool = feature is "hole" or "blind hole" ? Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(feature == "hole" ? 40 : 12))) : Box(6, 5, 12);
+        var placed = Moved(tool, x, 1, feature switch { "hole" => -20, "blind hole" => 1, _ => -7 });
+        var made = Node(feature == "boss" ? "op.join" : "op.cut", ("target", Ref(turned)), ("tool", Ref(placed))) with { Suppressed = true };
+        return ([box, turned, tool, placed, made], box, turned, made);
+    }
+
+    [Theory]
+    [InlineData("hole")]
+    [InlineData("blind hole")]
+    [InlineData("pocket")]
+    [InlineData("boss")]
+    public async Task A_feature_put_in_a_plate_that_moves_nothing_says_nothing(string feature)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var words = new List<string>();
+        foreach (var (length, width) in new[] { (40.0, 20.0), (30, 30), (25, 60) })
+        {
+            foreach (var x in new[] { 0.0, 4 })
+            {
+                var (nodes, box, turned, made) = Featured(length, width, feature, x);
+                var top = Select("select.edges", Ref(made), ".Where(GeomType.Line)" + Top);
+                // The loop's start; one edge's; and where the loop crosses a wall, the first place and the second.
+                var wall = Box(100, 200, 60);
+                var stood = Moved(wall, 55, 0, 0);
+                var face = Select("select.faces", Ref(stood), ".GroupBy(Axis.X).First()");
+                Node[] takers =
+                [
+                    Node("curve.of-edges", ("edges", top)),
+                    Node("curve.of-edges", ("edges", Select("select.edges", Ref(made), ".Where(GeomType.Line).ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()"))),
+                    Node("point.meeting", ("curve", top), ("face", face), ("which", Choice("first"))),
+                    Node("point.meeting", ("curve", top), ("face", face), ("which", Choice("number")), ("number", Plain(2))),
+                ];
+                var settled = await Filled(Linked([.. nodes, wall, stood, .. takers]));
+                async Task<string[]> Said(Graph graph)
+                {
+                    var results = await new Evaluator().Evaluate(graph, token);
+                    return [.. takers.Select(t => results[t.Id]).Select(v => v is ErrorValue e ? throw new Xunit.Sdk.XunitException(e.Message)
+                        : v.Warnings.FirstOrDefault(w => w.Code == BuiltIn.SelectionChanged && (w.Message.StartsWith("The ", StringComparison.Ordinal) || w.Message.StartsWith("Which place", StringComparison.Ordinal)))?.Message ?? "")];
+                }
+
+                Graph With(Graph graph) => graph.Replace(graph[made.Id] with { Suppressed = false });
+                Graph Longer(Graph graph) => graph.Replace(graph[box.Id].WithArgument("length", Mm(length + 7)));
+                Graph Half(Graph graph) => graph.Replace(graph[turned.Id].WithArgument("angle", Deg(180)));
+
+                Assert.All(await Said(With(settled)), w => Assert.Equal("", w));
+                double Volume(Value v) => Assert.IsType<PartValue>(v).Part.Volume;
+                var volume = Volume((await new Evaluator().Evaluate(With(settled), token))[made.Id]);
+                Assert.True(feature == "boss" ? volume > (length * width * 10) + 1 : volume < (length * width * 10) - 1, $"The {feature} does nothing: {volume}.");
+                Assert.All(await Said(Longer(settled)), w => Assert.Equal("", w));
+                // Resized with it, or in a later edit: the model compared is the same, so the words are too; and none says that it moved.
+                var resized = await Said(Longer(With(settled)));
+                Assert.All(resized, w => Assert.True(w.Length == 0 || w.Contains("can't be told", StringComparison.Ordinal), w));
+                words.Add($"{feature} at {x} in {length} by {width}, resized: {string.Join(" / ", resized.Select(w => w.Length == 0 ? "nothing" : "can't be told"))}");
+                // A plate that has it already, remembered so and turned by half: another corner, and said.
+                var had = await Filled(With(Linked([.. nodes, wall, stood, .. takers])));
+                Assert.NotEqual("", (await Said(Half(had)))[0]);
+                // Turned by half it starts at the opposite corner, which is said; then the feature, and all lies as it did when accepted.
+                Assert.NotEqual("", (await Said(Half(settled)))[0]);
+                var drilled = await Said(With(Half(settled)));
+Assert.Equal("", drilled[0]);
+                // Made longer too, it is no longer what was remembered, and is said again.
+                Assert.NotEqual("", (await Said(Longer(With(Half(settled)))))[0]);
+            }
+        }
+
+        TestContext.Current.TestOutputHelper?.WriteLine(string.Join("\n", words));
     }
 }
