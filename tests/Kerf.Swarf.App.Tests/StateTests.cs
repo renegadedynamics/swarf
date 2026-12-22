@@ -316,6 +316,51 @@ public sealed class CommandsTests
     }
 
     [Fact]
+    public void A_text_along_a_path_is_about_the_solid_its_path_is_on_never_the_plane_it_was_on_before()
+    {
+        // Two boxes; the text is first on the one's face, then along a circle on the other's.
+        static Argument Top(NodeId of) => new Selector(Kerf.Swarf.Core.Selection.Selects.Faces, new NodeReference(of), Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null);
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        var (first, second) = (Node.Create("part.box", 1), Node.Create("part.box", 1));
+        var ring = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(6)).WithArgument("plane", Top(second.Id));
+        var words = Node.Create("sketch.text", 1, ("lies", Choice("path")), ("path", new NodeReference(ring.Id)), ("plane", Top(first.Id)));
+        Assert.Equal(new NodeReference(second.Id), TargetOf(words));
+        Assert.Equal(new NodeReference(first.Id), TargetOf(words.WithArgument("lies", Choice("plane"))));
+
+        Argument? TargetOf(Node text)
+        {
+            var store = new PumpedStore();
+            store.Dispatch(s => Commands.Select(s with { Graph = Graph.Of(first, second, ring, text) }, text.Id));
+            store.Dispatch(s => Add(s, "op.extrude"));
+            return store.State.Graph.Nodes[^1].Arguments.GetValueOrDefault("target");
+        }
+    }
+
+    [Theory]
+    [InlineData("sketch.round-corners")]
+    [InlineData("sketch.chamfer-corners")]
+    [InlineData("sketch.hull")]
+    [InlineData("sketch.line-to-shape")]
+    [InlineData("sketch.full-round")]
+    [InlineData("op.offset")]
+    public void A_cut_finds_its_target_through_a_shape_made_of_a_section(string operation)
+    {
+        var box = Node.Create("part.box", 1);
+        var section = Node.Create("sketch.section", 1, ("shape", new NodeReference(box.Id)));
+        var input = operation switch { "op.offset" => "shape", "sketch.full-round" => "edge", _ => "sketch" };
+        Argument from = operation == "sketch.full-round"
+            ? new Selector(Kerf.Swarf.Core.Selection.Selects.Edges, new NodeReference(section.Id), Kerf.Swarf.Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.X).Last()"), null)
+            : new NodeReference(section.Id);
+        var shape = Node.Create(operation, 1, (input, from));
+        var store = new PumpedStore();
+        store.Dispatch(s => Commands.Select(s with { Graph = Graph.Of(box, section, shape) }, shape.Id));
+        store.Dispatch(s => Add(s, "op.extrude"));
+        var extrude = store.State.Graph.Nodes[^1];
+        Assert.Equal(new NodeReference(shape.Id), extrude.Arguments["profile"]);
+        Assert.Equal(new NodeReference(box.Id), extrude.Arguments["target"]);
+    }
+
+    [Fact]
     public async Task Full_round_for_a_picked_edge_of_a_sketch_rounds_that_end()
     {
         var store = new PumpedStore();
