@@ -699,8 +699,8 @@ public static class Covering
     private static System.Collections.Generic.IReadOnlyList<Face> CutOut(Wire outline, System.Collections.Generic.IReadOnlyList<Wire> holes)
     {
         static Shape Whole(Wire wire) => Warned.Value(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true));
-        var cut = Warned.Trying(() => new Sketch(new[] { Whole(outline) }).Subtract(new Sketch(holes.Select(Whole))));
-        return cut.TryGetValue(out var made) && !cut.Diagnostics.Any(d => d.Severity != global::Kerf.Severity.Info) && ((Shape)made.Shape).IsValid ? [.. made.Faces()] : [];
+        var cut = Checks.Ask(new Sketch(new[] { Whole(outline) }).Subtract(new Sketch(holes.Select(Whole))), out var doubtful);
+        return !doubtful && cut.TryGetValue(out var made) && ((Shape)made.Shape).IsValid ? [.. made.Faces()] : [];
     }
 
     // Known before Kerf is asked, whose time to make a face goes as the square of its holes: some five seconds for this many, and

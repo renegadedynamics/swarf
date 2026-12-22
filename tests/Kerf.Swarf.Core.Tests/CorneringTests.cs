@@ -102,7 +102,7 @@ public sealed class CorneringTests
         Assert.False(Cornering.Right(square, square, 2));
         Assert.False(Cornering.Right(square, Rounded(square, 3, 2), 2));
         Assert.False(Cornering.Right(Drop(), square, 2));
-        var refused = Assert.Throws<Refused>(() => Cornering.Cut(square, 2, s => new ShapeList<Vertex>(s.Vertices().Take(3))));
+        var refused = Assert.Throws<Refused>(() => Cornering.Chamfered(square, 2, s => new ShapeList<Vertex>(s.Vertices().Take(3))));
         Assert.Equal(Cornering.Wrong, refused.Code);
         Assert.False(string.IsNullOrEmpty(refused.Try));
     }

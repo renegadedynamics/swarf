@@ -43,7 +43,7 @@ public static class Cornering
     }
 
     /// <summary>The corners asked for cut off, so far back along each side, checked.</summary>
-    public static global::Kerf.Result<Sketch> Cut(Sketch sketch, double length, System.Func<Sketch, ShapeList<Vertex>> corners) =>
+    public static global::Kerf.Result<Sketch> Chamfered(Sketch sketch, double length, System.Func<Sketch, ShapeList<Vertex>> corners) =>
         Checked(sketch, length, true, corners);
 
     private static global::Kerf.Result<Sketch> Made(Sketch sketch, double size, bool cut, ShapeList<Vertex> corners) =>

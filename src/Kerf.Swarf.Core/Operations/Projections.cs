@@ -284,7 +284,8 @@ public static class Projections
             return [];
         }
 
-        var found = Warned.Trying(() => Kerf.Modeling.Operations.FindRegions(lines.Select(e => (IShape)e), Frame3D.XY));
+        // That some lines enclose nothing (a tail, a line across a corner) is expected of an outline's lines; any other warning is the node's.
+        var found = Checks.Ask(Kerf.Modeling.Operations.FindRegions(lines.Select(e => (IShape)e), Frame3D.XY), out _, "modeling.curves-enclose-nothing");
         return found.TryGetValue(out var regions)
             ? [.. regions.Faces()]
             : found.Error?.Code == global::Kerf.Modeling.ModelingDiagnostics.NoRegions
