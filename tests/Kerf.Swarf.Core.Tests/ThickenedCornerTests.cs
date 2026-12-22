@@ -17,6 +17,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// through the other face on the inside of a sharp one, and calls it valid. The solid is what it always was, its volume worked
 /// by hand here; what is new is that the node says so, the exported code with it, and that an exact one stays silent.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(10, "Many cases, each built in the graph and in compiled C#: over 1 min in all (22 December 2026).")]
 public sealed class ThickenedCornerTests(ITestOutputHelper output)
 {
     private const string Open = ThickenedFaces.CornerOpen, Past = ThickenedFaces.CornerPast;
