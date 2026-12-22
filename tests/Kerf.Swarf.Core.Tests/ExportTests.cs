@@ -329,7 +329,7 @@ public sealed class ExportTests
         Assert.Throws<ExportException>(() => CSharpExport.Export(Graph.Empty));
     }
 
-    /// <summary>Compiles exported code against this process's assemblies (Kerf.Modeling among them) and runs Build().</summary>
+    /// <summary>Compiles exported code against .NET and Kerf alone (<see cref="Compile"/>) and runs Build().</summary>
     internal static object Run(string code)
     {
         var build = Compile(code).GetType("Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
@@ -337,14 +337,11 @@ public sealed class ExportTests
         return build.Invoke(null, BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null)!;
     }
 
-    /// <summary>Compiles exported code against this process's assemblies (Kerf.Modeling among them), loaded.</summary>
+    /// <summary>Compiles exported code against .NET and Kerf alone, as whoever runs it would (never Swarf's own assemblies), loaded.</summary>
     internal static System.Reflection.Assembly Compile(string code)
     {
         var tree = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.Latest));
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(p => MetadataReference.CreateFromFile(p));
-        var compilation = CSharpCompilation.Create($"Exported{Guid.NewGuid():N}", [tree], references,
+        var compilation = CSharpCompilation.Create($"Exported{Guid.NewGuid():N}", [tree], ExportSweep.References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(stream);

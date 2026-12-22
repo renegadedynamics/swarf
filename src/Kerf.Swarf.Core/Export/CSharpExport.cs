@@ -307,12 +307,6 @@ public static class CSharpExport
             Nested(solids, "Booleans", "Swarf's checks of a join, a cut or an intersection of solids (C9, D13).");
         }
 
-        // A number's checks where the code works it out, a pattern's count, and what Kerf refuses with no code (Draft, Loft).
-        if (Calls("Checks."))
-        {
-            Nested("Kerf.Swarf.Core.Operations.Checks.cs", "Checks", "The node's checks of what it is given, where the program works it out (C9).");
-        }
-
         // Swarf's own selector steps (D5).
         if (Selection.SwarfSteps.Used(Uses()))
         {
@@ -371,6 +365,13 @@ public static class CSharpExport
         {
             Nested("Kerf.Swarf.Core.Selection.Expectation.cs", "Selections",
                 "Swarf's comparison of a selection with what its selector selected when made (C9, D6), as Swarf runs it.");
+        }
+
+        // A number's checks where the code works it out, a pattern's count, and what Kerf refuses with no code (Draft, Loft):
+        // after the comparison of selections, which takes a point on a face by them.
+        if (Calls("Checks."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Checks.cs", "Checks", "The node's checks of what it is given, where the program works it out (C9).");
         }
 
         // The face's frame and the axes' helpers (D10).
