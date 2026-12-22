@@ -46,6 +46,10 @@ public sealed class ChainTests
         // Selector nodes, and what reads a value without making a new version of it: a lead, no base.
         ["select.edges"] = ("select", "-", "-"), ["select.faces"] = ("select", "-", "-"),
         ["value.is-error"] = ("value", "-", "-"), ["list.count"] = ("list", "-", "-"), ["sketch.regions"] = ("curves", "-", "-"),
+        ["sketch.chamfer-corners"] = ("sketch", "sketch", "-"), ["sketch.hull"] = ("sketch", "sketch", "-"), ["sketch.line-to-shape"] = ("sketch", "sketch", "-"),
+        ["sketch.full-round"] = ("edge", "-", "-"), ["sketch.superellipse"] = ("-", "-", "-"),
+        // What reads a solid and makes a sketch of it: the solid goes on below as it was.
+        ["sketch.section"] = ("shape", "-", "-"), ["sketch.project"] = ("shape", "-", "-"),
         // Primitives, Sketch, Text, Helix, Number, Vector, groups and lists: sources.
         ["part.box"] = ("-", "-", "-"), ["part.cylinder"] = ("-", "-", "-"), ["part.sphere"] = ("-", "-", "-"), ["part.cone"] = ("-", "-", "-"),
         ["part.torus"] = ("-", "-", "-"), ["part.wedge"] = ("-", "-", "-"), ["sketch.drawn"] = ("-", "-", "-"), ["sketch.text"] = ("-", "-", "-"),

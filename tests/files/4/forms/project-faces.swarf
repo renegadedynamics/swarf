@@ -1,0 +1,136 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "63jidwpr29",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "tqetu9ayk7",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "nisiacudtu",
+      "operation": "op.rotate",
+      "arguments": {
+        "shape": {
+          "node": "tqetu9ayk7"
+        },
+        "axis": {
+          "axis": "X"
+        },
+        "angle": {
+          "number": 20,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "id": "yupfxx2m24",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "63jidwpr29"
+        },
+        "tool": {
+          "node": "nisiacudtu"
+        }
+      }
+    },
+    {
+      "id": "9vb9nn36gd",
+      "operation": "sketch.project",
+      "arguments": {
+        "of": {
+          "choice": "faces"
+        },
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "yupfxx2m24"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 3], "size": [30, 20, 6], "mean": [0.8, -0.2184, 3]},
+            "elements": [
+              {"type": "plane", "at": [0, 2.0729, 6], "size": [30, 20, 0], "measure": 546.5086, "facing": [[0, 0, 1]]}
+            ],
+            "frame": {
+              "x": [
+                1,
+                0,
+                0
+              ],
+              "normal": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "plane": {
+          "plane": "XY"
+        }
+      }
+    }
+  ]
+}

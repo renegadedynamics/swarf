@@ -1,0 +1,56 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "g4bui87zbb",
+      "operation": "sketch.text",
+      "arguments": {
+        "text": {
+          "text": "AI"
+        },
+        "source": {
+          "choice": "file"
+        },
+        "file": {
+          "file": {
+            "name": "tiny.ttf",
+            "hash": "sha256:4b486979fc96662133c8d4963d05d696f2d24a873e0e8e917f5463f644c2ca19",
+            "size": 552,
+            "base64": [
+              "AAEAAAAIAIAAAwAAY21hcABkAHUAAACMAAAANGdseWZ7PPPZAAAAwAAAAGhoZWFkYWtDoQAAASgA",
+              "AAA2aGhlYQV6AZQAAAFgAAAAJGhtdHgFeADIAAABhAAAAAxsb2NhACQARgAAAZAAAAAIbWF4cAAF",
+              "AAUAAAGYAAAAIG5hbWUGxxNiAAABuAAAAHAAAAABAAMAAQAAAAwABAAoAAAABgAEAAEAAgBBAEn/",
+              "/wAAAEEASf///8H/uAABAAAAAAAAAAEAZAAAASwCvAADAAABAQEBAGQAAADIAAAAAAK8AAD9RAAA",
+              "AAEAZAAAASwCvAADAAABAQEBAGQAAADIAAAAAAK8AAD9RAAAAAEAAAAAAlgCvAACAAABAQEAAAEs",
+              "ASwAAAK8/UQAAAAAAQAAAAEAAAAAAABfDzz1AAAD6AAAAAAAAAAAAAAAAAAAAAAAAAAAAlgCvAAA",
+              "AAgAAgAAAAAAAAABAAADIP84AAACWAAAAAACWAABAAAAAAAAAAAAAAAAAAAAAwGQAGQBkABkAlgA",
+              "AAAAABIAJAA0AAEAAAADAAQAAQAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAADACoAAwABBAkAAQAU",
+              "AAAAAwABBAkAAgAOABQAAwABBAkABAAkACIAUwB3AGEAcgBmACAAVABpAG4AeQBSAGUAZwB1AGwA",
+              "YQByAFMAdwBhAHIAZgAgAFQAaQBuAHkAIABSAGUAZwB1AGwAYQBy"
+            ]
+          }
+        },
+        "face": {
+          "text": "Swarf Tiny Regular"
+        }
+      }
+    }
+  ]
+}

@@ -419,6 +419,9 @@ public sealed partial class SketchSolveTests
     // a different board is a change to its inputs: each centred on the origin by a construction point and symmetric about
     // it, level and upright, its spacing an hdistance and a vdistance driven by the inputs. Recorded again from the nodes and
     // checked by hand: the same circles and points to the last digit, (±29, ±24.5) and (±34, 0), 58, 49 and 68 mm apart.)
+    // (22 December 2026, the sketch shapes and text: eight sketches added, recorded from the nodes and checked by hand: five
+    // kept files' 40 × 20 plates, of 800 mm² or drawn as open lines, circles of radius 4 and 20 (50.27 and 1256.64 mm²), and
+    // the Trapezoid starter, 40 along the bottom and 24 along the top, 20 high (640 mm²).)
     // (22 December 2026, what a loft follows: ten sketches of eight kept files added, recorded from the nodes and checked by
     // hand: squares of 20 mm, 400 mm²; circles of radius 5, 6 and 4, 25π, 36π and 16π; and a quarter arc of radius 40, open.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");

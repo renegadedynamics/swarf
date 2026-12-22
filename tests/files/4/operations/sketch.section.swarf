@@ -1,0 +1,64 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "effbrrrkvq",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "ckzxpp9888",
+      "operation": "sketch.section",
+      "arguments": {
+        "shape": {
+          "node": "effbrrrkvq"
+        },
+        "plane": {
+          "call": "plane.offset",
+          "arguments": {
+            "plane": {
+              "plane": "XY"
+            },
+            "distance": {
+              "number": 5,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

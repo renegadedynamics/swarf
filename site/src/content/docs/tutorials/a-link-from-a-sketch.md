@@ -13,7 +13,7 @@ A sketch is drawn on a plane, XY unless you choose another, in millimetres, with
 
 ## The outline
 
-The palette has **starter sketches**: a Rectangle, a Circle, a Polygon, a Slot and a Rounded rectangle. Each is a
+The palette has **starter sketches**: a Rectangle, a Circle, a Polygon, a Slot, a Rounded rectangle and a Trapezoid. Each is a
 **Sketch** node holding the shape, already finished: held in place, centred on the sketch's origin, and sized by
 **named dimensions** you can change. (A plain **Sketch** starts empty, for a shape of your own.)
 

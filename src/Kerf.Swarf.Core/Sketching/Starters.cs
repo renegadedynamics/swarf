@@ -5,7 +5,7 @@ namespace Kerf.Swarf.Core.Sketching;
 
 /// <summary>
 /// The shapes a sketch starts from (docs/sketch-nodes.md, part 3), in the drawing's text form: a rectangle, a circle, a
-/// polygon, a slot and a rounded rectangle. <see cref="Lines(string, IReadOnlyList{Point2D}, Func{string, string}, string, int, bool)"/>
+/// polygon, a slot, a rounded rectangle and a trapezoid. <see cref="Lines(string, IReadOnlyList{Point2D}, Func{string, string}, string, int, bool)"/>
 /// draws one where sketch mode's clicks put it, held in shape (joined, square, tangent) but not placed or sized;
 /// the starters (<see cref="Rectangle"/> and the rest) are whole drawings, fully constrained, centred on the sketch's own
 /// origin (D11 of docs/format-4.md: held to it by name, where they had a construction point fixed at (0, 0)), their sizes
@@ -14,7 +14,7 @@ namespace Kerf.Swarf.Core.Sketching;
 public static class Starters
 {
     /// <summary>The starters, by what the palette calls them.</summary>
-    public static readonly IReadOnlyList<string> Kinds = ["Rectangle", "Circle", "Polygon", "Slot", "Rounded rectangle"];
+    public static readonly IReadOnlyList<string> Kinds = ["Rectangle", "Circle", "Polygon", "Slot", "Rounded rectangle", "Trapezoid"];
 
     private static string N(double x) => (Math.Round(x, 3) + 0.0).ToString("0.###", CultureInfo.InvariantCulture); // + 0.0: never "-0"
 
@@ -222,6 +222,27 @@ public static class Starters
         return string.Join('\n', lines);
     }
 
+    /// <summary>
+    /// A trapezoid, the same both sides, centred: <c>width</c> along the bottom, <c>topWidth</c> along the top (more than the
+    /// width makes it wider at the top) and <c>height</c>. Its top line is <c>top</c>, so the top's length can't be too.
+    /// </summary>
+    public static string Trapezoid(double width = 40, double topWidth = 24, double height = 20)
+    {
+        // Lines has no trapezoid: sketch mode has no tool for one, so it is drawn here alone. What keeps it the same both
+        // sides is a line up its middle, one the maker can see, from the middle of the bottom to the middle of the top.
+        Point2D[] corners = [new(-width / 2, -height / 2), new(width / 2, -height / 2), new(topWidth / 2, height / 2), new(-topWidth / 2, height / 2)];
+        string[] sides = ["bottom", "right", "top", "left"];
+        var lines = sides.Select((side, i) => $"line {side} {P(corners[i])} {P(corners[(i + 1) % 4])}").ToList();
+        lines.AddRange(sides.Select((side, i) => $"coincident {side}.end {sides[(i + 1) % 4]}.start"));
+        lines.AddRange([
+            $"line middle {P(new(0, -height / 2))} {P(new(0, height / 2))} construction",
+            "horizontal bottom", "horizontal top", "vertical middle", "midpoint middle.start bottom", "midpoint middle.end top",
+            .. CentreLines, "midpoint centre middle",
+            $"width: length bottom = {N(width)} mm", $"topWidth: length top = {N(topWidth)} mm", $"height: length middle = {N(height)} mm",
+        ]);
+        return string.Join('\n', lines);
+    }
+
     /// <summary>A starter by its kind, at its usual sizes (a polygon of so many sides).</summary>
     public static string Of(string kind, int sides = 6) => kind switch
     {
@@ -230,6 +251,7 @@ public static class Starters
         "Polygon" => Polygon(sides),
         "Slot" => Slot(),
         "Rounded rectangle" => RoundedRectangle(),
+        "Trapezoid" => Trapezoid(),
         _ => throw new ArgumentException($"There's no starter sketch called {kind}.", nameof(kind)),
     };
 }

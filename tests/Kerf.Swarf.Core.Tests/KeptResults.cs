@@ -50,9 +50,10 @@ internal static class KeptResults
         public static readonly Rules Exported = new(_ => true, m => (m.ContainingType?.Name, m.Name) is ("Warned", "Kept") or ("Checks", "Ask"));
 
         /// <summary>Swarf's own code's joins (a shape's or a part's <c>Add</c>), kept as the exported program's are, or made the
-        /// node's value (<c>Results.From</c>).</summary>
+        /// node's value (<c>Results.From</c>). <c>Warned.Value</c> hands what it is given to <c>Warned.Kept</c>: found by reading
+        /// it in the exported program, and named here, where its file isn't read.</summary>
         public static readonly Rules Joins = new(m => m.Name == "Add",
-            m => (m.ContainingType?.Name, m.Name) is ("Warned", "Kept") or ("Checks", "Ask") or ("Results", "From"))
+            m => (m.ContainingType?.Name, m.Name) is ("Warned", "Kept") or ("Warned", "Value") or ("Checks", "Ask") or ("Results", "From"))
         {
             KeepsLater = m => (m.ContainingType?.Name, m.Name) is ("Warned", "Keep") or ("Warned", "KeepOnce") or ("Notice", "Of") or ("ErrorValue", "From"),
         };

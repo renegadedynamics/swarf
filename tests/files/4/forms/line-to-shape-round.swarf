@@ -1,0 +1,113 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "5z2zex4ryx",
+      "operation": "sketch.drawn",
+      "arguments": {
+        "plane": {
+          "plane": "XZ"
+        }
+      },
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "g4pfi6uwue",
+              "name": "a",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    30,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "jjebfzrdn4",
+              "name": "b",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    30,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    30,
+                    20
+                  ]
+                }
+              }
+            },
+            {
+              "id": "rwsdr8whbj",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "g4pfi6uwue"
+                }
+              }
+            },
+            {
+              "id": "9v8pz2498i",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "jjebfzrdn4"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gvkgkndqek",
+      "operation": "sketch.line-to-shape",
+      "arguments": {
+        "sketch": {
+          "node": "5z2zex4ryx"
+        },
+        "width": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "corners": {
+          "choice": "round"
+        },
+        "ends": {
+          "choice": "round"
+        }
+      }
+    }
+  ]
+}

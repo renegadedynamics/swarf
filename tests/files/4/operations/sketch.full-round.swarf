@@ -1,0 +1,57 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "7h2eeepkcg",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "base"
+        }
+      }
+    },
+    {
+      "id": "8dtb75wuzm",
+      "operation": "sketch.full-round",
+      "arguments": {
+        "edge": {
+          "select": "edges",
+          "of": {
+            "node": "7h2eeepkcg"
+          },
+          "steps": "unset",
+          "expect": "unset"
+        }
+      }
+    }
+  ]
+}

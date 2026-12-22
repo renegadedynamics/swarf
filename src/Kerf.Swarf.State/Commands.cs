@@ -1345,7 +1345,7 @@ public static partial class Commands
             // A selection is of its selector's shape (D4): the one reference there is to follow.
             Selector selector => SolidBehind(graph, registry, at, selector.Of, depth + 1),
             // A plane made of a face (D10): the solid behind the face.
-            Call c when PlaneArguments.Through(c.Operation) is { } input && c.Arguments.TryGetValue(input, out var face) => SolidBehind(graph, registry, at, face, depth + 1),
+            Call c when PlaneArguments.Through(c.Operation, c.Arguments) is { } input && c.Arguments.TryGetValue(input, out var face) => SolidBehind(graph, registry, at, face, depth + 1),
             NodeReference r when graph.Find(r.Node) is { } place && Flow.TakesFrom(place.Node.Operation) && References.Holds(graph, r.Node, at) => Owner(r.Node),
             NodeReference r when graph.Find(r.Node) is not null => SolidOf(r.Node),
             _ => null,
@@ -1395,7 +1395,7 @@ public static partial class Commands
             }
 
             // A sketch placed on a face, a plane made of one, a work plane: the solid behind the face (D10).
-            return PlaneArguments.Through(node.Operation) is { } input && node.Arguments.TryGetValue(input, out var face) ? SolidBehind(graph, registry, source, face, depth + 1) : null;
+            return PlaneArguments.Through(node.Operation, node.Arguments) is { } input && node.Arguments.TryGetValue(input, out var face) ? SolidBehind(graph, registry, source, face, depth + 1) : null;
         }
     }
 
@@ -2029,6 +2029,16 @@ public static partial class Commands
                 {
                     arguments.Add((p.Name, Literals.Of(d)));
                 }
+            }
+
+            // An input the picks fill that only a choice brings into use (a Project's faces, while it draws the whole solid):
+            // the choice is made too, or the picks would be written in and do nothing. Where an input always in use takes
+            // them as well, that is the one they were meant for, and the choice stays as it starts.
+            var filled = op.Parameters.Where(p => arguments.Any(a => a.Item1 == p.Name && ReferenceEquals(a.Item2, selector))).ToList();
+            if (filled.Count > 0 && filled.All(p => p.OnlyWhen is not null) && filled[0].OnlyWhen is { Unless: false, Options: [var option, ..] } when)
+            {
+                arguments.RemoveAll(a => a.Item1 == when.Choice);
+                arguments.Add((when.Choice, new Literal(new ChoiceValue(option))));
             }
 
             node = Node.Create(op.Id, op.Version, [.. arguments]);

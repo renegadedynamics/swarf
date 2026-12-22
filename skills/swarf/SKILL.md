@@ -374,6 +374,20 @@ radius left = 8 mm                            # or a value written here
   face or several that join edge to edge, cut along where they are and reaching right through the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
   Symmetric; or `To one side`, every face the way the axis `towards` points, Z unless given, or `To the other side`, against it).
+- **Shapes from sketches:** `sketch.round-corners` (radius) and `sketch.chamfer-corners` (length) do every corner;
+  `sketch.full-round` (`edge`: one edge of a sketch, by a selector; `hollow` scoops it) rounds an end right across;
+  `sketch.hull` goes round everything in the sketch, points too; `sketch.line-to-shape` (width, the whole of it; `corners`
+  and `ends`, `Sharp`/`Flat` or `Round`) makes bands of its lines and curves, open or closed, for ribs and channels;
+  arcs may bend tighter than half the width, a spline that does is refused with the width that works
+  (`swarf.band-bend-too-tight`), over 2000 lines and curves, or a band with over 2000 holes, are refused (`swarf.band-too-many-lines`), and
+  `swarf.sharp-corner-long` says a narrow corner runs on far, `Round` stops it;
+  `sketch.superellipse` (width, height, order, plane) is a squircle.
+- **Sketches from solids:** `sketch.section` (shape, plane: a new one's goes through the middle; the cut as faces on the
+  plane, holes as holes; `swarf.section-misses` says how far off the plane is, `swarf.section-touches` that it only
+  grazes, `swarf.section-along-face` warns that it lies along a step's face, where the wider side is given); `sketch.project`
+  (what is seen looking straight at `plane`: `of` `The whole solid` with `shape`, `Faces` with `faces` or `Edges` with
+  `edges`, selectors; `gives` `Filled shape`, the shadow, or `Lines`, every edge, hidden ones too). Neither changes the
+  solid.
 - **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an
   Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), a
   step that does nothing (a Cut that removes nothing, `swarf.cut-nothing`; a Join whose tool lies wholly inside the
@@ -460,10 +474,16 @@ radius left = 8 mm                            # or a value written here
   warns (`swarf.hole-cuts-behind`). Drill from the outside, or use a cylinder and a Cut there.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down, plane) gives the letters as a sketch: give it a face as its `plane` and extrude it with `result=Join` to
-  emboss, or `result=Cut` to engrave.
+  emboss, or `result=Cut` to engrave. `lies=Along a path` with `path` (a sketch: an open line or one closed shape) runs it
+  along that, `across` its start, middle or end (a closed one's top), `sits` on, astride or under it, `shift` further on,
+  `reverse` from the other end, or round the inside of a closed one from its bottom; text that doesn't fit is refused
+  (`swarf.text-past-path`). Hebrew, Arabic and the like are set from left to right in the order typed, unjoined, and
+  warn (`swarf.text-right-to-left`): type them in the opposite order. A font file is brought in with the import tool, as
+  a Text in it (`source=A file`).
 - **Sketches:** every sketch is a `sketch.drawn`. Start one from a starter by name, its sizes as arguments:
   `Rectangle` (width, height), `Circle` (diameter), `Polygon` (sides, radius to its corners), `Slot` (centres, radius:
-  a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred on its origin and fully
+  a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), `Trapezoid` (width,
+  topWidth, height; the same both sides), each centred on its origin and fully
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that
   enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
   `op.extrude`, `op.revolve` (its axis, unless given, is `sketch vertical`, the sketch's own vertical: its plane's Y

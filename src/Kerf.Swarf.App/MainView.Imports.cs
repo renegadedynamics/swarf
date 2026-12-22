@@ -132,7 +132,7 @@ public sealed partial class MainView
         }
 
         var imported = await Task.Run(() => Importing.Read(file, Store.Registry));
-        if (imported is ErrorValue problem)
+        if (Importing.Unread(imported) is { } problem)
         {
             ShowMessage($"{problem.Message} Nothing was imported. ({problem.Code})");
             return;
@@ -367,7 +367,7 @@ public sealed partial class MainView
                 var file = Importing.Brought(chosen.Name, local, data, DocumentFolder,
                                              embed: Store.State.Graph.Find(id)?.Node is { } node && Importing.FileOf(node) is { IsEmbedded: true } ? true : null);
                 var worked = await Task.Run(() => Importing.Read(file, Store.Registry));
-                if (worked is ErrorValue problem)
+                if (Importing.Unread(worked) is { } problem)
                 {
                     ShowMessage($"{problem.Message} The file wasn't changed. ({problem.Code})");
                     return;
