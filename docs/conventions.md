@@ -9865,14 +9865,21 @@ rail.**
   sweep turns the profile (its own way, facing an axis or a rail), and then the holes swept are looked at along the path: one
   that isn't between where its own sections put it is refused, as are holes that can't be told apart, or that break out between
   sections (`swarf.sweep-holes`).
-- **A sweep that swells or pinches between its sections is made with a warning** (`swarf.sweep-strays`): Kerf runs one smooth
-  curve through three or more and doesn't say how it strays, so Swarf measures the solid at 15 places between each two
-  sections, by one rule: from about 100 places round it (fewer round each of many holes), how far each side is from the side
-  that faces it, through the material, across a hole, or across a gap in the profile's side. More than 5% over what the two
-  sections and a straight blend of them give there, or under it, is said, in millimetres and where. So a web or a wall is held
-  to its own thickness, never to the size of the whole. The whole profile, or a hole, that swings aside is said too, and so is
-  a solid that can't be measured.
-  A loop whose sides meet at more than 5° where it closes is warned of (`swarf.sweep-crease`).
+- **A sweep keeps between its sections.** Kerf runs one smooth curve through three or more, which swings past them: a web of
+  3, 3, 0.5, 0.5 and 3 mm came down to 0.07. So Swarf works out a way that doesn't, and there is no choice of one that does.
+  Every place on the outline goes from section to section along a cubic, with no crease at a section. Its slope there is the
+  smooth curve's own, less by one share for the whole section, and no more is taken off than it needs for one rule to hold: **the
+  distance between any two places on the outlines, holes and all, stays within 1% of what a straight blend of the two sections
+  has.** With no slope left the sweep is that blend, eased in and out, so a share that holds is always found. One share, and
+  not each place kept in range by itself (the loft's Don't bulge), because two sides each in range can still meet.
+- **Where Kerf's own curve is already that way it is kept,** as one surface along each side: a cone, or sections alike. Else each
+  stretch between two sections is swept by itself, through sections Swarf puts between them, and joined on. Its curved sides then have
+  an edge at each section, smooth across. A sweep that Kerf's one curve would fold through itself is made this way too.
+- **What was made is held to the same rule** at 15 places between each two sections, with 5% for 1%, and said where it isn't
+  (`swarf.sweep-strays`), as is a solid that can't be measured. It is a guard for where Kerf can't make a stretch, and seldom
+  met. A loop then left with its sides meeting at more than 5° where it closes is warned of (`swarf.sweep-crease`).
+- **A circle starts where the sweep has it, not where it was drawn.** Kerf joins two circles where each starts, and a rail that
+  turned one 30° from the other drew the sweep in by a twentieth. So each round outline or hole is turned about its own middle.
 - **A rail turns the profile and never stretches it.** At the start, the Sketch's own X points at it. Which way along it runs
   doesn't matter, nor where a loop starts. It is refused with Keep facing, which answers the same question
   (`swarf.sweep-rail-and-facing`); where it meets the path (`swarf.sweep-rail-meets-path`); and where it doesn't keep beside
@@ -9882,8 +9889,8 @@ rail.**
   (`swarf.sweep-rail-spins`); an even twist, however quick, isn't.
 - **Where it is, a section must be drawn turned as the rail, or Keep facing, turns the profile there.** One drawn the same way
   round as the section before it, where the profile has turned, is made as drawn, twisting back, with a warning
-  (`swarf.sweep-section-unturned`): it may be meant, but its holes may run to one another's places. A circle about the
-  path is round whichever way it is turned, so where it starts is turned for the maker, and nothing is said.
+  (`swarf.sweep-section-unturned`): it may be meant, but its holes may run to one another's places. A round one has no way
+  round to be wrong.
 - **The node's result says what a maker can act on** (`PartValue.Figures`, which a loft's report can use too): where the
   sections are, the turn, the tilt, the tightest bend beside the profile's reach, and how far the rail is. Only with one of
   these inputs, on this node alone, in the document's unit; the assistants and the command line say the same.
