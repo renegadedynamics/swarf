@@ -14,8 +14,8 @@ draw it freely in the view, held in place by constraints.
 
 ## Starter sketches
 
-The palette has five **starter sketches**: **Rectangle**, **Circle**, **Polygon** (it asks how many sides), **Slot**
-and **Rounded rectangle**. Each is a [Sketch](/swarf/reference/operations/sketches/sketch-drawn/) node holding
+The palette has six **starter sketches**: **Rectangle**, **Circle**, **Polygon** (it asks how many sides), **Slot**,
+**Rounded rectangle** and **Trapezoid**. Each is a [Sketch](/swarf/reference/operations/sketches/sketch-drawn/) node holding
 the shape, already finished: held in place, centred on the sketch's origin, and sized by **named dimensions**
 (a rectangle's `width` and `height`, a circle's `diameter`, a slot's `centres` and `radius`). Expand it in the graph
 and change a dimension's value, or make it use a number above it, and the shape follows.
@@ -53,6 +53,9 @@ want. Construction lines may cross anything, and curves that only touch say noth
 
 [Regions](/swarf/reference/operations/curves/sketch-regions/) makes a face of every region some sketches' curves
 enclose, crossing or dividing each other, largest first. Curves that enclose nothing are named in a warning.
+
+Other nodes make a new shape of a sketch's own curves; [Shapes from a sketch](/swarf/how-to/shapes-from-a-sketch/) shows
+each: **Round corners**, **Chamfer corners**, **Full round**, **Hull** and **Line to shape**.
 
 A sketch can also be [made from a part](/swarf/how-to/make-a-sketch-from-a-part/): the cut a plane makes through it (Section),
 or its outline, faces or edges drawn on a plane (Project).

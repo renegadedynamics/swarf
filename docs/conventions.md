@@ -9638,6 +9638,21 @@ nut a row of the document's nut table, and it prints.**
 - **The exported program** runs the same code (`NutTraps`, embedded and written into the exported class, as `Threads`
   is), refusing and warning as the node does.
 
+*Proposed* (22 December 2026; [kerf-features.md](kerf-features.md), step 8): **shapes made of a sketch.** Each stays on its
+sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
+
+- **Chamfer corners** is Round corners' twin: every corner, one length, the same refusals. A corner is where two
+  curves meet at an angle; where one runs smoothly into the next (a slot's side into its end) neither does anything, and Round
+  corners, which was refused there, now rounds the rest.
+- **Trapezoid** is a starter, not a node, as the other plain shapes are: the same both sides, held so by a construction
+  line up its middle, sized by `width`, `topWidth` and `height`. Sketch mode has no tool for one.
+- **Superellipse** is a node, as no constraint can hold a sketch to that curve. What Kerf draws is measured against the
+  curve itself, and warned of past a hundredth of a millimetre.
+- **Full round** takes one edge of a sketch by a selector, which knows its sketch, so it has a lead and no base. A
+  selection of a sketch knows the sketch's plane too (`SelectionValue.Frame`).
+- **Hull** goes round everything drawn, loose points among it. **Line to shape** uses every curve, open or closed, and says
+  its corners and its ends apart. Both check what Kerf made against what was drawn (`SketchShapes`, C9).
+
 *Proposed* (22 December 2026; [kerf-features.md](kerf-features.md), step 9): **a sketch made of a solid.** **Section**
 (`sketch.section`) is the cut a plane makes, **Project** (`sketch.project`) what is seen looking straight at a plane. Both
 read the solid and carry nothing on (a lead and no base), so what is below the solid goes on using it, and both lie on
@@ -9649,7 +9664,7 @@ the plane they are given: it is the sketch's own (D10), and their faces face its
   sides of it (a step, a pocket's floor), where the section jumps, the wider side is given and **warned** of.
 - **Project** is Swarf's own work over Kerf's curves (`Projections`, C9), since Kerf's Project takes faces alone. An edge is
   dropped exactly (a tilted circle is an ellipse, a spline the spline of its dropped points); Kerf's line drawing gives
-  where a curved face turns out of sight. Two answers, each named for what it is: the **filled outline**, the shadow, where
+  where a curved face turns out of sight. Two answers, each named for what it is: the **filled shape**, the shadow, where
   a region is shade if a line of sight through it meets the shape; and **lines**, hidden ones among them, each once. An outline
   whose own lines don't lie on it is refused, never a sketch with a piece missing.
 - What Project draws is a choice (the whole solid, faces, edges) with an input for each, not one input of three kinds: the
