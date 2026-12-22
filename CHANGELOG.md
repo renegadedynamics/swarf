@@ -32,7 +32,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   Between sections, in place of Ruled.
 - **Sweep through several sections.** Further sections, under a Sweep's More options, is a List of sketches it passes through
   after the first: a duct that goes from square to round, a pipe that narrows. They are spaced along the path for you, or
-  left where you drew them. Holes are kept, and a sweep that bulges or pinches between its sections says so.
+  left where you drew them. Holes are kept, and a sweep that swells or pinches between its sections says where and by how much.
 - **Turn a sweep to face a rail**, a second curve beside the path: a twisted bar, a handrail that stays level. A rail that
   isn't beside the whole path, or meets it, is refused or warned of.
 - **Such a sweep says what it did**, under Result: where its sections are, how far it turned and tilted, how the tightest bend
@@ -51,7 +51,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Changed
 
-- **An input that may be left out can be taken away again**: choose Not given in its list (a Sweep's Keep facing, for one).
+- **An input that may be left out can be taken away again**: choose Not given in its list (a Sweep's Keep facing, an
+  STL's unit), or empty a number's box (a reference image's distance).
 - The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
 - **A solid stored inside out in a FreeCAD document** is turned round and said, as in a BREP. It was left out. (Kerf turns
   a STEP's round itself as it reads it, and doesn't say so.)

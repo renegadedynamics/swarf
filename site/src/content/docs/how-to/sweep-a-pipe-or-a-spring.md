@@ -77,13 +77,14 @@ A sweep can pass through more sketches after the first, such as a duct that goes
 4. Add a **Sweep**. Set its Path to the arc and its Sketch to the square. Open **More options** and choose the List as its
    **Further sections**.
 
-You should see a duct that starts 20 mm square and ends 16 mm round. With Profile at **At the start**, draw each section about
-the origin: the last goes to the path's end and the rest are spaced evenly along it. With **Where it is**, put each across
+You should see a duct that starts 20 mm square and ends 16 mm round. With Profile at **At the start**, draw each section on
+XY, about the origin: the last goes to the path's end and the rest are spaced evenly along it. With **Where it is**, put each across
 the path yourself, the first at its start and the last at its end.
 
 Each section is one shape, and all have the same number of holes. The path must have no sharp corner, so round any first.
-Through three sections or more the sweep runs in one smooth curve, so it can swing past them where they change quickly; the
-Sweep then warns you, saying where.
+Through three sections or more the sweep runs in one smooth curve, so it can swell, pinch or swing past them where they change
+quickly; the Sweep then warns you, saying where and by how much. Between just two sections, on a path that isn't a loop,
+it runs straight.
 
 ## Turn the profile to face a rail
 
@@ -114,6 +115,9 @@ far the profile reaches towards its inside, and how near the rail comes.
 - **"The path starts … before the first section" or "The sections aren't in order along the path":** with **Where it is**, put
   the first section at the path's start and the last at its end, and the list in the order the path meets them. Or use **At the
   start**.
+- **"The sections are drawn at different heights":** with **At the start**, the path says where each goes, so draw them all on
+  XY. To put them where you drew them, choose **Where it is**.
+- **"Between sections 2 and 3 the sweep swells":** add a section between those two, or make them change more gradually.
 - **"The Rail doesn't run beside the whole path":** the rail stops short, runs past, or drifts ahead of the path. Make it a copy of the
   path moved square to it.
 
