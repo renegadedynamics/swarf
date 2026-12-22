@@ -215,14 +215,16 @@ proportions, not sizes: scale it from one size you know. Say which sizes came fr
 description, and which you estimated.
 
 A file the maker has (a supplier's STEP, an STL, a logo's SVG, a laser DXF) comes in with **`swarf import FILE SOURCE`**
-(the `import` tool): STEP as solids, STL or 3MF as a mesh (not a solid: read its health in the reply; `mesh.solid` makes
-a sound one a solid, each of a 3MF's named bodies its own), SVG or DXF as a sketch at true size, and a PNG or JPEG as a
-reference image to draw over (`import.image`; never part of the model; scale it with `scale=points` and its two points'
-pixels `from-x`, `from-y`, `to-x`, `to-y` and the true `distance`). An STL says no unit: ask the maker; never guess,
-as a unit given is taken as the maker's and nothing warns of it. Give their answer with `--units mm|cm|m|in` (the
-tool's `units`); without it the mesh is read as millimetres and warned (`swarf.mesh-unit-assumed`). Read every warning
-in the reply (a unit assumed, what was left out, a picture not yet scaled) and tell the maker; where an STL's size looks
-25.4 or 10 times wrong, say so and ask, never change its unit yourself.
+(the `import` tool): STEP or BREP as solids, STL, 3MF or glTF (`.glb`) as a mesh (not a solid: read its health in the
+reply; `mesh.solid` makes a sound one a solid, each of a 3MF's or a glTF's named bodies its own), SVG or DXF as a sketch
+at true size, and a PNG or JPEG as a reference image to draw over (`import.image`; never part of the model; scale it
+with `scale=points` and its two points' pixels `from-x`, `from-y`, `to-x`, `to-y` and the true `distance`). A BREP says
+no unit or names and is read as millimetres; a glTF is in metres, and a size far from a part's is warned of
+(`swarf.import-gltf-size`). An STL says no unit: ask the maker; never guess, as a unit given is taken as the maker's and
+nothing warns of it. Give their answer with `--units mm|cm|m|in` (the tool's `units`); without it the mesh is read as
+millimetres and warned (`swarf.mesh-unit-assumed`). Read every warning in the reply (a unit assumed, what was left out,
+a picture not yet scaled) and tell the maker; where an STL's size looks 25.4 or 10 times wrong, say so and ask, never
+change its unit yourself.
 
 ## Keeping the graph tidy
 
@@ -465,7 +467,7 @@ radius left = 8 mm                            # or a value written here
   enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
   `op.extrude`, `op.revolve` (its axis, unless given, is `sketch vertical`, the sketch's own vertical: its plane's Y
   through its origin, on whatever plane the sketch is, a slanted face too, and it follows the sketch if its plane
-  changes; `sketch horizontal` is its X; draw the profile to one side of it, or give a fixed axis, `Z`), or `op.loft` (a `value.list` of sketches drawn at their heights, each `plane` `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). A sketch is drawn on its `plane` (XY unless given:
+  changes; `sketch horizontal` is its X; draw the profile to one side of it, or give a fixed axis, `Z`), or `op.loft` (a `value.list` of sketches drawn at their heights, each `plane` `XY + 15 mm` and so on, `between` `Smooth`, `Don't bulge` or `Straight`; every section the same number of holes; the first or last item may be a `value.vector`, which closes it to a point. `start` and `end`, not with Straight: `Free`, `Square to the section` (`start-taper`, positive leans in), `Along a direction` (`start-direction`), or `Carry on faces` / `Carry on faces, curvature too` with `start-faces=faces(@box: .GroupBy(Axis.Z)[1])`, the faces beside that section, never the one it is drawn on; `start-weight` for how far it goes on that way). A sketch is drawn on its `plane` (XY unless given:
   `plane=XZ`, `plane=XY + 5 mm`, or a flat face); `sketch.place` puts a finished one on another plane. On a face it
   lands by Swarf's frame: its origin the model's origin dropped onto the face, X along the model's X on a face nearer flat
   than upright, else Y up the model's Z; a `plane.of-face` with `origin=centre` as its plane puts its origin at the face's

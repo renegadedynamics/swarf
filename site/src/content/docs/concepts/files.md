@@ -1,6 +1,6 @@
 ---
 title: Files
-description: The .swarf file keeps your graph; exports give C# code, STL and 3MF for printing, and STEP for other CAD programs.
+description: The .swarf file keeps your graph; exports give C# code, STL and 3MF for printing, glTF to show it, and STEP and BREP for other CAD programs.
 sidebar:
   order: 9
 ---
@@ -172,7 +172,7 @@ graph.
 
 ## Exporting for printing, cutting and other CAD
 
-The palette has five more exports. A mesh or STEP writes the **selected node's** solid (or, for STEP, its sketch), and a
+The palette has seven more exports. A mesh, STEP or BREP writes the **selected node's** solid (or, for STEP and BREP, its sketch), and a
 selected group or list writes what the view shows for it; with no such node selected, it writes the **graph's
 result**, its last top-level node, as the C# export returns. SVG and DXF write the selected sketch, or the one flat
 face picked. The banner says which node it wrote, and what the file holds. A body hidden in the view is left out, and
@@ -183,6 +183,8 @@ that is said.
 | **Export as 3MF…** | 3D printing | A mesh, each body its own named object, with its units recorded. Needs a solid. |
 | **Export as STL…** | 3D printing | A mesh of triangles, all bodies together, in millimetres. Needs a solid. |
 | **Export as STEP…** | Other CAD programs | Exact geometry, curves and all. A solid or a sketch. |
+| **Export as BREP…** | FreeCAD, build123d, CadQuery | The same exact geometry in Open CASCADE's text format, with no unit, names or colours. |
+| **Export as glTF…** | Web pages, presentations, Blender | The same triangles as a 3MF, each body with its name and a colour, in a `.glb`. Needs a solid. |
 | **Export as SVG…** | Laser and vinyl cutters, templates | A sketch's or a flat face's outline at true size, in millimetres. |
 | **Export as DXF…** | Laser cutters, other CAD programs | The same outline as lines, arcs, circles, ellipses and splines. |
 

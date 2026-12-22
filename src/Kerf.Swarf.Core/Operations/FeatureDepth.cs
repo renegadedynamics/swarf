@@ -667,8 +667,11 @@ public static class FeatureDepth
 
         private Refused OutOfTime(string named) => new(NextOutOfTime,
             $"Swarf ran out of time ({(seconds < 60 ? $"{F(seconds)} seconds" : $"{F(seconds / 60)} minutes")}) leaving out what is hidden behind the solid's overhangs on the way to the {named} face, so it was refused. Nothing was found wrong with it.",
-            (seconds < 600 ? "Choose a longer Try for (under More options): a busy computer takes longer, so the same extrusion may build when it is quiet. Or choose"
-                : "Try again when the computer is quiet, or choose") + " Up to a face and pick the face to stop at, or One way and give a distance.");
+            (seconds < 600 ? "Choose a longer Try for (under More options). A busy computer takes longer, so the same extrusion tried again when it is quiet may build. Or choose"
+                : "Try the same extrusion again when the computer is quiet; or choose") + " Up to a face and pick the face to stop at, or One way and give a distance.")
+        {
+            RanOutOfTime = true,
+        };
     }
 
     private static double Volume(System.Collections.Generic.IEnumerable<Shape> pieces) => pieces.Sum(p => ((Solid)p).Volume);

@@ -76,7 +76,8 @@ looks only at where the solid ends. Now and then Swarf can't be sure that a curv
 solid, and a warning asks you to check it.
 
 Working round overhangs may take a while on a busy solid. **Try for**, under **More options**, says how long to go on: 20
-seconds unless you choose longer. If it runs out, the node says so, and nothing is shown.
+seconds unless you choose longer. If it runs out, the node says so, and nothing is shown. A busy computer
+takes longer, so when it is quieter, press **Try again** under the error.
 
 Under **More options**, **Direction** can be **Slanted**: the extrusion leans over along an axis you choose, and its
 Distance is measured along the slant, so it stands less high than it is long.

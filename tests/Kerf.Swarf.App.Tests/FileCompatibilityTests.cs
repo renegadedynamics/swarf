@@ -880,6 +880,17 @@ public sealed class FileCompatibilityTests
         var bodies = N(BuiltIn.ImportMeshId, ("file", File("pair.3mf", threeMf)));
         yield return ("3mf-two-bodies-made-solids", Graph.Of(bodies, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(bodies.Id)))));
 
+        // The same plate as a BREP, which says no unit, its hole's edges filleted; and the pair as a glTF by Swarf's own export
+        // (metres, Y up), its bodies' names kept, each made a solid.
+        var brep = N(BuiltIn.ImportBrepId, ("file", File("plate.brep", Core.Export.ShapeExport.Write(new Part(plate), new NodeId("plate"), "plate", Core.Export.ShapeFormat.Brep, settings).Data)));
+        yield return ("brep-plate-filleted", Graph.Of(brep,
+            N("op.fillet", ("edges", new Selector(Selects.Edges, new NodeReference(brep.Id), SelectorSteps.Parse(".Where(GeomType.Circle)"), null)),
+              ("radius", new Literal(new NumberValue(1, Dimension.Length))))));
+        var glb = Core.Export.ShapeExport.Write(new Core.Export.ExportTarget(new NodeId("pair"), "pair", pair, [new("base", pair.Solids()[0]), new("lid", pair.Solids()[1])]),
+                                                 Core.Export.ShapeFormat.Gltf, settings).Data;
+        var scene = N(BuiltIn.ImportMeshId, ("file", File("pair.glb", glb)));
+        yield return ("glb-two-bodies-made-solids", Graph.Of(scene, N(BuiltIn.MeshSolidId, ("mesh", new NodeReference(scene.Id)))));
+
         // A 3MF written as a soup (every triangle its own three points, as many programs write one), moved and turned, then
         // made a solid: its points at one place are one (C28), in the graph and the exported code alike.
         var soup = N(BuiltIn.ImportMeshId, ("file", File("soup.3mf", SoupThreeMf())));
@@ -1353,6 +1364,47 @@ public sealed class FileCompatibilityTests
             yield return ("pattern-round-a-bores-axis", Graph.Of(plate, bore, at, drilled, box, pin,
                 N("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(4)), ("axis", Faces(drilled, ".Where(GeomType.Cylinder)")),
                     ("result", Choice("join")), ("target", Ref(drilled)))));
+        }
+
+        // A loft's ends (step 12a, 22 December 2026): each way it leaves a section, a point at its end, and Don't bulge.
+        {
+            static Node At(Node sketch, double height) => N("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneAt(height)));
+            static Node Through(params Node[] items) => N("value.list").WithBlocks(Block.Of("items", items));
+            static Argument PlaneAt(double height) => height == 0 ? new Literal(PlaneValue.Named("XY")!)
+                : new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XY")!)), ("distance", Mm(height))));
+            static Node Tip(double x, double z) => N("value.vector", ("x", Mm(x)), ("y", Mm(0)), ("z", Mm(z)));
+            static Node Round(double diameter) => Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(diameter));
+
+            var box = N("part.box", ("length", Mm(20)), ("width", Mm(20)), ("height", Mm(10)));
+            var square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+            var disc = Round(10);
+            var through = Through(At(square, 10), At(disc, 30));
+            yield return ("loft-carrying-on-a-boxs-sides", Graph.Of(box, square, disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("tangent")),
+                ("start-faces", Faces(box, ".GroupBy(Axis.Z)[1]")), ("start-weight", Plain(1.5)), ("result", Choice("join")), ("target", Ref(box)))));
+
+            var ball = N("part.sphere", ("diameter", Mm(20)), ("align", Choice("centre")));
+            var ring = Round(16);
+            disc = Round(10);
+            through = Through(At(ring, 6), At(disc, 20));
+            yield return ("loft-carrying-on-a-balls-curvature", Graph.Of(ball, ring, disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("curvature")),
+                ("start-faces", Faces(ball, "")), ("try-for", Choice("2-minutes")), ("result", Choice("join")), ("target", Ref(ball)))));
+
+            square = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+            disc = Round(10);
+            through = Through(At(square, 0), At(disc, 30));
+            yield return ("loft-square-with-a-taper-and-along-a-direction", Graph.Of(square, disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("square")),
+                ("start-taper", new Literal(new NumberValue(10, Dimension.Angle))), ("end", Choice("along")), ("end-direction", new Literal(AxisValue.Named("Z")!)), ("end-weight", Plain(0.5)))));
+
+            disc = Round(20);
+            through = Through(At(disc, 0), Tip(3, 20));
+            yield return ("loft-to-a-point", Graph.Of(disc, through, N("op.loft", ("sections", Ref(through)))));
+            disc = Round(20);
+            through = Through(Tip(0, -20), At(disc, 0));
+            yield return ("loft-from-a-rounded-nose", Graph.Of(disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("square")))));
+
+            var (wide, narrow) = (Round(20), Round(6));
+            through = Through(At(wide, 0), At(wide, 20), At(narrow, 24));
+            yield return ("loft-that-doesnt-bulge", Graph.Of(wide, narrow, through, N("op.loft", ("sections", Ref(through)), ("between", Choice("no-bulge")))));
         }
 
         {
@@ -2085,6 +2137,30 @@ public sealed class FileCompatibilityTests
             yield return ("plane-between-faces-not-parallel", Graph.Of(box, N("plane.between", ("faces", Faces(box, ".Numbered(0, 2)")))));
             box = Box();
             yield return ("plane-between-one-face", Graph.Of(box, N("plane.between", ("faces", Faces(box, ".GroupBy(Axis.Z).Last()")))));
+
+            // A loft's ends (step 12a): faces its section isn't beside, too heavy a weight, a point asked to carry on faces.
+            {
+                static Node At(Node sketch, double height) => N("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneAt(height)));
+                static Node Through(params Node[] items) => N("value.list").WithBlocks(Block.Of("items", items));
+                static Argument PlaneAt(double height) => height == 0 ? new Literal(PlaneValue.Named("XY")!)
+                    : new Call("plane.offset", 1, Node.Args(("plane", new Literal(PlaneValue.Named("XY")!)), ("distance", Mm(height))));
+                box = Box();
+                var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
+                var through = Through(At(disc, 10), At(disc, 30));
+                yield return ("loft-off-its-faces", Graph.Of(box, disc, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("tangent")),
+                    ("start-faces", Faces(box, ".GroupBy(Axis.Z)[1]")))));
+
+                var sheet = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Rectangle(20, 20));
+                through = Through(At(sheet, 0), At(sheet, 20));
+                yield return ("loft-too-heavy-a-weight", Graph.Of(sheet, through, N("op.loft", ("sections", Ref(through)), ("start", Choice("square")),
+                    ("start-taper", new Literal(new NumberValue(60, Dimension.Angle))), ("start-weight", Count(10)))));
+
+                box = Box();
+                disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10));
+                through = Through(At(disc, 0), N("value.vector", ("x", Mm(0)), ("y", Mm(0)), ("z", Mm(20))));
+                yield return ("loft-carrying-on-at-a-point", Graph.Of(box, disc, through, N("op.loft", ("sections", Ref(through)), ("end", Choice("tangent")),
+                    ("end-faces", Faces(box, ".GroupBy(Axis.Z)[1]")))));
+            }
 
             // An axis along no direction.
             yield return ("axis-along-no-direction", Graph.Of(N("axis.along", ("point", By(0)), ("direction", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0)))));

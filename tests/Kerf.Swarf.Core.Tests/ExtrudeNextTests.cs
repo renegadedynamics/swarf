@@ -16,7 +16,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// first leaves it, from inside), or to where its line leaves it for good, whatever stands in the way of only some of them.
 /// Every volume is worked out by hand, or from the boxes' own figures, and made in the graph and in the C# it exports.
 /// </summary>
-[Kerf.Swarf.Tests.RunsLong(60, "Each case is cut in the graph and again in its code: 35 s in all, 1 min on a loaded machine (22 December 2026).")]
+[Kerf.Swarf.Tests.RunsLong(80, "One case runs a 20 s limit out, and each other is cut in the graph and again in its code: 1 min in all, more on a loaded machine (22 December 2026).")]
 public sealed class ExtrudeNextTests
 {
     private const string Next = BuiltIn.UpToNextFace, LastFace = BuiltIn.UpToLastFace;
@@ -203,7 +203,8 @@ public sealed class ExtrudeNextTests
         var (profile, solid) = PastABall();
         var refused = Assert.Throws<Refused>(() => FeatureDepth.UpToNext(profile, solid, false, false, out _, seconds: 0));
         Assert.Equal(FeatureDepth.NextOutOfTime, refused.Code);
-        Assert.Contains("Try for", refused.Try, StringComparison.Ordinal);
+        Assert.Contains("Choose a longer Try for", refused.Try, StringComparison.Ordinal);
+        Assert.True(refused.RanOutOfTime && ErrorValue.Of(refused).RanOutOfTime); // so it is never remembered as the node's result (RanOutOfTimeTests)
         // With time to spare, the time is no part of the answer.
         var (some, more) = (FeatureDepth.UpToNext(profile, solid, false, false, out _, seconds: 60), FeatureDepth.UpToNext(profile, solid, false, false, out _, seconds: 600));
         Assert.Equal(some.Volume, more.Volume);
@@ -218,11 +219,53 @@ public sealed class ExtrudeNextTests
         }
     }
 
+    // Three thin tubes crossing: Kerf took over four minutes to cut what they hide, so 20 seconds is too short on any computer.
+    private static Part CrossedTubes()
+    {
+        static Part Tube(double radius, double height, Vector3D about, double turn, double x, double y, double z) =>
+            (new Part(new Kerf.Modeling.Cylinder(radius + 1, height)) - new Part(new Kerf.Modeling.Cylinder(radius, height)))
+                .Rotated(new Axis3D(Point3D.Origin, new Direction3D(about)), Angle.FromDegrees(turn)).Moved(Placement.Translation(x, y, z));
+        return Tube(5.4258625020393465, 13.420969178630491, new(-0.6864058658796485, 0.43537997796349365, -0.5824871346858383), 90, -2.3292928609667776, 5.398062958101772, 27.058566007324757)
+            + Tube(3.026460228500171, 5.426499859162839, new(0.8546216102138192, -0.43912713839810086, 0.27710875063381507), 231.298034913511, 1.981055435715735, 7.814140900882958, 21.88299958123034)
+            + Tube(6.163580387441246, 9.660554019576196, new(0.48558864066957996, 0.8002925783809031, 0.3517605166034355), 90, 5.053952118872642, -4.683070002441793, 20.569790659737677);
+    }
+
+    [Fact]
+    public async Task An_extrude_that_runs_out_isnt_worked_out_again_for_an_edit_elsewhere()
+    {
+        // The node itself, at the shortest a maker can give it.
+        var solid = new PartValue(CrossedTubes());
+        var registry = new Registry(BuiltIn.All.Append(new Operation
+        {
+            Id = "test.tubes", DisplayName = "Tubes", Category = "Test", NameStem = "tubes", Parameters = [],
+            Output = ValueKind.Part, Chain = Chain.None, Export = _ => "null", Evaluate = _ => solid,
+        }));
+        var evaluator = new Evaluation.Evaluator(registry);
+        var (outer, inner, tubes) = (Disc(7), Disc(3), Node("test.tubes"));
+        var ring = Node("op.cut", ("target", Ref(outer)), ("tool", Ref(inner)));
+        var above = Node("sketch.place", ("sketch", Ref(ring)), ("plane", PlaneOf("XY", 60)));
+        var up = Node("op.extrude", ("profile", Ref(above)), ("extent", Choice(LastFace)), ("result", Choice("cut")), ("target", Ref(tubes)));
+        var elsewhere = Node("value.number", ("value", Plain(1)));
+        async Task<ErrorValue> Run(double n) => Assert.IsType<ErrorValue>((await evaluator.Evaluate(
+            Graph.Of(outer, inner, ring, above, tubes, up, elsewhere.WithArgument("value", Plain(n))), TestContext.Current.CancellationToken))[up.Id]);
+
+        var error = await Run(1);
+        Assert.Equal(FeatureDepth.NextOutOfTime, error.Code);
+        Assert.True(error.RanOutOfTime);
+        var worked = evaluator.Computations;
+        Assert.Equal(error, await Run(2));
+        Assert.Equal(worked + 1, evaluator.Computations); // the number alone
+    }
+
     [Fact]
     public async Task How_long_to_try_for_is_a_choice_the_code_keeps()
     {
         var ball = Ball(6);
         var nodes = To(Next, Square(0), "new", Under(ball, Moved(ball, 0, 0, 15)));
+        // One definition, a Loft's and an Extrude's.
+        var (extrude, loft) = (Registry.Default["op.extrude"].Parameter("try-for")!, Registry.Default["op.loft"].Parameter("try-for")!);
+        Assert.Equal(loft.Choices!.Select(c => (c.Key, c.Name)), extrude.Choices!.Select(c => (c.Key, c.Name)));
+        Assert.Equal((loft.DisplayName, loft.Default, loft.Tucked), (extrude.DisplayName, extrude.Default, extrude.Tucked));
         Assert.DoesNotContain("seconds:", Export.CSharpExport.Export(Linked(nodes)), StringComparison.Ordinal);
         nodes[^1] = nodes[^1].WithArgument("try-for", Choice("2-minutes"));
         Assert.Contains(", seconds: 120", Export.CSharpExport.Export(Linked(nodes)), StringComparison.Ordinal);

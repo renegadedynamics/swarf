@@ -27,13 +27,6 @@ public static partial class BuiltIn
     /// proposed, 22 December 2026).</summary>
     public const string UpToNextFace = "up-to-next";
 
-    // How long leaving out what an overhang hides may take, in seconds, by the choice's key: the choice a Loft gives.
-    private const string ShadowTry = "20-seconds";
-    private static readonly IReadOnlyDictionary<string, double> ShadowTimes =
-        new Dictionary<string, double>(StringComparer.Ordinal) { [ShadowTry] = FeatureDepth.ShadowSeconds, ["2-minutes"] = 120, ["10-minutes"] = 600 };
-
-    private static ChoiceOption[] ShadowTries => [new(ShadowTry, "20 seconds"), new("2-minutes", "2 minutes"), new("10-minutes", "10 minutes")];
-
     /// <summary>The Extent that goes to where a solid ends for good (proposed, 22 December 2026).</summary>
     public const string UpToLastFace = "up-to-last";
 
@@ -118,13 +111,8 @@ public static partial class BuiltIn
                                 "side the profile faces, whichever way the axis points, and a negative distance goes the other way. It must cross the " +
                                 "profile's plane.",
             },
-            ChoiceOf("try-for", "Try for", ShadowTries, ShadowTry) with
-            {
-                OnlyWhen = new UsedWhen("extent", [UpToNextFace, UpToLastFace]), Tucked = true,
-                Documentation = "How long Swarf may take to leave out what is hidden behind the solid's overhangs. Most take a moment, and a solid with none " +
-                                "takes none of it. One that runs out is refused, never shown unfinished; a busy computer takes longer, so try for longer " +
-                                "if an extrusion that built is refused.",
-            },
+            TryForInput(new UsedWhen("extent", [UpToNextFace, UpToLastFace]),
+                "Swarf may take to leave out what is hidden behind the solid's overhangs", "an extrusion"),
             new Parameter("taper", "Taper", ValueKind.Number)
             {
                 // Kerf tapers no extrusion that ends on a solid's next or last face, so there it is hidden, never ignored.
@@ -316,7 +304,7 @@ public static partial class BuiltIn
     private static Value UpToNext(Inputs i, IReadOnlyList<Face> faces, bool last, Vector3D? along)
     {
         var solid = i.Given("of") ? i.Part("of") : i.Given("target") ? i.Part("target") : FeatureDepth.NoSolid();
-        var made = FeatureDepth.UpToNext(faces, solid, last, Into(i), out var doubt, along, ShadowTimes[i.Choice("try-for")]);
+        var made = FeatureDepth.UpToNext(faces, solid, last, Into(i), out var doubt, along, TryForSeconds(i));
         var result = Combined(i, "extrusion", made);
         return doubt is null || result is ErrorValue ? result : result with
         {
@@ -336,8 +324,7 @@ public static partial class BuiltIn
         if (extent is UpToNextFace or UpToLastFace)
         {
             var solid = e.Given("of") ? e["of"] : Into(e) || (e.Literal("result") as ChoiceValue)?.Choice == "join" ? e["target"] : "FeatureDepth.NoSolid()";
-            var limit = ShadowTimes[(e.Literal("try-for") as ChoiceValue)?.Choice ?? ShadowTry];
-            var seconds = limit == FeatureDepth.ShadowSeconds ? "" : $", seconds: {Results.CSharp(limit)}";
+            var seconds = TryForSeconds(e) is { } limit ? $", seconds: {limit}" : "";
             return Combined(e, "extrusion", $"FeatureDepth.UpToNext({faces}, {solid}, {(extent == UpToLastFace ? "true" : "false")}, {into}{along}{seconds})");
         }
 

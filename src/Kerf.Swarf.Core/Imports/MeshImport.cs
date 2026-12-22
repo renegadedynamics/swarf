@@ -8,7 +8,7 @@ using static System.FormattableString;
 namespace Kerf.Swarf.Core.Imports;
 
 /// <summary>
-/// An STL file as a mesh (the roadmap's "STL as a mesh to work against, with a report of its health"): read by Kerf, binary
+/// An STL file as a mesh, and a 3MF's or a glTF's as its bodies' (the roadmap's "STL as a mesh to work against, with a report of its health"): read by Kerf, binary
 /// or ASCII, within limits, its coincident corners merged, in the unit the maker says (STL has none), its health worked
 /// out (<see cref="MeshHealth"/>). Its solid is Kerf's (<see cref="MeshTaken"/>).
 /// </summary>
@@ -126,6 +126,11 @@ public static class MeshImport
             return ReadThreeMf(file, bytes, unit, cancellationToken);
         }
 
+        if (IsGltf(file.Name))
+        {
+            return ReadGltf(file, bytes, unit, cancellationToken);
+        }
+
         var assumed = unit is null;
         var u = Units.First(x => x.Key == (unit ?? "mm"));
         var notes = new List<Notice>();
@@ -210,7 +215,7 @@ public static class MeshImport
     /// </summary>
     public static Value ReadThreeMf(FileValue file, ReadOnlyMemory<byte> bytes, string? unit, CancellationToken cancellationToken = default, ThreeMfLimits? limits = null)
     {
-        ThreeMfModel model;
+        MeshFileModel model;
         try
         {
             model = ThreeMfReader.Read(bytes, file.Name, cancellationToken, limits);
@@ -220,17 +225,53 @@ public static class MeshImport
             return new ErrorValue(e.Code, e.Words) { Try = e.Try };
         }
 
+        return OfBodies(file, model, unit, "swarf.import-3mf", "A 3MF says its own unit", cancellationToken);
+    }
+
+    /// <summary>Whether a file is a glTF by its name: a <c>.glb</c>, or a <c>.gltf</c> holding its own data.</summary>
+    public static bool IsGltf(string fileName) => fileName.EndsWith(".glb", StringComparison.OrdinalIgnoreCase) || fileName.EndsWith(".gltf", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether a file holds several meshes by name, in a unit of its own (a 3MF, a glTF), and not an STL's one of no
+    /// unit: its bodies are written into exported code, and its unit is never asked.</summary>
+    public static bool HoldsBodies(string fileName) => fileName.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase) || IsGltf(fileName);
+
+    /// <summary>
+    /// A glTF file's mesh (<see cref="GltfReader"/>): each mesh its scene places a body, named as the file names it, turned Z
+    /// up and converted from metres, which glTF always is in. As a 3MF's, a Unit chosen isn't used, and that is said.
+    /// </summary>
+    public static Value ReadGltf(FileValue file, ReadOnlyMemory<byte> bytes, string? unit, CancellationToken cancellationToken = default, GltfLimits? limits = null)
+    {
+        MeshFileModel model;
+        try
+        {
+            model = GltfReader.Read(bytes, file.Name, cancellationToken, limits);
+        }
+        catch (ImportException e)
+        {
+            return new ErrorValue(e.Code, e.Words) { Try = e.Try, Detail = e.Detail };
+        }
+
+        return OfBodies(file, model, unit, "swarf.import-gltf", "A glTF is always in metres", cancellationToken);
+    }
+
+    /// <summary>The bodies of a 3MF or a glTF file as read, before their points are made one: what exported code is given.</summary>
+    public static IReadOnlyList<(string Name, Triangles Mesh)> BodiesOf(FileValue file, ReadOnlyMemory<byte> bytes) =>
+        (IsGltf(file.Name) ? GltfReader.Read(bytes, file.Name, CancellationToken.None) : ThreeMfReader.Read(bytes, file.Name, CancellationToken.None)).Bodies;
+
+    // A file's bodies as a mesh: each one's points made one, its health worked out and its faults said by its name.
+    private static Value OfBodies(FileValue file, MeshFileModel model, string? unit, string code, string ownUnit, CancellationToken cancellationToken)
+    {
         var notes = new List<Notice>(model.Notes);
         if (unit is not (null or "mm"))
         {
-            notes.Add(new Notice("swarf.import-3mf-unit-ignored",
-                $"A 3MF says its own unit, so the Unit chosen ({Units.First(u => u.Key == unit).Name}) isn't used; {file.Name} was read in {model.Unit}.")
+            notes.Add(new Notice($"{code}-unit-ignored",
+                $"{ownUnit}, so the Unit chosen ({Units.First(u => u.Key == unit).Name}) isn't used; {file.Name} was read in {model.Unit}.")
             {
                 Try = "Choose Millimetres, or Scale the mesh.",
             });
         }
 
-        var said = model.Unit == "millimetres" ? "millimetres, as the file says" : $"{model.Unit}, as the file says, converted to mm";
+        var said = IsGltf(file.Name) ? "metres, as every glTF is, converted to mm" : model.Unit == "millimetres" ? "millimetres, as the file says" : $"{model.Unit}, as the file says, converted to mm";
         var bodies = new List<MeshBody>();
         foreach (var (name, read) in model.Bodies)
         {
@@ -244,7 +285,7 @@ public static class MeshImport
         var all = Triangles.Joined([.. bodies.Select(b => b.Mesh)]);
         if (FaceOf(all, cancellationToken) is not { } face)
         {
-            return new ErrorValue("swarf.import-3mf-kerf-refused", Invariant($"{file.Name}'s {all.TriangleCount:N0} triangles were read, but Kerf couldn't make a mesh of them to show."))
+            return new ErrorValue($"{code}-kerf-refused", Invariant($"{file.Name}'s {all.TriangleCount:N0} triangles were read, but Kerf couldn't make a mesh of them to show."))
             {
                 Try = "Export it again from the program that made it, or as STL.",
             };

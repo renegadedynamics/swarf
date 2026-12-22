@@ -334,10 +334,43 @@ public sealed class UiTests
         Assert.Equal("= true", Find<TextBlock>(view, "Comes.condition").Text); // wall is 10 mm
         Assert.Equal("wall > 5 mm and wall < 20 mm", Expressions.Write(view.Store.State.Graph, branch, view.Store.State.Graph[branch].Arguments["condition"]));
 
-        // A setting (a loft's Ruled) stays a tick box.
+        // A setting (a pattern's Turn with the path) stays a tick box.
+        view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.pattern-path"));
+        await Settle(view);
+        Assert.IsType<CheckBox>(view.GetVisualDescendants().OfType<Control>().First(c => c.Name == "Edit.turn"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_lofts_ends_show_what_they_need_and_an_emptied_weight_is_given_no_more()
+    {
+        var (window, view) = Open();
         view.Store.Dispatch(s => Commands.AddNode(s, view.Store.Registry, "op.loft"));
         await Settle(view);
-        Assert.IsType<CheckBox>(view.GetVisualDescendants().OfType<Control>().First(c => c.Name == "Edit.ruled"));
+        var loft = view.Store.State.Selected!.Value;
+        bool Shown(string input) => view.GetVisualDescendants().OfType<Control>().Any(c => c.Name is { } name && (name == $"Edit.{input}" || name == $"Source.{input}") && c.IsEffectivelyVisible);
+        async Task Choose(string input, string choice)
+        {
+            view.Store.Dispatch(s => Commands.SetArgument(s, loft, input, new Core.Graphs.Literal(new ChoiceValue(choice))));
+            await Settle(view);
+        }
+
+        Assert.True(Shown("start") && Shown("end"));
+        Assert.False(Shown("start-weight") || Shown("start-direction"));
+        await Choose("start", "along");
+        Assert.True(Shown("start-weight") && Shown("start-direction"));
+        Assert.False(Shown("end-weight"));
+
+        // The weight starts empty, is typed, and emptied is not given again, never nought.
+        Assert.Equal("", Find<TextBox>(view, "Edit.start-weight").Text ?? "");
+        Type(window, Find<TextBox>(view, "Edit.start-weight"), "0.5");
+        await Settle(view);
+        Assert.True(view.Store.State.Graph[loft].Arguments.ContainsKey("start-weight"));
+        Type(window, Find<TextBox>(view, "Edit.start-weight"), "");
+        await Settle(view);
+        Assert.False(view.Store.State.Graph[loft].Arguments.ContainsKey("start-weight"));
+
+        await Choose("between", "straight");
+        Assert.False(Shown("start") || Shown("end") || Shown("start-weight"));
     }
 
     [AvaloniaFact]

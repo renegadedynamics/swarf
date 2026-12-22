@@ -241,6 +241,19 @@ public static class NodeText
                 continue;
             }
 
+            // A loft's ends read only where they shape it, each with its name, as both take the same choices: "start square to
+            // the section, start weight 0.5"; and how it goes between sections only where it isn't smooth.
+            if (op.Id == "op.loft" && p.Name != "sections")
+            {
+                if (!p.IsDefault(a))
+                {
+                    var shown = Argument(graph, registry, node.Id, a, p, nameBefore);
+                    parts.Add(p.Name is "between" ? shown.ToLowerInvariant() : a is Literal { Value: ChoiceValue } ? $"{p.DisplayName.ToLowerInvariant()} {shown.ToLowerInvariant()}" : $"{p.DisplayName.ToLowerInvariant()} {shown}");
+                }
+
+                continue;
+            }
+
             // Where a primitive sits and how far an extrusion goes (D13) read only when they aren't what a new node does:
             // "Box: 30 × 20 × 10 mm, centred", "Extrude: 10 mm, symmetric".
             if ((p.Name is "align" or "extent" || op.Id == "op.chamfer" && p.Name == "kind") && p.Choices is not null && a is Literal { Value: ChoiceValue placed })

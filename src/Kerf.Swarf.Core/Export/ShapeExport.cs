@@ -16,8 +16,16 @@ public enum ShapeFormat
     /// <summary>A mesh with units and named bodies, for 3D printing (3MF).</summary>
     ThreeMf,
 
+    /// <summary>A mesh with named and coloured bodies, to show the model on a web page or in another 3D program (binary
+    /// glTF 2.0, <c>.glb</c>); in metres and Y up in the file, as glTF is.</summary>
+    Gltf,
+
     /// <summary>Exact geometry, for other CAD programs (STEP AP214).</summary>
     Step,
+
+    /// <summary>Exact geometry in Open CASCADE's own text format, for FreeCAD and other programs built on it (BREP): the
+    /// shapes alone, with no unit, name or colour.</summary>
+    Brep,
 
     /// <summary>A sketch's or a flat face's outline at true size, for laser and vinyl cutters (SVG).</summary>
     Svg,
@@ -33,7 +41,7 @@ public enum ShapeFormat
 /// </summary>
 public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<Notice> Warnings)
 {
-    /// <summary>The triangles written, all bodies together; 0 for STEP, SVG and DXF.</summary>
+    /// <summary>The triangles written, all bodies together; 0 for STEP, BREP, SVG and DXF.</summary>
     public int Triangles { get; init; }
 
     /// <summary>How many bodies were written (objects in a 3MF); 0 for SVG and DXF.</summary>
@@ -107,7 +115,7 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
 }
 
 /// <summary>
-/// Writes a graph's result as STL, 3MF or STEP, in millimetres. The result is the last top-level node's, as the C#
+/// Writes a graph's result as STL, 3MF, glTF, STEP or BREP, in millimetres (glTF in metres, as that format is). The result is the last top-level node's, as the C#
 /// export's method returns (C9), so the file and the code agree, or a node chosen. A mesh is made to the document's own
 /// export settings (D18 of docs/format-4.md; <see cref="BodyMeshes"/>): no facet stands further off the true surface than
 /// its tolerance, a distance, and no two along a curve turn by more than its angle. So the same file exports the same
@@ -124,7 +132,7 @@ public static class ShapeExport
     /// <summary>
     /// What every file Swarf writes says it is, so that writing over a file at a path given (the command line's, an
     /// assistant's) can be limited to an earlier one of Swarf's own: a 3MF's <c>Application</c> metadata, an STL's
-    /// header, a comment in a STEP, an SVG and a DXF.
+    /// header, a glTF's <c>asset.generator</c>, the line before a BREP's own first, a comment in a STEP, an SVG and a DXF.
     /// </summary>
     public const string Mark = "Written by Swarf";
 
@@ -135,6 +143,10 @@ public static class ShapeExport
     /// <summary>The mark as an SVG comment, after its XML declaration.</summary>
     public const string SvgMark = "<!-- " + Mark + " -->";
 
+    /// <summary>The mark as the line before a BREP's own first line ("CASCADE Topology …"), which its readers look for, passing
+    /// over any lines before it (OCCT's own Draw writes one there).</summary>
+    public const string BrepMark = Mark;
+
     /// <summary>The mark as a STEP comment, on the line after <c>ISO-10303-21;</c> (Part 21 allows a comment anywhere
     /// space is allowed).</summary>
     public const string StepMark = "/* " + Mark + " */";
@@ -143,6 +155,8 @@ public static class ShapeExport
     {
         ShapeFormat.Stl => "stl",
         ShapeFormat.ThreeMf => "3mf",
+        ShapeFormat.Gltf => "glb",
+        ShapeFormat.Brep => "brep",
         ShapeFormat.Svg => "svg",
         ShapeFormat.Dxf => "dxf",
         _ => "step",
@@ -152,13 +166,25 @@ public static class ShapeExport
     {
         ShapeFormat.Stl => "STL mesh",
         ShapeFormat.ThreeMf => "3MF mesh",
+        ShapeFormat.Gltf => "glTF mesh",
+        ShapeFormat.Brep => "BREP model",
         ShapeFormat.Svg => "SVG outline",
         ShapeFormat.Dxf => "DXF outline",
         _ => "STEP model",
     };
 
     /// <summary>Whether a format is a mesh, made to the document's tolerance.</summary>
-    public static bool IsMesh(ShapeFormat format) => format is ShapeFormat.Stl or ShapeFormat.ThreeMf;
+    public static bool IsMesh(ShapeFormat format) => format is ShapeFormat.Stl or ShapeFormat.ThreeMf or ShapeFormat.Gltf;
+
+    /// <summary>Whether a format is a mesh for a slicer, so what the print checks found (or that they haven't run) is said
+    /// with it. A glTF is to look at.</summary>
+    public static bool IsForPrinting(ShapeFormat format) => format is ShapeFormat.Stl or ShapeFormat.ThreeMf;
+
+    /// <summary>Whether a format holds the exact shape, a sketch's too (STEP, BREP), never a mesh.</summary>
+    public static bool IsExact(ShapeFormat format) => format is ShapeFormat.Step or ShapeFormat.Brep;
+
+    /// <summary>What is said with every BREP: what the format can't hold, where a maker used to a STEP would expect it.</summary>
+    public const string BrepHoldsShapesAlone = "BREP holds the shapes alone: no unit (its numbers are millimetres), no names and no colours. Export as STEP to keep the unit.";
 
     /// <summary>Whether a format is a flat outline (SVG, DXF), of a sketch or a flat face (Outlines).</summary>
     public static bool IsOutline(ShapeFormat format) => format is ShapeFormat.Svg or ShapeFormat.Dxf;
@@ -276,13 +302,13 @@ public static class ShapeExport
             null => throw new ShapeExportException($"{what} is still being worked out; try again when it's done.", "swarf.export-not-ready"),
             ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Message}", "swarf.export-node-failed"),
             PartValue p => p.Part,
-            SketchValue s when format == ShapeFormat.Step => s.Sketch,
-            // An imported mesh (D19) is written as its own triangles by a mesh format, never as a solid; STEP can't hold it.
+            SketchValue s when IsExact(format) => s.Sketch,
+            // An imported mesh (D19) is written as its own triangles by a mesh format, never as a solid; an exact format can't hold it.
             MeshValue m when IsMesh(format) => m.Shown,
-            // STEP writes it as the solid it bounds (C28), made where it is written (Write, MeshesAsSolids).
-            MeshValue m when format == ShapeFormat.Step => m.Shown,
+            // STEP and BREP write it as the solid it bounds (C28), made where it is written (Write, MeshesAsSolids).
+            MeshValue m when IsExact(format) => m.Shown,
             var v => throw new ShapeExportException(
-                $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}.", "swarf.export-not-a-solid"),
+                $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(IsExact(format) ? " or a sketch" : "")}.", "swarf.export-not-a-solid"),
         };
         return (what, shape);
     }
@@ -315,7 +341,7 @@ public static class ShapeExport
         Write(new ExportTarget(node, what, shape, shape is Part ? BodiesOf(shape, null) : []), format, settings, cancellationToken: cancellationToken);
 
     /// <summary>
-    /// Writes what an export takes (<see cref="ExportTarget"/>) as STL, 3MF or STEP. Each body is meshed in turn, said to
+    /// Writes what an export takes (<see cref="ExportTarget"/>) as STL, 3MF, glTF, STEP or BREP. Each body is meshed in turn, said to
     /// <paramref name="progress"/>, and the work stops at <paramref name="cancellationToken"/>; nothing is written unless
     /// all of it is. The target's notes come first in the file's warnings, then the mesh's.
     /// </summary>
@@ -337,11 +363,11 @@ public static class ShapeExport
             return WithMeshes(target, format, settings, progress, cancellationToken);
         }
 
-        if (format != ShapeFormat.Step && shape is not Part)
+        if (!IsExact(format) && shape is not Part)
         {
             throw new ShapeExportException(
                 shape is Curve ? $"{what} is curves only; {TypeName(format)} needs a solid."
-                               : $"{what} is sketches or curves, not solids; {TypeName(format)} needs solids. STEP takes sketches.",
+                               : $"{what} is sketches or curves, not solids; {TypeName(format)} needs solids. STEP and BREP take sketches.",
                 "swarf.export-not-a-solid");
         }
 
@@ -359,7 +385,7 @@ public static class ShapeExport
         }
 
         var notes = new List<Notice>(target.Notes);
-        if (format == ShapeFormat.Step && (shape.IsEmpty || shape.Edges().Count == 0))
+        if (IsExact(format) && (shape.IsEmpty || shape.Edges().Count == 0))
         {
             throw new ShapeExportException($"{what} is empty: there is nothing in it to write.", "swarf.export-nothing")
             {
@@ -367,13 +393,13 @@ public static class ShapeExport
             };
         }
 
-        if (format == ShapeFormat.Step)
+        if (IsExact(format))
         {
             using var stream = new MemoryStream();
             var solids = target.Turned ? Turned(target) : target.Bodies.Select(b => b.Solid).ToList();
             if (target.Turned && !SetDown(target))
             {
-                // A STEP has no mesh to rest on the bed by: with no lowest point known, it isn't written turned at all.
+                // An exact file has no mesh to rest on the bed by: with no lowest point known, it isn't written turned at all.
                 throw new ShapeExportException($"{what} can't be turned for printing and set down on the bed: {NotBounded(target)}", Boxes.Code)
                 {
                     Try = "Export it as drawn (no face chosen for the bed), or as an STL or 3MF, which are set down by their mesh; or " + Boxes.TryThis[..1].ToLowerInvariant() + Boxes.TryThis[1..],
@@ -381,6 +407,11 @@ public static class ShapeExport
             }
 
             var written = target.Partial ? new Part(solids) : shape;
+            if (format == ShapeFormat.Brep)
+            {
+                return Breped(target, written, notes);
+            }
+
             var result = Exporters3D.ExportStep(written, stream, StepWriteOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
             if (result.IsFailure)
             {
@@ -457,7 +488,30 @@ public static class ShapeExport
     }
 
     /// <summary>
-    /// A STEP of a target with meshes among it (C28, the owner's ruling of 4 December 2026): each mesh written as the solid
+    /// A BREP of the shape, in OCCT's text format by Kerf's writer, after a line of Swarf's mark. The triangles Kerf may be
+    /// keeping on the faces (the view's, an earlier mesh's) are left out: they aren't the shape, and would make the file
+    /// differ by what was looked at before it was written.
+    /// </summary>
+    private static ShapeFile Breped(ExportTarget target, ModelShape shape, List<Notice> notes)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(System.Text.Encoding.ASCII.GetBytes(BrepMark + "\n"));
+        var result = Brep.Write(shape.Shape, stream, BrepWriteOptions.Default with { WithTriangles = false });
+        if (result.IsFailure)
+        {
+            var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
+            throw new ShapeExportException($"Kerf couldn't write the {TypeName(ShapeFormat.Brep)}.", "swarf.export-kerf-refused") { Detail = error.Detail };
+        }
+
+        notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
+        return new ShapeFile(stream.ToArray(), target.Node, notes)
+        {
+            Bodies = target.Bodies.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned, Remarks = [BrepHoldsShapesAlone],
+        };
+    }
+
+    /// <summary>
+    /// A STEP or a BREP of a target with meshes among it (C28, the owner's ruling of 4 December 2026): each mesh written as the solid
     /// it bounds, made as wherever a mesh is taken as a solid (<see cref="Imports.MeshTaken"/>), its warnings said with the
     /// file. A mesh that bounds none refuses the whole file, naming it, its file and why: a STEP that quietly lacked a part
     /// would look complete once it left Swarf.
@@ -475,11 +529,11 @@ public static class ShapeExport
             }
 
             var label = mesh.Label is { } l ? $"\"{l}\"" : null;
-            switch (Imports.MeshTaken.Of(source, label, "A STEP file"))
+            switch (Imports.MeshTaken.Of(source, label, format == ShapeFormat.Brep ? "A BREP file" : "A STEP file"))
             {
                 case ErrorValue error:
                     // A fault (Kerf's solid not valid) carries its code in brackets, as every fault said as words does.
-                    throw new ShapeExportException($"{target.What} can't be written as STEP. {error.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
+                    throw new ShapeExportException($"{target.What} can't be written as {(format == ShapeFormat.Brep ? "BREP" : "STEP")}. {error.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
                     {
                         Try = $"Leave that node out of the export, or mend the mesh. {error.Try}".Trim(),
                         Detail = error.Detail,
@@ -529,7 +583,7 @@ public static class ShapeExport
         var what = target.What;
         var names = string.Join(", ", target.Meshes.Select(Called));
         var many = target.Meshes.Count > 1;
-        if (format == ShapeFormat.Step)
+        if (IsExact(format))
         {
             return MeshesAsSolids(target, format, settings, progress, cancellationToken);
         }
@@ -632,6 +686,7 @@ public static class ShapeExport
                                          "the solids rest on the face chosen for the bed, and the mesh is moved with them, so it stays where it is beside them. " +
                                          (format == ShapeFormat.Stl
                                              ? "An STL is one list of triangles, so a slicer lifts the whole onto the bed: the solids then stand in the air above their face."
+                                             : format == ShapeFormat.Gltf ? "It is written there."
                                              : "Most slicers drop that object onto the bed on its own, or cut off what is below it."))
                     {
                         Try = "Move the mesh up in the model; or export as drawn; or export the mesh in a list of its own.",
@@ -738,16 +793,31 @@ public static class ShapeExport
     // The meshes checked, written by Kerf's writers as they are (Kerf 0.10.0, its decision 4703): an STL of every body's
     // triangles in one list, under Swarf's header; a 3MF of an object and a build item for each body, named where it has a
     // name, standing where its points are, its Application Swarf's mark. Each point is written in single precision, as each
-    // file holds it. The tolerance and angle are the document's, though Kerf meshes nothing here: the meshes are made already.
+    // file holds it. The tolerance and angle are the document's, though Kerf meshes nothing here but a glTF's solids: the meshes are made already.
     // Kerf's warnings on a file it wrote are said with the export's own, never dropped.
     private static byte[] Written(ShapeFormat format, List<BodyMesh> meshes, ExportSettings settings, List<Notice> notes, CancellationToken cancellationToken)
     {
         // Kerf's writers take a file's mesh (Kerf 0.10.0's TriangleMesh): the checked mesh's triangles on its shared points,
-        // as they were written before.
-        var parts = meshes.Select(m => Kerf.Exchange.ModelNode.Part(m.Source?.ToTriangleMesh() ?? throw new InvalidOperationException("A body's mesh has no mesh of Kerf's to write."), m.Name)).ToList();
+        // as they were written before. An STL and a 3MF hold points and triangles alone, and a slicer wants each point once. A
+        // glTF holds a normal at each point too, which is how it is lit, so a point on an edge must be there once for each face
+        // that meets it: Kerf is given the solid, and meshes it as it was meshed for the checks, giving each face its own points
+        // with its surface's normals. That it is the same mesh is checked after (SameTriangles). An imported mesh has no faces:
+        // its points are split where it turns sharply (BodyMeshes.Shaded).
+        var parts = meshes.Select(m => format == ShapeFormat.Gltf && m.Solid is { } solid
+                              ? ModelNode.Part(solid, m.Name, m.Colour)
+                              : ModelNode.Part(Mesh(m), m.Name, format == ShapeFormat.Gltf ? m.Colour : null)).ToList();
+        Kerf.Meshing.TriangleMesh Mesh(BodyMesh m)
+        {
+            var mesh = m.Source?.ToTriangleMesh() ?? throw new InvalidOperationException("A body's mesh has no mesh of Kerf's to write.");
+            return format == ShapeFormat.Gltf ? BodyMeshes.Shaded(mesh, cancellationToken) : mesh;
+        }
+
         var (tolerance, angle) = (settings.Millimetres, settings.Degrees * Math.PI / 180);
         using var stream = new MemoryStream();
-        var result = format == ShapeFormat.Stl
+        var result = format == ShapeFormat.Gltf
+            ? Gltf.Write(ModelNode.Assembly(parts), stream,
+                         new GltfWriteOptions { Binary = true, Producer = Mark, LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(angle) }, cancellationToken)
+            : format == ShapeFormat.Stl
             ? Kerf.Exchange.Stl.Write(Kerf.Exchange.ModelNode.Assembly(parts), stream,
                                       new Kerf.Exchange.StlWriteOptions { Producer = StlHeader, LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(angle) }, cancellationToken)
             : Kerf.Exchange.ThreeMf.Write(parts, stream, new Kerf.Exchange.ThreeMfWriteOptions { Producer = Mark, LinearDeflection = tolerance, AngularDeflection = Angle.FromRadians(angle) }, cancellationToken);
@@ -759,8 +829,58 @@ public static class ShapeExport
             };
         }
 
-        notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
-        return stream.ToArray();
+        // What Kerf warned of in meshing a solid is said already, in Swarf's words by the body's name; a glTF's writer, meshing
+        // it again, warns of it again.
+        var said = format == ShapeFormat.Gltf ? meshes.SelectMany(m => m.Warned).ToHashSet() : [];
+        notes.AddRange(Explain.Notices("export", null, null, Notice.Of([.. result.Diagnostics.Where(d => !said.Contains(d.Code))])));
+        var data = stream.ToArray();
+        if (format == ShapeFormat.Gltf)
+        {
+            SameTriangles(data, meshes);
+        }
+
+        return data;
+    }
+
+    // That a glTF holds the meshes checked: as many triangles for each body, in the bodies' order. The checks (closed, within
+    // the tolerance, not inside out) are of Swarf's mesh of each solid, and Kerf meshes the solid again as it writes it, by the
+    // same options and so the same way; a file that isn't what was checked is never written.
+    private static void SameTriangles(byte[] glb, List<BodyMesh> meshes)
+    {
+        using var json = System.Text.Json.JsonDocument.Parse(glb.AsMemory(20, (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(glb.AsSpan(12))));
+        var root = json.RootElement;
+        var written = new List<int>();
+        void Walk(int at)
+        {
+            var node = root.GetProperty("nodes")[at];
+            if (node.TryGetProperty("mesh", out var mesh))
+            {
+                written.Add(root.GetProperty("meshes")[mesh.GetInt32()].GetProperty("primitives").EnumerateArray()
+                    .Sum(p => root.GetProperty("accessors")[p.GetProperty("indices").GetInt32()].GetProperty("count").GetInt32() / 3));
+            }
+
+            if (node.TryGetProperty("children", out var children))
+            {
+                foreach (var child in children.EnumerateArray())
+                {
+                    Walk(child.GetInt32());
+                }
+            }
+        }
+
+        foreach (var node in root.GetProperty("scenes")[0].GetProperty("nodes").EnumerateArray())
+        {
+            Walk(node.GetInt32());
+        }
+
+        if (!written.SequenceEqual(meshes.Select(m => m.TriangleCount)))
+        {
+            throw new ShapeExportException("Kerf wrote other triangles to the glTF than the mesh Swarf checked, so the file isn't written.", "swarf.export-not-meshed")
+            {
+                Try = "This is a fault in Swarf or Kerf, not in your model: please report it with the file. A 3MF of it can still be written.",
+                Detail = $"Triangles checked: {string.Join(", ", meshes.Take(20).Select(m => m.TriangleCount))}; written: {string.Join(", ", written.Take(20))}.",
+            };
+        }
     }
 
     // A STEP's text with Swarf's mark on the line after its first, with the file's own line end.

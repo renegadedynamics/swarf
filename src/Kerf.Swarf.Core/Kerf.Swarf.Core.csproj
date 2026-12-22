@@ -28,12 +28,15 @@
     <EmbeddedResource Include="Operations/FaceRules.cs" LogicalName="Kerf.Swarf.Core.Operations.FaceRules.cs" />
     <EmbeddedResource Include="Operations/PartTurns.cs" LogicalName="Kerf.Swarf.Core.Operations.PartTurns.cs" />
     <EmbeddedResource Include="Operations/AlongAPath.cs" LogicalName="Kerf.Swarf.Core.Operations.AlongAPath.cs" />
+    <EmbeddedResource Include="Operations/Lofts.cs" LogicalName="Kerf.Swarf.Core.Operations.Lofts.cs" />
     <EmbeddedResource Include="Operations/Placing.cs" LogicalName="Kerf.Swarf.Core.Operations.Placing.cs" />
     <EmbeddedResource Include="Refused.cs" LogicalName="Kerf.Swarf.Core.Refused.cs" />
     <EmbeddedResource Include="..\Kerf.Swarf.Scene\Boxes.cs" LogicalName="Kerf.Swarf.Core.Values.Boxes.cs" />
     <EmbeddedResource Include="Imports/MeshCheck.cs" LogicalName="Kerf.Swarf.Core.Imports.MeshCheck.cs" />
     <EmbeddedResource Include="Imports/MeshSolids.cs" LogicalName="Kerf.Swarf.Core.Imports.MeshSolids.cs" />
     <EmbeddedResource Include="Imports/FreeCadDocument.cs" LogicalName="Kerf.Swarf.Core.Imports.FreeCadDocument.cs" />
+    <EmbeddedResource Include="Imports/BrepFile.cs" LogicalName="Kerf.Swarf.Core.Imports.BrepFile.cs" />
+    <EmbeddedResource Include="Imports/ExactSolids.cs" LogicalName="Kerf.Swarf.Core.Imports.ExactSolids.cs" />
     <EmbeddedResource Include="Imports/ImportNames.cs" LogicalName="Kerf.Swarf.Core.Imports.ImportNames.cs" />
     <EmbeddedResource Include="Operations/Booleans.cs" LogicalName="Kerf.Swarf.Core.Operations.Booleans.cs" />
     <EmbeddedResource Include="Operations/SketchBooleans.cs" LogicalName="Kerf.Swarf.Core.Operations.SketchBooleans.cs" />

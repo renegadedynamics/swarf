@@ -34,7 +34,7 @@ public sealed class ExportCommandTests : IDisposable
         var results = await new Evaluator().Evaluate(graph, Token);
         // The app's export, of a state with nothing selected, picked or hidden.
         var app = Commands.WithResults(AppState.Empty with { Graph = graph }, graph, results, evaluating: false);
-        foreach (var format in new[] { "stl", "3mf", "step" })
+        foreach (var format in new[] { "stl", "3mf", "glb", "step", "brep" })
         {
             var expected = Exports.Write(app, AssistantTools.Format(format)!.Value, cancellationToken: Token).Data;
             var said = await Program.Run(["export", path, format, "--out", File($"cli.{format}")], Data);
@@ -157,7 +157,7 @@ public sealed class ExportCommandTests : IDisposable
         Assert.Equal(before, await System.IO.File.ReadAllBytesAsync(project, Token));
 
         // Over an earlier export of its own format, yes, each format by Swarf's mark in it; and the reply names the bodies.
-        foreach (var (format, name) in new[] { ("stl", "again.stl"), ("step", "again.step") })
+        foreach (var (format, name) in new[] { ("stl", "again.stl"), ("step", "again.step"), ("gltf", "again.glb"), ("brep", "again.brep") })
         {
             await tools.Export(format, File(name), cancellationToken: Token);
             await tools.Export(format, File(name), cancellationToken: Token);

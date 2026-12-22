@@ -24,12 +24,39 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   are. A solid that isn't across the whole profile is an error. The solid is the Target, or any other given for **Of**.
   A curved face is proved not to turn back on itself on the way: one that does is worked round or refused, and one that
   can't be proved either way is a warning that says so. **Try for**, under More options, is how long working round
-  overhangs may take before it is refused.
+  overhangs may take before it is refused, and Try again tries it once more, as for a loft.
 - **Extrude: Direction.** **Slanted** leans the whole extrusion over along an axis (**Along**), under More options. The
   Distance is measured along the slant. It can't be tapered too.
+- **How a loft leaves its first section and arrives at its last.** Start and End: free, square to the section with a
+  taper, along a direction, or carrying on the faces beside it with no crease, or with their curvature too. A weight
+  says how far it goes on that way. Kerf's proof of a curvature end has a time limit; Try for gives it longer, and
+  Try again, on a node that ran out, tries it once more as it is. A weight too small to see (under 0.1) is warned of.
+- **A loft can close to a point:** put a vector, or a sketch of one point, first or last among its sections. Square to
+  the section makes a rounded nose of it, and Along a direction one that points the way you say.
+- **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
+  Between sections, in place of Ruled.
+- **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
+  3MF's, each body with its name and a colour from the view's palette, sharp edges sharp and curved faces smooth, at its
+  true size and the right way up. In the palette, `swarf export FILE gltf` and the assistants' `export`.
+- **Export as BREP** (`.brep`), Open CASCADE's own exact format, for FreeCAD, build123d and CadQuery. It holds no unit,
+  names or colours, and the export says so.
+- **Import BREP** (`.brep`, `.brp`): its solids, each a body, read as millimetres, with a note of the size read, as the
+  format says no unit.
+- **Import glTF** (`.glb`, or a `.gltf` that holds its own data) as a mesh, as a 3MF's: each part a body, named and
+  placed as the file's scene has it, turned Z up and converted from metres. Swarf warns where the size is unlikely for a
+  part, and refuses a file compressed or kept in several, saying how to export it instead. Parts the file hides are left out
+  and said, and an extension Swarf doesn't read is named.
+
+### Changed
+
+- The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
+- **A solid stored inside out in a FreeCAD document** is turned round and said, as in a BREP. It was left out. (Kerf turns
+  a STEP's round itself as it reads it, and doesn't say so.)
+- **An imported solid whose faces don't close** (one is missing, say) is said to be so: a FreeCAD document's is left out
+  and the rest brought in, where the whole document was called damaged, and a BREP is refused, saying which body it is.
+- **Exported C# refuses a STEP that holds no solid**, as Import STEP does.
 - **Exported C#: a Split that misses says so,** as the node does: an error where nothing is on the side kept, a warning
-  where nothing was split off. And a sketch with patterns or offsets, its Faces set to Every closed path, exports code
-  that compiles.
+  where nothing was split off.
 
 ## 0.12.0 (not yet released)
 
