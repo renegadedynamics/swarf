@@ -63,8 +63,12 @@ Extrude's **Extent** says how far:
   solid has no Target, so it needs **Of**.
 - **Through** cuts right through the target.
 
-The solid must lie across the whole of the sketch's path for the next or the last face; if part of the sketch would go
-past it, the node says so.
+For the next and the last face, each part of the sketch stops where it meets the solid itself. Under a shelf that covers
+half of it, one half stops at the shelf and the other goes on to what is above. A pocket cut up to the next face from the
+top of a block stops at a hole across it only where it comes down on the hole: past the hole's sides, it goes on to where
+it comes out of the block.
+
+The solid must lie across the whole of the sketch's path; if part of the sketch would go past it, the node says so.
 
 Under **More options**, **Direction** can be **Slanted**: the extrusion leans over along an axis you choose, and its
 Distance is measured along the slant, so it stands less high than it is long.

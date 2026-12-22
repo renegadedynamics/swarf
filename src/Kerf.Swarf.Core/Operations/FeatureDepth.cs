@@ -433,15 +433,18 @@ public static class FeatureDepth
     }
 
     /// <summary>
-    /// Up to a solid's next face, or its last (step 2 of docs/kerf-features.md): the profile's prism, long enough to pass the
-    /// solid, cut by the solid itself. <b>Next</b> goes until the material begins, or, where the profile starts in the
-    /// material or on its face going in, until it ends: the piece of the prism outside the solid, or inside it, that holds
-    /// the profile. <b>Last</b> goes to where the solid ends for good: all the prism but what lies beyond the solid, open to
-    /// the prism's far end. So the face it stops on may be several (a step, a boss on a plate), it stops where they are, and
-    /// what doesn't reach across the profile's whole path is gone round, to what does; where nothing does, it is refused,
-    /// never carried on past the solid. It goes the way an Extrude goes (into the material for a cut or an intersection), or
-    /// the other way where the solid lies only there, as Up to a face does.
+    /// Up to a solid's next face, or its last (step 2 of docs/kerf-features.md), judged point by point along the way it goes
+    /// (C9): <b>Next</b> takes each point of the profile until it first meets the solid or, where the profile starts in the
+    /// material (or on its face going in), until it first leaves it; <b>Last</b> takes each point to where its line leaves the
+    /// solid for good. So the face it stops on may be several (a step, a boss on a plate, two plates one above the other), and
+    /// what is behind an overhang is never filled. A point whose line never meets the solid has nowhere to stop: refused, as
+    /// is a Next from a profile partly in the material and partly out of it, where there is no one next face. It goes the way
+    /// an Extrude goes (into the material for a cut or an intersection), or the other way where the solid lies only there, as
+    /// Up to a face does.
     /// <para>
+    /// It is made of what of the profile's prism lies outside the solid, or inside it, with what lies behind the solid taken
+    /// away (<see cref="Reached(System.Collections.Generic.List{Shape}, System.Collections.Generic.List{Shape}, Point3D, Vector3D, Vector3D, double, string, out bool)"/>);
+    /// a Last is all the prism but what is reached so from its far end, coming back.
     /// Not Kerf's own <c>Until</c>, which refuses what this does (probed on Kerf 0.12.1): the next face from a profile on the
     /// solid's own face, and one narrower than the profile (a boss within the path), <c>modeling.extent-not-reached</c>.
     /// </para>
@@ -451,62 +454,385 @@ public static class FeatureDepth
         doubted = false;
         var named = last ? "last" : "next";
         var normal = OneWay(faces, $"go up to the {named} face");
-        var rise = along?.Dot(normal) ?? 1;
-        var starts = faces.Select(f => f.Center()).ToList();
-        var area = faces.Sum(f => f.Area);
+        var going = along ?? normal;
+        var rise = going.Dot(normal);
         // How far is far enough only: a box that holds the solid (Boxed.Holding), its note not carried.
         var box = Boxes.Of(solid).Holding;
-        var reach = (box.Diagonal + starts.Max(p => (box.Center - p).Magnitude)) / rise + 1;
+        var reach = (box.Diagonal + faces.Max(f => (box.Center - f.Center()).Magnitude)) / rise + 1;
 
-        // The area of the profile a piece holds: its faces in a profile face's plane.
-        double Foot(Shape piece) => piece.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 &&
-                                                             starts.Any(p => System.Math.Abs((f.Center() - p).Dot(normal)) < Tolerance)).Sum(f => f.Area);
-        bool All(double held) => System.Math.Abs(held - area) <= 1e-6 * System.Math.Max(1, area);
+        // Faces at different heights are judged apart, each height by its own prism, where all that lies in the profile's plane
+        // is the profile: judged together, a step level with one face would be read as part of the profile.
+        var heights = new System.Collections.Generic.List<System.Collections.Generic.List<Face>>();
+        foreach (var face in faces)
+        {
+            var level = heights.Find(h => System.Math.Abs((face.Center() - h[0].Center()).Dot(normal)) < Tolerance);
+            if (level is null)
+            {
+                heights.Add([face]);
+            }
+            else
+            {
+                level.Add(face);
+            }
+        }
 
         foreach (var sign in into ? new[] { -1.0, 1.0 } : new[] { 1.0, -1.0 })
         {
-            var made = Checks.Ask(Extrude(faces, sign * reach, Going(along)), out var prismDoubted);
-            var prism = made.TryGetValue(out var whole) ? whole : throw new KerfRefused(made.Diagnostics);
-            var (inside, insideDoubted) = Pieces(Checks.Ask(prism.Intersect(solid), prism.Shape, solid.Shape));
-            if (inside.Sum(p => ((Solid)p).Volume) <= Tolerance)
+            var way = sign * going;
+            var levels = new System.Collections.Generic.List<(Point3D From, double Area, Part Prism, System.Collections.Generic.List<Shape> Inside)>();
+            var meets = false;
+            foreach (var level in heights)
             {
-                doubted |= insideDoubted;
+                var made = Checks.Ask(Extrude(level, sign * reach, Going(along)), out var prismDoubted);
+                var prism = made.TryGetValue(out var whole) ? whole : throw new KerfRefused(made.Diagnostics);
+                var (inside, insideDoubted) = Pieces(Checks.Ask(prism.Intersect(solid), prism.Shape, solid.Shape));
+                doubted |= prismDoubted || insideDoubted;
+                meets |= Volume(inside) > Tolerance;
+                levels.Add((level[0].Center(), level.Sum(f => f.Area), prism, inside));
+            }
+
+            if (!meets)
+            {
                 continue; // nothing of the solid this way
             }
 
-            var (outside, outsideDoubted) = Pieces(Checks.Ask(prism.Subtract(solid), prism.Shape, solid.Shape));
-            doubted |= prismDoubted || insideDoubted || outsideDoubted;
-            // A piece open to the prism's far end, which lies beyond the solid: each profile face's own prism ends at its height.
-            bool Beyond(Shape piece) => starts.Any(p => piece.Faces().Any(f => f.GeometryKind == GeometryKind.Plane &&
-                System.Math.Abs(Frame3D.Of(f).ZDirection.ToVector().Dot(normal)) > 1 - 1e-9 && System.Math.Abs((f.Center() - p).Dot(sign * normal) - reach * rise) < Tolerance));
-
-            var wider = new Refused("swarf.up-to-past-the-face",
-                $"The solid doesn't lie across the whole of the profile's path, so there is no {named} face to stop at: part of the profile goes past it.",
-                "Make the profile fit inside the solid where it meets it, or move it; or choose One way and give a distance.");
-            if (!last)
+            var kept = new System.Collections.Generic.List<Part>();
+            var (open, buried) = (0, 0);
+            foreach (var (from, area, prism, inside) in levels)
             {
-                var (open, buried) = (outside.Where(p => Foot(p) > 0).ToList(), inside.Where(p => Foot(p) > 0).ToList());
-                var kept = All(open.Sum(Foot)) ? open : All(buried.Sum(Foot)) ? buried : throw new Refused("swarf.starts-half-inside",
-                    "Part of the profile starts inside the solid and part outside it, so the next face isn't the same for all of it.",
-                    "Move the sketch so the whole profile starts inside the solid or outside it; or choose Up to a face and pick the face to stop at.");
-                return kept.Any(Beyond) ? throw wider : new Part(new ShapeList<Shape>(kept).Solids());
+                var (outside, outsideDoubted) = Pieces(Checks.Ask(prism.Subtract(solid), prism.Shape, solid.Shape));
+                doubted |= outsideDoubted;
+                Adds(Volume(inside) + Volume(outside), prism.Volume, named);
+                bool All(double held) => System.Math.Abs(held - area) <= 1e-6 * System.Math.Max(1, area);
+                double Held(System.Collections.Generic.IEnumerable<Shape> pieces) => pieces.Sum(p => At(p, from, normal).Sum(f => f.Area));
+                var end = from + reach * way;
+                System.Collections.Generic.List<Shape> reached;
+                if (last)
+                {
+                    // What lies beyond the solid: reached from the prism's far end, coming back until each line meets the solid.
+                    var beyond = Reached(outside, inside, end, normal, -1 * way, reach, named, out var beyondDoubted);
+                    doubted |= beyondDoubted;
+                    if (Held(beyond) > 1e-6 * System.Math.Max(1, area))
+                    {
+                        throw GoesPast(named);
+                    }
+
+                    var past = new Part(new ShapeList<Shape>(beyond).Solids());
+                    var (before, beforeDoubted) = Pieces(Checks.Ask(prism.Subtract(past), prism.Shape, past.Shape));
+                    doubted |= beforeDoubted;
+                    Adds(Volume(before) + Volume(beyond), prism.Volume, named);
+                    reached = before;
+                    if (Turned(reached, from, normal, way).Any())
+                    {
+                        throw NotJudged(named, "what Kerf made of it goes on behind the solid's last face");
+                    }
+                }
+                else
+                {
+                    var (isOpen, isBuried) = (All(Held(outside)), All(Held(inside)));
+                    open += isOpen ? 1 : 0;
+                    buried += isBuried ? 1 : 0;
+                    if (!isOpen && !isBuried || open > 0 && buried > 0)
+                    {
+                        throw new Refused("swarf.starts-half-inside",
+                            "Part of the profile starts inside the solid and part outside it, so the next face isn't the same for all of it.",
+                            "Move the sketch so the whole profile starts inside the solid or outside it; or choose Up to a face and pick the face to stop at.");
+                    }
+
+                    reached = Reached(isOpen ? outside : inside, isOpen ? inside : outside, from, normal, way, reach, named, out var reachedDoubted);
+                    doubted |= reachedDoubted;
+                    if (reached.Any(p => At(p, end, normal).Count > 0))
+                    {
+                        throw GoesPast(named);
+                    }
+                }
+
+                if (!All(Held(reached)))
+                {
+                    throw NotJudged(named, "what Kerf made of it doesn't start from the whole profile");
+                }
+
+                kept.Add(new Part(new ShapeList<Shape>(reached).Solids()));
             }
 
-            var beyond = outside.Where(Beyond).ToList();
-            if (beyond.Any(p => Foot(p) > 0))
+            // Heights whose prisms overlap or touch are one solid, as an Extrude of them is.
+            var result = kept[0];
+            foreach (var other in kept.Skip(1))
             {
-                throw wider;
+                var joined = Checks.Ask(result.Add(other), result.Shape, other.Shape);
+                doubted |= joined.Doubtful;
+                result = joined.Result.TryGetValue(out var both) ? both : throw new KerfRefused(joined.Result.Diagnostics);
             }
 
-            var past = new Part(new ShapeList<Shape>(beyond).Solids());
-            var (before, beforeDoubted) = Pieces(Checks.Ask(prism.Subtract(past), prism.Shape, past.Shape));
-            doubted |= beforeDoubted;
-            var held = before.Where(p => Foot(p) > 0).ToList();
-            return All(held.Sum(Foot)) ? new Part(new ShapeList<Shape>(held).Solids()) : throw wider;
+            return result;
         }
 
         throw new Refused("swarf.up-to-not-reached", "The solid is nowhere in the profile's way: extruded either way, the profile never meets it.",
             "Move the sketch so the solid is in front of or behind it, or choose another solid to go up to.");
+    }
+
+    private static Refused GoesPast(string named) => new("swarf.up-to-past-the-face",
+        $"The solid doesn't lie across the whole of the profile's path, so there is no {named} face to stop at: part of the profile goes past it.",
+        "Make the profile fit inside the solid where it meets it, or move it; or choose One way and give a distance.");
+
+    /// <summary>The error of an Up to the next or the last face Swarf can't work out, or whose result failed its check.</summary>
+    public const string NextNotJudged = "swarf.next-not-judged";
+
+    private static Refused NotJudged(string named, string why) => new(NextNotJudged, $"Swarf couldn't work out where the profile meets the {named} face: {why}.",
+        "Choose Up to a face and pick the face to stop at, or One way and give a distance; or make the profile smaller, so less of the solid is in its way.");
+
+    private static double Volume(System.Collections.Generic.IEnumerable<Shape> pieces) => pieces.Sum(p => ((Solid)p).Volume);
+
+    // The two parts of a prism must make up the whole of it, or a Boolean lost some: refused, never built on.
+    private static void Adds(double parts, double whole, string named)
+    {
+        if (System.Math.Abs(parts - whole) > 1e-6 * whole)
+        {
+            throw NotJudged(named, $"Kerf cut the profile's path in two parts of {F(parts)} mm³ together, and it is {F(whole)} mm³");
+        }
+    }
+
+    // A piece's faces in the plane through a point: of a prism that starts or ends there, all it has of that end.
+    private static System.Collections.Generic.List<Face> At(Shape piece, Point3D plane, Vector3D normal) =>
+        [.. piece.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && System.Math.Abs(f.NormalAt().Dot(normal)) > 1 - 1e-9 &&
+                                     System.Math.Abs((f.Center() - plane).Dot(normal)) < Tolerance)];
+
+    // The faces of pieces that look back the way they came, but for the start itself. A line along the way enters a solid only
+    // through such a face, so with none, each line that is in a piece at all is in it from the start, once, until it leaves
+    // for good: what Next means. With one, the piece goes on behind something.
+    private static System.Collections.Generic.IEnumerable<(Face Face, bool Whole)> Turned(System.Collections.Generic.IEnumerable<Shape> pieces, Point3D from, Vector3D normal, Vector3D way)
+    {
+        foreach (var piece in pieces)
+        {
+            var starts = At(piece, from, normal);
+            foreach (var face in piece.Faces())
+            {
+                if (starts.Any(s => s.IsSame(face)))
+                {
+                    continue;
+                }
+
+                var (least, most) = Facing(face, way);
+                if (least < 0)
+                {
+                    yield return (face, most <= 0);
+                }
+            }
+        }
+    }
+
+    // How a face faces along a way: the least and the most of its outward normal along it, 0 where it only lies along it, near
+    // enough that its far end is not a millionth of a millimetre aside.
+    private static (double Least, double Most) Facing(Face face, Vector3D way)
+    {
+        var size = Boxes.Of(face).Holding.Diagonal;
+        double Said(double x, double allowed) => System.Math.Abs(x) * size < Tolerance || System.Math.Abs(x) < allowed ? 0 : x;
+        if (face.GeometryKind == GeometryKind.Plane)
+        {
+            var flat = Said(face.NormalAt().Dot(way), 0);
+            return (flat, flat);
+        }
+
+        var (least, most) = (0.0, 0.0);
+        void Take(double x) => (least, most) = (System.Math.Min(least, x), System.Math.Max(most, x));
+        // Along its edges, where a face cut at its outline (below) lies along the way but for rounding.
+        foreach (var edge in face.Edges().Where(e => e.Length > Tolerance))
+        {
+            // Not quite to its ends: a cone's edge may end at its point, which has no normal.
+            double Along(double t) => face.NormalAt(edge.PositionAt(System.Math.Clamp(t, 1e-4, 1 - 1e-4))).Dot(way);
+            const int steps = 32;
+            var found = Enumerable.Range(0, steps + 1).Select(n => (T: (double)n / steps, X: Along((double)n / steps))).ToList();
+            foreach (var side in new[] { 1.0, -1.0 })
+            {
+                // The furthest it turns between two of them, closed in on.
+                var (t, x) = found.MinBy(p => side * p.X);
+                for (var step = 0.5 / steps; step > 1e-6; step /= 2)
+                {
+                    foreach (var near in new[] { t - step, t + step })
+                    {
+                        if (side * Along(near) < side * x)
+                        {
+                            (t, x) = (System.Math.Clamp(near, 0, 1), Along(near));
+                        }
+                    }
+                }
+
+                Take(Said(x, 1e-4));
+            }
+        }
+
+        // And within it.
+        const int across = 16;
+        for (var u = 0; u < across; u++)
+        {
+            for (var v = 0; v < across; v++)
+            {
+                var (s, t) = ((u + 0.5) / across, (v + 0.5) / across);
+                var x = Said(face.NormalAt(s, t).Dot(way), 0);
+                if ((x < least || x > most) && Checks.Decided(p => face.IsInside(p, Tolerance), face.PositionAt(s, t)))
+                {
+                    Take(x);
+                }
+            }
+        }
+
+        return (least, most);
+    }
+
+    /// <summary>
+    /// What is reached from a start, going one way, before a line first leaves <paramref name="through"/> (the prism's pieces
+    /// outside the solid, say) for <paramref name="against"/> (its pieces inside): the pieces that hold the start, less the
+    /// shadow of what stands in the way, until no face looks back (<see cref="Turned"/>). Everything a shadow is made from
+    /// (<see cref="Shadowers"/>) lies in <paramref name="against"/> or on it, so all in the shadow is behind it and never
+    /// wanted: taking one away can't take too much; and it isn't done until no face looks back, so not too little is taken.
+    /// </summary>
+    private static System.Collections.Generic.List<Shape> Reached(System.Collections.Generic.List<Shape> through, System.Collections.Generic.List<Shape> against, Point3D from,
+                                                                  Vector3D normal, Vector3D way, double reach, string named, out bool doubted)
+    {
+        doubted = false;
+        var kept = through.Where(p => At(p, from, normal).Count > 0).ToList();
+        while (true)
+        {
+            // The nearest first: its shadow may hold the others.
+            var turned = Turned(kept, from, normal, way).OrderBy(t => (t.Face.Center() - from).Dot(way)).ToList();
+            if (turned.Count == 0)
+            {
+                return kept;
+            }
+
+            var before = Volume(kept);
+            System.Exception? failed = null;
+            foreach (var shadowers in turned.SelectMany(t => Shadowers(t.Face, t.Whole, against, way)))
+            {
+                // One way of making a shadow that Kerf can't cut away is no answer: another may do, and where none does, Kerf's
+                // words are said. All that is judged is that the face no longer looks back.
+                foreach (var shadower in shadowers)
+                {
+                    if (!Checks.Ask(Extrude(shadower, reach + 1, new ModelExtrudeOptions { Direction = way }), out var shadowDoubted).TryGetValue(out var shadow))
+                    {
+                        continue;
+                    }
+
+                    var part = new Part(new ShapeList<Shape>(kept).Solids());
+                    var asked = Checks.Ask(part.Subtract(shadow), part.Shape, shadow.Shape);
+                    if (!asked.Result.TryGetValue(out var left))
+                    {
+                        failed ??= new KerfRefused(asked.Result.Diagnostics);
+                        continue;
+                    }
+
+                    doubted |= shadowDoubted || asked.Doubtful;
+                    kept = [.. left.Solids().Where(p => At(p, from, normal).Count > 0)];
+                }
+
+                if (Volume(kept) < before * (1 - 1e-9))
+                {
+                    break;
+                }
+            }
+
+            if (Volume(kept) >= before * (1 - 1e-9))
+            {
+                throw failed ?? NotJudged(named, $"the solid's face at {Place(turned[0].Face)} overhangs what is behind it, and Swarf couldn't leave out what it hides" +
+                    (turned[0].Whole || Outlines(turned[0].Face, way).Count > 0 ? "" : " (it follows a curved face that turns away from the profile only round a ball, a cylinder, a cone or a ring seen along its axis)"));
+            }
+        }
+    }
+
+    // What to make the shadow of a face that looks back from, the ways of it in the order to try them: of a round face, the
+    // flat sections, through its outline as seen along the way, of what stands in the way, as Kerf cuts by flat faces and round
+    // sides the most surely; then the face itself, or the part of it that looks back.
+    private static System.Collections.Generic.IEnumerable<System.Collections.Generic.List<Face>> Shadowers(Face face, bool whole, System.Collections.Generic.List<Shape> against, Vector3D way)
+    {
+        var outlines = Outlines(face, way);
+        foreach (var plane in outlines)
+        {
+            yield return Sections(against, plane);
+        }
+
+        if (whole)
+        {
+            yield return [face];
+        }
+        else if (outlines.Count > 0)
+        {
+            System.Collections.Generic.List<Face> parts = [face];
+            foreach (var plane in outlines)
+            {
+                parts = [.. parts.SelectMany(p => Checks.Ask(Kerf.Modeling.Operations.Split(p, plane, Keep.All), out _).TryGetValue(out var cut) ? cut.Faces() : [])];
+            }
+
+            yield return [.. parts.Where(p => Facing(p, way) is { Least: < 0, Most: <= 0 })];
+        }
+    }
+
+    // The flat faces of pieces cut by a plane.
+    private static System.Collections.Generic.List<Face> Sections(System.Collections.Generic.List<Shape> pieces, Frame3D plane)
+    {
+        var found = new System.Collections.Generic.List<Face>();
+        foreach (var piece in pieces)
+        {
+            // The plane placed by its point nearest the piece: Kerf 0.12.1's Section finds nothing, or too little, and says
+            // nothing, of a plane whose own point lies well away from the solid, though the plane itself goes through it.
+            var normal = plane.ZDirection.ToVector();
+            var middle = Boxes.Of(piece).Holding.Center;
+            if (Checks.Ask(Section(piece, Frame3D.At(middle - (middle - plane.Origin).Dot(normal) * normal, zDirection: normal)), out _).TryGetValue(out var section))
+            {
+                found.AddRange(section.Faces());
+            }
+        }
+
+        return found;
+    }
+
+    private static string Place(Face face)
+    {
+        var c = face.Center();
+        return $"({F(c.X)}, {F(c.Y)}, {F(c.Z)})";
+    }
+
+    // The planes a round face's outline lies in, seen along a way: where its normal is square to the way. A sphere's, a
+    // cylinder's and a cone's lie in one plane each (their polar plane), and a torus's where it is seen along its axis. None
+    // for any other face, whose outline is no flat curve.
+    private static System.Collections.Generic.List<Frame3D> Outlines(Face face, Vector3D way)
+    {
+        var (p, n) = (face.PositionAt(0.5, 0.5), face.NormalAt(0.5, 0.5));
+        var (q, m) = (face.PositionAt(0.2, 0.3), face.NormalAt(0.2, 0.3));
+        if (face.GeometryKind == GeometryKind.Sphere)
+        {
+            // Its centre: where the normals at two places meet.
+            var out1 = n - m;
+            return [Frame3D.At(p - (p - q).Dot(out1) / out1.Dot(out1) * n, zDirection: way)];
+        }
+
+        if (face.GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone or GeometryKind.Torus && face.AxisOfRotation is { } round)
+        {
+            var (axis, on) = (round.Direction.ToVector(), round.Origin);
+            var lean = way.Dot(axis);
+            if (face.GeometryKind == GeometryKind.Cylinder)
+            {
+                // Never along the way: such a side looks neither back nor on.
+                return [Frame3D.At(on, zDirection: way - lean * axis)];
+            }
+
+            var slope = n.Dot(axis);
+            if (face.GeometryKind == GeometryKind.Cone)
+            {
+                // Every plane that touches a cone goes through its point.
+                var across = way - lean / (1 - slope * slope) * axis;
+                return across.Magnitude < 1e-9 ? [] : [Frame3D.At(on + n.Dot(p - on) / slope * axis, zDirection: across)];
+            }
+
+            // A torus: its tube's radius, and the height of its middle, from two places' normals.
+            var tube = (p - q).Dot(axis) / (slope - m.Dot(axis));
+            var middle = on + ((p - on).Dot(axis) - tube * slope) * axis;
+            if (System.Math.Abs(lean) > 1 - 1e-12)
+            {
+                return [Frame3D.At(middle, zDirection: axis)];
+            }
+        }
+
+        return [];
     }
 
     // The solids of a Boolean the way to a next face is judged by and made from: its warnings kept once, whether they leave it

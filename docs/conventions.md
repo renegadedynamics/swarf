@@ -1368,12 +1368,13 @@ checked over every kept file, and exported code refuses and warns where the app 
 - **What the code still doesn't check** (22 November 2026; the codes Operations and Evaluation raise, 99 in all: 39
   thrown by exported code, 14 refused by the export itself, 46 not), ordered by harm. *Silent and wrong* (each pinned as
   a known fault by `ExportRefusalTests.Known_fault_the_code_doesnt_make_the_apps_check`): a solid with no volume after a
-  step (`swarf.no-volume`); a Number given a value of another kind (`swarf.units`); a split keeping the side with nothing
-  (`swarf.split-empty`); a sketch turned about an axis it crosses or touches (`swarf.axis-crosses`,
+  step (`swarf.no-volume`); a Number given a value of another kind (`swarf.units`); a sketch turned about an axis it crosses or touches (`swarf.axis-crosses`,
   `swarf.axis-both-sides`, `swarf.axis-touched-by-curve`); the Hole's sizes (`swarf.hole-size`); and a sketch's points
-  or open curves in a Boolean (`swarf.sketch-points`, `swarf.sketch-open-curves`). *Warned in
+  or open curves in a Boolean (`swarf.sketch-points`, `swarf.sketch-open-curves`). A split keeping the side with nothing
+  (`swarf.split-empty`), or splitting nothing off (`swarf.split-nothing`), is said by the code since 22 December 2026
+  (`FaceRules.Split`, the rule the node runs). *Warned in
   Swarf, listed in the header, not checked at other values:* the Hole's seat (`swarf.hole-shoulder`,
-  `swarf.hole-past-side`, `swarf.hole-cuts-behind`), a mirror onto itself (`swarf.mirror-same`), Scale by 1, a split or
+  `swarf.hole-past-side`, `swarf.hole-cuts-behind`), a mirror onto itself (`swarf.mirror-same`), Scale by 1,
   an Extrude through that does nothing a maker means, a pattern's copy that misses (`swarf.intersect-missed` and kin),
   nothing chosen, a chamfer not square, and a selection picked by number (`swarf.picked-by-number`). Since 23 November
   2026 every selection is checked against what it remembers, and since 3 December 2026 each call's and each pass's
@@ -8423,13 +8424,14 @@ solid's sides are an error (Kerf's `modeling.not-split`, in words that speak of 
 **Thicken's Direction gains To one side** (`one-side`) and **To the other side** (`other-side`), with **Towards**
 (`towards`, an axis, Z by default): every face goes the way the axis points, or against it, as a Thickness is never
 negative and an axis is never reversed. Here, unlike an Extrude's slant, which way the axis points
-is what is asked. Kerf turns each face by its normal at one point, so a face lying along the axis, or one that curves so
-far round that it faces both ways, would go a way nobody chose: it is `swarf.thicken-no-side`, naming the face.
+is what is asked. Kerf turns each face by its normal at one point, so a face lying along the axis (within 1°, as
+a slanted Extrude's axis), or one that curves so far round that part of it faces the axis's way and part away (more than
+half of a cylinder's side), would go a way nobody chose: it is `swarf.thicken-no-side`, naming the face.
 
 *Proposed* (22 December 2026, step 4 of `docs/kerf-features.md`): **the round primitives can be part of a turn.** Cylinder,
 Cone, Sphere and Torus have an **Angle** (`angle`, tucked, 360° by default, more than 0), anticlockwise from +X seen from
 above; a Sphere has also **From latitude** (`from`) and **To latitude** (`to`), -90° and 90° by default, the second the
-larger or it is `swarf.sphere-latitudes`. **The axis stays on Z**, where the whole one's is, whatever the angle: Kerf
+larger, by enough to make a solid (a millionth of a millimetre round the ball), or it is `swarf.sphere-latitudes`. **The axis stays on Z**, where the whole one's is, whatever the angle: Kerf
 would centre part of one by its box, which moves its axis as the angle changes, so Swarf doesn't. Up and down, Base and
 Centre put it where the whole one goes, but that part of a sphere stands by its own lowest point with Base, and with
 Centre keeps the whole ball's middle at the origin. Whole, each is made and exported exactly as before. The angle's ring in the view is shown on request while it is whole. A Torus's tube can't be part
@@ -8439,14 +8441,29 @@ of a circle: Kerf offers it, and a Revolve of a sketched arc does it.
 last, and can slant.**
 
 - **Extent** gains **Up to the next face** (`up-to-next`) and **Up to the last face** (`up-to-last`), of the solid given
-  for **Of** (`of`, optional), or else the Target; a new solid with neither is `swarf.next-needs-a-solid`. *Next* goes until
-  the material begins, or, from inside it or from its face going in, until it ends. *Last* goes to where the solid ends
-  for good. Each ends on the surface where the surface is, several faces if they lie across the path, by Swarf's own rule
-  (`FeatureDepth.UpToNext`: the profile's prism cut by the solid), not Kerf's `Until`, which refuses the next face from a
-  profile on the solid's own face, and one narrower than the profile. It goes the way an Extrude goes,
-  into the material for a cut or an intersection, or the other way where the solid lies only there. A solid that isn't across the whole path is
-  `swarf.up-to-past-the-face`; one nowhere in the way `swarf.up-to-not-reached`; a profile half inside the solid, for
-  *next*, `swarf.starts-half-inside`. The Taper is hidden for both. (Up to a face still shows it and refuses it, as settled.)
+  for **Of** (`of`, optional), or else the Target; a new solid with neither is `swarf.next-needs-a-solid`. It goes the
+  way an Extrude goes, into the material for a cut or an intersection, or the other way where the solid lies only there.
+  The Taper is hidden for both. (Up to a face still shows it and refuses it, as settled.)
+- **Each is judged point by point, along the way it goes** (straight or slanted). *Next* takes each point of the profile
+  until its line first meets the solid; or, where the profile starts in the material, or on its face going in, until it
+  first leaves it. *Last* takes each point to where its line leaves the solid for good. So:
+  - It ends on several faces where several lie across the path (a step, a boss under a plate, two solids at two heights),
+    and what an overhang hides is never filled. A hole across a block stops only the part of a pocket that comes down on
+    it, however narrow it is: the rest goes on, past its sides, to where it leaves the block.
+  - **A point whose line never meets the solid has nowhere to stop, so the whole is refused**
+    (`swarf.up-to-past-the-face`), never ended level with the rest. A solid nowhere in the way is `swarf.up-to-not-reached`.
+  - A *Next* whose profile starts partly in the material and partly out of it is `swarf.starts-half-inside`: some of it
+    would stop where the solid begins and some where it ends, which is no one next face. *Last* means the same from either.
+  - Profile faces at different heights are each judged from their own.
+- **How it is made, and checked.** Not by Kerf's `Until`, which refuses the next face from a profile on the solid's own
+  face, and one narrower than the profile, but by Swarf's own rule (`FeatureDepth.UpToNext`): the part of the profile's
+  prism that is outside the solid (or inside it) and holds the profile, less the shadow of whatever stands in the way,
+  until none of its faces but the profile looks back. That test is the definition: a line along the way enters a solid only by a face
+  that looks back, so with none but the profile, every line starts at the profile and is in the piece once. *Last* is the
+  prism less what is reached the same way from its far end. The pieces must also hold the whole profile, and add up to the
+  prism. What Swarf can't make so is refused, naming the face (`swarf.next-not-judged`): a curved face that turns away
+  from the profile part way across, and isn't a ball, a cylinder, a cone or a ring seen along its axis, whose outlines
+  are flat.
 - **Direction** (`direction`, tucked): **Straight** (`straight`), or **Slanted** (`slanted`) with **Along** (`along`, an
   axis, Z by default). The slant goes to the side the profile faces, whichever way the axis points, as an axis from an edge
   points by a rule and not by choice. The Distance is along the slant, and its sign, Symmetric, and a cut's going into the

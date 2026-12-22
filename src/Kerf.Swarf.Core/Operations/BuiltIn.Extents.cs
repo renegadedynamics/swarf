@@ -80,8 +80,8 @@ public static partial class BuiltIn
             ChoiceOf("extent", "Extent", Extents, "distance") with
             {
                 Documentation = "One way, the distance from the profile; symmetric, half the distance each side of it, so the solid is the distance long; " +
-                                "up to a face, as far as the face you pick, whichever way it is; up to the next face, until it meets a solid (or, starting " +
-                                "inside one, until it comes out); up to the last face, to where that solid ends for good; or through, right through " +
+                                "up to a face, as far as the face you pick, whichever way it is; up to the next face, each point of the " +
+                                "profile until it meets a solid (or, starting inside one, until it comes out); up to the last face, each to where it leaves that solid for good; or through, right through " +
                                 "the target, for a cut.",
             },
             new Parameter("face", "Face", ValueKind.Faces)

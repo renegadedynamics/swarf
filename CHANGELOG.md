@@ -15,14 +15,18 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Shell: Corners.** With the walls Outside, the outside edges can be **Sharp** instead of **Rounded** (the default, as
   before), under More options.
 - **Thicken: To one side.** A new Direction that sends every face the same way, the way its **Towards** axis points,
-  whichever way each face points; **To the other side** sends them against it. A face with no one side that way (one lying along it, or a cylinder's whole side) is an
-  error naming it.
+  whichever way each face points; **To the other side** sends them against it. A face with no one side that way (one lying along it, or a cylinder's side more than half way
+  round) is an error naming it.
 - **Part of a turn:** Cylinder, Cone, Sphere and Torus have an **Angle** under More options, 360° by default: 90° is a
   quarter, its axis still on Z. A Sphere also has **From latitude** and **To latitude**: 0° to 90° is a dome.
-- **Extrude up to the next face, or the last:** as far as where a solid begins (or, from inside it, ends), or to where it
-  ends for good. The solid is the Target, or any other given for **Of**.
+- **Extrude up to the next face, or the last:** each point of the profile goes until it first meets a solid (or, from
+  inside it, first comes out), or to where it leaves it for good, so steps, bosses and overhangs are each met where they
+  are. A solid that isn't across the whole profile is an error. The solid is the Target, or any other given for **Of**.
 - **Extrude: Direction.** **Slanted** leans the whole extrusion over along an axis (**Along**), under More options. The
   Distance is measured along the slant. It can't be tapered too.
+- **Exported C#: a Split that misses says so,** as the node does: an error where nothing is on the side kept, a warning
+  where nothing was split off. And a sketch with patterns or offsets, its Faces set to Every closed path, exports code
+  that compiles.
 
 ## 0.12.0 (not yet released)
 
