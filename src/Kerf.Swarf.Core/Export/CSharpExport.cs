@@ -214,6 +214,13 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
+        // Names on a sketch's points (step 12c of docs/kerf-features.md), put where Swarf puts them, by its own code. The loft
+        // that joins by them finds them itself.
+        if (Calls("PointNames."))
+        {
+            Nested("Kerf.Swarf.Core.Sketching.PointNames.cs", "PointNames", "Names on a sketch's points, for a loft to join by (C9): Swarf's own code, as Swarf runs it.");
+        }
+
         // A sketch's patterns and offsets (C20): Swarf's own code, which works their geometry out.
         if (Calls("SketchDerived."))
         {
@@ -452,7 +459,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Lofts", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Lofts", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1029,7 +1036,7 @@ public static class CSharpExport
                 "sketch.place" => Of("sketch") is { } f ? $"FramePlaced({f}, {Arg("plane")})" : null,
                 "op.move" => Of("shape") is { } f ? $"FrameMoved({f}, {Arg("by")})" : null,
                 "op.rotate" => Of("shape") is { } f ? $"FrameTurned({f}, {Arg("axis")}, {Arg("angle")})" : null,
-                "sketch.round-corners" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
+                "sketch.round-corners" or "sketch.name-point" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
                 "op.offset" => Of("shape"),
                 "op.join" or "op.cut" or "op.intersect" => Of("target") is { } f && Of("tool") is { } t ? $"OnePlane({f}, {t})" : null,
                 _ => null,
@@ -1506,16 +1513,16 @@ public static class CSharpExport
                     return;
                 }
 
-                if (drawing.Points.Count == 0 && drawing.Loose.Count == 0)
+                if (drawing.Points.Count == 0 && drawing.Loose.Count == 0 && drawing.PointsNamed.Count == 0)
                 {
                     s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharp(Dimension, indent, Edge, held, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
                     return;
                 }
 
-                // Its points need the solution as well as its faces, so the solution is held first.
+                // Its points, and its points' names, need the solution as well as its faces, so the solution is held first.
                 var solved = Unique(id + "Solved", numberFirst: false);
                 s.Append(indent).Append("var ").Append(solved).Append(" = ").Append(drawing.CSharpSolved(Dimension, indent, Edge, held)).AppendLine(";");
-                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpWithPoints(solved, Sketching.SketchNodes.EveryClosedPath(node)))).AppendLine(";");
+                s.Append(indent).Append(TypeOf(ValueKind.Sketch)).Append(' ').Append(id).Append(" = ").Append(Placed(drawing.CSharpNamed(drawing.CSharpWithPoints(solved, Sketching.SketchNodes.EveryClosedPath(node)), solved))).AppendLine(";");
                 return;
             }
 

@@ -9564,6 +9564,35 @@ last.**
 - **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
 - **Every loft goes through one class** (`Lofts`), the graph's and the exported C#'s, step for step, so both refuse alike.
 
+*Proposed* (22 December 2026, step 12c of docs/kerf-features.md): **what a loft joins to what.**
+
+- **A name is the one way to say it.** A point has a name on each section, and a loft whose Join corners is **At named
+  points** runs from the point of a name on one section to the point of that name on the next. A point picked in the view
+  is given a name, so nothing in a loft is held as a position. Names are Kerf's tags. For now only lofts read them:
+  selectors don't.
+- **In a drawn sketch, a name is held to the point by its id** (`constraint.name`; `a: name bottom.end` in the text form):
+  the node's own name is the point's name. It holds nothing, so the solve is never given it. When the sketch is edited
+  the name stays with its point, wherever that goes, and is deleted with it.
+- **On any other sketch, Name a point** (`sketch.name-point`) names the corner where picked edges meet, so the pick is
+  remembered and checked as every pick is (C14). It is for text, imported drawings, and sketches a step has changed.
+- **One name on each section is the seam:** the loft starts there. There is no Seams input, as Kerf gives the same solid for
+  a seam as for one tag.
+- **Between two neighbouring names the corners join in order,** where both sections have as many there (Kerf's connectors).
+  Where they don't, they join by how far round they are, which is Kerf's rule. Kerf alone joins every corner but the
+  named ones by how far round they are, and says nothing: a 20 × 10 mm rectangle to a 30 × 10 mm one with one corner
+  named came to 4972 mm³ and 8 faces, where its corners joined in order give 5000 mm³ and 6.
+- **At named points is a third choice of Join corners,** beside By shape and In drawing order, so neither of those is ever
+  chosen and ignored. An outline or a hole with no name on it joins by shape. A point section takes no name.
+- **A lost name is refused:** one not on every section, on two points of one, or off its outline
+  (`swarf.loft-name-missing`, `swarf.loft-name-twice`), or none at all (`swarf.loft-no-names`). A step that makes a new
+  sketch (a Cut, a Scale, a Round corners) doesn't keep names; the refusal says so and names Name a point. A
+  name on a point that is no part of the sketch (a construction line's end, a corner since rounded) is the sketch's own
+  error (`swarf.point-off-sketch`). Names in another order round two sections are refused, as the joins would cross.
+- **Names a loft doesn't use are warned of** (`swarf.loft-names-unused`), where every section has the same one and Join
+  corners is another choice: names are for nothing else, so it was most likely forgotten.
+- **Two names may share a corner,** which opens to two on the next section. Another point of that outline must then be
+  named (`swarf.loft-names-share`), as the loft can't start where two joins meet.
+
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**
 

@@ -80,6 +80,8 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
     // says it, and why; each must still be found, so none outlives its reason.
     private static readonly Dictionary<string, string> Allowed = new(StringComparer.Ordinal)
     {
+        ["Outline.Lost: its warnings aren't kept: Section.TaggedPoints(name)"] =
+            "asked only whether a section's names were lost by a step, which Kerf says by its code: the loft is refused with that, and nothing is made of the points",
         ["SketchDerived.Solve: its warnings aren't kept: built.Solve()"] =
             "a sketch with patterns or offsets solved in one go (request 36): carried out in Solving.Result and kept by SketchDerived.Value, the exported " +
             "code's one taker of it (the node says its solution's issues)",

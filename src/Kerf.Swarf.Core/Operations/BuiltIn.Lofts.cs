@@ -12,7 +12,9 @@ public static partial class BuiltIn
 
     private static ChoiceOption[] LoftBetween => [new(SmoothLoft, "Smooth"), new(NoBulgeLoft, "Don't bulge"), new(StraightLoft, "Straight")];
 
-    private static ChoiceOption[] LoftJoins => [new("shape", "By shape"), new("drawn", "In drawing order")];
+    private static ChoiceOption[] LoftJoins => [new("shape", "By shape"), new("drawn", "In drawing order"), new(NamedJoins, "At named points")];
+
+    private const string NamedJoins = "named";
 
     private const string FreeEnd = "free", SquareEnd = "square", AlongEnd = "along", TangentEnd = "tangent", CurvatureEnd = "curvature";
 
@@ -61,7 +63,9 @@ public static partial class BuiltIn
                 // Kerf 0.12 matches corners by shape; the owner wants drawing order still to be had (15 December 2026).
                 Documentation = "How each section's corners join the next's: by shape (a corner to the one most like it, never a reflex corner to " +
                                 "a convex one, whichever vertex each was drawn from), or in drawing order (vertex to vertex from the vertex each " +
-                                "section was drawn from, as Swarf joined them before 0.12).",
+                                "section was drawn from, as Swarf joined them before 0.12); or at named points, from each point with a name on one " +
+                                "section to the point of that name on the next, and the corners between in order. One name on each section says where " +
+                                "to start. Name a point in its sketch, or with Name a point; every section needs every name.",
             },
             .. LoftEnd("start", "Start", "leaves the first section"),
             .. LoftEnd("end", "End", "arrives at the last section"),
@@ -85,7 +89,7 @@ public static partial class BuiltIn
             var set = new List<string>
             {
                 $"Interpolation = LoftInterpolation.{Chosen(e.Literal("between")) switch { StraightLoft => "Straight", NoBulgeLoft => "NoOvershoot", _ => "Smooth" }}",
-                $"CornerPairing = CornerPairing.{((e.Literal("joins") as ChoiceValue)?.Choice == "drawn" ? "DrawingOrder" : "Matched")}",
+                $"CornerPairing = CornerPairing.{((e.Literal("joins") as ChoiceValue)?.Choice == "drawn" ? "DrawingOrder" : "Matched")}", // for named points, how an outline without one joins
             };
             foreach (var (name, property) in new[] { ("start", "Start"), ("end", "End") })
             {
@@ -100,7 +104,7 @@ public static partial class BuiltIn
                 set.Add($"TimeLimit = TimeSpan.FromSeconds({Results.CSharp(seconds)})");
             }
 
-            return Combined(e, "loft", $"Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }})");
+            return Combined(e, "loft", $"Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}{(Chosen(e.Literal("joins")) == NamedJoins ? ", named: true" : "")})");
         },
     };
 
@@ -189,7 +193,7 @@ public static partial class BuiltIn
                 },
                 CornerPairing = i.Choice("joins") switch
                 {
-                    "shape" => CornerPairing.Matched,
+                    "shape" or NamedJoins => CornerPairing.Matched, // named: how an outline with no named point joins
                     "drawn" => CornerPairing.DrawingOrder,
                     var other => throw new ArgumentOutOfRangeException(nameof(i), other, "Not a way to join a loft's corners."),
                 },
@@ -199,9 +203,10 @@ public static partial class BuiltIn
             };
             // Lofts.Made's steps, as the exported code runs them, but keeping Kerf's own refusal, and its infos, for the node.
             var shapes = Lofts.SectionsOf(sections);
-            var made = Lofts.Lofted(shapes, options);
+            var named = i.Choice("joins") == NamedJoins;
+            var made = named ? Lofts.AtNames(sections, shapes, options) : Lofts.Lofted(shapes, options);
             return made.TryGetValue(out var lofted)
-                ? Combined(i, "loft", Result<Part>.Success(lofted.Part, [.. made.Diagnostics, .. Lofts.Held(lofted, shapes)]))
+                ? Combined(i, "loft", Result<Part>.Success(lofted.Part, [.. made.Diagnostics, .. Lofts.Held(lofted, shapes), .. named ? [] : Lofts.Unjoined(sections, shapes)]))
                 : ErrorValue.From(made);
         }
         catch (Refused refused)

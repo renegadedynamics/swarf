@@ -338,7 +338,17 @@ public static class Explain
             ("The loft's choices can't be made together.", "Change Start, End or Between sections: Kerf's words below say which two don't go together.")),
         new(["op.loft"], ["modeling.loft-holes-ambiguous"], c =>
             ($"Which hole of one section runs to which of the next can't be told{(c.Value("modeling.loft-holes-ambiguous", "section") is { } n ? $", from section {Math.Round(n) + 1:0} to section {Math.Round(n) + 2:0}" : "")}.",
-             "Move the holes so each is nearest the one it should join, or add a section between; or loft the outside alone and cut the holes as lofts of their own.")),
+             "Move the holes so each is nearest the one it should join, or add a section between; or name a corner of each hole, alike on every section, and join At named points; or loft the outside alone and cut the holes as lofts of their own.")),
+        // Joined at named points (step 12c of docs/kerf-features.md): the names themselves are Lofts' to refuse.
+        new(["op.loft"], ["modeling.loft-connectors-cross"], c =>
+            ($"The named points don't come in the same order round {Between(c, "modeling.loft-connectors-cross")}, so the joins between them would cross and the loft fold through itself.",
+             "Name the points in the same order round both sections; or take a name off, and let the corners between the others follow in order.")),
+        new(["op.loft"], ["modeling.loft-tag-loops-differ"], c =>
+            ($"A point of one name is on the outline of one section and on a hole of the next, or on two different holes, at {Between(c, "modeling.loft-tag-loops-differ")}: an outline can't run into a hole, nor one hole into another.",
+             "Give that name to a point of the same outline, or the same hole, on every section.")),
+        new(["op.loft"], ["modeling.loft-tags-collapse"], _ =>
+            ("Named points share a corner on both of two neighbouring sections, so there is nothing between them to loft.",
+             "Move one of the names to a corner of its own on one of the sections, or take it off.")),
         new(["op.loft"], ["construction.loft-sections-differ"], c => c.Value("construction.loft-sections-differ", "holes") is not null
             ? ("The sections have different numbers of holes (a point has none), and a loft carries each hole through every section.",
                "Give every section the same number of holes; or loft the outside alone, and cut the holes afterwards.")
@@ -530,6 +540,9 @@ public static class Explain
              // No figure: the most that builds isn't known without building it, and may be less than would be seen.
              c.Value(Operations.Lofts.EndAbrupt, "point") is 1 ? "Give that end a larger weight, if it builds, for a rounder nose; or make it Free, for a sharp tip." :
              "Give that end a larger weight, if it builds. If it is refused, the turn is too hard for the room there is: bring the sections nearer together, or lean that end less, or make it Free.")),
+        new(["op.loft"], [Operations.Lofts.NamesUnused], _ =>
+            ("Every section has a point of the same name, and the loft doesn't join them.",
+             "Set Join corners to At named points to join them; or take the names off the sketches, as they are for nothing else.")),
         new(["op.loft"], ["modeling.loft-end-shortened"], c =>
             ($"Bending as the faces do at the usual pace would carry the loft far past its sections {AtSection(c, "modeling.loft-end-shortened")}, so it turns sooner there{(c.Value("modeling.loft-end-shortened", "weight") is { } w ? $", with a weight of {Weight(w)}" : "")}. It still bends as they do at the section.",
              "If the shape is right, nothing needs doing: giving that end that weight says it is meant. A larger weight carries it on further, if it builds.")),
@@ -991,6 +1004,10 @@ public static class Explain
                 $"further than its tolerance of {tolerance}, so it doesn't pass through that section as drawn; Kerf kept it as made.",
                 "Look over the result beside that section before printing; if it is too far for this part, make the sections more alike.");
     }
+
+    // The two neighbouring sections Kerf's failure lies between, by its value `section` (the first, from 0).
+    private static string Between(Case c, string code) =>
+        c.Value(code, "section") is { } n ? $"sections {Math.Round(n) + 1:0} and {Math.Round(n) + 2:0}" : "two neighbouring sections";
 
     // Which end of a loft Kerf's failure is of, by its value `section` (from 0), as Start and End are said.
     private static string AtSection(Case c, string code) =>
