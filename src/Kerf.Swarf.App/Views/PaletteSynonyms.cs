@@ -52,7 +52,7 @@ public static class PaletteSynonyms
         ["op.thicken"] = ["solidify", "plate", "skin", "offset surface"],
         ["op.split"] = ["slice", "divide", "separate", "bisect", "lid", "in half"],
         ["op.revolve"] = ["lathe", "spin", "rotate extrude", "rotate_extrude", "groove", "turned"],
-        ["op.loft"] = ["blend", "transition", "morph"],
+        ["op.loft"] = ["blend", "transition", "morph", "ruled", "nose cone", "tangent loft", "curvature continuous", "loft to a point"],
         ["op.sweep"] = ["pipe", "tube", "follow path", "handle", "rail"],
 
         // ----- Patterns
