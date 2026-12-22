@@ -6,6 +6,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Kerf.Topology;
+using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
 
@@ -300,5 +301,109 @@ public sealed class ThickenedCornerTests(ITestOutputHelper output)
         var value = results[graph.Nodes[^1].Id];
         Assert.Contains(value.Warnings, w => w.Code == Open);
         Assert.True(ExportSweep.Same(value, ExportSweep.Build([CSharpExport.Export(graph)])[0], out var why, ExportSweep.Warned(results)), why);
+    }
+
+    // An 8 mm hole through a plate, slanted: how sharp its corner is changes along the edge, and the worst is thickness x sin
+    // of the slant, whichever way it leans and wherever the edge starts.
+    [Theory]
+    [InlineData("X", 10)]
+    [InlineData("X", 30)]
+    [InlineData("X", 45)]
+    [InlineData("Y", 10)]
+    [InlineData("Y", 30)]
+    [InlineData("Y", 45)]
+    public async Task A_slanted_hole_says_the_most_that_comes_through_whichever_way_it_leans(string axis, double slant)
+    {
+        var box = Box(40, 40, 10);
+        var pin = Node("part.cylinder", ("diameter", Mm(8)), ("height", Mm(60)), ("align", Choice("centre")));
+        var tilted = Node("op.rotate", ("shape", Ref(pin)), ("axis", AxisOf(axis)), ("angle", Deg(slant)));
+        Node[] plate = [box, pin, tilted, Node("op.cut", ("target", Ref(box)), ("tool", Ref(tilted)))];
+        var worst = Math.Sin(slant * Math.PI / 180).ToString("0.####", CultureInfo.InvariantCulture);
+        foreach (var pick in new Func<Face, bool>[] { Round, f => Math.Abs(f.Center().Z - 5) < 1e-6 && !Round(f) })
+        {
+            var (_, said) = await Thicken(plate, pick, 1, "in", "new");
+            var past = Assert.Single(said);
+            Assert.Equal(Past, past.Code);
+            Assert.Contains($"by {worst} mm there", past.Message, StringComparison.Ordinal);
+            Assert.Contains("may not work", past.Try, StringComparison.Ordinal);
+        }
+    }
+
+    // The sharpest corner is the one named, not the first.
+    [Fact]
+    public async Task The_sharpest_corner_is_the_one_named()
+    {
+        // Corners of 80, 60 and 40 degrees: the base meets the 80 and the 40, and 2 mm x cos 40 comes through.
+        const double degree = Math.PI / 180;
+        var side = 20 * Math.Sin(40 * degree) / Math.Sin(60 * degree);
+        var (x, y) = (side * Math.Cos(80 * degree), side * Math.Sin(80 * degree));
+        foreach (var turned in new[] { false, true })
+        {
+            var solid = Extruded(20, (0, 0), (20, 0), (turned ? 20 - x : x, y));
+            var (_, said) = await Thicken(solid, f => Near(f, 10, 0), 2, "in", "new");
+            Assert.Contains($"by {(2 * Math.Cos(40 * degree)).ToString("0.####", CultureInfo.InvariantCulture)} mm there", Assert.Single(said).Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("may not work", said[0].Try, StringComparison.Ordinal);
+        }
+    }
+
+    // The way into a face from its edge is told by which way the face walks it, which is checked here by measuring.
+    [Fact]
+    public async Task Each_face_walks_its_edges_with_itself_on_the_left()
+    {
+        var box = Box(40, 40, 10);
+        var pin = Node("part.cylinder", ("diameter", Mm(8)), ("height", Mm(60)), ("align", Choice("centre")));
+        var tilted = Node("op.rotate", ("shape", Ref(pin)), ("axis", AxisOf("Y")), ("angle", Deg(30)));
+        var plate = Node("op.cut", ("target", Ref(box)), ("tool", Ref(tilted)));
+        var rounded = Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.Z).Last()")), ("radius", Mm(3)));
+        var mirrored = Node("op.mirror", ("shape", Ref(plate)), ("plane", PlaneOf("YZ", 30)), ("result", Choice("new")));
+        var cone = Node("part.cone", ("diameter", Mm(20)), ("tip", Mm(8)), ("height", Mm(20)));
+        var drop = EditableDrawingTests.Import("t.svg", EditableDrawingTests.Svg("<path d=\"M10 10 C 40 50 -20 50 10 10 Z\"/>"));
+        var asked = 0;
+        foreach (var nodes in new Node[][] { [box, pin, tilted, plate], [box, rounded], [box, pin, tilted, plate, mirrored], [cone], [drop, Node("op.extrude", ("profile", Ref(drop)), ("distance", Mm(10)))] })
+        {
+            var value = (await new Evaluator().Evaluate(Linked(nodes), TestContext.Current.CancellationToken))[nodes[^1].Id];
+            foreach (var face in Assert.IsType<PartValue>(value).Part.Faces())
+            {
+                foreach (var edge in face.Wires().SelectMany(w => w.Edges()).ToList() is var all ? all.Where(e => all.Count(x => x.IsSame(e)) == 1) : [])
+                {
+                    foreach (var t in new[] { 0.1, 0.5, 0.9 })
+                    {
+                        var at = edge.PositionAt(t);
+                        var into = face.NormalAt(at).Cross(edge.TangentAt(t)) * 0.01;
+                        Assert.True(((Shape)face).DistanceTo(at + into) < ((Shape)face).DistanceTo(at + into * -1), $"{nodes[^1].Operation} at {at}");
+                        asked++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(asked > 100, $"{asked}");
+    }
+
+    // A shape known only when the code runs, which it holds as an object: a function's input of any kind, and an item of a
+    // list of a solid and a sketch.
+    [Theory]
+    [InlineData("new")]
+    [InlineData("join")]
+    [InlineData("cut")]
+    [InlineData("intersect")]
+    public async Task Faces_of_a_shape_of_any_kind_are_thickened_in_the_code_too(string result)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var box = Box(20, 20, 20);
+        Node Thickened(Argument of) => Node("op.thicken", [("faces", Select("select.faces", of, ".Numbered(1, 5)")), ("thickness", Mm(2)), ("result", Choice(result)), .. result == "new" ? Array.Empty<(string, Argument)>() : [("target", of)]]);
+        var skin = new Function("fn.skin", "Skin", SchematiqList.Create(new FunctionInput("shape", ValueKind.Any)), SchematiqList.Create(Thickened(new Input("shape"))));
+        var list = Node("value.list").WithBlocks(Block.Of("items", box, Rect(5, 5)));
+        foreach (var graph in new[]
+        {
+            Linked(box, Graphs.Node.Create("fn.skin", 1, ("shape", Ref(box)))) with { Functions = SchematiqList.Create(skin) },
+            Linked(list, Thickened(new PathReference(Ref(list), SchematiqList.Create<PathStep>(new IndexStep(0))))),
+        })
+        {
+            var filled = await Filled(graph);
+            var results = await new Evaluator().Evaluate(filled, token);
+            var value = results[filled.Nodes[^1].Id];
+            Assert.True(ExportSweep.Same(value, ExportSweep.Build([CSharpExport.Export(filled)])[0], out var why, ExportSweep.Warned(results)), why);
+        }
     }
 }

@@ -1837,7 +1837,8 @@ public static class CSharpExport
                 }
                 else if (parameter.WithShape && given.Shape.IsSelection)
                 {
-                    shapes[parameter.Name] = given.Shape is { Carried: false, Of: { } of } ? of
+                    // Of a shape only known when it runs (a function's input, a list's item), written as an object.
+                    shapes[parameter.Name] = given.Shape is { Carried: false, Of: { } of } ? given.Shape.OfKind == ValueKind.Any ? $"(ModelShape){Wrapped(of)}" : of
                         : given.Shape.Carried ? $"{given.Expression}.Of"
                         : throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which shape this selection is of.");
                 }
