@@ -69,8 +69,9 @@ public static class Program
 
         Seeing and exporting
           swarf render FILE [NODE] [--view iso|top|front|right] [--size 800x600] --out PICTURE.png
-          swarf export FILE csharp|stl|3mf|step|svg|dxf [--node NODE] [--face N] --out PATH
-                                                a mesh to the document's tolerance, each body of a 3MF named by its node;
+          swarf export FILE csharp|stl|3mf|gltf|step|brep|svg|dxf [--node NODE] [--face N] --out PATH
+                                                a mesh to the document's tolerance, each body of a 3MF or a glTF named by
+                                                its node (gltf: a .glb); step and brep: the exact shape;
                                                 svg and dxf: a sketch, or a flat face of the node's result by number
 
         A document's files kept by path are read from inside its folder; add --read-outside yes to read those it keeps elsewhere.
@@ -278,7 +279,7 @@ public static class Program
             "sketch-dimension" => await tools.SketchDimension(Need(rest, 0, "a node"), Need(rest, 1, "what it measures, such as \"length bottom\""),
                                                               Need(rest, 2, "a name"), Need(rest, 3, "a value")).ConfigureAwait(false),
             "render" => await Render(tools, rest, options).ConfigureAwait(false),
-            "export" => await Export(tools, workspace, Need(rest, 0, "a format: csharp, stl, 3mf, step, svg or dxf"), options).ConfigureAwait(false),
+            "export" => await Export(tools, workspace, Need(rest, 0, "a format: csharp, stl, 3mf, gltf, step, brep, svg or dxf"), options).ConfigureAwait(false),
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
 
@@ -324,7 +325,7 @@ public static class Program
 
         if (AssistantTools.Format(format) is null)
         {
-            throw new UsageException($"Export as csharp, stl, 3mf, step, svg or dxf; not \"{format}\". Nothing was written. (swarf.export-unknown-format)");
+            throw new UsageException($"Export as csharp, stl, 3mf, gltf, step, brep, svg or dxf; not \"{format}\". Nothing was written. (swarf.export-unknown-format)");
         }
 
         int? face = null;

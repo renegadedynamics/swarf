@@ -9,6 +9,12 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same mesh as a 3MF's,
+  each body with its name and the colour the view gives it, at its true size and the right way up. In the palette,
+  `swarf export FILE gltf` and the assistants' `export`.
+- **Export as BREP** (`.brep`), Open CASCADE's own exact format, for FreeCAD, build123d and CadQuery. It holds no unit,
+  names or colours, and the export says so.
+
 ## 0.12.0 (not yet released)
 
 The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0.12 is built on Kerf 0.12, and a later

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
@@ -1225,7 +1226,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         var e = Graph.Settings.Export;
-        return $"Lengths in {Graph.Settings.Length.Name}. Exports (STL and 3MF) are made to a tolerance of {Expressions.Number(e.Tolerance)} " +
+        return $"Lengths in {Graph.Settings.Length.Name}. Mesh exports (STL, 3MF and glTF) are made to a tolerance of {Expressions.Number(e.Tolerance)} " +
                $"(no facet further off the true surface) and an angle of {Expressions.Number(e.Angle)} between facets along a curve.";
     }
 
@@ -2000,7 +2001,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     {
         "stl" => ShapeFormat.Stl,
         "3mf" => ShapeFormat.ThreeMf,
+        "gltf" or "glb" => ShapeFormat.Gltf,
         "step" or "stp" => ShapeFormat.Step,
+        "brep" or "brp" => ShapeFormat.Brep,
         "svg" => ShapeFormat.Svg,
         "dxf" => ShapeFormat.Dxf,
         _ => null,
@@ -2008,7 +2011,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     /// <summary>
     /// Writes a node's result (the model if none is named: its end, as the view shows it, <see cref="ModelTaken"/>, said
-    /// where it isn't the last node) as STL, 3MF, STEP, SVG or DXF to a path, by the same rules as the app's export
+    /// where it isn't the last node) as STL, 3MF, glTF, STEP, BREP, SVG or DXF to a path, by the same rules as the app's export
     /// (<see cref="Exports"/>): the document's export settings, each body named, every note said with its code. Of the
     /// graph alone, never of the maker's view (what is selected, picked or hidden there), so the
     /// command line and an assistant write the same bytes for the same file; the reply names every body written, and says
@@ -2018,9 +2021,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// </summary>
     public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default)
     {
-        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, step, svg or dxf; not \"{format}\". (swarf.export-unknown-format)");
+        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, gltf, step, brep, svg or dxf; not \"{format}\". (swarf.export-unknown-format)");
         var full = Path.GetFullPath(path);
-        var extensions = kind == ShapeFormat.Step ? new[] { ".step", ".stp" } : [$".{ShapeExport.Extension(kind)}"];
+        string[] extensions = kind switch
+        {
+            ShapeFormat.Step => [".step", ".stp"],
+            ShapeFormat.Brep => [".brep", ".brp"],
+            _ => [$".{ShapeExport.Extension(kind)}"],
+        };
         if (!extensions.Contains(Path.GetExtension(full), StringComparer.OrdinalIgnoreCase))
         {
             throw new AssistException($"{full} doesn't end with {string.Join(" or ", extensions)}, so it isn't a {ShapeExport.TypeName(kind)}'s name; nothing was written. (swarf.export-wrong-extension)");
@@ -2091,7 +2099,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     /// <summary>
     /// Whether a file already there is one Swarf wrote, of the format, by Swarf's mark in it (<see cref="ShapeExport.Mark"/>):
-    /// a 3MF's Application metadata, a binary STL's header, a comment at a STEP's, an SVG's or a DXF's start. Anything else
+    /// a 3MF's Application metadata, a binary STL's header, a glTF's generator, a comment at a STEP's, an SVG's or a DXF's start, the line before a BREP's. Anything else
     /// (a slicer's project 3MF, an STL from elsewhere, an ASCII STL, which Swarf never writes) can't be told for one of
     /// Swarf's, so it is never written over.
     /// </summary>
@@ -2113,6 +2121,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 return new string(start, 0, read).Contains($"<metadata name=\"Application\">{ShapeExport.Mark}</metadata>", StringComparison.Ordinal);
             }
 
+            if (format == ShapeFormat.Gltf)
+            {
+                return GlbGenerator(path) == ShapeExport.Mark;
+            }
+
             var head = new byte[512];
             int count;
             using (var stream = File.OpenRead(path))
@@ -2125,6 +2138,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 ShapeFormat.Stl => text.StartsWith(ShapeExport.StlHeader, StringComparison.Ordinal),
                 ShapeFormat.Step => text.StartsWith("ISO-10303-21;", StringComparison.Ordinal) && text.Contains(ShapeExport.StepMark, StringComparison.Ordinal),
+                ShapeFormat.Brep => text.StartsWith(ShapeExport.BrepMark + "\n", StringComparison.Ordinal),
                 ShapeFormat.Svg => text.Contains(ShapeExport.SvgMark, StringComparison.Ordinal),
                 ShapeFormat.Dxf => text.Replace("\r", "", StringComparison.Ordinal).StartsWith("999\n" + ShapeExport.Mark + "\n", StringComparison.Ordinal),
                 _ => false,
@@ -2133,6 +2147,39 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return false;
+        }
+    }
+
+    /// <summary>The program a .glb says made it (its asset's generator), or null where the file isn't a .glb that says one.
+    /// Its JSON is read whole, as the generator may stand anywhere in it, and never past what an export of Swarf's holds.</summary>
+    private static string? GlbGenerator(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var head = new byte[20];
+        if (stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length || !head.AsSpan(0, 4).SequenceEqual("glTF"u8) ||
+            !head.AsSpan(16, 4).SequenceEqual("JSON"u8))
+        {
+            return null;
+        }
+
+        var length = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(12));
+        if (length > 64_000_000 || length > stream.Length - head.Length)
+        {
+            return null;
+        }
+
+        var json = new byte[length];
+        stream.ReadExactly(json);
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("asset", out var asset) && asset.ValueKind == JsonValueKind.Object &&
+                   asset.TryGetProperty("generator", out var generator) && generator.ValueKind == JsonValueKind.String ? generator.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

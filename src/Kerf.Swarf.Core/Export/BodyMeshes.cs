@@ -11,7 +11,11 @@ namespace Kerf.Swarf.Core.Export;
 /// One body to be written to a mesh file: a solid, and the name a slicer lists it by, where it has an honest one (null
 /// where it has none, and a lone unnamed body is then left for the slicer to name after the file).
 /// </summary>
-public sealed record ExportBody(string? Name, Shape Solid);
+public sealed record ExportBody(string? Name, Shape Solid)
+{
+    /// <summary>The colour a glTF gives it, the view's for its place in the list of bodies; null for the format's own.</summary>
+    public Kerf.Color? Colour { get; init; }
+}
 
 /// <summary>
 /// One imported mesh (an STL's or a 3MF's body, D19) to be written beside the solids: its own triangles as they are, never
@@ -28,6 +32,9 @@ public sealed record ExportMesh(string? Name, Imports.Triangles Mesh, Imports.Me
 
     /// <summary>Its node as a maker reads it, to name the mesh where it can't be written; null where unnamed.</summary>
     public string? Label { get; init; }
+
+    /// <summary>The colour a glTF gives it, as <see cref="ExportBody.Colour"/>.</summary>
+    public Kerf.Color? Colour { get; init; }
 }
 
 /// <summary>
@@ -52,6 +59,9 @@ public sealed record BodyMesh(string? Name, float[] Positions, int[] Triangles, 
 
     /// <summary>Whether it is an imported mesh's triangles, written as imported, not a solid meshed to the tolerance.</summary>
     public bool Imported { get; init; }
+
+    /// <summary>The colour a glTF gives it (<see cref="ExportBody.Colour"/>).</summary>
+    public Kerf.Color? Colour { get; init; }
 }
 
 /// <summary>
@@ -118,7 +128,7 @@ public static class BodyMeshes
         // Kerf's own warnings of the mesh, every one, each said (SolidMesh.Said).
         notices.AddRange(taken.Said(called, Tolerance(settings)));
 
-        var welded = new BodyMesh(body.Name, mesh.Positions, mesh.Triangles, OpenEdges(mesh.Triangles), Volume(mesh.Positions, mesh.Triangles)) { Source = mesh.Source };
+        var welded = new BodyMesh(body.Name, mesh.Positions, mesh.Triangles, OpenEdges(mesh.Triangles), Volume(mesh.Positions, mesh.Triangles)) { Source = mesh.Source, Colour = body.Colour };
         Check(welded, body.Solid, called, settings, notices);
         return welded;
     }
@@ -160,7 +170,7 @@ public static class BodyMeshes
 
         return new BodyMesh(mesh.Name, made.Positions, made.Triangles, OpenEdges(made.Triangles), Volume(made.Positions, made.Triangles))
         {
-            Source = made.Source, Imported = true,
+            Source = made.Source, Imported = true, Colour = mesh.Colour,
         };
     }
 
@@ -546,7 +556,7 @@ public static class BodyMeshes
         if (settings.Millimetres < 4 * step)
         {
             notices.Add(new Notice("swarf.export-tolerance-unkept",
-                                   $"A tolerance of {Tolerance(settings)} is finer than STL and 3MF can hold this far from the origin (steps of about {NumberValue.Format(step)} mm), " +
+                                   $"A tolerance of {Tolerance(settings)} is finer than STL, 3MF and glTF can hold this far from the origin (steps of about {NumberValue.Format(step)} mm), " +
                                    $"so {called}'s points are rounded by more than the tolerance.")
             {
                 Try = "Move the model nearer the origin, or choose a coarser tolerance.",

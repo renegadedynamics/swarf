@@ -5739,6 +5739,18 @@ the choices are there for those who want them.
   stamp fixed (`ShapeExport.StepTimestamp`), so the same model writes the same file whenever it is written. No file
   holds a time, a machine's name or a path, and every number is written with a point in any culture (a test writes
   each in German and in French).
+- **glTF** (*added*, *proposed*, 22 December 2026, docs/kerf-features.md, step 6) is a `.glb`, for showing a model rather
+  than making it: the mesh a 3MF of it holds, at the same tolerance and with the same checks, written by Kerf
+  (`Gltf.Write`) in metres with Y up, as the format has them. Each body is an object with its name and **the colour the
+  view gives it**: the light theme's palette, by the body's place among all of them, a hidden one's place kept
+  (`BodyPalette`, one table for the viewer and the export), as a file has no theme and must be the same bytes from every
+  way in. A sketch is refused, as for an STL. The document's turn for printing is applied, as to every solid's export,
+  and said without a word of slicers; the print checks aren't mentioned (`ShapeExport.IsForPrinting`: STL and 3MF).
+- **BREP** (*added*, *proposed*, the same day) is Open CASCADE's text format, the exact shape: whatever a STEP takes, it
+  takes, a sketch and a closed mesh's solid too, and an open mesh is refused by name. It holds no unit, names or colours,
+  and every export says so, as a remark, naming STEP for the unit. The triangles Kerf keeps on the faces
+  aren't written. Swarf's mark is a line before the format's own first line, which Open CASCADE's readers and Kerf's
+  pass over, so a later export can tell the file for its own.
 - **An outline** (SVG, DXF) is of the selected sketch, in its own plane, or of the one flat face picked, in its plane as
   seen from outside the part, with its holes; `--face N` on the command line and `face` for the assistants take a face
   by number. With nothing selected, a sketch drawn last is the one written, as before; otherwise the model's end (C17),
@@ -5787,7 +5799,7 @@ the choices are there for those who want them.
 - **What the assistants' and the command line's export may write** (the review): the path must end with the format's
   extension (`swarf.export-wrong-extension`), and a file already there is written over only if Swarf wrote it, by the
   mark every file of Swarf's carries (`ShapeExport.Mark`, "Written by Swarf": a 3MF's `Application` metadata, a binary
-  STL's header, a comment at the start of a STEP, an SVG and a DXF), and only if it isn't read-only
+  STL's header, a comment at the start of a STEP, an SVG and a DXF, a glTF's `generator`, a line before a BREP's first), and only if it isn't read-only
   (`swarf.export-would-overwrite`), as `new_graph` writes over nothing. So a slicer's own project 3MF, any file from
   elsewhere, and an ASCII STL (which Swarf never writes) are never written over by them; the app's own dialog may, as
   the maker chose the file there. The reply names every

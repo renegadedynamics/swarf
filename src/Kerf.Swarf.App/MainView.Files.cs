@@ -300,7 +300,7 @@ public sealed partial class MainView
     }
 
     /// <summary>
-    /// Exports the model as STL, 3MF, STEP, SVG or DXF, to a file the maker chooses: the selected node's result where the
+    /// Exports the model as STL, 3MF, glTF, STEP, BREP, SVG or DXF, to a file the maker chooses: the selected node's result where the
     /// format takes it, else the model's end, as the view shows it, said where it isn't the last node (<see cref="Exports"/>,
     /// as the command line and the assistants do). One
     /// action, no questions: the document's own export settings, every body shown, each named as the list of bodies names
@@ -456,7 +456,7 @@ public sealed partial class MainView
             : $"{bytes} bytes";
         if (!ShapeExport.IsMesh(format))
         {
-            return format == ShapeFormat.Step && file.Bodies > 1 ? $"{file.Bodies} bodies, {size}" : size;
+            return ShapeExport.IsExact(format) && file.Bodies > 1 ? $"{file.Bodies} bodies, {size}" : size;
         }
 
         var triangles = file.Triangles.ToString("N0", culture);
