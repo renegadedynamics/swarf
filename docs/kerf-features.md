@@ -137,8 +137,8 @@ default), so a model can build on one computer and be refused on a busier one. T
 ## To ask of Kerf
 
 **Written up on 22 December 2026** as requests 84 (tags carried through operations) to 130, in
-[kerf-requests.md](kerf-requests.md). 85 to 89, 102 to 105 and 108 to 120 matter most: each gives a wrong answer without
-saying so.
+[kerf-requests.md](kerf-requests.md). 85 to 88, 102 to 105, 108 to 117, 119 and 120 matter most: each gives a wrong
+answer without saying so.
 
 - **Already asked:** the joint solver (13) is now wanted before 1.0, though 1.0 won't wait for it. The box of a shelled turned profile
   (83) and tighter bounds on copied rows (69) are unchanged.

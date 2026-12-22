@@ -618,8 +618,8 @@ S-19's). What changed in Swarf:*
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
 *Requests 84 to 130 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
-22 December 2026. The figures are the ones measured then; where one wasn't recorded, the request says so. **85 to 89,
-102 to 105 and 108 to 120 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
+22 December 2026. The figures are the ones measured then; where one wasn't recorded, the request says so. **85 to 88,
+102 to 105, 108 to 117, 119 and 120 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
 one, the request says how, so the way round can go when Kerf answers.*
 
 ### 130. A disc swept round a tilted loop fails, by where it starts
@@ -767,12 +767,10 @@ one, the request says how, so the way round can go when Kerf answers.*
   behind it isn't there. Swarf refuses to write a surface to either.
 - **Example:** any `SurfaceLoft` between two open curves, written to each.
 
-### 118. `Intersect` by a surface succeeds with nothing in it (a bug)
+### 118. `Intersect` by a surface (withdrawn)
 
-- **What:** a refusal, as adding or cutting by a surface gives.
-- **Why:** an empty result is given as a success, with a volume of 0. Swarf refuses a surface before it reaches a
-  Boolean.
-- **Example:** a solid intersected with a shell that `SurfaceLoft` made: a success, volume 0.
+*Withdrawn, 22 December 2026: the result isn't empty. It is the piece of the surface inside the solid, with the right area
+(400 mm² for a flat one), and a volume of 0 is right for a surface.*
 
 ### 117. `Offset` gives a wrong outline, quietly (a bug)
 
@@ -1082,15 +1080,17 @@ one, the request says how, so the way round can go when Kerf answers.*
 - **Example:** the side of `Cylinder(10, 20)`, 2 mm thick, thickens inwards for (1, 0, 0) and outwards for (-1, 0, 0). A
   flat face square to the direction is thickened all the same.
 
-### 89. `Trace` counts tight bends twice, quietly (a bug)
+### 89. `Trace` where the pen is too wide for a bend, and off the XY plane
 
-- **What:** the band a pen of that width covers, or a failure.
-- **Why:** at an arc tighter than half the width the band folds over itself and its area is counted twice, with nothing
-  said; or it fails, saying nothing useful. Off XY it gives faces on two planes, also unsaid. Swarf's Line to shape
-  builds the band itself.
-- **Example:** an arc of radius 5 traced 12 wide fails with "Unorientable shape".
-- A round end can go missing too: an arc of radius 10 whose ends are 0.001 mm apart, traced 5 mm wide with round ends, gives
-  314.154265 mm² for 314.159265.
+*Corrected, 22 December 2026: this said that tight bends are counted twice, quietly. On 0.12.1 every bend tried that is tighter
+than half the width fails instead, so it isn't a silent wrong answer.*
+
+- **What:** the band a pen of that width covers, or a failure that says the pen is too wide for the bend; and one flat sketch
+  from a flat path on any plane.
+- **Why:** the refusal gives the maker nothing to change, and a sketch whose faces lie in two planes looks like a success.
+  Swarf's Line to shape builds the band itself.
+- **Examples:** an arc of radius 5 traced 12 wide fails with "Unorientable shape". The polyline (0, 0, 0), (20, 0, 0),
+  (20, 0, 15), 2 wide, gives two faces square to each other, with nothing said.
 
 ### 88. A mirrored placement's volume and mesh disagree (a bug)
 
