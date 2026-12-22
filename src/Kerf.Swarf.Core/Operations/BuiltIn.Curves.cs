@@ -164,10 +164,11 @@ public static partial class BuiltIn
             },
             new Parameter("start", "Start", ValueKind.Edges)
             {
-                AlsoAccepts = [ValueKind.Vector], Optional = true, NotGiven = "not given: by Swarf's rule", Picking = "that meet at the corner to start from",
-                Documentation = "Where the curve starts: the edges that meet at that corner, which are remembered and followed as the solid changes (one is enough " +
-                                "where only one of its ends is on the curve); or a point on it, from a node such as Point along a curve. A closed curve may start " +
-                                "anywhere on it, part-way along an edge too; an open one only at one of its ends, and it runs to the other. Anything else is an " +
+                AlsoAccepts = [ValueKind.Vector], Optional = true, NotGiven = "not given: by Swarf's rule", Picking = "that meet at the corner to start from, or the corner itself", CornerOf = "edges",
+                Documentation = "Where the curve starts: a corner of it, by an edge that ends there and nowhere else on the curve (one standing up from a rim's " +
+                                "corner), or by several that meet only there, which are remembered and followed as the solid changes; or a point on it, from " +
+                                "a node such as Point along a curve. By a point, a closed curve may start anywhere, part-way along an " +
+                                "edge too; an open one starts only at one of its ends, and runs to the other. Anything else is an " +
                                 "error saying why, never another start.",
             },
             new Parameter("reverse", "Run the other way", ValueKind.Boolean)

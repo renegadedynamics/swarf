@@ -106,6 +106,122 @@ public sealed class CurvesUiTests
         Assert.Equal(s.Graph, Commands.Undo(made).Graph);
     }
 
+    // The start is left out of a new one, however it is added: an empty selector there would be an error.
+    [Fact]
+    public async Task A_new_curve_starts_by_the_rule()
+    {
+        var block = Block();
+        var s = Commands.Select(await Evaluated(Graph.Of(block), block.Id), block.Id);
+        var node = Commands.AddNode(s, Registry, "curve.of-edges").Graph.Nodes[^1];
+        Assert.DoesNotContain("start", node.Arguments.Keys);
+        node = Commands.AddForSelection(s, Registry, "curve.of-edges", Selects.Edges, TopAlongX, null, block.Id).Graph.Nodes[^1];
+        Assert.DoesNotContain("start", node.Arguments.Keys);
+    }
+
+    // A curve round a block's top, whose Start is being chosen in the view, with a cylinder between them in the graph.
+    private static async Task<(AppState State, Node Block, Node Curve)> ChoosingAStart()
+    {
+        var block = Block();
+        var other = N("part.cylinder");
+        var curve = N("curve.of-edges", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(block)))).WithName("rail");
+        var s = await Evaluated(Graph.Of(block, other, curve), curve.Id);
+        // A new selector is of the block its edges are of, not of the nearer cylinder.
+        var start = Selectors.New(s, Registry, curve.Id, Registry.Find("curve.of-edges")!.Parameter("start")!)!;
+        Assert.Equal(Ref(block), start.Of);
+        s = Commands.SetArgument(s, curve.Id, "start", start);
+        s = await Evaluated(s.Graph, curve.Id);
+        s = Choose.Start(s, Registry, curve.Id, "start");
+        Assert.NotNull(s.Choosing);
+        return (s, block, curve);
+    }
+
+    [Fact]
+    public async Task A_corner_clicked_for_a_start_is_remembered_by_an_edge_that_ends_there()
+    {
+        var (s, block, curve) = await ChoosingAStart();
+        Assert.True(Choose.TakesCorners(s, s.Choosing!));
+        Assert.Contains("the corner itself", Choose.Prompt(s.Graph, Registry, s.Choosing!), StringComparison.Ordinal);
+        var solid = ((PartValue)s.ResultOf(block.Id)!).Part;
+        var corner = solid.Vertices().ToList().FindIndex(v => v.Point.DistanceTo(new Kerf.Geometry.Point3D(-20, -10, 10)) < 1e-6);
+        s = Choose.Click(s, new Scene.ElementRef(block.Id.Value, Scene.ElementKind.Vertex, corner), solid);
+        Assert.Null(s.Choosing!.Said);
+        Assert.Single(s.Picked);
+        Assert.DoesNotContain("Numbered", s.Choosing.Rule!.ToString(), StringComparison.Ordinal);
+        s = Choose.Finish(s);
+        var made = await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken);
+        var value = Assert.IsType<CurveValue>(made[curve.Id]);
+        Assert.True(value.Start.DistanceTo(new Kerf.Geometry.Point3D(-20, -10, 10)) < 1e-6);
+        // Made longer, it is still that corner; and one undo takes the start away.
+        var longer = await new Evaluator().Evaluate(s.Graph.Replace(s.Graph[block.Id].WithArgument("length", Mm(100))), TestContext.Current.CancellationToken);
+        Assert.True(Assert.IsType<CurveValue>(longer[curve.Id]).Start.DistanceTo(new Kerf.Geometry.Point3D(-50, -10, 10)) < 1e-6);
+        Assert.DoesNotContain(longer[curve.Id].Warnings, w => w.Code == BuiltIn.SelectionChanged);
+    }
+
+    [Fact]
+    public async Task A_start_with_nothing_picked_is_an_error_and_one_given_or_taken_away_is_a_new_choice()
+    {
+        var (s, _, curve) = await ChoosingAStart();
+        Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken))[curve.Id]);
+        // What the curve remembers of its rule is let go with either: the start then is what was just asked for.
+        var open = N("curve.of-edges", ("edges", Selectors.Make(Selects.Edges, TopAlongX, Ref(s.Graph.Nodes[0]))));
+        var kept = AppState.Empty with { Graph = Takings.Kept(null, Graph.Of(s.Graph.Nodes[0], open), Registry) };
+        var given = Commands.SetArgument(kept, open.Id, "start", Literals.Vector(Mm(20), Mm(10), Mm(10)));
+        Assert.NotSame(kept.Graph[open.Id].Taken, given.Graph[open.Id].Taken);
+        var back = Commands.SetArgument(given, open.Id, "start", null);
+        Assert.NotSame(given.Graph[open.Id].Taken, back.Graph[open.Id].Taken);
+        Assert.False(back.Graph[open.Id].Arguments.ContainsKey("start"));
+    }
+
+    [AvaloniaFact]
+    public async Task A_start_given_can_be_left_out_again_in_the_inspector()
+    {
+        var block = Block();
+        var curve = N("curve.of-edges", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(block)))).WithName("rail");
+        var (window, view) = Open();
+        view.Store.Dispatch(s => s with { Graph = Graph.Of(block, curve), Selected = curve.Id });
+        await Settle(view);
+        ComboBox Source() => view.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "Source.start");
+        Task From(string label)
+        {
+            Source().SelectedItem = Source().Items.Single(i => i!.ToString() == label);
+            return Settle(view);
+        }
+
+        Assert.DoesNotContain(Source().Items, i => i!.ToString() == "Not given");
+        await From("A selector");
+        Assert.IsType<Selector>(view.Store.State.Graph[curve.Id].Arguments["start"]);
+        await From("Not given");
+        Assert.False(view.Store.State.Graph[curve.Id].Arguments.ContainsKey("start"));
+        window.Close();
+    }
+
+    [Fact]
+    public async Task A_corner_is_no_pick_for_what_takes_only_edges_nor_one_of_another_solid()
+    {
+        var (s, block, _) = await ChoosingAStart();
+        var other = s.Graph.Nodes[1];
+        s = Choose.Click(s, new Scene.ElementRef(other.Id.Value, Scene.ElementKind.Vertex, 0));
+        Assert.Empty(s.Picked);
+        Assert.Contains("are of block", s.Choosing!.Said, StringComparison.Ordinal);
+        var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(block))));
+        var t = Choose.Start(await Evaluated(Graph.Of(block, fillet), fillet.Id), Registry, fillet.Id, "edges");
+        Assert.False(Choose.TakesCorners(t, t.Choosing!));
+        t = Choose.Click(t, new Scene.ElementRef(block.Id.Value, Scene.ElementKind.Vertex, 0));
+        Assert.Empty(t.Picked);
+        Assert.Contains("not a corner", t.Choosing!.Said, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_start_whose_point_is_deleted_is_missing_and_said_never_the_rules_start()
+    {
+        var block = Block();
+        var tip = N("value.vector", ("x", Mm(-20)), ("y", Mm(-10)), ("z", Mm(10))).WithName("tip");
+        var curve = N("curve.of-edges", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), Ref(block))), ("start", Ref(tip))).WithName("rail");
+        var s = Commands.Delete(await Evaluated(Graph.Of(block, tip, curve), tip.Id), [tip.Id]);
+        Assert.IsType<Missing>(s.Graph[curve.Id].Arguments["start"]);
+        Assert.IsType<ErrorValue>((await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken))[curve.Id]);
+    }
+
     [Fact]
     public async Task A_points_distance_and_a_lines_ends_have_handles()
     {

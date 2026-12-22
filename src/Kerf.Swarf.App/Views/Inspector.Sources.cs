@@ -166,6 +166,12 @@ public sealed partial class Inspector
         }
 
         sources.AddRange(Sources(node, p.Kind, p.AlsoAccepts));
+        if (p.Optional && argument is not null)
+        {
+            // Given, one that may be left out can be left out again (a curve's Start, a sweep's Keep facing).
+            sources.Add(new Source("Not given", () => null, null));
+        }
+
         var current = Current(sources, argument);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
         // An input that is another node's result is always named here (D1 of docs/format-4.md), even where there is

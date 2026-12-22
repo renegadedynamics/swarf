@@ -1221,4 +1221,17 @@ public static class SpaceCurves
         return new[] { (Off(a, c, d), a), (Off(b, c, d), b), (Off(c, a, b), c), (Off(d, a, b), d) }.MinBy(e => e.Item1);
     }
     // </exported>
+
+    /// <summary>Where a curve would start, given a start; null where it would be refused.</summary>
+    public static Point3D? StartOf(object given, object start)
+    {
+        try
+        {
+            return OfEdges(given, start: start)[0].PositionAt(0);
+        }
+        catch (Refused)
+        {
+            return null;
+        }
+    }
 }

@@ -219,7 +219,7 @@ public static class Guides
         node.Arguments.GetValueOrDefault(name) ?? Registry.Default.Find(node.Operation)?.Parameter(name)?.DefaultArgument;
 
     // An input's value as the node was given it: a node's result, or a selector's selection.
-    private static Value? Value(AppState s, NodeId node, Argument? argument) => argument switch
+    internal static Value? Value(AppState s, NodeId node, Argument? argument) => argument switch
     {
         NodeReference r => s.ResultOf(Tree.Meant(s.Graph, node, r.Node) ?? r.Node),
         Selector selector => Selectors.Selection(s, node, selector),
