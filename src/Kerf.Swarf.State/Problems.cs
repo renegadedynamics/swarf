@@ -322,11 +322,15 @@ public static class Problems
 
         var unshown = s.Selections.Where(k => k.Key.Way is { } way && s.ShownWay(k.Key.Node) != way)
             .SelectMany(k => k.Value.Warnings.Where(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.CasesFull && !w.IsCarried).Select(w => (k.Key, Warning: w)))
-            .GroupBy(x => (x.Key.Node, x.Warning.Code)).ToList();
+            .GroupBy(x => (x.Key.Node, x.Warning.Code, Rule: x.Key.Path == SelectorPlace.Taken)).ToList();
+        // What a node's own rule took and what its selectors selected are two things to say, in one code: a line of the one says
+        // nothing of the other, so each has its own.
+        bool OfRule(Problem p) => s.Selections.Any(k => k.Key.Node == (p.From ?? p.Node) && k.Key.Path == SelectorPlace.Taken &&
+                                                        k.Value.Warnings.Any(w => w.Code == (p.OwnCode ?? p.Code) && (p.Own ?? p.Message).StartsWith(w.Message, StringComparison.Ordinal)));
         foreach (var group in unshown)
         {
             var ways = group.Select(x => x.Key.Way!).Distinct(StringComparer.Ordinal).Order(Core.Selection.CaseMap.WayOrder.Instance).ToList();
-            var i = items.FindIndex(p => p.Kind == ProblemKind.Warning && (p.From ?? p.Node) == group.Key.Node && (p.OwnCode ?? p.Code) == group.Key.Code);
+            var i = items.FindIndex(p => p.Kind == ProblemKind.Warning && (p.From ?? p.Node) == group.Key.Node && (p.OwnCode ?? p.Code) == group.Key.Code && OfRule(p) == group.Key.Rule);
             var first = group.First().Warning;
             var all = (i >= 0 ? items[i].Instances.Concat(items[i].Way is { } w ? [w] : []) : []).Concat(ways).Distinct(StringComparer.Ordinal)
                 .Order(Core.Selection.CaseMap.WayOrder.Instance).ToList();

@@ -30,7 +30,7 @@ public static class Takings
                 changed.Add(node with { Taken = Selector.OfPlaces() });
             }
             else if (before?.Find(node.Id) is { Node: var was } && !ReferenceEquals(was.Arguments, node.Arguments) &&
-                     takes.Any(name => Chosen(before, after, was.Arguments.GetValueOrDefault(name), node.Arguments.GetValueOrDefault(name), operation.Parameter(name)?.Default is not null)))
+                     takes.Any(name => Chosen(before, after, node.Id, was.Arguments.GetValueOrDefault(name), node.Arguments.GetValueOrDefault(name), operation.Parameter(name)?.Default is not null)))
             {
                 changed.Add(node with { Taken = Selector.OfPlaces() });
             }
@@ -41,7 +41,7 @@ public static class Takings
 
     // Whether an input was chosen anew, and not only followed to where the edit moved what it uses: a rename, a step taking
     // its source's place, an input made of it, or its source deleted leave it the input it was.
-    private static bool Chosen(Graph before, Graph after, Argument? was, Argument? now, bool defaults) => (was, now) switch
+    private static bool Chosen(Graph before, Graph after, NodeId node, Argument? was, Argument? now, bool defaults) => (was, now) switch
     {
         _ when Equals(was, now) => false,
         (_, Missing) => false,
@@ -50,8 +50,14 @@ public static class Takings
         (_, null) => defaults,
         // The same selector followed, or one that only remembers its selection anew: its edges are those it had.
         (Selector a, Selector b) => !ReferenceEquals(a.Owed, b.Owed) && !Selectors.SameButRemembered(b, a),
-        (NodeReference a, NodeReference b) => before.Find(b.Node) is not null && after.Find(a.Node) is not null,
-        (NodeReference, PathReference or Input) or (PathReference or Input, NodeReference) or (PathReference, PathReference) or (Input, Input) or (Input, PathReference) or (PathReference, Input) => false,
+        // Written another way: another choice where it reaches something else, that was there before, and what it reached is
+        // still there; else a rename, or a move, has only been followed.
+        (NodeReference or PathReference, NodeReference or PathReference) when (References.Resolve(before, was), References.Resolve(after, now)) is ({ } a, { } b) =>
+            (a.Target != b.Target || !a.Left.SequenceEqual(b.Left)) && before.Find(b.Target) is not null && after.Find(a.Target) is not null,
+        (Input a, Input b) => Has(before, node, b) && Has(after, node, a),
+        (NodeReference or PathReference or Input, NodeReference or PathReference or Input) => false,
         _ => true,
     };
+
+    private static bool Has(Graph graph, NodeId node, Input input) => Tree.FunctionOf(graph, node)?.Inputs.Any(i => i.Name == input.Name) == true;
 }

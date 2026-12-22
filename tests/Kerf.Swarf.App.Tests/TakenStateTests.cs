@@ -117,6 +117,58 @@ public sealed class TakenStateTests
     }
 
     [Fact]
+    public async Task Another_curve_chosen_out_of_a_group_is_remembered_afresh_and_a_rename_is_not()
+    {
+        // Two selectors of edges in a group, one running up towards +X and one level, along Y.
+        var block = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
+        var tilted = N("op.rotate", ("shape", Ref(block)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", Deg(-1)));
+        Node Picked(string steps) => N("select.edges", ("select", Selectors.Make(Selects.Edges, SelectorSteps.Parse(steps), Ref(tilted))));
+        var (one, two) = (Picked(".GroupBy(Axis.Y).Last().GroupBy(Axis.Z).Last()").WithName("e1"), Picked(".GroupBy(Axis.X).Last().GroupBy(Axis.Z).Last()").WithName("e2"));
+        var group = N("value.group").WithName("group1").WithBlocks(Block.Of("nodes", one, two));
+        PathReference In(string name) => new(Ref(group), Schematiq.Collections.SchematiqList.Create<PathStep>(new NameStep(name)));
+        var point = N("point.along", ("curve", In("e1")), ("part", new Literal(new NumberValue(0, Dimension.None)))).WithName("corner");
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(block, tilted, group, point), "taken.swarf"));
+        await store.Settle();
+        Assert.False(store.State.ResultOf(point.Id) is ErrorValue, (store.State.ResultOf(point.Id) as ErrorValue)?.Message);
+        var was = Remembers(store, point);
+
+        // Renamed, the path is written again and the edge is the one it was.
+        store.Dispatch(s => Commands.Rename(s, one.Id, "front"));
+        await store.Settle();
+        Assert.Equal(In("front"), store.State.Graph[point.Id].Arguments["curve"]);
+        Assert.Same(was, Remembers(store, point));
+
+        store.Dispatch(s => Commands.SetArgument(s, point.Id, "curve", In("e2"), Registry));
+        await store.Settle();
+        Assert.Null(Says(store, point));
+        Assert.NotEqual(was, Remembers(store, point));
+    }
+
+    [Fact]
+    public async Task The_problems_of_a_loop_say_what_its_rule_took_beside_what_its_edges_were()
+    {
+        // Five passes, each tilting the block 5 degrees more: tilted 8 more in all, passes 2 and 3 run the other way, and the last,
+        // tipped past the box's own slope, picks another edge, whose way can't be told from the first's.
+        var block = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("block");
+        var tilted = N("op.rotate", ("shape", Ref(block)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", Deg(-12))).WithName("base");
+        var start = N("value.list");
+        var loop = N("flow.repeat", ("count", new Literal(new NumberValue(5, Dimension.None))), ("from", Ref(start))).WithName("rep");
+        var turned = N("op.rotate", ("shape", Ref(tilted)), ("axis", new Literal(AxisValue.Named("Y")!)),
+            ("angle", new Call("math.multiply", 1, Node.Args(("a", new LoopVariable(loop.Id)), ("b", Deg(5))))));
+        var point = N("point.along", ("curve", Selectors.Make(Selects.Edges, Edge, Ref(turned))), ("part", new Literal(new NumberValue(0, Dimension.None)))).WithName("corner");
+        loop = loop.WithBlocks(Block.Of("body", turned, point, N("list.push", ("list", Ref(loop)), ("item", Ref(point)))));
+        var store = new PumpedStore();
+        store.Dispatch(_ => Commands.Opened(Graph.Of(block, tilted, start, loop), "taken.swarf"));
+        await store.Settle();
+        store.Dispatch(s => Commands.SetArgument(s, tilted.Id, "angle", Deg(-4), Registry));
+        await store.Settle();
+        var said = Problems.Of(store.State).Items.Where(p => p.Code == BuiltIn.SelectionChanged).Select(p => p.Message).ToList();
+        Assert.Contains(said, m => m.Contains("The curve now runs", StringComparison.Ordinal) && m.EndsWith("(in 3 passes)", StringComparison.Ordinal));
+        Assert.Contains(said, m => m.Contains("This selector now selects", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task A_step_put_in_below_the_edge_keeps_what_is_remembered_and_a_copy_has_it()
     {
         var (store, tilted, point) = await Tilted();
