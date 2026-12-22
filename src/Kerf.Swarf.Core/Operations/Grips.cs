@@ -376,6 +376,37 @@ public static class GripsOf
     });
 
     /// <summary>
+    /// A point written in (a Line in space's ends): an arrow along each axis with its tip at the point, from as far back as
+    /// that figure is, so a figure is dragged as a Move's is.
+    /// </summary>
+    public static IReadOnlyList<Grip> PointAt(GripInputs i, string name) =>
+        i[name] is not VectorValue at ? [] :
+        [
+            new Grip(GripKind.Along, new Point3D(0, at.Y, at.Z), new Vector3D(1, 0, 0)) { Part = "x", Called = "along X" },
+            new Grip(GripKind.Along, new Point3D(at.X, 0, at.Z), new Vector3D(0, 1, 0)) { Part = "y", Called = "along Y" },
+            new Grip(GripKind.Along, new Point3D(at.X, at.Y, 0), new Vector3D(0, 0, 1)) { Part = "z", Called = "along Z" },
+        ];
+
+    /// <summary>
+    /// A distance along a curve (Point along a curve): an arrow from the curve's start, where the curve is one straight
+    /// run, so the tip is the point itself. None on a bent one, where no straight arrow would end at the point.
+    /// </summary>
+    public static IReadOnlyList<Grip> AlongCurve(GripInputs i) => Safely(() =>
+    {
+        object? given = i["curve"] switch { CurveValue c => c.Segments, EdgesValue e => e.Edges, SketchValue k => k.Sketch, _ => null };
+        if (given is null || i["reverse"] is not BooleanValue reverse)
+        {
+            return [];
+        }
+
+        var course = SpaceCurves.CourseOf(given, reverse.Boolean);
+        var (from, to) = (course.At(0), course.At(course.Length));
+        return !course.Closed && Math.Abs(Length(Minus(to, from)) - course.Length) < 1e-9 * Math.Max(1, course.Length) && Unit(Minus(to, from)) is { } way
+            ? [new Grip(GripKind.Along, from, way)]
+            : [];
+    });
+
+    /// <summary>
     /// A Hole's Depth: from the first point the holes go at, into the target square to the face that point is on, as the
     /// hole itself goes (<see cref="Holes.Locations"/>, the node's own rule: so the arrow runs down the hole whether At is a
     /// sketch, a point or a list). None where the point can't take a hole: the node says why, and no handle is guessed.

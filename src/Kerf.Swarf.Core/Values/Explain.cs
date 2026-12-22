@@ -38,6 +38,8 @@ public static class Explain
         ["op.move"] = "move", ["op.rotate"] = "rotation", ["op.scale"] = "scale", ["curve.helix"] = "helix", ["sketch.text"] = "text",
         ["sketch.regions"] = "set of regions", ["sketch.round-corners"] = "rounding", ["op.offset"] = "offset",
         [Operations.Flow.Sketch] = "sketch", ["sketch.place"] = "placed sketch", ["plane.offset"] = "plane", ["plane.of-face"] = "plane",
+        ["point.along"] = "point", ["point.meeting"] = "point",
+        ["curve.line"] = "line", ["curve.polyline"] = "polyline", ["curve.spline"] = "spline", ["curve.of-edges"] = "curve",
         ["export"] = "export", ["measure"] = "measurement",
     };
 
@@ -381,6 +383,10 @@ public static class Explain
         new(["op.sweep"], ["modeling.sweep-too-tight", "modeling.sweep-corner-too-tight"], _ =>
             ("The profile is too large for a bend or corner of the path: swept round it, the solid would fold through itself, so it was refused.",
              "Make the profile smaller than the path's tightest bend, or the bend gentler; at a corner, round it in the path's sketch.")),
+        // Kerf turns every corner but one that comes straight back (Swarf always asks it to turn them).
+        new(["op.sweep"], ["modeling.sweep-corner"], c =>
+            ($"The path turns straight back on itself where {(c.Value("modeling.sweep-corner", "join") is { } j ? $"its pieces {NumberValue.Format(j + 1)} and {NumberValue.Format(j + 2)} join" : "two of its pieces join")}, so the solid would run back through itself.",
+             "Move the point there, or take out the one after it, so that the path goes on and doesn't double back.")),
         new(["op.sweep"], ["construction.sweep-closed-corners-turned"], _ =>
             ("The path closes on itself with sharp corners, which Kerf can't turn the profile round and still close the sweep.",
              "Round the path's corners in its sketch (a fillet at each), so the profile turns smoothly all the way round.")),
@@ -507,6 +513,25 @@ public static class Explain
         new([], ["measurement.length-past-end"], c =>
             ($"The {c.Noun} asked for a point further along a curve than the curve reaches, so Kerf refused it rather than stop short at its end. Kerf's words below give both lengths.",
              "Ask a shorter length: no more than the curve's own.")),
+
+        // A spline through points that Kerf made and, measuring it, found off them or off a direction it was given: refused by
+        // Kerf, never given as near enough.
+        new([], ["modeling.spline-failed", "modeling.spline-tangents-conflict", "modeling.spline-tangent-undefined"], _ =>
+            ("Kerf couldn't make a smooth curve through these points as asked.",
+             "Points very close together beside others far apart, or a direction sharply against the way to the next point, can do it: move or take out a point, or leave the ends free.")),
+
+        // Where a curve meets a face (Kerf 0.12): refused whole rather than answered in part, where Kerf couldn't settle every
+        // place, couldn't tell whether a place near the face's surface is on the face, or can't answer for its kind of curve
+        // or surface.
+        new([], ["measurement.intersection-unsettled"], _ =>
+            ("Kerf couldn't settle every place where the curve meets the face, so it gives none rather than some of them.",
+             "The two may run very close together for a long way, or lie very far from the origin: move or turn one a little (0.01 mm will do), or give a shorter curve.")),
+        new([], ["measurement.intersection-undecided"], _ =>
+            ("Kerf couldn't tell whether the curve meets the face or passes just outside its edge.",
+             "Move the curve or the face a little (0.01 mm will do), so that the curve plainly crosses the face or plainly misses it.")),
+        new([], ["measurement.intersection-unsupported"], _ =>
+            ("Kerf can't yet work out where a curve and a face of these kinds meet: its words below name the kind.",
+             "Use a simpler curve (a line, an arc, a spline) or a simpler face (flat, round), or give the point's own figures.")),
 
         // An approximation Kerf would have kept further from the true shape than its tolerance, where nothing could warn of
         // it (Kerf 0.10.0-offline.21, its decision 5002): refused as an error, where it was an unexpected exception. Its
@@ -719,6 +744,10 @@ public static class Explain
         new([], ["boolean.tolerance-grown"], c =>
             ($"The {c.Noun}'s solids nearly coincide, so Kerf had to loosen the tolerance its faces meet to, far past theirs: its faces meet, and its volume and area are sure, only to within that. Kerf's words below give the figures.",
              "Move the solids apart, or together, by more than a hair (0.01 mm will do), so no faces nearly coincide.")),
+        // A touch that may be two crossings a hair apart (Kerf 0.12): one place is given for the two.
+        new([], ["measurement.intersection-may-be-two"], _ =>
+            ("Where the curve touches the face it may cross it twice, too close together for Kerf to tell apart: they are counted as one place.",
+             "Move the curve or the face a little (0.01 mm will do), so that it plainly crosses or plainly misses.")),
         // A distance Kerf measured but couldn't prove the least (Kerf 0.10.0-offline.7, its decisions 10602 and 10709): the
         // figure is how far apart two real points are, and the least may be as low as `lower`. Swarf's own checks that turn
         // on a distance ask Kerf's proof (Checks.Within, Checks.Near); what is left chooses by Kerf's figure (a selector's

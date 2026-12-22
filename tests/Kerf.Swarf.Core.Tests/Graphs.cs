@@ -120,6 +120,8 @@ internal static class S
     /// </summary>
     public static async Task<Graph> Filled(Graph graph)
     {
+        // Each node whose own rule takes something (Operation.Takes) owed what it takes, as the app gives it on opening.
+        graph = graph.ReplaceAll([.. graph.EveryNode().Where(n => n.Taken is null && Operations.Registry.Default.Find(n.Operation) is { Takes.Count: > 0 }).Select(n => n with { Taken = Selector.OfPlaces() })]);
         // What each selector gave, by where it is written and, inside a loop or a function, each pass and call (C14): what
         // the app fills from, its graph's own evaluation.
         var told = new System.Collections.Concurrent.ConcurrentDictionary<SelectorPlace, Value>();

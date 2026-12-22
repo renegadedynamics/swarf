@@ -197,8 +197,10 @@ public sealed class RanOutOfTimeTests
         var evaluator = hurried.Evaluator(pool.Run);
         var end = await Stopped(hurried, evaluator, pool, Tagged(A, 10));
         hurried.Quiet = true;
-        Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 10)));
+        var again = Run(evaluator, Tagged(A, 10)); // begun once the stopped one has ended, never beside it
+        Assert.Equal([10], hurried.Tries);
         await end();
+        Assert.IsType<NumberValue>(await again);
         Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 10), Elsewhere(1)));
         Assert.Equal([10, 10], hurried.Tries);
     }
@@ -220,8 +222,8 @@ public sealed class RanOutOfTimeTests
             go.Wait(TimeSpan.FromSeconds(30), CancellationToken.None);
         };
         var again = Run(evaluator, Tagged(A, 10));
-        Assert.True(working.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
         await end();
+        Assert.True(working.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
         var edited = Run(evaluator, Tagged(A, 10), Elsewhere(1));
         go.Set();
         Assert.IsType<NumberValue>(await edited);
@@ -268,6 +270,58 @@ public sealed class RanOutOfTimeTests
         await Run(evaluator, Tagged(A, 7), Tagged(B, 5));
         hurried.Quiet = true;
         Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 6), Tagged(B, 5)));
+    }
+
+    [Fact]
+    public async Task Tried_again_while_a_try_is_at_work_it_is_tried_once_more_if_that_one_runs_out()
+    {
+        var hurried = new Hurried();
+        var evaluator = hurried.Evaluator();
+        using var working = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        hurried.Began = _ =>
+        {
+            working.Set();
+            go.Wait(TimeSpan.FromSeconds(30), CancellationToken.None);
+        };
+        var first = Run(evaluator, Tagged(A, 10));
+        Assert.True(working.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        hurried.Quiet = true; // what the try at work gives was settled as it began
+        for (var n = 0; n < 5; n++)
+        {
+            evaluator.ForgetRanOut();
+        }
+
+        var again = Run(evaluator, Tagged(A, 10));
+        Assert.Equal([10], hurried.Tries);
+        go.Set();
+        Assert.IsType<NumberValue>(await again);
+        Assert.IsType<NumberValue>(await first);
+        Assert.Equal([10, 10], hurried.Tries);
+    }
+
+    [Fact]
+    public async Task A_try_its_only_place_moved_on_from_keeps_no_refusal_though_an_older_run_waits_for_it()
+    {
+        var hurried = new Hurried();
+        var evaluator = hurried.Evaluator();
+        using var working = new ManualResetEventSlim();
+        using var go = new ManualResetEventSlim();
+        hurried.Began = tag =>
+        {
+            if (tag == 5)
+            {
+                working.Set();
+                go.Wait(TimeSpan.FromSeconds(30), CancellationToken.None);
+            }
+        };
+        var older = Run(evaluator, Tagged(A, 5));
+        Assert.True(working.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        await Run(evaluator, Tagged(A, 6));
+        go.Set();
+        Assert.IsType<ErrorValue>(await older);
+        hurried.Quiet = true;
+        Assert.IsType<NumberValue>(await Run(evaluator, Tagged(A, 5)));
     }
 
     [Fact]

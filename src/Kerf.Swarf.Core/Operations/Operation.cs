@@ -63,8 +63,16 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public string? NotGiven { get; init; }
 
     /// <summary>Whether it takes several things by reference, in order (<see cref="Graphs.ArgumentList"/>): a sketch's pattern's
-    /// or offset's geometry (C20). Only such a parameter may be given a list.</summary>
+    /// or offset's geometry (C20). Only such a parameter, or one with <see cref="Item"/>, may be given a list.</summary>
     public bool TakesSeveral { get; init; }
+
+    /// <summary>For a list whose items may be written in one by one (<see cref="Graphs.ArgumentList"/>): what each is, a
+    /// polyline's Points being points. Each is a value written in or taken from elsewhere, as a parameter of that kind is,
+    /// and the whole may be taken from elsewhere too (a loop's list). Null for any other parameter.</summary>
+    public Parameter? Item { get; init; }
+
+    /// <summary>One item of such a list, named by its place as a maker counts: "Points, item 3".</summary>
+    public Parameter ItemAt(int index) => Item! with { DisplayName = $"{DisplayName}, item {index + 1}," };
 
     /// <summary>For a choice: its options, in the order shown. Each has a stable key, which the file and the code
     /// use, and a name, which the maker reads (D15 of docs/format-4.md, C11): so a label can be reworded without
@@ -494,6 +502,14 @@ public sealed class Operation
     public bool Copies { get; init; }
 
     /// <summary>
+    /// The inputs its rule takes something of that the maker sees but doesn't write (which end a curve of picked edges starts
+    /// at, which of several meetings is the first): its nodes remember what was taken (<see cref="Graphs.Node.Taken"/>), and
+    /// warn when an edit elsewhere changes it. An edit to one of these inputs themselves is a new choice, remembered afresh.
+    /// Empty for an operation that takes nothing so.
+    /// </summary>
+    public IReadOnlyList<string> Takes { get; init; } = [];
+
+    /// <summary>
     /// Works out the result from checked inputs. Pure: the same inputs give the same result (C12). Kerf's failures
     /// come back as <see cref="ErrorValue"/>s, through <see cref="Results"/>; an exception is caught by the evaluator.
     /// </summary>
@@ -579,6 +595,16 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 
     /// <summary>Whether an input is given: an optional one left out isn't (the export writes it as not given).</summary>
     public bool Given(string name) => expressions.ContainsKey(name);
+
+    /// <summary>
+    /// For an operation whose rule takes something (<see cref="Operation.Takes"/>), in a node that remembers what: the C# that
+    /// checks what it takes as the code runs, given what it took, against what the node remembers. Null where the node holds no
+    /// memory.
+    /// </summary>
+    public Func<string, string>? Remembers { get; init; }
+
+    /// <summary>Whether the solid an input's selection is of is known, as C# (<see cref="Of"/>).</summary>
+    public bool HasShape(string name) => shapes?.ContainsKey(name) == true;
 
     /// <summary>The solid a selection given for an input was selected of, as C# (D4 of docs/format-4.md): Kerf's Fillet
     /// takes the solid and its edges, and the graph's fillet takes only the edges, which know their solid.</summary>

@@ -1,0 +1,33 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 4800,
+    "area": 2320,
+    "bounds": [
+      -20,
+      -10,
+      0,
+      20,
+      10,
+      6
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "curve",
+    "count": 1,
+    "warnings": []
+  },
+  "3": {
+    "kind": "vector",
+    "vector": [
+      5.500000000000001,
+      0,
+      6.000000000000002
+    ],
+    "warnings": []
+  }
+}

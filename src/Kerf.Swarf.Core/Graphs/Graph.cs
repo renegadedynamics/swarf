@@ -199,7 +199,17 @@ public sealed record Selector : Argument
     public bool IsOwed => _steps is not null && _expect is null;
 
     /// <summary>The kind of value it gives: edges or faces.</summary>
-    public ValueKind Gives => Selects == Selects.Edges ? ValueKind.Edges : ValueKind.Faces;
+    public ValueKind Gives => Selects switch { Selects.Edges => ValueKind.Edges, Selects.Faces => ValueKind.Faces, _ => ValueKind.Any };
+
+    /// <summary>
+    /// What a node remembers of what its own rule took (<see cref="Node.Taken"/>): where a curve started and which way it ran, or
+    /// which of several meetings was taken. A selector with no shape and no steps of its own, as the node's inputs and its rule
+    /// say both: so it is owed, paid, kept for each pass and call, copied, undone and remembered anew by the very code that
+    /// does so for a selection. A new one is owed.
+    /// </summary>
+    public static Selector OfPlaces(Expectation? expect = null, CaseMap? cases = null) => new(Selects.Places, Nowhere, SelectorSteps.Of([]), expect, cases);
+
+    private static readonly Argument Nowhere = new Literal(new BooleanValue(false));
 
     /// <summary>Every argument written inside it: its shape, then each argument its steps hold.</summary>
     public IEnumerable<Argument> Arguments => [_of, .. _steps?.Arguments ?? []];
@@ -425,6 +435,16 @@ public sealed record Node(NodeId Id, string? Name, string Operation, int Version
 
     /// <summary>Whether it carries a copy mark (<see cref="CopyOf"/>), counting or lapsed.</summary>
     public bool Copy => CopyOf is not null;
+
+    /// <summary>
+    /// For an operation whose rule chooses something an edit may change unseen (<see cref="Operations.Operation.Takes"/>): what
+    /// it took when the node was made, so that it can say when that changes. Where a curve of picked edges starts and which way
+    /// it runs, and which of several places a curve meets a face (step 11 of docs/kerf-features.md). Null for any other
+    /// operation, and in a graph built without it, which then says nothing. It is no input: the maker doesn't set it, and
+    /// nothing it holds refers to anything. A selector of its own (<see cref="Selector.OfPlaces"/>), found with the
+    /// others by <see cref="SelectorPlace.In"/>, at <see cref="SelectorPlace.Taken"/>.
+    /// </summary>
+    public Selector? Taken { get; init; }
 
     public static Node Create(string operation, int version, params (string Name, Argument Argument)[] arguments) =>
         new(NodeId.New(), null, operation, version, Args(arguments));

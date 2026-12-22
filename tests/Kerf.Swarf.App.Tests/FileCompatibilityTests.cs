@@ -1316,6 +1316,44 @@ public sealed class FileCompatibilityTests
                     ("result", Choice("join")), ("target", Ref(drilled)))));
         }
 
+        // Points taken from geometry (docs/kerf-features.md, step 10): part-way round a rim and in from an edge's
+        // end, and where lines meet a face.
+        {
+            var plate = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
+            var post = N("part.cylinder", ("diameter", Mm(8)), ("height", Mm(30)));
+            Selector Rim() => Sel.Edges(Ref(post), ".GroupBy(Axis.Z).Last()");
+            yield return ("point-part-way-round-a-rim", Graph.Of(post, N("point.along", ("curve", Rim()), ("measured", Choice("part")), ("part", Plain(0.25)))));
+            yield return ("point-a-distance-from-an-edges-other-end", Graph.Of(plate, N("point.along", ("curve", Sel.Edges(Ref(plate), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")),
+                ("measured", Choice("distance")), ("distance", Mm(5)), ("reverse", new Literal(new BooleanValue(true))))));
+            var line = N("curve.line", ("start", By(0, 0, -5)), ("end", By(10, 0, 15)));
+            var top = Faces(plate, ".GroupBy(Axis.Z).Last()");
+            yield return ("point-where-a-line-meets-a-face", Graph.Of(plate, line, N("point.meeting", ("curve", Ref(line)), ("face", top))));
+            var across = N("curve.line", ("start", By(-30, 0, 15)), ("end", By(30, 0, 15)));
+            yield return ("point-where-a-line-meets-a-face-again", Graph.Of(post, across, N("point.meeting", ("curve", Ref(across)), ("face", Faces(post, ".Where(GeomType.Cylinder)")),
+                ("which", Choice("number")), ("number", Plain(2)))));
+        }
+
+        // Curves in space (docs/kerf-features.md, step 11), and a sweep along one: points as figures, an expression and a node.
+        {
+            var width = N("value.number", ("value", Mm(12))).WithName("width");
+            var start = N("curve.line", ("start", By(0, 0, 0)), ("end", By(0, 0, 10)));
+            var tip = N("point.along", ("curve", Ref(start)), ("measured", Choice("part")), ("part", Plain(1))).WithName("tip");
+            Argument Points(params Argument[] items) => new ArgumentList([.. items]);
+            var bent = N("curve.polyline", ("points", Points(By(0, 0, 0), Ref(tip), Kerf.Swarf.Core.Operations.Literals.Vector(Ref(width), Mm(0), Mm(20)))));
+            var disc = Circle();
+            yield return ("sweep-along-a-polyline", Graph.Of(width, start, tip, bent, disc, N("op.sweep", ("path", Ref(bent)), ("sketch", Ref(disc)), ("result", Choice("new")))));
+            yield return ("polyline-closed", Graph.Of(N("curve.polyline", ("points", Points(By(0, 0, 0), By(30, 0, 0), By(30, 20, 5))), ("ends", Choice("closed")))));
+            yield return ("spline-along-given-ways", Graph.Of(N("curve.spline", ("points", Points(By(0, 0, 0), By(20, 5, 10), By(30, 0, 30))), ("ends", Choice("both")),
+                ("leaves", By(0, 0, 1)), ("arrives", By(1, 0, 0)))));
+            yield return ("spline-closed", Graph.Of(N("curve.spline", ("points", Points(By(10, 0, 0), By(0, 10, 3), By(-10, 0, 0), By(0, -10, 3))), ("ends", Choice("closed")))));
+            var block = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(6)));
+            yield return ("curve-round-a-top", Graph.Of(block, N("curve.of-edges", ("edges", Sel.Edges(Ref(block), ".GroupBy(Axis.Z).Last()")), ("reverse", new Literal(new BooleanValue(true))))));
+            // In a loop, each pass remembers where the edge it was given starts.
+            var again = N("flow.repeat", ("count", Plain(2)), ("from", Ref(block)));
+            var corner = N("point.along", ("curve", Sel.Edges(Ref(again), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).Last()")), ("measured", Choice("part")), ("part", Plain(0.25)));
+            yield return ("point-remembered-by-pass", Graph.Of(block, again.WithBlocks(Block.Of("body", corner, N("op.move", ("shape", Ref(again)), ("by", Ref(corner)))))));
+        }
+
         // A loft's ends (step 12a, 22 December 2026): each way it leaves a section, a point at its end, and Don't bulge.
         {
             static Node At(Node sketch, double height) => N("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneAt(height)));
@@ -2067,6 +2105,42 @@ public sealed class FileCompatibilityTests
             yield return ("plane-between-faces-not-parallel", Graph.Of(box, N("plane.between", ("faces", Faces(box, ".Numbered(0, 2)")))));
             box = Box();
             yield return ("plane-between-one-face", Graph.Of(box, N("plane.between", ("faces", Faces(box, ".GroupBy(Axis.Z).Last()")))));
+
+            // Points and curves in space (docs/kerf-features.md, steps 10 and 11): each refusal and warning.
+            {
+                static Argument Points(params (double X, double Y, double Z)[] points) => new ArgumentList([.. points.Select(p => (Argument)Kerf.Swarf.Core.Operations.Literals.Vector(p.X, p.Y, p.Z))]);
+                static Argument At(double x, double y, double z) => Kerf.Swarf.Core.Operations.Literals.Vector(x, y, z);
+                static Selector Edges(Node of, string steps) => Selectors.Make(Core.Selection.Selects.Edges, Core.Selection.SelectorSteps.Parse(steps), Ref(of));
+                var block = Box();
+                yield return ("curve-of-edges-apart", Graph.Of(block, N("curve.of-edges", ("edges", Edges(block, ".ParallelTo(Axis.Z)")))));
+                yield return ("point-past-an-edges-end", Graph.Of(block, N("point.along", ("curve", Edges(block, ".ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()")),
+                    ("measured", Choice("distance")), ("distance", new Literal(new NumberValue(1000, Dimension.Length))))));
+                var post = N("part.cylinder", ("diameter", new Literal(new NumberValue(8, Dimension.Length))), ("height", new Literal(new NumberValue(30, Dimension.Length))));
+                Node Meets(Node line, string steps) => N("point.meeting", ("curve", Ref(line)), ("face", Faces(post, steps)));
+                var through = N("curve.line", ("start", At(-20, 0, 15)), ("end", At(20, 0, 15)));
+                yield return ("point-where-a-line-meets-a-face-twice", Graph.Of(post, through, Meets(through, ".Where(GeomType.Cylinder)")));
+                yield return ("point-where-a-line-misses-a-face", Graph.Of(post, through, Meets(through, ".GroupBy(Axis.Z).Last()")));
+                var touching = N("curve.line", ("start", At(-20, 4, 15)), ("end", At(20, 4, 15)));
+                yield return ("point-where-a-line-touches-a-face", Graph.Of(post, touching, Meets(touching, ".Where(GeomType.Cylinder)")));
+                var flush = N("curve.line", ("start", At(-20, 0, 30)), ("end", At(20, 0, 30)));
+                yield return ("point-where-a-line-lies-in-a-face", Graph.Of(post, flush, Meets(flush, ".GroupBy(Axis.Z).Last()")));
+                yield return ("polyline-of-one-point", Graph.Of(N("curve.polyline", ("points", Points((0, 0, 0))))));
+                yield return ("polyline-with-a-point-twice", Graph.Of(N("curve.polyline", ("points", Points((0, 0, 0), (9, 0, 0), (9, 0, 0))))));
+                yield return ("polyline-that-crosses-itself", Graph.Of(N("curve.polyline", ("points", Points((0, 0, 0), (20, 20, 0), (20, 0, 0), (0, 20, 0))))));
+                yield return ("spline-that-sets-off-backwards", Graph.Of(N("curve.spline", ("points", Points((0, 0, 0), (10, 0, 0))), ("ends", Choice("leaves")), ("leaves", At(-1, 0, 0)))));
+
+                // What a rule took is not what it took when the node was made: a rim that turned over, and a line made
+                // shorter, so that it meets the post once and not twice. Each settled as made, then edited.
+                static Graph Settled(Graph made) => Selectors.Filled(made, new Evaluator(), CancellationToken.None).GetAwaiter().GetResult();
+                static Argument Degrees(double d) => new Literal(new NumberValue(d, Dimension.Angle));
+                var lying = N("op.rotate", ("shape", Ref(post)), ("axis", new Literal(AxisValue.Named("X")!)), ("angle", Degrees(89)));
+                var rim = Settled(Graph.Of(post, lying, N("point.along", ("curve", Edges(lying, ".GroupBy(Axis.Y).Last()")), ("measured", Choice("part")),
+                    ("part", new Literal(new NumberValue(0.25, Dimension.None))))));
+                yield return ("point-on-a-rim-that-turned-over", rim.Replace(rim[lying.Id].WithArgument("angle", Degrees(91))));
+                var last = Settled(Graph.Of(post, through, Meets(through, ".Where(GeomType.Cylinder)").WithArgument("which", Choice("last"))));
+                yield return ("point-where-a-line-no-longer-meets-a-face-twice", last.Replace(last[through.Id].WithArgument("end", At(0, 0, 15))));
+                yield return ("spline-along-no-direction", Graph.Of(N("curve.spline", ("points", Points((0, 0, 0), (10, 0, 0))), ("ends", Choice("arrives")), ("arrives", At(0, 0, 0)))));
+            }
 
             // A loft's ends (step 12a): faces its section isn't beside, too heavy a weight, a point asked to carry on faces.
             {

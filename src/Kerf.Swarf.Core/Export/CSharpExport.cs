@@ -142,6 +142,15 @@ public static class CSharpExport
             parts.Add($"Box = {X(box)}");
         }
 
+        if (e.Places is { } places)
+        {
+            parts.Add($"Places = [{string.Join(", ", places.Select(A))}]");
+            parts.Add($"Chosen = {e.Chosen.ToString(CultureInfo.InvariantCulture)}");
+            parts.Add($"Run = [{string.Join(", ", e.Run.Select(n => n.ToString(CultureInfo.InvariantCulture)))}]");
+            parts.Add($"Corners = [{string.Join(", ", e.Corners.Select(A))}]");
+            parts.Add($"On = [{string.Join(", ", e.On.Select(o => $"({o.Edge.ToString(CultureInfo.InvariantCulture)}, {N(o.Part)})"))}]");
+        }
+
         if (e.FrameX is { } frameX && e.FrameNormal is { } frameNormal)
         {
             parts.Add($"FrameX = {A(frameX)}");
@@ -304,6 +313,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
         }
 
+        // The rules of points and curves in space: Swarf's own code, as Swarf runs it.
+        if (Calls("SpaceCurves."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.SpaceCurves.cs", "SpaceCurves", "Swarf's rules for points and curves in space (C9): where a curve starts, which way it goes.");
+        }
+
         // Loft's rules: Swarf's own code, as Swarf runs it.
         if (Calls("Lofts."))
         {
@@ -359,7 +374,7 @@ public static class CSharpExport
                 // that the selector has a rule, always holds here: one with none isn't exported.
                 var full = body.Cases.Count >= CaseMap.Most ? $", {StringLiteral(body.Cases.Last!)}" : "";
                 remembered.Append($"        // {Said(where)}: what it selected for each call and pass, by Swarf's way to it\n");
-                remembered.Append($"        public static readonly Instance.Cases Selection{i + 1} = new(\"{(body.Selects == Selects.Edges ? "edges" : "faces")}\"{full})");
+                remembered.Append($"        public static readonly Instance.Cases Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full})");
                 if (cases.Count == 0)
                 {
                     remembered.Append(";\n");
@@ -381,7 +396,7 @@ public static class CSharpExport
 
         // Which call and pass the code is in, as Swarf keys its cases (C14), and the checks that read it: Swarf's own code.
         // By its entry points: "Instance." alone is also a word of Swarf's own source written above (a comparer's Instance).
-        if (Calls("Instance.Call(", "Instance.Entered(", "Instance.Pass(", "Instance.Checked(", "Instance.NothingRemembered(", "Instance.Cases "))
+        if (Calls("Instance.Call(", "Instance.Entered(", "Instance.Pass(", "Instance.Checked(", "Instance.NothingRemembered(", "Instance.Cases ", "Instance.CheckedPlaces(", "Instance.NoPlacesRemembered("))
         {
             Nested("Kerf.Swarf.Core.Selection.Instance.cs", "Instance",
                 "Which call of a function and which pass of a loop the code is in, by the node ids Swarf keys a selector's cases by (C14), so each is checked against its own.");
@@ -459,7 +474,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Lofts", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1860,6 +1875,12 @@ public static class CSharpExport
                 {
                     shapes[parameter.Name] = SolidOf(given, where);
                 }
+                else if (operation.Takes.Contains(parameter.Name) && given.Shape.IsSelection)
+                {
+                    // What a curve's start, or its meetings, are remembered of: a solid or a sketch, whichever it is.
+                    shapes[parameter.Name] = given.Shape.Carried ? $"{Wrapped(given.Expression)}.Of"
+                        : given.Shape.Of ?? throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which shape this selection is of.");
+                }
             }
 
             // The planes of the sketches it is given, where the export follows them (a Plane of a sketch's, an Axis of a sketch's).
@@ -1878,7 +1899,8 @@ public static class CSharpExport
                 throw new ExportException(apart.Code, $"{where}: {apart.Message}");
             }
 
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds).WithFrames(frames));
+            var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks }.WithFrames(frames));
 
             // A step that makes a new sketch of one whose points are named says which names it dropped, as the node does. Only in
             // a graph with names, and not for the steps that only place a sketch, which keep them: the rest read as they did.
@@ -1891,6 +1913,27 @@ public static class CSharpExport
 
             return export;
         }
+
+        // The check of what a node's rule takes against what the node remembers (Node.Taken), as a selection's is written: given
+        // what it took, as C#. One record of it, however many times the node is written (once for each case of a driven choice).
+        private Func<string, string> Taking(Selector taken, Context context, string where)
+        {
+            var inBlock = context.Inputs is not null || context.Loops.Count > 0;
+            if (!inBlock && taken.Expect is null)
+            {
+                return took => $"Instance.NoPlacesRemembered({took[..took.IndexOf(',', StringComparison.Ordinal)]})";
+            }
+
+            if (!_takings.TryGetValue(taken, out var number))
+            {
+                Remembered.Add(inBlock ? ($"{where}: what it took", null, taken) : ($"{where}: what it took", taken.Expect, null));
+                _takings[taken] = number = Remembered.Count;
+            }
+
+            return took => $"{(inBlock ? "Instance" : "Selections.Expectation")}.CheckedPlaces({took}, Remembered.Selection{number})";
+        }
+
+        private readonly Dictionary<Selector, int> _takings = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
         /// A number an operation takes that the code works out as it runs (a parameter of Build, an expression, a function's
@@ -2241,6 +2284,14 @@ public static class CSharpExport
                     }
 
                     return (expression, shape);
+                }
+
+                case ArgumentList list:
+                {
+                    // Written in item by item (a polyline's points): the list a loop would build, of the same items.
+                    var items = list.Items.Select((item, k) => Value(item, false, context, nodes, index, $"{where}, item {k + 1}")).ToList();
+                    var kinds = items.Select(i => i.Shape).Distinct().ToList();
+                    return ($"ImmutableList.Create<object>({string.Join(", ", items.Select(i => i.Expression))})", new Shape(ValueKind.List, Item: kinds.Count == 1 ? kinds[0] : Shape.Unknown));
                 }
 
                 case Call c:

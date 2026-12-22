@@ -376,8 +376,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             case CurveValue o:
             {
-                var (start, end) = (o.Segments[0].PositionAt(0), o.End);
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segments, from ({L(start.X)}, {L(start.Y)}, {L(start.Z)}) to ({L(end.X)}, {L(end.Y)}, {L(end.Z)}) {key}; {(end.IsNear(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
+                var (start, end) = (o.Start, o.End);
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segment{(o.Segments.Count == 1 ? "" : "s")}, {L(o.Length)} {key} long, from ({L(start.X)}, {L(start.Y)}, {L(start.Z)}) to ({L(end.X)}, {L(end.Y)}, {L(end.Z)}) {key}; {(o.Closed ? "closed" : "open")}.");
                 break;
             }
 
@@ -1496,7 +1496,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     throw new AssistException(refused);
                 }
 
-                s = Commands.SetArgument(s, id, p.Name, given.Argument);
+                // A node an item of a list refers to is named, as any reference's is.
+                s = given.Argument is ArgumentList list ? Commands.SetList(s, Registry, id, p.Name, _ => list.Items) : Commands.SetArgument(s, id, p.Name, given.Argument);
             }
         }
 
@@ -1816,6 +1817,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         foreach (var (path, selector) in SelectorPlace.In(node))
         {
             var before = was.GetValueOrDefault(path);
+            if (selector.Selects == Core.Selection.Selects.Places)
+            {
+                continue; // what its own rule took: said in the node's own words
+            }
+
             if (before is not null && before.Selects == selector.Selects && Equals(before.Of, selector.Of) && Equals(before.Steps, selector.Steps))
             {
                 continue;
@@ -1964,6 +1970,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 _ when why is not null => $"{path}: not remembered: {why}",
                 (null, _, _) => $"{path}: not remembered: the selector there is gone (the graph changed meanwhile).",
+                (_, PlacesValue { Now: { } took }, { }) => $"{path}: remembered anew{whence}: {Selectors.Took(took)}{(before is null ? "" : $", where it remembered {Selectors.Took(before)}")}.",
+                (_, PlacesValue { Now: { } took }, null) => $"{path}: nothing to remember anew: it remembers exactly what it takes{whence}, {Selectors.Took(took)}.",
                 (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew{whence}: {Counted(now.Count, what)} where it remembered {Remembered(before, now, what)}.",
                 (_, SelectionValue { NoRule: false, Now: { } now }, null) => $"{path}: nothing to remember anew: it remembers exactly what it selects{whence}, {Counted(now.Count, what)}.",
                 (_, SelectionValue, _) => $"{path}: nothing is chosen yet ({what}(…: unset)), so there is nothing to remember.",

@@ -429,6 +429,15 @@ public static partial class GraphFile
             w.WriteString("operation", node.Operation);
             WriteVersion(w, node.Version);
             WriteArguments(w, node.Operation, node.Arguments, registry);
+            // What its own rule took when it was made, always written for an operation that takes something (as a selector's
+            // "expect" is), so that remembering nothing is said and never merely absent.
+            if (node.Taken is not null || registry.Find(node.Operation) is { Takes.Count: > 0 })
+            {
+                w.WriteStartObject("taken");
+                WriteMemory(w, node.Taken ?? Graphs.Selector.OfPlaces());
+                w.WriteEndObject();
+            }
+
             if (node.Blocks.Count > 0)
             {
                 w.WriteStartArray("blocks");
@@ -663,6 +672,13 @@ public static partial class GraphFile
             w.WriteEndArray();
         }
 
+        WriteMemory(w, selector);
+        w.WriteEndObject();
+    }
+
+    // What a selector, or a node of its own rule, remembers: its fields into an object already begun.
+    private static void WriteMemory(Sink w, Selector selector)
+    {
         if (selector.Expect is not { } expect)
         {
             w.WriteString("expect", Unset);
@@ -694,8 +710,6 @@ public static partial class GraphFile
 
             w.WriteEndObject();
         }
-
-        w.WriteEndObject();
     }
 
     // What a selector selected (D6), its fields into an object already begun: "expect", or a case's.
@@ -717,6 +731,26 @@ public static partial class GraphFile
             w.WritePropertyName("shape");
             // {"centre": […], "size": […], "mean": […]}: two levels.
             w.WriteRawValue(() => expect.Mean is { } mean ? $"{Compact(shape)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape), 2);
+        }
+
+        // What a node's own rule took (Node.Taken): its places, and which of them, each on a line of its own.
+        if (expect.Places is { } places)
+        {
+            w.WriteStartArray("places");
+            foreach (var p in places)
+            {
+                w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{Numbers(p)}", 1);
+            }
+
+            w.WriteEndArray();
+            w.WriteNumber("chosen", expect.Chosen);
+            // The curve's edges by number, where each begins, and where on them each place is: [which of them, what part of its length].
+            w.WritePropertyName("run");
+            w.WriteRawValue(() => $"[{string.Join(", ", expect.Run.Select(n => n.ToString(System.Globalization.CultureInfo.InvariantCulture)))}]", 1);
+            w.WritePropertyName("corners");
+            w.WriteRawValue(() => $"[{string.Join(", ", expect.Corners.Select(Numbers))}]", 2);
+            w.WritePropertyName("on");
+            w.WriteRawValue(() => $"[{string.Join(", ", expect.On.Select(o => Numbers([o.Edge, o.Part])))}]", 2);
         }
 
         if (expect.Elements is { } elements)
@@ -1241,7 +1275,7 @@ public static partial class GraphFile
         {
             n++;
             var here = prefix + Places.Node(OptionalString(r, "name", prefix + Places.Node(null, n)), n);
-            Fields(r, here, "id", "name", "parameter", "assistant", "suppressed", "copy", "operation", "version", "arguments", "blocks");
+            Fields(r, here, "id", "name", "parameter", "assistant", "suppressed", "copy", "operation", "version", "arguments", "taken", "blocks");
             var id = String(r, "id", here);
             var name = OptionalString(r, "name", here);
             var parameter = false;
@@ -1283,10 +1317,26 @@ public static partial class GraphFile
             nodes.Add(new Node(new NodeId(id), name, operation, version, arguments)
             {
                 Blocks = blocks.ToSchematiqList(), IsParameter = parameter, ByAssistant = byAssistant, Suppressed = suppressed, CopyOf = copy,
+                Taken = Taken(r, operation, here),
             });
         }
 
         return nodes.ToSchematiqList();
+    }
+
+    // What a node remembers of its own rule: {"expect": …, "cases": …}, as a selector's. An operation that takes something and
+    // has none is read as remembering nothing, which is owed and said, never as one with nothing to remember.
+    private static Selector? Taken(JsonElement node, string operation, string where)
+    {
+        if (!node.TryGetProperty("taken", out _))
+        {
+            return Registry.Default.Find(operation) is { Takes.Count: > 0 } ? Graphs.Selector.OfPlaces() : null;
+        }
+
+        var (e, here) = (Property(node, "taken", where, JsonValueKind.Object), $"{where}, what it took");
+        Fields(e, here, "expect", "cases");
+        var (expect, cases) = Memory(e, here);
+        return Graphs.Selector.OfPlaces(expect, cases);
     }
 
     private static ISchematiqDictionary<string, Argument> Arguments(JsonElement owner, string where)
@@ -1574,6 +1624,13 @@ public static partial class GraphFile
             throw new GraphFileException($"{where}: a selector's \"steps\" is a list of steps, or \"unset\" where no rule is chosen yet.");
         }
 
+        var (expect, cases) = Memory(e, where);
+        return new Selector(selects, of, steps, expect, cases);
+    }
+
+    // What a selector, or a node of its own rule, remembers: "expect", always there, and "cases" inside a body.
+    private static (Selection.Expectation? Expect, Selection.CaseMap Cases) Memory(JsonElement e, string where)
+    {
         if (!e.TryGetProperty("expect", out var expectElement))
         {
             throw new GraphFileException(
@@ -1632,7 +1689,7 @@ public static partial class GraphFile
             cases = Selection.CaseMap.Of(entries);
         }
 
-        return new Selector(selects, of, steps, expect, cases);
+        return (expect, cases);
     }
 
     private static Selection.SelectorSteps Steps(JsonElement list, string where)
@@ -1749,17 +1806,50 @@ public static partial class GraphFile
     {
         if (aCase)
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "as-made");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on", "as-made");
         }
         else
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on");
         }
 
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
             .Select(t => t.ValueKind == JsonValueKind.String ? t.GetString()! : throw new GraphFileException($"{where}: a type is a geometry type's name.")).ToArray();
         // Each element, or (for more than the most kept one by one) the box round them all: one or the other, never both
         // and never neither (D6).
+        if (e.TryGetProperty("places", out _))
+        {
+            if (new[] { "elements", "box", "frame" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
+            {
+                throw new GraphFileException($"{where}: it holds \"places\" and \"{also}\" both: places are what a node's own rule took, the rest what a selector selected.");
+            }
+
+            var box = Property(e, "shape", where, JsonValueKind.Object);
+            return new Selection.Expectation(Int(e, "count", where), types)
+            {
+                Shape = Extent(box, $"{where}, its shape", "mean"),
+                Mean = Three(box, "mean", $"{where}, its shape"),
+                Places = [.. Property(e, "places", where, JsonValueKind.Array).EnumerateArray().Select(p => p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 3
+                    ? p.EnumerateArray().Select(c => Number(c, where)).ToArray()
+                    : throw new GraphFileException($"{where}: \"places\" is a list of places, each three numbers: [[x, y, z], …]."))],
+                Chosen = Int(e, "chosen", where),
+                Run = [.. Property(e, "run", where, JsonValueKind.Array).EnumerateArray().Select(n => n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out var whole)
+                    ? whole : throw new GraphFileException($"{where}: \"run\" is a list of whole numbers: the curve's edges by number, in order."))],
+                Corners = [.. Property(e, "corners", where, JsonValueKind.Array).EnumerateArray().Select(p => p.ValueKind == JsonValueKind.Array
+                    ? p.EnumerateArray().Select(c => Number(c, where)).ToArray()
+                    : throw new GraphFileException($"{where}: \"corners\" is a list of places, each three numbers: [[x, y, z], …]."))],
+                On = [.. Property(e, "on", where, JsonValueKind.Array).EnumerateArray().Select(p => p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 2 &&
+                                                                                                p[0].ValueKind == JsonValueKind.Number && p[0].TryGetInt32(out var edge)
+                    ? (edge, Number(p[1], where))
+                    : throw new GraphFileException($"{where}: \"on\" is a list of pairs: which of \"run\" a place is on, from 0, and what part of its length along it."))],
+            };
+        }
+
+        if (new[] { "chosen", "run", "corners", "on" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } alone)
+        {
+            throw new GraphFileException($"{where}: \"{alone}\" says more of the \"places\" a node took, and it has none.");
+        }
+
         var (hasElements, hasBox) = (e.TryGetProperty("elements", out _), e.TryGetProperty("box", out _));
         if (hasElements == hasBox)
         {

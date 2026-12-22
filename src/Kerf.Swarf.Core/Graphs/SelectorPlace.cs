@@ -33,7 +33,12 @@ public readonly record struct SelectorPlace(NodeId Node, string Path, string? Wa
     /// <summary>Every selector a node holds, with the way to each: written straight into an input, inside an inline
     /// call there, or inside another selector's steps, as deep as they go. In the arguments' own order, each selector
     /// before those inside it.</summary>
-    public static IEnumerable<(string Path, Selector Selector)> In(Node node) => In(node.Arguments, "");
+    public static IEnumerable<(string Path, Selector Selector)> In(Node node) =>
+        node.Taken is { } taken ? In(node.Arguments, "").Append((Taken, taken)) : In(node.Arguments, "");
+
+    /// <summary>The way to what a node remembers of its own rule (<see cref="Node.Taken"/>), which is none of its inputs: no
+    /// operation may have an input of this name (the registry checks).</summary>
+    public const string Taken = "taken";
 
     private static IEnumerable<(string Path, Selector Selector)> In(IEnumerable<KeyValuePair<string, Argument>> arguments, string within)
     {
@@ -77,6 +82,11 @@ public readonly record struct SelectorPlace(NodeId Node, string Path, string? Wa
     /// outer one kept the same selector (<see cref="Selector.Following"/>): what it remembers and what it is owed.</summary>
     public static Node With(Node node, string path, Func<Selector, Selector> change)
     {
+        if (path == Taken)
+        {
+            return node.Taken is { } taken && change(taken) is var now && !ReferenceEquals(now, taken) ? node with { Taken = now } : node;
+        }
+
         var arguments = With(node.Arguments, path.Split('/'), 0, change);
         return ReferenceEquals(arguments, node.Arguments) ? node : node with { Arguments = arguments };
     }

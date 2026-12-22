@@ -142,6 +142,7 @@ public sealed class ThreadCarryTests
     private static readonly IReadOnlyDictionary<string, string> NoSolid = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["axis.of-edge"] = "an axis", ["axis.of-face"] = "an axis", ["plane.between"] = "a plane", ["plane.of-face"] = "a plane",
+        ["point.along"] = "a point", ["point.meeting"] = "a point", ["curve.of-edges"] = "a curve",
         ["select.edges"] = "a selection", ["select.faces"] = "a selection",
         ["op.thread"] = "the tapped plate has no round outer face to thread (a tapped part with a boss is threaded in ThreadMarkTests)",
     };

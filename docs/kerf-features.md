@@ -136,7 +136,7 @@ default), so a model can build on one computer and be refused on a busier one. T
 
 ## To ask of Kerf
 
-**Written up on 22 December 2026** as requests 84 (tags carried through operations) to 101, in
+**Written up on 22 December 2026** as requests 84 (tags carried through operations) to 102, in
 [kerf-requests.md](kerf-requests.md). 85 to 89 matter most: each gives a wrong answer without saying so.
 
 - **Already asked:** the joint solver (13) is now wanted before 1.0, though 1.0 won't wait for it. The box of a shelled turned profile

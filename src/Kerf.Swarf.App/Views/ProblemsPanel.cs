@@ -459,7 +459,7 @@ public sealed class ProblemsPanel : UserControl
         }
 
         var places = SelectorPlace.In(place.Node).Select(f => new SelectorPlace(node, f.Path, way)).ToList();
-        var one = Ui.Button($"Remember this selection, {Core.Graphs.Ways.Named(s.Graph, way)}", () => _store.Dispatch(st => Commands.Remember(st, places).State));
+        var one = Ui.Button($"{(places.All(p => p.Path == SelectorPlace.Taken) ? "Remember it as it is" : "Remember this selection")}, {Core.Graphs.Ways.Named(s.Graph, way)}", () => _store.Dispatch(st => Commands.Remember(st, places).State));
         one.Name = $"ProblemRemember.{node}";
         one.HorizontalAlignment = HorizontalAlignment.Left;
         return one;

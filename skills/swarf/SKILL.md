@@ -396,7 +396,7 @@ radius left = 8 mm                            # or a value written here
   its way counting, `X` by default; spacing, negative for the other way; `spacing-is` `Between copies`, the default, or
   `First to last`, as a sketch's pattern's `whole`), `op.pattern-circle` (shape, count, axis: any axis; angle: 360° all
   the way round), `op.pattern-path` (shape, path: a sketch's open curves or the boundary of its one closed shape, a
-  helix, or edges picked on a solid joining end to end; `spacing-is` `The whole path`, the default, count spread from
+  helix or any `curve.` node, or edges picked on a solid joining end to end; `spacing-is` `The whole path`, the default, count spread from
   its start to its end and round a closed one evenly, `Between copies` count a spacing apart, or `As many as fit`
   a spacing apart; `turn`, off by default, turns each copy as the path's own frame turns, refused on a path with a
   corner, `swarf.path-corner`). Every count includes the solid itself, which stays where it is: along a path each copy
@@ -484,6 +484,18 @@ radius left = 8 mm                            # or a value written here
   A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a round face points up (+Z), or
   for a level one towards +X, or else +Y, however the model was built; there is no `-Z`: for the other way, give a
   negative angle (Rotate, Revolve and Pattern round a circle all take one).
+- **Points and curves in space:** a point is a vector, typed or from a node: `point.along` (curve; `measured` `part`, 0 to
+  1 of its length, or `distance`; `reverse`) and `point.meeting` (curve, face; `which` `only`, `first`, `last` or
+  `number`: one that meets the face several times is an error listing the places until you choose). Curves:
+  `curve.line` (start, end), `curve.polyline` (points; `ends` `open` or `closed`), `curve.spline` (points; `ends` `open`,
+  `leaves`, `arrives`, `both` or `closed`, with directions `leaves` and `arrives`), `curve.of-edges` (edges; `reverse`),
+  `curve.helix`. Each is a path for `op.sweep` and `op.pattern-path`. Points are a list, `points=[(0 mm, 0 mm, 0 mm),
+  @corner, (width, 0 mm, 5 mm)]`, or a node that gives a list; don't give the first again to close one. Picked edges
+  start at the lower end (level, towards −X, else −Y), and a closed loop at its corner furthest towards +X (then +Y). The
+  node remembers which end or corner of the part that was, and `point.meeting` which place it took of how many: where an edit
+  above changes it, or it can't be told, it warns (`swarf.selection-changed`: "The loop now starts at …") and still gives the
+  point by its rule. If it's right, `remember` the node; if not, set
+  `reverse`, `which` or `number`, which is a new choice.
 - **Join, cut or intersect in the same node:** `op.extrude` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the

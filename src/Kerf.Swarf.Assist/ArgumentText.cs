@@ -24,6 +24,7 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// <c>(width, 0, 5 mm)</c> (a vector, three numbers or expressions), <c>yes</c>, a choice by name or key, a plane or an axis
 /// (<c>XY</c>, <c>XY + 5 mm</c>, <c>Z</c>, <c>Z through (10 mm, 0 mm, 0 mm)</c>, or a selector of one face or edge; D10,
 /// D19 of docs/format-4.md),
+/// a list of points, <c>[(0, 0, 0), @corner, (width, 0, 5 mm)]</c>;
 /// <c>"text"</c>; <c>above</c>, a shorthand for the node before the one the argument is for, read when it is given and
 /// stored as a reference to that node (D1 of docs/format-4.md); <c>@plate</c> for a node by name or <c>@6.body.2</c>
 /// by place, with a path into a group or a list
@@ -36,7 +37,7 @@ public sealed record Given(Argument? Argument, NodeId? Target = null, IReadOnlyL
 /// </summary>
 public static partial class ArgumentText
 {
-    public const string Examples = "40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, XY, XY + 5 mm, Z, \"text\", above, @plate, @design.plate.length, @parent.plate, pass(@loop), " +
+    public const string Examples = "40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), [(0, 0, 0), @corner], yes, XY, XY + 5 mm, Z, \"text\", above, @plate, @design.plate.length, @parent.plate, pass(@loop), " +
                                    "input(radius), edges(@plate: .GroupBy(Axis.Z).Last()), default";
 
     /// <param name="from">The node the argument is for: a name is the nearest that node can see (C7, scoped names).</param>
@@ -116,6 +117,12 @@ public static partial class ArgumentText
             }
         }
 
+        // A list written in item by item: a polyline's points.
+        if (p.Item is not null && t.StartsWith('['))
+        {
+            return new Given(Listed(graph, t, p, from));
+        }
+
         // A point written in where one is taken as well as something else (a Hole's At: a sketch's points, or a point).
         if (p.Kind != ValueKind.Vector && p.AlsoAccepts.Contains(ValueKind.Vector) && t.StartsWith('('))
         {
@@ -130,6 +137,8 @@ public static partial class ArgumentText
             ValueKind.Choice => new Given(new Literal(Choice(graph, t, p, from, library ?? TableLibrary.Swarf))),
             ValueKind.Text => new Given(new Literal(new TextValue(Unquote(t)))),
             ValueKind.Any => new Given(TryNumber(graph, t, null) ?? new Literal(new TextValue(Unquote(t)))),
+            ValueKind.List when p.Item is not null => throw new AssistException(
+                $"{p.DisplayName} takes a list of points in square brackets, as [(0, 0, 0), @corner, (width, 0, 5 mm)], or a list from another node, as @points; not \"{t}\"."),
             ValueKind.File => throw new AssistException(
                 $"{p.DisplayName} is a file, which can't be written as text: bring it in with the import tool (swarf import FILE SOURCE), which reads it and keeps it. (swarf.import-file-as-text)"),
             ValueKind.Edges or ValueKind.Faces => throw new AssistException(
@@ -137,6 +146,54 @@ public static partial class ArgumentText
             _ => throw new AssistException(
                 $"{p.DisplayName} takes {Describe(p)} from another node: above, or @name (a node's name or place, such as @3); not \"{t}\"."),
         };
+    }
+
+    /// <summary>
+    /// A list written in item by item (<see cref="Parameter.Item"/>), read as <see cref="Selectors.Written(Graph, NodeId?, ArgumentList)"/>
+    /// writes one: <c>[(0, 0, 0), @corner, (width, 0, 5 mm)]</c>, each item read as one argument of its own kind is. A point
+    /// that was deleted is read back only as the missing one the list already has.
+    /// </summary>
+    private static ArgumentList Listed(Graph graph, string text, Parameter p, NodeId? from)
+    {
+        if (text[^1] != ']')
+        {
+            throw new AssistException($"{p.DisplayName}: the list has no closing bracket: \"{text}\".");
+        }
+
+        var (parts, depth, start) = (new List<string>(), 0, 1);
+        for (var i = 1; i < text.Length - 1; i++)
+        {
+            depth += text[i] switch { '(' or '[' => 1, ')' or ']' => -1, _ => 0 };
+            if (text[i] == ',' && depth == 0)
+            {
+                parts.Add(text[start..i].Trim());
+                start = i + 1;
+            }
+        }
+
+        parts.Add(text[start..^1].Trim());
+        if (parts is [""])
+        {
+            return new ArgumentList([]);
+        }
+
+        var held = from is { } at ? graph.Find(at)?.Node.Arguments.GetValueOrDefault(p.Name) : null;
+        return new ArgumentList([.. parts.Select((part, k) =>
+        {
+            var item = p.ItemAt(k) with { DisplayName = $"{p.DisplayName}, item {k + 1}" };
+            if (part.Length == 0 || part.Equals("default", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new AssistException($"{item.DisplayName} is empty: give three lengths in brackets, as (0, 0, 5), or a node that gives a point, as @corner.");
+            }
+
+            var argument = StepArgument(graph, part, item, from, held);
+            if (from is { } user && graph.Find(user) is not null && Nested.All([argument]).OfType<NodeReference>().FirstOrDefault(r => !Tree.Visible(graph, user).Any(v => v.Node.Id == r.Node)) is not null)
+            {
+                throw new AssistException($"{item.DisplayName}: node {Addresses.Of(graph, user)} can't refer to {part}: a node can use only nodes before it, in its block or the blocks around it.");
+            }
+
+            return argument;
+        })]);
     }
 
     // A function's input, by name, as the node it is for can use it: only in a function's body, and only one its function

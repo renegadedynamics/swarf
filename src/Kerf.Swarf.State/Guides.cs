@@ -37,6 +37,73 @@ public static class Guides
         return Kept.GetValue(result, _ => new Made(Safely(() => Make(s, n, made)))).Part;
     }
 
+    /// <summary>
+    /// The mark of a node that gives a point taken from geometry, or a curve: nothing of a point is a shape the view could
+    /// draw, and a curve looks the same whichever way it runs. A small ball at the point; and an arrow at the curve's
+    /// start, pointing the way it goes, which is what "half way along" and "the first" are counted from. Sized by the shape
+    /// shown, so it reads at any scale. Null where the node gives neither, or hasn't run.
+    /// </summary>
+    public static Part? Mark(AppState s, NodeId node, ModelShape shown)
+    {
+        if (s.Graph.Find(node)?.Node is not { } n || s.ResultOf(node) is not { } result ||
+            !(result is CurveValue || result is VectorValue && BuiltIn.IsPoint(n.Operation)))
+        {
+            return null;
+        }
+
+        object? along = result switch
+        {
+            CurveValue made => made.Segments,
+            _ => Value(s, node, n.Arguments.GetValueOrDefault("curve")) switch
+            {
+                CurveValue c => c.Segments,
+                EdgesValue e => e.Edges,
+                SketchValue k => k.Sketch,
+                _ => null,
+            },
+        };
+
+        // Kept for the result while its curve and the shape it is shown on are the same: the mark is sized by that shape, and
+        // a selection may come in after the point that was taken from it.
+        if (!Marks.TryGetValue(result, out var kept) || !ReferenceEquals(kept.Along, along) || !ReferenceEquals(kept.On, shown))
+        {
+            kept = new Marked(Safely(() => Marking(n, result, along, shown)), along, shown);
+            Marks.AddOrUpdate(result, kept);
+        }
+
+        return kept.Part;
+    }
+
+    private sealed record Marked(Part? Part, object? Along, ModelShape On);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Value, Marked> Marks = new();
+
+    private static Part Marking(Node n, Value result, object? along, ModelShape shown)
+    {
+        var box = Boxes.Of((Shape)shown.Shape).Box;
+        var (dx, dy, dz) = (box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y, box.Maximum.Z - box.Minimum.Z);
+        // Never so small that Kerf can't make it, where what's shown is a speck.
+        var thin = Math.Max(1e-3, Math.Sqrt(dx * dx + dy * dy + dz * dz) / 500);
+        var reverse = result is VectorValue && Literals.Value(Given(n, "reverse") ?? new Literal(new BooleanValue(false)), Registry.Default) is BooleanValue { Boolean: true };
+        var parts = new List<Shape>();
+        if (along is not null)
+        {
+            var course = SpaceCurves.CourseOf(along, reverse);
+            var (start, next) = (course.At(0), course.At(course.Length * 1e-4));
+            var (h, way) = (Arrow * thin, new Vector3D(next.X - start.X, next.Y - start.Y, next.Z - start.Z));
+            var unit = way * (1 / Math.Sqrt(way.X * way.X + way.Y * way.Y + way.Z * way.Z));
+            var middle = new Point3D(start.X + unit.X * h / 2, start.Y + unit.Y * h / 2, start.Z + unit.Z * h / 2);
+            parts.Add((Shape)(Placement.FromFrame(Frame3D.At(middle, zDirection: unit)) * (Part)new Cone(4 * thin, 0, h)).Shape);
+        }
+
+        if (result is VectorValue at)
+        {
+            parts.Add((Shape)(Placement.Translation(at.ToVector()) * (Part)new Sphere(5 * thin)).Shape);
+        }
+
+        return new Part(parts);
+    }
+
     // A guide that Kerf refuses to build (a path it can't sweep a tube along) is left undrawn: it is only a picture of an
     // input the node has already used, and the node says anything wrong with that input itself. A bug in Kerf is said as
     // Kerf's, never passed over as no guide (Core.KerfFaults.Caught, C10).
@@ -48,7 +115,7 @@ public static class Guides
         }
         catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or Core.Refused, out var threw))
         {
-            Core.KerfFaults.Caught(e, threw, "the guide of a mirror, split or pattern, to draw it");
+            Core.KerfFaults.Caught(e, threw, "the guide of a mirror, a split, a pattern, a point or a curve, to draw it");
             return null;
         }
     }

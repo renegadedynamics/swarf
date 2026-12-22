@@ -69,6 +69,10 @@ public static class PickActions
         {
             // A path to sweep a sketch along, which the new node then asks for (a solid's or a sketch's edges alike).
             actions.Add(new("sweep", "Sweep along", "route", () => Add("op.sweep")));
+            // A point part-way along them, to put a hole, an axis or another point at.
+            actions.Add(new("point", "Point along it", "circle-dot", () => Add("point.along")));
+            // They as one curve, for what follows a curve.
+            actions.Add(new("curve", "Curve from them", "route", () => Add("curve.of-edges")));
         }
         else if (picks.Of == Selects.Faces)
         {
@@ -170,6 +174,8 @@ public static class PickActions
         "fillet" or "chamfer" or "sweep" or "extrude" or "thicken" or "shell" or "draft" or "hole" => "op." + id,
         "sketch" => Core.Operations.Flow.Sketch,
         "between" => "plane.between",
+        "point" => "point.along",
+        "curve" => "curve.of-edges",
         "place-on" => "place.on",
         "place-flush" => "place.flush",
         "place-axes" => "place.axes",

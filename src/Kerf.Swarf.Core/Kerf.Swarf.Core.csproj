@@ -26,6 +26,7 @@
     <EmbeddedResource Include="Sketching/PointNames.cs" LogicalName="Kerf.Swarf.Core.Sketching.PointNames.cs" />
     <EmbeddedResource Include="Operations/FeatureDepth.cs" LogicalName="Kerf.Swarf.Core.Operations.FeatureDepth.cs" />
     <EmbeddedResource Include="Operations/AlongAPath.cs" LogicalName="Kerf.Swarf.Core.Operations.AlongAPath.cs" />
+    <EmbeddedResource Include="Operations/SpaceCurves.cs" LogicalName="Kerf.Swarf.Core.Operations.SpaceCurves.cs" />
     <EmbeddedResource Include="Operations/Lofts.cs" LogicalName="Kerf.Swarf.Core.Operations.Lofts.cs" />
     <EmbeddedResource Include="Operations/Placing.cs" LogicalName="Kerf.Swarf.Core.Operations.Placing.cs" />
     <EmbeddedResource Include="Refused.cs" LogicalName="Kerf.Swarf.Core.Refused.cs" />

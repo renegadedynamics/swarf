@@ -1,0 +1,59 @@
+{
+  "1": {
+    "kind": "number",
+    "number": 12,
+    "dimension": "length",
+    "warnings": []
+  },
+  "2": {
+    "kind": "curve",
+    "count": 1,
+    "warnings": []
+  },
+  "3": {
+    "kind": "vector",
+    "vector": [
+      0,
+      0,
+      10
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "curve",
+    "count": 2,
+    "warnings": []
+  },
+  "5": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 1,
+    "area": 78.53981633974483,
+    "bounds": [
+      -5,
+      -5,
+      0,
+      5,
+      5,
+      0
+    ],
+    "warnings": []
+  },
+  "6": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 5,
+    "edges": 8,
+    "volume": 2007.171660196339,
+    "area": 958.936766060352,
+    "bounds": [
+      -5,
+      -5,
+      0,
+      15.200921998322396,
+      5,
+      23.841106397986884
+    ],
+    "warnings": []
+  }
+}

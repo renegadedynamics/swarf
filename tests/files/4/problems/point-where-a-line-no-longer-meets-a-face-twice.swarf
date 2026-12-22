@@ -1,0 +1,127 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "5b29d7jzt8",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "jbxqvc6y48",
+      "operation": "curve.line",
+      "arguments": {
+        "start": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": -20,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 15,
+              "unit": "mm"
+            }
+          }
+        },
+        "end": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 15,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "hvib7vx5ip",
+      "operation": "point.meeting",
+      "arguments": {
+        "curve": {
+          "node": "jbxqvc6y48"
+        },
+        "face": {
+          "select": "faces",
+          "of": {
+            "node": "5b29d7jzt8"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cylinder"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cylinder"
+            ],
+            "shape": {"centre": [0, 0, 15], "size": [8, 8, 30], "mean": [4, 0, 15]},
+            "elements": [
+              {"type": "cylinder", "at": [4, 0, 15], "size": [8, 8, 30], "measure": 753.9822, "facing": [[1, 0, 0]]}
+            ]
+          }
+        },
+        "which": {
+          "choice": "last"
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 2,
+          "types": [
+            "meetings"
+          ],
+          "shape": {"centre": [0, 0, 15], "size": [8, 8, 30], "mean": [4, 0, 15]},
+          "places": [
+            [-4, 0, 15],
+            [4, 0, 15]
+          ],
+          "chosen": 1,
+          "run": [1],
+          "corners": [[-20, 0, 15], [20, 0, 15]],
+          "on": [[0, 0.4], [0, 0.6]]
+        }
+      }
+    }
+  ]
+}

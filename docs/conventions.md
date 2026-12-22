@@ -2381,11 +2381,26 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
   limit again; forgotten as soon as the place asks for anything else, so changing an input and changing it back tries again,
   or its node is deleted; and kept for a copy that still asks for it. An edit elsewhere can spend it again after a change
   that was itself stopped, as a cancelled drag of one of its inputs: the place asked for something else meanwhile. A try
-  that every run has let go of, but that Kerf ends only later, says nothing: its refusal is dropped, never put over a newer
+  that was told to stop, but that Kerf ends only later, says nothing: its refusal is dropped, never put over a newer
   result. **Try again**, on the node in the inspector (`AppStore.TryAgain`), forgets every such refusal and works the graph
-  out again. It is no edit, may be pressed at any time, and holds nothing up. An assistant and the command line have no such
+  out again. Pressed while a try is at work, it joins that one, and tries once more if it runs out. It is no edit, may be
+  pressed at any time, and holds nothing up. An assistant and the command line have no such
   button, so each reply says what works there: asking again, for a file; changing an input and changing it back, for the
   graph open in the app.
+- **The same work is never done twice at once** (*proposed*, 22 December 2026, `fix/one-copy-of-a-step`; quick edits
+  elsewhere had a slow step that couldn't be stopped part-way running 8 times at once, each copy slowing the rest).
+  - **A run that takes another's place joins what it still wants** (`Evaluator.Handover`): the store cancels the run
+    before, but what it was working on is let be until the new run has asked for all it can without waiting, which takes
+    no longer than walking through what is cached. What it hasn't asked for by then is cancelled. While one edit follows
+    another faster than that, work is cancelled as soon as each place it was for asks for something else, so a drag
+    never leaves more than its last figure's.
+  - **What was told to stop is let end before it is begun again.** Kerf can't always stop at once. If it finished whole
+    all the same, that is the result; an error it gave is dropped, as it may be only of the stopping. The wait is only for
+    the very same work (the same operation and inputs), and only that node's result waits: no command does.
+  - *Not covered:* a step whose input is worked out again and comes out equal (a count rounded from the length being
+    dragged) is asked for too late to be joined, so it is stopped and begun again, one at a time. So is the last figure
+    of a handle's drag as it is let go, and a slow step in a function nobody calls, when an edit makes the main graph
+    work something out. Work for different inputs that can't be stopped still runs on beside the new, as it always did.
 - **On the desktop, Kerf's recommended runtime settings** (TieredPGO off, CallCountingDelayMs 0) **with the
   workstation garbage collector.** The server collector was faster in spike A, but Kerf's guide reports pauses of
   seconds on a machine other busy work shares, which a maker's desktop usually is.
@@ -9524,6 +9539,126 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   picked faces **Plane between them**; a Pattern's or a Mirror's plane, axis, direction and path are picked as any is,
   by "Use for …". A new Mirror or pattern doesn't go straight to picking: its standard plane or axis is the simple case,
   which stays a one-step add.
+
+*Proposed* (22 December 2026, step 10 of docs/kerf-features.md): **a point is a vector, and can be taken from geometry.**
+
+- **No new kind.** `point.along` ("Point along a curve") and `point.meeting` ("Point where a curve meets a face") give a
+  Vector, from the model's origin, so every input that takes a vector takes one (a Move, a Hole's At, an axis through a
+  point, a list of points). The view marks one with a ball.
+- **Along a curve is by its true length,** as a part of it (0 to 1) or a distance, never by a curve's own parameter. Past
+  either end is refused (`swarf.past-the-end`), not held at the end.
+- **Which end is the start** is one rule (`SpaceCurves`), for points and for a Curve from edges. A made curve or a
+  sketch's open one runs as it was made. Edges picked on a solid start at the lower end (level, the end towards −X, else
+  −Y), D10's rule for an axis's way. A closed run starts at its point furthest towards +X (then +Y, then +Z) and goes
+  anticlockwise about its normal pointed by D10's rule, wherever Kerf put the seam. **From the other end** flips it. A loop
+  that faces no way is refused. A Pattern along a path still starts edges nearest its solid, having one to be near.
+- **Several meetings are never picked from in silence:** the node is an error listing each, numbered from the curve's
+  start, until **Which** says the first, the last or a number. A curve that lies in the face has no one point there and
+  is refused, whatever Which says; one that only touches it is used with a warning, at a corner of the curve too. Whether
+  it lies in the face or only passes within a micron of it is judged by how far it has left it part-way, never by the
+  length of the stretch, so a short line in the face is refused and a tangent of a large cylinder isn't.
+- **No point is given that isn't on both.** Kerf 0.12.1 puts a meeting at a closed edge's own seam half-way round it, so
+  Swarf asks about a closed edge by halves, and looks at every point it is given: one off the curve or the face by more than
+  0.01 mm is an error (`swarf.meeting-unsure`), not a point.
+- **What a rule took is remembered** (22 December 2026, after the review): the start and way of picked edges
+  (`point.along`, `curve.of-edges`) and which of several meetings was taken are chosen by a rule from where things lie, so a
+  small edit can change them. **The node still follows its rule, and says when what it gives has changed**
+  (`swarf.selection-changed`, in its own words, naming both places), as a selector does (C14); warning only near a tie would
+  miss an edit that jumps over one, and warn for ever of a part made level on purpose.
+  - *One machinery.* A node of an operation that `Takes` something holds a memory, `Node.Taken`: a `Selector` that selects
+    `places`, with no shape or steps of its own. So it is owed, paid, kept for each pass and call, copied, undone, remembered
+    anew, noted as not checked and carried on to what is made from it by the code that does so for a selection. It is on the
+    node and not on the edges' selector because the edges may come from another node, a sketch or a function's input, and a
+    meeting depends on the curve and the face both. In the file it is the node's `taken`: `expect` (or `unset`) and `cases`,
+    an expectation holding `places` and which was `chosen`.
+  - *A new choice is remembered afresh:* another edge, another face, **From the other end**, **Which** or its number
+    (`Operation.Takes`), one chosen out of a group too. A reference only followed to where an edit moved it, or renamed,
+    isn't one.
+  - *Why the start isn't held to its corner instead* (considered and turned down, 22 December 2026, after the second
+    review). The rule would have to read the memory to give its result. But a memory is only ever a check: filling or renewing
+    it changes no result (C14), and it is let go when a loop makes fewer passes, and starts afresh in another document. So
+    the same graph could give two models, by what was done to it before, against C12. A start that stays put has to be
+    an input the maker can see (a corner picked to start from), which isn't built.
+  - *Which corner the start is on is told by the edges, twice over* (after the third review). The run's edges are remembered by
+    number, in order from the start (`run`, negative where it goes against the edge's own way), with where each begins
+    (`corners`) and where on them the start is (`on`). **It is called the same only where the numbers say so and the edges so
+    numbered lie as they did:** each facing the way it faced, or all turned as one. Anything else is said. Neither will do
+    alone. An edit that moves the start changes the lengths and places too, so measuring can't tell it (the first build, by
+    shape: 1,364 of 1,604 moved starts silent). And points listed afresh, or a part made another way, give each edge
+    another's number, so numbers alone called some moved starts the same, and said that others had moved when nothing had (the
+    second build).
+  - *Nothing false is stated.* That the start moved, and where the old one is now, is stated only where numbers and shape agree
+    and no other reading fits. Else the warning says that whether it is the same can't be told: so for a turned
+    rectangle, which looks the same from two corners.
+  - *A run that lies just where it was remembered is the one that was accepted* (owner's coordinator, 22 December 2026): every corner
+    in place, the same way round, from the same point. Then nothing is said, whatever the edges' numbers say, so a hole, a pocket or a
+    boss put in a plain plate is no warning: it is too common an edit, and a warning for nothing there teaches makers to pass over the
+    real ones. The same for a meeting where the curve, the places, their count and the number are as remembered. One exception, for a start: where the
+    edges are numbered as they were and show the part turned onto itself (a rectangle turned by half, and nothing else), it is still said.
+  - *Where the edges are numbered afresh* and the run doesn't lie so (a rounded corner, or a hole and then another size), the start is
+    the same only where the run is plainly where it was, and is a shape that fits itself no other way; or where its edges are in the
+    same order among themselves and lie so and no other way. **Otherwise it says that it can't be told.**
+  - *It lasts until it is remembered anew, or is again as it was.* A memory isn't renewed when a check passes, so what is compared is the
+    model now with the model as remembered, however many edits lie between. A plate given a hole (nothing said), then made longer in the
+    same edit or a later one, says then that it can't be told.
+  - *A start part-way along an edge* (a slot's rounded end) slides as the part is turned. Up to a hundredth of the loop's length (or
+    a quarter of the edge, if less) says nothing; more does.
+  - *A loop of one edge* is told by how far round from the edge's own end it starts. A circle has no corner, so only the way it runs is
+    checked. Any other (a closed spline, a slanted hole's rim) may slide by a sixteenth of its length; more says that it can't be told.
+  - *Read as turned:* a loop whose two sides change places exactly (40 by 20 made 20 by 40) keeps its edges' order but has the
+    shape of one turned a quarter. The two disagree, so it says it can't be told.
+  - *Meetings* are remembered by where on the curve's edges each is (`on`), as well as their places. They warn whenever there are
+    more or fewer than there were, and **whenever the one taken has another number, whatever else the edit changed.** With as many,
+    and the same number, it is the same one only where the curve's edges are told as above and it is on the same part of them,
+    or, where the face moved along a curve that starts where it did, on the same part of the face. So a pin moved along a
+    wall says nothing. A curve typed as points is numbered by their order, which says nothing of which end they were typed from: so it
+    must lie as it did (a line whose ends were swapped is said, until they are swapped back), and one with half its points just where
+    others of them were can't be told from one that lost its first and gained a last.
+  - ***Known limits: what stays silent.*** `SpaceStartSweepTests` tries 3,760 edits against the true corner: 1,724 moved the start,
+    none silently; 2,036 didn't, of which 400 said "can't be told" and none that it moved. In those, all but
+    16 list an outline's points afresh.
+    Silent still:
+    - A block that looks the same turned round (a rectangle), made another way *and* turned by half or a quarter: 1,008 of 1,632 such
+      edits. The new part lies just where the old one did.
+    - A plate that looks the same turned round, turned by half (or a square one by a quarter) *and* given a hole: it lies just where it did
+      when it was accepted. The turn alone is said; the hole then takes the warning away.
+    - A meeting on a part turned onto itself, where every place is where one was and the one taken is where it was.
+    - A round edge spun about its own axis: it starts at the same place in the model, on another part of the rim.
+    - A typed comb moved by a pitch and a bit is, point for point, one that lost its first tooth, gained a last and moved by
+      the bit. Moved by a pitch exactly, it is said; by a little more, it isn't. So such a warning, not yet accepted, goes if the comb itself is then moved.
+    - Beyond 256 meetings, only how many there are and the number taken are checked, not where it is.
+    - That the edges picked are the same ones is their selector's to say.
+  - *Nothing chosen, nothing said:* a curve that was made or drawn, and Which **The only one**, hold `made`.
+  - *Not yet:* a Sweep or a Pattern along a path given edges straight from a solid doesn't remember their start. A Curve from
+    edges between them does.
+
+*Proposed* (22 December 2026, step 11 of docs/kerf-features.md): **curves in space, and a list of points.**
+
+- **A curve is one connected run with a definite way** (`CurveValue`: its segments in order, each running on from the
+  last; its Start, End, Closed and Length). `curve.line`, `curve.polyline`, `curve.spline` ("Curve through points") and
+  `curve.of-edges` ("Curve from edges") give the kind a Helix gives, so a Sweep, a Pattern along a path and a point along
+  a curve take any, and a loft's rails and centreline will.
+- **A list of points is C10's list input, its items a declared parameter** (`Parameter.Item`): in the file
+  `{"list": [...]}`, each item whatever a vector argument may be (typed lengths, expressions, a node), or one node that
+  gives a list (a loop's). In C# it is an `ImmutableList`. The inspector has a row for each point, with Add, Remove, Up and
+  Down; the assistants write `[(0 mm, 0 mm, 0 mm), @corner, (width, 0 mm, 5 mm)]`. An item that isn't a point is named by
+  its place (`swarf.not-a-point`), and never dropped.
+- **Refused, by the points' numbers:** too few (`swarf.too-few-points`), two together that follow each other
+  (`swarf.points-together`, nearer than 0.0001 mm), a closed curve whose first point is given again, a polyline that ends
+  where it starts but is Open. Edges that don't join, or that branch, are refused saying where.
+- **A two-point curve with one end given a way** has its free end left straight (no bend there), as a free end of more points
+  has. Kerf 0.12.1 gives that end no way at all (a zero derivative), which no sweep can start or end on, and the limit along
+  the curve isn't one a sweep takes; so Swarf gives Kerf the way there that makes the end free: three times the chord, less
+  how fast the curve leaves the given end, which is asked of Kerf. (It was taken to leave at the chord's length, which Kerf
+  does only along an axis, so the end was straight only for some ways.)
+- **Known fault, Kerf's:** how far a spline given a way bulges depends on how it lies to the model's axes (Kerf request 102). It
+  goes through its points along its ways, but the same curve turned 20° isn't the same shape.
+- **A Sweep starts where the curve says,** in Kerf's wire too: joined in the curve's own order, not as Kerf's joining finds
+  its edges, which starts a cut rim at its seam.
+- **Made, with a warning:** a curve that crosses, touches or doubles back over itself (`swarf.curve-crosses-itself`,
+  saying where). It is a curve, and right as one; a sweep along it is what fails, and Kerf refuses that: one that turns
+  straight back on itself, naming where.
+- **A polyline keeps its corners:** one straight segment a leg, for the Sweep's Corners to join.
 
 *Proposed* (22 December 2026, step 12a of docs/kerf-features.md): **how a loft leaves its first section and arrives at its
 last.**

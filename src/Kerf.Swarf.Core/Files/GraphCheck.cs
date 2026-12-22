@@ -279,6 +279,30 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: {operation.DisplayName} ({operation.Id}) goes only in a sketch.");
                 }
 
+                // What it remembers of its own rule (Node.Taken): only where its rule takes something, and whole.
+                if (node.Taken is { } taken)
+                {
+                    if (operation.Takes.Count == 0)
+                    {
+                        throw new GraphFileException($"{where}: {operation.DisplayName} ({operation.Id}) takes nothing to remember, so it has no \"taken\".");
+                    }
+
+                    if (taken.Selects != Selection.Selects.Places)
+                    {
+                        throw new GraphFileException($"{where}: its \"taken\" is what its own rule took, not a selector of edges or faces.");
+                    }
+
+                    if (taken.Expect is { } took)
+                    {
+                        Remembered(took, taken.Selects, $"{where}, what it took when made");
+                    }
+
+                    foreach (var (way, entry) in taken.Cases.Entries)
+                    {
+                        Remembered(entry.Expect, taken.Selects, $"{where}, what it took for \"{way}\"");
+                    }
+                }
+
                 // Only a step of the model is suppressed (D2): a sketch's nodes are its drawing, which the solve takes whole.
                 if (node.Suppressed && inSketch)
                 {
@@ -501,6 +525,12 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: a selector is written as a selector ({{\"select\": …, \"of\": …, \"steps\": …, \"expect\": …}}), not as a call of {call.Operation}.");
                     }
 
+                    // One whose rule takes something an edit may change unseen remembers it in its node, which a call has none of.
+                    if (registry.Find(call.Operation) is { Takes.Count: > 0 } takes)
+                    {
+                        throw new GraphFileException($"{where}: {takes.DisplayName} goes in a node of its own, which remembers what it took, not written inside another step.");
+                    }
+
                     // A call's own arguments aren't a sketch's points: an inline vector's numbers are numbers.
                     Arguments(Operation(call.Operation, call.Version, where), call.Arguments, where, inSketch: false, inputs);
                     break;
@@ -510,9 +540,26 @@ internal static class GraphCheck
                 // Several references, in order (C20): only where a parameter takes several, a pattern's or an offset's
                 // geometry, each item a reference to the sketch's geometry (or what a delete left of one).
                 case ArgumentList list:
+                    if (parameter?.Item is { } each)
+                    {
+                        // Written in item by item (a polyline's points): each an argument as one of its own kind is. Empty,
+                        // the node says how many it needs.
+                        for (var i = 0; i < list.Items.Count; i++)
+                        {
+                            if (list.Items[i] is not (NodeReference or PathReference or Input or Missing) && !Literals.IsVector(list.Items[i]))
+                            {
+                                throw new GraphFileException($"{where}, item {i}: each is a point: three numbers ({{\"call\": \"{Literals.VectorOperation}\", …}}), or a node that gives one ({{\"node\": …}} or a path).");
+                            }
+
+                            Argument(list.Items[i], each, $"{where}, item {i}", builtIn, inSketch, inputs);
+                        }
+
+                        break;
+                    }
+
                     if (parameter is not { TakesSeveral: true })
                     {
-                        throw new GraphFileException($"{where}: a list of references goes only where several things are taken by reference (a pattern's or an offset's geometry).");
+                        throw new GraphFileException($"{where}: a list of arguments goes only where several things are taken: by reference (a pattern's or an offset's geometry), or as points (a polyline's).");
                     }
 
                     if (list.Items.Count == 0)
@@ -782,6 +829,17 @@ internal static class GraphCheck
         // What a selector selected (D6), "expect" or one of its cases, checked whole: nothing written that isn't read.
         static void Remembered(Selection.Expectation expect, Selection.Selects selects, string remembered)
         {
+            if ((selects == Selection.Selects.Places) != (expect.Places is not null))
+            {
+                throw new GraphFileException($"{remembered}: {(expect.Places is null ? "it needs its \"places\"" : "\"places\" are a node's own (\"taken\"), not a selector's")}.");
+            }
+
+            if (selects == Selection.Selects.Places)
+            {
+                TookPlaces(expect, remembered);
+                return;
+            }
+
             if (expect.Count < 1)
             {
                 throw new GraphFileException($"{remembered}: its count must be 1 or more: a selector that selected nothing was never made.");
@@ -855,6 +913,61 @@ internal static class GraphCheck
                 {
                     throw new GraphFileException($"{here}: a face faces one way: its facing is one direction, its outward normal, not {element.Facing.Count}.");
                 }
+            }
+        }
+
+        // What a node's own rule took, checked whole: its kind, its places, and which of them was chosen.
+        static void TookPlaces(Selection.Expectation expect, string remembered)
+        {
+            if (expect.Types is not [("made" or "open" or "closed" or "meetings") and var kind])
+            {
+                throw new GraphFileException($"{remembered}: its one type is \"made\", \"open\", \"closed\" or \"meetings\".");
+            }
+
+            if (expect.Elements is not null || expect.Box is not null || expect.FrameX is not null || expect.FrameNormal is not null)
+            {
+                throw new GraphFileException($"{remembered}: it holds places, and no elements, box or frame.");
+            }
+
+            if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))
+            {
+                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of (centre, three finite numbers, and size, three from 0) " +
+                                             "and the mean of the shape's vertices (mean, three finite numbers).");
+            }
+
+            var most = Selection.Expectation.MostElements;
+            var (places, wanted) = (expect.Places!, kind switch { "made" => 0, "open" => 5, "closed" => 8, _ => expect.Count > most ? 1 : expect.Count });
+            if (expect.Count < 1 || kind != "meetings" && expect.Count != 1)
+            {
+                throw new GraphFileException($"{remembered}: its count is {(kind == "meetings" ? "how many meetings there were, 1 or more" : "1")}, not {expect.Count}.");
+            }
+
+            if (places.Count != wanted || places.Any(p => !Three(p)))
+            {
+                throw new GraphFileException($"{remembered}: it holds {wanted} places ({kind}), each three finite numbers, not {places.Count}.");
+            }
+
+            if (expect.Chosen < 0 || expect.Chosen > 0 && (kind != "meetings" || expect.Chosen >= expect.Count))
+            {
+                throw new GraphFileException($"{remembered}: \"chosen\" says which of its places it took, counted from 0, and there is no {expect.Chosen}.");
+            }
+
+            if (expect.Run.Any(n => n is 0 or int.MinValue) || expect.Run.Select(Math.Abs).Distinct().Count() < expect.Run.Count || kind == "made" && expect.Run.Count > 0)
+            {
+                throw new GraphFileException($"{remembered}: \"run\" is the curve's edges by number, each once, counted from 1 and negative where it runs against the edge's own way; none for \"made\".");
+            }
+
+            // A closed curve has as many corners as edges, an open one the end of its last besides; none where its edges have no numbers.
+            var (edges, corners) = (expect.Run.Count, expect.Corners.Count);
+            if (expect.Corners.Any(p => !Three(p)) || (edges == 0 ? corners != 0 : corners != edges + (kind == "open" ? 1 : 0) && !(kind == "meetings" && corners == edges + 1)))
+            {
+                throw new GraphFileException($"{remembered}: \"corners\" is where each of \"run\"'s edges begins, and for an open curve where the last ends, each three finite numbers.");
+            }
+
+            var on = kind == "meetings" ? places.Count : kind == "made" ? 0 : 1;
+            if (expect.On.Count != on || expect.On.Any(o => o.Edge < 0 || expect.Run.Count > 0 && o.Edge >= expect.Run.Count || !(o.Part is >= 0 and <= 1)))
+            {
+                throw new GraphFileException($"{remembered}: \"on\" says where on \"run\" {(kind == "meetings" ? "each place" : "the start")} is, {on} in all: which of its edges, from 0, and a part of its length, 0 to 1.");
             }
         }
 

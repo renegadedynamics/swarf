@@ -100,7 +100,9 @@ public static partial class BuiltIn
                 return new ErrorValue("swarf.sweep-path", "The path sketch has no open curves to follow: draw the path as lines, arcs and splines that enclose nothing.");
             }
 
-            var wires = global::Kerf.Modeling.Operations.ConnectEdges(PathOf(i["path"])).Value;
+            // A curve starts and runs as it says, so a closed one's profile is put where the curve starts, not where Kerf's joining
+            // happens to start its wire.
+            var wires = i["path"] is CurveValue { Segments: var segments } ? SpaceCurves.Path(segments) : [.. global::Kerf.Modeling.Operations.ConnectEdges(PathOf(i["path"])).Value];
             if (wires.Count != 1)
             {
                 // Two pieces of path would sweep two solids, or one with a jump: say so rather than pick one.
@@ -133,7 +135,8 @@ public static partial class BuiltIn
         {
             // The path's one wire, written twice when the profile moves to its start: C# expressions only, as every export.
             // A sketch's open curves, else the curves as they are (a curve's segments, edges): known only as it runs.
-            var path = $"ConnectEdges(((object){e["path"]}) switch {{ Sketch pathSketch => {Paths.CSharp("pathSketch")}.Cast<IShape1D>(), var curves => (System.Collections.Generic.IEnumerable<IShape1D>)curves }}).Value.Single()";
+            var curves = $"((object){e["path"]}) switch {{ Sketch pathSketch => {Paths.CSharp("pathSketch")}.Cast<IShape1D>(), var curves => (System.Collections.Generic.IEnumerable<IShape1D>)curves }}";
+            var path = e.Kind("path") is ValueKind.Edges or ValueKind.Sketch ? $"ConnectEdges({curves}).Value.Single()" : $"SpaceCurves.Path({curves}).Single()";
             // Not given, the up axis is left out of the inputs (an optional one), and the sweep twists as little as it can.
             var up = e.Given("up") ? e["up"] : null;
             var sketch = (e.Literal("profile") as ChoiceValue)?.Choice == "where-it-is"

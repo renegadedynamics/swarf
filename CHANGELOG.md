@@ -9,6 +9,19 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **Points taken from geometry.** Point along a curve is part of the way, or a distance, along an edge or a curve. Point
+  where a curve meets a face is where an edge or a curve passes through one; where it does so more than once, it lists the
+  places until you choose which. Use either wherever a point goes: a Hole's At, a Move, an axis through a point.
+- **Curves in space.** Line in space, Polyline, and Curve through points (a spline, open or closed, its ends free or set
+  along a direction) give paths that needn't lie in a plane. Curve from edges makes picked edges one curve. Sweep along
+  them, put copies along them, or put points on them.
+- **A curve or a point that changes ends says so.** Point along a curve and Curve from edges remember which corner of the part
+  picked edges start at and which way they run, and Point where a curve meets a face remembers which place it took, of how
+  many. An edit that changes either, such as a bracket's lower arm made longer than its upper, gives a warning naming both
+  places, with a button to accept it, and so does the exported C#. Moving, resizing or turning a part warns only when the
+  start or the place really changes. A hole put in a plate says nothing; once the plate is resized as well, it may say that
+  it can't be told.
+- **Lists of points** are typed in the inspector, a row each: lengths, expressions, or a point from another node.
 - **How a loft leaves its first section and arrives at its last.** Start and End: free, square to the section with a
   taper, along a direction, or carrying on the faces beside it with no crease, or with their curvature too. A weight
   says how far it goes on that way. Kerf's proof of a curvature end has a time limit; Try for gives it longer, and
@@ -37,6 +50,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Changed
 
+- **An edit elsewhere no longer starts a slow step again.** A long loft or Boolean the edit doesn't touch carries on, where
+  each quick edit stopped it and began another, and several copies could run at once and slow each other.
 - The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
 - **A solid stored inside out in a FreeCAD document** is turned round and said, as in a BREP. It was left out. (Kerf turns
   a STEP's round itself as it reads it, and doesn't say so.)

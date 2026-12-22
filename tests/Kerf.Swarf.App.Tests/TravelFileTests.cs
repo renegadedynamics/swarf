@@ -77,15 +77,18 @@ public sealed class TravelFileTests
     // longer names Swarf's own namespace, which a program compiled without Swarf hasn't got, and the program writes its
     // Checks after the comparison of selections, which now takes them by name. The files' figures held. Text only.
     // The file figures moved that day with the draft alone, 39 to 40 (0.13.0's first batch), and every code figure held.
+    // The same five codes moved again that day (feat/points-and-curves-in-space): the Expectation they carry can also remember
+    // where a curve starts and which meeting was taken, which none of these models has. The files' figures held, and so did
+    // every code's without its Expectation (WithoutExpectation, below). Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("83A492D1E6E7FEBB", "5D93CFE40FF88987"),
+        ["bracket"] = ("83A492D1E6E7FEBB", "9D1E1023211E11C0"),
         ["constrained-link"] = ("9685E10010B55553", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "AB33BC087A1D2077"),
-        ["flange, the bolt holes suppressed"] = ("", "05EFC066E35C91A5"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "D9F4AFA4C5AD4218"),
+        ["flange, the bolt holes suppressed"] = ("", "1DD3AFCF11C50337"),
         ["hole-plate"] = ("4F96B2355EB602AF", "BA1B67B57DC4831D"),
-        ["sketched-link"] = ("BB1A958C8F14CC14", "3E7C47CE9BB53724"),
-        ["spacer"] = ("0A811681EC061B25", "388B4B6BD0632FF0"),
+        ["sketched-link"] = ("BB1A958C8F14CC14", "E92D5F9C8DA4F795"),
+        ["spacer"] = ("0A811681EC061B25", "712629CA9FFCF833"),
     };
 
     [Fact]

@@ -388,6 +388,12 @@ public sealed partial class Inspector : UserControl
             _parameters.Children.Add(more);
         }
 
+        // What its own rule took, where that has changed (a curve's start, which meeting): said here, with the button that accepts it.
+        if (node.Taken is { } taken)
+        {
+            Remembered(_parameters, node, SelectorPlace.Taken, taken, Selectors.Selection(S, node.Id, SelectorPlace.Taken));
+        }
+
         // Sketch mode (part 3): drawing the sketch in the view, or finishing; from the sketch or any of its nodes. What's in
         // it, and how each part stands, is in the graph (docs/sketch-nodes.md), so the inspector lists none of it.
         if ((op.Id == Flow.Sketch ? node.Id : Tree.SketchOf(S.Graph, node.Id)) is { } sketchId)
@@ -849,10 +855,10 @@ public sealed partial class Inspector : UserControl
             {
                 string At(Kerf.Geometry.Point3D p) => S.Graph.Settings.Show(new VectorValue(p.X, p.Y, p.Z));
                 _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
-                _properties.Children.Add(Property("Starts at", At(curve.Segments[0].PositionAt(0))));
+                _properties.Children.Add(Property("Length", S.Graph.Settings.Show(new NumberValue(curve.Length, Dimension.Length))));
+                _properties.Children.Add(Property("Starts at", At(curve.Start)));
                 _properties.Children.Add(Property("Ends at", At(curve.End)));
-                var closed = curve.End.IsNear(curve.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
-                _properties.Children.Add(Property("Closed", closed ? "yes" : "no"));
+                _properties.Children.Add(Property("Closed", curve.Closed ? "yes" : "no"));
                 Warnings(node, curve);
                 break;
             }

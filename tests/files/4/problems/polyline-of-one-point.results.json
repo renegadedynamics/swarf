@@ -1,0 +1,8 @@
+{
+  "1": {
+    "kind": "error",
+    "code": "swarf.too-few-points",
+    "cause": "1",
+    "warnings": []
+  }
+}

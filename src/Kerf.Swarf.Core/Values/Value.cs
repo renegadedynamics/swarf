@@ -41,6 +41,10 @@ public abstract record Value
     /// is off with it, or refuses a picture as it refuses any value of the wrong kind.
     /// </summary>
     public virtual bool HandsNothingOn => false;
+
+    /// <summary>What the rule of the operation that gave it took (<see cref="Operations.Operation.Takes"/>), for the evaluator to
+    /// check against what its node remembers: it takes it off there, so no node's result carries it.</summary>
+    public Selection.Expectation? Took { get; init; }
 }
 
 /// <summary>The kinds of value, which parameters are typed by.</summary>
@@ -430,7 +434,16 @@ public sealed record CurveValue(System.Collections.Immutable.ImmutableList<Curve
 
     public override string Summary => Segments.Count == 1 ? "curve, 1 segment" : $"curve, {Segments.Count} segments";
 
-    /// <summary>Where the next segment starts.</summary>
+    /// <summary>Where it starts: a point is measured along it, and a sweep runs, from here.</summary>
+    public Point3D Start => Segments[0].PositionAt(0);
+
+    /// <summary>Whether it comes back to where it starts.</summary>
+    public bool Closed => End.IsNear(Start, Operations.BuiltIn.ClosedTolerance);
+
+    /// <summary>Its true length.</summary>
+    public double Length => Segments.Sum(s => s.Length);
+
+    /// <summary>Where it ends, and the next segment would start.</summary>
     public Point3D End => Segments[^1].PositionAt(1);
 
     /// <summary>The direction the curve ends in.</summary>
@@ -482,6 +495,18 @@ public sealed record FacesValue(ShapeList<Face> Faces, ModelShape Of) : Selectio
     public override string Summary => NoRule ? "no faces chosen yet" : Faces.Count == 1 ? "1 face" : $"{Faces.Count} faces";
     public bool Equals(FacesValue? other) => other is not null && ReferenceEquals(Faces, other.Faces) && ReferenceEquals(Of, other.Of);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Faces);
+}
+
+/// <summary>What a node's own rule took (<see cref="Graphs.Node.Taken"/>), told where a selection is so that it is paid,
+/// remembered and said as one. Never a node's result.</summary>
+public sealed record PlacesValue() : SelectionValue(NoShape)
+{
+    // It is of the node's inputs, not of one shape, and nothing asks it which.
+    private static readonly ModelShape NoShape = new Kerf.Modeling.Part();
+
+    public override ValueKind Kind => ValueKind.Any;
+    public override int Count => Now?.Count ?? 0;
+    public override string Summary => Now?.Types is ["meetings"] ? Count == 1 ? "1 meeting" : $"{Count} meetings" : "a start and a way";
 }
 
 /// <summary>
