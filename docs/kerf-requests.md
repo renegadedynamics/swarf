@@ -617,9 +617,49 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
-*Requests 84 to 102 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
-22 December 2026. The figures are the ones measured then. **85 to 89 matter most: each gives a wrong answer without
-saying so.** Where Swarf already works round one, the request says how, so the way round can go when Kerf answers.*
+*Requests 84 to 107 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
+22 December 2026. The figures are the ones measured then. **85 to 89 and 103 to 105 matter most: each gives a wrong answer
+without saying so.** Where Swarf already works round one, the request says how, so the way round can go when Kerf answers.*
+
+### 107. Fuses and cuts of everyday shapes that fail
+
+- **What:** the solid, where it can be had. All of these fail with an error, so none is silent.
+- **Examples:** a pad joined to a lid with raised letters (82 faces) won't fuse; a 90° pipe bend, `Torus(30, 6)` meeting
+  `Cylinder(6, 40)`, cut from a cylinder of radius 4 along X, gives `boolean.builder-failed`, as does extruding up to the
+  last face of NIST's ctc_04; a large profile extruded to NIST's ctc_05 gives `boolean.section-edge-lost`.
+
+### 106. Loft tags: two on one corner, and what one tag leaves unsaid
+
+- **What:** two tags on one vertex giving the same loft in whatever order they are listed; and, where a loft has a tag,
+  the corners with none joined in order or said to be joined by distance.
+- **Why:** Swarf's lofts join at named points by these tags. It orders the tags and joins the corners between them itself.
+- **Examples:**
+  - Points a and b both at (0, 0, 0) on the lower section, a at its own corner and b at (30, 0, 20) on the upper, and c from
+    (20, 10, 0) to (30, 10, 20): `["a", "b", "c"]` fails with NaN, and `["c", "a", "b"]` builds.
+  - 20 × 10 to 30 × 10 at z 20, with one tag at (0, 0): 4972.22 mm³ and 8 faces, where the corners in order give 5000 and 6.
+
+### 105. `OffsetSurface.Derivative` gives the base surface's derivative (a bug)
+
+- **What:** the offset surface's own derivative.
+- **Why:** areas, normals and curvatures worked out from it are wrong with nothing said. Swarf takes differences of points instead.
+- **Example:** a circle of radius 4 extruded, offset by 5, at (0.5, 0.5): `Derivative(u, v, 1, 0)` gives (-1.918, 0, -3.510),
+  which is the base's. Differences of `Evaluate` give (-4.315, 0, -7.898). It is the same for turned and spline bases.
+
+### 104. `FromSurface` on part of a ring gives an unsound face (a bug)
+
+- **What:** the face asked for, or a failure.
+- **Example:** `ToroidalSurface` of radii 9 and 3, u from 1.309 to 3.732 and v from 0.932 to 2.643: an area of 43.97 mm² for about
+  104.8, with no error.
+
+### 103. `Fillet` fills a hole in a sketch, quietly (a bug)
+
+- **What:** the hole rounded, whichever way its wire runs. Any result whose area changes by far more than its corners can
+  account for should fail.
+- **Why:** a hole made of two edges with one real corner and one smooth joint is a teardrop, an ordinary shape. Rounded, it
+  all but disappears, with nothing said.
+- **Example:** two cubics, (0, 0) (3, 4) (6, 12) (0, 12) and (0, 12) (-6, 12) (-3, 4) (0, 0), as a hole in a box by
+  `ShapeFactory.FromWires`, then `Fillet(sketch, sketch.Vertices(), 0.05)`: 1942.40 mm² becomes 1999.99. With both edges
+  reversed it is right.
 
 ### 102. A spline given a tangent changes shape when it is turned (a bug)
 
@@ -723,6 +763,8 @@ saying so.** Where Swarf already works round one, the request says how, so the w
     torus's outline.
   - `Face.IsInside(p, 1e-12)` doesn't finish on a face 5 m across.
 - **Why:** Hull, Superellipse, Line to shape and Project are Swarf nodes now, on any plane.
+- Joining many flat faces that lie edge to edge or overlap is slow, or leaves them unjoined: the bars and wedges of a
+  100-sided outline (radius 5, 12 mm wide) took 75 s, and a 144-sided one ran out of memory.
 
 ### 93. Project a solid, and clean hidden-line drawings
 
@@ -767,6 +809,8 @@ saying so.** Where Swarf already works round one, the request says how, so the w
   said; or it fails, saying nothing useful. Off XY it gives faces on two planes, also unsaid. Swarf's Line to shape
   builds the band itself.
 - **Example:** an arc of radius 5 traced 12 wide fails with "Unorientable shape".
+- A round end can go missing too: an arc of radius 10 whose ends are 0.001 mm apart, traced 5 mm wide with round ends, gives
+  314.154265 mm² for 314.159265.
 
 ### 88. A mirrored placement's volume and mesh disagree (a bug)
 
