@@ -248,15 +248,28 @@ public static class CSharpExport
         }
 
         // An import's helpers (D19): only those the code calls.
-        if (Calls("ImportedStep(", "ImportedFreeCad(", "ImportedStl(", "MeshSolid(", "MeshAsSolid(", "SolidsOf(", "SolidIfMesh(", "Mended(", "DrawingRegions(", "DrawingUnited("))
+        if (Calls("ImportedStep(", "ImportedBrep(", "ImportedFreeCad(", "ImportedStl(", "MeshSolid(", "MeshAsSolid(", "SolidsOf(", "SolidIfMesh(", "Mended(", "DrawingRegions(", "DrawingUnited("))
         {
             Group("Imported", "What an import makes of its file, as the import's node makes it (D19).", ExportedSource.Only(BuiltIn.ImportsExportedCode, Uses()));
+        }
+
+        // A BREP read as the node reads it: Swarf's own reader (BrepFile), before the bounds and the count it takes from the
+        // FreeCAD reader's.
+        if (Calls("BrepFile."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.BrepFile.cs", "BrepFile", "A BREP file's solids (C9, C28): Swarf's own reader, as Swarf runs it.");
         }
 
         // A FreeCAD document read as the node reads it: Swarf's own reader (FreeCadDocument).
         if (Calls("FreeCadDocument."))
         {
             Nested("Kerf.Swarf.Core.Imports.FreeCadDocument.cs", "FreeCadDocument", "A FreeCAD document's final solids (C9, C28): Swarf's own reader, as Swarf runs it.");
+        }
+
+        // What is so of any exact file's solids (ExactSolids): those inside out turned round, what isn't a solid counted.
+        if (Calls("ExactSolids."))
+        {
+            Nested("Kerf.Swarf.Core.Imports.ExactSolids.cs", "ExactSolids", "An exact file's solids, one inside out turned round (C9, C28): Swarf's own code, as Swarf runs it.");
         }
 
         // The one rule for a body's name from a file (ImportNames), where the code reads a file whose bodies it names: a
@@ -432,7 +445,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -443,7 +456,7 @@ public static class CSharpExport
         ["HolePlaces"] = ["HoleLocations", "ThroughDepth", "Drilled"],
         ["Places"] = ["GroupPlace"],
         ["ModelEdges"] = ["SketchEdge", "SketchModelEdge"],
-        ["Imported"] = ["ImportedStep", "ImportedFreeCad", "ImportedStl", "MeshSolid", "MeshAsSolid", "SolidsOf", "SolidIfMesh", "Mended", "DrawingRegions", "DrawingUnited"],
+        ["Imported"] = ["ImportedStep", "ImportedBrep", "ImportedFreeCad", "ImportedStl", "MeshSolid", "MeshAsSolid", "SolidsOf", "SolidIfMesh", "Mended", "DrawingRegions", "DrawingUnited"],
         ["Steps"] = ["EdgesOf", "OuterEdgesOf", "HoleEdgesOf", "Chain", "Near", "MadeBy", "MadeEdges", "MadeFaces", "Maker"],
         ["Frames"] = ["FaceFrame", "FaceCentre", "EdgeAxis", "FaceAxis", "AxisThrough", "SketchAxis", "FramePlaced", "FrameMoved", "FrameTurned", "OnePlane",
                       "PlaneBetween", "AxisAlong", "DirectionOf"],

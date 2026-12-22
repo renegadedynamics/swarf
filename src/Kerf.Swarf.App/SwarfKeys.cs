@@ -269,7 +269,7 @@ public static class SwarfKeys
         "select.previous", "select.next", "select.extend-up", "select.extend-down", "select.similar",
         "function.new", "function.back",
         "picture.import", "picture.scale", "picture.show-hide", "drawing.make-editable",
-        "export.csharp", "export.stl", "export.3mf", "export.step", "export.svg", "export.dxf", "export.tolerance-fine", "export.tolerance-coarse", "export.size",
+        "export.csharp", "export.stl", "export.3mf", "export.gltf", "export.step", "export.brep", "export.svg", "export.dxf", "export.tolerance-fine", "export.tolerance-coarse", "export.size",
         "slicer.open", "slicer.use-system",
         "print.checks", "print.check-fit", "print.as-drawn", "print.turn-exports",
         "example.bracket", "example.sketched-link", "example.constrained-link", "example.hole-plate", "example.spacer",

@@ -30,7 +30,7 @@ have no ceilings.
 At first a part prints as drawn: its own Z up, resting on its lowest point. To print it on another face, pick that
 face (it must be flat) and choose **Put on the bed** from the picks' toolbar or the face's menu. Pick it on the
 finished part: with nothing selected, or the last node selected. The checks then measure with that face down, and STL,
-3MF and STEP exports turn the part so, resting on the bed, so the slicer gets it the right way up. The export's message
+3MF, glTF, STEP and BREP exports turn the part so, resting on the bed, so the slicer gets it the right way up. The export's message
 says it turned it, with **Export again as drawn** beside it; **Export as drawn, not turned for printing** in the palette
 keeps the face for the checks but exports the part as drawn; **Print as drawn, Z up** puts it back.
 

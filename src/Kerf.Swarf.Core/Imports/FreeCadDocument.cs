@@ -1,8 +1,8 @@
 // This file is compiled into Swarf, and what lies between the two markers below is also written, as it is, into the C# a
 // graph is exported as (C9) wherever the program imports a FreeCAD document: so the node and the exported code choose the
 // same objects from the file, read them by the same code, and say the same of what they leave out. It uses only System,
-// LINQ and Kerf (and ImportNames, Swarf's one rule for a body's name from a file, exported beside it), and names every
-// other type in full, so it reads alike in both places.
+// LINQ and Kerf (and ImportNames and ExactSolids, Swarf's one rule for a body's name from a file and its one for a solid
+// stored inside out, exported beside it), and names every other type in full, so it reads alike in both places.
 
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
@@ -322,7 +322,7 @@ public static class FreeCadDocument
     // distinct sub-shape (Kerf's TShape, so a shape listed in many places is counted
     // once, its counts used at each) is counted once from its own sub-shapes', hearing Cancel. Every sub-shape is taken
     // at no placement, so its children come with their own placements alone and nothing is composed.
-    private static FreeCadHeld FreeCadCountHeld(global::Kerf.Topology.Shape shape, System.Threading.CancellationToken token)
+    internal static FreeCadHeld FreeCadCountHeld(global::Kerf.Topology.Shape shape, System.Threading.CancellationToken token)
     {
         const long most = 1L << 60;
         static long Sum(long a, long b) => System.Math.Min(a + b, most);
@@ -397,7 +397,7 @@ public static class FreeCadDocument
     // of ten placed copies of a compound of ten copies of … a box is a few hundred bytes a level and holds ten to the power of
     // its depth. Swarf's walks over a shape (its solids found, each solid checked) cost what it holds, not what it weighs, so
     // it is counted first, linearly, each distinct sub-shape once. A count stops growing at 2^60, so never wraps.
-    private readonly record struct FreeCadHeld(long Parts, long Solids, long Loose);
+    internal readonly record struct FreeCadHeld(long Parts, long Solids, long Loose);
 
     // Kerf's code for data past one of its read limits, and for data it can't read as BREP.
     private const string FreeCadLimitExceeded = "exchange.limit-exceeded";
@@ -1420,6 +1420,7 @@ public static class FreeCadDocument
         var invalidSolids = new System.Collections.Generic.List<string>();
         var unbounded = new System.Collections.Generic.List<string>();
         var mirrored = new System.Collections.Generic.List<string>();
+        var insideOut = new System.Collections.Generic.List<string>();
         var coloured = new System.Collections.Generic.List<string>();
         var leftOut = new System.Collections.Generic.List<string>();
         var badPlacement = new System.Collections.Generic.List<string>();
@@ -1691,8 +1692,9 @@ public static class FreeCadDocument
                 continue;
             }
 
-            // Faces, wires or points beside its solids (a compound of a solid and a loose face) are left out: said.
-            if (holds.Loose > 0)
+            // Faces, wires or points beside its solids (a compound of a solid and a loose face) are left out: said, unless
+            // each is one of the solids' own, listed again, so nothing is lost.
+            if (holds.Loose > 0 && ExactSolids.Loose.Of(shape).Any)
             {
                 loose.Add(o.Said);
             }
@@ -1704,10 +1706,10 @@ public static class FreeCadDocument
                 var said = solids.Count == 1 ? o.Said : $"{o.Said}, solid {i + 1}";
 
                 // A solid stored mirrored or scaled (a location FreeCAD never writes, as it sets the shape's place from its
-                // rigid Placement) is inside out or the wrong size: left out, never shown as right. One scaled as a whole, or
-                // anywhere below, Kerf refused above; a mirror, which Kerf reads, is found by the volume or by its faces'
-                // placements, walked hearing Cancel.
-                var inverted = !(solid.Volume > 0);
+                // rigid Placement) is the wrong shape or size: left out, never shown as right. One scaled as a whole, or
+                // anywhere below, Kerf refused above; a mirror, which Kerf reads, is found by its faces' placements, walked
+                // hearing Cancel. One of no volume is left out with them.
+                var inverted = false;
                 var faces = 0;
                 foreach (var face in solid.SubShapes<global::Kerf.Topology.Face>())
                 {
@@ -1725,7 +1727,19 @@ public static class FreeCadDocument
                     inverted = t.IsNegative || System.Math.Abs(System.Math.Abs(t.ScaleFactor) - 1) > 1e-9;
                 }
 
-                if (inverted)
+                // One stored inside out, placed as it should be, as FreeCAD's Reverse shapes leaves one: turned round and said,
+                // by the one rule for every exact file (ExactSolids).
+                var volume = 0.0;
+                if (!inverted)
+                {
+                    solid = ExactSolids.FacingOut(solid, out volume, out var turned, out _);
+                    if (turned)
+                    {
+                        insideOut.Add(said);
+                    }
+                }
+
+                if (!(volume > 0))
                 {
                     mirrored.Add(said);
                     continue;
@@ -2077,6 +2091,13 @@ public static class FreeCadDocument
             notes.Add(new FreeCadNote("swarf.import-freecad-mirrored",
                 $"{Listed(mirrored)} in {fileName} {(mirrored.Count == 1 ? "is" : "are")} stored mirrored or scaled, or placed sheared or scaled unevenly (inside out, the wrong size, or at a turn the file doesn't give), which FreeCAD never writes, so {(mirrored.Count == 1 ? "it is" : "they are")} left out.",
                 "Open the document in FreeCAD, recompute it (Ctrl+R) and save it again; if it stays, export the solids as STEP and import that."));
+        }
+
+        if (insideOut.Count > 0)
+        {
+            notes.Add(new FreeCadNote("swarf.import-freecad-inside-out",
+                $"{Listed(insideOut)} in {fileName} {(insideOut.Count == 1 ? "was" : "were")} stored inside out (a negative volume), so Swarf turned {(insideOut.Count == 1 ? "it" : "them")} round.",
+                "Check the shape is the one you expect. To have the document right, reverse the solid in FreeCAD (Part, Reverse shapes)."));
         }
 
         if (hidden.Count > 0)
