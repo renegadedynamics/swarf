@@ -669,7 +669,7 @@ public static partial class BuiltIn
                 var solids = read.Solids().Select(s => (Shape)s).ToList();
                 return solids.Count > 0 ? ExactSolids.Taken(name, "swarf.import-step", "Import STEP", solids)
                     : throw new Refused("swarf.import-step-no-solid", $"{name} holds no solid{ExactSolids.Loose.Of(read).Said(" (only ", ")")}: Swarf imports a STEP file's solids.",
-                        "Export it again as solids (a \"solid\" or \"body\" export, not surfaces). A mesh is better imported as STL.");
+                        "Export it again as solids (a \"solid\" or \"body\" export, not surfaces; a surface alone, Swarf's own too, can't be read in yet, so thicken it first). A mesh is better imported as STL.");
             }
 
             /// <summary>A BREP file's solids as one part (Swarf's Import BREP), its numbers taken as millimetres, read by Swarf's

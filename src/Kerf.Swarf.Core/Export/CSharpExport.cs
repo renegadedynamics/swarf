@@ -278,12 +278,6 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.Overhangs.cs", "Overhangs", "Whether a curved face turns back on itself, proved from its control points (C9).");
         }
 
-        // A Split, and a Thicken to one side (docs/kerf-features.md, steps 1 and 3).
-        if (Calls("FaceRules."))
-        {
-            Nested("Kerf.Swarf.Core.Operations.FaceRules.cs", "FaceRules", "Swarf's rules for a Split, and a Thicken of faces to one side (C9).");
-        }
-
         // Part of a sphere (docs/kerf-features.md, step 4).
         if (Calls("PartTurns."))
         {
@@ -364,6 +358,18 @@ public static class CSharpExport
         if (Calls("AlongAPath."))
         {
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
+        }
+
+        // A surface's rules, before those they call: a loft's, a curve's and those by faces.
+        if (Calls("Surfaces."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Surfaces.cs", "Surfaces", "Swarf's rules for a surface (C9): what it is lofted through, and which side it may be thickened to.");
+        }
+
+        // A Split, and a Thicken to one side (docs/kerf-features.md, steps 1 and 3).
+        if (Calls("FaceRules."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FaceRules.cs", "FaceRules", "Swarf's rules for a Split, and a Thicken of faces to one side (C9).");
         }
 
         // The rules of points and curves in space: Swarf's own code, as Swarf runs it.
@@ -527,7 +533,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Surfaces", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -2056,7 +2062,7 @@ public static class CSharpExport
             makes = operation.Output;
             if (Mismatched(choice.Shape, driven) is { } wrong)
             {
-                return $"Refused.Throw<{TypeOf(operation.Output)}>(\"swarf.wrong-argument\", {StringLiteral(wrong)})";
+                return $"Refused.Throw<{TypeOf(operation.Output)}>(\"{MismatchCode(choice.Shape)}\", {StringLiteral(wrong)})";
             }
 
             IReadOnlyList<string> cases = argument is NodeReference r && _graph.Find(r.Node)?.Node is { Operation: BuiltIn.ChoiceNode } chooser &&
@@ -2125,7 +2131,7 @@ public static class CSharpExport
             // throws it there, with the graph's code and words, rather than not compiling or building something else.
             if ((Mismatched(value.Shape, parameter) ?? OtherDimension(argument, parameter)) is { } wrong)
             {
-                var refused = ($"Refused.Throw<{TypeOf(parameter.Kind)}>(\"swarf.wrong-argument\", {StringLiteral(wrong)})", new Shape(parameter.Kind));
+                var refused = ($"Refused.Throw<{TypeOf(parameter.Kind)}>(\"{MismatchCode(value.Shape)}\", {StringLiteral(wrong)})", new Shape(parameter.Kind));
                 return (refused, refused);
             }
 
@@ -2139,7 +2145,7 @@ public static class CSharpExport
             // A value the exporter can't type (the result of a function written further down, an item of a mixed list),
             // given where an operation takes edges or faces, is a selection carried with its shape: every selection that
             // reaches such a place unfollowed was carried there (D4).
-            if (value.Shape.Kind == ValueKind.Any && Chain.IsSelection(parameter.Kind) && !function)
+            if (value.Shape.Kind == ValueKind.Any && Chain.IsSelection(parameter.Kind) && !function && !parameter.AlsoAccepts.Contains(ValueKind.Surface))
             {
                 var carried = new Shape(parameter.Kind) { Carried = true };
                 value = ($"(({TypeOf(carried)}){Wrapped(value.Expression)})", carried);
@@ -2256,8 +2262,12 @@ public static class CSharpExport
                 return null;
             }
 
-            return $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
+            return kind == ValueKind.Surface ? $"{parameter.DisplayName} can't take a surface: a surface has no thickness and encloses nothing. {Parameter.InsteadOfSurface}"
+                : $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
         }
+
+        // A surface where none is taken has a code of its own, in the graph and here.
+        private static string MismatchCode(Shape given) => given.Kind == ValueKind.Surface ? Parameter.SurfaceNotTaken : "swarf.wrong-argument";
 
         /// <summary>
         /// Why a number of another dimension can't be given to a parameter (a length driven into a taper), in the words of
@@ -2459,7 +2469,12 @@ public static class CSharpExport
                     }
 
                     var known = of.Shape.Kind is ValueKind.Part or ValueKind.Sketch;
-                    var shape = known ? Wrapped(of.Expression) : $"((ModelShape){Wrapped(of.Expression)})";
+                    // A surface's edges and faces aren't selected, in the graph or here; one that may come out of an if or a list
+                    // is told when the code runs.
+                    var shape = known ? Wrapped(of.Expression)
+                        : of.Shape.Kind == ValueKind.Surface || of.Shape.Kind == ValueKind.Any && _graph.EveryNode().Any(n => n.Operation == "op.surface-loft")
+                            ? $"Surfaces.Selectable({of.Expression}, {StringLiteral(what)})"
+                        : $"((ModelShape){Wrapped(of.Expression)})";
                     // What a step takes that isn't written in is the argument's own C#: which group (a loop's pass, a
                     // number's name), read by a helper that counts as the graph does, from the end when negative; an axis
                     // from a node (D5, D10); an "of" step's faces, their own selector; a point; how many.
@@ -2618,6 +2633,8 @@ public static class CSharpExport
         ValueKind.Axis => "Axis3D",
         ValueKind.File => "byte[]",
         ValueKind.Mesh => "SwarfMesh",
+        // A shape that is neither a solid nor a sketch, so no part of the program takes it for either.
+        ValueKind.Surface => "Assembly",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
         _ => "object",
     };

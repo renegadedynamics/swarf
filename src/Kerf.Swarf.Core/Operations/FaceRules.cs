@@ -44,6 +44,27 @@ public static class FaceRules
         return part;
     }
 
+    /// <summary>A solid split along a surface, where it is: the top is the side the surface faces.</summary>
+    public static Part Split(Part shape, Assembly surface, Keep keep)
+    {
+        var part = SplitAlong(shape, [], keep, out var nothing, surface.Shells()[0]);
+        if (nothing)
+        {
+            Warned.Add("swarf.split-nothing", SplitNothingSaid);
+        }
+
+        return part;
+    }
+
+    /// <summary>The same where the code can't tell before it runs what it is split by.</summary>
+    public static Part Split(Part shape, object by, Keep keep) => by switch
+    {
+        Frame3D plane => Split(shape, plane, keep),
+        Assembly surface => Split(shape, surface, keep),
+        System.ValueTuple<ModelShape, ShapeList<Face>> picked => Split(shape, picked.Item2, keep),
+        _ => Split(shape, (System.Collections.Generic.IReadOnlyList<Face>)by, keep),
+    };
+
     /// <summary>What a Split by a plane says where nothing was split off.</summary>
     public const string PlaneSplitNothingSaid = "The plane doesn't cross the solid, so nothing was split off.";
 
@@ -79,12 +100,14 @@ public static class FaceRules
     /// (<c>modeling.not-split</c>); flat faces in one plane that miss a solid leave it whole on its side, which is
     /// <paramref name="nothing"/> where none was cut.
     /// </summary>
-    public static Part SplitAlong(Part shape, System.Collections.Generic.IReadOnlyList<Face> faces, Keep keep, out bool nothing)
+    /// <param name="surface">A surface to split along in place of the faces, which needs no sewing.</param>
+    public static Part SplitAlong(Part shape, System.Collections.Generic.IReadOnlyList<Face> faces, Keep keep, out bool nothing, Shell? surface = null)
     {
-        var sheet = Sheet(faces, out var flipped);
+        var flipped = false;
+        var sheet = surface is { } whole ? whole : Sheet(faces, out flipped);
         // Sewn the other way round, the sheet's top is the faces' bottom.
         var side = !flipped ? keep : keep == Keep.Top ? Keep.Bottom : keep == Keep.Bottom ? Keep.Top : keep;
-        return Taken(shape, Kerf.Modeling.Operations.Split(shape, sheet, side), keep, "faces", ReachAcross, out nothing);
+        return Taken(shape, Kerf.Modeling.Operations.Split(shape, sheet, side), keep, surface is null ? "faces" : "surface", ReachAcross, out nothing);
     }
 
     // What a split gave: refused where it failed or left nothing on the side kept, and whether it split nothing off.
@@ -173,48 +196,56 @@ public static class FaceRules
         var up = towards.Direction.ToVector();
         foreach (var face in all)
         {
-            // How it faces the direction: the least and the most of its normals along it, over an even grid of it, only where
-            // the face is, and along its edges, where a curved one turns the furthest.
-            var (least, most) = (double.MaxValue, double.MinValue);
-            void Take(double facing) => (least, most) = (System.Math.Min(least, facing), System.Math.Max(most, facing));
-            Take(face.NormalAt().Dot(up));
-            if (!face.TryGetPlane(out _))
-            {
-                for (var u = 0; u < 9; u++)
-                {
-                    for (var v = 0; v < 9; v++)
-                    {
-                        var (s, t) = ((u + 0.5) / 9, (v + 0.5) / 9);
-                        if (face.IsInside(face.PositionAt(s, t), 1e-6))
-                        {
-                            Take(face.NormalAt(s, t).Dot(up));
-                        }
-                    }
-                }
-
-                foreach (var edge in face.Edges().Where(e => e.Length > 1e-6))
-                {
-                    for (var n = 0; n <= 16; n++)
-                    {
-                        // Not quite to its ends: a cone's edge may end at its point, which has no normal.
-                        Take(face.NormalAt(edge.PositionAt(System.Math.Clamp(n / 16.0, 1e-4, 1 - 1e-4))).Dot(up));
-                    }
-                }
-            }
-
-            var degree = System.Math.Sin(System.Math.PI / 180);
-            if (System.Math.Max(-least, most) < degree)
-            {
-                throw NoSide(face, "lies along that way (or within 1° of it), facing neither towards it nor away");
-            }
-
-            if (least < -degree && most > degree)
-            {
-                throw NoSide(face, "curves round so far that part of it faces that way and part of it away");
-            }
+            FacesAlong(face, up);
         }
 
         return Kerf.Modeling.Operations.Thicken(all, thickness, new ModelThickenOptions { NormalOverride = up });
+    }
+
+    /// <summary>Whether the whole of a face faces along a direction (true) or away from it; refused where it does neither.</summary>
+    public static bool FacesAlong(Face face, Vector3D up)
+    {
+        // How it faces the direction: the least and the most of its normals along it, over an even grid of it, only where
+        // the face is, and along its edges, where a curved one turns the furthest.
+        var (least, most) = (double.MaxValue, double.MinValue);
+        void Take(double facing) => (least, most) = (System.Math.Min(least, facing), System.Math.Max(most, facing));
+        Take(face.NormalAt().Dot(up));
+        if (!face.TryGetPlane(out _))
+        {
+            for (var u = 0; u < 9; u++)
+            {
+                for (var v = 0; v < 9; v++)
+                {
+                    var (s, t) = ((u + 0.5) / 9, (v + 0.5) / 9);
+                    if (face.IsInside(face.PositionAt(s, t), 1e-6))
+                    {
+                        Take(face.NormalAt(s, t).Dot(up));
+                    }
+                }
+            }
+
+            foreach (var edge in face.Edges().Where(e => e.Length > 1e-6))
+            {
+                for (var n = 0; n <= 16; n++)
+                {
+                    // Not quite to its ends: a cone's edge may end at its point, which has no normal.
+                    Take(face.NormalAt(edge.PositionAt(System.Math.Clamp(n / 16.0, 1e-4, 1 - 1e-4))).Dot(up));
+                }
+            }
+        }
+
+        var degree = System.Math.Sin(System.Math.PI / 180);
+        if (System.Math.Max(-least, most) < degree)
+        {
+            throw NoSide(face, "lies along that way (or within 1° of it), facing neither towards it nor away");
+        }
+
+        if (least < -degree && most > degree)
+        {
+            throw NoSide(face, "curves round so far that part of it faces that way and part of it away");
+        }
+
+        return most >= degree;
     }
 
     private static Refused NoSide(Face face, string why)

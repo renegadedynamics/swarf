@@ -99,6 +99,10 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
     /// STEP leaves them out, said. Empty for most.</summary>
     public IReadOnlyList<ExportMesh> Meshes { get; init; } = [];
 
+    /// <summary>The surfaces to write beside the bodies, as the view shows them (<see cref="SurfaceValue.Shown"/>), never among
+    /// the bodies: an exact file holds them, and a mesh format leaves them out, said. Empty for most.</summary>
+    public IReadOnlyList<ModelShape> Surfaces { get; init; } = [];
+
     /// <summary>Notes said with the file, from whoever made the target (bodies left out, say).</summary>
     public IReadOnlyList<Notice> Notes { get; init; } = [];
 
@@ -175,6 +179,16 @@ public static class ShapeExport
 
     /// <summary>Whether a format is a mesh, made to the document's tolerance.</summary>
     public static bool IsMesh(ShapeFormat format) => format is ShapeFormat.Stl or ShapeFormat.ThreeMf or ShapeFormat.Gltf;
+
+    /// <summary>The refusal of a surface by a format that holds only what has a volume.</summary>
+    public const string SurfaceNotWritten = "swarf.export-surface";
+
+    /// <summary>What to do with a surface such a format can't hold.</summary>
+    public const string InsteadOfSurface = "Thicken it and export the solid that makes, or export it as STEP or BREP, which hold surfaces.";
+
+    /// <summary>Why a mesh format can't hold a surface, after what names it.</summary>
+    public static string SurfaceRefused(ShapeFormat format) =>
+        $"is a surface, which has no thickness and encloses nothing; {TypeName(format)} holds solids{(IsForPrinting(format) ? ", which are all a printer can make" : "")}";
 
     /// <summary>Whether a format is a mesh for a slicer, so what the print checks found (or that they haven't run) is said
     /// with it. A glTF is to look at.</summary>
@@ -258,6 +272,7 @@ public static class ShapeExport
                      {
                          Notes = HandingOn.Said(graph) is { } off ? [off] : [],
                          Meshes = meshes,
+                         Surfaces = SurfaceValue.IsSurface(shape) ? [shape] : [],
                      }, format, graph.Settings.Export, cancellationToken: cancellationToken);
     }
 
@@ -303,6 +318,8 @@ public static class ShapeExport
             ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Message}", "swarf.export-node-failed"),
             PartValue p => p.Part,
             SketchValue s when IsExact(format) => s.Sketch,
+            SurfaceValue f when IsExact(format) => f.Shown,
+            SurfaceValue when IsMesh(format) => throw new ShapeExportException($"{what} {SurfaceRefused(format)}.", SurfaceNotWritten) { Try = InsteadOfSurface },
             // An imported mesh (D19) is written as its own triangles by a mesh format, never as a solid; an exact format can't hold it.
             MeshValue m when IsMesh(format) => m.Shown,
             // STEP and BREP write it as the solid it bounds (C28), made where it is written (Write, MeshesAsSolids).
@@ -365,6 +382,14 @@ public static class ShapeExport
 
         if (!IsExact(format) && shape is not Part)
         {
+            if (target.Surfaces.Count > 0 && shape is not (Sketch or Curve))
+            {
+                throw new ShapeExportException($"{what} {(target.Surfaces.Count == 1 ? SurfaceRefused(format) : $"is surfaces, which have no thickness and enclose nothing; {TypeName(format)} holds solids")}.", SurfaceNotWritten)
+                {
+                    Try = InsteadOfSurface,
+                };
+            }
+
             throw new ShapeExportException(
                 shape is Curve ? $"{what} is curves only; {TypeName(format)} needs a solid."
                                : $"{what} is sketches or curves, not solids; {TypeName(format)} needs solids. STEP and BREP take sketches.",
@@ -376,7 +401,7 @@ public static class ShapeExport
             throw new ShapeExportException($"{what} is curves only; {TypeName(format)} needs a solid or a sketch.", "swarf.export-not-a-solid");
         }
 
-        if (shape is Part && target.Bodies.Count == 0)
+        if (shape is Part && target.Bodies.Count == 0 && !(IsExact(format) && target.Surfaces.Count > 0))
         {
             throw new ShapeExportException($"Every body of {Lower(what)} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
             {
@@ -406,7 +431,21 @@ public static class ShapeExport
                 };
             }
 
-            var written = target.Partial ? new Part(solids) : shape;
+            var written = target.Partial && shape is Part ? new Part(solids) : shape;
+            if (target.Surfaces.Count > 0)
+            {
+                // Beside the rest as shapes of their own, never merged into a part, turned and set down with it.
+                var down = target.Turned ? TurnedAndDown(target).Down : 0;
+                IEnumerable<ModelShape> surfaces = !target.Turned ? target.Surfaces : target.Surfaces.Select(f => new Assembly(Placed(f.Shape, target.Turn, down)));
+                List<ModelShape> all = [.. surfaces];
+                if (shape is Sketch || shape is Part && !(target.Partial && solids.Count == 0))
+                {
+                    all.Insert(0, written);
+                }
+
+                written = all is [var alone] ? alone : new Assembly(all);
+            }
+
             if (format == ShapeFormat.Brep)
             {
                 return Breped(target, written, notes);

@@ -93,15 +93,15 @@ public static partial class BuiltIn
     private static Operation Thicken() => new()
     {
         Id = "op.thicken", DisplayName = "Thicken", Category = "Features", Icon = "layers-2", NameStem = "thickened",
-        Documentation = "Makes faces solid by giving them a thickness, out along their normals, in against them, the thickness on each " +
-                        "side (so twice as thick in all), or all to one side, whichever way each face faces: a sketch made a plate, or a solid's faces, curved ones too, made a skin over it. A new solid, or joined to " +
+        Documentation = "Makes faces, or a surface, solid by giving them a thickness, out along their normals, in against them, the thickness on each " +
+                        "side (so twice as thick in all), or all to one side, whichever way each face faces: a sketch made a plate, or a solid's faces, curved ones too, made a skin over it. A surface goes out to the side it faces, the plain side in the view. A new solid, or joined to " +
                         "the target, cut from it or intersected with it.",
         Parameters =
         [
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                AlsoAccepts = [ValueKind.Sketch], NothingChosen = "nothing is thickened", Picking = "to thicken",
-                Documentation = "A sketch, or faces picked on a solid.",
+                AlsoAccepts = [ValueKind.Sketch, ValueKind.Surface], NothingChosen = "nothing is thickened", Picking = "to thicken",
+                Documentation = "A sketch, a surface (a Surface loft's), or faces picked on a solid.",
             },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; with Each side, this much on each side." },
             ChoiceOf("direction", "Direction", Thickenings, "out") with
@@ -130,6 +130,23 @@ public static partial class BuiltIn
                 return none;
             }
 
+            if (i["faces"] is SurfaceValue surface)
+            {
+                try
+                {
+                    string? meets;
+                    var walls = Combined(i, "thickening", direction is OneSide or OtherSide
+                        ? Surfaces.ThickenedTowards(surface.Shell, amount, i.Axis("towards"), out meets)
+                        : Surfaces.Thickened(surface.Shell, amount, direction == EachSide, out meets));
+                    return meets is null || walls is ErrorValue ? walls
+                        : walls with { Warnings = [.. walls.Warnings, new Notice(Surfaces.WallsMeet, meets) { Try = "Give a smaller Thickness, or move the walls of the surface apart, if they were meant to be separate." }] };
+                }
+                catch (Refused refused)
+                {
+                    return Refusal(refused);
+                }
+            }
+
             if (direction is OneSide or OtherSide)
             {
                 try
@@ -155,6 +172,11 @@ public static partial class BuiltIn
         {
             var direction = (e.Literal("direction") as ChoiceValue)?.Choice ?? "out";
             var amount = direction is "in" or OtherSide ? Negated(e["thickness"]) : e["thickness"];
+            if (e.Kind("faces") is ValueKind.Surface or ValueKind.Any)
+            {
+                return Combined(e, "thickening", $"Surfaces.Thicken({e["faces"]}, {amount}{(direction == EachSide ? ", eachSide: true" : direction is OneSide or OtherSide ? $", towards: {e["towards"]}" : "")})");
+            }
+
             // A sketch or faces, which C# tells apart when it runs: both are thickened face by face.
             // A switch expression keeps its pattern's name to itself, so two thickenings can share a statement.
             var faces = $"((object){e["faces"]} switch {{ Sketch sketch => (System.Collections.Generic.IEnumerable<Face>)sketch.Faces(), var faces => (System.Collections.Generic.IEnumerable<Face>)faces }})";
@@ -174,9 +196,9 @@ public static partial class BuiltIn
     {
         Id = "op.split", DisplayName = "Split", Category = "Features", Icon = "scissors", NameStem = "split",
         Documentation = "Cuts a solid with a plane (a standard plane, moved along its normal if need be, a plane node, or a flat face), or along " +
-                        "curved faces picked on another solid, and keeps " +
+                        "curved faces picked on another solid, or a surface, and keeps " +
                         "the top, the bottom or both (two solids, as for a box and its lid). The top is the side the plane or the faces point to: +Z for XY, -Y " +
-                        "for XZ, +X for YZ, out of its own solid for a face. A new Split's plane starts through the middle of the solid.",
+                        "for XZ, +X for YZ, out of its own solid for a face, the plain side in the view for a surface. A new Split's plane starts through the middle of the solid.",
         Parameters =
         [
             Solid("shape", "Shape") with { Verb = "split", Documentation = "The solid to cut in two." },
@@ -184,8 +206,8 @@ public static partial class BuiltIn
             {
                 Documentation = "The plane that cuts it: XY moved up (XY + 18 mm cuts the top 2 mm off a 20 mm tall box standing on the bed); " +
                                 "a plane node, or a flat face, cuts there, right across. A curved face, or several faces joined edge to edge, cut " +
-                                "along themselves, and must reach right through the solid. A new node's starts through the middle of the solid.",
-                StartsThroughMiddle = true, TakesFaces = true,
+                                "along themselves, and must reach right through the solid, as a surface (a Surface loft's) must. A new node's starts through the middle of the solid.",
+                StartsThroughMiddle = true, TakesFaces = true, AlsoAccepts = [ValueKind.Surface],
             },
             ChoiceOf("keep", "Keep", Keeps, "top") with { Documentation = "The side the plane or the faces point to, the other, or both as two solids." },
         ],
@@ -197,6 +219,11 @@ public static partial class BuiltIn
             if (i["plane"] is FacesValue faces)
             {
                 return SplitByFaces(i.Part("shape"), faces.Faces, keep);
+            }
+
+            if (i["plane"] is SurfaceValue surface)
+            {
+                return SplitByFaces(i.Part("shape"), [], keep, surface.Shell);
             }
 
             var plane = i.Plane("plane");
@@ -226,11 +253,11 @@ public static partial class BuiltIn
     };
 
     // A split along faces that aren't one flat face: the rule the exported code runs too, its refusals the node's errors.
-    private static Value SplitByFaces(Part shape, IReadOnlyList<Face> faces, Keep keep)
+    private static Value SplitByFaces(Part shape, IReadOnlyList<Face> faces, Keep keep, Shell? surface = null)
     {
         try
         {
-            var part = FaceRules.SplitAlong(shape, faces, keep, out var nothing);
+            var part = FaceRules.SplitAlong(shape, faces, keep, out var nothing, surface);
             return nothing
                 ? new PartValue(part) { Warnings = [new Notice(SplitNothing, FaceRules.SplitNothingSaid) { Try = FaceRules.ReachAcross }] }
                 : new PartValue(part);

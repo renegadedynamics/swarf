@@ -70,7 +70,7 @@ public static class KerfWarnings
 
     /// <summary>
     /// The warnings Kerf's objects in <paramref name="value"/> carry (from Kerf 0.11 an object carries the warnings of every
-    /// step that made it and its inputs, its decision 3032): a solid's, a sketch's, a curve's, and those of every value in a
+    /// step that made it and its inputs, its decision 3032): a solid's, a sketch's, a surface's, a curve's, and those of every value in a
     /// list or a group, each once.
     /// </summary>
     internal static IReadOnlyList<Kerf.Diagnostic> Carried(Value value)
@@ -98,6 +98,9 @@ public static class KerfWarnings
                     break;
                 case SketchValue s:
                     Add(s.Sketch.Warnings);
+                    break;
+                case SurfaceValue f:
+                    Add(f.Shown.Warnings);
                     break;
                 case CurveValue c:
                     foreach (var segment in c.Segments)

@@ -214,7 +214,7 @@ public static partial class BuiltIn
         return i.Choice(end) switch
         {
             FreeEnd => new SectionCondition.Free(),
-            SquareEnd => new SectionCondition.Perpendicular(weight ?? 1, Angle.FromDegrees(i.Number($"{end}-taper"))),
+            SquareEnd => new SectionCondition.Perpendicular(weight ?? 1, i.Given($"{end}-taper") ? Angle.FromDegrees(i.Number($"{end}-taper")) : default), // a surface's has none
             AlongEnd => new SectionCondition.Along(DirectionOf(i.Axis($"{end}-direction")), weight ?? 1),
             TangentEnd => new SectionCondition.Tangent(((FacesValue)i[$"{end}-faces"]).Faces, weight ?? 1),
             // No weight is Kerf's own case: it shortens an end that would balloon, and says so. One given is kept.
@@ -236,7 +236,7 @@ public static partial class BuiltIn
         var weight = e.Given($"{end}-weight") ? e[$"{end}-weight"] : null;
         return Chosen(e.Literal(end)) switch
         {
-            SquareEnd => $"new SectionCondition.Perpendicular({weight ?? "1"}, Angle.FromDegrees({e[$"{end}-taper"]}))",
+            SquareEnd => $"new SectionCondition.Perpendicular({weight ?? "1"}{(e.Given($"{end}-taper") ? $", Angle.FromDegrees({e[$"{end}-taper"]})" : "")})",
             AlongEnd => $"new SectionCondition.Along(DirectionOf({e[$"{end}-direction"]}){Weighted(weight)})",
             TangentEnd => $"new SectionCondition.Tangent({e[$"{end}-faces"]}{Weighted(weight)})",
             CurvatureEnd => $"new SectionCondition.Curvature({e[$"{end}-faces"]}{Weighted(weight)})",
