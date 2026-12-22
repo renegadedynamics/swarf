@@ -87,7 +87,7 @@ public static class Sections
             sketch = Warned.Value(sketch.Add(new Sketch(new[] { (Shape)Facing(face, plane) })));
         }
 
-        return (sketch, step ? "The plane lies along a flat face of the solid, where its section changes at a step: this is the outline of all that meets the plane there, on both sides of it. " +
+        return (sketch, step ? "The plane lies along a flat face of the solid, where its section changes at a step: this is the shape of all that meets the plane there, on both sides of it. " +
                                "Move the plane a little to one side to cut the solid just there."
                              : null);
     }

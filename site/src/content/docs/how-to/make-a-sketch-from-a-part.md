@@ -25,7 +25,7 @@ plane and faces the way the plane does, so an Extrude after it goes that way.
 2. Choose the **Plane** to look at it from. How far away the plane is makes no difference to what is seen, only to where
    the sketch lies.
 3. Choose what it **Gives**:
-   - **Filled outline**: the part's shadow, as faces to extrude. A hole shows only where you can see right through; a
+   - **Filled shape**: the part's shadow, as faces to extrude. A hole shows only where you can see right through; a
      pocket that stops short is filled.
    - **Lines**: every edge, those hidden behind the part too, and where a curved face turns out of sight. Lines that lie
      over one another are drawn once, and an edge seen end on is left out. Use them as a path, or make faces from them
@@ -36,7 +36,7 @@ To draw only some of the part, pick faces or edges in the view and choose **Proj
 
 ## A tray for a part
 
-1. Select the part and add a **Project**, on XY, giving the Filled outline.
+1. Select the part and add a **Project**, on XY, giving the Filled shape.
 2. Add an [Offset](/swarf/reference/operations/sketches/op-offset/) of 0.3 mm, for room round the part.
 3. Add an [Extrude](/swarf/reference/operations/features/op-extrude/), and cut it from a block.
 
@@ -48,6 +48,6 @@ To draw only some of the part, pick faces or edges in the view and choose **Proj
 - **"The plane lies along a flat face of the solid, where its section changes at a step"** is a warning: at that height the part is
   wide on one side of the plane and narrow on the other, and you've been given the wide one. Move the plane a hair to the side
   you mean.
-- **"The edges chosen enclose nothing"**, or they **"don't make closed outlines that keep apart"**: choose just the edges
+- **"The edges chosen enclose nothing"**, or they **"don't make closed paths that keep apart"**: choose just the edges
   round the shape and its holes, or choose Lines.
 - **"… run straight along the way the plane faces"**: those edges are seen end on, as points. Choose another plane for them.

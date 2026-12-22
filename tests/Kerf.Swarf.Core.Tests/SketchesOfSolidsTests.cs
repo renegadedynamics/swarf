@@ -29,13 +29,13 @@ public sealed class SketchesOfSolidsTests
 
     private static Node Section(Node shape, Argument plane) => Node("sketch.section", ("shape", Ref(shape)), ("plane", plane));
 
-    private static Node Project(Node shape, Argument plane, string gives = "outline") =>
+    private static Node Project(Node shape, Argument plane, string gives = "filled") =>
         Node("sketch.project", ("of", Choice("shape")), ("shape", Ref(shape)), ("plane", plane), ("gives", Choice(gives)));
 
-    private static Node ProjectFaces(Node shape, string steps, Argument plane, string gives = "outline") =>
+    private static Node ProjectFaces(Node shape, string steps, Argument plane, string gives = "filled") =>
         Node("sketch.project", ("of", Choice("faces")), ("faces", Select("select.faces", Ref(shape), steps)), ("plane", plane), ("gives", Choice(gives)));
 
-    private static Node ProjectEdges(Node shape, string steps, Argument plane, string gives = "outline") =>
+    private static Node ProjectEdges(Node shape, string steps, Argument plane, string gives = "filled") =>
         Node("sketch.project", ("of", Choice("edges")), ("edges", Select("select.edges", Ref(shape), steps)), ("plane", plane), ("gives", Choice(gives)));
 
     private static async Task<Value> Last(params Node[] nodes)

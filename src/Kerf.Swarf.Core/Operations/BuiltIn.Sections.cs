@@ -54,7 +54,7 @@ public static partial class BuiltIn
         Export = e => $"Sections.Section({e["shape"]}, {e["plane"]})",
     };
 
-    private const string OfShape = "shape", OfFaces = "faces", OfEdges = "edges", Filled = "outline", Lines = "lines";
+    private const string OfShape = "shape", OfFaces = "faces", OfEdges = "edges", Filled = "filled", Lines = "lines";
 
     /// <summary>
     /// Project: a solid, or faces or edges picked on one, seen straight on from a plane, as a sketch on it
@@ -63,8 +63,8 @@ public static partial class BuiltIn
     private static Operation Project() => new()
     {
         Id = "sketch.project", DisplayName = "Project", Category = "Sketches", Icon = "arrow-down", NameStem = "projection",
-        Documentation = "Draws a solid, or faces or edges picked on it, on a plane, as they are seen looking straight at that plane. The outline is " +
-                        "filled, to extrude (a tray to fit a part, a gasket from a face); or it is every line, to draw from or sweep along. How far " +
+        Documentation = "Draws a solid, or faces or edges picked on it, on a plane, as they are seen looking straight at that plane. It gives a " +
+                        "filled shape, to extrude (a tray to fit a part, a gasket from a face); or every line, to draw from or sweep along. How far " +
                         "the solid is from the plane, and on which side, makes no difference.",
         Parameters =
         [
@@ -94,9 +94,9 @@ public static partial class BuiltIn
                                 "node, or a flat face.",
                 PassesWarnings = true,
             },
-            ChoiceOf("gives", "Gives", [new(Filled, "Filled outline"), new(Lines, "Lines")], Filled) with
+            ChoiceOf("gives", "Gives", [new(Filled, "Filled shape"), new(Lines, "Lines")], Filled) with
             {
-                Documentation = "The filled outline is the shadow: a hole shows only where you can see right through. Edges must close into an outline to " +
+                Documentation = "The filled shape is the shadow: a hole shows only where you can see right through. Edges must join up in a closed path to " +
                                 "be filled, and a closed one inside another is a hole. Lines are every edge, those hidden behind the solid too, and " +
                                 "where a curved face turns out of sight; an edge seen end on is left out.",
             },

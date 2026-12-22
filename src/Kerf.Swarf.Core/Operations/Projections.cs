@@ -116,7 +116,7 @@ public static class Projections
             {
                 if (outline.Curve is BSplineCurve2D { Degree: 1, ControlPointCount: > 2 })
                 {
-                    warnings.Add((Approximate, "Kerf has no exact curve for where a curved face turns out of sight here, so that part of the outline is drawn as short straight lines, near it and not on it."));
+                    warnings.Add((Approximate, "Kerf has no exact curve for where a curved face turns out of sight here, so that part of the shape's edge is drawn as short straight lines, near it and not on it."));
                 }
 
                 var turn = Warned.Value(global::Kerf.Construction.ShapeFactory.FromCurve(outline.Curve, floor));
@@ -246,7 +246,7 @@ public static class Projections
                 var p = line.PositionAt(at);
                 if (((Shape)sketch.Shape).DistanceTo(p) > 1e-3)
                 {
-                    throw new Refused(NotClosed, $"The outline seen from the plane doesn't close near ({Figure(p.X)}, {Figure(p.Y)}) mm on the plane, so filling it would leave a piece out.",
+                    throw new Refused(NotClosed, $"The shape seen from the plane doesn't close near ({Figure(p.X)}, {Figure(p.Y)}) mm on the plane, so filling it would leave a piece out.",
                         "Choose Lines, or project only the faces you need.");
                 }
             }
@@ -271,7 +271,7 @@ public static class Projections
         }
         catch (Refused refused) when (refused.Code is SketchFaces.Branches or SketchFaces.CrossesItself or SketchFaces.NotClosed or SketchFaces.TooThin)
         {
-            throw new Refused(NotClosed, "Seen from the plane, the edges chosen don't make closed outlines that keep apart (some cross, branch or stop short), so what they enclose can't be told.",
+            throw new Refused(NotClosed, "Seen from the plane, the edges chosen don't make closed paths that keep apart (some cross, branch or stop short), so what they enclose can't be told.",
                 "Choose only the edges round the shape and its holes, or choose Lines and make the areas from them with Regions.") { Detail = refused.Said };
         }
     }

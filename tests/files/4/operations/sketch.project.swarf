@@ -53,7 +53,7 @@
           "plane": "XY"
         },
         "gives": {
-          "choice": "outline"
+          "choice": "filled"
         }
       }
     }
