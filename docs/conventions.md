@@ -9548,6 +9548,7 @@ last.**
   loft, a weight of 1 has made a tenth of the turn at most, 0.1 about half to three quarters, and 0.01 all but a few
   hundredths. It isn't a minimum, because a long loft that leans hard builds only with a small weight (20 mm squares 200 mm
   apart at a taper of 80°: 0.19 at most, and less as they part), and because a weight Kerf shortens itself is then said too.
+  For the same reason the warning names no weight to give: 0.1 may be refused. A weight is named only where Kerf gave it.
 - **Square at a point is square to nothing:** the nose points along the line from the middle of the section beside it, as
   Kerf defines it, so it leans where the point is off that middle. The help and the guide say so, and name Along a direction.
 - **What a loft that strays is told to do is what would help it:** never the choice it already has, and a smaller weight
@@ -9561,7 +9562,7 @@ last.**
   times. There is no "for ever", as Kerf's proof can't be stopped once begun. A loft that ran out is refused, saying so and
   naming Try for. It isn't remembered as the loft's result: Try again, on the node, tries it as it is (C12).
 - **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
-- **Every loft goes through one helper** (`Lofts.Made`), the graph's and the exported C#'s, so both refuse alike.
+- **Every loft goes through one class** (`Lofts`), the graph's and the exported C#'s, step for step, so both refuse alike.
 
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**

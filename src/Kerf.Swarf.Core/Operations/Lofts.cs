@@ -12,8 +12,8 @@ namespace Kerf.Swarf.Core.Operations;
 /// find it.
 /// <para>
 /// The loft itself is Kerf's. What is Swarf's: which of the list's items are sections and which a point; that a line gives a
-/// direction and never a way along it, as only one way can leave a section (<see cref="Made"/>); and that an end asked for is
-/// read back from Kerf's report, so a loft that didn't make it is refused rather than shown as if it had.
+/// direction and never a way along it, as only one way can leave a section (<see cref="Lofted"/>); and that an end asked for is
+/// read back from Kerf's report, so a loft that didn't make it is refused rather than shown as if it had (<see cref="Held"/>).
 /// </para>
 /// </summary>
 public static class Lofts
@@ -45,45 +45,37 @@ public static class Lofts
     // leaning hard builds only with a small weight.
     private const double LeastWeight = 0.1;
 
-    /// <summary>The loft through a list's items, as the node makes it before any target: sketches of one face each, and a
-    /// point (a vector, or a sketch of one point alone) first or last, where the loft closes to a tip.</summary>
-    public static global::Kerf.Result<Part> Made(System.Collections.Generic.IEnumerable<object> items, ModelLoftOptions options)
+    /// <summary>The loft through a list's items, as the exported code makes it before any target: the node's own three steps,
+    /// Kerf's warnings and Swarf's kept as every step's are (<see cref="Warned"/>).</summary>
+    public static Part Made(System.Collections.Generic.IEnumerable<object> items, ModelLoftOptions options)
     {
         var sections = SectionsOf([.. items]);
-        PointEnds(sections, options);
-        // An edge or an axis gives a line, and which way along it is nobody's choice: only one way leaves the first section
-        // for the next, or goes on into the last. So where Kerf finds a direction pointing back, it is turned round, and any
-        // other failure is Kerf's to say. Kerf checks both before it builds anything.
-        var result = global::Kerf.Modeling.Operations.Loft(sections, options);
-        for (var turned = 0; turned < 2 && Backwards(result) is { } at; turned++)
-        {
-            options = at == 0 ? options with { Start = Turned(options.Start) } : options with { End = Turned(options.End) };
-            result = global::Kerf.Modeling.Operations.Loft(sections, options);
-        }
-
-        if (!result.TryGetValue(out var lofted))
-        {
-            return global::Kerf.Result<Part>.Failure(result.Diagnostics);
-        }
-
-        var said = result.Diagnostics;
-        foreach (var (end, first) in new[] { (lofted.Report.Start, true), (lofted.Report.End, false) })
-        {
-            if (end is not null)
-            {
-                var point = sections[first ? 0 : ^1].Type == ShapeKind.Vertex;
-                foreach (var warning in Held(end, first, point))
-                {
-                    said = said.Add(warning);
-                }
-            }
-        }
-
-        return global::Kerf.Result<Part>.Success(lofted.Part, said);
+        var lofted = Warned.Value(Lofted(sections, options));
+        Warned.Keep(Held(lofted, sections));
+        return lofted.Part;
     }
 
-    // A sketch's face, or a point; refused by its place in the list where it is neither, before Kerf meets it.
-    private static System.Collections.Generic.List<Shape> SectionsOf(System.Collections.Generic.IReadOnlyList<object> items)
+    /// <summary>Kerf's loft through the sections, its result as Kerf gives it. An edge or an axis gives a line, and which way
+    /// along it is nobody's choice: only one way leaves the first section for the next, or goes on into the last. So where
+    /// Kerf finds a direction pointing back, it is turned round, and any other failure is Kerf's to say. Kerf checks both
+    /// before it builds anything.</summary>
+    public static global::Kerf.Result<LoftedPart> Lofted(System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options, int turned = 0)
+    {
+        PointEnds(sections, options);
+        var result = global::Kerf.Modeling.Operations.Loft(sections, options);
+        return turned < 2 && Backwards(result) is { } at
+            ? Lofted(sections, at == 0 ? options with { Start = Turned(options.Start) } : options with { End = Turned(options.End) }, turned + 1)
+            : result;
+    }
+
+    /// <summary>Both ends held to what was asked of them, refused where one isn't so; and what there is to warn of.</summary>
+    public static System.Collections.Generic.List<global::Kerf.Diagnostic> Held(LoftedPart lofted, System.Collections.Generic.IReadOnlyList<Shape> sections) =>
+        [.. new[] { (End: lofted.Report.Start, First: true), (End: lofted.Report.End, First: false) }
+            .SelectMany(e => e.End is null ? [] : Held(e.End, e.First, sections[e.First ? 0 : ^1].Type == ShapeKind.Vertex))];
+
+    /// <summary>What Kerf is given for a list's items: sketches of one face each, and a point (a vector, or a sketch of one
+    /// point alone) first or last, where the loft closes to a tip; refused by its place in the list where it is neither.</summary>
+    public static System.Collections.Generic.List<Shape> SectionsOf(System.Collections.Generic.IReadOnlyList<object> items)
     {
         if (items.Count < 2)
         {

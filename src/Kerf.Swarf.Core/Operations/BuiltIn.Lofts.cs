@@ -72,7 +72,7 @@ public static partial class BuiltIn
                 Tucked = true,
                 Documentation = "How long Kerf may take to prove that the loft bends as the faces do. Most take a moment. One that runs out is " +
                                 "refused, never shown unproved; a busy computer takes longer, so try for longer if a loft that built is refused, or " +
-                                "choose Try again on the node when the computer is quiet.",
+                                "try the same again when the computer is quiet.",
             },
             .. Combining("loft"),
         ],
@@ -100,7 +100,7 @@ public static partial class BuiltIn
                 set.Add($"TimeLimit = TimeSpan.FromSeconds({Results.CSharp(seconds)})");
             }
 
-            return Combined(e, "loft", $"Warned.Value(Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }}))");
+            return Combined(e, "loft", $"Lofts.Made({e["sections"]}.Cast<object>(), new ModelLoftOptions {{ {string.Join(", ", set)} }})");
         },
     };
 
@@ -197,7 +197,12 @@ public static partial class BuiltIn
                 End = EndOf(i, "end"),
                 TimeLimit = TimeSpan.FromSeconds(Given(i, "try-for") ? LoftTimes[i.Choice("try-for")] : 20),
             };
-            return Combined(i, "loft", Lofts.Made(sections, options));
+            // Lofts.Made's steps, as the exported code runs them, but keeping Kerf's own refusal, and its infos, for the node.
+            var shapes = Lofts.SectionsOf(sections);
+            var made = Lofts.Lofted(shapes, options);
+            return made.TryGetValue(out var lofted)
+                ? Combined(i, "loft", Result<Part>.Success(lofted.Part, [.. made.Diagnostics, .. Lofts.Held(lofted, shapes)]))
+                : ErrorValue.From(made);
         }
         catch (Refused refused)
         {

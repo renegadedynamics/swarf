@@ -288,8 +288,8 @@ public static class Explain
         new(["op.loft"], ["modeling.loft-not-proved"], c =>
             c.Value("modeling.loft-not-proved", "time-limit") is { } limit
                 ? ($"Kerf ran out of time ({(limit < 60 ? $"{limit:0} seconds" : $"{limit / 60:0} minutes")}) proving that the loft bends as the faces do {AtSection(c, "modeling.loft-not-proved")}, so it was refused rather than shown unproved. Nothing was found wrong with it.",
-                   limit < 600 ? "Choose a longer Try for (under More options). A busy computer takes longer, so the same loft may build when it is quiet: Try again, in the inspector, tries it as it is."
-                               : "When the computer is quiet, choose Try again in the inspector; or make that end Carry on faces, without their curvature, which needs no such proof.")
+                   limit < 600 ? "Choose a longer Try for (under More options). A busy computer takes longer, so the same loft tried again when it is quiet may build."
+                               : "Try the same loft again when the computer is quiet; or make that end Carry on faces, without their curvature, which needs no such proof.")
                 : Lighter(c, "modeling.loft-not-proved") is { } lighter
                     ? ("The loft goes on too far before it turns, so it may fold through itself, and it was refused.", lighter)
                 : c.Value("modeling.loft-not-proved", "section") is not null
@@ -323,7 +323,7 @@ public static class Explain
              "Choose only the faces on the far side of the section from the loft.")),
         new(["op.loft"], ["modeling.loft-inexact"], c =>
             ($"The loft couldn't be made to run as asked {AtSection(c, "modeling.loft-inexact")} closely enough to be right, so it was refused.",
-             c.Number("start-weight") < 0.1 || c.Number("end-weight") < 0.1 ? "Give that end a weight of 0.1 or more: with less it turns too sharply to follow." :
+             c.Number("start-weight") < 0.1 || c.Number("end-weight") < 0.1 ? "Give that end a larger weight, if it builds: with one so small it turns too sharply to follow. Or make that end Free." :
              "Make that end Carry on faces without their curvature, or Square to the section; or draw the section with fewer, simpler curves.")),
         new(["op.loft"], ["modeling.loft-direction-not-along"], c =>
             ($"The direction given {AtSection(c, "modeling.loft-direction-not-along")} runs along the section, not out of it, so the loft can't go that way.",
@@ -527,10 +527,12 @@ public static class Explain
         new(["op.loft"], [Operations.Lofts.EndAbrupt], c =>
             ($"With a weight of {Weight(c.Value(Operations.Lofts.EndAbrupt, "weight") ?? 0)}, the loft runs as asked {AtSection(c, Operations.Lofts.EndAbrupt)} for so short a way that " +
              (c.Value(Operations.Lofts.EndAbrupt, "point") is 1 ? "its nose is as good as sharp." : "any turn it makes there looks like a crease."),
-             "Give that end a weight of 0.1 or more; 1 is the usual pace.")),
+             // No figure: the most that builds isn't known without building it, and may be less than would be seen.
+             c.Value(Operations.Lofts.EndAbrupt, "point") is 1 ? "Give that end a larger weight, if it builds, for a rounder nose; or make it Free, for a sharp tip." :
+             "Give that end a larger weight, if it builds. If it is refused, the turn is too hard for the room there is: bring the sections nearer together, or lean that end less, or make it Free.")),
         new(["op.loft"], ["modeling.loft-end-shortened"], c =>
             ($"Bending as the faces do at the usual pace would carry the loft far past its sections {AtSection(c, "modeling.loft-end-shortened")}, so it turns sooner there{(c.Value("modeling.loft-end-shortened", "weight") is { } w ? $", with a weight of {Weight(w)}" : "")}. It still bends as they do at the section.",
-             "If the shape is right, nothing needs doing: giving that end that weight says it is meant. A weight of 1 makes the shape it would have had.")),
+             "If the shape is right, nothing needs doing: giving that end that weight says it is meant. A larger weight carries it on further, if it builds.")),
         new(["op.loft"], ["modeling.loft-face-under-loft"], c =>
             ($"The loft runs back over the faces it carries on {AtSection(c, "modeling.loft-face-under-loft")}: they lie on the loft's own side of the section, not beyond it.",
              "Check it goes the way you mean. To grow away from a solid, draw the section on the far end of its sides, or put the next section on the other side.")),
@@ -1015,7 +1017,7 @@ public static class Explain
         {
             if (c.Number($"{end}-weight") is { } w && w > 10)
             {
-                return ($"The {name} weight of {NumberValue.Format(w)} carries the loft a long way before it turns", $"Make the {name} weight much less: 1 is the usual pace.");
+                return ($"The {name} weight of {NumberValue.Format(w)} carries the loft a long way before it turns", $"Make the {name} weight much less.");
             }
 
             if (TryInput(c, $"{end}-direction") is AxisValue { Axis.Direction: var d } && TryInput(c, "sections") is ListValue { Items: { Count: > 0 } items } &&

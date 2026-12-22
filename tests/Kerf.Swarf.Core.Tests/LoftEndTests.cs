@@ -402,14 +402,15 @@ public sealed class LoftEndTests
         // Kerf's clock is the computer's own, so the limit is set here too short for any computer; a maker's least is 20 s.
         var ball = PartOf((await Run(FromABall("curvature"))).Results.Values.OfType<PartValue>().First());
         var sketch = new Circle(8);
-        object[] items = [Placement.Translation(new Vector3D(0, 0, 6)) * (Sketch)sketch, Placement.Translation(new Vector3D(0, 0, 20)) * (Sketch)new Circle(5)];
+        var sections = Lofts.SectionsOf([Placement.Translation(new Vector3D(0, 0, 6)) * (Sketch)sketch, Placement.Translation(new Vector3D(0, 0, 20)) * (Sketch)new Circle(5)]);
         var options = new ModelLoftOptions { Start = new SectionCondition.Curvature(ball.Faces()), TimeLimit = TimeSpan.FromTicks(10) };
-        var error = Explain.Error("op.loft", null, null, ErrorValue.From(Lofts.Made(items, options)));
+        var error = Explain.Error("op.loft", null, null, ErrorValue.From(Lofts.Lofted(sections, options)));
         Assert.Equal("modeling.loft-not-proved", error.Code);
         Assert.StartsWith("Kerf ran out of time", error.Message, StringComparison.Ordinal);
         Assert.Contains("Choose a longer Try for", error.Try, StringComparison.Ordinal);
+        Assert.DoesNotContain("inspector", error.Try, StringComparison.Ordinal); // read by assistants and the command line too, which have none
         Assert.True(error.RanOutOfTime); // so it is never remembered as the loft's result (RanOutOfTimeTests)
-        Assert.True(Lofts.Made(items, options with { TimeLimit = TimeSpan.FromSeconds(20) }).IsSuccess);
+        Assert.True(Lofts.Lofted(sections, options with { TimeLimit = TimeSpan.FromSeconds(20) }).IsSuccess);
         var (longer, _) = await Made(FromABall("curvature", ("try-for", Choice("10-minutes"))));
         var (usual, _) = await Made(FromABall("curvature"));
         Assert.Equal(usual.Volume, longer.Volume, 9);
@@ -602,6 +603,23 @@ public sealed class LoftEndTests
         var (_, value) = await Made(disc, Sections(At(disc, 0), Point(0, 0, 20)), Loft(("end", Choice("square")), ("end-weight", Plain(0.01))));
         var said = Assert.Single(value.Warnings, w => w.Code == Lofts.EndAbrupt);
         Assert.Contains("at the last section for so short a way that its nose is as good as sharp", said.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_weight_too_small_to_see_is_never_told_a_figure_Kerf_would_refuse()
+    {
+        // So far apart and leaning so hard that the most that builds is itself too small to see.
+        var square = Rect(20, 20);
+        Node[] Nodes(double weight, double taper) => [square, Sections(At(square, 0), At(square, 500)),
+            Loft(("start", Choice("square")), ("start-taper", Deg(taper)), ("start-weight", Plain(weight)))];
+        var said = Assert.Single((await Made(Nodes(0.05, 60))).Value.Warnings, w => w.Code == Lofts.EndAbrupt);
+        await Refused(Nodes(0.1, 60));
+        Assert.DoesNotMatch(@"\d", said.Try!);
+        Assert.Contains("a larger weight, if it builds", said.Try, StringComparison.Ordinal);
+
+        // What it says to do then does it.
+        Assert.Contains("lean that end less", said.Try, StringComparison.Ordinal);
+        Assert.DoesNotContain((await Made(Nodes(0.1, 15))).Value.Warnings, w => w.Code == Lofts.EndAbrupt);
     }
 
     private static Notice Bulging(Value value) => Assert.Single(value.Warnings, w => w.Code == "modeling.loft-overshoot");
