@@ -93,8 +93,6 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   and **Split** cuts a solid along it. **Move**, **Rotate** and **Mirror** place it, and the side it faces goes with it. It has
   no volume, so everything else that works on solids refuses it by name.
   The view shows its back darker and striped. It exports as STEP or BREP; STL, 3MF and glTF say why they can't hold it.
-- **STEP and BREP keep the sketches and curves in a list** when some of its solids are hidden or it is turned for printing. They
-  were left out without a word. A list of curves alone is no longer refused as "hidden".
 - **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
   Between sections, in place of Ruled.
 - **Sweep through several sections.** Further sections, under a Sweep's More options, is a List of sketches it passes through
@@ -742,6 +740,21 @@ means a development build or one of those candidates.
   assistants' describe and check, each once, in Swarf's words with Kerf's code and words. A volume Kerf warned in
   measuring reads "(Kerf warned)" where it is summarised, and a graph row's figure so is marked, with Kerf's words on
   hover, though its node said nothing.
+- **Thicken says where a corner comes out wrong.** Faces that meet at a corner are each thickened square to themselves.
+  On the outside of the corner that leaves a gap: separate solids that only touch, a groove when joined, or a rib when
+  cut. At a corner sharper than a right angle, a face's thickness comes out through the face beside it. Both were made
+  without a word, and are now warnings, in the exported C# too. No model changes: the solids are what they were.
+- **A STEP keeps a list's sketches and curves when a body is hidden or the export is turned for printing.** Only the
+  solids were written then, and nothing said so. The sketches and curves are now written beside the solids, turned and
+  set down with them, and one that ends up below the bed is said; it no longer makes the solids be said to miss the
+  bed. A sketch or a curve hidden in the view is left out, and that is said too, where before it was written. With
+  every solid hidden, the sketches still shown are written; a list of curves alone is no longer called hidden. An
+  export to be turned with every solid hidden, but a mesh shown, is written as drawn, and says so, where it failed.
+- **A STEP turned for printing is set down by its solids, as an STL is.** An imported mesh beside them was counted too, so
+  one reaching lower left the solids in the air, though the message said they rested on the bed. A mesh that ends up
+  below the bed is now said in a STEP too.
+- **Hiding one of two bodies that show the very same shape leaves the other in the file.** A step switched off hands on the
+  shape it was given, so a list may hold both; an export and the print checks left out the two together.
 
 ### Editing a sketch in the view
 

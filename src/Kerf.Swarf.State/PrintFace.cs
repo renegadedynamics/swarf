@@ -194,7 +194,9 @@ public static class PrintFace
         var n = found.NormalAt();
         // How far the face stands above where the part rests needs the part's box (C32): where Kerf can't bound it, the part
         // isn't turned onto the face, as where it lies on the bed then can't be known; said, never a figure 1e100 below it.
-        var (above, why) = Above(shape, found);
+        // The part is its solids: a sketch or a curve beside them in a list isn't what rests on the bed, however low it is.
+        var solids = shape.Solids();
+        var (above, why) = Above(solids.Count == 0 ? shape : new Part(solids), found);
         if (above is null)
         {
             return PrintWayUp.AsDrawn with { Doubt = $"The part can't be turned onto the face chosen for the bed: {why}" };

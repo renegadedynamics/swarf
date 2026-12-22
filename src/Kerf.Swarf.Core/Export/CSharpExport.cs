@@ -411,6 +411,12 @@ public static class CSharpExport
         }
 
         // Swarf's checks of a join, a cut or an intersection (D13), the node's own: of solids, and apart, of sketches.
+        // A Thicken's corners, which the node judges by the same code; it runs the solids' checks, so it is written first.
+        if (Calls("ThickenedFaces."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.ThickenedFaces.cs", "ThickenedFaces", "Faces thickened, and what is said of a corner between them (C9).");
+        }
+
         // The sketches' use some of the solids' checks, and the solids' take an untyped target by what it is, a sketch's
         // too: so whether the sketches' are wanted is asked of the solids' as they would be written, and they are written
         // first, the solids' then kept for both.

@@ -106,19 +106,28 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
     /// the bodies: an exact file holds them, and a mesh format leaves them out, said. Empty for most.</summary>
     public IReadOnlyList<ExportBeside> Surfaces { get; init; } = [];
 
-    /// <summary>The sketches and curves beside the bodies in a list's or a group's shapes: an exact file holds them, also where
+    /// <summary>The sketches and curves shown beside the bodies in a list's or a group's shapes: an exact file holds them, also where
     /// the bodies are written alone (<see cref="Partial"/>), and a mesh format leaves them out, said. Empty for most.</summary>
     public IReadOnlyList<ExportBeside> Flat { get; init; } = [];
 
     /// <summary>Notes said with the file, from whoever made the target (bodies left out, say).</summary>
     public IReadOnlyList<Notice> Notes { get; init; } = [];
 
-    /// <summary>Whether bodies of the shape were left out, so STEP writes the bodies alone, not the whole shape.</summary>
+    /// <summary>Whether anything of the shape was left out or is turned, so STEP writes <see cref="Bodies"/> and
+    /// <see cref="Flat"/>, not the whole shape.</summary>
     public bool Partial { get; init; }
+
+    /// <summary>Whether anything hidden, and so left out, is what the format can be made of (a solid or a mesh; for a STEP or a
+    /// BREP a sketch or a surface too, never a curve), so that showing it is a way out where nothing else can be written.</summary>
+    public bool HiddenHeld { get; init; }
 
     /// <summary>Whether the bodies are to be turned the way up they print (the document's print orientation), so the app
     /// can offer to export again as drawn.</summary>
     public bool Turned { get; init; }
+
+    /// <summary>How many of <see cref="Bodies"/>, from the first, are set down on the bed once turned; the rest are imported
+    /// meshes made solids for a STEP, moved with them as an STL's meshes are. Null for all of them.</summary>
+    public int? Resting { get; init; }
 
     /// <summary>The turn, about the origin (an axis and degrees), where <see cref="Turned"/>; none for a turn of nothing
     /// (the face already down). After it the bodies are set down with their lowest point at Z = 0.</summary>
@@ -389,6 +398,11 @@ public static class ShapeExport
 
         if (!IsExact(format) && shape is not Part)
         {
+            if (target.HiddenHeld)
+            {
+                throw NeedsHidden(target, format);
+            }
+
             if (target.Surfaces.Count > 0 && target.Flat.Count > 0)
             {
                 throw NoSolid(target, format);
@@ -418,8 +432,15 @@ public static class ShapeExport
 
         if (shape is Part && target.Bodies.Count == 0 && !(IsExact(format) && (target.Surfaces.Count > 0 || target.Flat.Any(f => f.Shape is Sketch))))
         {
-            // Curves, or curves and surfaces, with no body at all: nothing is hidden, so nothing is said to be.
-            if (!target.Partial && shape.Solids().Count == 0)
+            // What is shown is nothing the file can be of alone. Where something hidden could have been in it, that is said,
+            // with the way out; else what is shown is all there is.
+            var shown = target.Flat.Count + target.Surfaces.Count > 0;
+            if (shown && target.HiddenHeld)
+            {
+                throw NeedsHidden(target, format);
+            }
+
+            if (shown || !target.Partial && shape.Solids().Count == 0)
             {
                 throw NoSolid(target, format);
             }
@@ -431,7 +452,7 @@ public static class ShapeExport
         }
 
         var notes = new List<Notice>(target.Notes);
-        if (IsExact(format) && (shape.IsEmpty || shape.Edges().Count == 0))
+        if (IsExact(format) && target.Surfaces.Count == 0 && (shape.IsEmpty || shape.Edges().Count == 0))
         {
             throw new ShapeExportException($"{what} is empty: there is nothing in it to write.", "swarf.export-nothing")
             {
@@ -452,18 +473,20 @@ public static class ShapeExport
                 };
             }
 
-            // What isn't a solid goes beside them as shapes of its own, never merged into a part, turned and set down with
-            // them. A surface is in its own list only, so the shape is left out where it is surfaces and nothing else.
+            // With something left out, or turned, the whole shape can't be written, so what is shown and is no solid goes beside
+            // them as shapes of its own, never merged into a solid, turned and set down with them. A surface is in its own list
+            // only, so the shape is left out where it is surfaces and nothing else.
             var down = target.Turned ? TurnedAndDown(target).Down : 0;
             List<ModelShape> Beside(IReadOnlyList<ExportBeside> those) =>
                 [.. those.Select(o => target.Turned ? new Assembly(Placed(o.Shape.Shape, target.Turn, down)) : o.Shape)];
             var (flat, surfaces) = (Beside(target.Flat), Beside(target.Surfaces));
-            ModelShape? rest = shape is Part && target.Partial ? solids.Count + flat.Count > 0 ? new Part([.. solids, .. flat.Select(f => f.Shape)]) : null
-                : shape is Part or Sketch || surfaces.Count == 0 ? shape : null;
+            ModelShape? rest = target.Partial ? solids.Count + flat.Count > 0 ? new Part([.. solids, .. flat.Select(f => f.Shape)]) : null
+                : surfaces.Count == 0 || shape is Part or Sketch && shape.Vertices().Count > 0 ? shape : null;
             List<ModelShape> all = rest is null ? surfaces : [rest, .. surfaces];
             var written = all is [var alone] ? alone : new Assembly(all);
             if (target.Turned)
             {
+                notes.AddRange(MeshesBelowBed(target, solids));
                 notes.AddRange(BelowBed([.. target.Flat, .. target.Surfaces], [.. flat, .. surfaces]));
             }
 
@@ -618,7 +641,7 @@ public static class ShapeExport
             // The whole shape (its sketches too, where a list holds some) with the meshes' solids beside it; or, where bodies
             // were left out or are turned, the bodies alone, as without a mesh.
             List<ExportBody> all = [.. target.Bodies, .. bodies];
-            return Write(target with { Meshes = [], Notes = notes, Bodies = all, Shape = new Part([whole.Shape, .. bodies.Select(b => b.Solid)]) }, format, settings, progress, cancellationToken);
+            return Write(target with { Meshes = [], Notes = notes, Bodies = all, Resting = target.Bodies.Count, Shape = new Part([whole.Shape, .. bodies.Select(b => b.Solid)]) }, format, settings, progress, cancellationToken);
         }
 
         if (target.Shape is not Sketch)
@@ -626,11 +649,12 @@ public static class ShapeExport
             return Write(target with { Meshes = [], Notes = notes, Bodies = bodies, Partial = true, Shape = new Part(bodies.Select(b => b.Solid)) }, format, settings, progress, cancellationToken);
         }
 
-        // Sketches beside the meshes: both written, as a list of solids and sketches is, and any surfaces with them (never
+        // Sketches beside the meshes: both written, as a list of solids and sketches is, and any surfaces with them; where some
+        // are hidden, those shown alone (never
         // turned: a mesh has no face of a solid to put on the bed).
         return Write(target with
         {
-            Meshes = [], Notes = notes, Bodies = bodies, Surfaces = [], Flat = [],
+            Meshes = [], Notes = notes, Bodies = bodies, Surfaces = target.Partial ? target.Surfaces : [], Flat = target.Partial ? target.Flat : [],
             Shape = new Assembly([target.Shape, new Part(bodies.Select(b => b.Solid)), .. target.Surfaces.Select(x => x.Shape)]),
         }, format, settings, progress, cancellationToken);
     }
@@ -836,19 +860,53 @@ public static class ShapeExport
         };
     }
 
+    // Why nothing is written where only what the format can't be of alone is shown, and what it could be of is hidden.
+    private static ShapeExportException NeedsHidden(ExportTarget target, ShapeFormat format) =>
+        new($"Every {(IsExact(format) ? "solid, mesh, sketch or surface" : "solid or mesh")} of {Lower(target.What)} is hidden in the view, and {TypeName(format)} needs one, so there's nothing to export.", "swarf.export-all-hidden")
+        {
+            Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
+        };
+
+    // The bodies the turned export is set down by: the model's own solids, never a mesh beside them.
+    private static IEnumerable<ExportBody> Resting(ExportTarget target) => target.Bodies.Take(target.Resting ?? target.Bodies.Count);
+
+    // Each imported mesh written as a solid beside them that reaches below the bed once turned, as an STL says it; one above it
+    // is a normal design (a mesh on top of a solid), so isn't said. A mesh of several pieces is one, by its lowest.
+    private static IEnumerable<Notice> MeshesBelowBed(ExportTarget target, IReadOnlyList<Shape> placed)
+    {
+        var meshes = Enumerable.Range(0, placed.Count).Skip(target.Resting ?? placed.Count).Select(i => (target.Bodies[i].Name, Box: Boxes.Of(placed[i])))
+                               .Where(m => m.Box.IsKnown && !m.Box.Box.IsEmpty).GroupBy(m => m.Name, m => m.Box.Box.Minimum.Z);
+        foreach (var mesh in meshes)
+        {
+            var below = -mesh.Min();
+            if (below <= PrintBelow)
+            {
+                continue;
+            }
+
+            yield return new Notice("swarf.export-mesh-below-bed",
+                                    $"{Capital(mesh.Key ?? "the imported mesh")}, an imported mesh, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
+                                    "the solids are set down on the bed, and the mesh is turned and moved with them, so it stays where it is beside them.")
+            {
+                Try = "Move the mesh up in the model, the way up it prints; or export as drawn; or export the mesh in a list of its own.",
+            };
+        }
+    }
+
     // What beside the solids is below the bed once turned with them: it stays where it is beside them, so it is said.
     private static IEnumerable<Notice> BelowBed(IReadOnlyList<ExportBeside> those, IReadOnlyList<ModelShape> placed)
     {
         for (var i = 0; i < those.Count; i++)
         {
             var box = Boxes.Of(placed[i].Shape);
-            if (box.IsKnown && -box.Box.Minimum.Z is var below && below > PrintBelow)
+            if (box.IsKnown && !box.Box.IsEmpty && -box.Box.Minimum.Z is var below && below > PrintBelow)
             {
                 yield return new Notice("swarf.export-beside-below-bed",
                                         $"{Capital(those[i].Name)}, a {(those[i].Shape is Sketch ? "sketch" : those[i].Shape is Curve ? "curve" : "surface")}, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
-                                        "the solids rest on the face chosen for the bed, and it is moved with them, so it stays where it is beside them.")
+                                        "it is turned and set down with the solids, so it stays where it is beside them.")
                 {
-                    Try = "Export as drawn, or export it on its own.",
+                    // No file is of a curve alone.
+                    Try = those[i].Shape is Curve ? "Export as drawn." : "Export as drawn, or export it on its own.",
                 };
             }
         }
@@ -873,12 +931,12 @@ public static class ShapeExport
     // Whether the solids, turned, can be set down by their boxes (C32): not where Kerf can't bound one (a damaged face),
     // whose lowest point by its box would be 1e100 below the bed. A mesh file is set down by its mesh's lowest point after,
     // as always; a STEP is refused.
-    private static bool SetDown(ExportTarget target) => target.Bodies.All(b => Boxes.Of(b.Solid).IsKnown);
+    private static bool SetDown(ExportTarget target) => Resting(target).All(b => Boxes.Of(b.Solid).IsKnown);
 
     // Why a body can't be set down by its box: the first one's own words, and Kerf's where it gave them.
     // (Not FirstOrDefault: a Boxed's default is an unknown box, so it can't tell none from one.)
     private static string NotBounded(ExportTarget target) =>
-        target.Bodies.Select(b => Boxes.Of(b.Solid)).Where(b => !b.IsKnown).Select(b => b.Said).FirstOrDefault() ?? Boxes.Words + ".";
+        Resting(target).Select(b => Boxes.Of(b.Solid)).Where(b => !b.IsKnown).Select(b => b.Said).FirstOrDefault() ?? Boxes.Words + ".";
 
     private static Notice NotSetDownByBox(string what, ExportTarget target) =>
         new(Boxes.Code, $"{what} was turned for printing and set down on the bed by its mesh's lowest point alone: {NotBounded(target)}")
@@ -902,7 +960,7 @@ public static class ShapeExport
             return (solids, 0);
         }
 
-        var lowest = solids.Min(s => Boxes.Of(s).Box.Minimum.Z);
+        var lowest = solids.Take(target.Resting ?? solids.Count).Min(s => Boxes.Of(s).Box.Minimum.Z);
         return Math.Abs(lowest) > 0 ? ([.. solids.Select(s => s.Translated(new Kerf.Geometry.Vector3D(0, 0, -lowest)))], lowest) : (solids, 0);
     }
 
@@ -1013,5 +1071,6 @@ public static class ShapeExport
     }
 
     // "The graph's result, node 4," as it reads mid-sentence.
-    private static string Lower(string what) => what.Length > 0 && what.StartsWith("The ", StringComparison.Ordinal) ? "the " + what[4..] : what;
+    /// <summary>What an export is of (<see cref="ExportTarget.What"/>) as it reads within a sentence.</summary>
+    public static string Lower(string what) => what.StartsWith("The ", StringComparison.Ordinal) || what.StartsWith("What ", StringComparison.Ordinal) ? char.ToLowerInvariant(what[0]) + what[1..] : what;
 }

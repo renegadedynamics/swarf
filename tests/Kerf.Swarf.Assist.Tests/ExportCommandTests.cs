@@ -47,6 +47,44 @@ public sealed class ExportCommandTests : IDisposable
         }
     }
 
+    // A list of two boxes, a sketch and a helix, turned for printing: the sketch and the helix were lost from the STEP, unsaid.
+    [Fact]
+    public async Task A_STEP_turned_for_printing_keeps_a_lists_sketch_and_curve_by_every_way()
+    {
+        static Core.Graphs.Literal Mm(double x) => new(new Core.Values.NumberValue(x, Core.Values.Dimension.Length));
+        static Core.Graphs.Node Make(string operation, string name, params (string, Core.Graphs.Argument)[] arguments) =>
+            Core.Graphs.Node.Create(operation, Core.Operations.Registry.Default.Find(operation)!.Version, arguments).WithName(name);
+        static Core.Graphs.Node Box(string name, double width) => Make("part.box", name, ("length", Mm(10)), ("width", Mm(width)), ("height", Mm(10)));
+        static async Task<AppState> Worked(Core.Graphs.Graph graph) =>
+            Commands.WithResults(AppState.Empty with { Graph = graph }, graph, await new Evaluator().Evaluate(graph, Token), evaluating: false);
+
+        // 4 mm square about the origin.
+        var plate = Core.Sketching.SketchNodes.WithText(Make(Core.Operations.Flow.Sketch, "plate"),
+            "line a (-2, -2) (2, -2)\nline b (2, -2) (2, 2)\nline c (2, 2) (-2, 2)\nline d (-2, 2) (-2, -2)\n" +
+            "coincident a.end b.start\ncoincident b.end c.start\ncoincident c.end d.start\ncoincident d.end a.start").Sketch!;
+        var drawn = await Worked(Core.Graphs.Graph.Of(Make(Core.Operations.Flow.List, "all").WithBlocks(Core.Graphs.Block.Of("items",
+            Box("one", 10), Box("two", 20), plate, Make("curve.helix", "wire")))));
+        var printed = PrintFace.Printed(drawn)!.Value.Shape;
+        var put = PrintFace.PutOnBed(drawn, printed, Enumerable.Range(0, printed.Faces().Count).First(i => printed.Faces()[i].NormalAt().X > 0.99));
+        Assert.Null(put.Refusal);
+        var path = File("turned.swarf");
+        await System.IO.File.WriteAllTextAsync(path, GraphFile.Write(put.Graph), Token);
+
+        var expected = Exports.Write(await Worked(put.Graph), ShapeFormat.Step, cancellationToken: Token);
+        Assert.True(expected.Turned);
+        var said = await Program.Run(["export", path, "step", "--out", File("cli.step")], Data);
+        var replied = await new AssistantTools(new FileWorkspace(GraphFile.Read(await System.IO.File.ReadAllBytesAsync(path, Token)))).Export("step", File("tool.step"), cancellationToken: Token);
+        foreach (var (file, words) in new[] { ("cli.step", said), ("tool.step", replied) })
+        {
+            var data = await System.IO.File.ReadAllBytesAsync(File(file), Token);
+            Assert.Equal(expected.Data, data);
+            var read = Kerf.Modeling.Importers.ImportStep(new MemoryStream(data), cancellationToken: Token).Value;
+            Assert.Equal((2, 13, 29), (read.Solids().Count, read.Faces().Count, read.Edges().Count));
+            Assert.Equal(5, Assert.Single(read.Faces(), f => Math.Abs(f.Area - 16) < 1e-6).Center().Z, 6); // turned with the boxes
+            Assert.Contains("Wire, a curve, reaches 3 mm below the bed", words, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public async Task A_3MF_made_solid_names_its_bodies_from_the_file_the_same_by_every_way_and_by_Core()
     {

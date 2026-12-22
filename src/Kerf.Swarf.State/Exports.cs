@@ -150,6 +150,12 @@ public static class Exports
         return Bodies.Of(seen, Shown.For(seen)).Bodies.Where(b => b.Hidden);
     }
 
+    /// <summary>Whether a body of an item is one of the hidden: the same solid in the same item, as two items may show the very
+    /// same shape (a sketch, and a step switched off that hands it on), each with its own eye. Where the view drew it under
+    /// another item than the export has, the solid alone tells.</summary>
+    public static bool IsHidden(IReadOnlyList<Body> hidden, IReadOnlyList<ShownItem> items, ShownItem item, Kerf.Topology.Shape solid) =>
+        hidden.Any(h => h.Solid.IsSame(solid) && (h.Item == item.Id || items.All(i => i.Id != h.Item)));
+
     /// <summary>
     /// The node a format's export (and the print checks, which check what is exported) takes, how messages name it, its
     /// whole shape, and the items it is drawn as: a list's or a group's shapes each with its own node, or the node's result
@@ -223,20 +229,26 @@ public static class Exports
         // out without a word: STEP, which can't hold one, says so (ShapeExport).
         var meshItems = items.Where(i => MeshValue.Of(i.Shape) is not null).ToList();
         // A surface among them goes in an exact file beside the rest; a mesh format leaves it out, said below.
-        var surfaces = items.Where(i => SurfaceValue.IsSurface(i.Shape)).ToList();
-        if (shape is not Part && meshItems.Count == 0 && surfaces.Count == 0)
+        var exact = ShapeExport.IsExact(format);
+        var alone = shape is not Part && meshItems.Count == 0 && !items.Any(i => SurfaceValue.IsSurface(i.Shape));
+        // The bodies hidden in the view, by the shapes themselves: the view's own list, for the same results, where a sketch
+        // and a curve have an eye as a solid has. Sketches alone need it only for an exact file, as no mesh is made of them.
+        var hidden = withHidden || (alone && (!exact || s.View.HiddenBodies.Count == 0))
+            ? [] : Hidden(s, format, node).ToList();
+        if (alone && hidden.Count == 0)
         {
             return new ExportTarget(id, what, shape, []) { Notes = Suppressed(s) };
         }
 
-        // The bodies hidden in the view, by the solids themselves: the view's own list, for the same results.
-        var hidden = withHidden ? [] : Hidden(s, format, node).Select(b => b.Solid).ToList();
         var bodies = new List<ExportBody>();
         var meshes = new List<ExportMesh>();
         var left = new List<string>();
+        var hiddenHeld = false; // whether any left out is what the format can be made of: a curve alone never is
         var unnamed = new List<string>();
         var flat = new List<ExportBeside>();
-        var thin = new List<ExportBeside>();
+        var outlines = new List<(string Name, bool Sketch, bool Hidden)>(); // the sketches and curves, hidden or not: no mesh file holds one either way
+        var thin = new List<ExportBeside>(); // the surfaces likewise: for an exact file those shown, for a mesh file all, as it holds none
+        var thinHidden = false;
         // Each body's place among all of them, hidden ones too, which gives a glTF's body its colour from the view's palette,
         // so hiding one body doesn't change the colour of another beside it.
         var place = 0;
@@ -256,9 +268,10 @@ public static class Exports
             if (MeshValue.Of(item.Shape) is { } mesh)
             {
                 var colour = Colour(place++);
-                if (hidden.Any(h => h.IsSame(BodyMap.Of(item.Shape).Solids[0])))
+                if (IsHidden(hidden, items, item, BodyMap.Of(item.Shape).Solids[0]))
                 {
                     left.Add(label);
+                    hiddenHeld = true;
                     continue;
                 }
 
@@ -275,10 +288,12 @@ public static class Exports
             if (SurfaceValue.IsSurface(item.Shape))
             {
                 place++;
-                if (hidden.Any(h => h.IsSame(BodyMap.Of(item.Shape).Solids[0])))
+                var off = IsHidden(hidden, items, item, BodyMap.Of(item.Shape).Solids[0]);
+                thinHidden |= off;
+                if (off && exact)
                 {
                     left.Add(label);
-                    surfaces.Remove(item);
+                    hiddenHeld = true;
                 }
                 else
                 {
@@ -290,7 +305,25 @@ public static class Exports
 
             if (item.Shape is not Part)
             {
-                flat.Add(new ExportBeside(label, item.Shape));
+                var off = IsHidden(hidden, items, item, item.Shape.Shape);
+                outlines.Add((label, item.Shape is Sketch, off));
+                // With nothing drawn in it yet there is nothing to write, or to say was left out. Points alone (hole centres) are
+                // something: they have no edges, and a STEP holds them.
+                if (item.Shape.IsEmpty || (item.Shape.Edges().Count == 0 && item.Shape.Vertices().Count == 0))
+                {
+                    continue;
+                }
+
+                if (!off)
+                {
+                    flat.Add(new ExportBeside(label, item.Shape));
+                }
+                else if (exact)
+                {
+                    left.Add(label);
+                    hiddenHeld |= item.Shape is Sketch;
+                }
+
                 continue;
             }
 
@@ -300,9 +333,10 @@ public static class Exports
             {
                 var colour = Colour(place++);
                 var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
-                if (hidden.Any(h => h.IsSame(map.Solids[i])))
+                if (IsHidden(hidden, items, item, map.Solids[i]))
                 {
                     left.Add(name);
+                    hiddenHeld = true;
                     continue;
                 }
 
@@ -315,9 +349,9 @@ public static class Exports
             }
         }
 
-        if (shape is not Part && meshes.Count == 0 && surfaces.Count == 0 && !(shape is Sketch && meshItems.Count == 0))
+        if (shape is not Part && meshes.Count + flat.Count + thin.Count == 0 && left.Count > 0)
         {
-            throw new ShapeExportException($"Every body of {what} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
+            throw new ShapeExportException($"Every body of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
             {
                 Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
             };
@@ -335,12 +369,14 @@ public static class Exports
 
         // A sketch or curves beside what is printed: a mesh format holds what has a volume, so they are left out, said
         // (a STEP or a BREP holds them, and writes them).
-        if (flat.Count > 0 && ShapeExport.IsMesh(format))
+        if (outlines.Count > 0 && ShapeExport.IsMesh(format))
         {
             notes.Add(new Notice("swarf.export-sketch-left-out",
-                                 $"{(flat.Count == 1 ? "A sketch or curve" : $"{flat.Count} sketches or curves")} ({string.Join(", ", flat.Select(f => f.Name))}) {(flat.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume{(ShapeExport.IsForPrinting(format) ? " to print" : "")}.")
+                                 $"{(outlines.Count == 1 ? "A sketch or curve" : $"{outlines.Count} sketches or curves")} ({string.Join(", ", outlines.Select(o => o.Name))}) {(outlines.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume{(ShapeExport.IsForPrinting(format) ? " to print" : "")}.")
             {
-                Try = "Export as STEP to have them with the rest, or as SVG or DXF for a cutter.",
+                // A STEP leaves a hidden one out too, and SVG and DXF are written from a sketch.
+                Try = (outlines.Any(o => o.Hidden) ? "Show what is hidden, and export as STEP to have them with the rest" : "Export as STEP to have them with the rest") +
+                      (outlines.Any(o => o.Sketch) ? ", or export a sketch as SVG or DXF for a cutter." : "."),
             });
         }
 
@@ -349,7 +385,7 @@ public static class Exports
             notes.Add(new Notice("swarf.export-surface-left-out",
                                  $"{(thin.Count == 1 ? "A surface" : $"{thin.Count} surfaces")} ({string.Join(", ", thin.Select(f => f.Name))}) {(thin.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume{(ShapeExport.IsForPrinting(format) ? " to print" : "")}, and a surface has none.")
             {
-                Try = ShapeExport.InsteadOfSurface,
+                Try = thinHidden ? "Show what is hidden, and thicken it and export the solid that makes, or export as STEP or BREP, which hold surfaces." : ShapeExport.InsteadOfSurface,
             });
         }
 
@@ -369,17 +405,22 @@ public static class Exports
         // drawn, said.
         var print = s.Graph.Settings.Print;
         var turnWanted = print.Face is not null && print.TurnExports && !asDrawn;
-        if (turnWanted && shape is not Part && meshes.Count > 0)
+        var noSolid = shape is not Part || bodies.Count == 0;
+        if (turnWanted && noSolid && (shape is Part || meshes.Count > 0))
         {
-            // Meshes alone have no face of a solid to put on the bed: as drawn, said, never a turn of another part's.
+            // With no solid written there is no face to put on the bed: as drawn, said, never a turn of another part's.
+            var why = shape is Part && shape.Solids().Count > 0 ? "every solid in it is hidden in the view"
+                : "there is no solid in it" + (flat.Count + thin.Count == 0 ? ", only imported meshes" : "");
             notes.Add(new Notice("swarf.export-not-turned",
-                                 "Not turned for printing: there is no solid in it, only imported meshes, and the face chosen for the bed is a solid's, so there is no face of it to put down. It was written as drawn, its Z up.")
+                                 $"Not turned for printing: {why}, and the face chosen for the bed is a solid's, so there is no face of it to put down. It was written as drawn, its Z up.")
             {
-                Try = "Export as drawn, or make a solid of the mesh (Mesh to solid) and put one of its faces on the bed.",
+                Try = shape is Part && shape.Solids().Count > 0 ? "Show the solid whose face is on the bed and export again, or export as drawn."
+                    : meshes.Count == 0 ? "Export as drawn."
+                    : "Export as drawn, or make a solid of the mesh (Mesh to solid) and put one of its faces on the bed.",
             });
         }
 
-        if (turnWanted && shape is Part)
+        if (turnWanted && !noSolid)
         {
             var wayUp = PrintFace.Of(s, id, shape);
             notes.AddRange(wayUp.Warnings); // none within an export's own taking, which says them with the rest
@@ -389,7 +430,7 @@ public static class Exports
                 {
                     Try = "Pick the face to print on and choose Put on the bed again, or, if the face found now is right, Remember the face on the bed in Print checks.",
                 });
-                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = thin, Flat = flat };
+                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = thin, Flat = flat, HiddenHeld = hiddenHeld };
             }
 
             // The turn is the writer's to make (ShapeExport): a mesh is made as drawn and its points moved, so it is the
@@ -398,14 +439,14 @@ public static class Exports
             var n = shape.Faces()[wayUp.Face!.Value].NormalAt();
             var turning = PrintGeometry.TurningExactly((n.X, n.Y, n.Z));
             notes.Add(new Notice("swarf.export-turned-for-print",
-                                 $"Turned for printing: {wayUp.Said}{(wayUp.Above > PrintGeometry.OnBed ? "" : ", resting on the bed")}, as the document's print orientation says, {(ShapeExport.IsForPrinting(format) ? "so the slicer gets it the way up it was checked" : "the way up it was checked")}.")
+                                 $"Turned for printing: {wayUp.Said}{(wayUp.Above > PrintGeometry.OnBed ? "" : $", the {(bodies.Count == 1 ? "solid" : "solids")} resting on the bed")}, as the document's print orientation says, {(ShapeExport.IsForPrinting(format) ? "so the slicer gets it the way up it was checked" : "the way up it was checked")}.")
             {
                 Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });
-            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes, Surfaces = thin, Flat = flat };
+            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes, Surfaces = thin, Flat = flat, HiddenHeld = hiddenHeld };
         }
 
-        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = thin, Flat = flat };
+        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = thin, Flat = flat, HiddenHeld = hiddenHeld };
     }
 
     /// <summary>

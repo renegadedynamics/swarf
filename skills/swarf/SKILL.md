@@ -374,7 +374,9 @@ radius left = 8 mm                            # or a value written here
   plane: a new one's goes through the middle of the solid; or `faces(@drum: …)`, one flat face for its whole plane, or a curved
   face or several that join edge to edge, cut along where they are and reaching right through the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
-  Symmetric; or `To one side`, every face the way the axis `towards` points, Z unless given, or `To the other side`, against it).
+  Symmetric; or `To one side`, every face the way the axis `towards` points, Z unless given, or `To the other side`, against it;
+  faces that meet at a corner leave a gap outside it, `swarf.thicken-corner-open`: fillet the corner first, and
+  thicken its round face too).
 - **Shapes from sketches:** `sketch.round-corners` (radius) and `sketch.chamfer-corners` (length) do every corner;
   `sketch.full-round` (`edge`: one edge of a sketch, by a selector; `hollow` scoops it) rounds an end right across;
   `sketch.hull` goes round everything in the sketch, points too; `sketch.line-to-shape` (width, the whole of it; `corners`
