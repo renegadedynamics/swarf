@@ -233,6 +233,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.FaceRules.cs", "FaceRules", "Swarf's rules for a Split by faces, and a Thicken of faces to one side (C9).");
         }
 
+        // Part of a sphere (docs/kerf-features.md, step 4).
+        if (Calls("PartTurns."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.PartTurns.cs", "PartTurns", "Part of a sphere, its axis kept on Z (C9).");
+        }
+
         // Threads (phase 3): their form, the tool that cuts them and its checks, Swarf's own code.
         if (Calls("Threads."))
         {
@@ -437,7 +443,7 @@ public static class CSharpExport
     /// program names may share (a test holds it).</summary>
     public static readonly IReadOnlyList<string> HelperClasses =
     [
-        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "FaceRules", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
+        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
         "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 

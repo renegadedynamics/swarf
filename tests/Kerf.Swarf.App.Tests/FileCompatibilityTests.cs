@@ -1225,6 +1225,14 @@ public sealed class FileCompatibilityTests
                 ("direction", Choice("one-side")), ("towards", new Literal(AxisValue.Named("Z")!)), ("result", Choice("new")))));
         }
 
+        // Part of a turn of each round primitive, and a dome (docs/kerf-features.md, step 4).
+        foreach (var op in new[] { "part.cylinder", "part.sphere", "part.cone", "part.torus" })
+        {
+            yield return ($"{op[5..]}-part-turn", Graph.Of(N(op, ("angle", new Literal(new NumberValue(120, Dimension.Angle))))));
+        }
+
+        yield return ("sphere-dome", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from", new Literal(new NumberValue(0, Dimension.Angle))))));
+
         foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
         {
             yield return ($"{op[5..]}-centred", Graph.Of(N(op, ("align", Choice("centre")))));
@@ -1766,6 +1774,9 @@ public sealed class FileCompatibilityTests
             yield return ("thicken-with-no-side", Graph.Of(box, N("op.thicken", ("faces", Sel.Faces(Ref(box), ".GroupBy(Axis.X).Last()")), ("thickness", Mm(2)),
                 ("direction", new Literal(new ChoiceValue("one-side"))), ("result", new Literal(new ChoiceValue("new"))))));
         }
+
+        // A sphere with nothing between its latitudes (docs/kerf-features.md, step 4).
+        yield return ("sphere-between-no-latitudes", Graph.Of(N("part.sphere", ("diameter", Mm(20)), ("from", Deg(45)), ("to", Deg(10)))));
 
         {
             var box = Box();

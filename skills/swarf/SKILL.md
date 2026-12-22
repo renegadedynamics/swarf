@@ -342,7 +342,8 @@ radius left = 8 mm                            # or a value written here
 - **Solids:** `part.box`, `part.cylinder` (diameter, height), `part.sphere` (diameter), `part.cone` (diameter at the
   bottom, tip: the diameter at the top, 0 for a point), `part.torus` (diameter: the outside diameter, as callipers
   measure it; tube: the tube's diameter, less than half the outside), `part.wedge` (a ramp: length, width, height, top
-  length from the -X end), each with `align` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
+  length from the -X end), each with `align` (`base`, standing on XY, or `centre`);
+  the round ones take `angle`, less than 360° for part of a turn from +X, the axis still on Z, and a sphere `from` and `to`, latitudes (0° to 90° is a dome); `op.move`, `op.rotate` (a solid or
   a sketch); `op.place-against` (a solid placed against another by a face of each: `face`, a selector of one face of the
   solid to move, which names it; `against`, a selector of one face of the other solid; `how` `on` (faces together,
   centre on centre: a lid on a box), `flush` (faces level, moved only along the normal) or `axes` (two round faces'

@@ -24,10 +24,10 @@ public static class PaletteSynonyms
 
         // ----- Primitives
         ["part.box"] = ["cube", "cuboid", "block", "rectangular prism", "brick"],
-        ["part.cylinder"] = ["rod", "disc", "disk", "puck", "post"],
-        ["part.sphere"] = ["ball", "globe", "dome"],
+        ["part.cylinder"] = ["rod", "disc", "disk", "puck", "post", "wedge of a cylinder", "sector", "pie slice", "half cylinder"],
+        ["part.sphere"] = ["ball", "globe", "dome", "hemisphere", "half sphere"],
         ["part.cone"] = ["frustum", "pointed"],
-        ["part.torus"] = ["ring", "donut", "doughnut", "o-ring"],
+        ["part.torus"] = ["ring", "donut", "doughnut", "o-ring", "bend", "elbow"],
         ["part.wedge"] = ["ramp", "triangular prism", "prism", "slope"],
 
         // ----- Placing

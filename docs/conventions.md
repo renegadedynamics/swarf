@@ -8426,6 +8426,15 @@ negative and an axis is never reversed. Here, unlike an Extrude's slant, which w
 is what is asked. Kerf turns each face by its normal at one point, so a face lying along the axis, or one that curves so
 far round that it faces both ways, would go a way nobody chose: it is `swarf.thicken-no-side`, naming the face.
 
+*Proposed* (22 December 2026, step 4 of `docs/kerf-features.md`): **the round primitives can be part of a turn.** Cylinder,
+Cone, Sphere and Torus have an **Angle** (`angle`, tucked, 360° by default, more than 0), anticlockwise from +X seen from
+above; a Sphere has also **From latitude** (`from`) and **To latitude** (`to`), -90° and 90° by default, the second the
+larger or it is `swarf.sphere-latitudes`. **The axis stays on Z**, where the whole one's is, whatever the angle: Kerf
+would centre part of one by its box, which moves its axis as the angle changes, so Swarf doesn't. Up and down, Base and
+Centre put it where the whole one goes, but that part of a sphere stands by its own lowest point with Base, and with
+Centre keeps the whole ball's middle at the origin. Whole, each is made and exported exactly as before. The angle's ring in the view is shown on request while it is whole. A Torus's tube can't be part
+of a circle: Kerf offers it, and a Revolve of a sketched arc does it.
+
 **C22. Features join, cut or intersect in their own row.** *Settled* (owner, 16 November 2026; proposed by Claude
 the same day). Extrude, Extrude sketch and Revolve take a **Result**: New solid, Join, Cut or Intersect. They also take a
 **Target**: the solid to combine with, used only when the result isn't a new solid. Loft, Sweep, Thicken, Mirror and

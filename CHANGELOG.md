@@ -17,6 +17,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Thicken: To one side.** A new Direction that sends every face the same way, the way its **Towards** axis points,
   whichever way each face points; **To the other side** sends them against it. A face with no one side that way (one lying along it, or a cylinder's whole side) is an
   error naming it.
+- **Part of a turn:** Cylinder, Cone, Sphere and Torus have an **Angle** under More options, 360° by default: 90° is a
+  quarter, its axis still on Z. A Sphere also has **From latitude** and **To latitude**: 0° to 90° is a dome.
 
 ## 0.12.0 (not yet released)
 

@@ -67,7 +67,8 @@ public static class McpTools
         extent=symmetric goes half the distance each way. A Box, Cylinder, Sphere, Cone, Torus or Wedge stands on the
         XY plane, centred over the origin; align=centre centres it on the origin, as for a tool that goes right
         through a part. Round ones are sized by diameter, as callipers measure them: a Cylinder's diameter, a Cone's
-        diameter (at the bottom) and tip, a Torus's diameter (outside) and tube. A new Split's plane goes through the
+        diameter (at the bottom) and tip, a Torus's diameter (outside) and tube; each takes
+        an angle under 360° for part of one, and a Sphere latitudes, from and to (0° to 90° is a dome). A new Split's plane goes through the
         middle of the solid; it also takes a curved face, or several that join, and cuts along them (Top is the side they face). An old operation or parameter name (Union all, op.extrude-sketch, a Cylinder's radius) is
         refused naming what replaced it. A result that may not be what you meant warns, by code: read every warning in
         the reply (a cut into pieces, a split or a mirror that changes nothing, an item of a list that missed). An if,
