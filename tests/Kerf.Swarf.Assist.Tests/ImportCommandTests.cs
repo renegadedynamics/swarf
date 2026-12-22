@@ -245,6 +245,14 @@ public sealed class ImportCommandTests : IDisposable
         var glb = await Program.Run(["import", back, File("plate.glb")], Data);
         Assert.Contains("40 × 20 × 5 mm", glb, StringComparison.Ordinal);
         Assert.DoesNotContain("WARNING", glb, StringComparison.Ordinal);
+        // A BREP's note of its unit and a glTF's of its colours ask nothing: never "not checked yet", which leads to a selection to remember.
+        foreach (var said in new[] { await Program.Run(["show", back], Data), await Program.Run(["check", back], Data) })
+        {
+            Assert.Contains("NOTES 2: nothing wrong, said for you to know (", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("not checked yet", said, StringComparison.Ordinal);
+            Assert.DoesNotContain("remember", said, StringComparison.Ordinal);
+        }
+
         // Units are an STL's alone; a BREP isn't said to say its size, as it says none.
         var refused = await Assert.ThrowsAsync<AssistException>(() => Program.Run(["import", back, File("plate.brep"), "--units", "in"], Data));
         Assert.Contains("a BREP is always read as millimetres", refused.Message, StringComparison.Ordinal);

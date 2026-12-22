@@ -442,7 +442,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         string Named(NodeId id) => s.Graph.Find(id) is { } found ? $"{Addresses.Of(Graph, id)}{(found.Node.Name is { } n ? $" ({n})" : "")}" : id.ToString();
         foreach (var problem in Problems.Of(s).Items)
         {
-            // A note (C14: not checked yet), never a warning or an error, and folded where there are several.
+            // A note (C14: not checked yet; or a BREP's unit, say), never a warning or an error, and folded where there are several.
             if (problem.Kind == ProblemKind.Note)
             {
                 text.AppendLine(CultureInfo.InvariantCulture, $"NOTE at {Named(problem.Node)}: {problem.Message} ({problem.Code})");
@@ -636,8 +636,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                   $"{string.Join(", ", problems.OffWith.Select(id => Addresses.Of(Graph, id)))}.") +
               (problems.Suppressed.Count == 1 ? " The model is worked out without it; `suppress NODE off` switches it back on."
                   : " The model is worked out without them; `suppress NODE off` switches one back on.");
-        // Notes (C14): what was remembered as a call or a pass was made and not yet looked at, never counted as warnings.
-        var notes = problems.Notes == 0 ? "" : $" NOTES {problems.Notes}: not checked yet ({string.Join("; ", problems.Items.Where(p => p.Kind == ProblemKind.Note).Take(6).Select(p => $"{Addresses.Of(Graph, p.Node)}{(Graph.Find(p.Node)?.Node.Name is { } nn ? $" ({nn})" : "")}"))}); look, then `remember` there.";
+        // Notes, never counted as warnings. What was remembered as a call or a pass was made and not yet looked at (C14) is
+        // looked at and remembered; any other (a BREP's unit, a glTF's colours) asks nothing, and check says it in full.
+        string At(IEnumerable<Problem> those) => string.Join("; ", those.Select(p => p.Node).Distinct().Take(6).Select(id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } nn ? $" ({nn})" : "")}"));
+        var noted = problems.Items.Where(p => p.Kind == ProblemKind.Note).ToList();
+        var unchecked_ = noted.Where(p => (p.OwnCode ?? p.Code) == BuiltIn.SelectionNotChecked).ToList();
+        var others = noted.Except(unchecked_).ToList();
+        var notes = (unchecked_.Count == 0 ? "" : $" NOTES {unchecked_.Count}: not checked yet ({At(unchecked_)}); look, then `remember` there.") +
+                    (others.Count == 0 ? "" : $" NOTES {others.Count}: nothing wrong, said for you to know ({At(others)}); `check` says {(others.Count == 1 ? "it" : "them")}.");
         return $"{status}{notes}{result}{off}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
     }
 
