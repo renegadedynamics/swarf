@@ -41,6 +41,8 @@
     ],
     "warnings": [
       "swarf.sweep-strays",
+      "swarf.sweep-strays",
+      "swarf.sweep-strays",
       "swarf.sweep-strays"
     ]
   }
