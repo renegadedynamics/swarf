@@ -39,7 +39,9 @@ public sealed class StepBesideSolidsTests
         "plate" => Drawn("plate", Square),
         "disc" => Drawn("disc", "circle c (0, 0) 5"),
         "blank" => Make(Flow.Sketch).WithName("blank"), // nothing drawn in it yet
+        "holes" => Drawn("holes", "point p (3, 3)\npoint q (30, 3)"), // points alone, as hole centres are: no edges
         "lump" => Make(BuiltIn.ImportMeshId, ("file", new Literal(ImportFiles.Embedded("lump.stl", Tetrahedron())))).WithName("lump"),
+        "wire2" => Make("curve.helix").WithName("wire2"),
         _ => Make("curve.helix").WithName("wire"), // 16 mm across, 20 mm tall
     };
 
@@ -196,6 +198,8 @@ public sealed class StepBesideSolidsTests
     [InlineData("one blank", "one", ShapeFormat.Step, "swarf.export-all-hidden", "Every body")]
     [InlineData("plate blank", "plate", ShapeFormat.Step, "swarf.export-all-hidden", "Every body")]
     [InlineData("wire", "", ShapeFormat.Step, "swarf.export-not-a-solid", "curves only")]
+    [InlineData("wire wire2", "wire2", ShapeFormat.Step, "swarf.export-not-a-solid", "curves only")] // showing it would be no way out
+    [InlineData("holes wire", "holes", ShapeFormat.Step, "swarf.export-all-hidden", "Every solid, mesh or sketch")]
     [InlineData("plate wire", "", ShapeFormat.Stl, "swarf.export-not-a-solid", "sketches or curves, not solids")]
     public async Task With_nothing_shown_that_the_file_holds_it_is_refused_in_true_words(string items, string hide, ShapeFormat format, string code, string words)
     {
@@ -204,6 +208,25 @@ public sealed class StepBesideSolidsTests
         Assert.Equal(code, refused.Code);
         Assert.Contains(words, refused.Message, StringComparison.Ordinal);
         Assert.Equal(code == "swarf.export-all-hidden", refused.Try?.Contains("Show all", StringComparison.Ordinal) ?? false);
+    }
+
+    // Points alone (hole centres) have no edges, and are still something drawn: a STEP holds them where they are shown.
+    [Theory]
+    [InlineData("one holes", "", 1, 2)]
+    [InlineData("one two holes", "one", 1, 2)]
+    [InlineData("one holes", "holes", 1, 0)]
+    [InlineData("one holes", "one", 0, 2)]
+    [InlineData("one holes blank", "blank", 1, 2)]
+    public async Task A_sketch_of_points_alone_is_written_where_shown_and_said_where_hidden(string items, string hide, int solids, int points)
+    {
+        var hidden = hide.Split(' ', StringSplitOptions.RemoveEmptyEntries).Except(["blank"]).ToArray();
+        foreach (var state in new[] { await Listed(items), await Turned(await Listed(items)) })
+        {
+            var file = Exports.Write(Hide(state, hide), ShapeFormat.Step, cancellationToken: Token);
+            var read = Read(file);
+            Assert.Equal((solids, (8 * solids) + points), (read.Solids().Count, read.Vertices().Count));
+            Said(file, hidden);
+        }
     }
 
     // A sketch, or a solid, and a step after it switched off, which hands the very same one on: two bodies, each its own eye.

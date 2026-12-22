@@ -234,6 +234,7 @@ public static class Exports
         var bodies = new List<ExportBody>();
         var meshes = new List<ExportMesh>();
         var left = new List<string>();
+        var hiddenHeld = false; // whether any left out is what the format can be made of: a curve alone never is
         var unnamed = new List<string>();
         var flat = new List<ExportBeside>();
         var outlines = new List<(string Name, bool Sketch, bool Hidden)>(); // the sketches and curves, hidden or not: no mesh file holds one either way
@@ -249,6 +250,7 @@ public static class Exports
                 if (IsHidden(hidden, items, item, BodyMap.Of(item.Shape).Solids[0]))
                 {
                     left.Add(label);
+                    hiddenHeld = true;
                     continue;
                 }
 
@@ -266,8 +268,9 @@ public static class Exports
             {
                 var off = IsHidden(hidden, items, item, item.Shape.Shape);
                 outlines.Add((label, item.Shape is Sketch, off));
-                // With nothing drawn in it yet there is nothing to write, or to say was left out.
-                if (item.Shape.IsEmpty || item.Shape.Edges().Count == 0)
+                // With nothing drawn in it yet there is nothing to write, or to say was left out. Points alone (hole centres) are
+                // something: they have no edges, and a STEP holds them.
+                if (item.Shape.IsEmpty || (item.Shape.Edges().Count == 0 && item.Shape.Vertices().Count == 0))
                 {
                     continue;
                 }
@@ -279,6 +282,7 @@ public static class Exports
                 else if (format == ShapeFormat.Step)
                 {
                     left.Add(label);
+                    hiddenHeld |= item.Shape is Sketch;
                 }
 
                 continue;
@@ -292,6 +296,7 @@ public static class Exports
                 if (IsHidden(hidden, items, item, map.Solids[i]))
                 {
                     left.Add(name);
+                    hiddenHeld = true;
                     continue;
                 }
 
@@ -375,7 +380,7 @@ public static class Exports
                 {
                     Try = "Pick the face to print on and choose Put on the bed again, or, if the face found now is right, Remember the face on the bed in Print checks.",
                 });
-                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Flat = flat };
+                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Flat = flat, HiddenHeld = hiddenHeld };
             }
 
             // The turn is the writer's to make (ShapeExport): a mesh is made as drawn and its points moved, so it is the
@@ -388,10 +393,10 @@ public static class Exports
             {
                 Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });
-            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes, Flat = flat };
+            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes, Flat = flat, HiddenHeld = hiddenHeld };
         }
 
-        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Flat = flat };
+        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Flat = flat, HiddenHeld = hiddenHeld };
     }
 
     /// <summary>

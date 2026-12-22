@@ -105,6 +105,10 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
     /// <see cref="Flat"/>, not the whole shape.</summary>
     public bool Partial { get; init; }
 
+    /// <summary>Whether anything hidden, and so left out, is what the format can be made of (a solid or a mesh; for a STEP a
+    /// sketch too, never a curve), so that showing it is a way out where nothing else can be written.</summary>
+    public bool HiddenHeld { get; init; }
+
     /// <summary>Whether the bodies are to be turned the way up they print (the document's print orientation), so the app
     /// can offer to export again as drawn.</summary>
     public bool Turned { get; init; }
@@ -367,7 +371,7 @@ public static class ShapeExport
             // Curves, or for a mesh file sketches too, are shown and the file can't be of them alone. Where something hidden
             // could have been in it, that is said, with the way out; else what is shown is all there is.
             var step = format == ShapeFormat.Step;
-            if (target.Flat.Count > 0 && target.Partial)
+            if (target.Flat.Count > 0 && target.HiddenHeld)
             {
                 throw new ShapeExportException($"Every {(step ? "solid, mesh or sketch" : "solid or mesh")} of {Lower(what)} is hidden in the view, and {TypeName(format)} needs one, so there's nothing to export.", "swarf.export-all-hidden")
                 {
