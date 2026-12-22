@@ -285,18 +285,26 @@ public static partial class BuiltIn
                 return points;
             }
 
-            var result = Kerf.Modeling.Operations.Fillet(sketch, sketch.Vertices(), i.Number("radius"));
+            Kerf.Result<Sketch> result;
+            try
+            {
+                result = Cornering.Rounded(sketch, i.Number("radius"));
+            }
+            catch (Refused refused)
+            {
+                return ErrorValue.Of(refused) with { Input = "sketch" };
+            }
+
             if (!result.TryGetValue(out var shape))
             {
                 return ErrorValue.From(result);
             }
 
-            // Kerf gives a sketch's fillet as a Sketch; anything else would be wrong to show as one.
             // Rounded where it lies, so its own plane is the sketch's (D10).
             // Kerf's warnings travel on its result alone (Kerf 0.10.0), so they are read from it.
-            return shape is Sketch s ? new SketchValue(s) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) } : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
+            return new SketchValue(shape) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) };
         },
-        Export = e => $"(Sketch)Warned.Kept(Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]})).Value",
+        Export = e => $"Warned.Kept(Cornering.Rounded({e["sketch"]}, {e["radius"]})).Value",
     };
 
     /// <summary>

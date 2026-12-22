@@ -26,6 +26,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Fixed
 
+- **Round corners keeps a hole made of two curves.** Kerf filled in a drop-shaped hole with one corner without a word. What
+  Round corners and Chamfer corners make is now checked against the sketch: such a hole is rounded rightly, and a wrong
+  result is an error, never shown.
 - **Every closed path takes regions metres across.** Kerf couldn't settle on a point inside one, and the node failed.
 
 ## 0.12.0 (not yet released)

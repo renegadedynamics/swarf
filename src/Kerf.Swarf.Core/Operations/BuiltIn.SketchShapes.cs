@@ -67,7 +67,7 @@ public static partial class BuiltIn
             Kerf.Result<Sketch> result;
             try
             {
-                result = Kerf.Modeling.Operations.Chamfer(sketch, SketchShapes.ToCut(sketch), i.Number("length"));
+                result = Cornering.Cut(sketch, i.Number("length"), SketchShapes.ToCut);
             }
             catch (Refused refused)
             {
@@ -79,7 +79,7 @@ public static partial class BuiltIn
                 ? new SketchValue(cut) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) }
                 : ErrorValue.From(result);
         },
-        Export = e => $"Warned.Kept(Chamfer({e["sketch"]}, SketchShapes.ToCut({e["sketch"]}), {e["length"]})).Value",
+        Export = e => $"Warned.Kept(Cornering.Cut({e["sketch"]}, {e["length"]}, SketchShapes.ToCut)).Value",
     };
 
     private static Operation Hull() => new()

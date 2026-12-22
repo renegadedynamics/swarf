@@ -9659,6 +9659,10 @@ sketch's plane (D10), and carries the sketch on (lead and base) where it is a ne
 
 - **Chamfer corners** is Round corners' twin: every corner, one length, the same refusals. A corner is where two
   curves meet at an angle; where one runs smoothly into the next (a slot's side into its end) neither does anything.
+- **What Round corners and Chamfer corners make is checked** (`Cornering`, C9), as Kerf 0.12.1 fills in a hole of two curves
+  with one corner between them and says nothing: as many faces and holes as before, an arc or a line across every corner,
+  and the length and the area changed by no more than those account for. A wrong answer is asked for again with the curves of
+  such an outline each in two halves, which Kerf gets right, and is **refused** if that is wrong too (`swarf.corners-wrong`).
 - **Trapezoid** is a starter, not a node, as the other plain shapes are: the same both sides, held so by a construction
   line up its middle, sized by `width`, `topWidth` and `height`. Sketch mode has no tool for one.
 - **Superellipse** is a node, as no constraint can hold a sketch to that curve. What Kerf draws is measured against the
