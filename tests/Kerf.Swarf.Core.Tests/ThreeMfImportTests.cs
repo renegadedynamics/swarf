@@ -80,7 +80,7 @@ public sealed class ThreeMfImportTests(ITestOutputHelper output)
     private static async Task<Value> Imported(byte[] bytes, string name = "part.3mf", string unit = "mm") =>
         await ImportTests.Imported(BuiltIn.ImportMeshId, name, bytes, ("unit", new Literal(new ChoiceValue(unit))));
 
-    private static ThreeMfModel Read(byte[] bytes, ThreeMfLimits? limits = null) => ThreeMfReader.Read(bytes, "part.3mf", Token, limits);
+    private static MeshFileModel Read(byte[] bytes, ThreeMfLimits? limits = null) => ThreeMfReader.Read(bytes, "part.3mf", Token, limits);
 
     private static ImportException Refused(byte[] bytes, ThreeMfLimits? limits = null) => Assert.Throws<ImportException>(() => Read(bytes, limits));
 

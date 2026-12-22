@@ -30,6 +30,10 @@ public static class ImportFiles
         [".fcstd"] = Operations.BuiltIn.ImportFreeCadId,
         [".stl"] = Operations.BuiltIn.ImportMeshId,
         [".3mf"] = Operations.BuiltIn.ImportMeshId,
+        [".glb"] = Operations.BuiltIn.ImportMeshId,
+        [".gltf"] = Operations.BuiltIn.ImportMeshId,
+        [".brep"] = Operations.BuiltIn.ImportBrepId,
+        [".brp"] = Operations.BuiltIn.ImportBrepId,
         [".svg"] = Operations.BuiltIn.ImportDrawingId,
         [".dxf"] = Operations.BuiltIn.ImportDrawingId,
         [".png"] = Operations.BuiltIn.ImportImageId,
@@ -43,7 +47,7 @@ public static class ImportFiles
         Kinds.GetValueOrDefault(System.IO.Path.GetExtension(fileName).ToLowerInvariant());
 
     /// <summary>The words for the kinds Swarf imports, for a message.</summary>
-    public const string KindsSaid = "STEP (.step, .stp), FreeCAD documents (.FCStd), STL (.stl), 3MF (.3mf), SVG (.svg), DXF (.dxf) and pictures to draw over (.png, .jpg)";
+    public const string KindsSaid = "STEP (.step, .stp), FreeCAD documents (.FCStd), BREP (.brep, .brp), STL (.stl), 3MF (.3mf), glTF (.glb, .gltf), SVG (.svg), DXF (.dxf) and pictures to draw over (.png, .jpg)";
 
     /// <summary>A file's hash as the document holds it: <c>sha256:</c> and 64 lower-case hexadecimal digits.</summary>
     public static string Hash(ReadOnlySpan<byte> bytes) => "sha256:" + Convert.ToHexStringLower(SHA256.HashData(bytes));
@@ -550,6 +554,9 @@ public sealed class ImportException(string code, string message, string? tryThis
 
     /// <summary>Swarf's own words for why (the message: never a parser's, which no import passes on).</summary>
     public string Words => Message;
+
+    /// <summary>Kerf's own words, where its reader refused the file; shown after Swarf's, as every error's detail is.</summary>
+    public string? Detail { get; init; }
 
     /// <summary>The whole of it as one line: the words, then what to try.</summary>
     public string Said => Try is null ? Message : $"{Message} {Try}";

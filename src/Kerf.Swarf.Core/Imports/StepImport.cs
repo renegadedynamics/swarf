@@ -165,39 +165,7 @@ public static class StepImport
                 $"{file.Name} is an assembly; its {(solids.Count == 1 ? "solid is" : $"{solids.Count} solids are")} imported where the assembly places them, as bodies of one result, and its structure isn't kept."));
         }
 
-        var invalid = solids.Select((s, i) => (s, i)).Where(x => !((Shape)x.s).IsValid).Select(x => x.i).ToList();
-        if (invalid.Count > 0)
-        {
-            warnings.Add(new Notice("swarf.import-step-invalid-solid",
-                $"{(invalid.Count == 1 ? $"Body {invalid[0] + 1} of {file.Name} isn't" : $"{invalid.Count} bodies of {file.Name} aren't")} a valid solid as read: a cut, a fillet or a hole on {(invalid.Count == 1 ? "it" : "them")} may fail, and {(invalid.Count == 1 ? "its" : "their")} volume may be wrong.")
-            {
-                Try = "Repair it in the program that made it and export it again.",
-            });
-        }
-
-        // Inside out is read from Kerf's usual volume; where Kerf can't confirm that (NIST's CTC-02 in its AP203 file with PMI,
-        // where the throw refused the whole file as one that "couldn't be read"), from its fixed rule, which gives a sign for
-        // any solid, and that is said with the warning.
-        var roughly = new List<int>();
-        double Signed(Solid solid, int i)
-        {
-            try
-            {
-                return ((Shape)solid).Volume;
-            }
-            catch (ModelingException e) when (e.Error.Code == MeasurementDiagnostics.AccuracyUnconfirmed)
-            {
-                roughly.Add(i);
-                return ((Shape)solid).IntegrateVolume(new MassOptions { Tolerance = 0 }).Value;
-            }
-        }
-
-        var inside = solids.Select((s, i) => (s, i)).Where(x => Signed(x.s, x.i) < 0).Select(x => x.i).ToList();
-        if (inside.Count > 0)
-        {
-            warnings.Add(new Notice("swarf.import-step-inside-out", $"{(inside.Count == 1 ? $"Body {inside[0] + 1} of {file.Name} is" : $"{inside.Count} bodies of {file.Name} are")} inside out (a negative volume)." +
-                                    (inside.Any(roughly.Contains) ? " Kerf couldn't confirm the volume, so its sign was read by Kerf's fixed rule." : "")));
-        }
+        warnings.AddRange(Unsound(file.Name, "swarf.import-step", solids, out _));
 
         // Each name the file gives as Swarf's names hold it (ImportNames, the one rule for names from a file), a change said.
         var renamed = new List<(string From, string To)>();
@@ -225,6 +193,52 @@ public static class StepImport
             BodyNames = names.Any(n => n is not null) ? names : [],
             Imported = unit is null ? $"{file.Name}, its unit not said (read as mm)" : $"{file.Name}, in {unit}{(unit == "millimetres" ? "" : ", converted to mm")}",
         };
+    }
+
+    /// <summary>
+    /// What is said of a file's solids that aren't sound: those Kerf finds invalid, and those inside out, by their place among
+    /// the bodies, as warnings under the import's own code (<c>swarf.import-step</c>, <c>swarf.import-brep</c>), and whether
+    /// every one is inside out, so the file holds no volume at all.
+    /// </summary>
+    internal static List<Notice> Unsound(string name, string code, IReadOnlyList<Solid> solids, out bool allInsideOut)
+    {
+        var warnings = new List<Notice>();
+        var invalid = solids.Select((s, i) => (s, i)).Where(x => !((Shape)x.s).IsValid).Select(x => x.i).ToList();
+        if (invalid.Count > 0)
+        {
+            warnings.Add(new Notice($"{code}-invalid-solid",
+                $"{(invalid.Count == 1 ? $"Body {invalid[0] + 1} of {name} isn't" : $"{invalid.Count} bodies of {name} aren't")} a valid solid as read: a cut, a fillet or a hole on {(invalid.Count == 1 ? "it" : "them")} may fail, and {(invalid.Count == 1 ? "its" : "their")} volume may be wrong.")
+            {
+                Try = "Repair it in the program that made it and export it again.",
+            });
+        }
+
+        // Inside out is read from Kerf's usual volume; where Kerf can't confirm that (NIST's CTC-02 in its AP203 file with PMI,
+        // where the throw refused the whole file as one that "couldn't be read"), from its fixed rule, which gives a sign for
+        // any solid, and that is said with the warning.
+        var roughly = new List<int>();
+        double Signed(Solid solid, int i)
+        {
+            try
+            {
+                return ((Shape)solid).Volume;
+            }
+            catch (ModelingException e) when (e.Error.Code == MeasurementDiagnostics.AccuracyUnconfirmed)
+            {
+                roughly.Add(i);
+                return ((Shape)solid).IntegrateVolume(new MassOptions { Tolerance = 0 }).Value;
+            }
+        }
+
+        var inside = solids.Select((s, i) => (s, i)).Where(x => Signed(x.s, x.i) < 0).Select(x => x.i).ToList();
+        if (inside.Count > 0)
+        {
+            warnings.Add(new Notice($"{code}-inside-out", $"{(inside.Count == 1 ? $"Body {inside[0] + 1} of {name} is" : $"{inside.Count} bodies of {name} are")} inside out (a negative volume)." +
+                                    (inside.Any(roughly.Contains) ? " Kerf couldn't confirm the volume, so its sign was read by Kerf's fixed rule." : "")));
+        }
+
+        allInsideOut = inside.Count == solids.Count;
+        return warnings;
     }
 
     // What was left out of a STEP file: its shapes that aren't solids, by kind, and whether it was an assembly.

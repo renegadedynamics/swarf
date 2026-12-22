@@ -14,6 +14,15 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   `swarf export FILE gltf` and the assistants' `export`.
 - **Export as BREP** (`.brep`), Open CASCADE's own exact format, for FreeCAD, build123d and CadQuery. It holds no unit,
   names or colours, and the export says so.
+- **Import BREP** (`.brep`, `.brp`): its solids, each a body, read as millimetres, with a note of the size read, as the
+  format says no unit.
+- **Import glTF** (`.glb`, or a `.gltf` that holds its own data) as a mesh, as a 3MF's: each part a body, named and
+  placed as the file's scene has it, turned Z up and converted from metres. Swarf warns where the size is unlikely for a
+  part, and refuses a file compressed or kept in several, saying how to export it instead.
+
+### Changed
+
+- An assistant's or the command line's import says a quiet note as `NOTE`, no longer as `WARNING`.
 
 ## 0.12.0 (not yet released)
 

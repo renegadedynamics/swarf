@@ -740,7 +740,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     /// <summary>
-    /// Imports a file the caller names (D19 of docs/format-4.md), as the app's Import does: STEP as solids, STL as a mesh,
+    /// Imports a file the caller names (D19 of docs/format-4.md), as the app's Import does: STEP and BREP as solids, STL, 3MF and glTF as a mesh,
     /// SVG or DXF as a sketch, by its kind; the node after <paramref name="after"/> or at the end, named after the file, one
     /// undo step. Only that file is read, by the rules every import reads by (<see cref="ImportFiles.ReadAt"/>: an ordinary
     /// file of a kind Swarf imports, within its size), and nothing it names is followed. Kept in the document up to
@@ -829,7 +829,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var result = workspace.State.ResultOf(added.Value);
         var warnings = result is ErrorValue failed
             ? $"\nERROR {failed.Message} ({failed.Code}){(failed.Try is { } et ? $"\n  Try: {et}" : "")}"
-            : string.Concat((result?.Warnings ?? []).Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
+            : string.Concat((result?.Warnings ?? []).Select(w => $"\n{(w.Note ? "NOTE" : "WARNING")} {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
         return $"{said}\n{report.TrimEnd()}{warnings}";
     }
 

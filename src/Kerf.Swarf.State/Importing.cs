@@ -111,7 +111,7 @@ public static class Importing
     /// <summary>The preference that remembers the unit last chosen for an STL, by key: the next import's default.</summary>
     public const string UnitsKey = "import.stl-units";
 
-    /// <summary>Whether a file's import asks its unit: an STL, which says none. A 3MF says its own.</summary>
+    /// <summary>Whether a file's import asks its unit: an STL, which says none. A 3MF says its own, and a glTF is always in metres.</summary>
     public static bool AsksUnits(string fileName) => fileName.EndsWith(".stl", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The unit last chosen for an STL on this machine, by key, or null where none has been (or the preference
@@ -245,7 +245,7 @@ public static class Importing
     /// <summary>The state with a node given another file (chosen again): of the same kind of import, one edit; refused for a
     /// file of another kind.</summary>
     /// <param name="units">An STL's unit as the maker answered, set with the file in the same edit; null leaves the
-    /// node's as it is.</param>
+    /// node's as it is, but lets go of an STL's where the new file has a unit of its own.</param>
     public static AppState Replace(AppState s, NodeId id, FileValue file, string? units = null)
     {
         if (s.Graph.Find(id)?.Node is not { } node)
@@ -262,6 +262,11 @@ public static class Importing
         if (units is not null)
         {
             changed = changed.WithArgument("unit", new Literal(new ChoiceValue(units)));
+        }
+        else if (MeshImport.HoldsBodies(file.Name) && node.Arguments.GetValueOrDefault("unit") is Literal && FileOf(node) is { } was && AsksUnits(was.Name))
+        {
+            // The unit was the maker's answer for the STL it held: a 3MF or a glTF has its own, so it isn't kept to be warned of.
+            changed = changed with { Arguments = changed.Arguments.Remove("unit") };
         }
 
         return Commands.Edit(s, s.Graph.Replace(changed), id);

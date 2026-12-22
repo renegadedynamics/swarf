@@ -322,7 +322,7 @@ public static class FreeCadDocument
     // distinct sub-shape (Kerf's TShape, so a shape listed in many places is counted
     // once, its counts used at each) is counted once from its own sub-shapes', hearing Cancel. Every sub-shape is taken
     // at no placement, so its children come with their own placements alone and nothing is composed.
-    private static FreeCadHeld FreeCadCountHeld(global::Kerf.Topology.Shape shape, System.Threading.CancellationToken token)
+    internal static FreeCadHeld FreeCadCountHeld(global::Kerf.Topology.Shape shape, System.Threading.CancellationToken token)
     {
         const long most = 1L << 60;
         static long Sum(long a, long b) => System.Math.Min(a + b, most);
@@ -397,7 +397,7 @@ public static class FreeCadDocument
     // of ten placed copies of a compound of ten copies of … a box is a few hundred bytes a level and holds ten to the power of
     // its depth. Swarf's walks over a shape (its solids found, each solid checked) cost what it holds, not what it weighs, so
     // it is counted first, linearly, each distinct sub-shape once. A count stops growing at 2^60, so never wraps.
-    private readonly record struct FreeCadHeld(long Parts, long Solids, long Loose);
+    internal readonly record struct FreeCadHeld(long Parts, long Solids, long Loose);
 
     // Kerf's code for data past one of its read limits, and for data it can't read as BREP.
     private const string FreeCadLimitExceeded = "exchange.limit-exceeded";

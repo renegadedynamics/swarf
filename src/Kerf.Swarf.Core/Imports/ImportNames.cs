@@ -19,7 +19,7 @@ public static class ImportNames
     public const int MaxLength = 80;
 
     /// <summary>The extensions of model files a slicer may leave on an object's name, dropped from its end.</summary>
-    public static System.Collections.Generic.IReadOnlyList<string> ModelExtensions { get; } = [".stl", ".obj", ".3mf", ".step", ".stp", ".iges", ".igs", ".amf", ".ply"];
+    public static System.Collections.Generic.IReadOnlyList<string> ModelExtensions { get; } = [".stl", ".obj", ".3mf", ".step", ".stp", ".iges", ".igs", ".amf", ".ply", ".glb", ".gltf", ".brep", ".brp"];
 
     /// <summary>How a name from a file was changed.</summary>
     [System.Flags]

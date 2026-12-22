@@ -2733,6 +2733,12 @@ document, undoable, and never a side effect of exporting.
   (some results by an ulp, as at drafts 36 to 38), and two added: `operations/import.freecad` and
   `imports/freecad-body-and-placed-part`.
 
+  *As built (22 December 2026, `feat/gltf-and-brep`, draft 40 as it stands; conventions.md C28, proposed):* **BREP** is a
+  node of its own operation, `import.brep` (**Import BREP**), taking `.brep` and `.brp`, with `file` as every import's and
+  nothing else. **glTF** is a kind of file `import.mesh` takes (`.glb`, `.gltf`), with no change to the node's form: its
+  `unit` is unused, as a 3MF's is, since glTF is always in metres. Two kept files are added, `imports/brep-plate-filleted`
+  and `imports/glb-two-bodies-made-solids`, with `operations/import.brep`.
+
   *Changed (4 December 2026, `feat/stl-units`, draft 36; conventions.md C28, the owner's ruling of 2 December 2026):*
   `import.mesh`'s `unit` has no default. Every STL import asks it, so a new node holds the answer, `{"choice": "mm"}`
   included; a node without `unit` is an STL whose unit nobody gave, read as millimetres and warned of. A file of

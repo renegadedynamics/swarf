@@ -276,7 +276,7 @@ public sealed partial class MainView
             new("Save as…", "File", Icons.Save, () => Ui.Observe(SaveAsync(true)), Command: "file.save-as"),
             // Imports (D19): the simple case is one action with nothing asked, or a file dropped on the window.
             new(ImportTitle, "File", Icons.FolderOpen, () => Ui.Observe(ImportAsync()),
-                Description: "Brings a file in at true size: STEP as solids (a supplier's motor), STL or 3MF as a mesh with a report of its health (a part from a " +
+                Description: "Brings a file in at true size: STEP or BREP as solids (a supplier's motor), STL, 3MF or glTF as a mesh with a report of its health (a part from a " +
                              "model site), SVG or DXF as a sketch to extrude (a logo, a laser file), a PNG or JPEG as a reference image to draw over. Or drop " +
                              "the file on the window. Kept in the document up to 2 MB, beside it by its path beyond.", Command: "file.import"),
             .. PictureCommands(),
@@ -840,7 +840,7 @@ public sealed partial class MainView
     /// the bed (PickActions), where it can be pointed at.
     /// </summary>
     /// <summary>The palette's Import…, by its title, which the synonyms and the absences name too.</summary>
-    public const string ImportTitle = "Import… (STEP, FreeCAD, STL, 3MF, SVG, DXF, PNG, JPEG)";
+    public const string ImportTitle = "Import… (STEP, FreeCAD, BREP, STL, 3MF, glTF, SVG, DXF, PNG, JPEG)";
 
     /// <summary>The palette's way to bring a picture in to draw over.</summary>
     public const string PictureTitle = "Reference image…";

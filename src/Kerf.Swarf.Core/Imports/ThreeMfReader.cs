@@ -68,9 +68,9 @@ public sealed record ThreeMfLimits
     public static ThreeMfLimits Default { get; } = new();
 }
 
-/// <summary>A 3MF's bodies as read: each object the build places, its triangles in millimetres, with its name; the unit
-/// the file states, in words; and what was left out or noticed, said.</summary>
-public sealed record ThreeMfModel(IReadOnlyList<(string Name, Triangles Mesh)> Bodies, string Unit, IReadOnlyList<Notice> Notes);
+/// <summary>A 3MF's or a glTF's bodies as read: each object the build or the scene places, its triangles in millimetres,
+/// with its name; the unit the file's numbers are in, in words; and what was left out or noticed, said.</summary>
+public sealed record MeshFileModel(IReadOnlyList<(string Name, Triangles Mesh)> Bodies, string Unit, IReadOnlyList<Notice> Notes);
 
 /// <summary>
 /// A 3MF file's meshes (3MF Core Specification 1.3; Kerf 0.9.0 reads none, request 37), on the path an STL takes: each
@@ -120,7 +120,7 @@ public static class ThreeMfReader
     /// boundary: anything else the reading throws (a damaged zip's directory, a part that ends early) is said as the file
     /// being damaged, with where; a cancellation is passed on.
     /// </summary>
-    public static ThreeMfModel Read(ReadOnlyMemory<byte> bytes, string fileName, CancellationToken cancellationToken = default, ThreeMfLimits? limits = null)
+    public static MeshFileModel Read(ReadOnlyMemory<byte> bytes, string fileName, CancellationToken cancellationToken = default, ThreeMfLimits? limits = null)
     {
         var reading = new Reading(bytes, fileName, limits ?? ThreeMfLimits.Default, cancellationToken);
         try
@@ -243,7 +243,7 @@ public static class ThreeMfReader
 
         private void LeftOut(string what, int count = 1) => _leftOut[what] = _leftOut.GetValueOrDefault(what) + count;
 
-        public ThreeMfModel Run()
+        public MeshFileModel Run()
         {
             // Before the zip's directory is read: how many entries it says it holds.
             switch (EntryCount(bytes.Span))
@@ -840,7 +840,7 @@ public static class ThreeMfReader
             return !(size > 0) || Math.Abs(Determinant(m)) <= 1e-9 * size;
         }
 
-        private ThreeMfModel Built()
+        private MeshFileModel Built()
         {
             // Every object a build item or a component names, read first from the parts that hold them (bounded as the
             // root is).
@@ -975,7 +975,7 @@ public static class ThreeMfReader
                     $"{_fileName}: left out, as Swarf reads a 3MF's triangles alone: {string.Join("; ", _leftOut.Select(kv => kv.Value == 1 ? kv.Key : Invariant($"{kv.Key} ({kv.Value:N0})")))}."));
             }
 
-            return new ThreeMfModel(bodies, Units[_unit ?? "millimeter"].Said, _notes);
+            return new MeshFileModel(bodies, Units[_unit ?? "millimeter"].Said, _notes);
         }
 
         // The package's files that hold no model Swarf read, said by what they are.
