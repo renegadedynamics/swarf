@@ -2399,8 +2399,8 @@ spike A; the first two replace the Kerf caveats below, which spike A found obsol
     the very same work (the same operation and inputs), and only that node's result waits: no command does.
   - *Not covered:* a step whose input is worked out again and comes out equal (a count rounded from the length being
     dragged) is asked for too late to be joined, so it is stopped and begun again, one at a time. So is the last figure
-    of a handle's drag as it is let go. Work for different inputs that can't be stopped still runs on beside the new, as
-    it always did.
+    of a handle's drag as it is let go, and a slow step in a function nobody calls, when an edit makes the main graph
+    work something out. Work for different inputs that can't be stopped still runs on beside the new, as it always did.
 - **On the desktop, Kerf's recommended runtime settings** (TieredPGO off, CallCountingDelayMs 0) **with the
   workstation garbage collector.** The server collector was faster in spike A, but Kerf's guide reports pauses of
   seconds on a machine other busy work shares, which a maker's desktop usually is.
