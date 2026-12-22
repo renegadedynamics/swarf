@@ -45,6 +45,11 @@ public static class Importing
         // The file set, its unit if given, and the node named after it, in the same step as the add: the step before is
         // what undo returns to.
         var made = added.Graph[id].WithArgument("file", new Literal(file));
+        if (Uses(registry, operation) is var (choice, option))
+        {
+            made = made.WithArgument(choice, new Literal(new ChoiceValue(option)));
+        }
+
         if (units is not null)
         {
             made = made.WithArgument("unit", new Literal(new ChoiceValue(units)));
@@ -65,7 +70,11 @@ public static class Importing
     /// quotes the file.
     /// </summary>
     public static ErrorValue? Unreadable(FileValue file, Registry registry, CancellationToken cancellationToken = default) =>
-        Read(file, registry, cancellationToken) as ErrorValue;
+        Unread(Read(file, registry, cancellationToken));
+
+    /// <summary>What of a file's <see cref="Read"/> says the file can't be read. A font without the letters of the words a new
+    /// Text starts with (one of symbols) was read, and the node says which it hasn't got.</summary>
+    public static ErrorValue? Unread(Value read) => read is ErrorValue error && error.Code != Kerf.Fonts.FontDiagnostics.MissingGlyph.Value ? error : null;
 
     /// <summary>
     /// A file's import worked out on its own, with every other input at its default (an STL's unit not given, so read as
@@ -81,6 +90,11 @@ public static class Importing
 
         var inputs = op.Parameters.Where(p => p.Name == "file" || p.Default is not null)
                        .ToDictionary(p => p.Name, p => p.Name == "file" ? file : p.Default!, StringComparer.Ordinal);
+        if (Uses(registry, id) is var (choice, option))
+        {
+            inputs[choice] = new ChoiceValue(option);
+        }
+
         using (Kerf.Cancellation.Use(cancellationToken))
         {
             try
@@ -90,6 +104,11 @@ public static class Importing
             catch (OperationCanceledException)
             {
                 throw;
+            }
+            catch (Exception e) when (e is Core.Refused || Core.KerfFaults.Threw(e) == Core.KerfThrew.Refusal && Core.KerfMarks.Refusal(e))
+            {
+                // Refused as a node's work is, by Swarf's rule or Kerf's marked failure (a font's): said as the node would say it.
+                return Explain.Value(op.Id, op.DisplayName, new Inputs(inputs), e is Core.Refused refused ? ErrorValue.Of(refused) : ErrorValue.From(Core.KerfMarks.DiagnosticOf(e)));
             }
             catch (Exception e) when (Core.KerfFaults.Threw(e, asWas: true) == Core.KerfThrew.Bug)
             {
@@ -206,6 +225,11 @@ public static class Importing
         var made = string.Join('_', name.ToString().Split('_', StringSplitOptions.RemoveEmptyEntries));
         return made.Length == 0 ? "imported" : char.IsDigit(made[0]) ? "file_" + made : made;
     }
+
+    // The choice that has an operation use its file, where it may do without one (a Text, whose font is a computer's by
+    // default): made with the file, or the file would be kept and never read.
+    private static (string Choice, string Option)? Uses(Registry registry, string operation) =>
+        registry.Find(operation)?.Parameter("file")?.OnlyWhen is { } when ? (when.Choice, when.Options[0]) : null;
 
     /// <summary>The file of an import node, or null.</summary>
     public static FileValue? FileOf(Node node) => node.Arguments.GetValueOrDefault("file") is Literal { Value: FileValue file } ? file : null;

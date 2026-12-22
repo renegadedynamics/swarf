@@ -1,0 +1,120 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "tzx7jiz7gj",
+      "operation": "sketch.drawn",
+      "arguments": {
+        "plane": {
+          "plane": "XZ"
+        }
+      },
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "ngfndpf8w9",
+              "name": "circle",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 20,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "xmt5g6rfc8",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "ngfndpf8w9"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "4ehv6vz5x7",
+              "name": "diameter",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "ngfndpf8w9"
+                },
+                "value": {
+                  "number": 40,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "exua5hnf3x",
+      "operation": "sketch.text",
+      "arguments": {
+        "text": {
+          "text": "Swarf"
+        },
+        "size": {
+          "number": 6,
+          "unit": "mm"
+        },
+        "lies": {
+          "choice": "path"
+        },
+        "across": {
+          "choice": "left"
+        },
+        "path": {
+          "node": "tzx7jiz7gj"
+        },
+        "sits": {
+          "choice": "astride"
+        },
+        "shift": {
+          "number": 3,
+          "unit": "mm"
+        },
+        "reverse": {
+          "boolean": true
+        }
+      }
+    }
+  ]
+}

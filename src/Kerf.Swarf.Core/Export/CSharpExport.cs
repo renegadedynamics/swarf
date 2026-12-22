@@ -295,6 +295,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Imports.MeshSolids.cs", "MeshSolids", "A mesh taken as the solid it bounds (C9, C28): Kerf's conversion, in the node's words.");
         }
 
+        // Text along a path or in a file's font: Swarf's own code. Before a pattern along a path's, whose reading of a path it uses.
+        if (Calls("Lettering."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Lettering.cs", "Lettering", "Swarf's rules for text along a path, and in a font from a file (C9).");
+        }
+
         // Pattern along a path's rules: Swarf's own code, as Swarf runs it.
         if (Calls("AlongAPath."))
         {
@@ -449,7 +455,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SketchShapes", "Sections", "Projections", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "Lettering", "AlongAPath", "SketchShapes", "Sections", "Projections", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1023,6 +1029,7 @@ public static class CSharpExport
             string Arg(string name) => Argument(operation, operation.Parameter(name)!, node.Arguments, context, nodes, index, where).Expression;
             var frame = operation.Id switch
             {
+                "sketch.text" when (node.Arguments.GetValueOrDefault("lies") as Literal)?.Value is ChoiceValue { Choice: "path" } => Of("path"),
                 "sketch.text" or "sketch.superellipse" or "sketch.section" or "sketch.project" => Arg("plane"),
                 "sketch.place" => Of("sketch") is { } f ? $"FramePlaced({f}, {Arg("plane")})" : null,
                 "op.move" => Of("shape") is { } f ? $"FrameMoved({f}, {Arg("by")})" : null,

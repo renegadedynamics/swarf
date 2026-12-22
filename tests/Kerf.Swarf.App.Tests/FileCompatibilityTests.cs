@@ -1270,6 +1270,15 @@ public sealed class FileCompatibilityTests
             yield return ("text-on-a-face", Graph.Of(plate, words, N("op.extrude", ("profile", Ref(words)), ("distance", Mm(1)), ("result", Choice("join")), ("target", Ref(plate)))));
         }
 
+        {
+            // A Text's other choices: under the inside of a circle, off its middle; and in a font the document holds.
+            var ring = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(40)).WithArgument("plane", new Literal(PlaneValue.Named("XZ")!));
+            yield return ("text-round-a-circle", Graph.Of(ring, N("sketch.text", ("text", new Literal(new TextValue("Swarf"))), ("size", Mm(6)), ("lies", Choice("path")),
+                ("path", Ref(ring)), ("across", Choice("left")), ("sits", Choice("astride")), ("shift", Mm(3)), ("reverse", new Literal(new BooleanValue(true))))));
+            yield return ("text-in-a-files-font", Graph.Of(N("sketch.text", ("text", new Literal(new TextValue("AI"))), ("source", Choice("file")),
+                ("file", new Literal(Core.Imports.ImportFiles.Embedded("tiny.ttf", TinyFont.Bytes()))), ("face", new Literal(new TextValue("Swarf Tiny Regular"))))));
+        }
+
         // Model edges (D11, F11b): a hole on the plate's top face held 10 mm in from its left and
         // front edges, cut through; and a ring on XY held concentric with a boss's top rim, a circle, extruded.
         {

@@ -444,7 +444,7 @@ public static class Explain
         // Text.
         new(["sketch.text"], ["font.missing-glyph"], _ => ("The font has no shape for some of the characters.", "Choose a font that has them, or leave them out.")),
         new(["sketch.text"], ["font.text-empty"], _ => ("The text has nothing to draw.", "Give it some letters.")),
-        new(["sketch.text"], ["font.*"], _ => ("The font can't be read.", "Choose another font.")),
+        new(["sketch.text"], ["font.*"], _ => ("The font can't be read.", "Choose another font: a .ttf, .otf or .ttc file whose letters are outlines.")),
 
         // A box Kerf couldn't measure to a usable size (Kerf 0.10.0-offline.24, its decision 5503, the owner's 1% rule):
         // only an enclosure, larger than the part by an amount nobody knows, which Kerf refuses to give as a box. Swarf reads
@@ -552,7 +552,7 @@ public static class Explain
         new([], ["modeling.curves-left-out"], c =>
             ($"Some curves enclose nothing and were left out of the {c.Noun}.", "Close the gap in the outline they belong to, or make them construction.")),
         new([], ["modeling.loop-touches-itself"], _ => ("An outline touches itself, so it bounds no single face.", "Draw it as two outlines, or use a Regions node.")),
-        new([], ["font.substituted"], _ => ("The font asked for isn't installed, so another was used.", "Choose a font that's installed.")),
+        new([], ["font.substituted"], _ => ("The font asked for isn't installed, or not in that style, so another was used.", "Choose a font and a style that are installed, or give the font's file.")),
         new([], ["modeling.no-history"], _ =>
             ("Swarf can't tell which operation made this shape, so what it made new selects nothing.", "Select by position or kind instead.")),
         new([], ["sketching.redundant"], c =>

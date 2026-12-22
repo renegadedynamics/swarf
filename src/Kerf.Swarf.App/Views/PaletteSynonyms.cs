@@ -71,7 +71,7 @@ public static class PaletteSynonyms
 
         // ----- Sketches
         ["sketch.drawn"] = ["draw", "drawing", "2d", "profile", "constrain", "constraint", "dimension", "parametric sketch"],
-        ["sketch.text"] = ["label", "letters", "lettering", "font", "words", "emboss", "engrave", "inscription", "logo"],
+        ["sketch.text"] = ["label", "letters", "lettering", "font", "words", "emboss", "engrave", "inscription", "logo", "text on a curve", "curved text", "text on a path", "text round a circle", "ttf", "otf", "font file"],
         ["op.offset"] = ["inset", "outset", "grow", "shrink", "outline", "offset sketch"],
         ["sketch.section"] = ["cross-section", "cross section", "slice as a sketch", "cut profile", "intersect with a plane"],
         ["sketch.project"] = ["projection", "silhouette", "shadow", "outline of a solid", "edges to sketch", "convert entities", "include geometry", "trace a solid"],
