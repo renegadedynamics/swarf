@@ -8462,9 +8462,27 @@ last, and can slant.**
   until none of its faces but the profile looks back. That test is the definition: a line along the way enters a solid only by a face
   that looks back, so with none but the profile, every line starts at the profile and is in the piece once. *Last* is the
   prism less what is reached the same way from its far end. The pieces must also hold the whole profile, and add up to the
-  prism. What Swarf can't make so is refused, naming the face (`swarf.next-not-judged`): a curved face that turns away
+  prism; the prism must end where the far end is looked for; and what lies beyond the solid must cover all of that end. What
+  Swarf can't make so is refused, naming the face (`swarf.next-not-judged`): a curved face that turns away
   from the profile part way across, and isn't a ball, a cylinder, a cone or a ring seen along its axis, whose outlines
-  are flat.
+  are flat. A Next refused so suggests the last face, which something part way along doesn't trouble.
+- **That a curved face doesn't look back is proved, not sampled** (`Overhangs`). Points on a grid find most overhangs, but a
+  small one falls between them, and was filled behind without a word. So where the points find none, the surface is bounded: seen along the
+  way it is a flat map of its parameters, which turns over where a determinant changes sign, and on each span between knots
+  that is a polynomial, never below its least Bernstein coefficient. A span is halved until the bound decides it, the one that may hide the
+  most first, and what lies outside the face's boundary is left out. This covers splines with weights or without, and extruded,
+  turned, round and offset surfaces. A ball's, a cylinder's and a cone's edges are bounded the same way against the
+  flat plane of its outline.
+  - It gives up after a **count** of pieces (20,000 a face), never a time, so every computer says the same.
+  - What it can't decide is given with the warning `swarf.up-to-unsure`, saying which face and how much of it might turn
+    back. So is a face that does look back on no more than a strip a thousandth of a millimetre wide, as a
+    fillet's side often does where it runs out into a wall. More than that is an overhang.
+- **Cutting shadows away has a time limit, Try for** (`try-for`, tucked: 20 seconds, 2 or 10 minutes, the same choice a Loft gives), as
+  Kerf's cuts of a few crossing tubes can go on for minutes and then fail. Out of time is `swarf.next-out-of-time`, which says
+  that nothing was found wrong, and names Try for. **The time decides whether there is an answer, never which**: a cut
+  stopped part way ends the node, and isn't taken as one that failed, after which another way would be tried. So a file
+  may be refused on a slow computer and built on a fast one, but never built differently. The choice is kept in the file, so a maker who needs longer
+  asks once. The limit is on these cuts alone: the Booleans every Next needs take what they take, as any Boolean does.
 - **Direction** (`direction`, tucked): **Straight** (`straight`), or **Slanted** (`slanted`) with **Along** (`along`, an
   axis, Z by default). The slant goes to the side the profile faces, whichever way the axis points, as an axis from an edge
   points by a rule and not by choice. The Distance is along the slant, and its sign, Symmetric, and a cut's going into the

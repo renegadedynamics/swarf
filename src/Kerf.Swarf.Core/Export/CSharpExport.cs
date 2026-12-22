@@ -227,6 +227,12 @@ public static class CSharpExport
                 "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
         }
 
+        // Whether a curved face turns back, which Up to the next face proves.
+        if (Calls("Overhangs."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Overhangs.cs", "Overhangs", "Whether a curved face turns back on itself, proved from its control points (C9).");
+        }
+
         // A Split, and a Thicken to one side (docs/kerf-features.md, steps 1 and 3).
         if (Calls("FaceRules."))
         {
@@ -443,7 +449,7 @@ public static class CSharpExport
     /// program names may share (a test holds it).</summary>
     public static readonly IReadOnlyList<string> HelperClasses =
     [
-        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
+        "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
         "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "Placing", "SwarfMesh", "MeshCheck", "MeshSolids", "SketchFaces", "Instance",
     ];
 

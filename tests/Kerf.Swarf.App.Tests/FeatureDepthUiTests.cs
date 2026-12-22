@@ -81,13 +81,24 @@ public sealed class FeatureDepthUiTests
         Assert.False(Present(view, "Edit.distance"));
         Assert.False(Present(view, "Source.face"));
 
-        // A taper given: shown in its place, and More options gone, as nothing else is tucked.
+        // A taper given: shown in its place, and More options holds the Direction alone.
         view.Store.Dispatch(s => Commands.SetArgument(s, extrusion, "extent", new Core.Graphs.Literal(new ChoiceValue("distance")), registry));
         view.Store.Dispatch(s => Commands.SetArgument(s, extrusion, "taper", new Core.Graphs.Literal(new NumberValue(5, Dimension.Angle)), registry));
         await Settle(view);
         Assert.True(Shown(view, "Edit.distance"));
         Assert.True(Shown(view, "Edit.taper"));
-        Assert.False(Present(view, "MoreOptions"));
+        Assert.True(Shown(view, "MoreOptions"));
+        Assert.False(Shown(view, "Edit.direction"));
+        Assert.False(Present(view, "Edit.try-for"));
+
+        // Up to the next face: how long to try for is there too, and no taper.
+        view.Store.Dispatch(s => Commands.SetArgument(s, extrusion, "extent", new Core.Graphs.Literal(new ChoiceValue(BuiltIn.UpToNextFace)), registry));
+        await Settle(view);
+        Assert.False(Present(view, "Edit.distance"));
+        view.GetVisualDescendants().OfType<Expander>().Single(e => e.Name == "MoreOptions").IsExpanded = true;
+        await Settle(view);
+        Assert.True(Shown(view, "Edit.direction"));
+        Assert.True(Shown(view, "Edit.try-for"));
     }
 
     [AvaloniaFact]

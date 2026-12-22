@@ -24,6 +24,7 @@
     <EmbeddedResource Include="Sketching/SketchDerived.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchDerived.cs" />
     <EmbeddedResource Include="Sketching/SketchFaces.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchFaces.cs" />
     <EmbeddedResource Include="Operations/FeatureDepth.cs" LogicalName="Kerf.Swarf.Core.Operations.FeatureDepth.cs" />
+    <EmbeddedResource Include="Operations/Overhangs.cs" LogicalName="Kerf.Swarf.Core.Operations.Overhangs.cs" />
     <EmbeddedResource Include="Operations/FaceRules.cs" LogicalName="Kerf.Swarf.Core.Operations.FaceRules.cs" />
     <EmbeddedResource Include="Operations/PartTurns.cs" LogicalName="Kerf.Swarf.Core.Operations.PartTurns.cs" />
     <EmbeddedResource Include="Operations/AlongAPath.cs" LogicalName="Kerf.Swarf.Core.Operations.AlongAPath.cs" />

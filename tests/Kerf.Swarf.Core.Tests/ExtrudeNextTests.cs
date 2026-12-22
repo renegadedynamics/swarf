@@ -16,6 +16,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// first leaves it, from inside), or to where its line leaves it for good, whatever stands in the way of only some of them.
 /// Every volume is worked out by hand, or from the boxes' own figures, and made in the graph and in the C# it exports.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(60, "Each case is cut in the graph and again in its code: 35 s in all, 1 min on a loaded machine (22 December 2026).")]
 public sealed class ExtrudeNextTests
 {
     private const string Next = BuiltIn.UpToNextFace, LastFace = BuiltIn.UpToLastFace;
@@ -182,6 +183,82 @@ public sealed class ExtrudeNextTests
         var error = ErrorOf(await Last(To(Next, Square(0), "new", Under(ring, upright, Moved(upright, 0, 0, 15)))));
         Assert.Equal(FeatureDepth.NextNotJudged, error.Code);
         Assert.Contains("overhangs what is behind it", error.Message, StringComparison.Ordinal);
+        Assert.Contains("choose Up to the last face", error.Try, StringComparison.Ordinal);
+        // Which the ring, part way along, doesn't trouble.
+        await Is(4200, LastFace, Square(0), Under(ring, upright, Moved(upright, 0, 0, 15)));
+        // Where it is the last that can't be judged, the last isn't the way out: the ring on top of the plate.
+        var last = ErrorOf(await Last(To(LastFace, Square(0), "new", Under(ring, upright, Moved(upright, 0, 0, 60)))));
+        Assert.Equal(FeatureDepth.NextNotJudged, last.Code);
+        Assert.DoesNotContain("Up to the last face", last.Try, StringComparison.Ordinal);
+    }
+
+    // A plate with a ball under it, as Kerf's own parts, and a square to go up to it from.
+    private static (IReadOnlyList<Face> Profile, Part Solid) PastABall() =>
+        ([new Kerf.Modeling.Rectangle(10, 10).Faces().Single()],
+            new Part(Placement.Translation(0, 0, 40) * new Kerf.Modeling.Box(60, 60, 4)).Add(new Part(Placement.Translation(0, 0, 15) * new Kerf.Modeling.Sphere(3))).Value);
+
+    [Fact]
+    public void Out_of_time_it_is_refused_saying_so_and_cancelled_it_is_cancelled()
+    {
+        var (profile, solid) = PastABall();
+        var refused = Assert.Throws<Refused>(() => FeatureDepth.UpToNext(profile, solid, false, false, out _, seconds: 0));
+        Assert.Equal(FeatureDepth.NextOutOfTime, refused.Code);
+        Assert.Contains("Try for", refused.Try, StringComparison.Ordinal);
+        // With time to spare, the time is no part of the answer.
+        var (some, more) = (FeatureDepth.UpToNext(profile, solid, false, false, out _, seconds: 60), FeatureDepth.UpToNext(profile, solid, false, false, out _, seconds: 600));
+        Assert.Equal(some.Volume, more.Volume);
+        // Nothing overhangs on the way to the last, so there is nothing to time.
+        Assert.Equal(4200, FeatureDepth.UpToNext(profile, solid, true, false, out _, seconds: 600).Volume, 5);
+
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        using (Kerf.Cancellation.Use(stopped.Token))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => FeatureDepth.UpToNext(profile, solid, false, false, out _, seconds: 0));
+        }
+    }
+
+    [Fact]
+    public async Task How_long_to_try_for_is_a_choice_the_code_keeps()
+    {
+        var ball = Ball(6);
+        var nodes = To(Next, Square(0), "new", Under(ball, Moved(ball, 0, 0, 15)));
+        Assert.DoesNotContain("seconds:", Export.CSharpExport.Export(Linked(nodes)), StringComparison.Ordinal);
+        nodes[^1] = nodes[^1].WithArgument("try-for", Choice("2-minutes"));
+        Assert.Contains(", seconds: 120", Export.CSharpExport.Export(Linked(nodes)), StringComparison.Ordinal);
+        Assert.Equal(3800 - Math.PI * 9 * 23 - 18 * Math.PI, PartOf(await Last(nodes)).Volume, 4);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_path_whose_far_end_isnt_where_it_should_be_is_refused(bool last)
+    {
+        // A way that isn't one long puts the end looked at past the path's: a line that meets nothing would go unseen there.
+        var (profile, solid) = PastABall();
+        var refused = Assert.Throws<Refused>(() => FeatureDepth.UpToNext(profile, solid, last, false, out _, new Vector3D(0, 0, 2)));
+        Assert.Equal(FeatureDepth.NextNotJudged, refused.Code);
+    }
+
+    [Fact]
+    public async Task A_free_form_side_is_met_where_it_is_and_surely()
+    {
+        // A waisted body, smooth through three circles, met from the side at its waist.
+        var (wide, narrow) = (Disc(10), Disc(5));
+        Node At(Node sketch, double height) => Node("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneOf("XY", height)));
+        var sections = Node("value.list").WithBlocks(Block.Of("items", [At(wide, 0), At(narrow, 10), At(wide, 20)]));
+        var body = Node("op.loft", ("sections", Ref(sections)), ("result", Choice("new")));
+        Node[] made = [wide, narrow, sections, body];
+        var profile = Rect(4, 4).WithArgument("plane", PlaneOf("YZ", 30));
+        // The profile's middle is at z = 0, so the body is brought down to it.
+        var lowered = Moved(body, 0, 0, -10);
+        Node[] solid = [.. made, lowered];
+        var next = await Last(To(Next, profile, "new", solid));
+        Assert.DoesNotContain(next.Warnings, w => w.Code == FeatureDepth.UpToUnsure);
+        // About 30 - (5 + z² / 20 - y² / 10) long, over the square: 25.07 mm.
+        Assert.InRange(PartOf(next).Volume, 16 * 25.0, 16 * 25.15);
+        // To the last, right through and out of the far side: a mirror image, so the two together are the whole 60 mm across.
+        Assert.Equal(16 * 60, PartOf(next).Volume + PartOf(await Last(To(LastFace, profile, "new", solid))).Volume, 3);
     }
 
     [Fact]

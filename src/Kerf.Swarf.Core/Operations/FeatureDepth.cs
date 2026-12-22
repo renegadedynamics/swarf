@@ -415,18 +415,24 @@ public static class FeatureDepth
     public static Part NoSolid() => throw new Refused(NextNeedsASolid, "There is no solid whose next or last face to go up to.",
         "Choose the solid to go up to for Of; or join, cut or intersect with a Target, whose faces it then goes up to.");
 
-    /// <summary>What <see cref="UpToUnsure"/> says of a next or a last face.</summary>
+    /// <summary>What <see cref="UpToUnsure"/> says of a next or a last face where Kerf gave a warning.</summary>
     public const string NextUnsureSaid =
         "Where the next or the last face lies was judged from Booleans that Kerf gave a warning with, so it may be wrong (Kerf's warning is shown with this node's): " +
         "check in the view that the extrusion goes the way meant, and ends on the face.";
 
+    // What it says where a face may turn back and Swarf couldn't prove that it doesn't (Overhangs).
+    private static string MayTurnBack(Face face, double area) =>
+        $"Swarf couldn't prove that the curved face at {Place(face)} nowhere turns back on itself, seen from the profile" +
+        (double.IsFinite(area) ? $" (at most {MillimetresAtMost(area)[..^3]} mm² of it might, as seen from there)" : "") +
+        ". Behind such an overhang the extrusion would be filled where it should be empty: check in the view that it ends where it first meets that face.";
+
     /// <summary>Up to the next or the last face, as the exported code calls it: what it is unsure of kept as a warning.</summary>
-    public static Part UpToNext(System.Collections.Generic.IReadOnlyList<Face> faces, Part solid, bool last, bool into, Vector3D? along = null)
+    public static Part UpToNext(System.Collections.Generic.IReadOnlyList<Face> faces, Part solid, bool last, bool into, Vector3D? along = null, double seconds = ShadowSeconds)
     {
-        var part = UpToNext(faces, solid, last, into, out var doubted, along);
-        if (doubted)
+        var part = UpToNext(faces, solid, last, into, out var doubt, along, seconds);
+        if (doubt is not null)
         {
-            Warned.Add(UpToUnsure, NextUnsureSaid);
+            Warned.Add(UpToUnsure, doubt);
         }
 
         return part;
@@ -443,15 +449,21 @@ public static class FeatureDepth
     /// Up to a face does.
     /// <para>
     /// It is made of what of the profile's prism lies outside the solid, or inside it, with what lies behind the solid taken
-    /// away (<see cref="Reached(System.Collections.Generic.List{Shape}, System.Collections.Generic.List{Shape}, Point3D, Vector3D, Vector3D, double, string, out bool)"/>);
+    /// away (<c>Reached</c>);
     /// a Last is all the prism but what is reached so from its far end, coming back.
+    /// Cutting shadows away takes at most <paramref name="seconds"/>, then is refused (<see cref="NextOutOfTime"/>): the time
+    /// decides whether there is an answer, never which.
     /// Not Kerf's own <c>Until</c>, which refuses what this does (probed on Kerf 0.12.1): the next face from a profile on the
     /// solid's own face, and one narrower than the profile (a boss within the path), <c>modeling.extent-not-reached</c>.
     /// </para>
     /// </summary>
-    public static Part UpToNext(System.Collections.Generic.IReadOnlyList<Face> faces, Part solid, bool last, bool into, out bool doubted, Vector3D? along = null)
+    public static Part UpToNext(System.Collections.Generic.IReadOnlyList<Face> faces, Part solid, bool last, bool into, out string? doubt, Vector3D? along = null, double seconds = ShadowSeconds)
     {
-        doubted = false;
+        doubt = null;
+        var doubted = false;
+        // The first face Swarf couldn't prove doesn't turn back, of the pieces the result is made of.
+        string? unproved = null;
+        var clock = new ShadowClock(seconds);
         var named = last ? "last" : "next";
         var normal = OneWay(faces, $"go up to the {named} face");
         var going = along ?? normal;
@@ -504,14 +516,29 @@ public static class FeatureDepth
                 doubted |= outsideDoubted;
                 Adds(Volume(inside) + Volume(outside), prism.Volume, named);
                 bool All(double held) => System.Math.Abs(held - area) <= 1e-6 * System.Math.Max(1, area);
-                double Held(System.Collections.Generic.IEnumerable<Shape> pieces) => pieces.Sum(p => At(p, from, normal).Sum(f => f.Area));
+                double HeldAt(System.Collections.Generic.IEnumerable<Shape> pieces, Point3D plane) => pieces.Sum(p => At(p, plane, normal).Sum(f => f.Area));
+                double Held(System.Collections.Generic.IEnumerable<Shape> pieces) => HeldAt(pieces, from);
                 var end = from + reach * way;
+                // The far end is where a line that never stops is found, so it must be where the prism ends.
+                if (!All(HeldAt(prism.Solids().Select(s => (Shape)s), end)))
+                {
+                    throw NotJudged(named, "the path Kerf made for the profile doesn't end where it should");
+                }
+
                 System.Collections.Generic.List<Shape> reached;
                 if (last)
                 {
                     // What lies beyond the solid: reached from the prism's far end, coming back until each line meets the solid.
-                    var beyond = Reached(outside, inside, end, normal, -1 * way, reach, named, out var beyondDoubted);
+                    var beyond = Reached(outside, inside, end, normal, -1 * way, reach, named, clock, out var beyondDoubted, out var beyondUnproved);
                     doubted |= beyondDoubted;
+                    unproved ??= beyondUnproved;
+                    // Every line of the path comes out beyond the solid, so what lies there covers all of the far end; what was
+                    // missing there would be filled, right past the solid.
+                    if (!All(HeldAt(beyond, end)))
+                    {
+                        throw NotJudged(named, "what lies beyond the solid doesn't cover the whole of the path");
+                    }
+
                     if (Held(beyond) > 1e-6 * System.Math.Max(1, area))
                     {
                         throw GoesPast(named);
@@ -522,10 +549,12 @@ public static class FeatureDepth
                     doubted |= beforeDoubted;
                     Adds(Volume(before) + Volume(beyond), prism.Volume, named);
                     reached = before;
-                    if (Turned(reached, from, normal, way).Any())
+                    if (Turned(reached, from, normal, way, out var beforeUnproved).Count > 0)
                     {
                         throw NotJudged(named, "what Kerf made of it goes on behind the solid's last face");
                     }
+
+                    unproved ??= beforeUnproved;
                 }
                 else
                 {
@@ -539,8 +568,9 @@ public static class FeatureDepth
                             "Move the sketch so the whole profile starts inside the solid or outside it; or choose Up to a face and pick the face to stop at.");
                     }
 
-                    reached = Reached(isOpen ? outside : inside, isOpen ? inside : outside, from, normal, way, reach, named, out var reachedDoubted);
+                    reached = Reached(isOpen ? outside : inside, isOpen ? inside : outside, from, normal, way, reach, named, clock, out var reachedDoubted, out var reachedUnproved);
                     doubted |= reachedDoubted;
+                    unproved ??= reachedUnproved;
                     if (reached.Any(p => At(p, end, normal).Count > 0))
                     {
                         throw GoesPast(named);
@@ -564,6 +594,7 @@ public static class FeatureDepth
                 result = joined.Result.TryGetValue(out var both) ? both : throw new KerfRefused(joined.Result.Diagnostics);
             }
 
+            doubt = doubted && unproved is not null ? $"{NextUnsureSaid} {unproved}" : doubted ? NextUnsureSaid : unproved;
             return result;
         }
 
@@ -579,7 +610,66 @@ public static class FeatureDepth
     public const string NextNotJudged = "swarf.next-not-judged";
 
     private static Refused NotJudged(string named, string why) => new(NextNotJudged, $"Swarf couldn't work out where the profile meets the {named} face: {why}.",
-        "Choose Up to a face and pick the face to stop at, or One way and give a distance; or make the profile smaller, so less of the solid is in its way.");
+        "Choose Up to a face and pick the face to stop at, or One way and give a distance.");
+
+    // An overhang whose shadow Swarf can't cut away. The last face is judged from beyond the solid, so what overhangs part way
+    // along doesn't trouble it: the way out for a Next that may go on past it.
+    private static Refused Overhung(string named, Face face, bool round) => new(NextNotJudged,
+        $"Swarf couldn't work out where the profile meets the {named} face: the solid's face at {Place(face)} overhangs what is behind it, and " +
+        (round ? "Swarf couldn't leave out what it hides." : "Swarf can leave out only what is hidden by a flat face, a ball, a cylinder, a cone, or a ring seen along its axis."),
+        (named == "next" ? "If the extrusion may go on past that face, choose Up to the last face. Otherwise move the sketch" : "Move the sketch") +
+        " so that face is out of the profile's path, choose Up to a face and pick the face to stop at, or choose One way and give a distance.");
+
+    /// <summary>The error of an Up to the next or the last face whose shadows took longer to cut away than it was given.</summary>
+    public const string NextOutOfTime = "swarf.next-out-of-time";
+
+    /// <summary>How long cutting shadows away may take where nothing else is said, in seconds (Try for).</summary>
+    public const double ShadowSeconds = 20;
+
+    // The time all of one node's shadow cuts take together, and the end to it. A cut stopped part way is never taken as one that
+    // failed, for which another way of making the shadow is tried: then the time would choose the answer.
+    private sealed class ShadowClock(double seconds)
+    {
+        private readonly System.Diagnostics.Stopwatch _spent = new();
+
+        public T Within<T>(string named, System.Func<T> cuts)
+        {
+            var outer = global::Kerf.Cancellation.Current;
+            using var limit = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(outer);
+            _spent.Start();
+            limit.CancelAfter(System.TimeSpan.FromSeconds(System.Math.Max(0, seconds - _spent.Elapsed.TotalSeconds)));
+            try
+            {
+                using (global::Kerf.Cancellation.Use(limit.Token))
+                {
+                    return cuts();
+                }
+            }
+            catch (System.OperationCanceledException) when (!outer.IsCancellationRequested)
+            {
+                throw OutOfTime(named);
+            }
+            finally
+            {
+                _spent.Stop();
+            }
+        }
+
+        // Asked between cuts too: a web app on one thread has no timer until its work is done.
+        public void Check(string named)
+        {
+            global::Kerf.Cancellation.Current.ThrowIfCancellationRequested();
+            if (_spent.Elapsed.TotalSeconds > seconds)
+            {
+                throw OutOfTime(named);
+            }
+        }
+
+        private Refused OutOfTime(string named) => new(NextOutOfTime,
+            $"Swarf ran out of time ({(seconds < 60 ? $"{F(seconds)} seconds" : $"{F(seconds / 60)} minutes")}) leaving out what is hidden behind the solid's overhangs on the way to the {named} face, so it was refused. Nothing was found wrong with it.",
+            (seconds < 600 ? "Choose a longer Try for (under More options): a busy computer takes longer, so the same extrusion may build when it is quiet. Or choose"
+                : "Try again when the computer is quiet, or choose") + " Up to a face and pick the face to stop at, or One way and give a distance.");
+    }
 
     private static double Volume(System.Collections.Generic.IEnumerable<Shape> pieces) => pieces.Sum(p => ((Solid)p).Volume);
 
@@ -600,8 +690,12 @@ public static class FeatureDepth
     // The faces of pieces that look back the way they came, but for the start itself. A line along the way enters a solid only
     // through such a face, so with none, each line that is in a piece at all is in it from the start, once, until it leaves
     // for good: what Next means. With one, the piece goes on behind something.
-    private static System.Collections.Generic.IEnumerable<(Face Face, bool Whole)> Turned(System.Collections.Generic.IEnumerable<Shape> pieces, Point3D from, Vector3D normal, Vector3D way)
+    // Where a face isn't proved not to look back, the first such is said (unproved), and the result with it.
+    private static System.Collections.Generic.List<(Face Face, bool Whole)> Turned(System.Collections.Generic.IEnumerable<Shape> pieces, Point3D from, Vector3D normal, Vector3D way,
+                                                                                    out string? unproved)
     {
+        unproved = null;
+        var found = new System.Collections.Generic.List<(Face, bool)>();
         foreach (var piece in pieces)
         {
             var starts = At(piece, from, normal);
@@ -612,25 +706,33 @@ public static class FeatureDepth
                     continue;
                 }
 
-                var (least, most) = Facing(face, way);
+                var (least, most, unsure) = Facing(face, way);
                 if (least < 0)
                 {
-                    yield return (face, most <= 0);
+                    found.Add((face, most <= 0));
+                }
+                else if (unsure > 0)
+                {
+                    unproved ??= MayTurnBack(face, unsure);
                 }
             }
         }
+
+        return found;
     }
 
     // How a face faces along a way: the least and the most of its outward normal along it, 0 where it only lies along it, near
-    // enough that its far end is not a millionth of a millimetre aside.
-    private static (double Least, double Most) Facing(Face face, Vector3D way)
+    // enough that its far end is not a millionth of a millimetre aside. Looked for at points of it first, which find most that
+    // look back; where none does, that is no proof, so it is then proved, or how much of it may still look back is given
+    // (Unsure, the area it would hide; infinite where it can't be bounded).
+    private static (double Least, double Most, double Unsure) Facing(Face face, Vector3D way)
     {
         var size = Boxes.Of(face).Holding.Diagonal;
         double Said(double x, double allowed) => System.Math.Abs(x) * size < Tolerance || System.Math.Abs(x) < allowed ? 0 : x;
         if (face.GeometryKind == GeometryKind.Plane)
         {
             var flat = Said(face.NormalAt().Dot(way), 0);
-            return (flat, flat);
+            return (flat, flat, 0);
         }
 
         var (least, most) = (0.0, 0.0);
@@ -676,7 +778,48 @@ public static class FeatureDepth
             }
         }
 
-        return (least, most);
+        if (least < 0)
+        {
+            return (least, most, 0);
+        }
+
+        var unsure = Unproved(face, way, size, out var back);
+        return (back ? -1 : least, back ? 1 : most, unsure);
+    }
+
+    // How much of a face none of whose points looked at looks back may do so all the same, as Facing gives it.
+    private static double Unproved(Face face, Vector3D way, double size, out bool found)
+    {
+        found = false;
+        if (face.GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone && face.AxisOfRotation is { } round && way.Cross(round.Direction.ToVector()).Magnitude < 1e-9)
+        {
+            return 0; // seen along its axis, it faces alike all over
+        }
+
+        // A round face looks back on one side of the flat plane its outline lies in. That side of the whole ball, tube or cone
+        // is all in the face, and the points above are in it, or it comes to the face's edges: so the edges are bounded.
+        if (Outlines(face, way) is [var plane])
+        {
+            var (p, n) = (face.PositionAt(0.5, 0.5), face.NormalAt(0.5, 0.5));
+            var (q, m) = (face.PositionAt(0.2, 0.3), face.NormalAt(0.2, 0.3));
+            var normal = plane.ZDirection.ToVector();
+            var (off, facing) = System.Math.Abs((p - plane.Origin).Dot(normal)) >= System.Math.Abs((q - plane.Origin).Dot(normal))
+                ? ((p - plane.Origin).Dot(normal), n.Dot(way)) : ((q - plane.Origin).Dot(normal), m.Dot(way));
+            if (off != 0 && facing != 0)
+            {
+                // The side it faces on along the way, and how far off the plane is a ten-thousandth of its normal.
+                var ahead = off * facing > 0 ? plane : Frame3D.At(plane.Origin, zDirection: -1 * normal);
+                var allowed = 1e-4 * System.Math.Abs(off / facing);
+                if (face.Edges().All(e => e.Length <= Tolerance || Overhangs.LeastBeyond(e, ahead, allowed / 2) >= -allowed))
+                {
+                    return 0;
+                }
+            }
+        }
+
+        // A strip a thousandth of a millimetre wide along the face is little enough to be said, not refused: a fillet's side is
+        // often that far off square at the edge where it runs out into a wall.
+        return Overhangs.Unproved(face, way, Tolerance * size, 1e-3 * size, out found);
     }
 
     /// <summary>
@@ -687,14 +830,22 @@ public static class FeatureDepth
     /// wanted: taking one away can't take too much; and it isn't done until no face looks back, so not too little is taken.
     /// </summary>
     private static System.Collections.Generic.List<Shape> Reached(System.Collections.Generic.List<Shape> through, System.Collections.Generic.List<Shape> against, Point3D from,
-                                                                  Vector3D normal, Vector3D way, double reach, string named, out bool doubted)
+                                                                  Vector3D normal, Vector3D way, double reach, string named, ShadowClock clock, out bool doubted, out string? unproved)
     {
-        doubted = false;
+        var (unsure, said) = (false, (string?)null);
+        var kept = clock.Within(named, () => Unshadowed(through, against, from, normal, way, reach, named, clock, ref unsure, ref said));
+        (doubted, unproved) = (unsure, said);
+        return kept;
+    }
+
+    private static System.Collections.Generic.List<Shape> Unshadowed(System.Collections.Generic.List<Shape> through, System.Collections.Generic.List<Shape> against, Point3D from,
+                                                                     Vector3D normal, Vector3D way, double reach, string named, ShadowClock clock, ref bool doubted, ref string? unproved)
+    {
         var kept = through.Where(p => At(p, from, normal).Count > 0).ToList();
         while (true)
         {
             // The nearest first: its shadow may hold the others.
-            var turned = Turned(kept, from, normal, way).OrderBy(t => (t.Face.Center() - from).Dot(way)).ToList();
+            var turned = Turned(kept, from, normal, way, out unproved).OrderBy(t => (t.Face.Center() - from).Dot(way)).ToList();
             if (turned.Count == 0)
             {
                 return kept;
@@ -708,6 +859,7 @@ public static class FeatureDepth
                 // words are said. All that is judged is that the face no longer looks back.
                 foreach (var shadower in shadowers)
                 {
+                    clock.Check(named);
                     if (!Checks.Ask(Extrude(shadower, reach + 1, new ModelExtrudeOptions { Direction = way }), out var shadowDoubted).TryGetValue(out var shadow))
                     {
                         continue;
@@ -733,8 +885,7 @@ public static class FeatureDepth
 
             if (Volume(kept) >= before * (1 - 1e-9))
             {
-                throw failed ?? NotJudged(named, $"the solid's face at {Place(turned[0].Face)} overhangs what is behind it, and Swarf couldn't leave out what it hides" +
-                    (turned[0].Whole || Outlines(turned[0].Face, way).Count > 0 ? "" : " (it follows a curved face that turns away from the profile only round a ball, a cylinder, a cone or a ring seen along its axis)"));
+                throw failed ?? Overhung(named, turned[0].Face, turned[0].Whole || Outlines(turned[0].Face, way).Count > 0);
             }
         }
     }
