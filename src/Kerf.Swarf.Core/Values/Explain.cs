@@ -406,11 +406,11 @@ public static class Explain
         new(["op.loft"], ["modeling.not-planar"], _ =>
             ("The loft's first or last section doesn't lie in one plane, so it can't close that end of the solid with a flat face.",
              "Draw the first and last sections each in one sketch, on one plane.")),
-        // Through several sections it folds for another cause too: a smooth curve through very unlike ones swings past them.
+        // Through several sections it folds for another cause too: one turned far from the next is drawn through itself on the way.
         new(["op.sweep"], ["construction.sweep-folds", "construction.pipe-*", "construction.not-solid", "kerf.invalid-result"], c => TryInput(c, "sections") is not ListValue ? null :
-            ("The sweep can't pass through these sections without folding through itself, so it was refused: it runs in one smooth curve through them all, which swings " +
-             "past them where they change much in a short way; or a section is too large for the path's bend, or for how near the path comes back to itself.",
-             "Change less from one section to the next, space them further apart, or leave out one between; and keep each smaller than the path's bend there.")),
+            ("The sweep can't pass through these sections without folding through itself, so it was refused: they change too much, or turn too far, from one to the next, " +
+             "or a section is too large for the path's bend, or for how near the path comes back to itself.",
+             "Change or turn less from one section to the next, or add one between; and keep each smaller than the path's bend there.")),
         new(["op.sweep"], ["construction.sweep-folds"], _ =>
             ("The sweep folds back through itself, so its solid would be wrong, and it was refused: the profile may be too large for the path's bends, or the path may cross itself.",
              "Make the profile smaller than the path's tightest bend, or the bend gentler; and check the path doesn't cross itself.")),

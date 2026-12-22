@@ -236,14 +236,171 @@ public sealed class SweepSectionsTests
         Assert.Equal("swarf.sweep-sections", Assert.IsType<ErrorValue>(results[graph.Nodes[^1].Id]).Code);
     }
 
-    [Fact]
-    public async Task A_sweep_that_swings_past_its_sections_is_warned_of()
+    // How much metal there is along a straight way through a solid, by a rod 0.002 thick laid along it.
+    private static double Metal(Part part, (double X, double Y) from, (double X, double Y) to, double z)
     {
-        var (path, first) = (Straight(), Disc(5));
-        var wild = Listed(Disc(5), Disc(5), Disc(1), Disc(5), Disc(5));
-        var made = await Made(double.NaN, path, first, wild, Swept(path, first, ("sections", Ref(wild))));
-        Assert.Contains(made.Warnings, w => w.Code == "swarf.sweep-strays" && w.Message.StartsWith("Between sections 5 and 6 the sweep swells to 16.9 mm thick", StringComparison.Ordinal));
-        Assert.True(made.Part.Bounds().Value.Maximum.X > 6);
+        const double thick = 0.002;
+        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
+        var at = Kerf.Topology.Placement.Translation(new Vector3D((from.X + to.X) / 2, (from.Y + to.Y) / 2, z)) * Kerf.Topology.Placement.Rotation(Axis3D.ZAxis, Angle.FromRadians(Math.Atan2(dy, dx)));
+        return part.Intersect(at * new Part(new Box(Math.Sqrt(dx * dx + dy * dy), thick, thick).Solids())).Value.Volume / (thick * thick);
+    }
+
+    private static Node Moved(Node sketch, double x, double y) => Node("op.move", ("shape", Ref(sketch)), ("by", Vector(x, y, 0)));
+
+    private static Node Shape(params (double X, double Y)[] corners) => Sketch(string.Join("\n", corners.Select((c, k) =>
+        FormattableString.Invariant($"line l{k} ({c.X}, {c.Y}) ({corners[(k + 1) % corners.Length].X}, {corners[(k + 1) % corners.Length].Y})"))));
+
+    private static Node Beam(double web) => Shape((-20, -20), (20, -20), (20, -16), (web / 2, -16), (web / 2, 16), (20, 16), (20, 20), (-20, 20), (-20, 16), (-web / 2, 16), (-web / 2, -16), (-20, -16));
+
+    // Kerf's own curve through the sections swings past every one of these, to as little as a seventh of what was drawn (0.07 for
+    // 0.5): each here is measured half-way along each stretch, and a quarter, in the solid, and is never past the two sections it is
+    // between. As the node makes it, and the exported C#.
+    [Theory]
+    [InlineData("disc")]
+    [InlineData("strip")]
+    [InlineData("tube beside the path")]
+    [InlineData("slab with a slot")]
+    [InlineData("beam")]
+    [InlineData("wide beam")]
+    [InlineData("wall beside a hole")]
+    [InlineData("neck between two corners")]
+    [InlineData("two holes corner to corner")]
+    [InlineData("round slot in a long plate")]
+    [InlineData("round slots from both sides")]
+    [InlineData("slim ellipse's length")]
+    [InlineData("slim ellipse's depth")]
+    public async Task No_sweep_goes_past_its_sections(string which)
+    {
+        // Each: what is drawn before the sections, a section of a size, the sizes, and the way across it that is measured.
+        var before = new List<Node>();
+        Node Kept(Node node)
+        {
+            before.Add(node);
+            return node;
+        }
+
+        Node Slot(double length, double bottom, int side) => Kept(Shape((-1, side * (bottom + 1)), (1, side * (bottom + 1)), (1, side * 6), (-1, side * 6)));
+        Node Slotted(double length, double web, bool both)
+        {
+            var plate = Kept(Rect(length, 10));
+            foreach (var side in both ? new[] { 1, -1 } : [1])
+            {
+                var bottom = both ? web / 2 : web - 5;
+                plate = Kept(Holed(Kept(Holed(plate, Slot(length, bottom, side))), Kept(Moved(Kept(Disc(1)), 0, side * (bottom + 1)))));
+            }
+
+            return plate;
+        }
+
+        Node Corners(double wall)
+        {
+            var e = wall / Math.Sqrt(8);
+            var plate = Kept(Rect(60, 30));
+            return Kept(Holed(Kept(Holed(plate, Kept(Moved(Kept(Rect(8, 8)), 4 + e, 4 + e)))), Kept(Moved(Kept(Rect(8, 8)), -4 - e, -4 - e))));
+        }
+
+        Node Neck(double wall)
+        {
+            var e = wall / Math.Sqrt(8);
+            return Shape((-10, -10), (e, -10), (e, -e), (10, -e), (10, 10), (-e, 10), (-e, e), (-10, e));
+        }
+
+        double[] thin = [3, 3, 0.5, 0.5, 3];
+        (Func<double, Node> Of, double[] Sizes, (double, double) From, (double, double) To, Func<double, double> Metal) it = which switch
+        {
+            "disc" => (Disc, [5, 5, 5, 1, 5, 5], (-9, 0), (9, 0), r => 2 * r),
+            "strip" => (w => Rect(40, w), [6, 6, 1, 1, 6], (0, -9), (0, 9), w => w),
+            "tube beside the path" => (r => Kept(Moved(Kept(Disc(r)), 30, 0)), [5, 5, 3, 5, 5], (20, 0), (40, 0), r => 2 * r),
+            "slab with a slot" => (h => Kept(Holed(Kept(Rect(40, 20)), Kept(Rect(30, h)))), [8, 8, 2, 8, 8], (0, 0), (0, 12), h => 10 - h / 2),
+            "beam" => (Beam, thin, (-9, 1), (9, 1), w => w),
+            "wide beam" => (Beam, [6, 6, 1, 1, 6], (-9, 1), (9, 1), w => w),
+            "wall beside a hole" => (x => Kept(Holed(Kept(Rect(40, 40)), Kept(Moved(Kept(Rect(30, 30)), x, 0)))), [4, 4, 2.5, 4, 4], (17, 0), (22, 0), x => 5 - x),
+            "neck between two corners" => (Neck, thin, (-3, 3), (3, -3), w => w),
+            "two holes corner to corner" => (Corners, thin, (-3, -3), (3, 3), w => w),
+            "round slot in a long plate" => (w => Slotted(200, w, false), thin, (0, -6), (0, 6), w => w),
+            "round slots from both sides" => (w => Slotted(100, w, true), thin, (0, -6), (0, 6), w => w),
+            "slim ellipse's length" => (w => Sketch(FormattableString.Invariant($"ellipse e (0, 0) ({40 * w}, 0) 0.5")), [1, 1, 0.6, 0.6, 1], (-45, 0), (45, 0), w => 80 * w),
+            "slim ellipse's depth" => (w => Sketch(FormattableString.Invariant($"ellipse e (0, 0) (10, 0) {w}")), [4, 4, 0.7, 0.7, 4], (0, -9), (0, 9), w => 2 * w),
+            _ => throw new ArgumentOutOfRangeException(nameof(which)),
+        };
+        var sections = it.Sizes.Select(it.Of).ToArray();
+        var (path, list) = (Straight(), Listed(sections[1..]));
+        var made = await Made(double.NaN, [path, .. before.Except(sections), sections[0], list, Swept(path, sections[0], ("sections", Ref(list)))]);
+        Assert.Empty(made.Warnings);
+        for (var k = 0; k + 1 < sections.Length; k++)
+        {
+            var (one, other) = (it.Metal(it.Sizes[k]), it.Metal(it.Sizes[k + 1]));
+            foreach (var part in new[] { 0.25, 0.5, 0.75 })
+            {
+                Assert.InRange(Metal(made.Part, it.From, it.To, 30.0 * (k + part) / (sections.Length - 1)), 0.985 * Math.Min(one, other) - 0.002, 1.015 * Math.Max(one, other) + 0.002);
+            }
+        }
+    }
+
+    // Unlike shapes blended draw in or fill out half-way, and that is what was asked for; and what is steady stays as it was drawn.
+    [Fact]
+    public async Task Sections_unlike_or_steady_are_made_with_nothing_said()
+    {
+        async Task<Part> Quiet(Node first, params Node[] further)
+        {
+            var (path, list) = (Straight(), Listed(further));
+            var made = await Made(double.NaN, path, first, list, Swept(path, first, ("sections", Ref(list))));
+            Assert.Empty(made.Warnings);
+            return made.Part;
+        }
+
+        await Quiet(Rect(20, 20), Disc(10), Rect(20, 20));
+        await Quiet(Rect(20, 4), Rect(4, 20));
+        Assert.Equal(1, (await Quiet(Beam(0.5), Beam(0.5), Beam(0.5), Beam(0.5))).Volume / (30 * (320 + 32 * 0.5)), 6);
+        Assert.Equal(1, (await Quiet(Beam(0.5), Beam(1), Beam(1.5))).Volume / (30 * (320 + 32)), 6);
+    }
+
+    // Kerf's one curve through these crosses itself in the web, and it makes nothing; a stretch at a time, there is nothing to cross.
+    [Fact]
+    public async Task What_Kerf_folds_through_itself_is_made_a_stretch_at_a_time()
+    {
+        var (path, first, list) = (Straight(), Beam(5), Listed(Beam(5), Beam(0.3), Beam(0.3), Beam(5)));
+        var made = await Made(double.NaN, path, first, list, Swept(path, first, ("sections", Ref(list))));
+        Assert.Empty(made.Warnings);
+        Assert.InRange(Metal(made.Part, (-9, 1), (9, 1), 18.75), 0.295, 0.305);
+    }
+
+    // Kerf joins circles where each starts, and a circle left where it is starts where it was drawn: turned to where the sweep has it, a
+    // bore or a bar is drawn in no more than it is with none.
+    [Theory]
+    [InlineData(20)]
+    [InlineData(30)]
+    [InlineData(35)]
+    [InlineData(90)]
+    public async Task Circles_left_where_they_are_keep_their_size_as_a_rail_turns(double turn)
+    {
+        var (path, rail) = (Straight(), Node("curve.helix", ("pitch", Mm(30 * 360 / turn)), ("height", Mm(30)), ("diameter", Mm(40))));
+        Node Turned(Node sketch) => Node("op.rotate", ("shape", Ref(sketch)), ("axis", AxisOf("Z")), ("angle", Deg(turn)));
+        async Task Exact(double area, Node[] before, Node first, Node last)
+        {
+            var end = At(last, 30);
+            var list = Listed(end);
+            var made = await Made(30 * area, [path, rail, .. before, list, Swept(path, first, ("sections", Ref(list)), ("rail", Ref(rail)), ("profile", Choice("where-it-is")))]);
+            Assert.Empty(made.Warnings);
+        }
+
+        var (square, bore) = (Rect(20, 20), Disc(5));
+        var other = Turned(square);
+        var (bored, end) = (Holed(square, bore), Holed(other, bore));
+        await Exact(400 - 25 * Math.PI, [square, bore, other, bored, end], bored, end);
+
+        // Beside the path, at its turned place but its own start as drawn.
+        var (cos, sin) = (Math.Cos(turn * Math.PI / 180), Math.Sin(turn * Math.PI / 180));
+        foreach (var aside in new[] { 3, 0.001 })
+        {
+            var (bar, beside) = (Moved(bore, aside, 0), Moved(bore, aside * cos, aside * sin));
+            await Exact(25 * Math.PI, [bore, bar, beside], bar, beside);
+        }
+
+        var (wide, narrow) = (Disc(10), Disc(6));
+        var (off, there) = (Moved(narrow, 2, 0), Moved(narrow, 2 * cos, 2 * sin));
+        var (tube, ending) = (Holed(wide, off), Holed(wide, there));
+        await Exact(64 * Math.PI, [wide, narrow, off, there, tube, ending], tube, ending);
     }
 
     // Round is round however it is turned: a pipe left where it is isn't drawn in as the rail turns.
@@ -264,103 +421,6 @@ public sealed class SweepSectionsTests
         }
     }
 
-    // What a maker would see, not how far from the path it reaches: a strip's thickness, a bar off to one side of the path, a hole.
-    [Fact]
-    public async Task A_stray_is_said_whatever_hides_it()
-    {
-        async Task<string> Said(Node path, Node first, Node[] before, params Node[] further)
-        {
-            var list = Listed(further);
-            var made = await Made(double.NaN, [path, .. before, first, list, Swept(path, first, ("sections", Ref(list)))]);
-            return string.Join("\n", made.Warnings.Where(w => w.Code.StartsWith("swarf.sweep", StringComparison.Ordinal)).Select(w => w.Message));
-        }
-
-        var strip = await Said(Straight(), Rect(40, 6), [], Rect(40, 6), Rect(40, 1), Rect(40, 1), Rect(40, 6));
-        Assert.Contains("Between sections 1 and 2 the sweep swells to 7.67 mm thick", strip, StringComparison.Ordinal);
-        Assert.Contains("Between sections 3 and 4 the sweep pinches in to 0.14 mm thick", strip, StringComparison.Ordinal);
-
-        Node Off(Node disc) => Node("op.move", ("shape", Ref(disc)), ("by", Vector(30, 0, 0)));
-        var (five, three) = (Disc(5), Disc(3));
-        Assert.Contains("swells to 12.2 mm thick", await Said(Straight(), Off(five), [five, three], Off(five), Off(three), Off(five), Off(five)), StringComparison.Ordinal);
-
-        var (slab, tall, low) = (Rect(40, 20), Rect(30, 8), Rect(30, 3));
-        Node With(Node hole) => Holed(slab, hole);
-        Assert.Contains("its hole swells to 10.8 mm across", await Said(Straight(), With(tall), [slab, tall, low], With(tall), With(low), With(tall), With(tall)), StringComparison.Ordinal);
-
-        // Unlike shapes blended draw in or fill out half-way, and that is what was asked for.
-        Assert.Equal("", await Said(Straight(), Rect(20, 20), [], Disc(10), Rect(20, 20)));
-        Assert.Equal("", await Said(Straight(), Rect(20, 4), [], Rect(4, 20)));
-    }
-
-    // A thin web or wall is lost in the size of the whole: it is measured where it is, in the node and in the exported C#.
-    [Fact]
-    public async Task A_web_or_a_wall_that_nearly_vanishes_between_its_sections_is_said()
-    {
-        static Node Beam(double web) => Sketch(FormattableString.Invariant($"""
-            line a (-20, -20) (20, -20)
-            line b (20, -20) (20, -16)
-            line c (20, -16) ({web / 2}, -16)
-            line d ({web / 2}, -16) ({web / 2}, 16)
-            line e ({web / 2}, 16) (20, 16)
-            line f (20, 16) (20, 20)
-            line g (20, 20) (-20, 20)
-            line h (-20, 20) (-20, 16)
-            line i (-20, 16) ({-web / 2}, 16)
-            line j ({-web / 2}, 16) ({-web / 2}, -16)
-            line k ({-web / 2}, -16) (-20, -16)
-            line l (-20, -16) (-20, -20)
-            """));
-        async Task<List<string>> Said(Node[] before, params Node[] sections)
-        {
-            var (path, list) = (Straight(), Listed(sections[1..]));
-            var made = await Made(double.NaN, [path, .. before, sections[0], list, Swept(path, sections[0], ("sections", Ref(list)))]);
-            return [.. made.Warnings.Where(w => w.Code == "swarf.sweep-strays").Select(w => w.Message)];
-        }
-
-        // Between sections of 0.5 mm the web comes down to 0.07.
-        var beam = await Said([], [.. new[] { 3, 3, 0.5, 0.5, 3 }.Select(Beam)]);
-        Assert.Equal(2, beam.Count);
-        Assert.StartsWith("Between sections 1 and 2 the sweep swells to 3.83 mm thick", beam[0], StringComparison.Ordinal);
-        Assert.StartsWith("Between sections 3 and 4 the sweep pinches in to 0.07 mm thick near (0, ", beam[1], StringComparison.Ordinal);
-        Assert.EndsWith("where they give at least 0.5: it runs in one smooth curve through every section.", beam[1], StringComparison.Ordinal);
-
-        // One hole, off centre by 4, 4, 2.5, 4 and 4, in a square of 40: 1 mm of wall beside it at the least, and 0.16 made.
-        var (square, bore) = (Rect(40, 40), Rect(30, 30));
-        async Task<List<string>> Beside(params double[] offs)
-        {
-            var moved = offs.Select(x => Node("op.move", ("shape", Ref(bore)), ("by", Vector(x, 0, 0)))).ToArray();
-            var plates = moved.Select(m => Holed(square, m)).ToArray();
-            return await Said([square, bore, .. moved], plates);
-        }
-
-        var wall = await Beside(4, 4, 2.5, 4, 4);
-        foreach (var between in new[] { "1 and 2", "4 and 5" })
-        {
-            Assert.Contains(wall, m => m.StartsWith($"Between sections {between} the sweep pinches in to 0.16 mm thick near (19.9", StringComparison.Ordinal) && m.Contains("at least 1:", StringComparison.Ordinal));
-        }
-
-        // Thin but steady is what was drawn.
-        Assert.Empty(await Said([], [.. new[] { 0.5, 0.5, 0.5, 0.5 }.Select(Beam)]));
-        Assert.Empty(await Said([], [.. new[] { 0.5, 1, 1.5 }.Select(Beam)]));
-        Assert.Empty(await Beside(4, 4, 4));
-    }
-
-    [Theory]
-    [InlineData(9, 4)]
-    [InlineData(10, 2)]
-    [InlineData(20, 1)]
-    public void A_slim_ellipse_is_measured(double wide, double deep)
-    {
-        var path = SpaceCurves.Path(new Curve[] { new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30)) }).Single();
-        Sketch Oval(double b) => new(new Ellipse(wide, b).Faces());
-        Sweeping.Swept Of(params double[] deeps) => Sweeping.Through(path, Oval(deeps[0]), deeps[1..].Select(b => (object)Oval(b)).ToArray(), true, null, null, SweepCorners.Round);
-        Assert.Empty(Of(deep, deep, deep).Doubts);
-        // As the strip that goes 6, 6, 1, 1, 6: 0.14 for 1, so a seventh of its thickness.
-        var least = Assert.Single(Of(deep, deep, deep / 6, deep / 6, deep).Doubts, d => d.Said.Contains("pinches", StringComparison.Ordinal));
-        Assert.StartsWith("Between sections 3 and 4", least.Said, StringComparison.Ordinal);
-        Assert.DoesNotContain(Of(deep, deep, deep / 6, deep / 6, deep).Doubts, d => d.Said.Contains("couldn't be measured", StringComparison.Ordinal));
-    }
-
     // Where it is, with a rail that turns the profile: a section drawn unturned is twisted back to, its holes to one another's places.
     [Theory]
     [InlineData(90, false, true)]
@@ -376,18 +436,26 @@ public sealed class SweepSectionsTests
             var last = Kerf.Topology.Placement.Translation(new Vector3D(0, 0, 30)) *
                        (Kerf.Topology.Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(turned ? rail : 0)) * profile);
             var made = Sweeping.Through(path, profile, new object[] { last }, false, new Curve[] { new Helix(30 * 360 / rail, 30, 10) }, null, SweepCorners.Round);
-            Assert.Equal(said && unlike, made.Doubts.Any(d => d.Code == "swarf.sweep-section-unturned" && d.Said.Contains("90° between them", StringComparison.Ordinal)));
+            var doubt = made.Doubts.FirstOrDefault(d => d.Code == "swarf.sweep-section-unturned");
+            Assert.Equal(said && unlike, doubt is not null);
+            Assert.True(doubt is null || doubt.Said.Contains("90° between them", StringComparison.Ordinal) && doubt.Said.Contains("hole", StringComparison.Ordinal) == (profile == plate));
         }
     }
 
     [Fact]
-    public void Round_a_loop_a_crease_in_the_thickness_is_said()
+    public void Round_a_loop_the_thickness_goes_smoothly_through_where_it_closes()
     {
         static CenterArc Round() => new(new Point3D(0, 0, 0), 30, Angle.FromDegrees(0), Angle.FromDegrees(360));
         var (thin, thick) = (new Sketch(new Rectangle(2, 40).Faces()), new Sketch(new Rectangle(12, 40).Faces()));
         var swept = Sweeping.Through(SpaceCurves.Path(new Curve[] { Round() }).Single(), thin, new object[] { thick }, true, null, null, SweepCorners.Round);
-        // Half its thickness goes 1, 6 and back to 1 in 188 mm, a parabola: it leaves and comes back at a slope of 20 / 188, 6 degrees, so 12.
-        Assert.Matches("a crease of about 1[23]°", Assert.Single(swept.Doubts, d => d.Code == "swarf.sweep-crease").Said);
+        // Kerf's own curve left the first section at a slope of 6 degrees and came back to it at one: a crease of 12.
+        Assert.Empty(swept.Doubts);
+        Assert.True(swept.Part.IsValid);
+        foreach (var degrees in new[] { -2, 2 })
+        {
+            var (cos, sin) = (Math.Cos(degrees * Math.PI / 180), Math.Sin(degrees * Math.PI / 180));
+            Assert.InRange(Metal(swept.Part, (25 * cos, 25 * sin), (35 * cos, 35 * sin), 0), 2, 2.05); // 2.17 with the crease
+        }
     }
 
     [Theory]
@@ -575,7 +643,7 @@ public sealed class SweepSectionsTests
     }
 
     [Fact]
-    public async Task Round_a_loop_the_sections_are_evenly_spaced_and_a_crease_is_said()
+    public async Task Round_a_loop_the_sections_are_evenly_spaced_and_nothing_creases()
     {
         var (path, first, alike) = (Node("curve.spline", ("points", new ArgumentList([Vector(20, 0, 0), Vector(0, 20, 6), Vector(-20, 0, 0), Vector(0, -20, 6)])), ("ends", Choice("closed"))),
             Rect(4, 2), Listed(Rect(4, 2), Rect(4, 2)));
@@ -585,7 +653,7 @@ public sealed class SweepSectionsTests
 
         var other = Listed(Rect(10, 5));
         var creased = await Made(double.NaN, path, first, other, Swept(path, first, ("sections", Ref(other))));
-        Assert.Contains(creased.Warnings, w => w.Code == "swarf.sweep-crease");
+        Assert.DoesNotContain(creased.Warnings, w => w.Code.StartsWith("swarf.sweep", StringComparison.Ordinal));
     }
 
     [Fact]

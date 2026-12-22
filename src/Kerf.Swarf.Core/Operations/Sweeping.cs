@@ -141,11 +141,11 @@ public static class Sweeping
 
         else if (beside is not null || up is not null)
         {
-            sections = Unturned(sections, route, at, frames, beside is not null ? "the Rail" : "the axis", doubts);
+            Unturned(sections, route, at, frames, beside is not null ? "the Rail" : "the axis", doubts);
         }
 
         var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1 };
-        var (part, report) = sections.Count == 1 ? One(sections[0], route, options) : Several(sections, route, options, at, frames, doubts);
+        var (part, report) = sections.Count == 1 ? One(sections[0], route, options) : Several(sections, route, options, at, frames, beside, doubts);
         (double, double, double)? near = null;
         if (beside is not null)
         {
@@ -317,10 +317,8 @@ public static class Sweeping
 
     // Left where they are, sections must be drawn turned as the rail (or the axis to face) turns the profile between them. One drawn
     // as if nothing turned it is a shape Kerf takes as meant, so the sweep twists back on its way there, its holes to one another's
-    // places: warned of where a section fits the one before it so, and doesn't as the sweep carries it. A circle about the path is
-    // the same however it is turned, and Kerf joins where one starts to where the next does, which twisted would draw the sweep in
-    // half-way (30 degrees lose a pipe a twentieth of its volume): so where it starts is turned for the maker.
-    private static System.Collections.Generic.List<Sketch> Unturned(System.Collections.Generic.List<Sketch> sections, Route route, double[] at, System.Func<double, Placement> frames, string faced, System.Collections.Generic.List<Doubt> doubts)
+    // places: warned of where a section fits the one before it so, and doesn't as the sweep carries it.
+    private static void Unturned(System.Collections.Generic.List<Sketch> sections, Route route, double[] at, System.Func<double, Placement> frames, string faced, System.Collections.Generic.List<Doubt> doubts)
     {
         var plain = Frames(route, null, null);
         double Turned(int k)
@@ -335,19 +333,8 @@ public static class Sweeping
             return [.. face.InnerWires().Prepend(Warned.Value(face.OuterWire())).Select(w => Rings.Outline(w))];
         }
 
-        var placed = sections.ToList();
         for (var k = 1; k < sections.Count; k++)
         {
-            var (point, along) = route.At(at[k]);
-            var face = sections[k].Faces()[0];
-            if (face.InnerWires().Prepend(Warned.Value(face.OuterWire())).All(w => Rings.Outline(w).Select(p => p.Point.DistanceTo(point)).ToList() is var far && far.Max() - far.Min() < 1e-7 * far.Max()))
-            {
-                var normal = Unit(face.NormalAt());
-                var turn = (Turned(k) - Turned(0)) * System.Math.Sign(normal.Dot(along));
-                placed[k] = Placement.Rotation(new Axis3D(point, new Direction3D(normal.X, normal.Y, normal.Z)), Angle.FromRadians(turn)) * sections[k];
-                continue;
-            }
-
             var by = System.Math.IEEERemainder(Turned(k) - Turned(k - 1), 2 * System.Math.PI);
             if (System.Math.Abs(by) < 5 * System.Math.PI / 180)
             {
@@ -366,12 +353,10 @@ public static class Sweeping
             if (Unlike(0) is var carried && carried > Stray && Unlike(-by) < carried / 2)
             {
                 var degrees = F(System.Math.Abs(by) * 180 / System.Math.PI, 0);
-                doubts.Add(new Doubt("swarf.sweep-section-unturned", $"Section {k + 1} is drawn the same way round as section {k}, but facing {faced} turns the profile {degrees}° between them, so the sweep twists back on the way, and a hole may run to another hole's place.",
+                doubts.Add(new Doubt("swarf.sweep-section-unturned", $"Section {k + 1} is drawn the same way round as section {k}, but facing {faced} turns the profile {degrees}° between them, so the sweep twists back on the way{(sections[k].Faces()[0].InnerWires().Count > 0 ? ", and a hole may run to another hole's place" : "")}.",
                     $"Turn section {k + 1} by {degrees}° about the path, as {faced} turns the profile there; or choose At the start for Profile, which turns each section for you."));
             }
         }
-
-        return placed;
     }
 
     // How far a point in a face's plane is outside its outline; 0 within it, a hole in it or not. Only a warning hangs on it, so
@@ -434,25 +419,77 @@ public static class Sweeping
         return (swept.Shape, swept.Report);
     }
 
+    private const string Mend = "Add a section where it strays, space the sections more evenly, or change less from one to the next.";
+
     // One solid through every section. Kerf sweeps their outsides alone, so each hole is swept as they are and cut out.
     private static (Part, SweepReport) Several(System.Collections.Generic.List<Sketch> sections, Route route, ModelSweepOptions options, double[] at,
-                                               System.Func<double, Placement> frames, System.Collections.Generic.List<Doubt> doubts)
+                                               System.Func<double, Placement> frames, Track? beside, System.Collections.Generic.List<Doubt> doubts)
     {
+        var hair = System.Math.Max(1e-9, 1e-12 * route.Length); // far less than anything made could show
         if (route.Closed)
         {
             // Kerf 0.12.1 fails (engine.out-of-range) on a loop whose first section is before the path's start by as little as
-            // rounding leaves, 1e-14 mm: so it is put a hair after it, far less than anything made could show.
+            // rounding leaves, 1e-14 mm: so it is put a hair after it.
             var face = sections[0].Faces()[0];
             var ((start, along), normal) = (route.At(0), Unit(face.NormalAt()));
             var behind = (start - face.Center()).Dot(normal) / along.Dot(normal);
-            sections = [Placement.Translation(along * (behind + System.Math.Max(1e-9, 1e-12 * route.Length))) * sections[0], .. sections.Skip(1)];
+            sections = [Placement.Translation(along * (behind + hair)) * sections[0], .. sections.Skip(1)];
         }
 
-        var outsides = sections.Select(s => Filled(Warned.Value(s.Faces()[0].OuterWire()))).ToList();
-        var (part, report) = Solid(outsides, route, options);
-        var holes = HolesOf(sections, frames, at);
-        var cut = holes.Select(h => Solid(h, route, options).Item1).ToList();
-        Looked(across => [new Rings(part, outsides, route, at, frames, across), .. holes.Select((h, k) => new Rings(cut[k], h, route, at, frames, across))], route, at, doubts);
+        var drawn = HolesOf(sections, frames, at).Prepend([.. sections.Select(s => Filled(Warned.Value(s.Faces()[0].OuterWire())))]).Select(c => Started(c, frames, at)).ToList();
+        double[] places = route.Closed ? [.. at, route.Length] : at;
+        var straight = places.Length == 2; // from the one to the other, with nothing to swing past
+        var (made, report) = ((System.Collections.Generic.List<Part>)[], default(SweepReport)!);
+        foreach (var chain in drawn)
+        {
+            if (Tried(chain, route, options) is not { } one)
+            {
+                break;
+            }
+
+            report = made.Count == 0 ? one.Report : report;
+            made.Add(one.Part);
+        }
+
+        // Kerf joins the sections in one smooth curve, which may swing past them, or fold through itself where they are thin. Where
+        // that isn't the way that keeps between them, each stretch from one to the next is made by itself, with sections between
+        // that say the way. What is drawn joins to what is read from what Kerf made of it: of each stretch alone, where it can't make all.
+        var whole = made.Count == drawn.Count;
+        var alone = whole || straight ? null : Stretches(null);
+        if (!whole && alone is null)
+        {
+            _ = Warned.Value(global::Kerf.Modeling.Operations.Sweep(drawn[made.Count], route.Path, options)); // refused, as it was above, in Kerf's words
+        }
+
+        var seen = alone?.Seen ?? new Seen([.. Enumerable.Repeat(made.Select((m, i) => new Rings(m, drawn[i], route, at, frames)).ToList(), places.Length - 1)], new double[places.Length]);
+        var (part, cut) = alone is { } a ? (a.Whole, a.Holes) : (made[0], made[1..]);
+        report = alone?.Report ?? report;
+        if (seen.Read && !straight)
+        {
+            var held = new Held(seen, places, route.Closed);
+            if (!whole || !held.Is(seen))
+            {
+                if (Stretches(held) is { } stretches)
+                {
+                    (part, cut, seen, whole) = (stretches.Whole, stretches.Holes, stretches.Seen, false);
+                }
+
+                if (seen.Read)
+                {
+                    Looked(held, seen, whole && route.Closed, at, doubts);
+                }
+            }
+        }
+
+        if (seen.Read)
+        {
+            Placed(s => seen.At(Enumerable.Range(0, places.Length - 1).Last(k => places[k] <= s), s), route, at);
+        }
+        else
+        {
+            doubts.Add(new Doubt("swarf.sweep-strays", "What the sweep does between its sections couldn't be measured, so nothing says whether it swells or pinches there.", "Look at it closely between the sections; add a section where it isn't as you want it."));
+        }
+
         if (cut.Count == 0)
         {
             return (part, report);
@@ -470,13 +507,86 @@ public static class Sweeping
         }
 
         return (part, report);
+
+        // The sweep a stretch at a time: whole, each hole's stretches, and the outlines of each. Straight from section to section; or on
+        // the way `held` says, where a cubic through four places is the way itself. Round a loop that nothing else turns, Kerf's frame
+        // along a stretch hasn't the turn that closes the loop, and takes a few more to follow it. Null where Kerf can't make one, or
+        // they don't join.
+        (Part Whole, System.Collections.Generic.List<Part> Holes, Seen Seen, SweepReport Report)? Stretches(Held? held)
+        {
+            var pieces = route.Closed && beside is null && options.Frame == ModelSweepFrame.MinimalTwist ? 6 : 3;
+            var (solids, read, said) = (new System.Collections.Generic.List<System.Collections.Generic.List<Part>>(), new System.Collections.Generic.List<System.Collections.Generic.List<Rings>>(), default(SweepReport));
+            for (var k = 0; k + 1 < places.Length; k++)
+            {
+                var (from, stretch) = (places[k], route.Piece(places[k], places[k + 1]));
+                var along = beside is null ? options : options with { Frame = ModelSweepFrame.Rail(beside.Piece(from / route.Length, places[k + 1] / route.Length)) };
+                solids.Add([]);
+                read.Add([]);
+                for (var i = 0; i < drawn.Count; i++)
+                {
+                    // Each a hair inside the stretch: past its end by what rounding leaves, Kerf can't face a rail there.
+                    Face Inside(int n, double by) => (Face)(Placement.Translation(route.At(places[n]).Along * (by - (n % at.Length == 0 && route.Closed ? hair : 0))) * drawn[i][n % at.Length]);
+                    Face[] ends = [Inside(k, hair), Inside(k + 1, -hair)];
+                    ends = held is null ? ends : [held.Divided(ends[0], i, k), held.Divided(ends[1], i, k + 1)];
+                    if (Tried(held is null ? ends : [ends[0], .. held.More(i, k, pieces), ends[1]], stretch, along) is not { } one)
+                    {
+                        return null;
+                    }
+
+                    said ??= one.Report;
+                    solids[k].Add(one.Part);
+                    // Marked on from the stretch before, or as what was drawn was.
+                    var marked = held is not null ? held.Outlined(i, k) : k > 0 ? read[k - 1][i].Outlined(places[k] - places[k - 1]) : null;
+                    read[k].Add(new Rings(one.Part, ends, stretch, [0, stretch.Length], s => frames(from + s), marked));
+                }
+            }
+
+            var joined = solids[0][0].Add(solids.Skip(1).Select(s => (IShape)s[0]));
+            return joined.IsSuccess && joined.Value.Solids().Count == 1 && System.Math.Abs(joined.Value.Volume / solids.Sum(s => s[0].Volume) - 1) < 1e-6
+                ? (joined.Value, [.. solids.SelectMany(s => s.Skip(1))], new Seen(read, places), said!) : null;
+        }
     }
 
-    private static (Part, SweepReport) Solid(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options)
+    /// <summary>The outlines of what was made, the outside's and each hole's: those of each stretch from section to section, and how far along
+    /// the path what they were read from starts.</summary>
+    private sealed class Seen(System.Collections.Generic.List<System.Collections.Generic.List<Rings>> stretches, double[] from)
     {
-        var swept = Warned.Value(global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options));
-        return (new Part(((ModelShape)swept.Shape).Solids()), swept.Report);
+        public bool Read => stretches.All(k => k.All(r => r.Read));
+
+        /// <summary>Them all, a distance along the path, in the stretch after a section.</summary>
+        public System.Collections.Generic.List<Ring> At(int k, double s) => [.. stretches[k].Select(r => r.At(s - from[k]))];
+
+        public Rings Of(int ring, int k) => stretches[k][ring];
+
+        public double Along(int k, double s) => s - from[k];
     }
+
+    // The same, or nothing where Kerf can't make it; a bug of Kerf's is said as one.
+    private static (Part Part, SweepReport Report)? Tried(System.Collections.Generic.IReadOnlyList<Face> sections, Route route, ModelSweepOptions options)
+    {
+        var swept = global::Kerf.Modeling.Operations.Sweep(sections, route.Path, options);
+        return swept.IsSuccess || swept.Diagnostics.Any(d => d.Code.Value == "kerf.engine-fault") ? (new Part(((ModelShape)Warned.Value(swept).Shape).Solids()), swept.Value.Report) : null;
+    }
+
+    // Kerf joins where one circle starts to where the next does, which turned apart would draw the sweep in half-way (30 degrees
+    // lose a pipe a twentieth of its volume). A circle is the same wherever it starts, so each is started on its own middle's X, as
+    // the sweep carries the profile there.
+    private static System.Collections.Generic.List<Face> Started(System.Collections.Generic.List<Face> sections, System.Func<double, Placement> frames, double[] at) =>
+        [.. sections.Select((face, k) =>
+        {
+            var points = Rings.Outline(Warned.Value(face.OuterWire())).Select(p => p.Point).ToList();
+            var middle = face.Center();
+            var far = points.Select(p => p.DistanceTo(middle)).ToList();
+            if (far.Max() - far.Min() > 1e-7 * far.Max())
+            {
+                return face;
+            }
+
+            var normal = Unit(face.NormalAt());
+            var (from, to) = (points[0] - middle, Square(frames(at[k]).Frame.XDirection.ToVector(), normal));
+            var turn = System.Math.Atan2(from.Cross(to).Dot(normal), from.Dot(to));
+            return System.Math.Abs(turn) < 1e-9 ? face : (Face)(Placement.Rotation(new Axis3D(middle, new Direction3D(normal.X, normal.Y, normal.Z)), Angle.FromRadians(turn)) * face);
+        })];
 
     // Each hole through the sections, filled, the same hole in each told by where it is in the profile, never by the order it was
     // drawn: the one nearest where the hole was in the section before, and it nearest to no other. Where it was is in the frame the
@@ -522,51 +632,22 @@ public static class Sweeping
 
     // ----- What it did between its sections
 
-    // Kerf runs one smooth curve through three sections or more (and round a loop), which may swing past them, and says nothing. So
-    // the solid is looked at across the path, at places between each two sections, by one rule: at each place round it, how far that
-    // side is from the side that faces it, through the material or across a hole or a gap, against what those two sections give
-    // there, which is anything from the one to the other, and what a straight blend of them has on the way (a strip turned a quarter
-    // round is a square half-way). Never the size of the whole, which a thin web or wall can all but vanish inside. Then whether it
-    // has moved aside whole; and with holes, whether each is where its own sections put it.
-    private static void Looked(System.Func<int, System.Collections.Generic.List<Rings>> read, Route route, double[] at, System.Collections.Generic.List<Doubt> doubts)
+    // The proof, on the solid, that each hole is its own all the way: Kerf puts every hole of a place somewhere between where its
+    // sections have it, by the same shares for each. Were one joined to another's place, or carried in another frame than it was
+    // matched in, no shares would do.
+    private static void Placed(System.Func<double, System.Collections.Generic.List<Ring>> across, Route route, double[] at)
     {
-        const string mend = "Add a section where it strays, space the sections more evenly, or change less from one to the next.";
-        const string why = "it runs in one smooth curve through every section";
-        const int coarse = 128, fine = 192; // places across each round side
-        var all = read(coarse);
-        if (all.Any(r => !r.Read))
+        var holes = across(0).Count - 1;
+        if (holes < 2)
         {
-            doubts.Add(new Doubt("swarf.sweep-strays", "What the sweep does between its sections couldn't be measured, so nothing says whether it swells or pinches there.", "Look at it closely between the sections; add a section where it isn't as you want it."));
             return;
         }
 
-        var (outside, holes) = (all[0], all.Count - 1);
-        var each = System.Math.Clamp(240 / all.Count, 40, 100); // places round each outline and hole to measure from
-        var curved = at.Length > 2 || route.Closed; // else it is straight from the one to the other
-        if (curved)
-        {
-            // Read finely enough that a round side's chords are a thirtieth of the thinnest wall off it, or as near as is worth it.
-            var rough = at.Max(a =>
-            {
-                var rings = all.Select(r => r.At(a)).ToList();
-                var slice = new Slice(rings);
-                return rings.Max(r => r.Sag) / rings.SelectMany((r, i) => r.Marks(each).Select(m => slice.Across(i, m, true)?.Wide ?? double.PositiveInfinity)).Min();
-            });
-            if (rough > 1.0 / 30 && read((int)System.Math.Min(coarse * System.Math.Ceiling(System.Math.Sqrt(30 * rough)), fine)) is var finer && finer.All(r => r.Read))
-            {
-                (all, outside) = (finer, finer[0]);
-            }
-        }
-
-        var places = (System.Collections.Generic.List<double>)[.. at];
-        if (route.Closed)
-        {
-            places.Add(route.Length);
-        }
-
-        // The ways the holes' middles go from section to section, each square to those before it (Placed).
+        // The ways the holes' middles go from section to section, each square to those before it.
+        static double[] Centres(System.Collections.Generic.IEnumerable<Ring> rings) => [.. rings.Skip(1).SelectMany(r => new[] { r.X, r.Y })];
         var ways = new System.Collections.Generic.List<double[]>();
-        foreach (var way in at.Select(a => Centres(all.Select(r => r.At(a)))).Append([.. Enumerable.Range(0, 2 * holes).Select(n => 1.0 - n % 2)]).Append([.. Enumerable.Range(0, 2 * holes).Select(n => (double)(n % 2))]))
+        double[] Less(double[] of) => ways.Aggregate(of, (left, way) => left.Zip(way, (a, b) => a * b).Sum() is var along ? [.. left.Zip(way, (a, b) => a - along * b)] : left);
+        foreach (var way in at.Select(a => Centres(across(a))).Append([.. Enumerable.Range(0, 2 * holes).Select(n => 1.0 - n % 2)]).Append([.. Enumerable.Range(0, 2 * holes).Select(n => (double)(n % 2))]))
         {
             var left = Less(way);
             var size = System.Math.Sqrt(left.Sum(x => x * x));
@@ -576,143 +657,10 @@ public static class Sweeping
             }
         }
 
-
-        const int steps = 16;
-        for (var k = 1; k < places.Count; k++)
+        for (var n = 1; n < 16 * at.Length; n++)
         {
-            var between = k < at.Length ? $"sections {k} and {k + 1}" : $"section {k} and the first again";
-            var (from, to) = (places[k - 1], places[k]);
-            var before = all.Select(r => r.At(from)).ToList();
-            var after = all.Select(r => r.At(to)).ToList();
-            var marks = all.Select(r => r.At((from + to) / 2).Marks(each)).ToList();
-            var given = curved ? new[] { before, after }.Select(r => Gauged(r, marks)).ToArray() : [];
-            // The furthest each strays, by what it is of (the material, a gap, any of the holes) and which way.
-            var worst = new System.Collections.Generic.Dictionary<(string Of, string Way), (double By, double Wide, string Said)>();
-            for (var n = 1; n < steps; n++)
-            {
-                var part = (double)n / steps;
-                var s = from + (to - from) * part;
-                var here = all.Select(r => r.At(s)).ToList();
-                Placed(here, s);
-                if (!curved)
-                {
-                    continue;
-                }
-
-                var mixed = here.Select((r, i) => r.Between(before[i], after[i], part)).ToList();
-                System.Collections.Generic.List<Gauge>? blended = null; // dear, and seldom needed
-                var now = Gauged(here, marks);
-                for (var g = 0; g < now.Count; g++)
-                {
-                    if (now[g].Is is not { } found || given[0][g].Is is null || given[1][g].Is is null)
-                    {
-                        continue; // nothing faces it, or didn't
-                    }
-
-                    // What they give there: how far it is there to whatever faces it, and how far the same two places are apart. Either
-                    // alone may be another width than this, where what faces a place near a corner is one side and then another.
-                    var (ring, mark, met) = (now[g].Ring, marks[now[g].Ring][now[g].Of], found);
-                    double Apart(System.Collections.Generic.List<Ring> rings)
-                    {
-                        var (a, b) = (rings[ring].On(mark), rings[met.Ring].On(met.Mark >= 1 ? met.Mark - 1 : met.Mark));
-                        return System.Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
-                    }
-
-                    var (one, other, mid) = (Apart(before), Apart(after), Apart(mixed));
-                    if (found.Wide <= (1 + Stray) * System.Math.Max(System.Math.Max(one, other), mid) && found.Wide >= (1 - Stray) * System.Math.Min(System.Math.Min(one, other), mid))
-                    {
-                        continue;
-                    }
-
-                    var (first, second) = (given[0][g].Is!.Value.Wide, given[1][g].Is!.Value.Wide);
-                    if (found.Wide <= (1 + Stray) * System.Math.Max(first, second) && found.Wide >= (1 - Stray) * System.Math.Min(first, second))
-                    {
-                        continue;
-                    }
-
-                    var blend = blended ??= Gauged(mixed, marks);
-                    if (blend[g].Is is null)
-                    {
-                        continue;
-                    }
-
-                    var (least, most) = (Near(false), Near(true));
-                    var what = !now[g].Solid ? now[g].Ring == 0 ? "the gap in its side" : holes == 1 ? "its hole" : $"its hole {now[g].Ring}" : "the sweep";
-                    var (unit, of) = now[g].Solid ? ("mm thick", "solid") : ("mm across", now[g].Ring == 0 ? "gap" : "hole");
-                    string Where() => P(here[0].Place(found.X, found.Y));
-                    most.Wide = System.Math.Max(most.Wide, System.Math.Max(System.Math.Max(one, other), mid));
-                    least.Wide = System.Math.Min(least.Wide, System.Math.Min(System.Math.Min(one, other), mid));
-                    if (found.Wide > (1 + Stray) * most.Wide && found.Cost > (1 + Stray) * most.Cost)
-                    {
-                        Note(of, "swells", found.Wide / most.Wide - 1, found.Wide, () => $"{what} swells to {Figure(found.Wide)} {unit} near {Where()}, where they give at most {Figure(most.Wide)}");
-                    }
-                    else if (found.Wide < (1 - Stray) * least.Wide && found.Cost < (1 - Stray) * least.Cost)
-                    {
-                        Note(of, "pinches", least.Wide / System.Math.Max(found.Wide, 1e-9) - 1, found.Wide, () => $"{what} pinches in to {Figure(found.Wide)} {unit} near {Where()}, where they give at least {Figure(least.Wide)}");
-                    }
-
-                    // The least or the most they give there, or a little to either side: as far as it may move aside unsaid.
-                    (double Wide, double Cost) Near(bool most)
-                    {
-                        var (wide, cost) = (most ? 0 : double.PositiveInfinity, most ? 0 : double.PositiveInfinity);
-                        foreach (var (gauges, rings) in new[] { (given[0], before), (given[1], after), (blend, before) })
-                        {
-                            var beside = Stray * rings[0].Most;
-                            foreach (var by in gauges)
-                            {
-                                if (by.Ring == now[g].Ring && by.Solid == now[g].Solid && by.Is is { } it && System.Math.Abs(by.X - gauges[g].X) < beside && System.Math.Abs(by.Y - gauges[g].Y) < beside)
-                                {
-                                    (wide, cost) = most ? (System.Math.Max(wide, it.Wide), System.Math.Max(cost, it.Cost)) : (System.Math.Min(wide, it.Wide), System.Math.Min(cost, it.Cost));
-                                }
-                            }
-                        }
-
-                        return (wide, cost);
-                    }
-                }
-
-                for (var i = 0; i < all.Count; i++)
-                {
-                    if (here[i].Aside(before[i], after[i]) is var aside && aside > Stray * System.Math.Max(before[i].Most, after[i].Most))
-                    {
-                        var what = i == 0 ? "the sweep" : holes == 1 ? "its hole" : $"its hole {i}";
-                        Note(i == 0 ? "solid" : "hole", "aside", aside / here[i].Most, here[i].Most, () => $"{what} swings {Figure(aside)} mm to one side of them, near {P(route.At(s).Point)}");
-                    }
-                }
-            }
-
-            foreach (var (_, _, said) in worst.Values.OrderByDescending(w => w.By))
-            {
-                doubts.Add(new Doubt("swarf.sweep-strays", $"Between {between} {said}: {why}.", mend));
-            }
-
-            void Note(string of, string way, double by, double wide, System.Func<string> said)
-            {
-                // Of places that stray as much for their size, the widest: not the last sliver of a sharp edge.
-                if (!worst.TryGetValue((of, way), out var most) || by > most.By * 1.05 || by > most.By / 1.05 && wide > most.Wide)
-                {
-                    worst[(of, way)] = (by, wide, said());
-                }
-            }
-        }
-
-        if (route.Closed && outside.Crease() is var crease && crease > 5)
-        {
-            // Kerf's curve through the sections starts and ends at the first, and isn't turned smoothly there.
-            doubts.Add(new Doubt("swarf.sweep-crease", $"Where the loop closes, at the first section, the sides meet at a crease of about {F(crease, 0)}°: Kerf doesn't smooth the join.",
-                "Start the loop where the shape changes least: put two like sections either side of the first, near it. Or start it where a crease won't show."));
-        }
-
-        // The proof, on the solid, that each hole is its own all the way: Kerf puts every hole of a place somewhere between where its
-        // sections have it, by the same shares for each. Were one joined to another's place, or carried in another frame than it was
-        // matched in, no shares would do.
-        void Placed(System.Collections.Generic.List<Ring> here, double s)
-        {
-            if (holes < 2)
-            {
-                return;
-            }
-
+            var s = route.Length * n / (16 * at.Length);
+            var here = across(s);
             var off = Less(Centres(here)).Max(System.Math.Abs);
             var apart = Enumerable.Range(1, holes).SelectMany(i => Enumerable.Range(1, i - 1).Select(j => System.Math.Sqrt(System.Math.Pow(here[i].X - here[j].X, 2) + System.Math.Pow(here[i].Y - here[j].Y, 2)))).Min();
             if (off > 0.1 * apart)
@@ -720,126 +668,539 @@ public static class Sweeping
                 throw new Refused("swarf.sweep-holes", $"Near {P(route.At(s).Point)} the holes aren't where their sections put them, by {F(off, 2)} mm, so which is which can't be sure.",
                     "Sweep the outside alone, and cut each hole after with a sweep of its own along the same path.");
             }
-
-        }
-
-        static double[] Centres(System.Collections.Generic.IEnumerable<Ring> rings) => [.. rings.Skip(1).SelectMany(r => new[] { r.X, r.Y })];
-
-        double[] Less(double[] of)
-        {
-            foreach (var way in ways)
-            {
-                var along = of.Zip(way, (a, b) => a * b).Sum();
-                of = [.. of.Zip(way, (a, b) => a - along * b)];
-            }
-
-            return of;
         }
     }
 
-    /// <summary>A place round a slice, and how far it is there through the material, or across the hole or the gap outside it.</summary>
-    private readonly record struct Gauge(int Ring, int Of, bool Solid, double X, double Y, Facing? Is);
-
-    /// <summary>The side that faces a place: how far off it is, that made dearer the less squarely it faces, half-way between them, and
-    /// where it is met.</summary>
-    private readonly record struct Facing(double Wide, double Cost, double X, double Y, int Ring, double Mark);
-
-    private static System.Collections.Generic.List<Gauge> Gauged(System.Collections.Generic.List<Ring> rings, System.Collections.Generic.List<System.Collections.Generic.List<double>> marks)
+    // What was made is held to the rule it was made by, in the solid itself: nothing past its sections is let by without a word.
+    private static void Looked(Held held, Seen seen, bool creased, double[] at, System.Collections.Generic.List<Doubt> doubts)
     {
-        var slice = new Slice(rings);
-        return [.. marks.SelectMany((of, i) => of.SelectMany((m, n) => new[] { true, false }.Select(solid => rings[i].On(m) is var at ? new Gauge(i, n, solid, at.X, at.Y, slice.Across(i, m, solid)) : default)))];
-    }
-
-    /// <summary>A swept solid cut across the path at one place: its outline and its holes, as the straight sides between their points.</summary>
-    private sealed class Slice
-    {
-        private readonly System.Collections.Generic.List<Ring> _rings;
-        // Each side's ring, its mark at its start and on to its end, its start, the way along it, and the way square to it into the material, of length 1.
-        private readonly (int Ring, double Mark, double To, double X, double Y, double Dx, double Dy, double Nx, double Ny)[] _sides;
-
-        public Slice(System.Collections.Generic.List<Ring> rings)
+        foreach (var (k, said) in held.Strays(seen))
         {
-            _rings = rings;
-            _sides = [.. rings.SelectMany((r, i) => r.Sides(i > 0).Select(d => (i, d.Mark, d.To, d.X, d.Y, d.Dx, d.Dy, d.Nx, d.Ny)))];
+            doubts.Add(new Doubt("swarf.sweep-strays", $"Between {(k + 1 < at.Length ? $"sections {k + 1} and {k + 2}" : $"section {k + 1} and the first again")} {said}.", Mend));
         }
 
-        /// <summary>
-        /// How far a place on a ring is from the nearest side that faces it, through the material or away from it; null where none does.
-        /// Two sides face each other where the way between them is within 44 degrees of square to both, so the two sides of a square
-        /// corner don't. Its cost is that distance, the dearer the less squarely they face: least at the width a maker would measure,
-        /// and never jumping as a side comes to face or stops.
-        /// </summary>
-        public Facing? Across(int ring, double mark, bool solid) =>
-            // Whether another side is in the way is dear to ask, and it seldom is: so asked of the nearest alone, then of each.
-            Nearest(ring, mark, solid, false) is not { } found ? null
-            : _rings[ring].On(mark) is var at && Clear(at.X, at.Y, 2 * found.X - at.X, 2 * found.Y - at.Y) ? found : Nearest(ring, mark, solid, true);
-
-        private Facing? Nearest(int ring, double mark, bool solid, bool clear)
+        if (creased && seen.Of(0, 0).Crease() is var crease && crease > 5)
         {
-            const double facing = 0.7193; // the cosine of 44 degrees
-            var (x, y) = _rings[ring].On(mark);
-            var (nx, ny) = _rings[ring].Into(mark, ring > 0);
-            var sign = solid ? 1 : -1;
-            (nx, ny) = (nx * sign, ny * sign);
-            Facing? best = null;
-            var least = double.PositiveInfinity;
-            foreach (var side in _sides)
+            doubts.Add(new Doubt("swarf.sweep-crease", $"Where the loop closes, at the first section, the sides meet at a crease of about {F(crease, 0)}°: Kerf doesn't smooth the join.",
+                "Start the loop where the shape changes least: put two like sections either side of the first, near it. Or start it where a crease won't show."));
+        }
+    }
+
+    /// <summary>
+    /// The way through three sections or more, or round a loop, that keeps between them. Each place on an outline goes from section to
+    /// section along a cubic, whose slope at each section is that of the smooth curve through them all, less by one share for the
+    /// whole of that section. With no slope left at two sections all between them is a straight blend of the two, the same shares for
+    /// every place, as a sweep of two is: so there is always a share that holds, and the least is taken off that does. What holds is
+    /// one rule: of any two places on the outlines, holes and all, how far apart they are stays within what the straight way from
+    /// the one section to the other has. So no wall, web, neck or gap closes or opens past its sections, at whatever angle it lies.
+    /// </summary>
+    private sealed class Held
+    {
+        private const double Within = 0.01; // how far past what they give is still as they give it
+        private readonly Seen _seen;
+        private readonly double[] _places;
+        private readonly double[][] _slopes; // each section's slope, as shares of every section's place
+        private readonly double[] _shares;
+        private readonly System.Collections.Generic.List<System.Collections.Generic.List<Ring>> _drawn; // each section's outlines, the first again at a loop's end
+        private readonly (int Ring, double Mark, int Next)[] _spots;
+        private readonly double[][] _x, _y; // each section's places
+        private readonly int _sections;
+
+        public Held(Seen seen, double[] places, bool closed)
+        {
+            (_seen, _places) = (seen, places);
+            _sections = closed ? places.Length - 1 : places.Length;
+            _drawn = [.. places.Select((s, k) => seen.At(System.Math.Min(k, places.Length - 2), s))];
+            _slopes = Slopes(closed);
+            _spots = Spots();
+            (_x, _y) = ([.. _drawn.Select(d => On(d, p => p.X))], [.. _drawn.Select(d => On(d, p => p.Y))]);
+            _shares = [.. Enumerable.Repeat(1.0, _sections)];
+            Hold();
+        }
+
+        private double[] On(System.Collections.Generic.List<Ring> rings, System.Func<(double X, double Y), double> of) => [.. _spots.Select(s => of(rings[s.Ring].On(s.Mark)))];
+
+        // Each section's slope in the smooth curve through them all, the same from either side: round a loop, right round it; else the
+        // curve whose first two stretches, and last two, are one cubic, which through three is a parabola, as Kerf's own is.
+        private double[][] Slopes(bool closed)
+        {
+            var (n, h) = (_sections, _places.Skip(1).Zip(_places, (b, a) => b - a).ToArray());
+            var rows = new double[n][];
+            for (var k = 0; k < n; k++)
             {
-                // How far it is in front of that side: no place on it is nearer.
-                var ahead = ((x - side.X) * side.Nx + (y - side.Y) * side.Ny) * sign;
-                if (ahead <= 1e-9 || ahead >= least)
+                // The unknown slopes, then what they are worth in places.
+                var row = rows[k] = new double[2 * n];
+                void Rise(int stretch, double by) // `by` times how steep a stretch is
                 {
-                    continue;
+                    row[n + (stretch + 1) % n] += by / h[stretch];
+                    row[n + stretch] -= by / h[stretch];
                 }
 
-                var foot = System.Math.Clamp(((x - side.X) * side.Dx + (y - side.Y) * side.Dy) / (side.Dx * side.Dx + side.Dy * side.Dy), 0, 1);
-                var against = -(nx * side.Nx + ny * side.Ny) * sign;
-                var hit = against > 1e-9
-                    ? System.Math.Clamp(((x + nx * ahead / against - side.X) * side.Dx + (y + ny * ahead / against - side.Y) * side.Dy) / (side.Dx * side.Dx + side.Dy * side.Dy), 0, 1)
-                    : foot;
-                for (var n = 0; n < (hit == foot ? 1 : 3); n++)
+                if (!closed && k == 0 && n == 3)
                 {
-                    var part = foot + (hit - foot) * n / 2;
-                    var (qx, qy) = (side.X + side.Dx * part, side.Y + side.Dy * part);
-                    var wide = System.Math.Sqrt((qx - x) * (qx - x) + (qy - y) * (qy - y));
-                    var (from, to) = (((qx - x) * nx + (qy - y) * ny) / wide - facing, ahead / wide - facing);
-                    if (from <= 0 || to <= 0)
+                    (row[0], row[1]) = (1, 1);
+                    Rise(0, 2);
+                }
+                else if (!closed && (k == 0 || k == n - 1))
+                {
+                    var (a, b) = k == 0 ? (0, 1) : (n - 2, n - 3);
+                    var (first, second, third) = k == 0 ? (0, 1, 2) : (n - 1, n - 2, n - 3);
+                    if (n == 3)
+                    {
+                        (row[2], row[1]) = (1, 1);
+                        Rise(1, 2);
+                        continue;
+                    }
+
+                    row[first] = 1 / (h[a] * h[a]);
+                    row[second] = 1 / (h[a] * h[a]) - 1 / (h[b] * h[b]);
+                    row[third] = -1 / (h[b] * h[b]);
+                    Rise(a, 2 / (h[a] * h[a]));
+                    Rise(b, -2 / (h[b] * h[b]));
+                }
+                else
+                {
+                    var (before, after) = ((k + n - 1) % n, k);
+                    row[before] += 1 / h[before];
+                    row[k] += 2 / h[before] + 2 / h[after];
+                    row[(k + 1) % n] += 1 / h[after];
+                    Rise(before, 3 / h[before]);
+                    Rise(after, 3 / h[after]);
+                }
+            }
+
+            Solved(rows);
+            return [.. rows.Select(r => r[n..])];
+        }
+
+        // Places round each outline to hold: every corner, and between them as far as it turns 15 degrees or runs a fiftieth of its
+        // way round, in whichever section does so soonest, so a small round slot in a long plate has as many as it needs.
+        private (int, double, int)[] Spots()
+        {
+            var spots = new System.Collections.Generic.List<(int, double, int)>();
+            for (var i = 0; i < _drawn[0].Count; i++)
+            {
+                var rings = _drawn.Take(_sections).Select(d => d[i]).ToList();
+                var marks = rings.SelectMany(r => r.Marks).Order().ToList();
+                marks = [.. marks.Where((m, k) => k == 0 || m > marks[k - 1] + 1e-12)];
+                var points = rings.Select(r => marks.Select(r.On).ToList()).ToList();
+                (double X, double Y, double Long) Side(int r, int k)
+                {
+                    var (a, b) = (points[r][k], points[r][(k + 1) % marks.Count]);
+                    return (b.X - a.X, b.Y - a.Y, System.Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y)));
+                }
+
+                var step = points.Select((_, r) => Enumerable.Range(0, marks.Count).Sum(k => Side(r, k).Long) / 50).ToArray();
+                // The last side with any length, and what it has run and turned since a place was taken.
+                var last = points.Select((_, r) => Enumerable.Range(1, marks.Count).Select(k => Side(r, marks.Count - k)).First(d => d.Long > 1e-5 * step[r])).ToArray();
+                var (ran, turned) = (new double[points.Count], new double[points.Count]);
+                var first = spots.Count;
+                for (var k = 0; k < marks.Count; k++)
+                {
+                    var (take, pieces) = (k == 0, 1);
+                    for (var r = 0; r < points.Count; r++)
+                    {
+                        var side = Side(r, k);
+                        if (side.Long <= 1e-5 * step[r])
+                        {
+                            continue;
+                        }
+
+                        turned[r] += System.Math.Abs(System.Math.Atan2(last[r].X * side.Y - last[r].Y * side.X, last[r].X * side.X + last[r].Y * side.Y));
+                        take |= turned[r] > 0.26 || ran[r] + side.Long > step[r];
+                        pieces = System.Math.Max(pieces, (int)System.Math.Ceiling(side.Long / step[r]));
+                        (last[r], ran[r]) = (side, ran[r] + side.Long);
+                    }
+
+                    if (take)
+                    {
+                        spots.Add((i, marks[k], spots.Count + 1));
+                        System.Array.Clear(turned);
+                        ran = [.. points.Select((_, r) => Side(r, k).Long)];
+                    }
+
+                    var next = k + 1 < marks.Count ? marks[k + 1] : marks[0] + 1;
+                    for (var n = 1; n < pieces; n++)
+                    {
+                        var mark = marks[k] + (next - marks[k]) * n / pieces;
+                        spots.Add((i, mark, spots.Count + 1));
+                        System.Array.Clear(ran);
+                    }
+                }
+
+                spots[^1] = (i, spots[^1].Item2, first);
+            }
+
+            return [.. spots];
+        }
+
+        // At a share of the way between two sections: what each of them has, and of each one's slope.
+        private (double One, double Other, double First, double Second) Way(int k, double part)
+        {
+            var h = _places[k + 1] - _places[k];
+            var other = part * part * (3 - 2 * part);
+            return (1 - other, other, h * part * (1 - part) * (1 - part) * _shares[k], -h * part * part * (1 - part) * _shares[(k + 1) % _sections]);
+        }
+
+        private double At(int k, double part, System.Func<int, double> of)
+        {
+            var (one, other, first, second) = Way(k, part);
+            double Slope(int section) => _slopes[section].Select((share, j) => share * of(j)).Sum();
+            return one * of(k) + other * of(k + 1) + first * Slope(k) + second * Slope((k + 1) % _sections);
+        }
+
+        // The slopes come down until all is held.
+        private void Hold()
+        {
+            const int steps = 12;
+            double[][] Sloped(double[][] of) => [.. _slopes.Select(row => Enumerable.Range(0, _spots.Length).Select(i => row.Select((share, j) => share * of[j][i]).Sum()).ToArray())];
+            var (sx, sy) = (Sloped(_x), Sloped(_y));
+            var (x, y) = (new double[_spots.Length], new double[_spots.Length]);
+            for (var round = 0; round < 60; round++)
+            {
+                var by = Enumerable.Repeat(1.0, _sections).ToArray();
+                for (var k = 0; k + 1 < _places.Length; k++)
+                {
+                    var after = (k + 1) % _sections;
+                    if (_shares[k] == 0 && _shares[after] == 0)
                     {
                         continue;
                     }
 
-                    var cost = wide * (1 - facing) * (1 - facing) / (from * to);
-                    if (cost < least && (!clear || Clear(x, y, qx, qy)))
+                    for (var n = 1; n < steps; n++)
                     {
-                        (least, best) = (cost, new Facing(wide, cost, (x + qx) / 2, (y + qy) / 2, side.Ring, side.Mark + side.To * part));
+                        var (one, other, first, second) = Way(k, (double)n / steps);
+                        for (var i = 0; i < x.Length; i++)
+                        {
+                            x[i] = one * _x[k][i] + other * _x[k + 1][i] + first * sx[k][i] + second * sx[after][i];
+                            y[i] = one * _y[k][i] + other * _y[k + 1][i] + first * sy[k][i] + second * sy[after][i];
+                        }
+
+                        void Less(double less, double before, double behind)
+                        {
+                            // From the section whose slope does it; both, where both do.
+                            by[k] = before * 3 > behind ? System.Math.Min(by[k], less) : by[k];
+                            by[after] = behind * 3 > before ? System.Math.Min(by[after], less) : by[after];
+                        }
+
+                        Compared(x, y, k, Within, 1e-6, (i, j, on, here, least, most) =>
+                        {
+                            var next = _spots[j].Next;
+                            double Of(double[] v) => v[i] - v[j] - (v[next] - v[j]) * on;
+                            var straight = Far(one * Of(_x[k]) + other * Of(_x[k + 1]), one * Of(_y[k]) + other * Of(_y[k + 1]));
+                            var most1 = here > most ? (1 + 0.8 * Within) * most : (1 - 0.8 * Within) * least;
+                            Less(System.Math.Clamp((straight - most1) / (straight - here), 0, 0.98), Far(first * Of(sx[k]), first * Of(sy[k])), Far(second * Of(sx[after]), second * Of(sy[after])));
+                        });
+                        if (Aside(x, y, k) is var aside && aside > Within)
+                        {
+                            Less(0.98 * Within / aside, 1, 1);
+                        }
+                    }
+                }
+
+                if (by.All(b => b == 1))
+                {
+                    return;
+                }
+
+                for (var k = 0; k < _sections; k++)
+                {
+                    _shares[k] = by[k] < 1 && (round > 40 || _shares[k] * by[k] < 1e-3) ? 0 : _shares[k] * by[k];
+                }
+            }
+        }
+
+        private static double Far(double x, double y) => System.Math.Sqrt(x * x + y * y);
+
+        // How far the whole has gone past the way from one section to the next, at either end of it, against how wide it is.
+        private double Aside(double[] x, double[] y, int k)
+        {
+            var (one, other, here) = ((_x[k].Average(), _y[k].Average()), (_x[k + 1].Average(), _y[k + 1].Average()), (x.Average(), y.Average()));
+            var most = System.Math.Max(_drawn[k][0].Most, _drawn[k + 1][0].Most);
+            var (px, py, wx, wy) = (here.Item1 - one.Item1, here.Item2 - one.Item2, other.Item1 - one.Item1, other.Item2 - one.Item2);
+            var way = Far(wx, wy);
+            var along = way < Within * most ? 0 : (px * wx + py * wy) / way;
+            return (way < Within * most ? Far(px, py) - way : System.Math.Max(System.Math.Max(-along, along - way), 0)) / most;
+        }
+
+        // Every place against every side of every outline, at the place on it nearest: how far apart they are, where that is past the
+        // least or the most that the straight way between the two sections has, by more than a share of it.
+        private void Compared(double[] x, double[] y, int k, double within, double hair, System.Action<int, int, double, double, double, double> stray)
+        {
+            var (ax, ay, bx, by, next) = (_x[k], _y[k], _x[k + 1], _y[k + 1], _spots.Select(s => s.Next).ToArray());
+            for (var i = 0; i < x.Length; i++)
+            {
+                for (var j = 0; j < x.Length; j++)
+                {
+                    var m = next[j];
+                    if (i == j || i == m)
+                    {
+                        continue;
+                    }
+
+                    var (dx, dy, px, py) = (x[m] - x[j], y[m] - y[j], x[i] - x[j], y[i] - y[j]);
+                    var size = dx * dx + dy * dy;
+                    var on = size > 0 ? System.Math.Clamp((px * dx + py * dy) / size, 0, 1) : 0;
+                    var here = Far(px - dx * on, py - dy * on);
+                    var (ox, oy) = (ax[i] - ax[j] - (ax[m] - ax[j]) * on, ay[i] - ay[j] - (ay[m] - ay[j]) * on);
+                    var (tx, ty) = (bx[i] - bx[j] - (bx[m] - bx[j]) * on, by[i] - by[j] - (by[m] - by[j]) * on);
+                    var (first, second) = (ox * ox + oy * oy, tx * tx + ty * ty);
+                    var most = System.Math.Sqrt(System.Math.Max(first, second));
+                    if (here > (1 + within) * most + hair)
+                    {
+                        stray(i, j, on, here, most, most);
+                        continue;
+                    }
+
+                    if (here > (1 - within) * System.Math.Sqrt(System.Math.Min(first, second)) - hair)
+                    {
+                        continue;
+                    }
+
+                    var (wx, wy) = (tx - ox, ty - oy);
+                    var way = wx * wx + wy * wy;
+                    var part = way > 0 ? System.Math.Clamp(-(ox * wx + oy * wy) / way, 0, 1) : 0;
+                    var least = Far(ox + wx * part, oy + wy * part);
+                    if (here < (1 - within) * least - hair)
+                    {
+                        stray(i, j, on, here, least, double.PositiveInfinity);
+                    }
+                }
+            }
+        }
+
+        private const int Looks = 16;
+
+        /// <summary>Whether a solid goes this way already.</summary>
+        public bool Is(Seen seen)
+        {
+            var same = true;
+            for (var k = 0; k + 1 < _places.Length && same; k++)
+            {
+                var near = 1e-3 * _drawn[k].Concat(_drawn[k + 1]).Max(r => r.Most);
+                for (var n = 1; n < Looks && same; n++)
+                {
+                    var (part, here) = ((double)n / Looks, seen.At(k, _places[k] + (_places[k + 1] - _places[k]) * n / Looks));
+                    var (x, y) = (On(here, p => p.X), On(here, p => p.Y));
+                    same = Enumerable.Range(0, x.Length).All(i => Far(x[i] - At(k, part, j => _x[j][i]), y[i] - At(k, part, j => _y[j][i])) < near);
+                    if (same)
+                    {
+                        Compared(x, y, k, 2 * Within, 3 * Join, (_, _, _, _, _, _) => same = false);
                     }
                 }
             }
 
-            return best;
+            return same;
         }
 
-        // Whether no side is in the way between two places.
-        private bool Clear(double x, double y, double qx, double qy)
+        /// <summary>Where a solid goes past its sections: after which, and what is so there, the worst that closes and the worst that opens.</summary>
+        public System.Collections.Generic.List<(int After, string Said)> Strays(Seen seen)
         {
-            var (dx, dy) = (qx - x, qy - y);
-            foreach (var side in _sides)
+            var strays = new System.Collections.Generic.List<(int, string)>();
+            for (var k = 0; k + 1 < _places.Length; k++)
             {
-                var cross = dx * side.Dy - dy * side.Dx;
-                if (cross == 0)
+                var (near, far, aside) = ((By: 0.0, Said: ""), (By: 0.0, Said: ""), (By: Stray, Said: ""));
+                for (var n = 1; n < Looks; n++)
                 {
-                    continue;
+                    var s = _places[k] + (_places[k + 1] - _places[k]) * n / Looks;
+                    var here = seen.At(k, s);
+                    var (x, y) = (On(here, p => p.X), On(here, p => p.Y));
+                    string Where(double a, double b) => P(seen.Of(0, k).Placing(seen.Along(k, s), here[0].Plane)(a, b));
+                    Compared(x, y, k, Stray, 3 * Join, (i, j, on, wide, least, most) =>
+                    {
+                        var m = _spots[j].Next;
+                        var middle = ((x[i] + x[j] + (x[m] - x[j]) * on) / 2, (y[i] + y[j] + (y[m] - y[j]) * on) / 2);
+                        if (wide > most && wide / System.Math.Max(most, Join) is var grown && grown > far.By)
+                        {
+                            far = (grown, $"two places on its sides are {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at most {Figure(most)}");
+                        }
+                        else if (wide < least && least / System.Math.Max(wide, Join) is var shrunk && shrunk > near.By)
+                        {
+                            near = (shrunk, $"two places on its sides come to {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at least {Figure(least)}");
+                        }
+                    });
+                    if (Aside(x, y, k) is var off && off > aside.By)
+                    {
+                        aside = (off, $"the sweep swings {Figure(off * System.Math.Max(_drawn[k][0].Most, _drawn[k + 1][0].Most))} mm to one side of them, near {Where(x.Average(), y.Average())}");
+                    }
                 }
 
-                var along = ((side.X - x) * side.Dy - (side.Y - y) * side.Dx) / cross;
-                var on = ((side.X - x) * dy - (side.Y - y) * dx) / cross;
-                if (along is > 1e-6 and < 1 - 1e-6 && on is >= 0 and <= 1)
+                strays.AddRange(new[] { near.Said, far.Said, aside.Said }.Where(said => said != "").Select(said => (k, said)));
+            }
+
+            return strays;
+        }
+
+        /// <summary>A drawn section's outline, marked as this is.</summary>
+        public System.Collections.Generic.List<(double Mark, Point3D Point)> Outlined(int ring, int k) => _seen.Of(ring, k).Outlined(_seen.Along(k, _places[k]));
+
+        /// <summary>More sections of one outline after a drawn one and before the next, on this way.</summary>
+        public System.Collections.Generic.IEnumerable<Face> More(int ring, int k, int pieces)
+        {
+            var of = _seen.Of(ring, k);
+            for (var n = 1; n < pieces; n++)
+            {
+                var part = (double)n / pieces;
+                var s = _places[k] + (_places[k + 1] - _places[k]) * part;
+                var plane = (At(k, part, j => _drawn[j][ring].Plane.P), At(k, part, j => _drawn[j][ring].Plane.Q), At(k, part, j => _drawn[j][ring].Plane.Off));
+                var place = of.Placing(_seen.Along(k, s), plane);
+                var sides = of.Sides(_seen.Along(k, s)).Select(marks => marks.Select(m =>
                 {
-                    return false;
+                    var on = _drawn.Select(d => d[ring].On(m)).ToArray();
+                    return place(At(k, part, j => on[j].X), At(k, part, j => on[j].Y));
+                }).ToArray()).ToList();
+                yield return Filled(Closed(sides));
+            }
+        }
+
+        /// <summary>A drawn section with its outline divided where a side starts of what is made before or after it: a circle between two
+        /// squares in four, as the sections between have it. Kerf divides one for itself where its neighbour has the corners, and can't
+        /// where they are further on.</summary>
+        public Face Divided(Face face, int ring, int k)
+        {
+            var place = _places[k];
+            var marks = new[] { k - 1, k }.Where(n => n >= 0 && n + 1 < _places.Length).SelectMany(n => _seen.Of(ring, n).Sides(_seen.Along(n, place))).SelectMany(m => new[] { m[0], m[^1] });
+            var of = _seen.Of(ring, System.Math.Min(k, _places.Length - 2));
+            var put = of.Placing(_seen.Along(System.Math.Min(k, _places.Length - 2), place), _drawn[k][ring].Plane);
+            var corners = marks.Select(m => _drawn[k][ring].On(m)).Select(p => put(p.X, p.Y)).ToList();
+            var near = Join + 1e-3 * _drawn[k][ring].Most;
+            var (edges, more) = (new System.Collections.Generic.List<Edge>(), false);
+            foreach (var edge in Warned.Value(face.OuterWire()).OrderEdges())
+            {
+                var stretch = new Route(Warned.Value(Kerf.Construction.ShapeFactory.FromEdges([edge])));
+                var at = new System.Collections.Generic.List<double> { 0 };
+                foreach (var s in corners.Where(c => System.Math.Min(c.DistanceTo(edge.StartPoint()), c.DistanceTo(edge.EndPoint())) > near).Select(stretch.Nearest).Where(n => n.Away < near).Select(n => n.At).Order())
+                {
+                    if (s - at[^1] > near && stretch.Length - s > near)
+                    {
+                        at.Add(s);
+                    }
+                }
+
+                at.Add(stretch.Length);
+                more |= at.Count > 2;
+                edges.AddRange(at.Count == 2 ? [edge] : at.Skip(1).Select((s, n) => new SpaceCurves.Stretch(edge, false).Piece(at[n], s)));
+            }
+
+            return more ? Filled(Warned.Value(Kerf.Construction.ShapeFactory.FromEdges(edges))) : face;
+        }
+
+        // An outline of these sides, joined by straight ones where they don't meet.
+        private static Wire Closed(System.Collections.Generic.List<Point3D[]> sides)
+        {
+            var edges = new System.Collections.Generic.List<Edge>();
+            var size = sides.SelectMany(p => p).Max(p => p.DistanceTo(sides[0][0]));
+            for (var k = 0; k < sides.Count; k++)
+            {
+                var (side, next) = (sides[k], sides[(k + 1) % sides.Count]);
+                if (side[^1].DistanceTo(next[0]) < 1e-5 * size)
+                {
+                    side[^1] = next[0];
+                }
+
+                if (side.Length > 1)
+                {
+                    edges.Add(Drawn(side, 1e-6 * size));
+                }
+
+                if (side[^1].DistanceTo(next[0]) > 0)
+                {
+                    edges.Add(new Line(side[^1], next[0]).Edges()[0]);
                 }
             }
 
-            return true;
+            return Warned.Value(Kerf.Construction.ShapeFactory.FromEdges(edges));
+        }
+
+        // A side through places evenly along it by its own measure, as Kerf measures the drawn one's: straight, or as few pieces as keep
+        // to them all. Kerf makes one surface of every section's pieces together, so many small ones would take it a minute.
+        private static Edge Drawn(Point3D[] on, double near)
+        {
+            var most = on.Length - 1;
+            if (Enumerable.Range(1, most).All(n => on[n].DistanceTo(on[0] + (on[^1] - on[0]) * ((double)n / most)) < near))
+            {
+                return new Line(on[0], on[^1]).Edges()[0];
+            }
+
+            for (var pieces = 1; ; pieces *= 2)
+            {
+                // Each a single smooth polynomial, of a degree the places settle well.
+                var each = most / pieces;
+                var degree = System.Math.Min(14, each / 4);
+                var fitted = Enumerable.Range(0, pieces).Select(n => Fitted(on[(n * each)..((n + 1) * each + 1)], degree)).ToList();
+                if (each <= 16 || fitted.All(f => f.Off < near))
+                {
+                    Point3D[] poles = [.. fitted.SelectMany((f, n) => n == 0 ? f.Poles : f.Poles[1..])];
+                    return Warned.Value(Kerf.Construction.ShapeFactory.FromCurve(new BSplineCurve3D(poles, Enumerable.Range(0, pieces + 1).Select(n => (double)n / pieces).ToArray(),
+                        Enumerable.Range(0, pieces + 1).Select(n => n == 0 || n == pieces ? degree + 1 : degree).ToArray(), degree, false, default)));
+                }
+            }
+        }
+
+        // The polynomial from the first place to the last, evenly along it, that passes nearest the rest, as a Bézier curve's points;
+        // and how far off them it is. By Legendre's polynomials, whose own such points are the binomials, by turns less than nothing.
+        private static (Point3D[] Poles, double Off) Fitted(Point3D[] on, int degree)
+        {
+            var (last, terms) = (on.Length - 1, degree - 1);
+            // Each term is nothing at both ends, as is what is left of the places once the straight way is taken off them.
+            var values = Enumerable.Range(0, last + 1).Select(n =>
+            {
+                var x = 2.0 * n / last - 1;
+                var p = new double[degree + 1];
+                (p[0], p[1]) = (1, x);
+                for (var k = 1; k < degree; k++)
+                {
+                    p[k + 1] = ((2 * k + 1) * x * p[k] - k * p[k - 1]) / (k + 1);
+                }
+
+                return Enumerable.Range(2, terms).Select(k => p[k] - p[k - 2]).ToArray();
+            }).ToArray();
+            var left = on.Select((q, n) => q - (on[0] + (on[^1] - on[0]) * ((double)n / last))).ToArray();
+            var rows = Enumerable.Range(0, terms).Select(a => Enumerable.Range(0, terms).Select(b => values.Sum(v => v[a] * v[b]))
+                .Concat([values.Zip(left, (v, l) => v[a] * l.X).Sum(), values.Zip(left, (v, l) => v[a] * l.Y).Sum(), values.Zip(left, (v, l) => v[a] * l.Z).Sum()]).ToArray()).ToArray();
+            Solved(rows);
+            var by = rows.Select(r => new Vector3D(r[terms], r[terms + 1], r[terms + 2])).ToArray();
+            var off = Enumerable.Range(0, last + 1).Max(n => (left[n] - by.Select((v, k) => v * values[n][k]).Aggregate((a, b) => a + b)).Magnitude);
+            var poles = Enumerable.Range(0, degree + 1).Select(n => (Vector3D)((on[^1] - on[0]) * ((double)n / degree))).ToArray();
+            for (var k = 0; k < terms; k++)
+            {
+                foreach (var (order, sign) in new[] { (k + 2, 1), (k, -1) })
+                {
+                    var points = Enumerable.Range(0, order + 1).Select(i => ((order - i) % 2 == 0 ? sign : -sign) * Choose(order, i)).ToArray();
+                    for (var d = order; d < degree; d++)
+                    {
+                        points = [.. Enumerable.Range(0, d + 2).Select(i => ((i > 0 ? i * points[i - 1] : 0) + (i <= d ? (d + 1 - i) * points[i] : 0)) / (d + 1))];
+                    }
+
+                    for (var n = 0; n <= degree; n++)
+                    {
+                        poles[n] += by[k] * points[n];
+                    }
+                }
+            }
+
+            return ([on[0], .. poles[1..^1].Select(v => on[0] + v), on[^1]], off);
+
+            static double Choose(int n, int k) => Enumerable.Range(1, k).Aggregate(1.0, (c, i) => c * (n - k + i) / i);
+        }
+
+        // Rows of as many unknowns as there are rows, then what they come to, worked until each row is one unknown alone.
+        private static void Solved(double[][] rows)
+        {
+            for (var c = 0; c < rows.Length; c++)
+            {
+                var lead = Enumerable.Range(c, rows.Length - c).MaxBy(r => System.Math.Abs(rows[r][c]));
+                (rows[c], rows[lead]) = (rows[lead], rows[c]);
+                rows[c] = [.. rows[c].Select(v => v / rows[c][c])];
+                for (var r = 0; r < rows.Length; r++)
+                {
+                    var by = rows[r][c];
+                    if (r != c && by != 0)
+                    {
+                        rows[r] = [.. rows[r].Zip(rows[c], (a, b) => a - by * b)];
+                    }
+                }
+            }
         }
     }
 
@@ -848,12 +1209,10 @@ public static class Sweeping
     private sealed class Ring
     {
         private readonly (double Mark, double X, double Y)[] _points;
-        private readonly double _round;
-        private readonly System.Func<double, double, Point3D> _place;
 
-        public Ring(System.Collections.Generic.IEnumerable<(double Mark, double X, double Y)> points, System.Func<double, double, Point3D> place)
+        public Ring(System.Collections.Generic.IEnumerable<(double Mark, double X, double Y)> points, (double P, double Q, double Off) plane)
         {
-            _place = place;
+            Plane = plane;
             _points = [.. points.OrderBy(p => p.Mark)];
             var (x0, y0) = (_points[0].X, _points[0].Y); // measured from one of its own points, so being far off the path loses nothing
             double area = 0, x = 0, y = 0;
@@ -864,7 +1223,6 @@ public static class Sweeping
                 (area, x, y) = (area + cross / 2, x + (a.X + b.X - 2 * x0) * cross / 6, y + (a.Y + b.Y - 2 * y0) * cross / 6);
             }
 
-            _round = System.Math.Sign(area);
             (Area, X, Y) = (System.Math.Abs(area), x0 + x / area, y0 + y / area);
             const int ways = 60;
             for (var n = 0; n < ways; n++)
@@ -886,110 +1244,11 @@ public static class Sweeping
 
         public double Y { get; }
 
-        /// <summary>What it would be were it part of the way straight from one ring to another.</summary>
-        public Ring Between(Ring one, Ring other, double part) => new(_points.Select(p =>
-        {
-            var (a, b) = (one.On(p.Mark), other.On(p.Mark));
-            return (p.Mark, a.X + (b.X - a.X) * part, a.Y + (b.Y - a.Y) * part);
-        }), _place);
+        /// <summary>The plane it lies in, against the frame's: how it slopes along the frame's X and Y, and how far it is along itself.</summary>
+        public (double P, double Q, double Off) Plane { get; }
 
-        /// <summary>Where a place in it is.</summary>
-        public Point3D Place(double x, double y) => _place(x, y);
-
-        /// <summary>The straight sides between its points, each with the way into the material: inwards, or outwards of a hole.</summary>
-        public System.Collections.Generic.IEnumerable<(double Mark, double To, double X, double Y, double Dx, double Dy, double Nx, double Ny)> Sides(bool hole)
-        {
-            var into = hole ? -_round : _round;
-            for (var k = 0; k < _points.Length; k++)
-            {
-                var (dx, dy, length) = Side(k);
-                if (length > 1e-9 * Most)
-                {
-                    yield return (_points[k].Mark, (k + 1 < _points.Length ? _points[k + 1].Mark : _points[0].Mark + 1) - _points[k].Mark, _points[k].X, _points[k].Y, dx, dy, -dy * into / length, dx * into / length);
-                }
-            }
-        }
-
-        private (double Dx, double Dy, double Length) Side(int k)
-        {
-            var (a, b) = (_points[k], _points[(k + 1) % _points.Length]);
-            var (dx, dy) = (b.X - a.X, b.Y - a.Y);
-            return (dx, dy, System.Math.Sqrt(dx * dx + dy * dy));
-        }
-
-        /// <summary>The way into the material at a mark, of length 1.</summary>
-        public (double X, double Y) Into(double mark, bool hole)
-        {
-            // Its side there, past any of no length.
-            var k = (Before(mark) + _points.Length) % _points.Length;
-            for (var n = 0; n < _points.Length && Side(k).Length <= 1e-9 * Most; n++)
-            {
-                k = (k + 1) % _points.Length;
-            }
-
-            var (dx, dy, length) = Side(k);
-            var into = hole ? -_round : _round;
-            return (-dy * into / length, dx * into / length);
-        }
-
-        /// <summary>How far its sides are off the round ones they stand for, at the most: a corner isn't one.</summary>
-        public double Sag => Turns().Max(t => t.Turn < 0.5 ? t.Length * t.Turn / 8 : 0);
-
-        /// <summary>Marks to measure from, about <paramref name="count"/> evenly round it, and one on every side between two corners; at a
-        /// corner part-way along the side, where it faces one way.</summary>
-        public System.Collections.Generic.List<double> Marks(int count)
-        {
-            const double corner = 0.35; // 20 degrees
-            var turns = Turns();
-            var step = turns.Sum(t => t.Length) / count;
-            var (marks, since) = (new System.Collections.Generic.List<double>(), step);
-            foreach (var (k, length, turn) in turns)
-            {
-                since = turn > corner ? step : since + length;
-                if (since < step)
-                {
-                    continue;
-                }
-
-                since = 0;
-                if (turn <= corner && length < step)
-                {
-                    marks.Add(_points[k].Mark); // round a curve, the point on it, not its chord's middle inside it
-                    continue;
-                }
-
-                var next = k + 1 < _points.Length ? _points[k + 1].Mark : _points[0].Mark + 1;
-                var pieces = (int)System.Math.Ceiling(length / step);
-                marks.AddRange(Enumerable.Range(0, pieces).Select(n => _points[k].Mark + (next - _points[k].Mark) * (n + 0.5) / pieces).Select(m => m >= 1 ? m - 1 : m));
-            }
-
-            return marks;
-        }
-
-        // Each side with any length: its number, its length, and how far round it has turned from the one before, in radians.
-        private System.Collections.Generic.List<(int K, double Length, double Turn)> Turns()
-        {
-            System.Collections.Generic.List<int> sides = [.. Enumerable.Range(0, _points.Length).Where(k => Side(k).Length > 1e-9 * Most)];
-            return [.. sides.Select((k, n) =>
-            {
-                var (a, b) = (Side(sides[(n + sides.Count - 1) % sides.Count]), Side(k));
-                return (k, b.Length, System.Math.Abs(System.Math.Atan2(a.Dx * b.Dy - a.Dy * b.Dx, a.Dx * b.Dx + a.Dy * b.Dy)));
-            })];
-        }
-
-        /// <summary>How far its middle is past the way from one ring's to another's, at either end of it.</summary>
-        public double Aside(Ring one, Ring other)
-        {
-            var (x, y, wx, wy) = (X - one.X, Y - one.Y, other.X - one.X, other.Y - one.Y);
-            var way = System.Math.Sqrt(wx * wx + wy * wy);
-            if (way < Stray * System.Math.Max(one.Most, other.Most))
-            {
-                return System.Math.Sqrt(x * x + y * y) - way;
-            }
-
-            var along = (x * wx + y * wy) / way;
-            return System.Math.Max(System.Math.Max(-along, along - way), 0);
-        }
+        /// <summary>The marks of its points.</summary>
+        public System.Collections.Generic.IEnumerable<double> Marks => _points.Select(p => p.Mark);
 
         // The last point whose mark is no more than this; -1 before the first.
         private int Before(double mark)
@@ -1027,12 +1286,14 @@ public static class Sweeping
         private readonly System.Func<double, Placement> _frames;
         private readonly System.Collections.Generic.List<(double From, double To, System.Collections.Generic.List<Run> Runs)> _stretches = [];
 
-        private sealed record Run(double Mark, double To, System.Func<double, Point3D> At);
+        // A line along the solid, a share of the way across its side (0 or 1 at a corner); a corner between two flat sides is a side alone.
+        private sealed record Run(int Side, double Across, double Mark, double To, System.Func<double, Point3D> At);
 
-        public Rings(Part part, System.Collections.Generic.IReadOnlyList<Face> sections, Route route, double[] at, System.Func<double, Placement> frames, int across)
+        public Rings(Part part, System.Collections.Generic.IReadOnlyList<Face> sections, Route route, double[] at, System.Func<double, Placement> frames, System.Collections.Generic.List<(double Mark, Point3D Point)>? marked = null)
         {
+            const int across = 128; // places across each round side
             (_route, _frames) = (route, frames);
-            var outline = Outline(Warned.Value(sections[0].OuterWire()));
+            var outline = marked ?? Outline(Warned.Value(sections[0].OuterWire()));
             var size = outline.Max(p => p.Point.DistanceTo(outline[0].Point));
             var near = Join + 1e-3 * size;
             bool Lies(Face face, Face section) =>
@@ -1050,6 +1311,7 @@ public static class Sweeping
 
             sides.RemoveAll(f => f.GeometryKind == GeometryKind.Plane);
             var joins = route.Joins();
+            var count = 0;
             var last = (System.Collections.Generic.List<Run>)[];
             for (var j = 0; j + 1 < joins.Length; j++)
             {
@@ -1067,10 +1329,11 @@ public static class Sweeping
 
                     var end = Ends([.. Enumerable.Range(0, 5).Select(u => On(u * across / 4, 1))], j);
                     var (along, one) = (joins[end], end == j + 1);
+                    count++;
                     for (var u = 0; u <= across; u++)
                     {
                         var place = u;
-                        runs.Add(new Run(marks[u].Mark, along, s => On(place, one ? route.Share(s, from, along) : (s - from) / (along - from))));
+                        runs.Add(new Run(count, (double)u / across, marks[u].Mark, along, s => On(place, one ? route.Share(s, from, along) : (s - from) / (along - from))));
                     }
 
                     sides.Remove(side);
@@ -1085,7 +1348,7 @@ public static class Sweeping
                     {
                         (start, stop, var mark) = one.Away <= other.Away ? (start, stop, one.Mark) : (stop, start, other.Mark);
                         var along = joins[Ends([stop], j)];
-                        runs.Add(new Run(mark, along, s => start + (stop - start) * ((s - from) / (along - from))));
+                        runs.Add(new Run(++count, 0, mark, along, s => start + (stop - start) * ((s - from) / (along - from))));
                         corners.Remove(corner);
                     }
                 }
@@ -1150,10 +1413,27 @@ public static class Sweeping
             }
         }
 
-        private System.Collections.Generic.List<(double Mark, Point3D Point)> Points(double s)
+        private System.Collections.Generic.List<Run> RunsAt(double s) => (_stretches.Find(x => s <= x.To) is { Runs: not null } found ? found : _stretches[^1]).Runs;
+
+        private System.Collections.Generic.List<(double Mark, Point3D Point)> Points(double s) => [.. RunsAt(s).OrderBy(r => r.Mark).Select(r => (r.Mark, r.At(s)))];
+
+        /// <summary>Its outline there, marked: for a stretch of it made by itself to be marked by.</summary>
+        public System.Collections.Generic.List<(double Mark, Point3D Point)> Outlined(double s) => Points(s);
+
+        /// <summary>The marks across each of its round sides there, evenly by the side's own measure, and those of the corners between flat
+        /// ones; in order round it, and each side's too, whichever way Kerf made it run.</summary>
+        public System.Collections.Generic.List<double[]> Sides(double s) =>
+            [.. RunsAt(s).GroupBy(r => r.Side).Select(g => g.OrderBy(r => r.Across).Select(r => r.Mark).ToArray())
+                .Select(m => m.Skip(1).Zip(m, (b, a) => b - a - System.Math.Round(b - a)).Sum() < 0 ? [.. m.Reverse()] : m).OrderBy(m => m[m.Length / 2])];
+
+        /// <summary>Where a place in a plane across the path there is.</summary>
+        public System.Func<double, double, Point3D> Placing(double s, (double P, double Q, double Off) plane)
         {
-            var runs = (_stretches.Find(x => s <= x.To) is { Runs: not null } found ? found : _stretches[^1]).Runs;
-            return [.. runs.OrderBy(r => r.Mark).Select(r => (r.Mark, r.At(s)))];
+            var frame = _frames(s).Frame;
+            var normal = Unit(frame.XDirection.ToVector() * -plane.P + frame.YDirection.ToVector() * -plane.Q + frame.XDirection.ToVector().Cross(frame.YDirection.ToVector()));
+            var x = Unit(Square(frame.XDirection.ToVector(), normal));
+            var y = normal.Cross(x);
+            return (a, b) => frame.Origin + x * a + y * b + normal * plane.Off;
         }
 
         // Flat in its own plane, not square to the path: where a rail or an axis to face leans the profile, it leans, which is said
@@ -1167,12 +1447,13 @@ public static class Sweeping
             }
 
             normal = Unit(normal);
+            var along = frame.XDirection.ToVector().Cross(frame.YDirection.ToVector());
+            normal = normal.Dot(along) < 0 ? normal * -1 : normal;
             var x = Unit(Square(frame.XDirection.ToVector(), normal));
             var y = normal.Cross(x);
-            y = y.Dot(frame.YDirection.ToVector()) < 0 ? y * -1 : y;
-            var off = (points[0].Point - frame.Origin).Dot(normal);
+            var up = normal.Dot(along);
             return new Ring(points.Select(p => (p.Mark, (p.Point - frame.Origin).Dot(x), (p.Point - frame.Origin).Dot(y))),
-                (a, b) => frame.Origin + x * a + y * b + normal * off);
+                (-normal.Dot(frame.XDirection.ToVector()) / up, -normal.Dot(frame.YDirection.ToVector()) / up, (points[0].Point - frame.Origin).Dot(normal)));
         }
 
         /// <summary>A section's outline as points close together, each marked with how far round it is.</summary>
@@ -1517,6 +1798,24 @@ public static class Sweeping
                 s < Join ? [edges[k].Run, .. run] : [edges[k].Piece(s, edges[k].Length), .. run, edges[k].Piece(0, s)])));
         }
 
+        /// <summary>The stretch of it between two distances along it.</summary>
+        public Route Piece(double from, double to)
+        {
+            var (run, start) = (new System.Collections.Generic.List<Edge>(), 0.0);
+            foreach (var edge in Path.OrderEdges())
+            {
+                var (a, b) = (System.Math.Max(from - start, 0), System.Math.Min(to - start, edge.Length));
+                if (b - a > Join)
+                {
+                    run.Add(a < Join && b > edge.Length - Join ? edge : new SpaceCurves.Stretch(edge, false).Piece(a, b));
+                }
+
+                start += edge.Length;
+            }
+
+            return new Route(Warned.Value(Kerf.Construction.ShapeFactory.FromEdges(run)));
+        }
+
         /// <summary>The same run the other way.</summary>
         public Route Turned() =>
             new(Warned.Value(Kerf.Construction.ShapeFactory.FromEdges(Enumerable.Reverse(Path.OrderEdges()).Select(e => e.Reversed()))));
@@ -1578,6 +1877,9 @@ public static class Sweeping
         }
 
         public Wire Wire => _rail.Path;
+
+        /// <summary>The rail beside a stretch of the path, between two parts of its length.</summary>
+        public Wire Piece(double from, double to) => _rail.Piece(from * _rail.Length, to * _rail.Length).Path;
 
         /// <summary>How near and how far it is, across the path, in millimetres.</summary>
         public double Nearest { get; }
