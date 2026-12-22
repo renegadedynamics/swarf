@@ -118,6 +118,33 @@ public sealed class SweepSectionsTests
     }
 
     [Fact]
+    public async Task Sections_alike_kept_facing_an_axis_make_the_same_solid_as_one()
+    {
+        // The path's slope changes, so the one profile leans, and the further ones must lean with it.
+        var up = ("up", (Argument)new Literal(AxisValue.Named("Z")!));
+        var path = Node("curve.spline", ("points", new ArgumentList([Vector(0, 0, 0), Vector(40, 10, 5), Vector(70, -10, 30), Vector(100, 0, 40)])));
+        var (first, list) = (Rect(6, 4), Listed(Rect(6, 4), Rect(6, 4), Rect(6, 4)));
+        var one = await Made(double.NaN, first, path, Swept(path, first, up));
+        var many = await Made(one.Part.Volume, first, path, list, Swept(path, first, up, ("sections", Ref(list))));
+        Assert.InRange(one.Part.Bounds().Value.Maximum.DistanceTo(many.Part.Bounds().Value.Maximum), 0, 1e-4);
+        Assert.InRange(one.Part.Bounds().Value.Minimum.DistanceTo(many.Part.Bounds().Value.Minimum), 0, 1e-4);
+    }
+
+    [Fact]
+    public void An_off_centre_hole_round_a_circle_is_not_said_to_pinch()
+    {
+        // A disc of 4 with a hole of 1 beside its middle, round a circle of 20, its X held at a rail above, so the hole goes round
+        // at 20 too (Pappus): alike all the way, and nothing to warn of. The points measured on it are in rows, and one row alone
+        // once said it pinched to half.
+        static CenterArc Round(double z) => new(new Point3D(0, 0, z), 20, Angle.FromDegrees(0), Angle.FromDegrees(360));
+        var hole = Kerf.Topology.Placement.Translation(new Vector3D(2, 0, 0)) * new Sketch(new Circle(1).Faces());
+        var section = new Sketch(new Circle(4).Faces()).Subtract(hole).Value;
+        var swept = Sweeping.Through(SpaceCurves.Path(new Curve[] { Round(0) }).Single(), section, new object[] { section }, true, new Curve[] { Round(9) }, null, SweepCorners.Round);
+        Assert.Equal(1, swept.Part.Volume / (15 * Math.PI * 40 * Math.PI), 4);
+        Assert.Empty(swept.Doubts);
+    }
+
+    [Fact]
     public async Task Holes_go_through_every_section()
     {
         // Kerf's own sweep through sections drops them without a word.

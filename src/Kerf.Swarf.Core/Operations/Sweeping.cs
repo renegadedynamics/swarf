@@ -300,20 +300,20 @@ public static class Sweeping
             return s => Start(CurveFrameMode.MinimalTwist, s / route.Length) * Placement.Rotation(Axis3D.ZAxis, Angle.FromRadians(-closing * s / route.Length));
         }
 
-        // Kept facing an axis: at the angle to it, about the path, that the profile starts at.
-        var first = Start(CurveFrameMode.Frenet, 0);
-        var x = Frame3D.XY.Transformed((Transform3D)first).XDirection.ToVector();
-        var (_, t) = route.At(0);
-        var across = way.Cross(t);
-        var turn = System.Math.Atan2(across.Cross(x).Dot(t), across.Dot(x));
-        return s =>
+        // Kept facing an axis: it keeps its attitude to it, turning only about it, so where the path's slope changes it leans, as
+        // the sweep of one profile does.
+        var up1 = Unit(way);
+        Placement? Upright(double s)
         {
             var (point, along) = route.At(s);
-            var level = way.Cross(along);
-            // Along the axis there is no such angle: Kerf refuses the sweep, saying so.
-            return s == 0 || !(level.Magnitude > 1e-9 * way.Magnitude) ? Start(CurveFrameMode.Frenet, s / route.Length)
-                : Placement.FromFrame(Frame3D.At(point, level, along)) * Placement.Rotation(Axis3D.ZAxis, Angle.FromRadians(turn));
-        };
+            var level = up1.Cross(along);
+            // Along the axis there is no such attitude: Kerf refuses the sweep, saying so.
+            return level.Magnitude > 1e-9 ? Placement.FromFrame(Frame3D.At(point, level, level.Cross(up1))) : null;
+        }
+
+        var start = Start(CurveFrameMode.Frenet, 0);
+        var back = Upright(0)?.Inverted();
+        return s => s > 0 && back is { } first && Upright(s) is { } there ? there * first * start : s > 0 ? Start(CurveFrameMode.Frenet, s / route.Length) : start;
     }
 
     // ----- The sweep
@@ -465,7 +465,8 @@ public static class Sweeping
 
             for (var s = from + step; s <= to - step; s += step)
             {
-                var ring = within.Where(p => System.Math.Abs(p.At - s) <= step).Select(p => p.Away).DefaultIfEmpty(double.NaN).Max();
+                // Wide enough to hold a whole row of points, two steps apart, wherever rounding puts them.
+                var ring = within.Where(p => System.Math.Abs(p.At - s) <= step * 2.02).Select(p => p.Away).DefaultIfEmpty(double.NaN).Max();
                 if (ring / System.Math.Min(reach[k - 1], reach[k]) is var share && share < (pinch?.By ?? Pinch))
                 {
                     pinch = (share, s, k);
