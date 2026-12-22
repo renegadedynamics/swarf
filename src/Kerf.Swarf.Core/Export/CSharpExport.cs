@@ -2139,6 +2139,13 @@ public static class CSharpExport
             if (value.Shape.Kind == ValueKind.Group && parameter.Kind is not (ValueKind.Group or ValueKind.Any) && !parameter.AlsoAccepts.Contains(ValueKind.Group))
             {
                 var made = value.Shape.Made ?? throw new ExportException(ExportException.Unwritten, value.Shape.Unreached ?? $"{where}: {parameter.DisplayName} takes a group with nothing in it that makes a shape.");
+                // Its shape may be of a kind the input doesn't take, as a surface is for a Cut: the graph's refusal, thrown here.
+                if (made.Shape.Kind == ValueKind.Surface && Mismatched(made.Shape, parameter) is { } unfit)
+                {
+                    var refused = ($"Refused.Throw<{TypeOf(parameter.Kind)}>(\"{MismatchCode(made.Shape)}\", {StringLiteral(unfit)})", new Shape(parameter.Kind));
+                    return (refused, refused);
+                }
+
                 return (made, made);
             }
 
