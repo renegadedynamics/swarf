@@ -59,6 +59,12 @@ public static class PickActions
             actions.Add(new("chamfer", "Chamfer", "diamond", () => Add("op.chamfer"), Toolbar: "Chamfer"));
         }
 
+        // A corner of a sketch, by the edges that meet there: named, for a loft to join at (step 12c of docs/kerf-features.md).
+        if (picks.Of == Selects.Edges && picks.Part is Sketch section)
+        {
+            actions.Add(NameCorner(store, picks, section, rule, sketching));
+        }
+
         if (picks.Of == Selects.Edges)
         {
             // A path to sweep a sketch along, which the new node then asks for (a solid's or a sketch's edges alike).
@@ -231,6 +237,24 @@ public static class PickActions
     {
         var (steps, selected) = PicksPanel.Simplest(store, picks);
         return new PlacedPick(picks.Source, steps, selected, picks.Numbers is [var number] ? number : null);
+    }
+
+    // Name this corner: where the picked edges meet, or why they aren't a corner.
+    private static PickAction NameCorner(AppStore store, PicksPanel.Picks picks, Sketch sketch, Func<(SelectorSteps Steps, Expectation? Selected)> rule, string? sketching)
+    {
+        const string id = "name-corner", label = "Name this corner", icon = "circle-dot";
+        var edges = sketch.Edges();
+        var (corner, why) = Core.Sketching.PointNames.CornerOf(picks.Numbers.Where(n => n >= 0 && n < edges.Count).Select(n => edges[n]));
+        if (corner is not { } at)
+        {
+            return new(id, label, icon, () => { }, sketching ?? why);
+        }
+
+        return new(id, label, icon, () => store.Dispatch(st =>
+        {
+            var (steps, selected) = rule();
+            return SketchCommands.NameCorner(st, store.Registry, picks.Source, at, steps, selected);
+        }), sketching, Toolbar: "Name corner");
     }
 
     /// <summary>Lets go of the picks.</summary>
