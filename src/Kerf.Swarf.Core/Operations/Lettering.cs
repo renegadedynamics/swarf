@@ -45,6 +45,30 @@ public static class Lettering
     /// <summary>A font whose letters are single lines, not shapes.</summary>
     public const string Strokes = "swarf.font-strokes";
 
+    /// <summary>Text of a script read from right to left, which Kerf sets from left to right.</summary>
+    public const string RightToLeft = "swarf.text-right-to-left";
+
+    /// <summary>What <see cref="RightToLeft"/> says, and what to try.</summary>
+    public const string RightToLeftSaid = "Some of these letters are read from right to left (Hebrew, Arabic and others), and Kerf sets every letter from left to right, unjoined, so they read backwards.";
+
+    /// <summary>What to do about it.</summary>
+    public const string RightToLeftTry = "Type them in the opposite order; for a script whose letters join, import a drawing of the words.";
+
+    /// <summary>Whether any of a text is of a script read from right to left, by where Unicode puts them.</summary>
+    public static bool ReadsLeftward(string text) =>
+        text.EnumerateRunes().Any(r => r.Value is (>= 0x590 and <= 0x8FF) or (>= 0xFB1D and <= 0xFDFF) or (>= 0xFE70 and <= 0xFEFE) or (>= 0x10800 and <= 0x10FFF) or (>= 0x1E800 and <= 0x1EFFF));
+
+    /// <summary>A text as it is, the warning of one read from right to left kept, for the exported program.</summary>
+    public static string Read(string text)
+    {
+        if (ReadsLeftward(text))
+        {
+            Warned.Add(RightToLeft, RightToLeftSaid);
+        }
+
+        return text;
+    }
+
     /// <summary>
     /// The one font of a file, or the one named of a collection's; and what to warn of: a collection read with none named, whose
     /// first is used.
@@ -82,14 +106,16 @@ public static class Lettering
 
     /// <summary>Text in a font, on XY about the origin, as Kerf's own text is laid out.</summary>
     public static Sketch Flat(global::Kerf.Fonts.Font font, double slant, string text, double size, global::Kerf.Fonts.TextAlign across, global::Kerf.Fonts.TextAlign down) =>
-        new(Letters(font, slant, text, size, across, down));
+        new(Letters(font, slant, text, size, across, down).SelectMany(l => l).SelectMany(l => new Sketch(new[] { l }).Faces()).Select(f => (Shape)f));
 
     /// <summary>The same, of a font as <see cref="OfFile"/> gives it to the exported program.</summary>
     public static Sketch Flat((global::Kerf.Fonts.Font Font, double Slant) font, string text, double size, global::Kerf.Fonts.TextAlign across, global::Kerf.Fonts.TextAlign down) =>
         Flat(font.Font, font.Slant, text, size, across, down);
 
-    // The letters, a shape each, a blank one leaving none.
-    private static System.Collections.Generic.IReadOnlyList<Shape> Letters(global::Kerf.Fonts.Font font, double slant, string text, double size,
+    // The letters, a blank one leaving none: each all its own parts (an i its dot, a % its two rings, a quotation mark both
+    // its strokes) as Kerf gives them, one shape to a character, and with it any accent written after it as a character of
+    // its own, which the font puts over it.
+    private static System.Collections.Generic.List<System.Collections.Generic.List<Shape>> Letters(global::Kerf.Fonts.Font font, double slant, string text, double size,
         global::Kerf.Fonts.TextAlign across, global::Kerf.Fonts.TextAlign down)
     {
         if (font.FamilyName.StartsWith("olf ", System.StringComparison.OrdinalIgnoreCase) || font.FamilyName.Contains("SingleLine", System.StringComparison.OrdinalIgnoreCase))
@@ -100,7 +126,25 @@ public static class Lettering
 
         var made = Warned.Value(global::Kerf.Fonts.TextShapes.Make(font, text, size,
             new global::Kerf.Fonts.TextOptions { HorizontalAlignment = across, VerticalAlignment = down, Slant = Angle.FromDegrees(slant) }));
-        return [.. new Sketch(made).Faces().Select(f => (Shape)f)];
+        var shapes = made.Children.ToList();
+        var drawn = text.EnumerateRunes().Select(c => c.Value)
+            .Where(c => font.Outline(font.GlyphIndex(c)) is var outline && outline.TryGetValue(out var glyph) && glyph.Contours.Count > 0).ToList();
+        var letters = new System.Collections.Generic.List<System.Collections.Generic.List<Shape>>();
+        for (var i = 0; i < shapes.Count; i++)
+        {
+            var accent = drawn.Count == shapes.Count && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(drawn[i]) is
+                System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark or System.Globalization.UnicodeCategory.EnclosingMark;
+            if (accent && letters.Count > 0)
+            {
+                letters[^1].Add(shapes[i]);
+            }
+            else
+            {
+                letters.Add([shapes[i]]);
+            }
+        }
+
+        return letters;
     }
 
     /// <summary>
@@ -126,8 +170,10 @@ public static class Lettering
 
         var run = RunOf(Placement.FromFrame(plane).Inverted() * path, reverse);
         var letters = Letters(font, slant, text.TrimEnd('\n', '\r'), size, global::Kerf.Fonts.TextAlign.Left, sits);
-        var boxes = letters.Select(l => Boxes.Of(l).Box).ToList();
-        var (from, to) = (boxes.Min(b => b.Minimum.X), boxes.Max(b => b.Maximum.X));
+        // A letter stands on the path by its own middle, its accents left out of it: they go where it goes.
+        var boxes = letters.Select(l => Boxes.Of(l[0]).Box).ToList();
+        var all = letters.SelectMany(l => l).Select(l => Boxes.Of(l).Box).ToList();
+        var (from, to) = (all.Min(b => b.Minimum.X), all.Max(b => b.Maximum.X));
         var wide = to - from;
         // How far along the run the text's own start is.
         var start = shift + (run.Closed
@@ -146,19 +192,20 @@ public static class Lettering
 
         var middles = boxes.Select(b => (b.Minimum.X + b.Maximum.X) / 2).ToList();
         var (points, ways) = run.Sample([.. middles.Select(m => start + m - from)]);
-        var placed = new System.Collections.Generic.List<Shape>();
+        var placed = new System.Collections.Generic.List<Sketch>();
         for (var i = 0; i < letters.Count; i++)
         {
             var on = Frame3D.At(new Point3D(points[i].X, points[i].Y, 0), new Vector3D(ways[i].X, ways[i].Y, 0), new Vector3D(0, 0, 1));
-            placed.Add(Placement.FromFrame(on) * Placement.At(new Point3D(-middles[i], 0, 0)) * letters[i]);
+            var onto = Placement.FromFrame(on) * Placement.At(new Point3D(-middles[i], 0, 0));
+            placed.Add(new Sketch(letters[i].SelectMany(l => new Sketch(new[] { l }).Faces()).Select(f => (Shape)(onto * (Shape)f))));
         }
 
-        var sketch = new Sketch(placed);
+        var sketch = new Sketch(placed.SelectMany(l => l.Faces()).Select(f => (Shape)f));
         string? warning = null;
         if (Crossing(placed) is { } at)
         {
             warning = $"The path bends so tightly that letters lie on one another, near ({Figure(at.X)}, {Figure(at.Y)}) mm on its plane: they are joined there. Make the text smaller, or the bend wider.";
-            sketch = placed.Skip(1).Aggregate(new Sketch(placed.Take(1)), (all, one) => Warned.Value(all.Add(new Sketch(new[] { one }))));
+            sketch = placed.Skip(1).Aggregate(placed[0], (made, one) => Warned.Value(made.Add(one)));
         }
 
         return (Placement.FromFrame(plane) * sketch, warning);
@@ -247,9 +294,9 @@ public static class Lettering
     }
 
     // Where two letters lie on one another, if any do: the pairs whose boxes meet, tried one by one.
-    private static Point3D? Crossing(System.Collections.Generic.List<Shape> letters)
+    private static Point3D? Crossing(System.Collections.Generic.List<Sketch> letters)
     {
-        var boxes = letters.Select(l => Boxes.Of(l).Box).ToList();
+        var boxes = letters.Select(l => Boxes.Of((Shape)l.Shape).Box).ToList();
         for (var i = 0; i < letters.Count; i++)
         {
             for (var j = i + 1; j < letters.Count; j++)
@@ -260,7 +307,7 @@ public static class Lettering
                     continue;
                 }
 
-                var common = Warned.Value(new Sketch(new[] { letters[i] }).Intersect(new Sketch(new[] { letters[j] })));
+                var common = Warned.Value(letters[i].Intersect(letters[j]));
                 if (common.Faces().Sum(f => f.Area) > 1e-6)
                 {
                     return Boxes.Of((Shape)common.Shape).Box.Center;

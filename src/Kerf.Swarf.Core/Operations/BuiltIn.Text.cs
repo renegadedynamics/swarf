@@ -88,18 +88,13 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Sketch,
         Chain = Chain.None,
-        Evaluate = i => i.Choice("source") == FontFile
-            ? Imported(i, TextId, (_, bytes) =>
-            {
-                var (font, warning) = Lettering.FromFile(bytes.ToArray(), i.Text("face"));
-                var made = Written(i, font, 0);
-                return warning is null || made is ErrorValue ? made : made with { Warnings = [new Notice(Lettering.Several, warning), .. made.Warnings] };
-            })
-            : i.Choice("lies") == OnAPath
-                ? Lettering.Installed(i.Text("font"), StyleOf(i.Choice("style"))) is var (font, slant) ? Written(i, font, slant) : null!
-                : OnItsPlane(i),
+        Evaluate = i => Lettered(i) is var made && made is not ErrorValue && Lettering.ReadsLeftward(i.Text("text"))
+            ? made with { Warnings = [new Notice(Lettering.RightToLeft, Lettering.RightToLeftSaid) { Try = Lettering.RightToLeftTry }, .. made.Warnings] }
+            : made,
         Export = e =>
         {
+            // Text known to read from left to right is written as it is; any other is asked as the program runs, as the node asks.
+            var text = e.Literal("text") is TextValue { Text: var words } && !Lettering.ReadsLeftward(words) ? e["text"] : $"Lettering.Read({e["text"]})";
             string Chosen(string name, string usual) => (e.Literal(name) as ChoiceValue)?.Choice ?? usual;
             var across = $"Kerf.Fonts.TextAlign.{AlignOf(Chosen("across", Centre))}";
             var style = $"Kerf.Fonts.FontStyle.{StyleOf(Chosen("style", "regular"))}";
@@ -107,17 +102,29 @@ public static partial class BuiltIn
             var font = fromFile ? $"Lettering.OfFile({e["file"]}, {e["face"]})" : $"Lettering.Installed({e["font"]}, {style})";
             if (Chosen("lies", OnAPlane) == OnAPath)
             {
-                return $"Lettering.OnPath({font}, {e["text"]}, {e["size"]}, {e["path"]}, {e.Frame("path") ?? "null"}, {across}, Kerf.Fonts.TextAlign.{SitsOf(Chosen("sits", "on"))}, " +
+                return $"Lettering.OnPath({font}, {text}, {e["size"]}, {e["path"]}, {e.Frame("path") ?? "null"}, {across}, Kerf.Fonts.TextAlign.{SitsOf(Chosen("sits", "on"))}, " +
                        $"{e["shift"]}, reverse: {e["reverse"]})";
             }
 
             var down = $"Kerf.Fonts.TextAlign.{AlignOf(Chosen("down", Centre))}";
             return OnPlane(e, fromFile
-                ? $"Lettering.Flat({font}, {e["text"]}, {e["size"]}, {across}, {down})"
-                : $"Warned.Kept(Text.Make({e["text"]}, {e["size"]}, new ModelTextOptions {{ Font = {e["font"]}, " +
+                ? $"Lettering.Flat({font}, {text}, {e["size"]}, {across}, {down})"
+                : $"Warned.Kept(Text.Make({text}, {e["size"]}, new ModelTextOptions {{ Font = {e["font"]}, " +
                   $"FontStyle = {style}, HorizontalAlignment = {across}, VerticalAlignment = {down} }})).Value");
         },
     };
+
+    // The letters, however they lie and wherever their font is from.
+    private static Value Lettered(Inputs i) => i.Choice("source") == FontFile
+        ? Imported(i, TextId, (_, bytes) =>
+        {
+            var (font, warning) = Lettering.FromFile(bytes.ToArray(), i.Text("face"));
+            var made = Written(i, font, 0);
+            return warning is null || made is ErrorValue ? made : made with { Warnings = [new Notice(Lettering.Several, warning), .. made.Warnings] };
+        })
+        : i.Choice("lies") == OnAPath
+            ? Lettering.Installed(i.Text("font"), StyleOf(i.Choice("style"))) is var (font, slant) ? Written(i, font, slant) : null!
+            : OnItsPlane(i);
 
     // Text on a plane in an installed font: Kerf's own Text.
     private static Value OnItsPlane(Inputs i)

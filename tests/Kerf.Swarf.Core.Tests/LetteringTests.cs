@@ -100,6 +100,75 @@ public sealed class LetteringTests
         Assert.True(high < -14 && bottom > -20.1, $"{bottom} to {high}");
     }
 
+    // How far apart the parts of what is written are, each from the next.
+    private static List<double> Apart(Sketch sketch)
+    {
+        var middles = sketch.Faces().Select(f => f.Center()).ToList();
+        return [.. middles.Zip(middles.Skip(1)).Select(p => p.First.DistanceTo(p.Second))];
+    }
+
+    [Theory]
+    [InlineData("%")]
+    [InlineData("\"")]
+    [InlineData("i")]
+    [InlineData("j")]
+    [InlineData("ö")]
+    [InlineData("\u201c")] // a curly quotation mark
+    [InlineData("É")]
+    [InlineData("e\u0301")] // an e and an accent typed after it
+    [InlineData("Å")]
+    [InlineData("\ufb01")] // the fi ligature
+    [InlineData("=")]
+    [InlineData("…")]
+    public async Task A_characters_parts_keep_together_round_a_path(string character)
+    {
+        var flat = await Made(Words(character, 10));
+        Assert.True(flat.Sketch.Faces().Count > 1 || character is "É" or "Å" or "\ufb01", $"{character} is one piece");
+        var circle = Disc(10);
+        foreach (var reverse in new[] { false, true })
+        {
+            foreach (var sits in new[] { "on", "astride", "under" })
+            {
+                var round = await Made(circle, Along(circle, character, 10, sits: sits, reverse: reverse));
+                Assert.Equal(flat.Sketch.Faces().Count, round.Sketch.Faces().Count);
+                Assert.Equal(flat.Sketch.Area, round.Sketch.Area, 6);
+                Assert.All(Apart(flat.Sketch).Zip(Apart(round.Sketch)), p => Assert.Equal(p.First, p.Second, 6));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Among_other_letters_each_ones_parts_are_its_own_and_spaces_are_kept()
+    {
+        // The parts of "i%j" are the i's two, the %'s three and the j's two, whatever is beside them.
+        var line = Disc(20);
+        var made = Apart((await Made(line, Along(line, "Hi % j", 6))).Sketch);
+        var (i, percent, j) = (Apart((await Made(Words("i", 6))).Sketch), Apart((await Made(Words("%", 6))).Sketch), Apart((await Made(Words("j", 6))).Sketch));
+        Assert.Equal(7, made.Count); // H, i two, % three, j two: eight faces
+        Assert.Equal(i[0], made[1], 6);
+        Assert.Equal(percent[0], made[3], 6);
+        Assert.Equal(percent[1], made[4], 6);
+        Assert.Equal(j[0], made[6], 6);
+        // The gap a space leaves, along the line as on a plane.
+        var straight = Sketch("line a (0, 0) (60, 0)\nfix a");
+        Assert.All(Apart((await Made(Words("a  b", 6))).Sketch).Zip(Apart((await Made(straight, Along(straight, "a  b", 6))).Sketch)), p => Assert.Equal(p.First, p.Second, 6));
+    }
+
+    [Fact]
+    public async Task Letters_read_from_right_to_left_are_said_to_be_set_the_other_way()
+    {
+        var circle = Disc(20);
+        const string shalom = "\u05e9\u05dc\u05d5\u05dd";
+        foreach (var made in new[] { await Made(Words(shalom, 6)), await Made(circle, Along(circle, shalom, 6)) })
+        {
+            Assert.Equal(Lettering.RightToLeft, Assert.Single(made.Warnings).Code);
+        }
+
+        Assert.Empty((await Made(Words("Swarf", 6))).Warnings);
+        // Kerf's own font hasn't Arabic's letters, and says so.
+        Assert.Equal("font.missing-glyph", Assert.IsType<ErrorValue>(await Last(Words("\u0645\u0631", 6))).Code);
+    }
+
     [Fact]
     public async Task On_a_plane_of_its_own_the_text_is_on_its_paths()
     {

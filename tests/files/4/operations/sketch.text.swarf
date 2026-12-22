@@ -29,11 +29,17 @@
           "number": 10,
           "unit": "mm"
         },
+        "source": {
+          "choice": "installed"
+        },
         "font": {
           "text": "Liberation Sans"
         },
         "style": {
           "choice": "regular"
+        },
+        "lies": {
+          "choice": "plane"
         },
         "across": {
           "choice": "centre"
