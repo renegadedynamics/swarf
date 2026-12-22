@@ -9,6 +9,19 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **How a loft leaves its first section and arrives at its last.** Start and End: free, square to the section with a
+  taper, along a direction, or carrying on the faces beside it with no crease, or with their curvature too. A weight
+  says how far it goes on that way. Kerf's proof of a curvature end has a time limit; Try for gives it longer.
+- **A loft can close to a point:** put a vector, or a sketch of one point, first or last among its sections. Square to
+  the section makes a rounded nose of it.
+- **Don't bulge**, beside Smooth and Straight, keeps a loft's sides between its sections. The three are one choice,
+  Between sections, in place of Ruled.
+
+### Fixed
+
+- A loft that strays past its sections, and a profile that Keep facing tilts, say so in their own words again, with what
+  to do. They said only that Kerf warned of the node.
+
 ## 0.12.0 (not yet released)
 
 The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0.12 is built on Kerf 0.12, and a later

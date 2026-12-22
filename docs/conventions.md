@@ -9431,6 +9431,34 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   by "Use for …". A new Mirror or pattern doesn't go straight to picking: its standard plane or axis is the simple case,
   which stays a one-step add.
 
+*Proposed* (22 December 2026, step 12a of docs/kerf-features.md): **how a loft leaves its first section and arrives at its
+last.**
+
+- **One choice says how it goes between sections** (`between`: Smooth, Don't bulge, Straight), as Kerf's
+  `LoftInterpolation` is one. It takes the place of the yes-or-no Ruled, of which "no" would have hidden two ways. Draft 40
+  holds it; a file with `ruled` is from an earlier build.
+- **Start and End are alike** (`start`, `end`, each with its taper, direction, faces and weight): Free, Square to the
+  section, Along a direction, Carry on faces, Carry on faces with curvature. Only the inputs the choice uses are shown. A
+  Straight loft has no ends to shape, so it hides both, as Kerf refuses the two together. Rails, connectors and the rest
+  (12b to 12d) come as inputs beside these.
+- **A point is a section:** an item of the Sections list that is a vector, or a sketch of one point, first or last. It has no
+  input of its own, so its place in the order is seen in the list, and any node that gives a vector can be it.
+- **A direction is a line, not a way along it.** Only one way along it runs from the first section to the last, so whichever
+  way the line points, the loft goes that one.
+- **A positive taper leans the sides in, at both ends,** as an Extrude's does.
+- **The weight may be left out.** A curvature end with none is Kerf's own case, which it may shorten with a warning; a
+  weight given is kept, or refused with the most that builds.
+- **An end not made as asked is refused** (`swarf.loft-end-missed`), measured by Kerf's `EndReport`, never shown as if it
+  were. A curvature end Kerf measured right but can't prove everywhere is made with a warning
+  (`swarf.loft-end-unproved`). The faces carried on are a selector, whose own warnings reach the loft. Faces chosen that
+  the section doesn't touch are passed over, so "the box's sides" can be chosen whole; a part of the section on none of
+  them is refused.
+- **Try for** (20 seconds, 2 or 10 minutes) is Kerf's time limit, shown only for a curvature end, the one thing Kerf
+  times. There is no "for ever", as Kerf's proof can't be stopped once begun. A loft that ran out is refused, saying so and
+  naming Try for. As every result it is kept until an input changes (C12), so trying again means changing Try for.
+- **An input can be used by either of two choices** (`UsedWhen.Or`), as Try for is by Start and by End.
+- **Every loft goes through one helper** (`Lofts.Made`), the graph's and the exported C#'s, so both refuse alike.
+
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**
 
