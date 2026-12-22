@@ -123,6 +123,16 @@ public sealed class SketchShapesTests
     }
 
     [Fact]
+    public async Task A_corner_beside_a_spline_isnt_said_to_be_too_large_to_cut()
+    {
+        var drop = Sketch("spline s (0, 0) (6, 10) (0, 14)\nline a (0, 14) (0, 0)\nfix s\nfix a");
+        var refused = await Refuses("fillet.unsupported-edge", drop, Of("sketch.chamfer-corners", drop, ("length", Mm(0.5))));
+        Assert.Contains("with a spline or an ellipse beside it", refused.Message, StringComparison.Ordinal);
+        Assert.StartsWith("Use Round corners", refused.Try!, StringComparison.Ordinal);
+        Assert.InRange((await Made(drop, Of("sketch.round-corners", drop, ("radius", Mm(0.5))))).Sketch.Area, 1, ((SketchValue)await Last(drop)).Sketch.Area);
+    }
+
+    [Fact]
     public async Task Where_a_line_runs_smoothly_into_a_curve_there_is_no_corner()
     {
         // A tombstone: a 20 × 10 rectangle with a half disc of radius 10 on top, its two bottom corners alone corners.

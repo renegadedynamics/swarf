@@ -166,10 +166,17 @@ public static class Explain
 
         // Every corner of a sketch at once (Round corners, Chamfer corners): one side too short for the two at its ends; or a size
         // under what Kerf tells two points apart by, whose failure has the same code.
-        new(["sketch.round-corners", "sketch.chamfer-corners"], ["fillet.too-large", "modeling.fillet-failed", "modeling.chamfer-failed"], c =>
+        new(["sketch.round-corners", "sketch.chamfer-corners"], ["fillet.too-large", "fillet.unsupported-edge", "modeling.fillet-failed", "modeling.chamfer-failed"], c =>
         {
             var round = c.Operation == "sketch.round-corners";
             var (size, name) = round ? ("radius", "A rounding of radius") : ("length", "A chamfer of");
+            // Whatever the size: Kerf's own words don't say so.
+            if (c.Has("fillet.unsupported-edge"))
+            {
+                return ($"Kerf can't {(round ? "round" : "cut")} a corner of the sketch with a spline or an ellipse beside it.",
+                    round ? "Draw that side with lines and arcs." : "Use Round corners instead, or draw that side with lines and arcs.");
+            }
+
             return c.Number(size) is { } x && Math.Abs(x) < 1e-5
                 ? ($"{name} {c.Mm(size)} is too small for Kerf to make.", $"Make the {size} larger.")
                 : ($"{name} {c.Mm(size)} is too large for some of the sketch's corners: the sides beside them aren't long enough.",
@@ -293,7 +300,11 @@ public static class Explain
                    "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
         new(["op.offset"], ["modeling.offset-failed", "offset.*"], c =>
             ($"The sketch couldn't be offset by {c.Mm("distance")}.",
-             "Offset by less: inwards, the outline can't shrink past its narrowest part.")),
+             // Outwards nothing is in the way but Kerf's own following of a curve.
+             (c.Number("distance") is > 0
+                 ? "Kerf couldn't follow one of its curves that far out: try a slightly different distance, or draw that curve with arcs and lines. "
+                 : "Offset by less: inwards, the outline can't shrink past its narrowest part, nor a curve past its tightest bend. ") +
+             "A Line to shape can be given another Width instead.")),
 
         // A draft.
         new(["op.draft"], ["modeling.draft-failed", "draft.*", "feature.*"], c =>
