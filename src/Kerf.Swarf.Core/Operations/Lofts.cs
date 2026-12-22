@@ -45,6 +45,9 @@ public static class Lofts
     /// <summary>Named points of one outline that all share a corner, so nothing says where round it the loft starts.</summary>
     public const string NamesShare = "swarf.loft-names-share";
 
+    /// <summary>A loft built with a named point, or a corner between two, joined to another place than its own.</summary>
+    public const string NamesMissed = "swarf.loft-names-missed";
+
     /// <summary>The warning of a loft whose sections have names it doesn't join by.</summary>
     public const string NamesUnused = "swarf.loft-names-unused";
 
@@ -86,11 +89,9 @@ public static class Lofts
         var names = edged.SelectMany(o => o.Section.Tags).Distinct(System.StringComparer.Ordinal).Order(System.StringComparer.Ordinal).ToList();
         if (names.Count == 0)
         {
-            throw edged.FirstOrDefault(o => o.LostNames) is { } lost
-                ? new Refused("swarf.loft-no-names", $"The loft joins at named points, and no section has one now: section {lost.Number}'s were lost, as a step that " +
-                    "makes a new sketch of it (a Cut, a Scale, a Round corners) doesn't keep them.", "Name them again after that step, with Name a point.")
-                : new Refused("swarf.loft-no-names", "The loft joins at named points, and no section has one.",
-                    "Name the point to start from on every section, with the same name: in the sketch, or with Name a point. Or set Join corners to By shape.");
+            throw new Refused("swarf.loft-no-names", "The loft joins at named points, and no section has one.",
+                "Name the point to start from on every section, with the same name: in the sketch, or with Name a point, after any step that makes a new sketch of it, " +
+                "as such a step doesn't keep names (it says which it dropped). Or set Join corners to By shape.");
         }
 
         foreach (var outline in edged)
@@ -109,17 +110,66 @@ public static class Lofts
                 "Name one more corner of that outline, on every section, that no other name is on.");
         }
 
-        var joined = new System.Collections.Generic.List<LoftConnector>();
-        for (var n = 0; n + 1 < outlines.Count; n++)
-        {
-            if (outlines[n] is { } from && outlines[n + 1] is { } to)
-            {
-                joined.AddRange(Between(from, to, names, sharing).Select(c => new LoftConnector(n, new SectionPoint.Near(c.From), new SectionPoint.Near(c.To))));
-            }
-        }
+        // Which way round a section runs is seen along the loft there: from the section before it to the one after.
+        var middles = sections.Select((x, n) => outlines[n]?.Centre ?? x.Center()).ToList();
+        Vector3D Along(int n) => middles[System.Math.Min(n + 1, middles.Count - 1)] - middles[System.Math.Max(n - 1, 0)];
+        var pairs = Enumerable.Range(0, outlines.Count - 1).Select(n => outlines[n] is { } from && outlines[n + 1] is { } to
+            ? Between(from, to, names, sharing, sameWay: from.Forward(Along(n)) == to.Forward(Along(n + 1))) : []).ToList();
 
         // The names that share no corner first, as Kerf starts the loft's sides at the first.
-        return Lofted(sections, options with { Tags = [.. names.OrderBy(n => sharing.Contains(n) ? 1 : 0)], Connectors = [.. joined] }, tagged: [.. sections.Select((s, n) => s.Type == ShapeKind.Vertex ? s : (IShape)items[n])]);
+        var result = Ordered(sections, options with { Tags = [.. names.OrderBy(n => sharing.Contains(n) ? 1 : 0)] }, pairs,
+            [.. sections.Select((x, n) => x.Type == ShapeKind.Vertex ? x : (IShape)items[n])]);
+        if (result.TryGetValue(out var lofted))
+        {
+            Joined(lofted.Part, outlines, names, pairs);
+        }
+
+        return result;
+    }
+
+    // Kerf's loft with the corners between names joined in order. On a bend, which way round a section runs can be nearer
+    // than a rule of Swarf's can tell, and Kerf is the judge: the two ways differ only where three points or more are joined
+    // round one loop, and three joined the wrong way round cross, which Kerf refuses, naming the pair, before it builds
+    // anything. So a pair refused is tried the other way, once; what Kerf then builds is the right way, and what it
+    // refuses both ways is refused. The way that joins more is tried first, as only a way with joins can be refused.
+    private static global::Kerf.Result<LoftedPart> Ordered(System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options,
+        System.Collections.Generic.List<System.Collections.Generic.List<System.Collections.Generic.List<(Point3D From, Point3D To)>>> pairs, System.Collections.Generic.IReadOnlyList<IShape> tagged)
+    {
+        var joined = pairs.SelectMany((ways, n) => ways.Count == 0 ? [] : ways[0].Select(c => new LoftConnector(n, new SectionPoint.Near(c.From), new SectionPoint.Near(c.To))));
+        var result = Lofted(sections, options with { Connectors = [.. joined] }, tagged: tagged);
+        if (result.Diagnostics.FirstOrDefault(d => d.IsError) is { } crossed && crossed.Code.Value == "modeling.loft-connectors-cross" &&
+            crossed.TryGetValue("section", out var at) && (int)at < pairs.Count && pairs[(int)at].Count > 1)
+        {
+            pairs[(int)at].RemoveAt(0);
+            return Ordered(sections, options, pairs, tagged);
+        }
+
+        return result;
+    }
+
+    // The solid held to its names: an edge of it runs from each named point, and each corner joined between two, to its own on
+    // the next section, as Kerf says every joined line is an edge. Read from the solid, not from what was asked for.
+    private static void Joined(Part part, System.Collections.Generic.IReadOnlyList<Outline?> outlines, System.Collections.Generic.IReadOnlyList<string> names,
+        System.Collections.Generic.List<System.Collections.Generic.List<System.Collections.Generic.List<(Point3D From, Point3D To)>>> pairs)
+    {
+        const double near = 1e-5;
+        var edges = part.Edges().Select(e => (Shape)e).ToList();
+        for (var n = 0; n + 1 < outlines.Count; n++)
+        {
+            if (outlines[n] is not { } from || outlines[n + 1] is not { } to)
+            {
+                continue;
+            }
+
+            foreach (var (a, b, what) in names.Select(x => (from.At[x], to.At[x], $"the point named {x}")).Concat(pairs[n].Take(1).SelectMany(w => w).Select(c => (c.From, c.To, "a corner between named points"))))
+            {
+                if (!edges.Any(e => e.DistanceTo(a) <= near && e.DistanceTo(b) <= near))
+                {
+                    throw new Refused("swarf.loft-names-missed", $"The loft was built with {what} on section {n + 1} joined to another place on section {n + 2} than its own, so it was refused.",
+                        "Name more of the corners, on every section; and please report it, with the file.");
+                }
+            }
+        }
     }
 
     /// <summary>The warning where every section has a point of one name, and the loft isn't set to join at them: a name is only
@@ -169,6 +219,8 @@ public static class Lofts
             Vector3D v => At(new Point3D(v.X, v.Y, v.Z)),
             Point3D p => At(p),
             Sketch s when s.Faces().Count == 0 && s.Edges().Count == 0 && s.Vertices() is [var only] => At(only.Center()),
+            Sketch s when s.Faces().Count == 0 => throw new Refused("swarf.no-faces", $"Section {n + 1} has no faces, so there's nothing to loft through.",
+                "Draw a closed shape in its sketch; or, for a tip, one point and nothing else, first or last."),
             Sketch s when s.Faces().Count > 1 => throw new Refused("swarf.loft", $"Section {n + 1} has {s.Faces().Count} separate faces, and a loft carries one from section to section.",
                 "Draw each in a sketch of its own and make a loft of each, joining them after; or join them into one shape."),
             Sketch s => (Shape)s.Shape,
@@ -203,6 +255,8 @@ public static class Lofts
             (Number, Section) = (index + 1, section);
             var face = section.Faces()[0];
             Centre = face.Center();
+            var normal = face.NormalAt(Centre);
+            Facing = new Vector3D(normal.X, normal.Y, normal.Z);
             Loops = [.. face.InnerWires().Prepend(Warned.Value(face.OuterWire())).Select(w => new Loop([.. w.Edges()]))];
         }
 
@@ -212,6 +266,12 @@ public static class Lofts
 
         public Point3D Centre { get; }
 
+        /// <summary>The way its plane faces.</summary>
+        public Vector3D Facing { get; }
+
+        /// <summary>Whether its outline runs one way or the other, seen along a direction.</summary>
+        public bool Forward(Vector3D along) => Loops[0].Turns(along);
+
         public System.Collections.Generic.IReadOnlyList<Loop> Loops { get; }
 
         public System.Collections.Generic.Dictionary<string, Point3D> At { get; } = [];
@@ -220,33 +280,33 @@ public static class Lofts
         // after corner 2.
         public System.Collections.Generic.Dictionary<string, (int Loop, double Round)> On { get; } = [];
 
-        // Whether a step made this sketch of one that had names, which Kerf says by its code for any name asked for.
-        public bool LostNames => Section.Tags.Count == 0 && Lost("a");
-
-        private bool Lost(string name) => Section.TaggedPoints(name).Diagnostics.Any(d => d.Code.Value == "modeling.tag-not-carried");
-
         public void Find(string name, int also)
         {
             var tagged = Section.TaggedPoints(name);
             if (!tagged.IsSuccess)
             {
-                throw Lost(name)
-                    ? new Refused("swarf.loft-name-missing", $"Section {Number} has no point named {name}, which section {also} has: its names were lost, as a step that makes a new sketch of it (a Cut, a Scale, a Round corners) doesn't keep them.",
-                        "Name its points again after that step, with Name a point.")
+                // A name in other letters is likely the one meant, and joining it unasked would be a guess.
+                throw Section.Tags.FirstOrDefault(t => string.Equals(t, name, System.StringComparison.OrdinalIgnoreCase)) is { } alike
+                    ? new Refused("swarf.loft-name-missing", $"Section {Number} has a point named {alike}, and section {also} one named {name}: a name must be written the same on every section.",
+                        $"Rename one of them, so both are {name}.")
                     : new Refused("swarf.loft-name-missing", $"Section {Number} has no point named {name}, which section {also} has. A loft that joins at named points needs each name on every section.",
-                        $"Name the point of section {Number} that {name} is to join, or take the name {name} off the others.");
+                        $"Name the point of section {Number} that {name} is to join, or take the name {name} off the others. If it was named before a step that makes a new sketch of it (a Cut, a Scale, a Round corners), " +
+                        "which doesn't keep names and says which it dropped, name it again after that step, with Name a point.");
             }
 
-            var points = Warned.Value(tagged).ToList();
-            if (points.Count > 1)
+            // One place counts once, however many vertices are there; and only on the outline or a hole, which is all a loft joins.
+            var points = Warned.Value(tagged).Select(t => t.Point).ToList();
+            var on = points.Where(p => Loops.Any(l => l.Place(p) is not null)).ToList();
+            if (on.Count > 0 && on.Any(p => p.DistanceTo(on[0]) > Same))
             {
-                throw new Refused("swarf.loft-name-twice", $"Section {Number} has {points.Count} points named {name}, so which one to join can't be told.", "Give each point a name of its own.");
+                throw new Refused("swarf.loft-name-twice", $"Section {Number} has more than one point named {name}, so which one to join can't be told.", "Give each point a name of its own.");
             }
 
-            At[name] = points[0].Point;
+            points = on.Count > 0 ? on : points;
+            At[name] = points[0];
             for (var n = 0; n < Loops.Count; n++)
             {
-                if (Loops[n].Place(points[0].Point) is { } round)
+                if (Loops[n].Place(points[0]) is { } round)
                 {
                     On[name] = (n, round);
                     return;
@@ -329,22 +389,33 @@ public static class Lofts
         }
     }
 
-    // The corners joined between neighbouring named points of two sections, where both have as many there. Names in another
-    // order round the two are left to Kerf, which refuses them as joins that cross.
-    private static System.Collections.Generic.IEnumerable<(Point3D From, Point3D To)> Between(Outline from, Outline to, System.Collections.Generic.IReadOnlyList<string> names,
-        System.Collections.Generic.IReadOnlyList<string> sharing)
+    // The corners joined between neighbouring named points of two sections, where both have as many there: for each way round
+    // the one can run beside the other, the likelier first (`sameWay`: both outlines run alike, or not), but the one that
+    // joins more before it. A way that puts the names themselves in another order isn't one; where neither fits, the names
+    // cross, and are left to Kerf, which refuses them.
+    private static System.Collections.Generic.List<System.Collections.Generic.List<(Point3D From, Point3D To)>> Between(Outline from, Outline to, System.Collections.Generic.IReadOnlyList<string> names,
+        System.Collections.Generic.IReadOnlyList<string> sharing, bool sameWay)
+    {
+        var ways = new[] { sameWay, !sameWay }.Select(same => InOrder(from, to, names, sharing, same)).OfType<System.Collections.Generic.List<(Point3D From, Point3D To)>>().ToList();
+        return [.. ways.OrderByDescending(w => w.Count)];
+    }
+
+    // The same for one way round, or null where the names come in another order that way.
+    private static System.Collections.Generic.List<(Point3D From, Point3D To)>? InOrder(Outline from, Outline to, System.Collections.Generic.IReadOnlyList<string> names,
+        System.Collections.Generic.IReadOnlyList<string> sharing, bool same)
     {
         const double tie = 1e-9;
+        var joined = new System.Collections.Generic.List<(Point3D From, Point3D To)>();
         foreach (var on in names.GroupBy(n => from.On[n].Loop))
         {
             if (on.Select(n => to.On[n].Loop).Distinct().Count() > 1)
             {
-                continue;
+                continue; // Kerf's to refuse
             }
 
             var (a, b) = (from.Loops[on.Key], to.Loops[to.On[on.First()].Loop]);
-            var way = to.Centre - from.Centre;
-            var (forwardA, forwardB) = (a.Turns(way), b.Turns(way));
+            // A hole's edges may be listed the other way round from its outline's, on one section and not the other.
+            var alike = same == ((a.Turns(from.Facing) == from.Loops[0].Turns(from.Facing)) == (b.Turns(to.Facing) == to.Loops[0].Turns(to.Facing)));
             var start = on.First(n => !sharing.Contains(n) || on.Count() == 1);
             static double Past(double round, double begin, int count, bool forward)
             {
@@ -352,12 +423,12 @@ public static class Lofts
                 return past > count - tie ? 0 : past;
             }
 
-            double OnA(double round) => Past(round, from.On[start].Round, a.Count, forwardA);
-            double OnB(double round) => Past(round, to.On[start].Round, b.Count, forwardB);
+            double OnA(double round) => Past(round, from.On[start].Round, a.Count, true);
+            double OnB(double round) => Past(round, to.On[start].Round, b.Count, alike);
             var order = on.Select(n => (A: OnA(from.On[n].Round), B: OnB(to.On[n].Round))).OrderBy(p => p.A).ThenBy(p => p.B).Append((A: a.Count, B: b.Count)).ToList();
             if (Enumerable.Range(1, order.Count - 1).Any(n => order[n].B < order[n - 1].B - tie))
             {
-                continue;
+                return null;
             }
 
             for (var n = 0; n + 1 < order.Count; n++)
@@ -367,13 +438,12 @@ public static class Lofts
                 var cornersB = Enumerable.Range(0, b.Corners.Count).Select(c => (At: b.Corners[c], Round: OnB(c))).Where(c => c.Round > left.B + tie && c.Round < right.B - tie).OrderBy(c => c.Round).ToList();
                 if (cornersA.Count == cornersB.Count)
                 {
-                    foreach (var (c, d) in cornersA.Zip(cornersB))
-                    {
-                        yield return (c.At, d.At);
-                    }
+                    joined.AddRange(cornersA.Zip(cornersB, (c, d) => (c.At, d.At)));
                 }
             }
         }
+
+        return joined;
     }
 
     private static Shape At(Point3D p) => global::Kerf.Construction.ShapeFactory.VertexAt(p);

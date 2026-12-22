@@ -1156,6 +1156,11 @@ public static class CSharpExport
             return false;
         }
 
+        // Whether any sketch in the graph has a named point.
+        private bool Named => _named ??= _graph.EveryNode().Any(n => n.Operation is "sketch.name-point" or Sketching.SketchNodes.RelationPrefix + Sketching.SketchNodes.NameKind);
+
+        private bool? _named;
+
         private string Use(NodeId id) => _attempts.Contains(id) ? $"{_ids[id]}.Value" : _ids[id];
 
         private Shape ShapeOf(NodeId id) => _shapes.TryGetValue(id, out var shape) ? shape : Shape.Unknown;
@@ -1873,7 +1878,18 @@ public static class CSharpExport
                 throw new ExportException(apart.Code, $"{where}: {apart.Message}");
             }
 
-            return operation.Export(new ExportInputs(expressions, literals, shapes, kinds).WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds).WithFrames(frames));
+
+            // A step that makes a new sketch of one whose points are named says which names it dropped, as the node does. Only in
+            // a graph with names, and not for the steps that only place a sketch, which keep them: the rest read as they did.
+            if (makes == ValueKind.Sketch && Named && operation.Id is not ("sketch.place" or "op.move" or "op.rotate" or "sketch.name-point"))
+            {
+                var given = operation.Parameters.Where(p => kinds.GetValueOrDefault(p.Name) is ValueKind.Sketch or ValueKind.List && arguments.GetValueOrDefault(p.Name) is not (null or Graphs.Literal))
+                                                .Select(p => expressions[p.Name]).Distinct().ToList();
+                return given.Count == 0 ? export : $"PointNames.Kept({export}, {string.Join(", ", given)})";
+            }
+
+            return export;
         }
 
         /// <summary>

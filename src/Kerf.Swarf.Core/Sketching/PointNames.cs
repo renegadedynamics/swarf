@@ -18,7 +18,7 @@ namespace Kerf.Swarf.Core.Sketching;
 public static class PointNames
 {
     // <exported>
-    /// <summary>A point's name that isn't one: Kerf's tags are up to 32 letters, digits, - and _, starting with a letter.</summary>
+    /// <summary>A point's name that isn't one: one rule for a name given in a drawn sketch, which is its node's name, and by Name a point, so either can match the other: up to 32 letters, digits and _, starting with a letter.</summary>
     public const string NotAName = "swarf.point-name";
 
     /// <summary>A named point that isn't on the sketch.</summary>
@@ -26,6 +26,9 @@ public static class PointNames
 
     /// <summary>One name given to two points of a sketch.</summary>
     public const string Twice = "swarf.point-named-twice";
+
+    /// <summary>The warning of a step that makes a new sketch without the names on the one it was given.</summary>
+    public const string Dropped = "swarf.point-names-dropped";
 
     /// <summary>Edges picked for a corner that don't meet in one point.</summary>
     public const string NoCorner = "swarf.no-corner";
@@ -35,13 +38,19 @@ public static class PointNames
 
     /// <summary>Why a text can't be a point's name, or null if it can.</summary>
     public static string? Problem(string name) =>
-        name.Length is > 0 and <= 32 && char.IsAsciiLetter(name[0]) && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') ? null
-        : $"\"{name}\" can't be a point's name: it is up to 32 letters, digits, - and _, starting with a letter.";
+        name.Length is > 0 and <= 32 && char.IsAsciiLetter(name[0]) && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? null
+        : $"\"{name}\" can't be a point's name: it is up to 32 letters, digits and _, starting with a letter.";
 
     /// <summary>A sketch with names on its points, each where the solve put it: on a corner, or part-way along an edge, of
     /// its outline; or on a point of the sketch that is no part of an outline.</summary>
     public static Sketch Named(Sketch sketch, params (string Name, Point3D At)[] names) =>
         names.Aggregate(sketch, (named, n) => Put(named, n.Name, n.At));
+
+    /// <summary>Where the solve put a point of a pattern's or an offset's copy; refused where the copy isn't made now, as with a
+    /// smaller count.</summary>
+    public static Point3D At(global::Kerf.Sketching.SketchSolution solved, string point) =>
+        solved.Entities.Any(e => e.Id == point.Split('.')[0]) ? solved.GlobalPoint(point)
+            : throw new Refused("swarf.copy-gone", $"A name is held to {point}, which isn't made now.", "Name a point of a copy that is made, or take the name away.");
 
     /// <summary>A sketch with a name on the corner where some of its edges meet, the one point they all end at.</summary>
     public static Sketch NamedCorner(Sketch sketch, System.Collections.Generic.IEnumerable<Edge> edges, string name)
@@ -82,6 +91,42 @@ public static class PointNames
         };
     }
 
+    /// <summary>
+    /// What a step made, with a warning where it was given sketches with names and gives a new sketch without some of them.
+    /// Kerf keeps names on a sketch that is only placed (a Move, a Place), and on none that is made anew (a Cut, a Scale, a
+    /// Round corners, a Regions). Only that step can say which were lost: nothing after it knows they were there.
+    /// </summary>
+    public static T Kept<T>(T made, params object?[] given)
+    {
+        if (Lost(made, given) is { Count: > 0 } lost)
+        {
+            Warned.Add(Dropped, DroppedWords(lost));
+        }
+
+        return made;
+    }
+
+    /// <summary>The names on the sketches a step was given that are on none it made; none where it made no new sketch.</summary>
+    public static System.Collections.Generic.IReadOnlyList<string> Lost(object? made, params object?[] given)
+    {
+        var (before, after) = (given.SelectMany(Sketches).ToList(), Sketches(made).ToList());
+        return after.All(a => before.Any(b => ReferenceEquals(a, b))) ? []
+            : [.. before.SelectMany(s => s.Tags).Distinct(System.StringComparer.Ordinal).Except(after.SelectMany(s => s.Tags)).Order(System.StringComparer.Ordinal)];
+    }
+
+    /// <summary>What is said of the names a step dropped.</summary>
+    public static string DroppedWords(System.Collections.Generic.IReadOnlyList<string> lost) =>
+        $"This makes a new sketch, which doesn't keep the name{(lost.Count == 1 ? "" : "s")} on the points of the one it was given: {string.Join(", ", lost)}.";
+
+    private static System.Collections.Generic.IEnumerable<Sketch> Sketches(object? value) => value switch
+    {
+        Sketch s => [s],
+        string => [],
+        // A list's items, as the exported code holds them; never a shape's own parts.
+        System.Collections.Generic.IEnumerable<object> many and not IShape => many.SelectMany(Sketches),
+        _ => [],
+    };
+
     private static Sketch Put(Sketch sketch, string name, Point3D at)
     {
         if (Problem(name) is { } problem)
@@ -89,33 +134,40 @@ public static class PointNames
             throw new Refused(NotAName, problem, "Give the point another name.");
         }
 
-        if (sketch.Tags.Contains(name))
+        // Compared ignoring case, as every name is (C7).
+        if (sketch.Tags.FirstOrDefault(t => string.Equals(t, name, System.StringComparison.OrdinalIgnoreCase)) is { } already)
         {
-            throw new Refused(Twice, $"The sketch already has a point named {name}, and a name is one point's.", "Give this point another name, or take the other's away.");
+            throw new Refused(Twice, $"The sketch already has a point named {already}, and a name is one point's.", "Give this point another name, or take the other's away.");
         }
 
-        // A vertex an edge ends at, before a point drawn on its own in the same place (a hole's): a loft runs along edges.
-        var ends = sketch.Edges().SelectMany(e => ((Shape)e).Vertices()).ToList();
+        // Its faces' own corners first, then a place along their edges; then an open curve's end, or a place along one; and a
+        // point drawn on its own (a hole's) last. A loft runs along the faces' edges, so an open curve that ends at a corner
+        // must not take the name from it, nor have it too.
         var here = sketch.Vertices().Where(v => v.Center().DistanceTo(at) <= On).ToList();
-        var corners = here.Where(v => ends.Any(e => ((Shape)e).IsSame((Shape)v))).ToList();
-        if (corners.Count > 0)
+        var faces = sketch.Faces().SelectMany(f => ((Shape)f).Edges()).ToList();
+        foreach (var edges in new System.Collections.Generic.IReadOnlyList<Edge>[] { faces, [.. sketch.Edges()] })
         {
-            return sketch.WithTag(name, corners.Select(v => (IShape)v));
-        }
-
-        foreach (var edge in sketch.Edges())
-        {
-            if (((Shape)edge).DistanceTo(at) > On)
+            var ends = edges.SelectMany(e => ((Shape)e).Vertices()).ToList();
+            var corners = here.Where(v => ends.Any(e => ((Shape)e).IsSame((Shape)v))).ToList();
+            if (corners.Count > 0)
             {
-                continue;
+                return sketch.WithTag(name, corners.Select(v => (IShape)v));
             }
 
-            // Kept only where Kerf's fraction gives the very point back: along some curves the two could be measured apart.
-            var tagged = sketch.WithTag(name, edge, System.Math.Clamp(edge.ParameterAtPoint(at), 0, 1));
-            var put = tagged.TaggedPoints(name);
-            if (put.IsSuccess && Warned.Value(put).All(p => p.Point.DistanceTo(at) <= 10 * On))
+            foreach (var edge in edges)
             {
-                return tagged;
+                if (((Shape)edge).DistanceTo(at) > On)
+                {
+                    continue;
+                }
+
+                // Kept only where Kerf's fraction gives the very point back: along some curves the two could be measured apart.
+                var tagged = sketch.WithTag(name, edge, System.Math.Clamp(edge.ParameterAtPoint(at), 0, 1));
+                var put = tagged.TaggedPoints(name);
+                if (put.IsSuccess && Warned.Value(put).All(p => p.Point.DistanceTo(at) <= 10 * On))
+                {
+                    return tagged;
+                }
             }
         }
 

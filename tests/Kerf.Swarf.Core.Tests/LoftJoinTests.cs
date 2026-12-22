@@ -46,9 +46,34 @@ public sealed class LoftJoinTests
         var (graph, results) = await Run(nodes);
         var error = Assert.IsType<ErrorValue>(results[graph.Nodes[^1].Id]);
         Assert.False(string.IsNullOrEmpty(error.Try), $"{error.Code}: {error.Message} says nothing to try");
-        Assert.ThrowsAny<Exception>(() => ExportTests.Run(CSharpExport.Export(graph)));
+        var thrown = Record.Exception(() => ExportTests.Run(CSharpExport.Export(graph)));
+        Assert.NotNull(thrown);
+        while (thrown is System.Reflection.TargetInvocationException { InnerException: { } inner })
+        {
+            thrown = inner;
+        }
+
+        // Refused by Swarf, the code refuses with the node's own code, never as a failure nobody expects.
+        if (error.Code.StartsWith("swarf.", StringComparison.Ordinal))
+        {
+            Assert.Equal(error.Code, thrown.GetType().GetProperty("Code")?.GetValue(thrown) as string ?? thrown.ToString());
+        }
+
         return error;
     }
+
+    // The warnings the exported code keeps as it runs, by code.
+    private static IReadOnlyList<string> SaidByTheCode(Graph graph)
+    {
+        var assembly = ExportTests.Compile(CSharpExport.Export(graph));
+        var build = assembly.GetType("Model")!.GetMethod("Build", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!;
+        build.Invoke(null, System.Reflection.BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null);
+        var said = (System.Collections.IEnumerable)assembly.GetTypes().Single(t => t.Name == "Warned").GetProperty("Said")!.GetValue(null)!;
+        return [.. said.Cast<object>().Select(w => (string)w.GetType().GetProperty("Code")!.GetValue(w)!)];
+    }
+
+    // Whether an edge of a solid runs through both of two points: a join, through however many sections it goes on.
+    private static bool Runs(Part part, Point3D a, Point3D b) => part.Edges().Any(e => ((Shape)e).DistanceTo(a) < 1e-5 && ((Shape)e).DistanceTo(b) < 1e-5);
 
     private static Node At(Node sketch, double height, string plane = "XY") => Node("sketch.place", ("sketch", Ref(sketch)), ("plane", PlaneOf(plane, height)));
 
@@ -255,7 +280,7 @@ public sealed class LoftJoinTests
         var scaled = Node("op.scale", ("shape", Ref(two)), ("factor", Plain(2)));
         var lost = await Refused(one, two, scaled, List(At(one, 0), At(scaled, 20)), Loft());
         Assert.Equal(Lofts.NameMissing, lost.Code);
-        Assert.Contains("lost", lost.Message, StringComparison.Ordinal);
+        Assert.Contains("which it dropped", lost.Try, StringComparison.Ordinal);
         Assert.Contains("Name a point", lost.Try, StringComparison.Ordinal);
 
         // A name each way round that crosses.
@@ -485,5 +510,232 @@ public sealed class LoftJoinTests
         }
 
         Assert.True(built >= 6, $"only {built} of 12 built");
+    }
+
+    // ----- Bends of three sections and more
+
+    private static readonly (double X, double Y)[] Low = [(-3, -3), (0, -3.2), (3, -3), (3.2, 2.8), (0, 3.3), (-3.2, 2.5)];
+    private static readonly (double X, double Y)[] High = [(-3, -3), (2.4, -3.2), (3, -3), (3.2, -2), (0, 3.3), (-1, 2.9)];
+
+    // A section turned about Y and moved, and where a corner of it then is.
+    private static (Node[] Nodes, Node Item, Func<(double X, double Y), Point3D> At) Bent(Node sketch, double x, double z, double degrees)
+    {
+        var turned = Node("op.rotate", ("shape", Ref(sketch)), ("axis", AxisOf("Y")), ("angle", Deg(degrees)));
+        var angle = degrees * Math.PI / 180;
+        return ([turned], Node("op.move", ("shape", Ref(turned)), ("by", Vector(x, 0, z))), c => new(c.X * Math.Cos(angle) + x, c.Y, -c.X * Math.Sin(angle) + z));
+    }
+
+    [Theory]
+    [InlineData(10, 60, 20)]
+    [InlineData(40, 28, 90)] // an elbow: section 2 faces away from the straight line to section 3
+    [InlineData(40, 35, 80)]
+    [InlineData(-40, 28, -90)]
+    public async Task Round_an_elbow_every_corner_between_names_joins_its_own(double x, double z, double degrees)
+    {
+        foreach (var names in new (string, int)[][] { [("a", 0)], [("a", 0), ("b", 2)], [("a", 0), ("b", 3)], [("a", 0), ("b", 2), ("c", 4)] })
+        {
+            var (one, three) = (Sketch(Polygon(Low, names)), Sketch(Polygon(High, names)));
+            var (nodes, item, at) = Bent(three, x, z, degrees);
+            var (part, _) = await Made([one, three, .. nodes, List(At(one, 0), At(one, 30), item), Loft()]);
+            // Each of Kerf's warnings kept once by the code, however the loft was come by.
+            var codes = SaidByTheCode(Linked([one, three, .. nodes, List(At(one, 0), At(one, 30), item), Loft()])).Where(c => c.StartsWith("modeling.", StringComparison.Ordinal)).ToList();
+            Assert.Equal(codes.Distinct().Count(), codes.Count);
+            for (var k = 0; k < 6; k++)
+            {
+                Assert.True(Runs(part, new(Low[k].X, Low[k].Y, 0), new(Low[k].X, Low[k].Y, 30)), $"{names.Length} names: corner {k} of 1 to 2");
+                Assert.True(Runs(part, new(Low[k].X, Low[k].Y, 30), at(High[k])), $"{names.Length} names: corner {k} of 2 to 3");
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Bends_of_quadrilaterals_with_one_name_join_all_four_corners_or_are_refused_for_their_shape()
+    {
+        (double X, double Y)[] quad = [(-2, -2), (2.2, -1.8), (1.9, 2.1), (-1.7, 2)];
+        var (built, crossed) = (0, new List<string>());
+        foreach (var (x, z) in new (double, double)[] { (40, 28), (40, 31), (20, 32), (30, 45), (25, 60), (-30, 40), (45, 25), (15, 50) })
+        {
+            foreach (var degrees in new double[] { 30, 60, 90, 110 })
+            {
+                foreach (var between in new[] { "smooth", "straight" })
+                {
+                    var sketch = Sketch(Polygon(quad, ("a", 0)));
+                    var (nodes, item, at) = Bent(sketch, x, z, x < 0 ? -degrees : degrees);
+                    Node[] all = [sketch, .. nodes, List(At(sketch, 0), At(sketch, 30), item), Loft("named", ("between", Choice(between)))];
+                    var (graph, results) = await Run(all);
+                    if (results[graph.Nodes[^1].Id] is ErrorValue error)
+                    {
+                        if (error.Code is "modeling.loft-connectors-cross" or Lofts.NamesMissed)
+                        {
+                            crossed.Add($"({x}, {z}) {degrees} {between}: {error.Code}");
+                        }
+
+                        continue;
+                    }
+
+                    built++;
+                    var part = ((PartValue)results[graph.Nodes[^1].Id]).Part;
+                    Assert.All(quad, c => Assert.True(Runs(part, new(c.X, c.Y, 30), at(c)), $"({x}, {z}) {degrees} {between}: {c}"));
+                }
+            }
+        }
+
+        Assert.True(crossed.Count == 0, string.Join("\n", crossed));
+        Assert.True(built >= 30, $"only {built} built");
+    }
+
+    [Fact]
+    public async Task Where_a_path_turns_back_on_itself_the_corners_are_right_or_the_loft_is_refused()
+    {
+        // The neighbours of the middle section at one place but for a little, or level with it: which way is along the loft
+        // there is as good as nothing, so nothing of Swarf's may settle it.
+        (double X, double Y)[] quad = [(-2, -2), (2.2, -1.8), (1.9, 2.1), (-1.7, 2)];
+        foreach (var (x, z, degrees) in new (double, double, double)[] { (0.01, 0.01, 180), (12, 0, 180), (12, 0.5, 175), (30, 30, 180), (30, 1, 0), (30, 30, 1), (0, 1, 5) })
+        {
+            foreach (var names in new (string, int)[][] { [("a", 0)], [("a", 0), ("b", 2)] })
+            {
+                var sketch = Sketch(Polygon(quad, names));
+                var (nodes, item, at) = Bent(sketch, x, z, degrees);
+                var (graph, results) = await Run([sketch, .. nodes, List(At(sketch, 0), At(sketch, 30), item), Loft()]);
+                if (results[graph.Nodes[^1].Id] is PartValue { Part: var part })
+                {
+                    // In order one way round or the other, as Kerf ran it; never one corner this way and one that.
+                    var straight = quad.All(c => Runs(part, new(c.X, c.Y, 30), at(c)));
+                    var round = Enumerable.Range(0, 4).All(k => Runs(part, new(quad[k].X, quad[k].Y, 30), at(quad[(4 - k) % 4])));
+                    Assert.True(straight || round, $"({x}, {z}) {degrees}, {names.Length} names");
+                }
+            }
+        }
+    }
+
+    // ----- What a step drops, and what else is at a corner
+
+    [Theory]
+    [InlineData("scale")]
+    [InlineData("round")]
+    [InlineData("offset")]
+    [InlineData("cut")]
+    [InlineData("join")]
+    [InlineData("intersect")]
+    [InlineData("regions")]
+    [InlineData("move")]
+    [InlineData("place")]
+    public async Task A_step_that_makes_a_new_sketch_says_which_names_it_dropped_and_one_that_places_it_says_nothing(string step)
+    {
+        var sketch = Sketch(Rectangle(20, ("front", 0), ("back", 2)));
+        var other = Sketch("circle c (10, 5) 2");
+        var made = step switch
+        {
+            "scale" => Node("op.scale", ("shape", Ref(sketch)), ("factor", Plain(1.5))),
+            "round" => Node("sketch.round-corners", ("sketch", Ref(sketch)), ("radius", Mm(1))),
+            "offset" => Node("op.offset", ("shape", Ref(sketch)), ("distance", Mm(1))),
+            "regions" => Node("sketch.regions", ("curves", Ref(sketch))),
+            "move" => Node("op.move", ("shape", Ref(sketch)), ("by", Vector(1, 2, 3))),
+            "place" => At(sketch, 5),
+            _ => Node($"op.{step}", ("target", Ref(sketch)), ("tool", Ref(other))),
+        };
+        var (graph, results) = await Run(sketch, other, made);
+        var value = Assert.IsType<SketchValue>(results[made.Id]);
+        var dropped = value.Warnings.Where(w => w.Code == PointNames.Dropped).ToList();
+        if (step is "move" or "place")
+        {
+            Assert.Empty(dropped);
+            Assert.Equal(["back", "front"], value.Sketch.Tags.Order());
+        }
+        else
+        {
+            Assert.Contains("back, front", Assert.Single(dropped).Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(dropped.Count, SaidByTheCode(graph).Count(c => c == PointNames.Dropped));
+
+        // A sketch with no names says nothing of them.
+        var plain = Sketch(Rectangle(20));
+        Assert.DoesNotContain((await Run(plain, Node("op.scale", ("shape", Ref(plain)), ("factor", Plain(1.5))))).Results.Values, v => v.Warnings.Any(w => w.Code == PointNames.Dropped));
+    }
+
+    [Fact]
+    public async Task An_open_curve_that_starts_at_a_named_corner_is_no_second_point()
+    {
+        foreach (var open in new[] { "line t (0, 0) (-5, -5)", "line t (-5, -5) (0, 0)" })
+        {
+            foreach (var first in new[] { true, false })
+            {
+                var text = Rectangle(20, ("a", 0));
+                var one = Sketch(first ? open + "\n" + text : text + "\n" + open);
+                var two = Sketch(Rectangle(30, ("a", 0)));
+                var (part, _) = await Made(one, two, List(At(one, 0), At(two, 20)), Loft());
+                Assert.Equal(5000, part.Volume, 6);
+                AssertJoined(part, (0, 0, 0), (0, 0, 20));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("line l0 (0, 0) (10, 0)\na: name l0.start")]
+    [InlineData("")]
+    [InlineData("point p (0, 0)\npoint q (5, 5)")]
+    public async Task A_section_with_no_face_is_refused_alike_by_the_node_and_the_code(string text)
+    {
+        var (one, none) = (Sketch(Rectangle(20, ("a", 0))), Sketch(text));
+        Assert.Equal("swarf.no-faces", (await RefusedAnyhow(one, none, List(At(one, 0), At(none, 20)), Loft())).Code);
+        Assert.Equal("swarf.no-faces", (await RefusedAnyhow(one, none, List(At(one, 0), At(none, 20)), Loft("shape"))).Code);
+    }
+
+    // As Refused, for an error whose words say what to do themselves.
+    private static async Task<ErrorValue> RefusedAnyhow(params Node[] nodes)
+    {
+        var (graph, results) = await Run(nodes);
+        var error = Assert.IsType<ErrorValue>(results[graph.Nodes[^1].Id]);
+        var thrown = Record.Exception(() => ExportTests.Run(CSharpExport.Export(graph)));
+        while (thrown is System.Reflection.TargetInvocationException { InnerException: { } inner })
+        {
+            thrown = inner;
+        }
+
+        Assert.Equal(error.Code, thrown?.GetType().GetProperty("Code")?.GetValue(thrown) as string ?? $"{thrown}");
+        return error;
+    }
+
+    [Fact]
+    public async Task A_name_on_a_patterns_copy_no_longer_made_is_refused_alike_by_the_node_and_the_code()
+    {
+        string Row(int count) => $"line a1 (0, 0) (5, 0)\nline a2 (5, 0) (5, 5)\nline a3 (5, 5) (0, 0)\npattern-line pp of a1 a2 a3 count {count} spacing 10\nn: name pp[2]/a1.end";
+        var (_, made) = await Run(Sketch(Row(3)));
+        Assert.Equal(["n"], Assert.IsType<SketchValue>(made.Values.First(v => v is SketchValue or ErrorValue)).Sketch.Tags);
+        Assert.Equal("swarf.copy-gone", (await RefusedAnyhow(Sketch(Row(2)))).Code);
+    }
+
+    [Fact]
+    public async Task A_name_is_one_whatever_its_letters_case_and_of_the_same_characters_everywhere()
+    {
+        Assert.Null(PointNames.Problem("a_1"));
+        Assert.NotNull(PointNames.Problem("a-b"));
+        var sketch = Sketch(Rectangle(20, ("a", 0)));
+        var named = Node("sketch.name-point", ("sketch", Ref(sketch)), ("corner", Select("select.edges", Ref(sketch), ".Numbered(0, 1)")), ("name", new Literal(new TextValue("A"))));
+        Assert.Equal(PointNames.Twice, (await Refused(sketch, named)).Code);
+
+        // Two sections whose names differ only so: said as that.
+        var other = Sketch(Rectangle(30, ("A", 0)));
+        var refused = await Refused(sketch, other, List(At(sketch, 0), At(other, 20)), Loft());
+        Assert.Equal(Lofts.NameMissing, refused.Code);
+        Assert.Contains("written the same", refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_loft_that_twists_suggests_naming_its_corners_only_where_it_has_some()
+    {
+        // The quarter bend with its corners a quarter round: it folds, and at names the advice is to check them.
+        var (one, two) = (Sketch(Polygon([(-5, -5), (5, -5), (5, 5), (-5, 5)], ("a", 0))), Sketch(Polygon([(-5, -5), (5, -5), (5, 5), (-5, 5)], ("a", 1))));
+        var placed = At(two, 30, "YZ");
+        var list = List(At(one, 0), Node("op.move", ("shape", Ref(placed)), ("by", Vector(0, 0, 30))));
+        Assert.Contains("each name is on the corner you mean", (await Refused(one, two, placed, list, Loft("named", ("between", Choice("straight"))))).Try, StringComparison.Ordinal);
+
+        // The same drawn from a corner a quarter round, joined in drawing order: naming them is what would mend it.
+        var from = Sketch(Polygon([(5, -5), (5, 5), (-5, 5), (-5, -5)]));
+        var plain = Sketch(Polygon([(-5, -5), (5, -5), (5, 5), (-5, 5)]));
+        var over = At(from, 30, "YZ");
+        var drawn = await Refused(plain, from, over, List(At(plain, 0), Node("op.move", ("shape", Ref(over)), ("by", Vector(0, 0, 30)))), Loft("drawn", ("between", Choice("straight"))));
+        Assert.Contains("set Join corners to At named points", drawn.Try, StringComparison.Ordinal);
     }
 }

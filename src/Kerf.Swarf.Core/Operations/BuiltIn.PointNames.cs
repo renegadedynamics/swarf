@@ -31,7 +31,7 @@ public static partial class BuiltIn
             new Parameter("name", "Name", ValueKind.Text)
             {
                 Default = new TextValue("a"),
-                Documentation = "The point's name: up to 32 letters, digits, - and _, starting with a letter. Give the point it joins on the next " +
+                Documentation = "The point's name: up to 32 letters, digits and _, starting with a letter. Give the point it joins on the next " +
                                 "section the same one. A sketch has each name once.",
             },
         ],

@@ -1413,6 +1413,7 @@ public sealed class Evaluator
             }
 
             value = Threaded(operation, arguments, values, value);
+            value = NamesDropped(values, value);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
             // operation already passed on as it is (a Text's plane's, as a Sketch's) isn't said twice.
@@ -1563,6 +1564,37 @@ public sealed class Evaluator
                 ListValue list => list.Items.SelectMany(Shapes),
                 GroupValue { Shape: { } shape } => Shapes(shape),
                 _ => [],
+            };
+        }
+
+        /// <summary>A step that makes a new sketch without the names on the points of the one it was given says which it dropped
+        /// (<see cref="Sketching.PointNames.Kept"/>, as the exported code says it): a loft after it can't know they were there.</summary>
+        private static Value NamesDropped(Value[] values, Value value)
+        {
+            if (value is ErrorValue || !values.Any(v => Sketches(v) is not null) ||
+                Sketching.PointNames.Lost(Sketches(value), [.. values.Select(Sketches)]) is not { Count: > 0 } lost)
+            {
+                return value;
+            }
+
+            return value with
+            {
+                Warnings =
+                [
+                    .. value.Warnings,
+                    new Notice(Sketching.PointNames.Dropped, Sketching.PointNames.DroppedWords(lost))
+                    {
+                        Try = $"If a loft is to join at {(lost.Count == 1 ? "it, name the point" : "them, name the points")} again after this step, with Name a point. If none is, there is nothing to do.",
+                    },
+                ],
+            };
+
+            static object? Sketches(Value? given) => given switch
+            {
+                SketchValue s => s.Sketch,
+                ListValue l => l.Items.Select(Sketches).OfType<object>().ToArray() is { Length: > 0 } items ? items : null,
+                GroupValue g => g.Named.Values.Append(g.Shape).Select(Sketches).OfType<object>().ToArray() is { Length: > 0 } items ? items : null,
+                _ => null,
             };
         }
 

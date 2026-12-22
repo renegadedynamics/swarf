@@ -301,7 +301,7 @@ public static class Explain
                 : Overdone(c) is { } overdone
                     ? ($"{overdone.Why}, so it may fold through itself, and it was refused.", overdone.Try)
                     : ("Kerf couldn't show that the loft doesn't fold through itself: somewhere it bends too sharply to tell. So it was refused, as its solid may be wrong.",
-                       "Add a section between the ones that change most, turn the sections alike, or make it Straight between sections. Kerf's words below say near where.")),
+                       $"Add a section between the ones that change most, turn the sections alike, or make it Straight between sections.{NameCorners(c)} Kerf's words below say near where.")),
         new(["op.loft"], ["construction.loft-folds"], c => Lighter(c, "construction.loft-folds") is { } lighter
             ? ("The loft goes on too far before it turns, so it folds back through itself, and it was refused.", lighter)
             : Overdone(c) is { } overdone ? ($"{overdone.Why}, so it folds back through itself, and it was refused.", overdone.Try)
@@ -356,9 +356,9 @@ public static class Explain
         // One whose surface folds back on itself or crosses itself, or whose solid comes out holding less than nothing
         // (Kerf 0.10.0-offline.6, its decisions 10203 and 10207): it passes the validity check, but its volume is wrong, so
         // Kerf refuses it rather than give it. Asked before the general words, which blame the sections' edges and holes.
-        new(["op.loft"], ["construction.loft-folds"], _ =>
+        new(["op.loft"], ["construction.loft-folds"], c =>
             ("The loft folds back through itself between its sections, so its solid would be wrong, and it was refused.",
-             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or make it Straight between sections.")),
+             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or make it Straight between sections." + NameCorners(c))),
         // Kerf 0.12 finds sections on one plane sooner: one lies edge on to the loft's way there, so which way round it runs
         // can't be told. Its value `section` counts from 0, as Kerf's words count from 1 (settled in Kerf 0.12.0, its decision
         // 3378, Swarf's request 74; the preview named the section before); Swarf's loft takes only sections with edges, so
@@ -542,7 +542,7 @@ public static class Explain
              "Give that end a larger weight, if it builds. If it is refused, the turn is too hard for the room there is: bring the sections nearer together, or lean that end less, or make it Free.")),
         new(["op.loft"], [Operations.Lofts.NamesUnused], _ =>
             ("Every section has a point of the same name, and the loft doesn't join them.",
-             "Set Join corners to At named points to join them; or take the names off the sketches, as they are for nothing else.")),
+             "To join them, set Join corners to At named points. If the names are for another loft that shares a sketch, leave them: this loft goes by its own Join corners.")),
         new(["op.loft"], ["modeling.loft-end-shortened"], c =>
             ($"Bending as the faces do at the usual pace would carry the loft far past its sections {AtSection(c, "modeling.loft-end-shortened")}, so it turns sooner there{(c.Value("modeling.loft-end-shortened", "weight") is { } w ? $", with a weight of {Weight(w)}" : "")}. It still bends as they do at the section.",
              "If the shape is right, nothing needs doing: giving that end that weight says it is meant. A larger weight carries it on further, if it builds.")),
@@ -1047,6 +1047,16 @@ public static class Explain
         }
 
         return null;
+    }
+
+    // Joining corners at names, where that could be what untwists a loft: two neighbouring sections with corners to name. Where
+    // it joins at names already, what they are on is the thing to check.
+    private static string NameCorners(Case c)
+    {
+        static bool Cornered(Value v) => v is SketchValue { Sketch: var sketch } && sketch.Faces() is [var face] && face.OuterWire().TryGetValue(out var outer) && outer.Edges().Count > 1;
+        return TryInput(c, "sections") is not ListValue { Items: var items } || !Enumerable.Range(0, Math.Max(0, items.Count - 1)).Any(n => Cornered(items[n]) && Cornered(items[n + 1])) ? ""
+            : TryInput(c, "joins") is ChoiceValue { Choice: "named" } ? " Check that each name is on the corner you mean, on every section."
+            : " If it twists because corners join to the wrong ones, give the corners that belong together the same name on each section, and set Join corners to At named points.";
     }
 
     private static readonly (string Key, string Name)[] Ends = [("start", "Start"), ("end", "End")];

@@ -753,9 +753,16 @@ public sealed partial class Drawing
 
     /// <summary>A sketch made of a solution held in the local <paramref name="solved"/>, as C#, with its named points' names on
     /// it as the node's evaluation puts them (<see cref="PointNames"/>); as it is where it has none.</summary>
-    public string CSharpNamed(string sketch, string solved) => PointsNamed is { Count: > 0 } names
-        ? $"PointNames.Named({sketch}, {string.Join(", ", names.Select(n => $"(\"{n.Name}\", {solved}.GlobalPoint(\"{n.Point}\"))"))})"
-        : sketch;
+    public string CSharpNamed(string sketch, string solved)
+    {
+        return PointsNamed is { Count: > 0 } names
+            ? $"PointNames.Named({sketch}, {string.Join(", ", names.Select(n => $"(\"{n.Name}\", {At(n.Point)})"))})"
+            : sketch;
+
+        // A pattern's or an offset's copy may not be made now, which the node refuses in its own words.
+        string At(string point) => point.Contains('/', StringComparison.Ordinal) || point.Contains('[', StringComparison.Ordinal) || Lines.Any(l => Derived.Contains(l.Kind) && l.Words[0] == point.Split('.')[0])
+            ? $"PointNames.At({solved}, \"{point}\")" : $"{solved}.GlobalPoint(\"{point}\")";
+    }
 
     /// <summary>The drawing as C# calls on Kerf's ConstrainedSketch, solved: a <c>SketchSolution</c>. A model edge is
     /// written as Kerf's <c>Project</c> of the edge <paramref name="reference"/> gives for its id, in the sketch's own
