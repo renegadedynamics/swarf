@@ -1421,6 +1421,9 @@ public static class FreeCadDocument
         var unbounded = new System.Collections.Generic.List<string>();
         var mirrored = new System.Collections.Generic.List<string>();
         var insideOut = new System.Collections.Generic.List<string>();
+        var unsure = new System.Collections.Generic.List<string>();
+        var open = new System.Collections.Generic.List<string>();
+        var openSaid = "";
         var coloured = new System.Collections.Generic.List<string>();
         var leftOut = new System.Collections.Generic.List<string>();
         var badPlacement = new System.Collections.Generic.List<string>();
@@ -1729,20 +1732,30 @@ public static class FreeCadDocument
 
                 // One stored inside out, placed as it should be, as FreeCAD's Reverse shapes leaves one: turned round and said,
                 // by the one rule for every exact file (ExactSolids).
-                var volume = 0.0;
-                if (!inverted)
+                var facing = inverted ? null : ExactSolids.FacingOut(solid);
+                if (facing?.Open is { } kerfs)
                 {
-                    solid = ExactSolids.FacingOut(solid, out volume, out var turned, out _);
-                    if (turned)
-                    {
-                        insideOut.Add(said);
-                    }
+                    // Its faces don't close, so it has no volume and isn't a solid Swarf can use: the rest of the document comes in.
+                    open.Add(said);
+                    openSaid = openSaid.Length == 0 ? kerfs : openSaid;
+                    continue;
                 }
 
-                if (!(volume > 0))
+                if (facing is not { Volume: > 0 })
                 {
                     mirrored.Add(said);
                     continue;
+                }
+
+                solid = facing.Solid;
+                if (facing.Turned)
+                {
+                    insideOut.Add(said);
+                }
+
+                if (facing.Unsure)
+                {
+                    unsure.Add(said);
                 }
 
                 // Where it reaches, read through Swarf's box seam (C32): a box that holds it, perhaps larger, is enough to tell it
@@ -1764,7 +1777,7 @@ public static class FreeCadDocument
                 }
 
                 kept.Add((o, solid, i + 1, solids.Count > 1));
-                if (!solid.IsValid)
+                if (!facing.Valid)
                 {
                     invalidSolids.Add(said);
                 }
@@ -2098,6 +2111,20 @@ public static class FreeCadDocument
             notes.Add(new FreeCadNote("swarf.import-freecad-inside-out",
                 $"{Listed(insideOut)} in {fileName} {(insideOut.Count == 1 ? "was" : "were")} stored inside out (a negative volume), so Swarf turned {(insideOut.Count == 1 ? "it" : "them")} round.",
                 "Check the shape is the one you expect. To have the document right, reverse the solid in FreeCAD (Part, Reverse shapes)."));
+        }
+
+        if (unsure.Count > 0)
+        {
+            notes.Add(new FreeCadNote("swarf.import-freecad-volume-unsure",
+                $"Kerf couldn't confirm the volume of {Listed(unsure)} in {fileName}, so which way {(unsure.Count == 1 ? "it faces" : "they face")} was read by Kerf's quicker rule, which could be wrong.",
+                "Check the shape is the one you expect: one read the wrong way round is cut and joined as the space around it."));
+        }
+
+        if (open.Count > 0)
+        {
+            notes.Add(new FreeCadNote("swarf.import-freecad-open",
+                $"{Listed(open)} in {fileName} {(open.Count == 1 ? "isn't a closed solid" : "aren't closed solids")}: a face is missing or damaged, or the faces don't meet, so {(open.Count == 1 ? "it has no volume and is" : "they have no volume and are")} left out.",
+                "Close it in FreeCAD (Part, Check geometry finds the gap), recompute the document (Ctrl+R) and save it again.", openSaid));
         }
 
         if (hidden.Count > 0)

@@ -17,9 +17,9 @@ namespace Kerf.Swarf.Core.Imports;
 public static class BrepFile
 {
     // <exported>
-    /// <summary>A file read: its solids as one part, what Swarf says of them, and Kerf's own warnings on reading it that
-    /// Swarf has no words for.</summary>
-    public sealed record Read(Part Part, System.Collections.Generic.IReadOnlyList<ExactSolids.Said> Said, System.Collections.Generic.IReadOnlyList<global::Kerf.Diagnostic> Kerfs);
+    /// <summary>A file read: its solids as one part, and what Swarf says of them (Kerf's own warnings on reading
+    /// it are kept as every Kerf warning is, <c>Warned</c>).</summary>
+    public sealed record Read(Part Part, System.Collections.Generic.IReadOnlyList<ExactSolids.Said> Said);
 
     /// <summary>The solids of a BREP file called <paramref name="name"/>, or a refusal (<see cref="Refused"/>); a fault in
     /// Kerf's reader ends it as Kerf's (<see cref="KerfFaulted"/>).</summary>
@@ -46,6 +46,13 @@ public static class BrepFile
         read = KerfSeam.Planted("brep-file-read", read);
         // </not-exported>
         KerfFaults.Check(read.Diagnostics, $"reading {name}", asked: true);
+        // What Kerf warns of as it reads is about the solids it gives, so it is kept, but its scaled root, said below in
+        // Swarf's words with the scale.
+        if (read.IsSuccess)
+        {
+            Warned.Keep(System.Linq.Enumerable.Where(read.Diagnostics, d => d.Code != global::Kerf.Exchange.ExchangeDiagnostics.RootScaled));
+        }
+
         if (!read.TryGetValue(out var shape))
         {
             throw Unread(name, read.Error);
@@ -62,19 +69,11 @@ public static class BrepFile
         }
 
         var said = new System.Collections.Generic.List<ExactSolids.Said>();
-        var kerfs = new System.Collections.Generic.List<global::Kerf.Diagnostic>();
-        foreach (var d in System.Linq.Enumerable.Where(read.Diagnostics, d => d.Severity == global::Kerf.Severity.Warning))
+        foreach (var d in System.Linq.Enumerable.Where(read.Diagnostics, d => d.Code == global::Kerf.Exchange.ExchangeDiagnostics.RootScaled))
         {
-            if (d.Code == global::Kerf.Exchange.ExchangeDiagnostics.RootScaled)
-            {
-                said.Add(new ExactSolids.Said("swarf.import-brep-scaled",
-                    $"{name} places its shape at {(d.TryGetValue("scale", out var scale) ? Figures($"{scale:0.######} times") : "another")} its size, so it is imported at that size.",
-                    "Check its size against the part (the inspector shows it)."));
-            }
-            else
-            {
-                kerfs.Add(d);
-            }
+            said.Add(new ExactSolids.Said("swarf.import-brep-scaled",
+                $"{name} places its shape at {(d.TryGetValue("scale", out var scale) ? Figures($"{scale:0.######} times") : "another")} its size, so it is imported at that size.",
+                "Check its size against the part (the inspector shows it)."));
         }
 
         var loose = holds.Loose == 0 ? new ExactSolids.Loose(0, 0, 0) : ExactSolids.Loose.Of(shape);
@@ -107,12 +106,12 @@ public static class BrepFile
                 "Move it to the origin in the program that made it, check its size, and export it again.");
         }
 
-        return new Read(part, said, kerfs);
+        return new Read(part, said);
 
         bool Within(global::Kerf.Geometry.Point3D p) => System.Math.Abs(p.X) <= bounds.MaxReach && System.Math.Abs(p.Y) <= bounds.MaxReach && System.Math.Abs(p.Z) <= bounds.MaxReach;
     }
 
-    /// <summary>The same as the exported code takes it: what is said kept (<c>Warned</c>), Kerf's warnings with it.</summary>
+    /// <summary>The same as the exported code takes it: what is said kept (<c>Warned</c>).</summary>
     public static Part Taken(byte[] bytes, string name)
     {
         var read = Open(bytes, name);
@@ -121,7 +120,6 @@ public static class BrepFile
             Warned.Add(s.Code, s.Words);
         }
 
-        Warned.Keep(read.Kerfs);
         return read.Part;
     }
 

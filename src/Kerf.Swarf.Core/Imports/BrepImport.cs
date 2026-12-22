@@ -38,7 +38,6 @@ public static class BrepImport
         }
 
         var warnings = read.Said.Select(s => new Notice(s.Code, s.Words) { Try = s.Try.Length == 0 ? null : s.Try }).ToList();
-        warnings.AddRange(read.Kerfs.Select(d => Notice.From(d) with { Message = $"Kerf warned as it read {file.Name}." }));
         warnings.Add(new Notice(UnitAssumed, $"BREP says no unit, so {file.Name} is read as millimetres{(Size(Boxes.Of(read.Part)) is { } size ? $" ({size})" : "")}.")
         {
             Try = "If its size is wrong, Scale it (by 25.4 where it was drawn in inches).",
