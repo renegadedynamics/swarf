@@ -9645,7 +9645,10 @@ are choices of the one Text node, whose defaults, and so every Text there was, a
   the letters out and Swarf puts each on the path (`Lettering`, C9), as Kerf puts those past a path's end somewhere without a
   word. An open path runs as drawn. A closed one is read from its top, clockwise, letters outside; the other way, from its
   bottom, letters inside, so either reads from left to right. Text that doesn't fit is **refused**, and letters that lie on one
-  another at a tight bend are joined and **warned** of.
+  another at a tight bend are joined and **warned** of. A character goes on the path whole, by its own middle, however many
+  parts it has (an i, a %, a quotation mark), and an accent typed after a letter goes with it.
+- **Text read from right to left** is **warned** of, on a plane too (`swarf.text-right-to-left`): Kerf sets every letter
+  from left to right and joins none.
 - **A font file is a file like an import's** (D19): in the document, or by path, with the same warnings and the same rule for
   what is read (C28). Importing one makes a Text in it. A collection's font is chosen by its full name; with none named, its
   first is used and that is **warned** of, with the names there are.
@@ -9654,8 +9657,7 @@ are choices of the one Text node, whose defaults, and so every Text there was, a
 sketch's plane (D10), and carries the sketch on (lead and base) where it is a new version of it.
 
 - **Chamfer corners** is Round corners' twin: every corner, one length, the same refusals. A corner is where two
-  curves meet at an angle; where one runs smoothly into the next (a slot's side into its end) neither does anything, and Round
-  corners, which was refused there, now rounds the rest.
+  curves meet at an angle; where one runs smoothly into the next (a slot's side into its end) neither does anything.
 - **Trapezoid** is a starter, not a node, as the other plain shapes are: the same both sides, held so by a construction
   line up its middle, sized by `width`, `topWidth` and `height`. Sketch mode has no tool for one.
 - **Superellipse** is a node, as no constraint can hold a sketch to that curve. What Kerf draws is measured against the
@@ -9664,6 +9666,15 @@ sketch's plane (D10), and carries the sketch on (lead and base) where it is a ne
   selection of a sketch knows the sketch's plane too (`SelectionValue.Frame`).
 - **Hull** goes round everything drawn, loose points among it. **Line to shape** uses every curve, open or closed, and says
   its corners and its ends apart. Both check what Kerf made against what was drawn (`SketchShapes`, C9).
+- **A band is all a pen of its width passes over**, square across the line as it goes along it, so at a bend tighter
+  than half the width the inside fills. Kerf's own trace folds over itself there and counts the fold twice, so Swarf
+  makes the band of exact pieces, each of a known area, and checks what they are joined into on both sides of every
+  piece's edge, and that faces which touch are joined, not only side by side; it tries a few ways to join them and
+  refuses if none is right. Arcs may be as tight as you like; any other curve tighter than half the width is
+  **refused**, with the width that would do. An arc of less than half a turn, that tight and cut square at both ends,
+  narrows to a point at its middle, and is **warned** of.
+- **A sharp corner has no limit short of one degree**, where it is **refused**; one that runs on more than twice the width
+  (narrower than about 29°) is **warned** of, with how far. No bevel is put there unasked, as that is neither choice.
 
 *Proposed* (22 December 2026; [kerf-features.md](kerf-features.md), step 9): **a sketch made of a solid.** **Section**
 (`sketch.section`) is the cut a plane makes, **Project** (`sketch.project`) what is seen looking straight at a plane. Both
@@ -9673,15 +9684,20 @@ the plane they are given: it is the sketch's own (D10), and their faces face its
 - **Section** cuts each body by itself (`Sections`, C9) and joins what overlaps. Kerf gives an empty sketch without a word
   for a plane that misses or only touches, so each is an error of its own, a miss saying how far and which way. A plane
   along the solid's end face gives that face and says nothing: there is no other answer. Along a face with solid on both
-  sides of it (a step, a pocket's floor), where the section jumps, the wider side is given and **warned** of.
+  sides of it (a step, a pocket's floor), where the section jumps, the wider side is given and **warned** of; so it is where one
+  body ends at the plane and another goes through it or starts there. Kerf is given an origin beside each body, as from the
+  plane's own, far to one side, Kerf 0.12.1 leaves some of the section out; the sketch keeps the plane it was given.
 - **Project** is Swarf's own work over Kerf's curves (`Projections`, C9), since Kerf's Project takes faces alone. An edge is
   dropped exactly (a tilted circle is an ellipse, a spline the spline of its dropped points); Kerf's line drawing gives
   where a curved face turns out of sight. Two answers, each named for what it is: the **filled shape**, the shadow, where
-  a region is shade if a line of sight through it meets the shape; and **lines**, hidden ones among them, each once. An outline
+  a region is shade if a line of sight through it meets the shape; and **lines**, hidden ones among them, each once (those
+  that partly overlap drawn over all they cover, lines and arcs of one circle or ellipse as one). An outline
   whose own lines don't lie on it is refused, never a sketch with a piece missing.
 - What Project draws is a choice (the whole solid, faces, edges) with an input for each, not one input of three kinds: the
   inspector shows one, and a pick made before the node is added sets the choice (`Commands.AddForSelection`).
-- An outline cut into something finds its target through the solid it was made of (`PlaneArguments.Through`, C22).
+- An outline cut into something finds its target through the solid it was made of (`PlaneArguments.Through`, C22), and through
+  what was made of it since: Round corners, Chamfer corners, Hull, Full round, Line to shape and Offset. A Text along a path
+  leads by its path, never by the plane it has no use for.
 
 ## Assistants
 

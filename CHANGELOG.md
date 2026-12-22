@@ -15,6 +15,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **More shapes in sketches.** **Chamfer corners** beside Round corners; a **Trapezoid** starter; **Superellipse**, a squircle;
   **Hull**, the shape a band stretched round everything drawn would make; **Full round**, the end of a shape rounded or
   scooped right across; and **Line to shape**, which gives lines and curves a width, with sharp or round corners and ends.
+- **Text read from right to left warns.** Kerf sets every letter from left to right, so Hebrew, Arabic and the like read
+  backwards, on a plane as along a path; until now nothing said so.
 - **Section: a sketch from a plane through a solid.** The cut as faces on the plane, holes as holes, to extrude, offset or
   measure. A plane that misses the solid says by how much; one that only touches it says so; and one along a face at a
   step, where the section changes, warns.
@@ -24,8 +26,6 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### Fixed
 
-- **Round corners rounds a shape that also has smooth joints.** Where a line ran smoothly into a curve (a slot's side into
-  its end) Kerf refused the whole rounding; now such a joint is left alone and the corners are rounded.
 - **Every closed path takes regions metres across.** Kerf couldn't settle on a point inside one, and the node failed.
 
 ## 0.12.0 (not yet released)

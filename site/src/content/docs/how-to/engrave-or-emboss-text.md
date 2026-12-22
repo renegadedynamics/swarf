@@ -57,7 +57,8 @@ the one you want under **Which font**.
   path longer, or the Shift less.
 - **"The path bends so tightly that letters lie on one another"**: they've been joined where they do. Make the text smaller,
   or the bend wider.
-
+- **"Some of these letters are read from right to left"**: Swarf sets every letter from left to right, so Hebrew comes out
+  backwards. Type it in the opposite order. Arabic's letters aren't joined either: import a drawing of the words instead.
 - **A warning that the font was replaced:** the font named isn't installed, so Liberation Sans is used. Liberation
   Sans ships with Kerf, so it's the same on every computer.
 - **"The font has no shape for some of the characters":** choose a font that has them, or leave them out.

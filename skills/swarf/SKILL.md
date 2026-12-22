@@ -370,6 +370,8 @@ radius left = 8 mm                            # or a value written here
   `sketch.full-round` (`edge`: one edge of a sketch, by a selector; `hollow` scoops it) rounds an end right across;
   `sketch.hull` goes round everything in the sketch, points too; `sketch.line-to-shape` (width, the whole of it; `corners`
   and `ends`, `Sharp`/`Flat` or `Round`) makes bands of its lines and curves, open or closed, for ribs and channels;
+  arcs may bend tighter than half the width, a spline that does is refused with the width that works
+  (`swarf.band-bend-too-tight`), and `swarf.sharp-corner-long` says a narrow corner runs on far, `Round` stops it;
   `sketch.superellipse` (width, height, order, plane) is a squircle.
 - **Sketches from solids:** `sketch.section` (shape, plane: a new one's goes through the middle; the cut as faces on the
   plane, holes as holes; `swarf.section-misses` says how far off the plane is, `swarf.section-touches` that it only
@@ -466,7 +468,8 @@ radius left = 8 mm                            # or a value written here
   emboss, or `result=Cut` to engrave. `lies=Along a path` with `path` (a sketch: an open line or one closed shape) runs it
   along that, `across` its start, middle or end (a closed one's top), `sits` on, astride or under it, `shift` further on,
   `reverse` from the other end, or round the inside of a closed one from its bottom; text that doesn't fit is refused
-  (`swarf.text-past-path`). A font file is brought in with the import tool, as a Text in it (`source=A file`).
+  (`swarf.text-past-path`). Hebrew, Arabic and the like are set from left to right, so backwards, and warn
+  (`swarf.text-right-to-left`). A font file is brought in with the import tool, as a Text in it (`source=A file`).
 - **Sketches:** every sketch is a `sketch.drawn`. Start one from a starter by name, its sizes as arguments:
   `Rectangle` (width, height), `Circle` (diameter), `Polygon` (sides, radius to its corners), `Slot` (centres, radius:
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), `Trapezoid` (width,

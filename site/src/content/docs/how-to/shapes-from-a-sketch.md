@@ -27,12 +27,26 @@ a peg the band goes round. A hull has no holes and no dents: cut the holes out a
 **Line to shape** makes a band along every line and curve in the sketch, half its **Width** to each side: a rib, a channel
 or a wall you can extrude.
 
-- **Corners**: Sharp carries the sides on until they meet; Round rounds the outside of the corner.
+- **Corners**: Sharp carries the sides on until they meet, which at a narrow corner is far off: past twice the width, a
+  warning says how far. Round rounds the outside of the corner.
 - **Ends**: Flat cuts the band square where the line stops; Round goes on past it by half the width.
 
-A closed shape gives a band round its outline, not a filled one.
+A closed shape gives a band round its outline, not a filled one. Where the line bends tighter than half the width, the
+inside of the bend fills up, as it does under a broad pen: a small circle becomes a disc.
+
+If it goes wrong:
+
+- **"A curve bends to a radius of …, tighter than half the width"**: a spline or an ellipse can't be followed round a bend
+  that tight. Use the width it gives you, or draw that bend with arcs, which can be as tight as you like.
+- **"The band narrows to a point"**: a short, tight arc is cut square at both ends. Choose Round ends, or carry the arc on
+  with a line.
+- **"The sketch doubles back on itself"**: sharp sides would never meet there. Choose Round corners.
 
 ## A squircle
 
 **Superellipse** is a shape between an ellipse and a rectangle, whose sides swell into its corners with no line where the
 curve starts. Its **Squareness** says how square: 2 is an ellipse, 4 the usual squircle, and 10 nearly a rectangle.
+
+Its outline is drawn through a great many points, so work on a solid made from one is slow: to hollow one with Shell takes ten
+seconds or more, and below a squareness of 2 it can take minutes and then fail. To make a box of one, extrude the superellipse,
+then cut a second one out of the inside, smaller each way by twice the wall. (Offset can't yet shrink most superellipses.)
