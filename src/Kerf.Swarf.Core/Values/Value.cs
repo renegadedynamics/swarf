@@ -764,6 +764,7 @@ public sealed record Notice(string Code, string Message)
     public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) 
     {
         "swarf.selection-not-checked", "swarf.mesh-faces-merged", Imports.BrepImport.UnitAssumed, Imports.GltfReader.LooksLeftOut,
+        Operations.BuiltIn.TaperRoundsNothing, Operations.BuiltIn.TaperNoHoles,
     };
 
     /// <summary>

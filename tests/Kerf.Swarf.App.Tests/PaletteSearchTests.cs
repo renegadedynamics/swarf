@@ -101,6 +101,7 @@ public sealed class PaletteSearchTests
     [InlineData("corners round", "Round corners", null)]
     [InlineData("circle pattern", "Pattern round a circle", null)]
     [InlineData("press pull", "Extrude", "press pull")]
+    [InlineData("tapered holes", "Extrude", "tapered holes")]
     // Descriptions, last.
     [InlineData("funnel", "Loft", "funnel")]
     [InlineData("mould", "Draft", "mould")]

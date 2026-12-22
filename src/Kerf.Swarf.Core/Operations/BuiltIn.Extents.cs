@@ -35,6 +35,25 @@ public static partial class BuiltIn
 
     private const string StraightOut = "straight";
 
+    /// <summary>How a taper goes round a corner it opens (the last of step 2 of docs/kerf-features.md; proposed, 22 December
+    /// 2026): sharp, as every taper went, or rounded. The keys are a Shell's, whose default is the other.</summary>
+    public static ChoiceOption[] TaperedCorners => [new(SharpCorners, "Sharp"), new(RoundedCorners, "Rounded")];
+
+    /// <summary>Which way a taper leans the profile's holes (proposed, 22 December 2026).</summary>
+    public static ChoiceOption[] HoleLeans => [new(HolesOtherWay, "Lean the other way"), new(HolesWithOutside, "Lean with the outside")];
+
+    /// <summary>Holes that widen as the outside narrows, so that every wall leans one way, as a mould needs.</summary>
+    public const string HolesOtherWay = "other-way";
+
+    /// <summary>Holes that narrow as the outside narrows, and widen as it widens.</summary>
+    public const string HolesWithOutside = "with-outside";
+
+    /// <summary>The note of a taper whose Corners are Rounded where it opens none.</summary>
+    public const string TaperRoundsNothing = "swarf.taper-rounds-nothing";
+
+    /// <summary>The note of a taper whose Holes lean with the outside where the profile has none.</summary>
+    public const string TaperNoHoles = "swarf.taper-no-holes";
+
     /// <summary>The Direction that goes along an axis, at a slant to the profile.</summary>
     public const string Slanted = "slanted";
 
@@ -120,13 +139,28 @@ public static partial class BuiltIn
                 Dimension = Dimension.Angle, Default = new NumberValue(0, Dimension.Angle), Minimum = -89, Maximum = 89, Tucked = true,
                 Documentation = "How far the sides lean as they go: a positive angle leans them in, so the solid narrows away from the profile (a " +
                                 "boss that comes out of a mould, a pocket narrower at the bottom); negative leans them out. Holes in the profile " +
-                                "lean the other way. 0° is straight. A taper goes only as far as the profile keeps its shape: where a side " +
+                                "lean the other way, unless you choose otherwise for Holes. 0° is straight. A taper goes only as far as the profile keeps its shape: where a side " +
                                 "would shrink to nothing or a gap close, Swarf can't yet taper past it, and says how far it can go. Kerf drafts or rules " +
                                 "each side exactly out to its edge's offset copy: lines and arcs, and other curves too (an ellipse, a spline, a letter's " +
                                 "curve). Where it can't rule one exactly it lofts it instead, which is near but not exact, and says how far it strays: " +
                                 "Swarf checks a taper's volume wherever its profile can be offset, and refuses one built wrongly, saying so (round a corner, " +
                                 "taper less, or extrude it straight), and says where it couldn't check one. Some of a font's letters' curves can't be " +
                                 "offset, so some text can't be tapered: the node says which faces.",
+            },
+            ChoiceOf("corners", "Corners", TaperedCorners, SharpCorners) with
+            {
+                OnlyWhen = UsedWhen.NotNought("taper"), Tucked = true,
+                Documentation = "How a taper goes round a corner it opens: an outside corner as the sides lean out, an inside one (the crook of an L) as " +
+                                "they lean in, and a hole's as the hole widens. Sharp carries the two sides on until they meet. Rounded starts sharp at the profile and " +
+                                "rounds the corner more the further it goes; it also builds where a curve meets a corner so tightly that its sides, " +
+                                "carried on, would never meet. A corner that closes as the sides lean stays sharp either way.",
+            },
+            ChoiceOf("holes", "Holes", HoleLeans, HolesOtherWay) with
+            {
+                OnlyWhen = UsedWhen.NotNought("taper"), Tucked = true,
+                Documentation = "Which way the profile's holes lean. The other way: a hole widens as the outside narrows, so that every wall leans one " +
+                                "way and the part comes off a mould. With the outside: a hole narrows as the outside narrows, and widens as it widens, so " +
+                                "the walls keep their thickness, as a funnel's do.",
             },
             .. Combining("extrusion"),
         ],
@@ -189,13 +223,50 @@ public static partial class BuiltIn
                     : Kerf.Modeling.Operations.Extrude(faces, distance, options));
             }
 
-            var tapered = FeatureDepth.Tapered(faces, distance, symmetric, taper, out var doubt);
-            return Unchecked(Combined(i, "extrusion", tapered), doubt);
+            var (rounded, holesWith) = Manner(i);
+            var tapered = FeatureDepth.Tapered(faces, distance, symmetric, taper, out var doubt, rounded: rounded, holesWith: holesWith);
+            return Idle(Unchecked(Combined(i, "extrusion", tapered), doubt), faces, taper, rounded, holesWith);
         }
         catch (Refused refused)
         {
             return Refusal(refused);
         }
+    }
+
+    // A taper's Corners and Holes, as FeatureDepth takes them. Neither is given where the taper is 0, however it came to be.
+    private static (bool Rounded, bool HolesWith) Manner(Inputs i) =>
+        (i.Given("corners") && i.Choice("corners") == RoundedCorners, i.Given("holes") && i.Choice("holes") == HolesWithOutside);
+
+    // The same as C#: nothing, where a taper goes as it always did.
+    private static string Manner(ExportInputs e) =>
+        ((e.Literal("corners") as ChoiceValue)?.Choice == RoundedCorners ? ", rounded: true" : "") + ((e.Literal("holes") as ChoiceValue)?.Choice == HolesWithOutside ? ", holesWith: true" : "");
+
+    // Corners or Holes that changed nothing, said as a note: the graph can't tell before it runs whether a profile has a hole,
+    // or a corner that opens, so they are shown for any taper, and nothing is wrong with the solid.
+    private static Value Idle(Value result, IReadOnlyList<Face> faces, double taper, bool rounded, bool holesWith)
+    {
+        if (result is ErrorValue || !rounded && !holesWith || taper == 0)
+        {
+            return result;
+        }
+
+        var (noCorner, noHole) = FeatureDepth.Idle(faces, taper, rounded, holesWith);
+        var leans = taper > 0 ? "in" : "out";
+        return result with
+        {
+            Warnings =
+            [
+                .. result.Warnings,
+                .. noCorner ? [new Notice(TaperRoundsNothing, $"Corners is Rounded, and this profile has no corner that opens as its sides lean {leans}, so none is rounded: a corner that closes stays sharp.")
+                {
+                    Note = true, Try = "To round the solid's upright edges, fillet them, or round the corners in the sketch; or set Corners back to Sharp.",
+                }] : Array.Empty<Notice>(),
+                .. noHole ? [new Notice(TaperNoHoles, "Holes is Lean with the outside, and this profile has no holes, so it changed nothing.")
+                {
+                    Note = true, Try = "Set Holes back to Lean the other way; or, if there should be a hole, check that its loop closes and lies inside the outline.",
+                }] : Array.Empty<Notice>(),
+            ],
+        };
     }
 
     /// <summary>The warning of a taper whose volume Swarf couldn't check, or not closely enough (FeatureDepth's second
@@ -227,9 +298,10 @@ public static partial class BuiltIn
     {
         // How the material in line was judged comes back with the cut, worked out once: judging it again would ask Kerf's
         // Boolean again, and say its warning twice.
+        var (rounded, holesWith) = Manner(i);
         var made = FeatureDepth.Through(i.All.FirstOrDefault(v => v.Key == "target").Value is PartValue target ? target.Part : null!, faces, taper, Into(i), out var doubt,
-            out var judged, along);
-        var result = Unchecked(Combined(i, "extrusion", made), doubt);
+            out var judged, along, rounded, holesWith);
+        var result = Idle(Unchecked(Combined(i, "extrusion", made), doubt), faces, taper, rounded, holesWith);
         if (result is ErrorValue)
         {
             return result;
@@ -336,7 +408,7 @@ public static partial class BuiltIn
 
         if (extent == Through)
         {
-            return Combined(e, "extrusion", $"FeatureDepth.Through({(Into(e) ? e["target"] : "default!")}, {faces}, {e["taper"]}, {into}{along})");
+            return Combined(e, "extrusion", $"FeatureDepth.Through({(Into(e) ? e["target"] : "default!")}, {faces}, {e["taper"]}, {into}{along}{Manner(e)})");
         }
 
         var symmetric = extent == "symmetric";
@@ -347,6 +419,6 @@ public static partial class BuiltIn
             ? Combined(e, "extrusion", $"FeatureDepth.Slanted({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]}, {slant})")
             : straight
             ? Combined(e, "extrusion", $"Warned.Kept(Extrude({e["profile"]}, {distance}{(symmetric ? ", new ModelExtrudeOptions { BothDirections = true }" : "")})).Value")
-            : Combined(e, "extrusion", $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]})");
+            : Combined(e, "extrusion", $"FeatureDepth.Tapered({faces}, {distance}, {(symmetric ? "true" : "false")}, {e["taper"]}{Manner(e)})");
     }
 }
