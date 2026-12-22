@@ -24,7 +24,7 @@ The owner's answers to this plan's questions, the same day:
 - **The features ship as 0.13.0,** for Kerf 0.13, gathering on `main` with tagged previews on the way. `release/0.12`
   takes fixes only.
 - **A surface is a kind of value of its own, Surface:** faces that enclose nothing, shown and measured, accepted by
-  Thicken, Split and Enclose, and refused by name everywhere else. Its convention is written with step 13.
+  Thicken, Split and Enclose, placed by Move, Rotate and Mirror (owner, 22 December 2026), and refused by name everywhere else. Its convention is written with step 13.
 - **1.0 doesn't wait for Kerf's joint solver** (request 13). Swarf places joints that branch out from one fixed part,
   and refuses a closed loop, such as a four-bar linkage, naming the joints, until the solver comes.
 

@@ -43,6 +43,15 @@ curve and choose **At named points**.
 Add a **Thicken** after it, and set a Thickness. **Out** is the plain side in the view, **In** the striped side, and
 **Each side** goes both ways.
 
+At a corner, choose the side inside it: on the outside, the walls part and leave a gap, and Swarf warns you. A zigzag, or
+**Each side** of a corner, always has an outside, so round its corners in the curves first.
+
+## Move or mirror it
+
+**Move**, **Rotate** and **Mirror** take a surface and give one. Its plain side goes with it: mirrored, the plain side is the mirror
+image of the plain side, so **Out** still goes to the same side of the wall. Leave a Mirror's Result at **New solid**, as a surface
+can't be joined to anything. To join two mirrored halves, thicken one and mirror the solid.
+
 ## Split a part along it
 
 1. Make the surface larger than the part all round, so it passes right through.
@@ -51,8 +60,8 @@ Add a **Thicken** after it, and set a Thickness. **Out** is the plain side in th
 
 ## If it goes wrong
 
-- **"… can't take skin, a surface":** only Thicken and Split work on a surface. Thicken it, and use the solid. To move or
-  mirror it, move or mirror the solid, or the sketches it goes through.
+- **"… can't take skin, a surface":** Thicken, Split, Move, Rotate and Mirror work on a surface, and nothing else does. Thicken it, and
+  use the solid. To make it larger, change the curves it goes through.
 - **"The surface closes on itself all round, so it encloses a space":** use **Loft**, which makes a solid of it.
 - **"Section 1's curves are 2 separate runs":** join them end to end, or make a surface of each.
 - **The export refuses it:** STL, 3MF and glTF hold solids. Thicken it, or export STEP or BREP, which hold surfaces. Swarf can't

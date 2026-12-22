@@ -9894,7 +9894,11 @@ last.**
   operation written later refuses one until it is made to work with it. A sweep over every input of every operation holds
   this (`SurfaceSweepTests`), and the list of those that take one is written out there. Kerf alone wouldn't do: an Intersect by a
   surface succeeds with no volume. Thicken's Faces and Split's Plane work with one; If, Switch and the loops pass one on; Push and Count
-  keep or count one. Move, Mirror, Scale and the patterns refuse one: move the curves it goes through, or the solid made of it.
+  keep or count one. The exported C# refuses with the node's own code, also where only the running code can tell what it was
+  given. A function may have a surface for an input.
+- **Move, Rotate and Mirror place one and give one** (owner, 22 December 2026); Scale and the patterns refuse one. The side it
+  faces goes with it: thickened and then mirrored is mirrored and then thickened. A mirrored surface is a surface on its
+  own, as there is nothing for it to join, so a Mirror added after one has Result New solid, and Join, Cut and Intersect refuse it.
 - **Surface loft makes one** (`op.surface-loft`), a node of its own and not a choice on Loft, so what a node makes never
   hangs on how it is set. Its sections are sketches of one run of curves, curve nodes, or edges picked on a solid, all
   open or all closed; the first or last may be a point. It has Loft's Between sections, Join corners, Start and End, but no
@@ -9903,18 +9907,21 @@ last.**
   where neither is; in drawing order, the end each was drawn from; at named points, the end with the name.
 - **One that closes on itself all round is refused** (`swarf.surface-closed`): Kerf gives a point, a circle and a point
   as a valid shell with a space in it, which was meant for a solid. A tube open at its ends is a surface.
-- **Thicken goes to the side it faces for Out.** At a corner between two faces Kerf thickens each square to itself, so on
-  the outside of the turn they part, and the "valid" result is pieces that touch along an edge. That is refused
-  (`swarf.thicken-corner-open`), saying where, with the inside as the way out. A thickness that runs two walls into each other
-  is warned of (`swarf.thicken-walls-meet`); one that folds a face back on itself is Kerf's to refuse.
+- **Thicken goes to the side it faces for Out, and says where a corner comes out wrong,** by the rule it has for a solid's faces
+  (`ThickenedFaces`): Kerf thickens each face square to itself, so on the outside of a corner they part
+  (`swarf.thicken-corner-open`), and inside one sharper than a right angle each comes out through the other
+  (`swarf.thicken-corner-past`). Swarf asks the solid that was built, not the angle, so faces a hair off tangent, which Kerf makes two
+  solids of, are caught too. Both are warnings, so a zigzag, or Each side of a corner, can be made. A thickness that runs
+  two walls into each other is warned of (`swarf.thicken-walls-meet`); one that folds a face back on itself is Kerf's to refuse.
 - **Split's Top is the side it faces.** It must reach right through the solid. A plane is moved along its normal; a surface isn't.
 - **In the view** the side it faces is plain and its back is darker and striped, so the two can be told apart and it isn't
-  taken for a solid. A section gives it no cap. Its edges and faces can be picked to measure, but nothing is made from them.
+  taken for a solid. An assistant's picture, which is Kerf's, can't show that, so it says which way Out faces. A section gives it no cap. Its edges and faces can be picked to measure, but nothing is made from them.
 - **Measured:** size, area of one side, edges, and the length of its open boundary; Volume reads "none", never 0. Beside
   solids, the volume is said to be the solids' alone.
 - **STEP and BREP hold it,** alone or beside solids. STL and 3MF refuse one alone, as they are for printing, and so does
   glTF, as Kerf writes its faces one-sided and it would vanish from behind (`swarf.export-surface`). Beside solids they leave it
-  out and say so (`swarf.export-surface-left-out`). The print checks refuse it, and Check fit leaves it out, by name.
+  out and say so (`swarf.export-surface-left-out`). Turned for printing, what is beside the solids turns with them, and is said
+  where it ends up below the bed (`swarf.export-beside-below-bed`). The print checks refuse it, and Check fit leaves it out, by name.
 - **It isn't the model's end** (C17), as a sketch isn't: the last solid is.
 - **A file of surfaces alone is still refused on import,** saying what it holds. An import that gives a surface needs a node
   whose kind doesn't follow its file, so it isn't built.
