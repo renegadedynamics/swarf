@@ -24,10 +24,14 @@ public static class PartTurns
     /// </summary>
     public static Part Sphere(double diameter, double turn, double from, double to, bool centred)
     {
-        if (!(to > from))
+        // Latitudes a millionth of a millimetre apart along the ball are the same to Kerf: a solid between them has no
+        // thickness, and was given as one of no volume.
+        if (!(diameter / 2 * (to - from) * System.Math.PI / 180 > 1e-6))
         {
-            throw new Refused(NoLatitudes, $"There is nothing of the sphere between {from.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}° and " +
-                $"{to.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}°: it goes up from the first latitude to the second.",
+            static string Of(double x) => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            throw new Refused(NoLatitudes, to > from
+                    ? $"There is next to nothing of the sphere between its two latitudes, both {Of(to)}° or as good as: Kerf makes no solid as thin as that."
+                    : $"There is nothing of the sphere between {Of(from)}° and {Of(to)}°: it goes up from the first latitude to the second.",
                 "Make To latitude more than From latitude: 0° is the middle, 90° the top and -90° the bottom, so 0° to 90° is a dome.");
         }
 

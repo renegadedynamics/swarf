@@ -32,8 +32,7 @@ public static class FaceRules
     {
         if (faces.Count == 1 && faces[0].TryGetPlane(out _))
         {
-            var plane = Frame3D.At(faces[0].PositionAt(0.5, 0.5), zDirection: faces[0].NormalAt());
-            return Warned.Value(Kerf.Modeling.Operations.Split(shape, plane, keep));
+            return Split(shape, Frame3D.At(faces[0].PositionAt(0.5, 0.5), zDirection: faces[0].NormalAt()), keep);
         }
 
         var part = SplitAlong(shape, faces, keep, out var nothing);
@@ -44,6 +43,35 @@ public static class FaceRules
 
         return part;
     }
+
+    /// <summary>What a Split by a plane says where nothing was split off.</summary>
+    public const string PlaneSplitNothingSaid = "The plane doesn't cross the solid, so nothing was split off.";
+
+    /// <summary>What to try where a plane misses the solid.</summary>
+    public const string MoveThePlane =
+        "Move the plane through the part: XY is the bottom of a part standing on the bed, and XY + 5 mm goes through the middle of one " +
+        "10 mm tall. Or pick a plane node or a face to cut along.";
+
+    /// <summary>A solid split by a plane, as the C# is written for a Split: what the plane misses said as the node says it.</summary>
+    public static Part Split(Part shape, Frame3D plane, Keep keep)
+    {
+        var part = SplitAt(shape, plane, keep, out var nothing);
+        if (nothing)
+        {
+            Warned.Add("swarf.split-nothing", PlaneSplitNothingSaid);
+        }
+
+        return part;
+    }
+
+    /// <summary>
+    /// A solid split by a plane, right across. By a plane, Kerf judges nothing itself: it refuses a split that doesn't divide
+    /// (<c>modeling.not-split</c>) only by a face. So nothing on the side kept is refused here, not given as an empty solid,
+    /// and a plane that doesn't cross the solid at all, which gives it back whole, is <paramref name="nothing"/>: right, but
+    /// never what a split is for (XY is the bottom face of every primitive standing on the bed).
+    /// </summary>
+    public static Part SplitAt(Part shape, Frame3D plane, Keep keep, out bool nothing) =>
+        Taken(shape, Kerf.Modeling.Operations.Split(shape, plane, keep), keep, "plane", MoveThePlane, out nothing);
 
     /// <summary>
     /// A solid split along the faces themselves, where they are: Kerf's split by a face or a shell. The top is the side the
@@ -56,7 +84,12 @@ public static class FaceRules
         var sheet = Sheet(faces, out var flipped);
         // Sewn the other way round, the sheet's top is the faces' bottom.
         var side = !flipped ? keep : keep == Keep.Top ? Keep.Bottom : keep == Keep.Bottom ? Keep.Top : keep;
-        var split = Kerf.Modeling.Operations.Split(shape, sheet, side);
+        return Taken(shape, Kerf.Modeling.Operations.Split(shape, sheet, side), keep, "faces", ReachAcross, out nothing);
+    }
+
+    // What a split gave: refused where it failed or left nothing on the side kept, and whether it split nothing off.
+    private static Part Taken(Part shape, Result<Part> split, Keep keep, string by, string tryThis, out bool nothing)
+    {
         if (!split.TryGetValue(out var part))
         {
             throw new KerfRefused(split.Diagnostics);
@@ -64,9 +97,10 @@ public static class FaceRules
 
         if (part.Solids().Count == 0)
         {
-            throw new Refused("swarf.split-empty", $"Nothing of the solid is on the {(keep == Keep.Top ? "top" : "bottom")} side of the faces.", ReachAcross);
+            throw new Refused("swarf.split-empty", $"Nothing of the solid is on the {(keep == Keep.Top ? "top" : "bottom")} side of the {by}.", tryThis);
         }
 
+        // Both keeps every piece, so it is told by the pieces; one side, by what is left.
         nothing = keep == Keep.Both ? part.Solids().Count <= shape.Solids().Count
             : System.Math.Abs(part.Volume - shape.Volume) <= 1e-9 * System.Math.Max(1, System.Math.Abs(shape.Volume));
         // Kerf's word that a solid was left whole is the news above, where none was cut; where another was, it is said.
@@ -129,8 +163,9 @@ public static class FaceRules
     /// <summary>
     /// Faces thickened all towards one side, the way <paramref name="towards"/> points, whichever way each faces: Kerf's
     /// Thicken, its normal overridden. Kerf turns a face by the normal at its middle alone, so one that lies along the
-    /// direction would go the way a rounding chose, and one that curves right round (a cylinder's whole side) the way its
-    /// seam happens to lie: each is refused, naming it.
+    /// direction (within a degree, as a slanted Extrude's axis) would go the way a rounding chose, and one that curves so far
+    /// round that part of it faces the direction and part away (more than half of a cylinder's side) the way its middle
+    /// happens to lie: each is refused, naming it.
     /// </summary>
     public static Result<Part> ThickenedTowards(System.Collections.Generic.IEnumerable<Face> faces, double thickness, Axis3D towards)
     {
@@ -138,36 +173,44 @@ public static class FaceRules
         var up = towards.Direction.ToVector();
         foreach (var face in all)
         {
-            var middle = face.NormalAt().Dot(up);
-            if (face.TryGetPlane(out _))
+            // How it faces the direction: the least and the most of its normals along it, over an even grid of it, only where
+            // the face is, and along its edges, where a curved one turns the furthest.
+            var (least, most) = (double.MaxValue, double.MinValue);
+            void Take(double facing) => (least, most) = (System.Math.Min(least, facing), System.Math.Max(most, facing));
+            Take(face.NormalAt().Dot(up));
+            if (!face.TryGetPlane(out _))
             {
-                if (System.Math.Abs(middle) < 1e-6)
+                for (var u = 0; u < 9; u++)
                 {
-                    throw NoSide(face, "lies along that way, facing neither towards it nor away");
+                    for (var v = 0; v < 9; v++)
+                    {
+                        var (s, t) = ((u + 0.5) / 9, (v + 0.5) / 9);
+                        if (face.IsInside(face.PositionAt(s, t), 1e-6))
+                        {
+                            Take(face.NormalAt(s, t).Dot(up));
+                        }
+                    }
                 }
 
-                continue;
-            }
-
-            // How the face faces on the whole: its normals over an even grid of it, only where the face is.
-            var (sum, count) = (0.0, 0);
-            for (var u = 0; u < 9; u++)
-            {
-                for (var v = 0; v < 9; v++)
+                foreach (var edge in face.Edges().Where(e => e.Length > 1e-6))
                 {
-                    var (s, t) = ((u + 0.5) / 9, (v + 0.5) / 9);
-                    if (face.IsInside(face.PositionAt(s, t), 1e-6))
+                    for (var n = 0; n <= 16; n++)
                     {
-                        sum += face.NormalAt(s, t).Dot(up);
-                        count++;
+                        // Not quite to its ends: a cone's edge may end at its point, which has no normal.
+                        Take(face.NormalAt(edge.PositionAt(System.Math.Clamp(n / 16.0, 1e-4, 1 - 1e-4))).Dot(up));
                     }
                 }
             }
 
-            var whole = count == 0 ? middle : sum / count;
-            if (System.Math.Abs(whole) < 0.05 || whole * middle <= 0)
+            var degree = System.Math.Sin(System.Math.PI / 180);
+            if (System.Math.Max(-least, most) < degree)
             {
-                throw NoSide(face, "curves round so far that it faces that way as much as away from it");
+                throw NoSide(face, "lies along that way (or within 1° of it), facing neither towards it nor away");
+            }
+
+            if (least < -degree && most > degree)
+            {
+                throw NoSide(face, "curves round so far that part of it faces that way and part of it away");
             }
         }
 

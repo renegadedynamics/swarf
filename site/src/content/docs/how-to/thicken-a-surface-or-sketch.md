@@ -40,7 +40,7 @@ set Result to **New solid**: a cylinder of diameter 10 mm with its round face th
 
 To thicken faces that point different ways all to the same side, set Direction to **To one side** and **Towards** to an
 axis: with Z, a box's top and bottom faces both grow upwards. **To the other side** sends them down instead. A face with no one side that way, such as a wall that runs
-along Z or the whole of a cylinder's round side, is an error that says which face.
+along Z or a cylinder's side that goes more than half way round, is an error that says which face.
 
 ![A cylinder's round face thickened 1 mm outwards as a new solid, a tube round the cylinder.](../../../assets/generated/screens/thickened-skin.png)
 

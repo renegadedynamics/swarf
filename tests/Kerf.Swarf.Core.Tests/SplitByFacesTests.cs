@@ -52,6 +52,26 @@ public sealed class SplitByFacesTests
         Assert.Equal(keep == "both" ? 2 : 1, made.Solids().Count);
     }
 
+    [Theory]
+    // A small box's top, z = 30, and a plane there, over the block, whose top is z = 10.
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task One_flat_face_or_a_plane_that_misses_is_said_in_the_code_as_the_node_says_it(bool face)
+    {
+        var block = Block();
+        var small = Box(4, 4, 60);
+        Node At(string keep) => face ? Split(block, small, ".GroupBy(Axis.Z).Last()", keep)
+            : Node("op.split", ("shape", Ref(block)), ("plane", PlaneOf("XY", 30)), ("keep", Choice(keep)));
+        // Last holds the code to the node's refusal, in its words, and to its warnings.
+        Assert.Equal("swarf.split-empty", ErrorOf(await Last(block, small, At("top"))).Code);
+        foreach (var keep in new[] { "bottom", "both" })
+        {
+            var kept = await Last(block, small, At(keep));
+            Assert.Equal(32000, PartOf(kept).Volume, 6);
+            Assert.Equal(BuiltIn.SplitNothing, Assert.Single(kept.Warnings, w => !w.Code.StartsWith("swarf.select", StringComparison.Ordinal)).Code);
+        }
+    }
+
     [Fact]
     public async Task Several_faces_that_join_cut_as_one_surface()
     {

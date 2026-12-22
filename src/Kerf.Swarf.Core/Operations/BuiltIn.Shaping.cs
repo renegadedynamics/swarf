@@ -199,53 +199,30 @@ public static partial class BuiltIn
                 return SplitByFaces(i.Part("shape"), faces.Faces, keep);
             }
 
-            var (shape, plane) = (i.Part("shape"), i.Plane("plane"));
-            // Kerf gives a split as a result (Kerf 0.10.0): its failure is the node's error, said by Explain. By a plane, Kerf
-            // judges nothing itself: it refuses a split that doesn't divide (modeling.not-split) only by a face.
-            var split = Kerf.Modeling.Operations.Split(shape, plane, keep);
-            if (!split.TryGetValue(out var part))
+            var plane = i.Plane("plane");
+            try
             {
-                return ErrorValue.From(split);
+                var part = FaceRules.SplitAt(i.Part("shape"), plane, keep, out var nothing);
+                return nothing
+                    ? new PartValue(part)
+                    {
+                        Warnings =
+                        [
+                            new Notice(SplitNothing, $"The plane, {Planes.Describe(plane, NumberUnit.Millimetre)}, doesn't cross the solid, so nothing was split off: " +
+                                                     (keep == Keep.Both ? "it is still one piece, not two." : "the whole solid is kept."))
+                            {
+                                Try = FaceRules.MoveThePlane,
+                            },
+                        ],
+                    }
+                    : new PartValue(part);
             }
-
-            // A plane that misses the solid on the side kept leaves nothing: say so rather than show an empty solid.
-            if (part.Solids().Count == 0)
+            catch (Refused refused)
             {
-                return new ErrorValue("swarf.split-empty", $"Nothing of the solid is on the {(keep == Keep.Top ? "top" : "bottom")} side of the plane.")
-                {
-                    Try = MoveThePlane,
-                };
+                return Refusal(refused);
             }
-
-            // A plane that doesn't cross the solid gives it back whole: right, but never what a split is for. Both keeps
-            // every piece, so it is told by the pieces; one side, by what is left (D13's review: XY is the bottom face of
-            // every primitive standing on the bed, and a split there gave the whole box back without a word).
-            static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
-            var missed = keep == Keep.Both ? part.Solids().Count <= shape.Solids().Count : Same(part.Volume, shape.Volume);
-            // Kerf's warnings travel on its result alone (Kerf 0.10.0). Its modeling.not-split, should a plane's split ever give
-            // it, is the news Swarf's own warning gives where nothing at all was split, so it isn't said twice; where only some
-            // of a part's solids were missed, Kerf's warning would be the one that says so.
-            var kerf = Notice.Of(split.Diagnostics);
-            return missed
-                ? new PartValue(part)
-                {
-                    Warnings =
-                    [
-                        .. kerf.Where(w => w.Code != NotSplit),
-                        new Notice(SplitNothing, $"The plane, {Planes.Describe(plane, NumberUnit.Millimetre)}, doesn't cross the solid, so nothing was split off: " +
-                                                 (keep == Keep.Both ? "it is still one piece, not two." : "the whole solid is kept."))
-                        {
-                            Try = MoveThePlane,
-                        },
-                    ],
-                }
-                : new PartValue(part) { Warnings = kerf };
         },
-        Export = e => (KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top"), e.Kind("plane")) switch
-        {
-            (var keep, ValueKind.Faces) => $"FaceRules.Split({e["shape"]}, {e["plane"]}, Keep.{keep})",
-            var (keep, _) => $"Warned.Kept(Split({e["shape"]}, {e["plane"]}, Keep.{keep})).Value",
-        },
+        Export = e => $"FaceRules.Split({e["shape"]}, {e["plane"]}, Keep.{KeepOf((e.Literal("keep") as ChoiceValue)?.Choice ?? "top")})",
     };
 
     // A split along faces that aren't one flat face: the rule the exported code runs too, its refusals the node's errors.
@@ -266,14 +243,6 @@ public static partial class BuiltIn
 
     /// <summary>The warning of a split whose plane doesn't cross the solid, so the whole of it comes back.</summary>
     public const string SplitNothing = "swarf.split-nothing";
-
-    // Kerf's code for a solid a split met but didn't divide (Kerf 0.10.0, for a face or shell as the splitter; its plane form
-    // doesn't judge).
-    private static readonly string NotSplit = Kerf.Modeling.ModelingDiagnostics.NotSplit.Value;
-
-    private const string MoveThePlane =
-        "Move the plane through the part: XY is the bottom of a part standing on the bed, and XY + 5 mm goes through the middle of one " +
-        "10 mm tall. Or pick a plane node or a face to cut along.";
 
     /// <summary>
     /// How far a plane must be moved along its normal to pass through the middle of a solid, across its extent along the

@@ -109,6 +109,7 @@ public sealed class PartTurnTests
     [InlineData(0, 0)]
     [InlineData(45, 10)]
     [InlineData(90, 90)]
+    [InlineData(20, 20.000000001)]
     public async Task Latitudes_with_nothing_between_them_are_refused(double from, double to)
     {
         var error = ErrorOf(await Last(Of("part.sphere", null).WithArgument("from", Deg(from)).WithArgument("to", Deg(to))));

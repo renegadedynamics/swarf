@@ -83,6 +83,40 @@ public sealed class ShapingOptionsTests
         Assert.Equal("swarf.thicken-no-side", ErrorOf(await Last(cylinder, Thicken(cylinder, ".Where(GeomType.Cylinder)", 2, "X"))).Code);
     }
 
+    [Theory]
+    // Part of a cylinder's side, from X round: half of it faces its middle's way all over, and more than half turns away.
+    [InlineData(120, true)]
+    [InlineData(180, true)]
+    [InlineData(200, false)]
+    [InlineData(340, false)]
+    [InlineData(355, false)]
+    public async Task A_round_face_has_one_side_while_no_part_of_it_faces_away(double angle, bool made)
+    {
+        var part = Node("part.cylinder", ("diameter", Mm(20)), ("height", Mm(10)), ("angle", Deg(angle)));
+        var turned = Node("op.rotate", ("shape", Ref(part)), ("axis", AxisOf("Z")), ("angle", Deg(-angle / 2)));
+        var value = await Last(part, turned, Thicken(turned, ".Where(GeomType.Cylinder)", 2, "X"));
+        if (made)
+        {
+            Assert.Equal(Math.PI * 44 * 10 * angle / 360, PartOf(value).Volume, 5);
+        }
+        else
+        {
+            Assert.Equal("swarf.thicken-no-side", ErrorOf(value).Code);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.001, false)]
+    [InlineData(0.9, false)]
+    [InlineData(1.1, true)]
+    public async Task A_flat_face_within_a_degree_of_square_to_it_has_no_side_that_way(double lean, bool made)
+    {
+        var box = Box(20, 20, 10);
+        var leaning = Node("op.rotate", ("shape", Ref(box)), ("axis", AxisOf("Y")), ("angle", Deg(lean)));
+        var value = await Last(box, leaning, Thicken(leaning, ".GroupBy(Axis.X).Last()", 2, "Z"));
+        Assert.Equal(made ? null : "swarf.thicken-no-side", (value as ErrorValue)?.Code);
+    }
+
     [Fact]
     public async Task Thickened_to_one_side_it_joins_and_cuts()
     {

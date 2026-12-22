@@ -93,8 +93,7 @@ public sealed class KerfEntryPointTests
         [("Pictures.cs", "mesh")] = (1, "an assistant's picture: drawn, never measured"),
         [("Pictures.cs", "render")] = (1, "an assistant's picture: drawn, never measured"),
         [("Intersections.cs", "boolean")] = (1, "the entry point for Swarf's intersections outside a node: Kerf's code for an empty result (its call, Common until Kerf 0.11.0, is Intersect, which this can't tell from LINQ's)"),
-        [("BuiltIn.Shaping.cs", "unkept")] = (1, "Split, the node's value, its warnings said on it by hand (Notice.Of), but modeling.not-split where Swarf says its own"),
-        [("FaceRules.cs", "unkept")] = (1, "Split along faces, the node's value, its warnings kept by hand (Warned.Keep), but modeling.not-split where Swarf says its own"),
+        [("FaceRules.cs", "unkept")] = (2, "Split by a plane and along faces, the node's value either way, its warnings kept by hand (Warned.Keep), but modeling.not-split where Swarf says its own"),
         [("BuiltIn.Merged.cs", "unkept")] = (1, "Apply, the Join or Cut node's own Boolean of one tool, whose one caller keeps it (Warned.Kept); the Intersect node's, Common until Kerf 0.11.0, is Intersect, unread here"),
     };
 
