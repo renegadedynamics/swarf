@@ -147,7 +147,7 @@ public sealed class EllipseSplineOperationsTests
         var oval = Ellipse(0, 20, 5);
         Node At(double height) => Node("sketch.place", ("sketch", Ref(oval)), ("plane", PlaneOf("XY", height)));
         var sections = Node("value.list").WithBlocks(Block.Of("items", [At(0), At(10)]));
-        var part = Assert.IsType<PartValue>(await Last(oval, sections, Node("op.loft", ("sections", Up), ("ruled", new Literal(new BooleanValue(true))), ("result", Choice("new")))));
+        var part = Assert.IsType<PartValue>(await Last(oval, sections, Node("op.loft", ("sections", Up), ("between", Choice("straight")), ("result", Choice("new")))));
         Assert.Equal(Math.PI * 100 * 10, part.Part.Volume, 3);
     }
 

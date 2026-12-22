@@ -156,6 +156,22 @@ public sealed class AppStore
     public SwarfFault? Dispatch(Func<AppState, AppState> command) => Dispatch(command, results: false);
 
     /// <summary>
+    /// Works the graph out again, trying afresh everything that ran out of time (<see cref="ErrorValue.RanOutOfTime"/>), such
+    /// as a loft Kerf couldn't prove in time while the computer was busy. All else is served from the evaluator's cache. No
+    /// edit: the graph, the undo steps and what was saved stay as they are. It may be asked for at any time; one asked for
+    /// while a run goes takes that run's place, as an edit does.
+    /// </summary>
+    public SwarfFault? TryAgain() => Guarded(FaultDuring.Results, () =>
+    {
+        _evaluator.ForgetRanOut();
+        var before = State;
+        var after = Commands.WithResults(before, before.Graph, new Dictionary<NodeId, Value>(), evaluating: true, new Dictionary<SelectorPlace, Value>());
+        State = after;
+        Evaluate(after.Graph, after.Editing, after.PreviewWith, null, null);
+        Changed?.Invoke(before, after);
+    });
+
+    /// <summary>
     /// The search for the rule a choice's picks make in the view, found at the pick itself (<see cref="Choose.Click"/>):
     /// <see cref="Core.Selection.SelectorSearch.Suggest"/>, but for a test that makes it fail or gives an answer of its own.
     /// Every way of picking in the app passes this one.

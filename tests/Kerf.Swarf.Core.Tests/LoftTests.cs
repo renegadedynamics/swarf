@@ -26,8 +26,9 @@ public sealed class LoftTests
 
     private static Node Sections(params Node[] items) => Node("value.list").WithBlocks(Block.Of("items", items));
 
-    private static Node LoftNode(bool ruled = false) =>
-        Node("op.loft", ("sections", Up), ("ruled", new Literal(new BooleanValue(ruled))), ("result", Choice("new")));
+    private static Node LoftNode(bool straight = false) => LoftOf(("between", Choice(straight ? "straight" : "smooth")));
+
+    private static Node LoftOf(params (string, Argument)[] given) => Node("op.loft", [("sections", Up), .. given]);
 
     [Fact]
     public async Task A_square_to_a_smaller_square_is_a_frustum()
@@ -40,15 +41,15 @@ public sealed class LoftTests
     }
 
     [Fact]
-    public async Task Through_three_circles_ruled_is_two_cone_frusta_and_smooth_is_not()
+    public async Task Through_three_circles_straight_is_two_cone_frusta_and_smooth_is_not()
     {
         var wide = Disc(10);
         var narrow = Disc(5);
-        Node[] Nodes(bool ruled) => [wide, narrow, Sections(At(wide, 0), At(narrow, 10), At(wide, 20)), LoftNode(ruled)];
-        var ruled = PartOf(await Last(Nodes(true)));
-        Assert.Equal(2 * Math.PI * 10 / 3 * (100 + 50 + 25), ruled.Volume, 6);
+        Node[] Nodes(bool straight) => [wide, narrow, Sections(At(wide, 0), At(narrow, 10), At(wide, 20)), LoftNode(straight)];
+        var straight = PartOf(await Last(Nodes(true)));
+        Assert.Equal(2 * Math.PI * 10 / 3 * (100 + 50 + 25), straight.Volume, 6);
         var smooth = PartOf(await Last(Nodes(false)));
-        Assert.NotEqual(ruled.Volume, smooth.Volume, 3); // curved through the waist, not straight
+        Assert.NotEqual(straight.Volume, smooth.Volume, 3); // curved through the waist, not straight
         Assert.True(smooth.IsValid);
     }
 
@@ -59,7 +60,7 @@ public sealed class LoftTests
         Assert.Contains("at least two sections", Assert.IsType<ErrorValue>(await Last(circle, Sections(At(circle, 0)), LoftNode())).Message);
         var box = Box(4, 4, 4);
         var mixed = await Last(circle, box, Sections(At(circle, 0), Node("op.move", ("shape", Ref(box)), ("by", Vector(0, 0, 10)))), LoftNode());
-        Assert.Contains("Sections must all be sketches; item 1 is solid", Assert.IsType<ErrorValue>(mixed).Message);
+        Assert.Contains("Sections must all be sketches, or a point first or last; item 1 is solid", Assert.IsType<ErrorValue>(mixed).Message);
     }
 
     [Fact]
@@ -70,7 +71,7 @@ public sealed class LoftTests
         var holed = Node("op.cut", ("target", Ref(square)), ("tool", Ref(hole)));
         var value = await Last(square, hole, holed, Sections(At(holed, 0), At(square, 10)), LoftNode());
         var error = Assert.IsType<ErrorValue>(value);
-        Assert.Equal("The sections can't be lofted.", error.Message);
+        Assert.Equal("The sections have different numbers of holes (a point has none), and a loft carries each hole through every section.", error.Message);
         Assert.NotNull(error.Try);
         Assert.NotNull(error.Detail); // Kerf's words, kept under the message
     }
@@ -106,10 +107,10 @@ public sealed class LoftTests
     public async Task A_loft_that_bulges_past_its_sections_says_so_as_a_share_of_their_size()
     {
         // Two like discs and then a small one, close above: smooth swings past the first two.
-        Node[] Nodes(bool ruled)
+        Node[] Nodes(bool straight)
         {
             var (wide, narrow) = (Disc(10), Disc(3));
-            return [wide, narrow, Sections(At(wide, 0), At(wide, 20), At(narrow, 24)), LoftNode(ruled)];
+            return [wide, narrow, Sections(At(wide, 0), At(wide, 20), At(narrow, 24)), LoftNode(straight)];
         }
 
         var smooth = await Last(Nodes(false));
@@ -117,8 +118,8 @@ public sealed class LoftTests
         var notice = Assert.Single(smooth.Warnings, w => w.Code == "modeling.loft-overshoot");
         Assert.False(notice.Unexplained);
         // Kerf's figure is a share of the largest section's size, so never millimetres.
-        Assert.Matches(@"^The loft bulges past its sections between them, by as much as [\d.]+% of the largest section's size: ", notice.Message);
-        Assert.Contains("make it ruled", notice.Try, StringComparison.Ordinal);
+        Assert.Matches(@"^The loft strays past its sections between them, by [\d.]+% of the largest section's size: ", notice.Message);
+        Assert.Contains("choose Don't bulge between sections, or Straight", notice.Try, StringComparison.Ordinal);
 
         Assert.DoesNotContain((await Last(Nodes(true))).Warnings, w => w.Code == "modeling.loft-overshoot");
     }

@@ -68,6 +68,11 @@ public sealed class Evaluator
     // Each cached result, and the last run that used it, so results no recent run has used can go (Trim).
     private readonly Dictionary<CacheKey, (Value Value, long Used)> _cache = [];
     private readonly Dictionary<CacheKey, Computation> _running = [];
+    // Each place whose last try ran out of time (ErrorValue.RanOutOfTime), with what it asked for. Such a refusal isn't the
+    // inputs' result (C12), only the last try's: it is served while its place asks for the same thing, so an edit elsewhere
+    // doesn't spend the whole limit again, and forgotten as soon as the place asks for anything else or its node is gone, or
+    // the maker asks for another try (ForgetRanOut).
+    private readonly Dictionary<SelectorPlace, CacheKey> _ranOut = [];
     private long _computations;
     private long _hits; // read and written under the lock
     private long _runs;
@@ -148,6 +153,51 @@ public sealed class Evaluator
         lock (_lock)
         {
             _cache.Clear();
+            _ranOut.Clear();
+        }
+    }
+
+    /// <summary>Forgets every refusal that came of running out of time (<see cref="ErrorValue.RanOutOfTime"/>), so the next
+    /// evaluation tries each again; every other result is kept.</summary>
+    public void ForgetRanOut()
+    {
+        lock (_lock)
+        {
+            foreach (var key in _cache.Where(e => e.Value.Value is ErrorValue { RanOutOfTime: true }).Select(e => e.Key).ToList())
+            {
+                _cache.Remove(key);
+            }
+
+            _ranOut.Clear();
+        }
+    }
+
+    // A node deleted from the graph asks for nothing, so a refusal only it was keeping goes, as when a place asks for
+    // something else.
+    private void ForgetGone(Graph graph)
+    {
+        lock (_lock)
+        {
+            if (_ranOut.Count == 0)
+            {
+                return;
+            }
+
+            var nodes = graph.EveryNode().Select(n => n.Id).ToHashSet();
+            foreach (var place in _ranOut.Keys.Where(p => !nodes.Contains(p.Node)).ToList())
+            {
+                LetGo(place);
+            }
+        }
+    }
+
+    // A place's last try is over: what it was refused is forgotten, unless another place (a copy) was refused the same and
+    // still asks for it. Call under the lock.
+    private void LetGo(SelectorPlace place)
+    {
+        if (_ranOut.Remove(place, out var tried) && !_ranOut.ContainsValue(tried))
+        {
+            _cache.Remove(tried);
         }
     }
 
@@ -165,6 +215,7 @@ public sealed class Evaluator
         {
             OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses, OnEnded = onEnded,
         };
+        ForgetGone(graph);
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
         var results = new Dictionary<NodeId, Value>(run.Results);
@@ -307,6 +358,7 @@ public sealed class Evaluator
         // The instance previewed (C14): a call's, checked against what that call remembers, or the function's defaults,
         // under a way of their own; nested calls and passes are instances under it, as in the graph's run.
         var previewed = way ?? Ways.Defaults(function.Id);
+        ForgetGone(graph);
         await run.Block(new Scope
         {
             Nodes = function.Body, Inputs = inputs, Way = previewed,
@@ -1348,7 +1400,7 @@ public sealed class Evaluator
                 return (cycle, false);
             }
 
-            var (value, fromCache) = await evaluator.Compute(operation, bare, Number, token).ConfigureAwait(false);
+            var (value, fromCache) = await evaluator.Compute(operation, bare, new SelectorPlace(scope.Nodes[index].Id, within, scope.Way), Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
             value = MeshNodesNamed(operation, values, value);
 
@@ -1530,7 +1582,7 @@ public sealed class Evaluator
             // A choice that decides which parameters are used, where it is driven (D15 of docs/format-4.md: a Choice node, a
             // function's input), is worked out first: what is used follows its value, not its literal.
             var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var deciding in operation.Parameters.Select(p => p.OnlyWhen?.Choice).OfType<string>().Distinct(StringComparer.Ordinal))
+            foreach (var deciding in operation.Parameters.SelectMany(p => p.OnlyWhen?.Any ?? []).Select(when => when.Choice).Distinct(StringComparer.Ordinal))
             {
                 if (arguments.GetValueOrDefault(deciding) is { } driven and not Literal and not Missing && operation.Parameter(deciding) is { } decider)
                 {
@@ -2553,12 +2605,12 @@ public sealed class Evaluator
     }
 
     // An operation's result for its argument values: from the cache, a computation in progress, or a new one.
-    private Task<(Value Value, bool FromCache)> Compute(Operation operation, Value[] values, long run, CancellationToken token)
+    private Task<(Value Value, bool FromCache)> Compute(Operation operation, Value[] values, SelectorPlace place, long run, CancellationToken token)
     {
         var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
                                                .ToDictionary(x => x.Name, x => x.Value));
         return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => Warmed(BuiltIn.WithVolume(operation, WithMeshes(operation, inputs))), run, token,
-            value => Explain.Value(operation.Id, operation.DisplayName, inputs, value));
+            value => Explain.Value(operation.Id, operation.DisplayName, inputs, value), place: place);
     }
 
     /// <summary>
@@ -2697,7 +2749,7 @@ public sealed class Evaluator
     // Serves a result from the cache, joins a computation in progress, or starts one: an operation's, or a selector's
     // selection, which is cached by its shape and its rule as an operation is by its inputs.
     private async Task<(Value Value, bool FromCache)> Compute(CacheKey key, string what, Func<Value> work, long run, CancellationToken token,
-                                                              Func<Value, Value>? explain = null, bool own = false)
+                                                              Func<Value, Value>? explain = null, bool own = false, SelectorPlace? place = null)
     {
         if (!Caches)
         {
@@ -2716,8 +2768,31 @@ public sealed class Evaluator
         Computation computation;
         lock (_lock)
         {
+            // The place asks for something else than what ran out of time there: that try is over, so asking for it again
+            // tries again. So is one still going, which a copy may still want: if it runs out, it isn't this place's.
+            if (place is { } moved)
+            {
+                if (_ranOut.TryGetValue(moved, out var tried) && !tried.Equals(key))
+                {
+                    LetGo(moved);
+                }
+
+                foreach (var (other, going) in _running)
+                {
+                    if (!other.Equals(key))
+                    {
+                        going.Places.Remove(moved);
+                    }
+                }
+            }
+
             if (_cache.TryGetValue(key, out var cached))
             {
+                if (place is { } asks && cached.Value is ErrorValue { RanOutOfTime: true })
+                {
+                    _ranOut[asks] = key;
+                }
+
                 _cache[key] = (cached.Value, Math.Max(cached.Used, run));
                 _hits++;
                 return (cached.Value, true);
@@ -2731,10 +2806,16 @@ public sealed class Evaluator
             }
             else
             {
-                computation = new Computation();
-                _running[key] = computation;
-                computation.Task = Start(what, work, explain, key, computation, run, own);
+                computation = _running[key] = new Computation();
             }
+
+            // Before it starts: on one thread it has finished by the time Start returns.
+            if (place is { } waits)
+            {
+                computation.Places.Add(waits);
+            }
+
+            computation.Task ??= Start(what, work, explain, key, computation, run, own);
         }
 
         // This run stops wanting the result once it has it, or the moment it is cancelled (WaitAsync throws then); the
@@ -2782,6 +2863,11 @@ public sealed class Evaluator
             {
                 _cache.Remove(key);
             }
+
+            foreach (var place in _ranOut.Where(e => !_cache.ContainsKey(e.Value)).Select(e => e.Key).ToList())
+            {
+                _ranOut.Remove(place);
+            }
         }
     }
 
@@ -2809,7 +2895,22 @@ public sealed class Evaluator
             lock (_lock)
             {
                 Forget(key, computation);
+                var ranOut = value is ErrorValue { RanOutOfTime: true };
+                if (ranOut && computation.Interest == 0)
+                {
+                    // A try every run had let go of, whose work couldn't be stopped at once: it says nothing of a try made
+                    // since, whose result, or whose own refusal, stands.
+                    return value;
+                }
+
                 _cache[key] = (value, run);
+                if (ranOut)
+                {
+                    foreach (var place in computation.Places)
+                    {
+                        _ranOut[place] = key;
+                    }
+                }
             }
 
             return value;
@@ -2947,6 +3048,9 @@ public sealed class Evaluator
         public CancellationToken Token => _cancellation.Token;
 
         public int Interest { get; set; } = 1;
+
+        /// <summary>The places that asked for it (read and written under the evaluator's lock).</summary>
+        public HashSet<SelectorPlace> Places { get; } = [];
 
         public void Cancel() => _cancellation.Cancel();
     }

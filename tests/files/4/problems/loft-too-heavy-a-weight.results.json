@@ -1,0 +1,28 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 1,
+    "edges": 4,
+    "area": 400,
+    "bounds": [
+      -10,
+      -10,
+      0,
+      10,
+      10,
+      0
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "list",
+    "count": 2,
+    "warnings": []
+  },
+  "3": {
+    "kind": "error",
+    "code": "modeling.loft-not-proved",
+    "cause": "3",
+    "warnings": []
+  }
+}
