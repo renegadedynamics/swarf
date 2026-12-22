@@ -378,9 +378,23 @@ public static class Choose
             return s;
         }
 
-        if (Refusal(s, c, e) is { } why)
+        var corner = e.Kind == ElementKind.Vertex && TakesCorners(s, c);
+        if (Refusal(s, c, e, corner) is { } why)
         {
             return s with { Choosing = c with { Said = why } };
+        }
+
+        if (corner)
+        {
+            var seen = c with { On = s.Stale ? c.On : on ?? c.On };
+            if (NoShape(s, seen) is not null || Part(s, seen) is not { } part)
+            {
+                return s; // it waits for the shape, as any click does
+            }
+
+            var edges = EdgesAt(s, seen, part, e.Index);
+            return edges.Count == 0 ? s with { Choosing = c with { Said = "No edge ends at that corner, so there is none to remember it by." } }
+                : Found(s with { Picked = edges, Choosing = seen with { Said = null, Fault = null, FaultWhose = Core.FaultOf.Swarf } }, edges, search);
         }
 
         // The shape the view showed the click on stands in until the evaluation answers, but never from stale results.
@@ -400,6 +414,38 @@ public static class Choose
 
         var clicked = s with { Picked = picked, Choosing = shown with { Said = null, Fault = null, FaultWhose = Core.FaultOf.Swarf } };
         return Found(clicked, picked, search);
+    }
+
+    /// <summary>Whether what is being chosen says a corner of a curve (<see cref="Parameter.CornerOf"/>), so that the corner itself
+    /// can be clicked.</summary>
+    public static bool TakesCorners(AppState s, Choosing c) => CurveInput(s, c) is not null;
+
+    private static string? CurveInput(AppState s, Choosing c) => c.Parameter is { } name && s.Graph.Find(c.Node) is { } place
+        ? Commands.OperationOf(s.Graph, Registry.Default, place.Node.Operation)?.Parameter(name)?.CornerOf : null;
+
+    // The edges that say a corner clicked. Two that meet there have no rule but their numbers, which an edit may give to others; so
+    // one edge that ends there and nowhere else on the curve, where there is one, as a box's upright edge does at its rim's corner.
+    private static HashSet<ElementRef> EdgesAt(AppState s, Choosing c, ModelShape part, int vertex)
+    {
+        var (corners, edges, item) = (part.Vertices(), part.Edges(), Source(s, c)!.Value.Value);
+        if (vertex < 0 || vertex >= corners.Count)
+        {
+            return [];
+        }
+
+        var at = corners[vertex].Point;
+        bool There(Kerf.Geometry.Point3D p) => p.DistanceTo(at) < 1e-4;
+        var ending = Enumerable.Range(0, edges.Count).Where(k => There(edges[k].StartPoint()) || There(edges[k].EndPoint())).ToList();
+        object? curve = Guides.Value(s, c.Node, s.Graph.Find(c.Node)?.Node.Arguments.GetValueOrDefault(CurveInput(s, c)!)) switch
+        {
+            CurveValue made => made.Segments,
+            EdgesValue picked => picked.Edges,
+            SketchValue sketch => sketch.Sketch,
+            _ => null,
+        };
+        bool Says(int k) => curve is not null && SpaceCurves.StartOf(curve, new List<Kerf.Topology.Edge> { edges[k] }) is { } start && There(start);
+        var alone = ending.Where(Says).Take(1).ToList();
+        return [.. (alone.Count > 0 ? alone : ending).Select(k => new ElementRef(item, ElementKind.Edge, k))];
     }
 
     /// <summary>A box drawn while choosing: what it holds of the right kind on the shape goes into the picks as
@@ -794,11 +840,12 @@ public static class Choose
     }
 
     /// <summary>Why a click can't be one of the picks, in the maker's words; null if it can.</summary>
-    private static string? Refusal(AppState s, Choosing c, ElementRef e)
+    /// <param name="corner">Whether it is a corner clicked where one is taken (<see cref="TakesCorners"/>).</param>
+    private static string? Refusal(AppState s, Choosing c, ElementRef e, bool corner = false)
     {
         var name = Name(s.Graph, c.Node);
         var what = Plural(c.Selects);
-        if (e.Kind != KindOf(c.Selects))
+        if (e.Kind != KindOf(c.Selects) && !corner)
         {
             return $"{Capital(name)} takes {what}: click {One(KindOf(c.Selects))}, not {One(e.Kind)}.";
         }
@@ -816,7 +863,7 @@ public static class Choose
         if (e.Item != source.Value)
         {
             var on = s.Graph.Find(new NodeId(e.Item)) is not null ? Name(s.Graph, new NodeId(e.Item)) : "another shape";
-            return $"That {(e.Kind == ElementKind.Edge ? "edge" : "face")} is on {on}; {name}'s {what} are of {Name(s.Graph, source)}. Click one of {Name(s.Graph, source)}'s {what}.";
+            return $"That {(corner ? "corner" : e.Kind == ElementKind.Edge ? "edge" : "face")} is on {on}; {name}'s {what} are of {Name(s.Graph, source)}. Click one of {Name(s.Graph, source)}'s {what}.";
         }
 
         return null;

@@ -203,6 +203,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     };
 
     /// <summary>
+    /// For edges: the name of the input that is a curve these say a corner of (a Curve from edges' Start, of its Edges). A new
+    /// selector here is of the shape that input's is of, and while choosing in the view the corner itself can be clicked, which
+    /// picks an edge that ends there.
+    /// </summary>
+    public string? CornerOf { get; init; }
+
+    /// <summary>
     /// For edges or faces: only a solid's will do (the face an Extrude goes up to, the face a Chamfer's first length lies
     /// on), so a selector written here is of the nearest solid above, never of a sketch.
     /// </summary>

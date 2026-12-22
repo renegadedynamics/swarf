@@ -23,6 +23,9 @@ public static partial class BuiltIn
                                      "of edges, or a closed sketch, starts at its point furthest towards +X (then +Y, then +Z) and runs anticlockwise seen " +
                                      "from above (else from +X, else +Y).";
 
+    // How to start somewhere else, for what is given edges or a curve to go along.
+    private const string StartsElsewhere = " To start elsewhere, put a Curve from edges between and give it a Start.";
+
     /// <summary>One curve to work along: a curve, a sketch's, or edges picked on a solid.</summary>
     private static Parameter CurveInput(string name, string display) => new(name, display, ValueKind.Curve)
     {
@@ -68,7 +71,7 @@ public static partial class BuiltIn
     {
         Id = "point.along", DisplayName = "Point along a curve", Category = PlanesCategory, Icon = "circle-dot", NameStem = "point",
         Documentation = "The point part-way along an edge or a curve, measured along its true length: half way along a bent edge is half of the bend. " +
-                        "It follows the curve as the model changes, and goes wherever a point is taken: a Hole's At, a Move, an axis through a point. " + StartsAt,
+                        "It follows the curve as the model changes, and goes wherever a point is taken: a Hole's At, a Move, an axis through a point. " + StartsAt + StartsElsewhere,
         Parameters =
         [
             CurveInput("curve", "Curve") with
@@ -125,7 +128,7 @@ public static partial class BuiltIn
         Id = "point.meeting", DisplayName = "Point where a curve meets a face", Category = PlanesCategory, Icon = "circle-dot", NameStem = "point",
         Documentation = "The point where an edge or a curve passes through a face, or ends on it. Where it meets the face more than once, the node says so, " +
                         "with each place numbered from the curve's start, until you choose which. One that lies in the face has no one point there and is " +
-                        "refused; one that only touches it is used, with a warning. A face ends at its edges and a curve at its ends. " + StartsAt,
+                        "refused; one that only touches it is used, with a warning. A face ends at its edges and a curve at its ends. " + StartsAt + StartsElsewhere,
         Parameters =
         [
             CurveInput("curve", "Curve") with

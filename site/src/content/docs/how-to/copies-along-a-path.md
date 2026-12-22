@@ -36,6 +36,9 @@ pointing the way the copies go.
   (40, 0) to (0, 0) runs the copies towards the origin. **A helix** starts at its foot.
 - **Open edges picked on a solid** have no drawn way, so they start at their end nearest the solid, whatever order you
   picked them in; with the solid as near both ends, the pattern says so.
+- **To choose the start yourself**, put a [Curve from edges](/swarf/reference/operations/curves/curve-of-edges/) between
+  the path and the pattern and give it a [Start](/swarf/concepts/planes-and-axes/#choosing-where-a-curve-starts). The copies then go
+  the way that curve goes, wherever the solid is.
 - **Run the other way**, under More options, runs a loop clockwise and an open path from its other end.
 - Edges that don't join end to end, or three that meet at one corner, are refused, saying where.
 

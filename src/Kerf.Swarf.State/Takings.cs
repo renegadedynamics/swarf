@@ -30,7 +30,7 @@ public static class Takings
                 changed.Add(node with { Taken = Selector.OfPlaces() });
             }
             else if (before?.Find(node.Id) is { Node: var was } && !ReferenceEquals(was.Arguments, node.Arguments) &&
-                     takes.Any(name => Chosen(before, after, node.Id, was.Arguments.GetValueOrDefault(name), node.Arguments.GetValueOrDefault(name), operation.Parameter(name)?.Default is not null)))
+                     takes.Any(name => Chosen(before, after, node.Id, was.Arguments.GetValueOrDefault(name), node.Arguments.GetValueOrDefault(name), operation.Parameter(name) is { Default: not null } or { Optional: true })))
             {
                 changed.Add(node with { Taken = Selector.OfPlaces() });
             }
@@ -46,7 +46,7 @@ public static class Takings
         _ when Equals(was, now) => false,
         (_, Missing) => false,
         // Left with nothing, as deleting what it used leaves it: nothing is chosen until it is given something. Where the
-        // input has a default, taking it away chooses that.
+        // input has a default, or may be left out, taking it away chooses that.
         (_, null) => defaults,
         // The same selector followed, or one that only remembers its selection anew: its edges are those it had.
         (Selector a, Selector b) => !ReferenceEquals(a.Owed, b.Owed) && !Selectors.SameButRemembered(b, a),

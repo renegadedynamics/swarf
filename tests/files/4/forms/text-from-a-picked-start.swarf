@@ -1,0 +1,176 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "9w4z3cuhgd",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "cejwgcrzy2",
+              "name": "circle",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 5,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "9xzd5n57m6",
+              "operation": "constraint.coincident",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "cejwgcrzy2"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "sketch": "origin"
+                }
+              }
+            },
+            {
+              "id": "wuu4b93mvg",
+              "name": "diameter",
+              "operation": "dimension.diameter",
+              "arguments": {
+                "curve": {
+                  "node": "cejwgcrzy2"
+                },
+                "value": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "itj9uz6vph",
+      "operation": "point.along",
+      "arguments": {
+        "curve": {
+          "node": "9w4z3cuhgd"
+        },
+        "measured": {
+          "choice": "part"
+        },
+        "part": {
+          "number": 0.5
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "closed"
+          ],
+          "shape": {"centre": [0, 0, 0], "size": [10, 10, 0], "mean": [5, 0, 0]},
+          "places": [
+            [5, 0, 0],
+            [3.5355, 3.5355, 0],
+            [0, 5, 0],
+            [-3.5355, 3.5355, 0],
+            [-5, 0, 0],
+            [-3.5355, -3.5355, 0],
+            [0, -5, 0],
+            [3.5355, -3.5355, 0]
+          ],
+          "chosen": 0,
+          "run": [1],
+          "corners": [[5, 0, 0]],
+          "on": [[0, 0]]
+        }
+      }
+    },
+    {
+      "id": "7hvvuijf9h",
+      "operation": "curve.of-edges",
+      "arguments": {
+        "edges": {
+          "node": "9w4z3cuhgd"
+        },
+        "start": {
+          "node": "itj9uz6vph"
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "closed"
+          ],
+          "shape": {"centre": [0, 0, 0], "size": [10, 10, 0], "mean": [5, 0, 0]},
+          "places": [
+            [-5, 0, 0],
+            [-3.5355, -3.5355, 0],
+            [0, -5, 0],
+            [3.5355, -3.5355, 0],
+            [5, 0, 0],
+            [3.5355, 3.5355, 0],
+            [0, 5, 0],
+            [-3.5355, 3.5355, 0]
+          ],
+          "chosen": 0,
+          "run": [1],
+          "corners": [[-5, 0, 0]],
+          "on": [[0, 0]]
+        }
+      }
+    },
+    {
+      "id": "kcruatje3g",
+      "operation": "sketch.text",
+      "arguments": {
+        "text": {
+          "text": "I"
+        },
+        "size": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "lies": {
+          "choice": "path"
+        },
+        "path": {
+          "node": "7hvvuijf9h"
+        }
+      }
+    }
+  ]
+}

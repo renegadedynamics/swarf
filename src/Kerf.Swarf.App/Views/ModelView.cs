@@ -1528,7 +1528,8 @@ public sealed partial class ModelView : UserControl
         // While choosing for a selector, hovering and picking find only what it selects: a newcomer sees only edges
         // light up under the pointer when edges are wanted. The maker's own filter is kept for afterwards.
         var choosing = _store.State.Choosing;
-        Session.Filter = choosing is null ? v.Filter : choosing.Selects == Core.Selection.Selects.Edges ? ElementKinds.Edges : ElementKinds.Faces;
+        Session.Filter = choosing is null ? v.Filter : choosing.Selects == Core.Selection.Selects.Edges
+            ? Choose.TakesCorners(_store.State, choosing) ? ElementKinds.Edges | ElementKinds.Vertices : ElementKinds.Edges : ElementKinds.Faces;
         // The list of faces, edges and vertices lists only what can be picked now: built again when that changes.
         if (Elements is { IsVisible: true } list && list.BuiltFor != Session.Filter)
         {
@@ -1538,7 +1539,7 @@ public sealed partial class ModelView : UserControl
         _filter.IsEnabled = choosing is null;
         // Disabled, it says why (C26); enabled, its tooltip is its help.
         AutomationProperties.SetHelpText(_filter, choosing is null ? "What hovering and picking find (the selection filter)"
-            : $"Off while choosing: only {Choose.Plural(choosing.Selects)} can be picked until choosing ends");
+            : $"Off while choosing: only {Choose.Plural(choosing.Selects)}{(Choose.TakesCorners(_store.State, choosing) ? " and corners" : "")} can be picked until choosing ends");
         // A second click on an edge picked takes it away: never half of a double-click that turns the view. Nor, picking
         // model edges in sketch mode, would a second click on the model turn the view away from the sketch: it is a pick,
         // which says the edge is a model edge already.

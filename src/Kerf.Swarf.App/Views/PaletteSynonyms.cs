@@ -96,7 +96,7 @@ public static class PaletteSynonyms
         ["curve.line"] = ["3d line", "straight path", "segment", "path"],
         ["curve.polyline"] = ["3d polyline", "path", "pipe run", "bent line", "zigzag", "points", "wire frame"],
         ["curve.spline"] = ["3d spline", "spline through points", "path", "smooth curve", "rail", "guide curve", "points", "interpolate"],
-        ["curve.of-edges"] = ["composite curve", "project curve", "extract edges", "edge curve", "rail", "guide curve", "path from edges", "3d curve"],
+        ["curve.of-edges"] = ["composite curve", "project curve", "extract edges", "edge curve", "rail", "guide curve", "path from edges", "3d curve", "start point", "start of a path", "set the start", "seam"],
         ["axis.of-sketch"] = ["datum axis", "sketch axis", "centre line", "center line"],
         ["Rectangle"] = ["square", "rect"],
         ["Circle"] = ["disc", "disk"],

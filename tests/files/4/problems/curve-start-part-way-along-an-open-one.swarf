@@ -1,0 +1,162 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "nvfcsp2wib",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "av876wbc2x",
+      "operation": "point.along",
+      "arguments": {
+        "curve": {
+          "select": "edges",
+          "of": {
+            "node": "nvfcsp2wib"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "X"
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Y"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "line"
+            ],
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "elements": [
+              {"type": "line", "at": [0, 15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
+            ]
+          }
+        }
+      },
+      "taken": {
+        "expect": {
+          "count": 1,
+          "types": [
+            "open"
+          ],
+          "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+          "places": [
+            [-20, 15, 20],
+            [-10, 15, 20],
+            [0, 15, 20],
+            [10, 15, 20],
+            [20, 15, 20]
+          ],
+          "chosen": 0,
+          "run": [12],
+          "corners": [[-20, 15, 20], [20, 15, 20]],
+          "on": [[0, 0]]
+        }
+      }
+    },
+    {
+      "id": "inc3pc5it8",
+      "operation": "curve.of-edges",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "nvfcsp2wib"
+          },
+          "steps": [
+            {
+              "step": "parallel",
+              "to": {
+                "axis": "X"
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Y"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "line"
+            ],
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "elements": [
+              {"type": "line", "at": [0, 15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
+            ]
+          }
+        },
+        "start": {
+          "node": "av876wbc2x"
+        }
+      },
+      "taken": {
+        "expect": "unset"
+      }
+    }
+  ]
+}

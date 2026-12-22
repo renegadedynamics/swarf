@@ -475,7 +475,7 @@ radius left = 8 mm                            # or a value written here
   warns (`swarf.hole-cuts-behind`). Drill from the outside, or use a cylinder and a Cut there.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down, plane) gives the letters as a sketch: give it a face as its `plane` and extrude it with `result=Join` to
-  emboss, or `result=Cut` to engrave. `lies=Along a path` with `path` (a sketch: an open line or one closed shape) runs it
+  emboss, or `result=Cut` to engrave. `lies=Along a path` with `path` (a sketch: an open line or one closed shape; or a `curve.of-edges` of one, for its `start`) runs it
   along that, `across` its start, middle or end (a closed one's top), `sits` on, astride or under it, `shift` further on,
   `reverse` from the other end, or round the inside of a closed one from its bottom; text that doesn't fit is refused
   (`swarf.text-past-path`). Hebrew, Arabic and the like are set from left to right in the order typed, unjoined, and
@@ -514,7 +514,7 @@ radius left = 8 mm                            # or a value written here
   1 of its length, or `distance`; `reverse`) and `point.meeting` (curve, face; `which` `only`, `first`, `last` or
   `number`: one that meets the face several times is an error listing the places until you choose). Curves:
   `curve.line` (start, end), `curve.polyline` (points; `ends` `open` or `closed`), `curve.spline` (points; `ends` `open`,
-  `leaves`, `arrives`, `both` or `closed`, with directions `leaves` and `arrives`), `curve.of-edges` (edges; `reverse`),
+  `leaves`, `arrives`, `both` or `closed`, with directions `leaves` and `arrives`), `curve.of-edges` (edges, a sketch or a curve; `start`; `reverse`),
   `curve.helix`. Each is a path for `op.sweep` and `op.pattern-path`. Points are a list, `points=[(0 mm, 0 mm, 0 mm),
   @corner, (width, 0 mm, 5 mm)]`, or a node that gives a list; don't give the first again to close one. Picked edges
   start at the lower end (level, towards −X, else −Y), and a closed loop at its corner furthest towards +X (then +Y). The
@@ -522,6 +522,12 @@ radius left = 8 mm                            # or a value written here
   above changes it, or it can't be told, it warns (`swarf.selection-changed`: "The loop now starts at …") and still gives the
   point by its rule. If it's right, `remember` the node; if not, set
   `reverse`, `which` or `number`, which is a new choice.
+  **To choose where a curve starts,** give `curve.of-edges` a `start` and use that curve: `op.sweep`, `op.pattern-path`,
+  `sketch.text` and the points along it then start there. Best is one edge that ends at the corner and nowhere else on the curve
+  (`start=edges(@box: .ParallelTo(Axis.Z).GroupBy(Axis.X)[0].GroupBy(Axis.Y)[0])` for a rim's corner); or a point on the
+  curve (`@point`, from `point.along`, or typed), which may be part-way round a closed one. An open one takes only an end, and then not
+  `reverse`. Anything else is an error (`swarf.start-off-curve`, `swarf.start-not-a-corner`, `swarf.start-not-an-end`,
+  `swarf.start-unclear`, `swarf.start-and-reverse`), never the usual start.
 - **Join, cut or intersect in the same node:** `op.extrude` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:
   a boss is `result=Join target=@plate`, a pocket or hole `result=Cut target=@plate`. Cut and Intersect go into the

@@ -154,8 +154,9 @@ public static class McpTools
         edges remembers in the same way where it starts and which way it runs, and a point.meeting which place it took and
         of how many: an edit above that flips the edge, or adds a meeting before it, warns with the same code, though a part
         moved, resized or turned a quarter doesn't; accept it with `remember`, or mend it with reverse, which or number,
-        each of which is a new choice and remembered as one. edges(@plate: unset) is a selector with
-        no rule yet, which is not all of them: a Fillet, a Chamfer, a Shell or a Draft then gives its solid unchanged
+        each of which is a new choice and remembered as one. To choose where a curve starts, give
+        curve.of-edges a start (an edge that ends at the corner, or a point on the curve) and use that curve.
+        edges(@plate: unset) is a selector with no rule yet, which is not all of them: a Fillet, a Chamfer, a Shell or a Draft then gives its solid unchanged
         and warns (swarf.nothing-chosen), and anything else says it needs them. `selection` gives selectors for what
         the maker has picked in Swarf's view.
 
