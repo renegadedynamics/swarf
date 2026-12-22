@@ -83,7 +83,7 @@ public static partial class BuiltIn
             ChoiceOf("follow", "Follow", LoftFollows, FollowNothing) with
             {
                 Tucked = true, OnlyWhen = new UsedWhen("ends", [OpenLoft]),
-                Documentation = "What shapes it between its sections besides the sections. Rails: curves its sides run along, such as the outline of a " +
+                Documentation = "What shapes it between its sections besides the sections. Rails: curves its sides run along, such as the edge of a " +
                                 "bottle seen from the side. A centreline: a curve it keeps square to all the way, so it bends as a pipe does.",
             },
             new Parameter("rails", "Rails", ValueKind.List)
@@ -91,11 +91,11 @@ public static partial class BuiltIn
                 OnlyWhen = new UsedWhen("follow", [FollowRails, FollowBoth]),
                 Item = new Parameter("rail", "Rail", ValueKind.Curve) { AlsoAccepts = [ValueKind.Edges, ValueKind.Sketch] },
                 Documentation = "The curves the loft's sides run along, exactly: each a curve, a sketch of one open curve, or edges (a Curve from edges). Each " +
-                                "must cross the outline of every section, once, and turn no corner between them; it may run on past the first and the last, " +
+                                "must cross the edge of every section, once, and turn no corner between them; it may run on past the first and the last, " +
                                 "and may be drawn either way. At a point, it must pass through the point, and the point be over the middle of the sections: for a " +
                                 "boat's bow, end on a small section instead. Between rails the sections are turned " +
                                 "and scaled to reach them. A rail can't run along a hole.",
-                WhenMissing = "Add a curve to the Loft's Rails, in the inspector: one that crosses the outline of every section, such as a Curve through points.",
+                WhenMissing = "Add a curve to the Loft's Rails, in the inspector: one that crosses the edge of every section, such as a Curve through points.",
             },
             new Parameter("centreline", "Centreline", ValueKind.Curve)
             {
