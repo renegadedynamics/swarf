@@ -360,6 +360,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
         }
 
+        // A Thicken's corners, which the node judges by the same code; it runs the solids' checks and the faces' rules, so it is written first.
+        if (Calls("ThickenedFaces."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.ThickenedFaces.cs", "ThickenedFaces", "Faces and surfaces thickened, and what is said of a corner between them (C9).");
+        }
+
         // A surface's rules, before those they call: a loft's, a curve's and those by faces.
         if (Calls("Surfaces."))
         {
@@ -533,7 +539,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Surfaces", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lofts", "Surfaces", "ThickenedFaces", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1422,14 +1428,25 @@ public static class CSharpExport
 
         /// <summary>The solid a selection is of, as C#, for an operation that reshapes it (a fillet): followed to its
         /// node where the exporter can, else read from the tuple that carries it.</summary>
-        private static string SolidOf((string Expression, Shape Shape) value, string where) => value.Shape switch
+        private string SolidOf((string Expression, Shape Shape) value, string where) => value.Shape switch
         {
             { Carried: true } => $"(Part){value.Expression}.Of",
             { Of: { } of, OfKind: ValueKind.Part } => of,
             { Of: not null, OfKind: ValueKind.Sketch } => throw new ExportException("swarf.wrong-argument", $"{where}: it works on a solid's edges or faces, and these are a sketch's."),
+            { Of: { } of, OfKind: var kind } when kind == ValueKind.Surface || MakesSurfaces => NoSurface(of, kind, value.Shape.Kind),
             { Of: { } of } => $"(Part){of}",
             _ => throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which solid this selection is of."),
         };
+
+        // The solid a selection is of, where that is a surface or may turn out to be one: its edges and faces aren't selected, so
+        // the graph's refusal is thrown here.
+        private static string NoSurface(string of, ValueKind kind, ValueKind selects)
+        {
+            var what = selects == ValueKind.Edges ? "edges" : "faces";
+            return kind == ValueKind.Surface
+                ? $"Refused.Throw<Part>(\"{Parameter.SurfaceNotTaken}\", \"The {what} are selected of a solid or a sketch, not a surface: a surface has no thickness and encloses nothing.\", {StringLiteral(Parameter.InsteadOfSurface)})"
+                : $"(Part)Surfaces.Selectable({of}, \"{what}\")";
+        }
 
         /// <summary>
         /// A node with blocks, as the matching C# (C8). Flow: its identifier is declared first and holds its result; for
@@ -1888,7 +1905,10 @@ public static class CSharpExport
                     ? Shaped(Argument(operation, operation.Base(arguments)!, arguments, context, nodes, index, where), where)
                     : Shaped(Value(unchosen.Of, false, context, nodes, index, where), where);
                 makes = ValueKind.Part;
-                return of.Shape.Kind == ValueKind.Part ? of.Expression : $"(Part){Wrapped(of.Expression)}";
+                return of.Shape.Kind == ValueKind.Part ? of.Expression
+                    : of.Shape.Kind == ValueKind.Surface || of.Shape.Kind == ValueKind.Any && MakesSurfaces
+                        ? NoSurface(of.Expression, of.Shape.Kind, unchosen.Selects == Selection.Selects.Edges ? ValueKind.Edges : ValueKind.Faces)
+                    : $"(Part){Wrapped(of.Expression)}";
             }
 
             // A choice taken from a Choice node or an input (D15): what the node does depends on its value, which the C#
@@ -1947,14 +1967,17 @@ public static class CSharpExport
                     shapes[parameter.Name] = given.Shape switch
                     {
                         { Carried: true } => $"{given.Expression}.Of",
+                        { Of: { } made, OfKind: ValueKind.Any } => $"(ModelShape){Wrapped(made)}", // an object, as far as C# can tell
                         { Of: { } made } => made,
                         _ => throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which sketch this edge is of."),
                     };
                 }
-                else if (operation.Takes.Contains(parameter.Name) && given.Shape.IsSelection)
+                else if ((parameter.WithShape || operation.Takes.Contains(parameter.Name)) && given.Shape.IsSelection)
                 {
                     // What a curve's start, or its meetings, are remembered of: a solid or a sketch, whichever it is.
                     shapes[parameter.Name] = given.Shape.Carried ? $"{Wrapped(given.Expression)}.Of"
+                        // Of a kind the code alone can tell, the shape's C# is an object.
+                        : given.Shape is { Of: { } made, OfKind: ValueKind.Any } ? $"(ModelShape){Wrapped(made)}"
                         : given.Shape.Of ?? throw new ExportException(ExportException.Unwritten, $"{where}: Swarf can't tell which shape this selection is of.");
                 }
             }
@@ -2131,8 +2154,20 @@ public static class CSharpExport
             // throws it there, with the graph's code and words, rather than not compiling or building something else.
             if ((Mismatched(value.Shape, parameter) ?? OtherDimension(argument, parameter)) is { } wrong)
             {
-                var refused = ($"Refused.Throw<{TypeOf(parameter.Kind)}>(\"{MismatchCode(value.Shape)}\", {StringLiteral(wrong)})", new Shape(parameter.Kind));
+                // A function takes a selection carried with its shape, so what is thrown in its place is typed so.
+                var wanted = function ? InputShape(parameter.Kind) : new Shape(parameter.Kind);
+                // A list that may have a surface in it is refused for that first, as in the graph, once the code can tell.
+                var refused = (value.Shape.Kind == ValueKind.List && !parameter.TakesSurface && MakesSurfaces
+                    ? $"Surfaces.Unfit<{TypeOf(wanted)}>({value.Expression}, {StringLiteral(parameter.DisplayName)}, {StringLiteral(wrong)})"
+                    : $"Refused.Throw<{TypeOf(wanted)}>(\"{MismatchCode(value.Shape)}\", {StringLiteral(wrong)})", wanted);
                 return (refused, refused);
+            }
+
+            // What may turn out to be a surface, or a list with one in it, where none is taken: told as the code runs, and refused
+            // with the graph's code before the operation reads it as anything else.
+            if (!parameter.TakesSurface && value.Shape.Kind is ValueKind.Any or ValueKind.List && MakesSurfaces)
+            {
+                value = ($"Surfaces.None({value.Expression}, {StringLiteral(parameter.DisplayName)})", value.Shape);
             }
 
             // A group goes where a shape goes as its shape, as in the graph.
@@ -2236,7 +2271,7 @@ public static class CSharpExport
         /// that fails where it runs, never a member bound by its run's own type. Where the parameter takes anything, it stays
         /// an object, which the operation's C# takes as one.
         /// </summary>
-        private static (string Expression, Shape Shape) Typed((string Expression, Shape Shape) value, Parameter parameter)
+        private (string Expression, Shape Shape) Typed((string Expression, Shape Shape) value, Parameter parameter)
         {
             if (value.Shape.Kind != ValueKind.Any || parameter.Kind == ValueKind.Any)
             {
@@ -2248,7 +2283,13 @@ public static class CSharpExport
                 return ($"(({TypeOf(parameter.Kind)}){Wrapped(value.Expression)})", new Shape(parameter.Kind));
             }
 
-            return parameter.Kind == ValueKind.Part && parameter.AlsoAccepts.All(k => k is ValueKind.Sketch or ValueKind.Mesh)
+            // Where a surface goes besides a solid, one only the running code can tell is either; but never where none is made.
+            if (parameter.Kind == ValueKind.Part && parameter.AlsoAccepts is [ValueKind.Surface] && !MakesSurfaces)
+            {
+                return ($"(({TypeOf(ValueKind.Part)}){Wrapped(value.Expression)})", new Shape(ValueKind.Part));
+            }
+
+            return parameter.Kind == ValueKind.Part && parameter.AlsoAccepts.All(k => k is ValueKind.Sketch or ValueKind.Mesh or ValueKind.Surface)
                 ? ($"((ModelShape){Wrapped(value.Expression)})", value.Shape)
                 : value;
         }
@@ -2272,6 +2313,9 @@ public static class CSharpExport
             return kind == ValueKind.Surface ? $"{parameter.DisplayName} can't take a surface: a surface has no thickness and encloses nothing. {Parameter.InsteadOfSurface}"
                 : $"{parameter.DisplayName} needs {parameter.Wanted}, not {Parameter.Describe(kind)}.";
         }
+
+        // Whether the program makes a surface at all: only then may a value it can't type before it runs be one.
+        private bool MakesSurfaces => _graph.EveryNode().Any(n => n.Operation == BuiltIn.SurfaceLoftId);
 
         // A surface where none is taken has a code of its own, in the graph and here.
         private static string MismatchCode(Shape given) => given.Kind == ValueKind.Surface ? Parameter.SurfaceNotTaken : "swarf.wrong-argument";
@@ -2479,7 +2523,7 @@ public static class CSharpExport
                     // A surface's edges and faces aren't selected, in the graph or here; one that may come out of an if or a list
                     // is told when the code runs.
                     var shape = known ? Wrapped(of.Expression)
-                        : of.Shape.Kind == ValueKind.Surface || of.Shape.Kind == ValueKind.Any && _graph.EveryNode().Any(n => n.Operation == "op.surface-loft")
+                        : of.Shape.Kind == ValueKind.Surface || of.Shape.Kind == ValueKind.Any && MakesSurfaces
                             ? $"Surfaces.Selectable({of.Expression}, {StringLiteral(what)})"
                         : $"((ModelShape){Wrapped(of.Expression)})";
                     // What a step takes that isn't written in is the argument's own C#: which group (a loop's pass, a

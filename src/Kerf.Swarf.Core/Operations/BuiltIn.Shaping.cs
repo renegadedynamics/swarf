@@ -100,7 +100,7 @@ public static partial class BuiltIn
         [
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
-                AlsoAccepts = [ValueKind.Sketch, ValueKind.Surface], NothingChosen = "nothing is thickened", Picking = "to thicken",
+                AlsoAccepts = [ValueKind.Sketch, ValueKind.Surface], NothingChosen = "nothing is thickened", Picking = "to thicken", WithShape = true,
                 Documentation = "A sketch, a surface (a Surface loft's), or faces picked on a solid.",
             },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; with Each side, this much on each side." },
@@ -130,59 +130,48 @@ public static partial class BuiltIn
                 return none;
             }
 
-            if (i["faces"] is SurfaceValue surface)
+            var side = direction is OneSide or OtherSide ? i.Axis("towards") : (Kerf.Geometry.Axis3D?)null;
+            object given = i["faces"] switch { SketchValue s => s.Sketch, SurfaceValue s => s.Shown, var f => ((FacesValue)f).Faces };
+            try
             {
-                try
+                var combined = Combined(i, "thickening", side is { } towards ? ThickenedFaces.MadeTowards(given, amount, towards) : ThickenedFaces.Made(given, amount, direction == EachSide));
+                if (combined is not PartValue made || i["faces"] is SketchValue)
                 {
-                    string? meets;
-                    var walls = Combined(i, "thickening", direction is OneSide or OtherSide
-                        ? Surfaces.ThickenedTowards(surface.Shell, amount, i.Axis("towards"), out meets)
-                        : Surfaces.Thickened(surface.Shell, amount, direction == EachSide, out meets));
-                    return meets is null || walls is ErrorValue ? walls
-                        : walls with { Warnings = [.. walls.Warnings, new Notice(Surfaces.WallsMeet, meets) { Try = "Give a smaller Thickness, or move the walls of the surface apart, if they were meant to be separate." }] };
+                    return combined;
                 }
-                catch (Refused refused)
-                {
-                    return Refusal(refused);
-                }
+
+                // Where faces meet at a corner, what was built may have a gap in it, or run out through a face.
+                var how = i.Choice("result");
+                var said = ThickenedFaces.Corners(given, i["faces"] is FacesValue picked ? picked.Of : null, amount, direction == EachSide, side, how, how == NewSolid ? null : i.Part("target"), made.Part)
+                    .Select(c => new Notice(c.Code, c.Said) { Try = c.Try }).ToList();
+                return said.Count == 0 ? combined : combined with { Warnings = [.. combined.Warnings, .. said] };
             }
-
-            if (direction is OneSide or OtherSide)
+            catch (Refused refused)
             {
-                try
-                {
-                    return Combined(i, "thickening", FaceRules.ThickenedTowards(i["faces"] is SketchValue drawn ? drawn.Sketch.Faces() : i.Faces("faces").Faces, amount, i.Axis("towards")));
-                }
-                catch (Refused refused)
-                {
-                    return Refusal(refused);
-                }
+                return Refusal(refused);
             }
-
-            var options = new Kerf.Modeling.ModelThickenOptions { BothDirections = direction == EachSide };
-
-            var thickened = i["faces"] switch
-            {
-                SketchValue s => Kerf.Modeling.Operations.Thicken(s.Sketch.Shape, amount, options),
-                var f => Kerf.Modeling.Operations.Thicken(((FacesValue)f).Faces, amount, options),
-            };
-            return Combined(i, "thickening", thickened);
         },
         Export = e =>
         {
             var direction = (e.Literal("direction") as ChoiceValue)?.Choice ?? "out";
             var amount = direction is "in" or OtherSide ? Negated(e["thickness"]) : e["thickness"];
-            if (e.Kind("faces") is ValueKind.Surface or ValueKind.Any)
+            var side = direction is OneSide or OtherSide ? e["towards"] : null;
+            if (e.Kind("faces") == ValueKind.Sketch)
             {
-                return Combined(e, "thickening", $"Surfaces.Thicken({e["faces"]}, {amount}{(direction == EachSide ? ", eachSide: true" : direction is OneSide or OtherSide ? $", towards: {e["towards"]}" : "")})");
+                return Combined(e, "thickening", side is not null ? $"Warned.Kept(FaceRules.ThickenedTowards({e["faces"]}.Faces(), {amount}, {side})).Value"
+                    : $"Warned.Kept(Thicken({e["faces"]}.Faces(), {amount}, new ModelThickenOptions {{ BothDirections = {(direction == EachSide ? "true" : "false")} }})).Value");
             }
 
-            // A sketch or faces, which C# tells apart when it runs: both are thickened face by face.
-            // A switch expression keeps its pattern's name to itself, so two thickenings can share a statement.
-            var faces = $"((object){e["faces"]} switch {{ Sketch sketch => (System.Collections.Generic.IEnumerable<Face>)sketch.Faces(), var faces => (System.Collections.Generic.IEnumerable<Face>)faces }})";
-            return Combined(e, "thickening", direction is OneSide or OtherSide
-                ? $"Warned.Kept(FaceRules.ThickenedTowards({faces}, {amount}, {e["towards"]})).Value"
-                : $"Warned.Kept(Thicken({faces}, {amount}, new ModelThickenOptions {{ BothDirections = {(direction == EachSide ? "true" : "false")} }})).Value");
+            // Faces picked on a shape, or a surface, whose corners are judged as the node judges them; or what C# tells when it runs.
+            var given = $"{e["faces"]}, {e.OfOrNull("faces")}, {amount}, {side ?? (direction == EachSide ? "true" : "false")}";
+            var called = side is null ? "" : "Towards";
+            return (e.Literal("result") as ChoiceValue)?.Choice switch
+            {
+                "join" => $"ThickenedFaces.Combined{called}(\"join\", {e["target"]}, {given}, Booleans.Join)",
+                "cut" => $"ThickenedFaces.Combined{called}(\"cut\", {e["target"]}, {given}, Booleans.Cut)",
+                "intersect" => $"ThickenedFaces.Combined{called}(\"intersect\", {e["target"]}, {given}, Booleans.Intersect)",
+                _ => $"ThickenedFaces.New{called}({given})",
+            };
         },
     };
 

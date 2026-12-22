@@ -261,7 +261,10 @@ public static class Explain
              $"{Faces(c.Where, "a face")} curves across an edge where its sharp corner must carry on straight, and Kerf can't build that exactly, so it refused it rather than build it approximately.",
              c.Operation == "op.shell"
                  ? "Make the walls a different thickness, or shell the solid before the cut that made that edge."
-                 : "Thicken by a different amount, or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")),
+                 // A surface that comes to a point: out from it no thickness builds, and in to it any that fits does.
+                 : TryInput(c, "faces") is SurfaceValue
+                 ? "Thicken it to the inside of the curve instead (Out or In for the Direction, whichever that is); or end the surface in a small curve in place of a point."
+                 : "Thicken it the other way (Out or In for the Direction), or thicken before the cut that made that slanted edge; or make the wall another way, as a Shell of the solid or one solid less another (Cut a smaller copy from a larger one), where that corner comes out rounded or stepped, not sharp.")),
         new(["op.shell", "op.thicken"], ["offset.cone-apex"], c =>
             ((c.Operation == "op.shell" ? $"The shell couldn't be made with walls {c.Mm("thickness")} thick: " : $"The {(c.Count("faces") == 1 ? "face" : "faces")} couldn't be thickened by {c.Mm("thickness")}: ") +
              $"{Faces(c.Where, "a face")} comes to a point that Kerf can't offset across and be sure it is right, so it refused it rather than give a solid of the wrong size. Kerf's words below give the point.",
@@ -305,7 +308,7 @@ public static class Explain
                         : ($"The faces couldn't be thickened by {c.Mm("thickness")}: {Faces(c.Where, "one of them")} can't be thickened towards the centre it curves about at all.",
                            $"Thicken {Faces(c.Where, "that face")} the other way, or leave it out.")
                 : ($"The faces couldn't be thickened by {c.Mm("thickness")}.",
-                   "Thicken by less: a curved face can't be thickened past the centre it curves about.")),
+                   "Thicken by less, or the other way: at this thickness a face goes past the centre it curves about, or two parts of one run into each other.")),
         new(["op.offset"], ["modeling.offset-failed", "offset.*"], c =>
             ($"The sketch couldn't be offset by {c.Mm("distance")}.",
              // Outwards nothing is in the way but Kerf's own following of a curve.
@@ -351,7 +354,7 @@ public static class Explain
                 : Overdone(c) is { } overdone
                     ? ($"{overdone.Why}, so it may fold through itself, and it was refused.", overdone.Try)
                     : ("Kerf couldn't show that the loft doesn't fold through itself: somewhere it bends too sharply to tell. So it was refused, as its solid may be wrong.",
-                       $"Add a section between the ones that change most, turn the sections alike, or make it Straight between sections.{NameCorners(c)} Kerf's words below say near where.")),
+                       $"Add a section between the ones that change most, turn the sections alike, {OrStraight(c)}.{NameCorners(c)} Kerf's words below say near where.")),
         new(["op.loft"], ["construction.loft-folds"], c => Lighter(c, "construction.loft-folds") is { } lighter
             ? ("The loft goes on too far before it turns, so it folds back through itself, and it was refused.", lighter)
             : Overdone(c) is { } overdone ? ($"{overdone.Why}, so it folds back through itself, and it was refused.", overdone.Try)
@@ -408,10 +411,10 @@ public static class Explain
         // Kerf refuses it rather than give it. Asked before the general words, which blame the sections' edges and holes.
         new([SurfaceLoft], ["construction.loft-folds"], c =>
             ("The surface folds back through itself, or pinches to nothing, between its curves, so it was refused.",
-             "The curves may be too few or too far apart, or joined the wrong way round so that it twists: check Join corners, add curves between them, or make it Straight between sections.")),
+             "The curves may be too few or too far apart, or joined the wrong way round so that it twists: check Join corners, add curves between them, " + OrStraight(c) + ".")),
         new(["op.loft"], ["construction.loft-folds"], c =>
             ("The loft folds back through itself between its sections, so its solid would be wrong, and it was refused.",
-             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or make it Straight between sections." + NameCorners(c))),
+             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, " + OrStraight(c) + "." + NameCorners(c))),
         // Kerf 0.12 finds sections on one plane sooner: one lies edge on to the loft's way there, so which way round it runs
         // can't be told. Its value `section` counts from 0, as Kerf's words count from 1 (settled in Kerf 0.12.0, its decision
         // 3378, Swarf's request 74; the preview named the section before); Swarf's loft takes only sections with edges, so
@@ -1155,6 +1158,12 @@ public static class Explain
             : TryInput(c, "joins") is ChoiceValue { Choice: "named" } ? " Check that each name is on the corner you mean, on every section."
             : " If it twists because corners join to the wrong ones, give the corners that belong together the same name on each section, and set Join corners to At named points.";
     }
+
+    // The last thing to try with a loft that folds: Straight, unless it is that already, when one brought back round to its
+    // first section is what Kerf can't make in one.
+    private static string OrStraight(Case c) => TryInput(c, "between") is ChoiceValue { Choice: "straight" }
+        ? "or, if it comes back round to its first section, make it as two lofts that meet"
+        : "or make it Straight between sections";
 
     private static readonly (string Key, string Name)[] Ends = [("start", "Start"), ("end", "End")];
 

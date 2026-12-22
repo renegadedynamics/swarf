@@ -6,6 +6,9 @@ namespace Kerf.Swarf.Core.Operations;
 /// <summary>Surface loft: a surface through curves (docs/kerf-features.md, step 13).</summary>
 public static partial class BuiltIn
 {
+    /// <summary>The operation that makes a surface, the one there is.</summary>
+    public const string SurfaceLoftId = "op.surface-loft";
+
     /// <summary>
     /// A surface through curves placed one after another (a wing's skin, a curved lid's underside): Kerf's SurfaceLoft. A
     /// node of its own beside Loft, not a choice on it, so what a node makes never hangs on how it is set, and nothing below a
@@ -13,7 +16,7 @@ public static partial class BuiltIn
     /// </summary>
     private static Operation SurfaceLoft() => new()
     {
-        Id = "op.surface-loft", DisplayName = "Surface loft", Category = "Features", Icon = "layers", NameStem = "surface",
+        Id = SurfaceLoftId, DisplayName = "Surface loft", Category = "Features", Icon = "layers", NameStem = "surface",
         Documentation = "A surface, with no thickness, through a list of curves in order: sketches of open curves, curve nodes such as Spline, or edges " +
                         "picked on a solid. The first or the last may be a point. A closed curve at every section makes a tube, open at its ends. It isn't a " +
                         "solid, and can't be joined, cut or printed: Thicken it to make a solid of it, or Split a solid along it.",

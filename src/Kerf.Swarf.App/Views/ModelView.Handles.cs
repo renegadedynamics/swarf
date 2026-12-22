@@ -851,9 +851,9 @@ public sealed partial class ModelView
             };
         }
 
-        // The triad on a solid or a mesh: its arrows, squares and rings, drawn only when asked for.
+        // The triad on a solid, a mesh or a surface: its arrows, squares and rings, drawn only when asked for.
         var selected = s.Selected;
-        var solid = why is null && selected is { } at && s.ResultOf(at) is PartValue or MeshValue;
+        var solid = why is null && selected is { } at && s.ResultOf(at) is PartValue or MeshValue or SurfaceValue;
         yield return new PaletteItem("Move in the view", "View", Icons.Move, () =>
         {
             _moveOffered = selected;
@@ -866,7 +866,7 @@ public sealed partial class ModelView
         {
             Unavailable = Keys.Fill(why)
                 ?? (solid && _moveOffered == selected ? "The triad is in the view already: drag one of its handles, or Esc to put it away." : null)
-                ?? (solid ? null : $"{Handles.Called(s.Graph, selected!.Value)} isn't a solid or a mesh, so it can't be moved in the view."),
+                ?? (solid ? null : $"{Handles.Called(s.Graph, selected!.Value)} isn't a solid, a mesh or a surface, so it can't be moved in the view."),
         };
     }
 }

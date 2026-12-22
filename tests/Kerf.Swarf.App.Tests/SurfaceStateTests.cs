@@ -156,4 +156,38 @@ public sealed class SurfaceStateTests
         Assert.True(registry.Find("op.split")!.Parameter("plane")!.Accepts(ValueKind.Surface));
         Assert.False(registry.Find("op.cut")!.Parameter("tool")!.Accepts(ValueKind.Surface));
     }
+
+    // A surface is placed as a solid is: a new Mirror gives the mirrored surface with nothing to join, its plane drawn; the
+    // triad stands on one; and what is thickened after it is said to go to the side the picture says.
+    [Fact]
+    public async Task A_new_Mirror_of_a_surface_is_a_surface_and_the_triad_moves_one()
+    {
+        var (tools, work) = await Made();
+        var skin = work.State.Graph.Nodes.Single(n => n.Name == "skin").Id;
+        var moving = Commands.Select(work.State, skin);
+        Assert.Contains(Handles.For(moving, Registry.Default, moving: true), h => h.Adds == Handles.MoveOperation);
+
+        var added = Commands.AddNode(moving, Registry.Default, "op.mirror");
+        var mirror = added.Graph.Find(added.Selected!.Value)!.Node;
+        Assert.Equal(new NodeReference(skin), mirror.Arguments["shape"]);
+        Assert.Equal("new", Assert.IsType<ChoiceValue>(Assert.IsType<Literal>(mirror.Arguments["result"]).Value).Choice);
+        Assert.False(mirror.Arguments.ContainsKey("target"));
+        Assert.Equal(ValueKind.Surface, Gives.Of(added.Graph, Registry.Default, mirror));
+
+        await tools.Add("op.mirror", Args(("shape", "@skin"), ("plane", "YZ")), name: "other", cancellationToken: Token);
+        await work.Settle(Token);
+        var other = work.State.Graph.Nodes.Single(n => n.Name == "other").Id;
+        Assert.IsType<SurfaceValue>(work.State.ResultOf(other));
+        Assert.NotNull(Guides.For(work.State, other));
+
+        // The sheet stands on XZ: Out is one way along Y, for both, and Thicken goes the way the picture's words say.
+        var said = (await tools.Picture("other", cancellationToken: Token)).Note!;
+        var up = said.Contains("faces (0, 1, 0)", StringComparison.Ordinal);
+        Assert.True(up || said.Contains("faces (0, -1, 0)", StringComparison.Ordinal), said);
+        await tools.Add("op.thicken", Args(("faces", "@other"), ("thickness", "2 mm"), ("direction", "Out")), name: "wall", cancellationToken: Token);
+        await work.Settle(Token);
+        var box = Assert.IsType<PartValue>(work.State.ResultOf(work.State.Graph.Nodes.Single(n => n.Name == "wall").Id)).Part.Bounds().Value;
+        Assert.Equal(up ? (0.0, 2.0) : (-2.0, 0.0), (Math.Round(box.Minimum.Y, 4), Math.Round(box.Maximum.Y, 4)));
+        Assert.Equal((-40.0, -30.0), (Math.Round(box.Minimum.X, 4), Math.Round(box.Maximum.X, 4)));
+    }
 }

@@ -122,8 +122,9 @@ public static partial class BuiltIn
     private static Value SameKind(Value given, ModelShape moved, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map) =>
         SameKindOf(given, moved, map);
 
-    /// <summary>A solid, a sketch or a mesh to place (D19: a mesh is moved and turned to stand where a part goes against it).</summary>
-    private static Parameter Placed(string name, string display) => Shape(name, display) with { AlsoAccepts = [ValueKind.Sketch, ValueKind.Mesh] };
+    /// <summary>A solid, a sketch, a mesh or a surface to place (D19: a mesh is moved and turned to stand where a part goes
+    /// against it; the owner's answer of 22 December 2026: a surface is moved and turned as a solid is).</summary>
+    private static Parameter Placed(string name, string display) => Shape(name, display) with { AlsoAccepts = [ValueKind.Sketch, ValueKind.Mesh, ValueKind.Surface] };
 
     // A mesh placed: its face of triangles moved by Kerf, as a shape is, and its triangles and health read again from it
     // (a placing changes neither whether it is closed nor whether it crosses itself, so that long check isn't made again).
@@ -147,6 +148,7 @@ public static partial class BuiltIn
     private static Value SameKindOf(Value given, ModelShape moved, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map) =>
         given is SketchValue { Frame: var frame }
             ? new SketchValue((Sketch)moved) { Frame = frame is { } f ? Planes.Carried(f, map) : null }
+            : given is SurfaceValue ? SurfaceValue.From(moved.Shells()[0])
             : new PartValue((Part)moved);
 
     // ----- Placing
@@ -154,10 +156,10 @@ public static partial class BuiltIn
     private static Operation Move() => new()
     {
         Id = "op.move", DisplayName = "Move", Category = "Placing", Icon = "move", NameStem = "moved",
-        Documentation = "Moves a solid, a sketch or a mesh by a vector.",
+        Documentation = "Moves a solid, a sketch, a mesh or a surface by a vector.",
         Parameters =
         [
-            Placed("shape", "Shape") with { Verb = "move", Documentation = "The solid, the sketch or the mesh to move." },
+            Placed("shape", "Shape") with { Verb = "move", Documentation = "The solid, the sketch, the mesh or the surface to move." },
             new Parameter("by", "By", ValueKind.Vector) { Grips = GripsOf.MoveBy, Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Any,
@@ -173,11 +175,11 @@ public static partial class BuiltIn
     private static Operation Rotate() => new()
     {
         Id = "op.rotate", DisplayName = "Rotate", Category = "Placing", Icon = "rotate-3d", NameStem = "rotated",
-        Documentation = "Rotates a solid or a sketch about an axis: X, Y or Z through the origin, an axis node, a straight edge, or a round " +
+        Documentation = "Rotates a solid, a sketch, a mesh or a surface about an axis: X, Y or Z through the origin, an axis node, a straight edge, or a round " +
                         "face's axis (turn a part about a hole). " + Turning,
         Parameters =
         [
-            Placed("shape", "Shape") with { Verb = "rotate", Documentation = "The solid, the sketch or the mesh to rotate." },
+            Placed("shape", "Shape") with { Verb = "rotate", Documentation = "The solid, the sketch, the mesh or the surface to rotate." },
             AxisInput("axis", "Axis", "Z") with
             {
                 Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a hole's or a cylinder's round face.",

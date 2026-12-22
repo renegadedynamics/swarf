@@ -17,6 +17,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// open edges worked out by hand; what Thicken and Split make of one, by volumes; what is refused, and how it is said; and all
 /// of it the same in the graph, in the graph written and read again, and in the C# it exports.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(15, "Many cases, each built in the graph, from its file and in compiled C#: 1 min in all (22 December 2026).")]
 public sealed class SurfaceTests
 {
     private static CancellationToken Token => TestContext.Current.CancellationToken;
@@ -237,17 +238,20 @@ public sealed class SurfaceTests
     }
 
     [Fact]
-    public async Task A_corner_is_thickened_to_its_inside_and_refused_to_its_outside_where_it_would_leave_a_gap()
+    public async Task A_corner_is_exact_on_its_inside_and_says_the_gap_on_its_outside()
     {
         var corner = Corner();
         var made = new[] { await Last([.. corner, Thicken(corner[^1], 1, "out")]), await Last([.. corner, Thicken(corner[^1], 1, "in")]) };
-        var solid = PartOf(Assert.Single(made, v => v is PartValue));
+        var solid = PartOf(Assert.Single(made, v => v.Warnings.Count == 0));
         Assert.Equal(2 * 10 * 20 - 20, solid.Volume, 6);
         Assert.Single(solid.Solids());
-        var error = ErrorOf(Assert.Single(made, v => v is ErrorValue));
-        Assert.Equal(Surfaces.CornerOpen, error.Code);
-        Assert.Contains("(10, 0, ", error.Message, StringComparison.Ordinal);
-        Assert.Equal(Surfaces.CornerOpen, ErrorOf(await Last([.. corner, Thicken(corner[^1], 1, "each-side")])).Code);
+        var open = Assert.Single(made, v => v.Warnings.Count > 0);
+        Assert.Equal((400.0, 2), (Math.Round(PartOf(open).Volume, 6), PartOf(open).Solids().Count));
+        var said = Assert.Single(open.Warnings);
+        Assert.Equal(ThickenedFaces.CornerOpen, said.Code);
+        Assert.Contains("(10, 0, ", said.Message, StringComparison.Ordinal);
+        Assert.Contains("the other way", said.Try, StringComparison.Ordinal);
+        Assert.Equal(ThickenedFaces.CornerOpen, Assert.Single((await Last([.. corner, Thicken(corner[^1], 1, "each-side")])).Warnings).Code);
     }
 
     [Fact]
@@ -262,12 +266,154 @@ public sealed class SurfaceTests
         (double, double)[] u = [(0, 10), (0, 0), (3, 0), (3, 10)];
         Node[] narrow = [Sections(Bent(0, u), Bent(20, u)), Lofted(("between", Choice("straight")))];
         var made = new[] { await Last([.. narrow, Thicken(narrow[^1], 2, "out")]), await Last([.. narrow, Thicken(narrow[^1], 2, "in")]) };
-        var met = Assert.Single(made, v => v is PartValue);
-        Assert.Contains(met.Warnings, w => w.Code == Surfaces.WallsMeet);
+        Assert.Single(made, v => v.Warnings.Any(w => w.Code == ThickenedFaces.WallsMeet));
         var fits = new[] { await Last([.. narrow, Thicken(narrow[^1], 1, "out")]), await Last([.. narrow, Thicken(narrow[^1], 1, "in")]) };
-        var room = Assert.Single(fits, v => v is PartValue);
-        Assert.DoesNotContain(room.Warnings, w => w.Code == Surfaces.WallsMeet);
+        var room = Assert.Single(fits, v => v.Warnings.Count == 0);
+        Assert.Equal(ThickenedFaces.CornerOpen, Assert.Single(Assert.Single(fits, v => v.Warnings.Count > 0).Warnings).Code);
         Assert.Equal((10 + 3 + 10 - 2) * 20, PartOf(room).Volume, 6);
+    }
+
+    // Walls joined end to end, 20 high, thickened to the side asked for, and the warnings' codes.
+    private static async Task<(PartValue Made, string Said)> Walls(double thickness, string direction, params (double, double)[] at)
+    {
+        Node[] walls = [Sections(Bent(0, at), Bent(20, at)), Lofted(("between", Choice("straight"))).Named("walls")];
+        var made = await Last([.. walls, Thicken(walls[^1], thickness, direction)]);
+        PartOf(made);
+        return ((PartValue)made, string.Join(" ", made.Warnings.Select(w => w.Code)));
+    }
+
+    private static (double, double) Turned(double length, double degrees) => (length * Math.Cos(degrees * Math.PI / 180), length * Math.Sin(degrees * Math.PI / 180));
+
+    // Inside a corner sharper than a right angle each wall's thickness runs on out through the other wall: Kerf calls the solid
+    // valid, and it holds more than two walls of that thickness do.
+    [Theory]
+    [InlineData(80, 379.691, true)]
+    [InlineData(60, 376.906, true)]
+    [InlineData(30, 360, true)]
+    [InlineData(90, 380, false)]
+    [InlineData(120, 388.453, false)]
+    public async Task Inside_a_sharp_corner_a_wall_that_comes_out_through_the_other_is_warned_of(double angle, double volume, bool warned)
+    {
+        var made = new[] { await Walls(1, "out", (10, 0), (0, 0), Turned(10, angle)), await Walls(1, "in", (10, 0), (0, 0), Turned(10, angle)) };
+        var inside = Assert.Single(made, m => !m.Said.Contains(ThickenedFaces.CornerOpen, StringComparison.Ordinal));
+        Assert.Equal(volume, inside.Made.Part.Volume, 2);
+        Assert.Equal(warned ? ThickenedFaces.CornerPast : "", inside.Said);
+        Assert.Equal(ThickenedFaces.CornerOpen, Assert.Single(made, m => m.Said.Contains(ThickenedFaces.CornerOpen, StringComparison.Ordinal)).Said);
+    }
+
+    // Faces a hair off tangent: drawn to three decimals, a line doesn't quite run on into its arc, and Kerf makes two solids.
+    [Theory]
+    [InlineData(0.0005)]
+    [InlineData(0.001)]
+    [InlineData(0.002)]
+    [InlineData(0)]
+    public async Task A_wall_that_nearly_runs_on_into_the_next_is_warned_of_where_it_comes_apart(double off)
+    {
+        var drawn = Sketch(string.Create(CultureInfo.InvariantCulture, $"line l (-20, {off}) (0, 0)\narc a (0, 10) (0, 0) (10, 10)\nfix l\nfix a"));
+        Node[] sheet = [drawn, Sections(At(drawn, 0), At(drawn, 20)), Lofted().Named("sheet")];
+        foreach (var direction in new[] { "out", "in" })
+        {
+            var made = await Last([.. sheet, Thicken(sheet[^1], 2, direction)]);
+            Assert.Equal(PartOf(made).Solids().Count > 1, made.Warnings.Any(w => w.Code == ThickenedFaces.CornerOpen));
+            Assert.True(off != 0 || PartOf(made).Solids().Count == 1);
+        }
+    }
+
+    [Theory]
+    [InlineData(0.004)]
+    [InlineData(0.0055)]
+    public async Task So_are_flat_walls_that_turn_by_a_hair(double angle)
+    {
+        var apart = 0;
+        foreach (var direction in new[] { "out", "in" })
+        {
+            var (made, said) = await Walls(2, direction, (-20, 0), (0, 0), Turned(20, angle));
+            apart += made.Part.Solids().Count - 1;
+            Assert.Equal(made.Part.Solids().Count > 1 ? ThickenedFaces.CornerOpen : "", said);
+        }
+
+        Assert.Equal(1, apart);
+    }
+
+    // Walls near each other whose thicknesses don't share a place are never said to: each volume is the walls' own.
+    [Theory]
+    [InlineData("half octagon", 2, 867.452)]
+    [InlineData("spiral", 1, 3740)]
+    [InlineData("spiral", 2, 7280)]
+    [InlineData("tip", 1, 2710)]
+    public async Task Walls_that_only_come_near_each_other_are_not_said_to_meet(string shape, double thickness, double volume)
+    {
+        (double, double)[] at = shape switch
+        {
+            "half octagon" => [.. Enumerable.Range(0, 6).Select(n => Turned(5 / (2 * Math.Sin(Math.PI / 8)), 45 * n))],
+            "spiral" => [(0, 0), (40, 0), (40, 30), (3, 30), (3, 3), (37, 3), (37, 27)],
+            _ => [(0, 0), (50, 0), (50, 30), (20, 30), (20, 1.5)],
+        };
+        var made = new[] { await Walls(thickness, "out", at), await Walls(thickness, "in", at) };
+        var inside = Assert.Single(made, m => m.Said == "");
+        Assert.Equal(volume, inside.Made.Part.Volume, 2);
+    }
+
+    // ----- Moved, turned and mirrored
+
+    // The side the view shows plain and Thicken's Out goes to, kept through each: thickened and then placed is placed and then
+    // thickened, by its volume and its box, on either side.
+    [Theory]
+    [InlineData("op.move")]
+    [InlineData("op.rotate")]
+    [InlineData("op.mirror")]
+    [InlineData("op.mirror twice")]
+    public async Task Placing_a_surface_keeps_which_side_is_out(string how)
+    {
+        foreach (var direction in new[] { "out", "in" })
+        {
+            foreach (var skin in new[] { Half(), Corner() })
+            {
+                Node[] Placed(Node of) => how switch
+                {
+                    "op.move" => [Node("op.move", ("shape", Ref(of)), ("by", Vector(5, -30, 7)))],
+                    "op.rotate" => [Node("op.rotate", ("shape", Ref(of)), ("axis", AxisOf("X")), ("angle", new Literal(new NumberValue(37, Dimension.Angle))))],
+                    _ => Mirrors(of, how.EndsWith("twice", StringComparison.Ordinal)),
+                };
+                static Node[] Mirrors(Node of, bool twice)
+                {
+                    var once = Node("op.mirror", ("shape", Ref(of)), ("plane", PlaneOf("YZ", 25)), ("result", Choice("new"))).Named("once");
+                    return twice ? [once, Node("op.mirror", ("shape", Ref(once)), ("plane", PlaneOf("XZ", -4)), ("result", Choice("new")))] : [once];
+                }
+
+                var placed = Placed(skin[^1]);
+                var surface = SurfaceOf(await Last([.. skin, .. placed]));
+                Assert.Empty(surface.Warnings);
+                var after = PartOf(await Last([.. skin, .. placed, Thicken(placed[^1], 1, direction)]));
+                var solid = Thicken(skin[^1], 1, direction).Named("solid");
+                var before = PartOf(await Last([.. skin, solid, .. Placed(solid)]));
+                Assert.Equal(before.Volume, after.Volume, 6);
+                Assert.Equal(before.Solids().Count, after.Solids().Count);
+                Assert.True((before.Bounds().Value.Minimum - after.Bounds().Value.Minimum).Magnitude < 1e-5, $"{how} {direction}");
+                Assert.True((before.Bounds().Value.Maximum - after.Bounds().Value.Maximum).Magnitude < 1e-5, $"{how} {direction}");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("join")]
+    [InlineData("cut")]
+    [InlineData("intersect")]
+    public async Task A_mirrored_surface_is_joined_to_nothing(string result)
+    {
+        var box = Node("part.box").Named("box");
+        var half = Half();
+        var error = ErrorOf(await Last([box, .. half, Node("op.mirror", ("shape", Ref(half[^1])), ("plane", PlaneOf("YZ", 25)), ("result", Choice(result)), ("target", Ref(box)))]));
+        Assert.Equal(Parameter.SurfaceNotTaken, error.Code);
+        Assert.Contains("New solid", error.Try, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_surface_mirrored_onto_itself_says_so()
+    {
+        var half = Half();
+        Assert.Equal(BuiltIn.MirrorSame, Assert.Single((await Last([.. half, Node("op.mirror", ("shape", Ref(half[^1])), ("plane", PlaneOf("YZ", 0)), ("result", Choice("new")))])).Warnings).Code);
+        Assert.Empty((await Last([.. half, Node("op.mirror", ("shape", Ref(half[^1])), ("plane", PlaneOf("XZ", 0)), ("result", Choice("new")))])).Warnings);
     }
 
     // ----- Split

@@ -29,7 +29,7 @@ public static class Guides
     public static Part? For(AppState s, NodeId node)
     {
         if (s.Graph.Find(node)?.Node is not { } n || n.Operation is not ("op.mirror" or "op.split" or "op.pattern-circle" or "op.pattern-line" or "op.pattern-path") ||
-            s.ResultOf(node) is not PartValue { Part: var made } result)
+            s.ResultOf(node) is not { } result || (result switch { PartValue p => (ModelShape)p.Part, SurfaceValue f => f.Shown, _ => null }) is not { } made)
         {
             return null;
         }
@@ -120,7 +120,7 @@ public static class Guides
         }
     }
 
-    private static Part? Make(AppState s, Node node, Part made)
+    private static Part? Make(AppState s, Node node, ModelShape made)
     {
         // Read through the box seam (C32): a part Kerf can't bound has no size to draw a guide by, so it has none (its refusal
         // is caught above), never a sheet 2e100 wide that would move the view's framing.

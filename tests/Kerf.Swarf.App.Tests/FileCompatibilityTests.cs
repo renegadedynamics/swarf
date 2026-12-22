@@ -1509,6 +1509,8 @@ public sealed class FileCompatibilityTests
             through = Through(At(arch, 0), At(arch, 20));
             var skin = N("op.surface-loft", ("sections", Ref(through))).WithName("skin");
             yield return ("surface-thickened", Graph.Of(arch, through, skin, N("op.thicken", ("faces", Ref(skin)), ("thickness", Mm(2)), ("direction", Choice("each-side")))));
+            var turned = N("op.mirror", ("shape", Ref(skin)), ("plane", new Literal(PlaneValue.Named("YZ")!)), ("result", Choice("new"))).WithName("other");
+            yield return ("surface-mirrored-and-thickened", Graph.Of(arch, through, skin, turned, N("op.thicken", ("faces", Ref(turned)), ("thickness", Mm(2)), ("direction", Choice("out")))));
 
             var slab = N("part.box", ("length", Mm(40)), ("width", Mm(40)), ("height", Mm(20)), ("align", Choice("centre")));
             through = Through(Edge(-30, -4), Edge(0, 5), Edge(30, -4));

@@ -13,18 +13,20 @@ namespace Kerf.Swarf.Core.Tests;
 /// A surface given to every input of every operation there is (step 13 of docs/kerf-features.md): refused by name, or one of
 /// the few written here. The list is written out so that an operation that comes to take one is a choice somebody made.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(45, "Every input there is, given a surface in the graph and in 90 programs compiled at once (22 December 2026).")]
 public sealed class SurfaceSweepTests(ITestOutputHelper output)
 {
-    // What takes a surface, and may: the two that work with one, and what only passes a value on, keeps it or counts it.
+    // What takes a surface, and may: the two that work with one, the three that place one, and what only passes a value on, keeps it or counts it.
     private static readonly string[] Taking =
     [
-        "op.split.plane", "op.thicken.faces",
+        "op.split.plane", "op.thicken.faces", "op.move.shape", "op.rotate.shape", "op.mirror.shape",
         "flow.if.from", "flow.repeat.from", "flow.switch.from", "flow.switch.value", "flow.until.from", "flow.while.from",
         "list.count.list", "list.push.item", "list.push.list", "value.is-error.value",
     ];
 
     // A sketch's own curves, given to its constraints and dimensions, are of any kind, and nothing outside the sketch goes there.
-    private static bool InSketch(Operation operation) =>
+    // Nor is there any code of what hands nothing on, a picture to draw over.
+    private static bool InSketch(Operation operation) => operation.HandsNothingOn ||
         operation.Id.StartsWith("constraint.", StringComparison.Ordinal) || operation.Id.StartsWith("dimension.", StringComparison.Ordinal) || operation.Id.StartsWith("geometry.", StringComparison.Ordinal);
 
     private static Node[] Sheet() => [Node("value.list").WithBlocks(Block.Of("items",
@@ -66,33 +68,70 @@ public sealed class SurfaceSweepTests(ITestOutputHelper output)
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
-    // The code a graph is exported as refuses too: it never makes a solid that passes a surface over. Where what is given can only be
-    // told as it runs (an item of a list, a group's shape), it is the code itself that must throw.
-    // (A selector node holds a selector, never another node's result; a selector of a surface is SurfaceTests'.)
+    // The code a graph is exported as refuses too, with the node's own code: it never makes a solid that passes a surface over, and
+    // never says something else is wrong. Where what is given can only be told as it runs (an item of a list, a branch's), it is
+    // the code itself that must throw. (A selector node holds a selector, never another node's result: the next test's.)
     [Theory]
     [InlineData("alone")]
     [InlineData("in a list")]
+    [InlineData("in a list in a list")]
     [InlineData("in a group")]
-    public void The_exported_code_of_every_input_of_shapes_refuses_it_too(string how)
+    [InlineData("an item of a mixed list")]
+    [InlineData("through a function")]
+    public async Task The_exported_code_of_every_input_of_shapes_refuses_it_by_the_same_code(string how) =>
+        await Alike(Cases(how).Where(c => !InSketch(c.Operation) && !BuiltIn.IsSelectorNode(c.Operation.Id) && Shapes.Contains(c.Parameter.Kind)).Select(c => ($"{c.Operation.Id}.{c.Parameter.Name}", c.Node, c.Graph)));
+
+    // Edges or faces selected of a surface, written in the input itself, wherever a selection goes.
+    [Theory]
+    [InlineData("alone")]
+    [InlineData("an item of a mixed list")]
+    [InlineData("through a function")]
+    [InlineData("in a group")]
+    public async Task Every_input_a_selection_goes_in_refuses_one_of_a_surface_in_the_code_as_in_the_graph(string how) =>
+        await Alike(Registry.Default.All.Where(o => !InSketch(o)).SelectMany(o => o.Parameters.Where(p => p.Kind is ValueKind.Edges or ValueKind.Faces or ValueKind.Curve or ValueKind.Plane or ValueKind.Axis).Select(p => (o, p)))
+            .Select(c => (Name: $"{c.o.Id}.{c.p.Name}", Case: Case(c.o, c.p, how, of => Select(c.p.Kind is ValueKind.Faces or ValueKind.Plane ? "select.faces" : "select.edges", of))))
+            .Select(c => (c.Name, c.Case.Node, c.Case.Graph)));
+
+    // The same with no rule chosen yet, when a Fillet gives its solid as it is: a surface is no solid to give.
+    [Theory]
+    [InlineData("alone")]
+    [InlineData("an item of a mixed list")]
+    [InlineData("in a group")]
+    public async Task So_does_one_with_no_rule_chosen_yet(string how) =>
+        await Alike(Registry.Default.All.Where(o => !InSketch(o)).SelectMany(o => o.Parameters.Where(p => p.Lead && p.Kind is (ValueKind.Edges or ValueKind.Faces) && !BuiltIn.IsSelectorNode(o.Id)).Select(p => (o, p)))
+            .Select(c => (Name: $"{c.o.Id}.{c.p.Name}", Case: Case(c.o, c.p, how, of => Select(c.p.Kind is ValueKind.Faces ? "select.faces" : "select.edges", of, null))))
+            .Select(c => (c.Name, c.Case.Node, c.Case.Graph)));
+
+    private static readonly ValueKind[] Shapes = [ValueKind.Part, ValueKind.Sketch, ValueKind.List, ValueKind.Curve, ValueKind.Faces, ValueKind.Edges, ValueKind.Mesh, ValueKind.Plane, ValueKind.Axis];
+
+    private async Task Alike(IEnumerable<(string Name, Node Node, Graph Graph)> cases)
     {
-        var (names, programs) = (new List<string>(), new List<string>());
-        foreach (var (operation, parameter, _, graph) in Cases(how).Where(c => !InSketch(c.Operation) && !BuiltIn.IsSelectorNode(c.Operation.Id) && c.Parameter.Kind is ValueKind.Part or ValueKind.Sketch or ValueKind.List or ValueKind.Curve or ValueKind.Faces or ValueKind.Edges or ValueKind.Mesh))
+        var (names, programs, wrong) = (new List<string>(), new List<string>(), new List<string>());
+        foreach (var (name, node, graph) in cases)
         {
+            var value = (await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[node.Id];
+            if (value is not ErrorValue { Code: Parameter.SurfaceNotTaken })
+            {
+                wrong.Add($"{name}: the graph doesn't refuse it by name: {(value is ErrorValue e ? $"{e.Code} {e.Message}" : value.Summary)}");
+            }
+
             try
             {
                 programs.Add(Export.CSharpExport.Export(graph));
-                names.Add($"{operation.Id}.{parameter.Name}");
+                names.Add(name);
             }
-            catch (Export.ExportException)
+            catch (Export.ExportException e)
             {
                 // Refused before there is any code.
+                output.WriteLine($"{name}: no code: {e.Message}");
             }
         }
 
         var built = ExportSweep.Build(programs);
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{programs.Count} programs"));
         Assert.NotEmpty(built);
-        var wrong = names.Zip(built).Where(b => b.Second is not Exception || b.Second is InvalidProgramException).Select(b => $"{b.First}: {(b.Second is InvalidProgramException e ? e.Message : b.Second?.GetType().Name)}").ToList();
+        wrong.AddRange(names.Zip(built).Where(b => b.Second is not Exception thrown || ExportSweep.CodeOf(thrown) != Parameter.SurfaceNotTaken)
+            .Select(b => $"{b.First}: {(b.Second is Exception e ? $"{ExportSweep.CodeOf(e)} {e.GetType().Name} {e.Message}" : b.Second?.GetType().Name)}"));
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
     }
 
@@ -103,35 +142,64 @@ public sealed class SurfaceSweepTests(ITestOutputHelper output)
         {
             foreach (var parameter in operation.Parameters.Where(p => !p.TakesSurface))
             {
-                var through = Sheet()[0];
-                var surface = Node("op.surface-loft", ("sections", Ref(through))).Named("skin");
-                Node[] given = how switch
-                {
-                    "alone" => [surface],
-                    "in a list" => [Node("value.list").WithBlocks(Block.Of("items", surface))],
-                    "in a list in a list" => [Node("value.list").WithBlocks(Block.Of("items", Node("value.list").WithBlocks(Block.Of("items", surface))))],
-                    _ => [Node("value.group").WithBlocks(Block.Of("nodes", through, surface))],
-                };
-                var box = Box(5, 5, 5);
-                var sketch = Rect(5, 5);
-                var points = Node("value.list").WithBlocks(Block.Of("items", Node("value.vector"), Node("value.vector", ("x", Mm(5)))));
-                var before = new List<Node> { box, sketch, points };
-                before.AddRange(how == "in a group" ? given : [through, .. given]);
-                var arguments = new Dictionary<string, Argument>(StringComparer.Ordinal);
-                Used(operation, parameter, arguments);
-                foreach (var other in operation.Parameters.Where(p => p != parameter && !p.HasDefault && !p.Optional && !arguments.ContainsKey(p.Name)))
-                {
-                    if (Filling(other, box, sketch, points) is { } filling)
-                    {
-                        arguments[other.Name] = filling;
-                    }
-                }
-
-                arguments[parameter.Name] = Ref(given[^1]);
-                var node = Node(operation.Id, [.. arguments.Select(a => (a.Key, a.Value))]);
-                yield return (operation, parameter, node, Graph.Of([.. before, node]) with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList() });
+                var made = Case(operation, parameter, how);
+                yield return (operation, parameter, made.Node, made.Graph);
             }
         }
+    }
+
+    private static (Node Node, Graph Graph) Case(Operation operation, Parameter parameter, string how, Func<Argument, Argument>? selected = null)
+    {
+        var through = Sheet()[0];
+        var surface = Node("op.surface-loft", ("sections", Ref(through))).Named("skin");
+        var functions = new List<Function>();
+        Argument? reached = null;
+        Node[] given;
+        switch (how)
+        {
+            case "alone":
+                given = [surface];
+                break;
+            case "in a list":
+                given = [Node("value.list").WithBlocks(Block.Of("items", surface))];
+                break;
+            case "in a list in a list":
+                given = [Node("value.list").WithBlocks(Block.Of("items", Node("value.list").WithBlocks(Block.Of("items", surface))))];
+                break;
+            case "an item of a mixed list":
+                given = [Node("value.list").WithBlocks(Block.Of("items", Box(2, 2, 2), surface))];
+                reached = new PathReference(Ref(given[0]), SchematiqList.Create<PathStep>(new IndexStep(1)));
+                break;
+            case "through a function":
+                // Handed straight on by a function whose input is anything, so the code can't tell what comes out.
+                var hand = Node("flow.if", ("condition", new Literal(new BooleanValue(true))), ("from", new Input("x"))).WithBlocks(Block.Of("then"), Block.Of("else"));
+                functions.Add(new Function("fn.hand-on", "Hand on", SchematiqList.Create(new FunctionInput("x", ValueKind.Any)), SchematiqList.Create(hand)));
+                given = [surface, Node("fn.hand-on", ("x", Ref(surface)))];
+                break;
+            default:
+                given = [Node("value.group").WithBlocks(Block.Of("nodes", through, surface))];
+                break;
+        }
+
+        var box = Box(5, 5, 5);
+        var sketch = Rect(5, 5);
+        var points = Node("value.list").WithBlocks(Block.Of("items", Node("value.vector"), Node("value.vector", ("x", Mm(5)))));
+        var before = new List<Node> { box, sketch, points };
+        before.AddRange(how == "in a group" ? given : [through, .. given]);
+        var arguments = new Dictionary<string, Argument>(StringComparer.Ordinal);
+        Used(operation, parameter, arguments);
+        foreach (var other in operation.Parameters.Where(p => p != parameter && !p.HasDefault && !p.Optional && !arguments.ContainsKey(p.Name)))
+        {
+            if (Filling(other, box, sketch, points) is { } filling)
+            {
+                arguments[other.Name] = filling;
+            }
+        }
+
+        reached ??= Ref(given[^1]);
+        arguments[parameter.Name] = selected is null ? reached : selected(reached);
+        var node = Node(operation.Id, [.. arguments.Select(a => (a.Key, a.Value))]);
+        return (node, Graph.Of([.. before, node]) with { Tables = TableLibrary.Swarf.Shipped.ToSchematiqList(), Functions = functions.ToSchematiqList() });
     }
 
     // The choices set so that the input is used at all.

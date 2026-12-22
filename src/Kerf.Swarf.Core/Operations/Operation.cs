@@ -208,6 +208,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// </summary>
     public bool OfSolid { get; init; }
 
+    /// <summary>For edges or faces: the operation needs the shape they are of as well, a solid or a sketch, so the export
+    /// gives it (<see cref="ExportInputs.Of"/>): a Thicken judges a corner by the faces beside those picked.</summary>
+    public bool WithShape { get; init; }
+
     /// <summary>
     /// For edges or faces: the name of another selection parameter whose shape this one's may not be made from (Place
     /// against's Against, apart from its Face): a part placed against a part made from itself would be two parts each
@@ -502,8 +506,17 @@ public sealed class Operation
             return Output;
         }
 
+        // Joined to a target, cut from it or intersected with it, it is a solid whatever it was made from (a Mirror).
+        if (Chain.Combining is { } combining && Parameter(combining) is { Kind: ValueKind.Part, OnlyWhen: { } when } target &&
+            arguments.GetValueOrDefault(when.Choice) is Literal && Uses(target, arguments))
+        {
+            return ValueKind.Part;
+        }
+
         var given = arguments.TryGetValue(follows, out var argument) ? kindOf(argument) : ValueKind.Any;
-        return Makes.Contains(given) ? given : ValueKind.Any;
+        return Makes.Contains(given) ? given
+            : given == ValueKind.Mesh && Parameter(follows) is { MeshAsSolid: true } ? ValueKind.Part // taken as the solid it bounds
+            : ValueKind.Any;
     }
 
     /// <summary>Its lead and its base (D1 of docs/format-4.md), or that it has none: required, so an operation can't be
@@ -633,11 +646,12 @@ public sealed class Inputs(IReadOnlyDictionary<string, Value> values)
     public Part Part(string name) => ((PartValue)this[name]).Part;
     public Sketch Sketch(string name) => ((SketchValue)this[name]).Sketch;
 
-    /// <summary>A solid or a sketch, for what works on either (selectors).</summary>
+    /// <summary>A solid, a sketch or a surface, for what works on any of them.</summary>
     public ModelShape Shape(string name) => this[name] switch
     {
         PartValue p => p.Part,
         SketchValue s => s.Sketch,
+        SurfaceValue s => s.Shown,
         var v => throw new InvalidCastException($"{name} is {v.Kind}, not a shape."),
     };
     public CurveValue CurveOf(string name) => (CurveValue)this[name];
@@ -670,6 +684,9 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
     /// <summary>The solid a selection given for an input was selected of, as C# (D4 of docs/format-4.md): Kerf's Fillet
     /// takes the solid and its edges, and the graph's fillet takes only the edges, which know their solid.</summary>
     public string Of(string name) => shapes is not null && shapes.TryGetValue(name, out var e) ? e : throw new KeyNotFoundException($"No shape for the input {name}.");
+
+    /// <summary>The same, or "null" where the input is no selection as far as the exporter can tell.</summary>
+    public string OfOrNull(string name) => shapes?.GetValueOrDefault(name) ?? "null";
 
     /// <summary>An input given as a literal (or its default), as a value rather than C#; null if it comes from a node.</summary>
     public Value? Literal(string name) => literals?.GetValueOrDefault(name);

@@ -19,10 +19,10 @@ public static partial class BuiltIn
         Id = "op.mirror", DisplayName = "Mirror", Category = "Patterns", Icon = "split", NameStem = "mirrored", Copies = true,
         Documentation = "A solid mirrored about a plane: YZ (across X), XZ (across Y), XY (across Z), a flat face, so a part mirrors about its own " +
                         "side, or a plane node: one midway between two faces, a sketch's plane, a plane moved along its normal. Joined to the solid " +
-                        "by default, so half a part becomes the whole. " + Normals,
+                        "by default, so half a part becomes the whole. A surface is mirrored on its own (Result: New solid), its plain side the mirror image of its plain side. " + Normals,
         Parameters =
         [
-            Solid("shape", "Shape") with { Verb = "mirror", Documentation = "The solid to mirror (a mesh is taken as its solid).", MeshAsSolid = true },
+            Solid("shape", "Shape") with { Verb = "mirror", Documentation = "The solid or the surface to mirror (a mesh is taken as its solid).", MeshAsSolid = true, AlsoAccepts = [ValueKind.Surface] },
             PlaneInput("plane", "Plane", "YZ") with
             {
                 Documentation = "The plane it's mirrored about: a standard plane (YZ mirrors across X, XZ across Y, XY across Z), moved along its " +
@@ -30,10 +30,16 @@ public static partial class BuiltIn
             },
             .. Combining("mirror"),
         ],
-        Output = ValueKind.Part,
+        Output = ValueKind.Any,
+        OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape").OrCarriesOn("target"),
         Evaluate = i =>
         {
+            if (i["shape"] is SurfaceValue surface)
+            {
+                return MirroredSurface(surface, i.Plane("plane"), i.Choice("result"));
+            }
+
             var (shape, plane) = (i.Part("shape"), i.Plane("plane"));
             var mirrored = Kerf.Modeling.Operations.Mirror(shape, plane);
             var result = Combined(i, "mirror", mirrored);
@@ -91,10 +97,27 @@ public static partial class BuiltIn
                 }
                 : result;
         },
-        Export = e => Combined(e, "mirror", $"Mirror({e["shape"]}, {e["plane"]})"),
+        // What may be a surface, or is one, is mirrored by a rule of its own, which refuses to join one to anything.
+        Export = e => e.Kind("shape") is ValueKind.Part ? Combined(e, "mirror", $"Mirror({e["shape"]}, {e["plane"]})")
+            : (e.Literal("result") as ChoiceValue)?.Choice is "join" or "cut" or "intersect"
+                ? Combined(e, "mirror", $"Mirror(Surfaces.Solid({e["shape"]}), {e["plane"]})")
+                : $"Surfaces.Mirrored({e["shape"]}, {e["plane"]})",
         Rigid = ("shape", i => i.Choice("result") == NewSolid && i.Plane("plane") is var p
             ? RigidTransform.Reflection((p.Origin.X, p.Origin.Y, p.Origin.Z), (p.ZDirection.X, p.ZDirection.Y, p.ZDirection.Z)) : null),
     };
+
+    // A surface mirrored, on its own: it has nothing to join. Kerf mirrors which way each face faces with the face, so what Out
+    // is of the mirror is the mirror image of what it was.
+    private static Value MirroredSurface(SurfaceValue surface, Frame3D plane, string result)
+    {
+        if (result != NewSolid)
+        {
+            return Refusal(Surfaces.NotCombined());
+        }
+
+        var made = SurfaceValue.From(surface.Shown.Mirrored(plane).Shells()[0]);
+        return Surfaces.LiesOn(made.Shown, surface.Shown) ? made with { Warnings = [new Notice(MirrorSame, Surfaces.MirrorSaid) { Try = "Mirror it about a plane beside it, or along its edge." }] } : made;
+    }
 
     /// <summary>The warning of a mirror that lands on the solid it mirrors, so changes nothing.</summary>
     public const string MirrorSame = "swarf.mirror-same";
