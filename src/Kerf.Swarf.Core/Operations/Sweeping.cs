@@ -301,9 +301,10 @@ public static class Sweeping
         return at;
     }
 
-    // How far a point in a face's plane is outside its outline; 0 within it, a hole in it or not.
+    // How far a point in a face's plane is outside its outline; 0 within it, a hole in it or not. Only a warning hangs on it, so
+    // the distance found does, proved the least or not.
     private static double Outside(Face face, Point3D point) =>
-        Warned.Value(Kerf.Measurement.MeasureOperations.Distance(Kerf.Construction.ShapeFactory.VertexAt(point), Filled(Warned.Value(face.OuterWire())))).Value;
+        Checks.Measured(Kerf.Construction.ShapeFactory.VertexAt(point), Filled(Warned.Value(face.OuterWire()))).Found;
 
     private static Face Filled(Wire outline) => Warned.Value(Kerf.Construction.ShapeFactory.FromWire(outline, planarOnly: true, fix: true));
 
