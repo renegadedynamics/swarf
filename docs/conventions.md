@@ -9597,7 +9597,7 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   the curve isn't one a sweep takes; so Swarf gives Kerf the way there that makes the end free: three times the chord, less
   how fast the curve leaves the given end, which is asked of Kerf. (It was taken to leave at the chord's length, which Kerf
   does only along an axis, so the end was straight only for some ways.)
-- **Known fault, Kerf's:** how far a spline given a way bulges depends on how it lies to the model's axes (Kerf request 84). It
+- **Known fault, Kerf's:** how far a spline given a way bulges depends on how it lies to the model's axes (Kerf request 102). It
   goes through its points along its ways, but the same curve turned 20° isn't the same shape.
 - **A Sweep starts where the curve says,** in Kerf's wire too: joined in the curve's own order, not as Kerf's joining finds
   its edges, which starts a cut rim at its seam.

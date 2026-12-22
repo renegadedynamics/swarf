@@ -733,12 +733,12 @@ public static class SpaceCurves
     /// of its edges); a sketch's open curves or edges, joined in any order. Every wire they make.</summary>
     public static System.Collections.Generic.IReadOnlyList<Wire> Path(object given)
     {
-        if (given is System.Collections.Generic.IEnumerable<Curve> curves && Kerf.Construction.ShapeFactory.FromEdges(curves.SelectMany(c => c.Edges())).TryGetValue(out var ordered))
+        if (given is System.Collections.Generic.IEnumerable<Curve> curves && Warned.Kept(Kerf.Construction.ShapeFactory.FromEdges(curves.SelectMany(c => c.Edges()))).TryGetValue(out var ordered))
         {
             return [ordered];
         }
 
-        return [.. ConnectEdges((System.Collections.Generic.IEnumerable<IShape1D>)given).Value];
+        return [.. Warned.Kept(ConnectEdges((System.Collections.Generic.IEnumerable<IShape1D>)given)).Value];
     }
 
     /// <summary>A straight line from one point to another.</summary>
@@ -827,7 +827,7 @@ public static class SpaceCurves
             // Between two points with one end given a way, the free end takes the way that leaves the curve straight there, as a
             // free end of more points does: said to Kerf, which would stop dead at that end instead, with no way to sweep along.
             // It is worked out from how fast Kerf leaves the given end, which depends on more than the way (docs/kerf-requests.md,
-            // 84): so Kerf is asked first, with the free end along the chord, which doesn't change the given one.
+            // 102): so Kerf is asked first, with the free end along the chord, which doesn't change the given one.
             var (given, free) = leaves.HasValue ? (0, 1) : (1, 0);
             var chord = at[1] - at[0];
             through[free] = new SplinePoint(at[free]).With(new SplineTangent.Along(chord));

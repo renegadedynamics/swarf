@@ -617,7 +617,7 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
-### 84. A spline given a tangent changes shape when it is turned (a bug)
+### 102. A spline given a tangent changes shape when it is turned (a bug)
 
 - **What:** scale a `SplineTangent.Along` by lengths, so that `Spline.Make` of points and directions turned together is the
   same curve turned. Kerf 0.12.1 seems to scale the direction by the sums of its parts, |x| + |y| + |z|, not by its length.
