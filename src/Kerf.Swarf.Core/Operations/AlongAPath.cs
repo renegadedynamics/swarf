@@ -233,6 +233,13 @@ public static class AlongAPath
                 "Give curves or edges that join end to end, with no gaps between them.");
         }
 
+        // A closed curve the maker gave a start starts there and runs as it runs, wherever the solid is: joined in its own order, as
+        // Kerf's joining may start it at any of its edges. (An open one already starts at its first curve.)
+        if (curves[0] is SpaceCurves.StartsHere && wires[0].StartPoint().DistanceTo(wires[0].EndPoint()) < Near)
+        {
+            return new Run(Warned.Kept(Kerf.Construction.ShapeFactory.FromEdges(curves.SelectMany(c => c.Edges()))).Value, 0, reverse ? -1 : 1, true);
+        }
+
         return Started(wires[0], picked ? null : curves[0], near, reverse);
     }
 
@@ -265,6 +272,7 @@ public static class AlongAPath
     /// Where a path's run starts and which way it goes, continuous in where the solid is, so moving it a hair moves the
     /// copies a hair, never round the path:
     /// <list type="bullet">
+    /// <item>A closed curve whose start the maker gave never comes here: it starts there (<see cref="PathOf"/>).</item>
     /// <item>A <b>closed</b> path, a sketch's or picked edges alike, starts at its point nearest the solid copied (the middle
     /// of its box), so the first copy is the solid where it stands and each keeps the solid's own offset from the path (a
     /// pin on a plate's edge, patterned round the edge, stays on it); it runs anticlockwise seen from its normal's tip,

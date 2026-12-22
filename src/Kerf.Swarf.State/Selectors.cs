@@ -161,11 +161,23 @@ public static class Selectors
     /// no such shape above it: there is nothing to select of, so there is no selector to make, and the input says what
     /// it needs.
     /// </summary>
-    public static Selector? New(AppState s, Registry registry, NodeId node, Parameter parameter) =>
-        s.Graph.Find(node) is { } place &&
-        Chains.Above(s.Graph, registry, Spot.Above(place)).FirstOrDefault(c => Takes(s.Graph, registry, place.Node, parameter, c.Gives)) is { } shape
+    public static Selector? New(AppState s, Registry registry, NodeId node, Parameter parameter)
+    {
+        if (s.Graph.Find(node) is not { } place)
+        {
+            return null;
+        }
+
+        // A corner of a curve of picked edges is on the shape they are of, however near another is.
+        if (parameter.CornerOf is { } curve && In(place.Node, curve) is { Of: not Missing } its)
+        {
+            return Make(Selects.Edges, null, its.Of);
+        }
+
+        return Chains.Above(s.Graph, registry, Spot.Above(place)).FirstOrDefault(c => Takes(s.Graph, registry, place.Node, parameter, c.Gives)) is { } shape
             ? Make(Selecting(parameter.Kind is ValueKind.Edges or ValueKind.Faces ? parameter.Kind : parameter.AlsoAccepts.Contains(ValueKind.Edges) ? ValueKind.Edges : ValueKind.Faces), null, shape.Reference) // no rule chosen for the maker (D7): the editor offers some; an Extrude's profile selects faces (D12)
             : null;
+    }
 
     /// <summary>
     /// Whether a selector written into one of a node's inputs may select of a shape of a kind: a solid always; a

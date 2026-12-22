@@ -1122,6 +1122,7 @@ public static class CSharpExport
                 "sketch.chamfer-corners" or "sketch.hull" or "sketch.line-to-shape" => Of("sketch"),
                 "sketch.full-round" => Of("edge"),
                 "select.edges" => Of("select"),
+                "curve.of-edges" => Of("edges"), // a curve's: the sketch it was taken from's, for text along it
                 "sketch.round-corners" or "sketch.name-point" or "sketch.regions" => Of(operation.Id == "sketch.regions" ? "curves" : "sketch"),
                 "op.offset" => Of("shape"),
                 "op.join" or "op.cut" or "op.intersect" => Of("target") is { } f && Of("tool") is { } t ? $"OnePlane({f}, {t})" : null,
