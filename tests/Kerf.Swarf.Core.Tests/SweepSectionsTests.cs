@@ -1,3 +1,4 @@
+using System.Reflection;
 using Schematiq.Collections;
 using Kerf.Geometry;
 using Kerf.Modeling;
@@ -38,8 +39,14 @@ public sealed class SweepSectionsTests
             Assert.Equal(1, part.Part.Volume / volume, 4);
         }
 
-        var exported = Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(graph)));
+        var code = ExportTests.Compile(CSharpExport.Export(graph));
+        var build = code.GetType("Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
+        var exported = Assert.IsAssignableFrom<Part>(build.Invoke(null, BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null));
         Assert.Equal(part.Part.Volume, exported.Volume, 9);
+        // The sweep's own warnings, word for word.
+        var said = code.GetTypes().FirstOrDefault(t => t.Name == "Warned")?.GetProperty("Said")!.GetValue(null) as System.Collections.IEnumerable;
+        var words = said?.Cast<object>().Select(w => $"{w.GetType().GetProperty("Code")!.GetValue(w)}: {w.GetType().GetProperty("Said")!.GetValue(w)}") ?? [];
+        Assert.Equal(part.Warnings.Where(w => w.Code.StartsWith("swarf.sweep", StringComparison.Ordinal)).Select(w => $"{w.Code}: {w.Message}"), words.Where(w => w.StartsWith("swarf.sweep", StringComparison.Ordinal)));
         return part;
     }
 
@@ -235,8 +242,26 @@ public sealed class SweepSectionsTests
         var (path, first) = (Straight(), Disc(5));
         var wild = Listed(Disc(5), Disc(5), Disc(1), Disc(5), Disc(5));
         var made = await Made(double.NaN, path, first, wild, Swept(path, first, ("sections", Ref(wild))));
-        Assert.Contains(made.Warnings, w => w.Code == "swarf.sweep-strays" && w.Message.StartsWith("Between sections 5 and 6 the sweep swells to 16.8", StringComparison.Ordinal));
+        Assert.Contains(made.Warnings, w => w.Code == "swarf.sweep-strays" && w.Message.StartsWith("Between sections 5 and 6 the sweep swells to 16.9 mm thick", StringComparison.Ordinal));
         Assert.True(made.Part.Bounds().Value.Maximum.X > 6);
+    }
+
+    // Round is round however it is turned: a pipe left where it is isn't drawn in as the rail turns.
+    [Theory]
+    [InlineData(30)]
+    [InlineData(45)]
+    [InlineData(100)]
+    public void A_round_section_left_where_it_is_isnt_twisted_by_a_rail(double rail)
+    {
+        var path = SpaceCurves.Path(new Curve[] { new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30)) }).Single();
+        var pipe = new Sketch(new Circle(5).Faces()).Subtract(new Sketch(new Circle(3).Faces())).Value;
+        object[] rest = [.. new[] { 15, 30 }.Select(z => (object)(Kerf.Topology.Placement.Translation(new Vector3D(0, 0, z)) * pipe))];
+        foreach (var further in new[] { rest, rest[1..] })
+        {
+            var made = Sweeping.Through(path, pipe, further, false, new Curve[] { new Helix(30 * 360 / rail, 30, 10) }, null, SweepCorners.Round);
+            Assert.Empty(made.Doubts);
+            Assert.Equal(1, made.Part.Volume / (30 * 16 * Math.PI), 4);
+        }
     }
 
     // What a maker would see, not how far from the path it reaches: a strip's thickness, a bar off to one side of the path, a hole.
@@ -251,20 +276,108 @@ public sealed class SweepSectionsTests
         }
 
         var strip = await Said(Straight(), Rect(40, 6), [], Rect(40, 6), Rect(40, 1), Rect(40, 1), Rect(40, 6));
-        Assert.Contains("Between sections 1 and 2 the sweep swells to 7.64 mm thick", strip, StringComparison.Ordinal);
+        Assert.Contains("Between sections 1 and 2 the sweep swells to 7.67 mm thick", strip, StringComparison.Ordinal);
         Assert.Contains("Between sections 3 and 4 the sweep pinches in to 0.14 mm thick", strip, StringComparison.Ordinal);
 
         Node Off(Node disc) => Node("op.move", ("shape", Ref(disc)), ("by", Vector(30, 0, 0)));
         var (five, three) = (Disc(5), Disc(3));
-        Assert.Contains("swells to 12.23 mm wide", await Said(Straight(), Off(five), [five, three], Off(five), Off(three), Off(five), Off(five)), StringComparison.Ordinal);
+        Assert.Contains("swells to 12.2 mm thick", await Said(Straight(), Off(five), [five, three], Off(five), Off(three), Off(five), Off(five)), StringComparison.Ordinal);
 
         var (slab, tall, low) = (Rect(40, 20), Rect(30, 8), Rect(30, 3));
         Node With(Node hole) => Holed(slab, hole);
-        Assert.Contains("its hole swells to 10.79 mm thick", await Said(Straight(), With(tall), [slab, tall, low], With(tall), With(low), With(tall), With(tall)), StringComparison.Ordinal);
+        Assert.Contains("its hole swells to 10.8 mm across", await Said(Straight(), With(tall), [slab, tall, low], With(tall), With(low), With(tall), With(tall)), StringComparison.Ordinal);
 
         // Unlike shapes blended draw in or fill out half-way, and that is what was asked for.
         Assert.Equal("", await Said(Straight(), Rect(20, 20), [], Disc(10), Rect(20, 20)));
         Assert.Equal("", await Said(Straight(), Rect(20, 4), [], Rect(4, 20)));
+    }
+
+    // A thin web or wall is lost in the size of the whole: it is measured where it is, in the node and in the exported C#.
+    [Fact]
+    public async Task A_web_or_a_wall_that_nearly_vanishes_between_its_sections_is_said()
+    {
+        static Node Beam(double web) => Sketch(FormattableString.Invariant($"""
+            line a (-20, -20) (20, -20)
+            line b (20, -20) (20, -16)
+            line c (20, -16) ({web / 2}, -16)
+            line d ({web / 2}, -16) ({web / 2}, 16)
+            line e ({web / 2}, 16) (20, 16)
+            line f (20, 16) (20, 20)
+            line g (20, 20) (-20, 20)
+            line h (-20, 20) (-20, 16)
+            line i (-20, 16) ({-web / 2}, 16)
+            line j ({-web / 2}, 16) ({-web / 2}, -16)
+            line k ({-web / 2}, -16) (-20, -16)
+            line l (-20, -16) (-20, -20)
+            """));
+        async Task<List<string>> Said(Node[] before, params Node[] sections)
+        {
+            var (path, list) = (Straight(), Listed(sections[1..]));
+            var made = await Made(double.NaN, [path, .. before, sections[0], list, Swept(path, sections[0], ("sections", Ref(list)))]);
+            return [.. made.Warnings.Where(w => w.Code == "swarf.sweep-strays").Select(w => w.Message)];
+        }
+
+        // Between sections of 0.5 mm the web comes down to 0.07.
+        var beam = await Said([], [.. new[] { 3, 3, 0.5, 0.5, 3 }.Select(Beam)]);
+        Assert.Equal(2, beam.Count);
+        Assert.StartsWith("Between sections 1 and 2 the sweep swells to 3.83 mm thick", beam[0], StringComparison.Ordinal);
+        Assert.StartsWith("Between sections 3 and 4 the sweep pinches in to 0.07 mm thick near (0, ", beam[1], StringComparison.Ordinal);
+        Assert.EndsWith("where they give at least 0.5: it runs in one smooth curve through every section.", beam[1], StringComparison.Ordinal);
+
+        // One hole, off centre by 4, 4, 2.5, 4 and 4, in a square of 40: 1 mm of wall beside it at the least, and 0.16 made.
+        var (square, bore) = (Rect(40, 40), Rect(30, 30));
+        async Task<List<string>> Beside(params double[] offs)
+        {
+            var moved = offs.Select(x => Node("op.move", ("shape", Ref(bore)), ("by", Vector(x, 0, 0)))).ToArray();
+            var plates = moved.Select(m => Holed(square, m)).ToArray();
+            return await Said([square, bore, .. moved], plates);
+        }
+
+        var wall = await Beside(4, 4, 2.5, 4, 4);
+        foreach (var between in new[] { "1 and 2", "4 and 5" })
+        {
+            Assert.Contains(wall, m => m.StartsWith($"Between sections {between} the sweep pinches in to 0.16 mm thick near (19.9", StringComparison.Ordinal) && m.Contains("at least 1:", StringComparison.Ordinal));
+        }
+
+        // Thin but steady is what was drawn.
+        Assert.Empty(await Said([], [.. new[] { 0.5, 0.5, 0.5, 0.5 }.Select(Beam)]));
+        Assert.Empty(await Said([], [.. new[] { 0.5, 1, 1.5 }.Select(Beam)]));
+        Assert.Empty(await Beside(4, 4, 4));
+    }
+
+    [Theory]
+    [InlineData(9, 4)]
+    [InlineData(10, 2)]
+    [InlineData(20, 1)]
+    public void A_slim_ellipse_is_measured(double wide, double deep)
+    {
+        var path = SpaceCurves.Path(new Curve[] { new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30)) }).Single();
+        Sketch Oval(double b) => new(new Ellipse(wide, b).Faces());
+        Sweeping.Swept Of(params double[] deeps) => Sweeping.Through(path, Oval(deeps[0]), deeps[1..].Select(b => (object)Oval(b)).ToArray(), true, null, null, SweepCorners.Round);
+        Assert.Empty(Of(deep, deep, deep).Doubts);
+        // As the strip that goes 6, 6, 1, 1, 6: 0.14 for 1, so a seventh of its thickness.
+        var least = Assert.Single(Of(deep, deep, deep / 6, deep / 6, deep).Doubts, d => d.Said.Contains("pinches", StringComparison.Ordinal));
+        Assert.StartsWith("Between sections 3 and 4", least.Said, StringComparison.Ordinal);
+        Assert.DoesNotContain(Of(deep, deep, deep / 6, deep / 6, deep).Doubts, d => d.Said.Contains("couldn't be measured", StringComparison.Ordinal));
+    }
+
+    // Where it is, with a rail that turns the profile: a section drawn unturned is twisted back to, its holes to one another's places.
+    [Theory]
+    [InlineData(90, false, true)]
+    [InlineData(90, true, false)]
+    [InlineData(360, false, false)]
+    public void A_section_left_where_it_is_and_not_turned_as_the_rail_turns_is_warned_of(double rail, bool turned, bool said)
+    {
+        var plate = new[] { (R: 3.0, X: 5.0, Y: 5.0), (2, -6, 6), (1, 6, -6), (1.5, -6, -6) }.Aggregate(new Sketch(new Rectangle(20, 20).Faces()), (s, h) =>
+            s.Subtract(Kerf.Topology.Placement.Translation(new Vector3D(h.X, h.Y, 0)) * new Sketch(new Circle(h.R).Faces())).Value);
+        var path = SpaceCurves.Path(new Curve[] { new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 30)) }).Single();
+        foreach (var (profile, unlike) in new[] { (plate, true), (new Sketch(new Rectangle(6, 4).Faces()), true), (new Sketch(new Circle(5).Faces()), false) })
+        {
+            var last = Kerf.Topology.Placement.Translation(new Vector3D(0, 0, 30)) *
+                       (Kerf.Topology.Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(turned ? rail : 0)) * profile);
+            var made = Sweeping.Through(path, profile, new object[] { last }, false, new Curve[] { new Helix(30 * 360 / rail, 30, 10) }, null, SweepCorners.Round);
+            Assert.Equal(said && unlike, made.Doubts.Any(d => d.Code == "swarf.sweep-section-unturned" && d.Said.Contains("90° between them", StringComparison.Ordinal)));
+        }
     }
 
     [Fact]
