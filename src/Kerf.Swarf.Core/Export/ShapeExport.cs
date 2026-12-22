@@ -84,6 +84,9 @@ public sealed class ShapeExportException(string message, string code) : Exceptio
 /// <summary>How far an export has got: the body being meshed, of how many, by name where it has one.</summary>
 public sealed record ExportProgress(int Body, int Of, string? Name);
 
+/// <summary>A shape written beside an export's bodies that is no body (a surface, a sketch, a curve), by the name messages give it.</summary>
+public sealed record ExportBeside(string Name, ModelShape Shape);
+
 /// <summary>
 /// What an export writes: a node's result as a shape, and its bodies as they will be written (a body hidden in the view
 /// already left out of them, said in <see cref="Notes"/>). The app, the command line and the assistants' tool make one the
@@ -101,7 +104,11 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
 
     /// <summary>The surfaces to write beside the bodies, as the view shows them (<see cref="SurfaceValue.Shown"/>), never among
     /// the bodies: an exact file holds them, and a mesh format leaves them out, said. Empty for most.</summary>
-    public IReadOnlyList<ModelShape> Surfaces { get; init; } = [];
+    public IReadOnlyList<ExportBeside> Surfaces { get; init; } = [];
+
+    /// <summary>The sketches and curves beside the bodies in a list's or a group's shapes: an exact file holds them, also where
+    /// the bodies are written alone (<see cref="Partial"/>), and a mesh format leaves them out, said. Empty for most.</summary>
+    public IReadOnlyList<ExportBeside> Flat { get; init; } = [];
 
     /// <summary>Notes said with the file, from whoever made the target (bodies left out, say).</summary>
     public IReadOnlyList<Notice> Notes { get; init; } = [];
@@ -272,7 +279,7 @@ public static class ShapeExport
                      {
                          Notes = HandingOn.Said(graph) is { } off ? [off] : [],
                          Meshes = meshes,
-                         Surfaces = SurfaceValue.IsSurface(shape) ? [shape] : [],
+                         Surfaces = SurfaceValue.IsSurface(shape) ? [new ExportBeside(what, shape)] : [],
                      }, format, graph.Settings.Export, cancellationToken: cancellationToken);
     }
 
@@ -382,6 +389,11 @@ public static class ShapeExport
 
         if (!IsExact(format) && shape is not Part)
         {
+            if (target.Surfaces.Count > 0 && target.Flat.Count > 0)
+            {
+                throw NoSolid(target, format);
+            }
+
             if (target.Surfaces.Count > 0 && shape is not (Sketch or Curve))
             {
                 throw new ShapeExportException($"{what} {(target.Surfaces.Count == 1 ? SurfaceRefused(format) : $"is surfaces, which have no thickness and enclose nothing; {TypeName(format)} holds solids")}.", SurfaceNotWritten)
@@ -393,7 +405,10 @@ public static class ShapeExport
             throw new ShapeExportException(
                 shape is Curve ? $"{what} is curves only; {TypeName(format)} needs a solid."
                                : $"{what} is sketches or curves, not solids; {TypeName(format)} needs solids. STEP and BREP take sketches.",
-                "swarf.export-not-a-solid");
+                "swarf.export-not-a-solid")
+            {
+                Try = NoSolidTry,
+            };
         }
 
         if (shape is Curve)
@@ -401,8 +416,14 @@ public static class ShapeExport
             throw new ShapeExportException($"{what} is curves only; {TypeName(format)} needs a solid or a sketch.", "swarf.export-not-a-solid");
         }
 
-        if (shape is Part && target.Bodies.Count == 0 && !(IsExact(format) && target.Surfaces.Count > 0))
+        if (shape is Part && target.Bodies.Count == 0 && !(IsExact(format) && (target.Surfaces.Count > 0 || target.Flat.Any(f => f.Shape is Sketch))))
         {
+            // Curves, or curves and surfaces, with no body at all: nothing is hidden, so nothing is said to be.
+            if (!target.Partial && shape.Solids().Count == 0)
+            {
+                throw NoSolid(target, format);
+            }
+
             throw new ShapeExportException($"Every body of {Lower(what)} is hidden in the view, so there's nothing to export.", "swarf.export-all-hidden")
             {
                 Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
@@ -431,19 +452,19 @@ public static class ShapeExport
                 };
             }
 
-            var written = target.Partial && shape is Part ? new Part(solids) : shape;
-            if (target.Surfaces.Count > 0)
+            // What isn't a solid goes beside them as shapes of its own, never merged into a part, turned and set down with
+            // them. A surface is in its own list only, so the shape is left out where it is surfaces and nothing else.
+            var down = target.Turned ? TurnedAndDown(target).Down : 0;
+            List<ModelShape> Beside(IReadOnlyList<ExportBeside> those) =>
+                [.. those.Select(o => target.Turned ? new Assembly(Placed(o.Shape.Shape, target.Turn, down)) : o.Shape)];
+            var (flat, surfaces) = (Beside(target.Flat), Beside(target.Surfaces));
+            ModelShape? rest = shape is Part && target.Partial ? solids.Count + flat.Count > 0 ? new Part([.. solids, .. flat.Select(f => f.Shape)]) : null
+                : shape is Part or Sketch || surfaces.Count == 0 ? shape : null;
+            List<ModelShape> all = rest is null ? surfaces : [rest, .. surfaces];
+            var written = all is [var alone] ? alone : new Assembly(all);
+            if (target.Turned)
             {
-                // Beside the rest as shapes of their own, never merged into a part, turned and set down with it.
-                var down = target.Turned ? TurnedAndDown(target).Down : 0;
-                IEnumerable<ModelShape> surfaces = !target.Turned ? target.Surfaces : target.Surfaces.Select(f => new Assembly(Placed(f.Shape, target.Turn, down)));
-                List<ModelShape> all = [.. surfaces];
-                if (shape is Sketch || shape is Part && !(target.Partial && solids.Count == 0))
-                {
-                    all.Insert(0, written);
-                }
-
-                written = all is [var alone] ? alone : new Assembly(all);
+                notes.AddRange(BelowBed([.. target.Flat, .. target.Surfaces], [.. flat, .. surfaces]));
             }
 
             if (format == ShapeFormat.Brep)
@@ -605,8 +626,13 @@ public static class ShapeExport
             return Write(target with { Meshes = [], Notes = notes, Bodies = bodies, Partial = true, Shape = new Part(bodies.Select(b => b.Solid)) }, format, settings, progress, cancellationToken);
         }
 
-        // Sketches beside the meshes: both written, as a list of solids and sketches is.
-        return Write(target with { Meshes = [], Notes = notes, Bodies = bodies, Shape = new Assembly([target.Shape, new Part(bodies.Select(b => b.Solid))]) }, format, settings, progress, cancellationToken);
+        // Sketches beside the meshes: both written, as a list of solids and sketches is, and any surfaces with them (never
+        // turned: a mesh has no face of a solid to put on the bed).
+        return Write(target with
+        {
+            Meshes = [], Notes = notes, Bodies = bodies, Surfaces = [], Flat = [],
+            Shape = new Assembly([target.Shape, new Part(bodies.Select(b => b.Solid)), .. target.Surfaces.Select(x => x.Shape)]),
+        }, format, settings, progress, cancellationToken);
     }
 
     /// <summary>
@@ -776,6 +802,57 @@ public static class ShapeExport
 
     // How far below the bed a mesh's point may be and still be on it: a float's step at a model's size, not a reach.
     private const double PrintBelow = 1e-3;
+
+    private const string NoSolidTry = "Extrude or revolve a sketch, or sweep one along a curve, and export the solid that makes.";
+
+    // Why nothing here can be written where there is no solid among sketches, curves and surfaces, each kind named.
+    private static ShapeExportException NoSolid(ExportTarget target, ShapeFormat format)
+    {
+        static string Some(int n, string one, string many) => n == 1 ? $"a {one}" : $"{n} {many}";
+        var sketches = target.Flat.Count(f => f.Shape is Sketch);
+        List<string> held = [];
+        if (sketches > 0)
+        {
+            held.Add(Some(sketches, "sketch", "sketches"));
+        }
+
+        if (target.Flat.Count > sketches)
+        {
+            held.Add(Some(target.Flat.Count - sketches, "curve", "curves"));
+        }
+
+        if (target.Surfaces.Count > 0)
+        {
+            held.Add(Some(target.Surfaces.Count, "surface", "surfaces"));
+        }
+
+        var what = held.Count == 0 ? "no solid" : (held.Count == 1 ? held[0] : string.Join(", ", held[..^1]) + " and " + held[^1]) + ", and no solid";
+        return new ShapeExportException($"{target.What} holds {what}; {TypeName(format)} {(IsExact(format) ? "needs a solid, a sketch or a surface" : "holds solids alone")}.",
+                                        target.Surfaces.Count > 0 ? SurfaceNotWritten : "swarf.export-not-a-solid")
+        {
+            Try = target.Surfaces.Count > 0 ? InsteadOfSurface
+                : IsExact(format) ? "Sweep something along the curve, or close it into a sketch, and export that."
+                : NoSolidTry,
+        };
+    }
+
+    // What beside the solids is below the bed once turned with them: it stays where it is beside them, so it is said.
+    private static IEnumerable<Notice> BelowBed(IReadOnlyList<ExportBeside> those, IReadOnlyList<ModelShape> placed)
+    {
+        for (var i = 0; i < those.Count; i++)
+        {
+            var box = Boxes.Of(placed[i].Shape);
+            if (box.IsKnown && -box.Box.Minimum.Z is var below && below > PrintBelow)
+            {
+                yield return new Notice("swarf.export-beside-below-bed",
+                                        $"{Capital(those[i].Name)}, a {(those[i].Shape is Sketch ? "sketch" : those[i].Shape is Curve ? "curve" : "surface")}, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
+                                        "the solids rest on the face chosen for the bed, and it is moved with them, so it stays where it is beside them.")
+                {
+                    Try = "Export as drawn, or export it on its own.",
+                };
+            }
+        }
+    }
 
     // A mesh as a message names it.
     private static string Called(ExportMesh mesh) => mesh.Name ?? "the imported mesh";

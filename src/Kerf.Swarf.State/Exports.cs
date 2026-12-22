@@ -235,8 +235,8 @@ public static class Exports
         var meshes = new List<ExportMesh>();
         var left = new List<string>();
         var unnamed = new List<string>();
-        var flat = new List<string>();
-        var thin = new List<string>();
+        var flat = new List<ExportBeside>();
+        var thin = new List<ExportBeside>();
         // Each body's place among all of them, hidden ones too, which gives a glTF's body its colour from the view's palette,
         // so hiding one body doesn't change the colour of another beside it.
         var place = 0;
@@ -282,7 +282,7 @@ public static class Exports
                 }
                 else
                 {
-                    thin.Add(label);
+                    thin.Add(new ExportBeside(label, item.Shape));
                 }
 
                 continue;
@@ -290,7 +290,7 @@ public static class Exports
 
             if (item.Shape is not Part)
             {
-                flat.Add(label);
+                flat.Add(new ExportBeside(label, item.Shape));
                 continue;
             }
 
@@ -338,7 +338,7 @@ public static class Exports
         if (flat.Count > 0 && ShapeExport.IsMesh(format))
         {
             notes.Add(new Notice("swarf.export-sketch-left-out",
-                                 $"{(flat.Count == 1 ? "A sketch or curve" : $"{flat.Count} sketches or curves")} ({string.Join(", ", flat)}) {(flat.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume{(ShapeExport.IsForPrinting(format) ? " to print" : "")}.")
+                                 $"{(flat.Count == 1 ? "A sketch or curve" : $"{flat.Count} sketches or curves")} ({string.Join(", ", flat.Select(f => f.Name))}) {(flat.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume{(ShapeExport.IsForPrinting(format) ? " to print" : "")}.")
             {
                 Try = "Export as STEP to have them with the rest, or as SVG or DXF for a cutter.",
             });
@@ -347,7 +347,7 @@ public static class Exports
         if (thin.Count > 0 && ShapeExport.IsMesh(format))
         {
             notes.Add(new Notice("swarf.export-surface-left-out",
-                                 $"{(thin.Count == 1 ? "A surface" : $"{thin.Count} surfaces")} ({string.Join(", ", thin)}) {(thin.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume{(ShapeExport.IsForPrinting(format) ? " to print" : "")}, and a surface has none.")
+                                 $"{(thin.Count == 1 ? "A surface" : $"{thin.Count} surfaces")} ({string.Join(", ", thin.Select(f => f.Name))}) {(thin.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume{(ShapeExport.IsForPrinting(format) ? " to print" : "")}, and a surface has none.")
             {
                 Try = ShapeExport.InsteadOfSurface,
             });
@@ -389,7 +389,7 @@ public static class Exports
                 {
                     Try = "Pick the face to print on and choose Put on the bed again, or, if the face found now is right, Remember the face on the bed in Print checks.",
                 });
-                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = [.. surfaces.Select(i => i.Shape)] };
+                return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = thin, Flat = flat };
             }
 
             // The turn is the writer's to make (ShapeExport): a mesh is made as drawn and its points moved, so it is the
@@ -402,10 +402,10 @@ public static class Exports
             {
                 Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });
-            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes, Surfaces = [.. surfaces.Select(i => i.Shape)] };
+            return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes, Surfaces = thin, Flat = flat };
         }
 
-        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = [.. surfaces.Select(i => i.Shape)] };
+        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = thin, Flat = flat };
     }
 
     /// <summary>
