@@ -156,7 +156,7 @@ internal static class Editors
     /// can't read is said under them, naming the box, and nothing changes until all three read. A sketch's point, where
     /// it was drawn, has two, and takes numbers alone. Why it couldn't be set, if <paramref name="set"/> says, is said there too.
     /// </summary>
-    internal static Control VectorEditor(Graph graph, NodeId node, Argument current, Func<Func<Argument?, Argument?>, string?> set, string name)
+    internal static Control VectorEditor(Graph graph, NodeId node, Argument current, Func<Func<Argument?, Argument?>, string?> set, string name, string? which = null)
     {
         var point = current is Literal { Value: VectorValue };
         string[] axes = point ? ["x", "y"] : ["x", "y", "z"];
@@ -173,7 +173,7 @@ internal static class Editors
         {
             Text = Shown(axis), Name = $"Edit.{name}.{axis}",
             InnerLeftContent = Ui.Text(axis, Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
-        }.Part(axis)).ToArray();
+        }.Part(which is null ? axis : $"{which}, {axis}")).ToArray();
         About(message, boxes);
         var was = boxes.Select(b => b.Text ?? "").ToArray();
         for (var i = 0; i < boxes.Length; i++)
