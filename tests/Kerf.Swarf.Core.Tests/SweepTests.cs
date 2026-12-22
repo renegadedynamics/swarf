@@ -157,4 +157,23 @@ public sealed class SweepTests
         Assert.Contains("Sweep(", code);
         Assert.Equal(expected.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 9);
     }
+
+    [Fact]
+    public async Task Keep_facing_on_a_path_of_changing_slope_says_how_far_the_profile_tilts()
+    {
+        // An arc of radius 25 stood up on XZ, level where it starts and climbing at asin(15/25) = 36.9 degrees at its end.
+        var circle = Circle(1);
+        var climb = Sketch("arc climb (0, 25) (0, 0) (15, 5)\nfix climb.start\nfix climb.end");
+        Node[] Nodes(bool facingZ) =>
+            [circle, climb, Node("sketch.place", ("sketch", Ref(climb)), ("plane", PlaneOf("XZ"))), SweepNode(circle, facingZ: facingZ)];
+
+        var facing = await Last(Nodes(true));
+        PartOf(facing);
+        var notice = Assert.Single(facing.Warnings, w => w.Code == "modeling.sweep-tilted");
+        Assert.False(notice.Unexplained);
+        Assert.Contains("tilted to the path, by as much as 36.9°", notice.Message, StringComparison.Ordinal);
+        Assert.Contains("Leave Keep facing not given", notice.Try, StringComparison.Ordinal);
+
+        Assert.DoesNotContain((await Last(Nodes(false))).Warnings, w => w.Code == "modeling.sweep-tilted");
+    }
 }
