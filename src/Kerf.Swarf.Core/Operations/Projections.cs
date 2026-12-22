@@ -300,10 +300,11 @@ public static class Projections
     }
 
     // Lines that lie on one another drawn once: straight ones along one line that meet or overlap as the one line they make,
-    // and any other curve that is another over again left out.
+    // arcs of one circle or one ellipse as the one arc, or the whole of it, and of any other curve only what no other covers.
     private static System.Collections.Generic.List<Edge> Once(System.Collections.Generic.List<Edge> lines)
     {
         var straight = new System.Collections.Generic.List<(Point3D A, Point3D B)>();
+        var round = new System.Collections.Generic.List<Bend>();
         var others = new System.Collections.Generic.List<Edge>();
         foreach (var line in lines)
         {
@@ -322,13 +323,173 @@ public static class Projections
 
                 straight.Add((a, b));
             }
-            else if (!others.Any(o => Same(o, line)))
+            else if (Bent(line) is { } bend)
+            {
+                for (var i = 0; i < round.Count; i++)
+                {
+                    if (Together(round[i], bend) is { } one)
+                    {
+                        round.RemoveAt(i);
+                        (bend, i) = (one, -1);
+                    }
+                }
+
+                round.Add(bend);
+            }
+            else
             {
                 others.Add(line);
             }
         }
 
-        return [.. straight.Select(s => Straight(s.A, s.B)!.Value), .. others];
+        var drawn = new System.Collections.Generic.List<Edge>([.. straight.Select(s => Straight(s.A, s.B)!.Value), .. round.Select(r => r.Edge ?? Drawn(r))]);
+        // The longest first, so a curve that lies along others is kept whole and they are what is left out.
+        foreach (var other in others.OrderByDescending(o => o.Length).ToList())
+        {
+            drawn.AddRange(Rest(other, drawn));
+        }
+
+        return drawn;
+    }
+
+    // An arc of a circle or an ellipse on XY, or the whole of it: its middle, the way its longer half-axis goes, its two half-axes,
+    // the angle it starts at and how far round it goes, anticlockwise; and the edge it was, until it is made longer.
+    private sealed record Bend(Point3D Middle, double Way, double Long, double Short, double From, double Sweep, Edge? Edge)
+    {
+        public Point3D At(double angle) => Middle + new Vector3D(
+            (Long * System.Math.Cos(angle) * System.Math.Cos(Way)) - (Short * System.Math.Sin(angle) * System.Math.Sin(Way)),
+            (Long * System.Math.Cos(angle) * System.Math.Sin(Way)) + (Short * System.Math.Sin(angle) * System.Math.Cos(Way)), 0);
+
+        // A point as if the ellipse were a circle of radius 1 about the origin.
+        public (double X, double Y) Unit(Point3D p)
+        {
+            var (x, y) = (p.X - Middle.X, p.Y - Middle.Y);
+            return (((x * System.Math.Cos(Way)) + (y * System.Math.Sin(Way))) / Long, ((y * System.Math.Cos(Way)) - (x * System.Math.Sin(Way))) / Short);
+        }
+
+        public double Angle(Point3D p) => Unit(p) is var (x, y) ? System.Math.Atan2(y, x) : 0;
+    }
+
+    private const double Turn = 2 * System.Math.PI;
+
+    private static double Round(double angle) => angle - (Turn * System.Math.Floor(angle / Turn));
+
+    // A circle's or an ellipse's edge as a bend; null for any other curve.
+    private static Bend? Bent(Edge edge)
+    {
+        if (!edge.TryGetCurve(out var curve, out _))
+        {
+            return null;
+        }
+
+        while (curve is TrimmedCurve3D trimmed)
+        {
+            curve = trimmed.BasisCurve;
+        }
+
+        var (frame, major, minor) = curve switch
+        {
+            CircleCurve3D c => (c.Circle.Frame, c.Radius, c.Radius),
+            EllipseCurve3D e => (e.Ellipse.Frame, e.MajorRadius, e.MinorRadius),
+            _ => (Frame3D.XY, 0, 0),
+        };
+        if (major <= 0 || minor <= 0)
+        {
+            return null;
+        }
+
+        var whole = new Bend(Down(frame.Origin), System.Math.Atan2(frame.XDirection.Y, frame.XDirection.X), major, minor, 0, Turn, edge);
+        var (a, m, b) = (edge.PositionAt(0), edge.PositionAt(0.5), edge.PositionAt(1));
+        if (Apart(a, b) <= Near && edge.Length > major)
+        {
+            return whole;
+        }
+
+        // Anticlockwise from its first end if that way its middle comes before its last.
+        var (from, to) = (whole.Angle(a), whole.Angle(b));
+        return Round(whole.Angle(m) - from) < Round(to - from) ? whole with { From = from, Sweep = Round(to - from) } : whole with { From = to, Sweep = Round(from - to) };
+    }
+
+    // Two bends as one, where they lie on one circle or ellipse and share more than a point; null where they don't.
+    private static Bend? Together(Bend s, Bend t)
+    {
+        if (System.Math.Abs(s.Long - t.Long) > Near || System.Math.Abs(s.Short - t.Short) > Near || Apart(s.Middle, t.Middle) > Near ||
+            Enumerable.Range(0, 5).Any(i => s.Unit(t.At(i)) is var (x, y) && System.Math.Abs(System.Math.Sqrt((x * x) + (y * y)) - 1) * s.Long > 2 * Near))
+        {
+            return null;
+        }
+
+        var least = Near / s.Short;
+        // Each may be written from its own axis, so where the other starts is read off the place itself.
+        var at = Round(s.Angle(t.At(t.From)) - s.From);
+        at = at > Turn - least ? at - Turn : at;
+        if (at >= s.Sweep - least)
+        {
+            // The other doesn't start on this one: this one may start on the other.
+            at = Round(t.Angle(s.At(s.From)) - t.From);
+            if (at >= t.Sweep - least)
+            {
+                return null;
+            }
+
+            (s, t) = (t, s);
+        }
+
+        var sweep = System.Math.Max(s.Sweep, at + t.Sweep);
+        return sweep <= s.Sweep + least ? s : sweep >= Turn - least ? s with { From = 0, Sweep = Turn, Edge = null } : s with { Sweep = sweep, Edge = null };
+    }
+
+    private static Edge Drawn(Bend b) => Rounded(b.Middle, new Vector3D(System.Math.Cos(b.Way), System.Math.Sin(b.Way), 0), b.Long, b.Short, b.From, b.From + b.Sweep, b.Sweep >= Turn);
+
+    // What of a curve lies on none of the others: all of it, some parts, or nothing.
+    private static System.Collections.Generic.List<Edge> Rest(Edge curve, System.Collections.Generic.List<Edge> others)
+    {
+        var box = Boxes.Of((Shape)curve).Box;
+        var close = others.Where(o => Boxes.Of((Shape)o).Box is var b && b.Minimum.X <= box.Maximum.X + Near && b.Maximum.X >= box.Minimum.X - Near &&
+                                      b.Minimum.Y <= box.Maximum.Y + Near && b.Maximum.Y >= box.Minimum.Y - Near).ToList();
+        if (close.Count == 0 || !curve.TryGetCurve(out var along, out var range))
+        {
+            return [curve];
+        }
+
+        // It can stop lying on another only where one of them ends. By the curve's own parameter, as a place so far along its
+        // length is slow to find on a spline of hundreds of points.
+        var (first, last) = (range.Minimum, range.Maximum);
+        bool Longer(double from, double to) => Apart(along.Evaluate(from), along.Evaluate((from + to) / 2)) + Apart(along.Evaluate((from + to) / 2), along.Evaluate(to)) > 2 * Near;
+        var cuts = close.SelectMany(o => new[] { o.PositionAt(0), o.PositionAt(1) }).Where(p => ((Shape)curve).DistanceTo(p) <= Near)
+            .Select(p => Furthest(u => -Apart(along.Evaluate(u), p), first, last)).Append(last).Order().ToList();
+        var (kept, from, begun, dropped) = (new System.Collections.Generic.List<Interval>(), first, first, false);
+        foreach (var to in cuts)
+        {
+            if (!Longer(from, to))
+            {
+                continue;
+            }
+
+            if (new[] { 0.11, 0.31, 0.5, 0.73, 0.89 }.All(at => along.Evaluate(from + ((to - from) * at)) is var p && close.Any(o => ((Shape)o).DistanceTo(p) <= Near)))
+            {
+                if (from > begun)
+                {
+                    kept.Add(new Interval(begun, from));
+                }
+
+                (begun, dropped) = (to, true);
+            }
+
+            from = to;
+        }
+
+        if (!dropped)
+        {
+            return [curve];
+        }
+
+        if (Longer(begun, last))
+        {
+            kept.Add(new Interval(begun, last));
+        }
+
+        return [.. kept.Select(k => Warned.Value(global::Kerf.Construction.ShapeFactory.FromCurve(along, k)))];
     }
 
     // How far a point is from the straight line through two others.
@@ -350,18 +511,6 @@ public static class Projections
 
         var (low, high) = Along(t.A) < Along(t.B) ? (t.A, t.B) : (t.B, t.A);
         return Along(low) >= length - Near || Along(high) <= Near ? null : (Along(low) < -Near ? low : s.A, Along(high) > length + Near ? high : s.B);
-    }
-
-    // Whether two curves are one: their ends, either way round, and points along them. A closed curve may start anywhere.
-    private static bool Same(Edge x, Edge y)
-    {
-        if (System.Math.Abs(x.Length - y.Length) > 1e-5 * System.Math.Max(1, x.Length))
-        {
-            return false;
-        }
-
-        return new[] { 0, 0.13, 0.37, 0.5, 0.71, 1 }.All(at => ((Shape)y).DistanceTo(x.PositionAt(at)) <= Near) &&
-               new[] { 0, 0.29, 1 }.All(at => ((Shape)x).DistanceTo(y.PositionAt(at)) <= Near);
     }
 
     /// <summary>An edge dropped straight down onto XY, exactly; null where it is seen end on, as a point.</summary>
@@ -442,21 +591,27 @@ public static class Projections
         }
 
         // The dropped ellipse's own frame, X along its longer half-axis and Z up; seen from behind, it runs the other way.
-        var up = new Vector3D(0, 0, 1);
         var (first, last) = (from - turn, to - turn);
         if ((px * qy) - (py * qx) < 0)
         {
             (first, last) = (-last, -first);
         }
 
+        return Rounded(centre, new Vector3D(px, py, 0), p, q, first, last, whole);
+    }
+
+    // An arc of an ellipse on XY, or of a circle where its half-axes are one, or the whole of either.
+    private static Edge Rounded(Point3D centre, Vector3D along, double p, double q, double first, double last, bool whole)
+    {
+        var frame = Frame3D.At(centre, along, new Vector3D(0, 0, 1));
         if (p - q <= 1e-12 * p)
         {
-            var circle = new Circle3D(Frame3D.At(centre, new Vector3D(px, py, 0), up), p);
+            var circle = new Circle3D(frame, p);
             return whole ? Warned.Value(global::Kerf.Construction.ShapeFactory.Circle(circle))
                          : Warned.Value(global::Kerf.Construction.ShapeFactory.Arc(circle, Angle.FromRadians(first), Angle.FromRadians(last)));
         }
 
-        var ellipse = new Ellipse3D(Frame3D.At(centre, new Vector3D(px, py, 0), up), p, q);
+        var ellipse = new Ellipse3D(frame, p, q);
         return whole ? Warned.Value(global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(ellipse)))
                      : Warned.Value(global::Kerf.Construction.ShapeFactory.Arc(ellipse, Angle.FromRadians(first), Angle.FromRadians(last)));
     }

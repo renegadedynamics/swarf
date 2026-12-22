@@ -172,6 +172,110 @@ public sealed class SketchesOfSolidsTests
         Assert.Equal(800, made.Sketch.Area, 6);
     }
 
+    // The rules' own section, from an origin moved about in the plane.
+    private static double AreaFrom(Part part, Frame3D plane, double along, double up)
+    {
+        var at = plane.Origin + (along * plane.XDirection.ToVector()) + (up * plane.YDirection.ToVector());
+        var (sketch, warning) = Sections.Across(part, Frame3D.At(at, plane.XDirection.ToVector(), plane.ZDirection.ToVector()));
+        Assert.Null(warning);
+        return sketch.Area;
+    }
+
+    public static TheoryData<string, double> Cuttable() => new()
+    {
+        { "rod", 40 }, { "ball", 25 * Math.PI }, { "box", 600 }, { "leaning rod", 4 * Math.PI * Math.Sqrt(2) }, { "tiny rod", 0.001 }, { "huge rod", 6e6 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Cuttable))]
+    public async Task Where_in_its_plane_the_origin_is_makes_no_difference_to_a_section(string of, double area)
+    {
+        // Kerf's own section stops short, or is empty, from an origin off to one side (Kerf 0.12.1): 5.957 of the rod's 40 from 20 mm.
+        var lean = Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 1));
+        var (node, plane) = of switch
+        {
+            "rod" => (Cylinder(4, 10), Frame3D.XZ),
+            "ball" => (Node("part.sphere", ("diameter", Mm(10)), ("align", Choice("centre"))), Frame3D.YZ),
+            "box" => (Box(30, 20, 10), Frame3D.XY),
+            "leaning rod" => (Cylinder(4, 60), lean),
+            "tiny rod" => (Cylinder(0.02, 0.05), Frame3D.XZ),
+            _ => (Cylinder(2000, 3000), Frame3D.XZ),
+        };
+        var part = Assert.IsType<PartValue>(await Last(node)).Part;
+        foreach (var along in new[] { 0, 7, 20, 65, 300, 5000, 10000, -10000 })
+        {
+            foreach (var up in new[] { 0, 20, -300, 10000 })
+            {
+                Assert.Equal(1, AreaFrom(part, plane, along, up) / area, 9);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(300)]
+    [InlineData(-10000)]
+    public async Task Bodies_far_apart_are_each_cut_whole_by_every_kind_of_plane(double apart)
+    {
+        // A rod of radius 2 at the origin and a 10 × 10 × 10 block far along X, cut across by a plane whose origin is by neither, by the
+        // rod or by the block.
+        var (rod, block) = (Cylinder(4, 10), Node("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)), ("align", Choice("centre"))));
+        var far = Moved(block, apart, 0, 0);
+        var both = Join(rod, far);
+        var area = 100 + (4 * Math.PI);
+        async Task Cut(Argument plane, params Node[] with)
+        {
+            var made = await Made([rod, block, far, both, .. with, Section(both, plane)]);
+            Assert.Equal(area, made.Sketch.Area, 6);
+            Assert.Equal(2, made.Sketch.Faces().Count);
+        }
+
+        await Cut(PlaneOf("XY"));
+        await Cut(PlaneOf("XY", 3));
+        // A node's plane: moved, of a face (the block's top, turned down into it), of a sketch moved by the block.
+        var offset = Node("plane.offset", ("plane", PlaneOf("XY")), ("distance", Mm(-2)));
+        await Cut(Ref(offset), offset);
+        var sketch = Disc(1);
+        var moved = Moved(sketch, apart, 0, 0);
+        var own = Node("plane.of-sketch", ("sketch", Ref(moved)));
+        await Cut(Ref(own), sketch, moved, own);
+
+        // And the plane of the block's own top face, moved into it.
+        var top = new Call("plane.offset", 1, Graphs.Node.Args(("plane", Select("select.faces", Ref(far), ".GroupBy(Axis.Z).Last()")), ("distance", Mm(-5))));
+        await Cut(top);
+        var ofFace = Node("plane.of-face", ("face", Select("select.faces", Ref(far), ".GroupBy(Axis.X).Last()")));
+        var side = Section(both, Ref(ofFace));
+        var end = await Made(rod, block, far, both, ofFace, side);
+        Assert.Equal(100, end.Sketch.Area, 6);
+
+        // Half way between the block's two sides.
+        var between = Node("plane.between", ("faces", Select("select.faces", Ref(far), ".ParallelTo(Axis.X)")));
+        Assert.Equal(100, (await Made(rod, block, far, both, between, Section(both, Ref(between)))).Sketch.Area, 6);
+    }
+
+    [Fact]
+    public async Task A_body_that_ends_at_the_plane_beside_one_that_goes_through_it_is_a_step()
+    {
+        // 30 × 20 whose top is on the plane, beside 10 × 10 through it: 700 there, and 100 a hair higher.
+        var (plate, block) = (Box(30, 20, 10), Box(10, 10, 10));
+        async Task<SketchValue> With(double up)
+        {
+            var moved = Moved(block, 40, 0, up);
+            var both = Join(plate, moved);
+            return await Made(plate, block, moved, both, Section(both, PlaneOf("XY", 5)));
+        }
+
+        foreach (var up in new[] { 5.0, 10 }) // through the plane; and all of it above
+        {
+            var step = await With(up);
+            Assert.Equal(700, step.Sketch.Area, 6);
+            Assert.Equal(Sections.AlongAFace, Assert.Single(step.Warnings).Code);
+        }
+
+        // Both ending there, with nothing above: no other answer, and nothing said.
+        Assert.Empty((await With(0)).Warnings);
+    }
+
     // ----- Project
 
     [Fact]
@@ -292,6 +396,63 @@ public sealed class SketchesOfSolidsTests
         var plate = Node("op.extrude", ("profile", Ref(disc)), ("distance", Mm(2)), ("result", Choice("new")));
         var made = await Made(disc, plate, ProjectEdges(plate, ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()", PlaneOf("XZ"), "lines"));
         Assert.Equal(20, Assert.Single(made.Sketch.Edges()).Length, 6);
+    }
+
+    // The lines of a drawing, checked to be drawn once each: no point along one lies on another.
+    private static async Task<double> Drawn(params Node[] nodes)
+    {
+        var edges = (await Made(nodes)).Sketch.Edges().ToList();
+        for (var i = 0; i < edges.Count; i++)
+        {
+            for (var k = 0; k < 24; k++)
+            {
+                var p = edges[i].PositionAt((k + 0.5) / 24);
+                Assert.DoesNotContain(edges.Where((_, j) => j != i), o => ((Kerf.Topology.Shape)o).DistanceTo(p) < 1e-6);
+            }
+        }
+
+        return edges.Sum(e => e.Length);
+    }
+
+    [Fact]
+    public async Task Curves_that_partly_overlap_are_drawn_once_over_all_they_cover()
+    {
+        // A rod 20 across with a flat cut 3 from the middle of its top half: from above the circle whole, and the flat's chord.
+        var (rod, block) = (Cylinder(20, 20), Box(30, 30, 20));
+        var bite = Moved(block, 18, 0, 10);
+        var shaft = Cut(rod, bite);
+        Assert.Equal((20 * Math.PI) + (2 * Math.Sqrt(91)), await Drawn(rod, block, bite, shaft, Project(shaft, PlaneOf("XY"), "lines")), 5);
+
+        // Two flats, one each way at two heights: arcs that overlap at both their ends make the whole circle.
+        var other = Moved(block, -18, 0, -10);
+        var twice = Cut(shaft, other);
+        Assert.Equal((20 * Math.PI) + (4 * Math.Sqrt(91)), await Drawn(rod, block, bite, shaft, other, twice, Project(twice, PlaneOf("XY"), "lines")), 5);
+
+        // Leaning, its circles are ellipses.
+        var lean = Turned(shaft, "X", 40);
+        await Drawn(rod, block, bite, shaft, lean, Project(lean, PlaneOf("XY"), "lines"));
+
+        // Crossed rods, straight sides over straight sides.
+        var one = Cylinder(8, 40);
+        var across = Turned(one, "Y", 90);
+        var crossed = Join(one, across);
+        foreach (var plane in new[] { "XY", "XZ", "YZ" })
+        {
+            await Drawn(one, across, crossed, Project(crossed, PlaneOf(plane), "lines"));
+        }
+    }
+
+    [Fact]
+    public void Arcs_that_only_meet_stay_two_and_those_that_overlap_are_one()
+    {
+        // Straight at the rules: what is drawn of edges given as they are.
+        static Sketch Lines(params string[] drawings) => Projections.Seen(new Kerf.Modeling.ShapeList<Kerf.Topology.Edge>(drawings.SelectMany(d =>
+            ((SketchValue)new Evaluator().Evaluate(Linked(Sketch(d)), default).GetAwaiter().GetResult().Values.Last(v => v is SketchValue)).Sketch.Edges())), Frame3D.XY, false).Sketch;
+        const string first = "arc a (0, 0) (10, 0) (0, 10)\nfix a", next = "arc a (0, 0) (0, 10) (-10, 0)\nfix a", over = "arc a (0, 0) (6, 8) (-6, 8)\nfix a";
+        Assert.Equal(2, Lines(first, next).Edges().Count);
+        Assert.Single(Lines(first, first).Edges());
+        var one = Lines(first, over, next);
+        Assert.Equal(10 * Math.PI, Assert.Single(one.Edges()).Length, 9);
     }
 
     [Theory]
