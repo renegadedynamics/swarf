@@ -303,7 +303,7 @@ public static class Explain
                 : Overdone(c) is { } overdone
                     ? ($"{overdone.Why}, so it may fold through itself, and it was refused.", overdone.Try)
                     : ("Kerf couldn't show that the loft doesn't fold through itself: somewhere it bends too sharply to tell. So it was refused, as its solid may be wrong.",
-                       $"Add a section between the ones that change most, turn the sections alike, or make it Straight between sections.{NameCorners(c)} Kerf's words below say near where.")),
+                       $"Add a section between the ones that change most, turn the sections alike, or make it Straight between sections.{NameCorners(c)}{Shaped(c)} Kerf's words below say near where.")),
         new(["op.loft"], ["construction.loft-folds"], c => Lighter(c, "construction.loft-folds") is { } lighter
             ? ("The loft goes on too far before it turns, so it folds back through itself, and it was refused.", lighter)
             : Overdone(c) is { } overdone ? ($"{overdone.Why}, so it folds back through itself, and it was refused.", overdone.Try)
@@ -325,6 +325,7 @@ public static class Explain
              "Choose only the faces on the far side of the section from the loft.")),
         new(["op.loft"], ["modeling.loft-inexact"], c =>
             ($"The loft couldn't be made to run as asked {AtSection(c, "modeling.loft-inexact")} closely enough to be right, so it was refused.",
+             TryInput(c, "follow") is ChoiceValue { Choice: "centreline" or "both" } ? "Give that end no taper, or start the centreline with a straight stretch there; or ease the centreline." :
              c.Number("start-weight") < 0.1 || c.Number("end-weight") < 0.1 ? "Give that end a larger weight, if it builds: with one so small it turns too sharply to follow. Or make that end Free." :
              "Make that end Carry on faces without their curvature, or Square to the section; or draw the section with fewer, simpler curves.")),
         new(["op.loft"], ["modeling.loft-direction-not-along"], c =>
@@ -336,14 +337,58 @@ public static class Explain
         new(["op.loft"], ["modeling.loft-nose-off-axis"], _ =>
             ("The loft can't be rounded at its point: seen along the way it arrives there, the point isn't over the section beside it, so the nose would fold.",
              "Move the point over that section, change the direction, or make that end Free, for a sharp tip.")),
-        new(["op.loft"], ["modeling.loft-options-conflict"], _ =>
-            ("The loft's choices can't be made together.", "Change Start, End or Between sections: Kerf's words below say which two don't go together.")),
+        new(["op.loft"], ["modeling.loft-options-conflict"], c => Conflict(c) ??
+            ("The loft's choices can't be made together.", "Change Start, End, Follow or Between sections: Kerf's words below say which two don't go together.")),
+        // What a loft follows (step 12b of docs/kerf-features.md): its rails, by their numbers in the list, and its centreline.
+        new(["op.loft"], ["modeling.loft-rail-off-section"], c =>
+            (c.Value("modeling.loft-rail-off-section", "distance") is { } off
+                ? $"{RailOf(c, "modeling.loft-rail-off-section")} misses {SectionOf(c, "modeling.loft-rail-off-section")} by {Operations.FeatureDepth.Millimetres(off)}: a loft passes through its rails and its sections both, so they must meet."
+                : $"{RailOf(c, "modeling.loft-rail-off-section")} doesn't cross the outline of {SectionOf(c, "modeling.loft-rail-off-section")} where the loft can take it.",
+             "Take the rail through the outline itself, exactly: end it on a corner, or on a Point along a curve of the section's edge, rather than at typed figures that are rounded. It must cross every section's " +
+             "outline, not a hole's, in the list's order.")),
+        new(["op.loft"], ["modeling.loft-rail-crosses-twice"], c =>
+            ($"{RailOf(c, "modeling.loft-rail-crosses-twice")} crosses {(c.Value("modeling.loft-rail-crosses-twice", "section") is null ? "a plane square to the centreline" : SectionOf(c, "modeling.loft-rail-crosses-twice"))} more than once, so which crossing the loft should take can't be told.",
+             "Shorten the rail, or draw it so that it goes one way along the loft and passes each section once.")),
+        new(["op.loft"], ["modeling.loft-rail-unsettled"], c =>
+            ($"{RailOf(c, "modeling.loft-rail-unsettled")} only grazes the plane of {SectionOf(c, "modeling.loft-rail-unsettled")}, so where it crosses can't be told.",
+             "Take the rail clean through the section, or end it there.")),
+        new(["op.loft"], ["modeling.loft-rail-not-smooth"], c =>
+            ($"{RailOf(c, "modeling.loft-rail-not-smooth")} turns a corner{(c.Value("modeling.loft-rail-not-smooth", "angle") is { } a ? $" of {NumberValue.Format(Math.Round(a * 180 / Math.PI, 1))}°" : "")} between its first section and its last, which the loft's side can't follow.",
+             "Join its curves smoothly, or use a Curve through points. A corner can stand only at a section, where the loft is Straight or Don't bulge between sections.")),
+        new(["op.loft"], ["modeling.loft-rail-against-end"], c =>
+            ($"{RailOf(c, "modeling.loft-rail-against-end")} runs {(c.Value("modeling.loft-rail-against-end", "angle") is { } a ? $"{NumberValue.Format(Math.Round(a * 180 / Math.PI, 1))}° " : "")}off the way the loft is asked to go {AtSection(c, "modeling.loft-rail-against-end")}, and the loft can't do both.",
+             "Make that end Free, so the rail shapes it; or start the rail the way that end goes (a Curve through points can start and end along a direction).")),
+        new(["op.loft"], ["modeling.loft-rail-at-center"], c =>
+            ($"{RailOf(c, "modeling.loft-rail-at-center")} passes through the middle of {SectionOf(c, "modeling.loft-rail-at-center")}, so it can't say how the section turns or grows.",
+             "Take the rail along the outside of the loft. A curve down the middle is a centreline: choose that under Follow.")),
+        new(["op.loft"], ["modeling.loft-rails-cross"], c =>
+            ($"{RailOf(c, "modeling.loft-rails-cross")} and {(c.Value("modeling.loft-rails-cross", "other") is { } o ? $"rail {Math.Round(o) + 1:0}" : "another")} meet or cross, or come in another order round one section than round the next, so the loft would fold between them.",
+             "Keep the rails apart, in the same order round every section. Kerf's words below say near where.")),
+        new(["op.loft"], ["modeling.loft-centerline-misses"], c =>
+            ($"The centreline doesn't pass through the plane of {SectionOf(c, "modeling.loft-centerline-misses")}, so where along it that section stands can't be told.",
+             "Make the centreline long enough to reach every section, from the first to the last.")),
+        new(["op.loft"], ["modeling.loft-centerline-ambiguous"], c =>
+            ($"Where {SectionOf(c, "modeling.loft-centerline-ambiguous")} stands along the centreline can't be told: it passes through that section's plane in more than one place as near, or meets the sections in another order than the list's.",
+             "Put the sections in the list in the order the centreline meets them, or shorten it so that it passes each one once.")),
+        new(["op.loft"], ["modeling.loft-centerline-corner"], c =>
+            ($"The centreline turns a corner{(c.Value("modeling.loft-centerline-corner", "angle") is { } a ? $" of {NumberValue.Format(Math.Round(a * 180 / Math.PI, 1))}°" : "")} between the sections, and a loft can't be kept square to it there.",
+             "Round the corner: join its curves smoothly, or use a Curve through points. For a mitred corner, sweep instead.")),
+        new(["op.loft"], ["modeling.loft-centerline-too-tight"], c =>
+            ($"The centreline bends too tightly for the loft there{(c.Value("modeling.loft-centerline-too-tight", "radius") is { } r ? $", to a radius of {Operations.FeatureDepth.Millimetres(r)}" : "")}: the inside of the bend would fold back through itself, or can't be shown not to.",
+             "Ease the bend, make the sections smaller there, or keep them nearer the centreline.")),
+        new(["op.loft"], ["modeling.loft-section-not-square"], c =>
+            ($"{Capital(SectionOf(c, "modeling.loft-section-not-square"))} is turned so far from square to the centreline{(c.Value("modeling.loft-section-not-square", "tilt") is { } t ? $", by {NumberValue.Format(Math.Round(t * 180 / Math.PI, 1))}°" : "")}, that the loft beside it would run back on itself.",
+             "Turn the section nearer to square to the centreline, or move its neighbour further along.")),
+        new(["op.loft"], ["modeling.loft-ring-twisted"], _ =>
+            ("The named points, followed round the ring, don't come back to where they started on the first section, so the ring can't close.",
+             "Check that each name is on the same corner of every section, all the way round.")),
         new(["op.loft"], ["modeling.loft-holes-ambiguous"], c =>
-            ($"Which hole of one section runs to which of the next can't be told{(c.Value("modeling.loft-holes-ambiguous", "section") is { } n ? $", from section {Math.Round(n) + 1:0} to section {Math.Round(n) + 2:0}" : "")}.",
+            ($"Which hole of one section runs to which of the next can't be told{(c.Value("modeling.loft-holes-ambiguous", "section") is { } n ? $", from section {Math.Round(n) + 1:0} to section {After(c, n):0}" : "")}.",
              "Move the holes so each is nearest the one it should join, or add a section between; or name a corner of each hole, alike on every section, and join At named points; or loft the outside alone and cut the holes as lofts of their own.")),
         // Joined at named points (step 12c of docs/kerf-features.md): the names themselves are Lofts' to refuse.
         new(["op.loft"], ["modeling.loft-connectors-cross"], c =>
-            ($"The named points don't come in the same order round {Between(c, "modeling.loft-connectors-cross")}, so the joins between them would cross and the loft fold through itself.",
+            ($"The named points don't come in the same order round {Between(c, "modeling.loft-connectors-cross")}, so the joins between them would cross and the loft fold through itself." +
+             (TryInput(c, "follow") is ChoiceValue { Choice: "rails" or "both" } ? " A rail joins the places it crosses too, so a name can cross a rail." : ""),
              "Name the points in the same order round both sections; or take a name off, and let the corners between the others follow in order.")),
         new(["op.loft"], ["modeling.loft-tag-loops-differ"], c =>
             ($"A point of one name is on the outline of one section and on a hole of the next, or on two different holes, at {Between(c, "modeling.loft-tag-loops-differ")}: an outline can't run into a hole, nor one hole into another.",
@@ -360,7 +405,7 @@ public static class Explain
         // Kerf refuses it rather than give it. Asked before the general words, which blame the sections' edges and holes.
         new(["op.loft"], ["construction.loft-folds"], c =>
             ("The loft folds back through itself between its sections, so its solid would be wrong, and it was refused.",
-             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or make it Straight between sections." + NameCorners(c))),
+             "The sections may be too few or too far apart for a smooth loft, or turned so that it has to twist through itself: add sections between them, turn them alike, or make it Straight between sections." + NameCorners(c) + Shaped(c))),
         // Kerf 0.12 finds sections on one plane sooner: one lies edge on to the loft's way there, so which way round it runs
         // can't be told. Its value `section` counts from 0, as Kerf's words count from 1 (settled in Kerf 0.12.0, its decision
         // 3378, Swarf's request 74; the preview named the section before); Swarf's loft takes only sections with edges, so
@@ -567,6 +612,23 @@ public static class Explain
              // No figure: the most that builds isn't known without building it, and may be less than would be seen.
              c.Value(Operations.Lofts.EndAbrupt, "point") is 1 ? "Give that end a larger weight, if it builds, for a rounder nose; or make it Free, for a sharp tip." :
              "Give that end a larger weight, if it builds. If it is refused, the turn is too hard for the room there is: bring the sections nearer together, or lean that end less, or make it Free.")),
+        // What a loft follows, made as asked, and what of it a maker may not have meant.
+        new(["op.loft"], [Operations.Lofts.SectionTilted], c =>
+            ($"{Capital(SectionOf(c, Operations.Lofts.SectionTilted))} isn't square to the centreline, by {NumberValue.Format(Math.Round(c.Value(Operations.Lofts.SectionTilted, "degrees") ?? 0, 2))}°" +
+             $"{(c.Value(Operations.Lofts.SectionTilted, "sections") is > 1 and var many ? $", the most of the {NumberValue.Format(many)} sections that aren't" : "")}. The loft leans with it there, and is kept square only between sections that are square themselves.",
+             "If that isn't meant, turn the section square to the centreline, or turn the centreline: a Curve through points can start and end along a direction.")),
+        new(["op.loft"], ["modeling.loft-rail-strained"], c =>
+            ($"{RailOf(c, "modeling.loft-rail-strained")} pulls the loft into a ridge beside it{(c.Value("modeling.loft-rail-strained", "strain") is { } s ? $", {NumberValue.Format(Math.Round(s, 1))} times as sharply bent as anything it is made from there" : "")}. The loft follows the rail exactly.",
+             "If a ridge isn't meant, ease the rail, move it to a corner of the sections, or add rails either side to share the bend.")),
+        new(["op.loft"], ["modeling.loft-rail-parameters-differ"], _ =>
+            ("The rails' points are spaced differently along the loft, so between the rails its sides may not be alike, even where the rails are. It follows each rail exactly.",
+             "If the sides should match, put the rails' points at the same heights as each other's.")),
+        new(["op.loft"], ["modeling.loft-rail-curvature-break"], c =>
+            ($"The loft crosses {SectionOf(c, "modeling.loft-rail-curvature-break")} beside {Lower(RailOf(c, "modeling.loft-rail-curvature-break"))} with no crease, but its curvature jumps there, which a shiny surface shows.",
+             "If that matters, give the rail a point at each section, spaced as the sections are.")),
+        new(["op.loft"], ["modeling.loft-rail-fitted"], c =>
+            ($"{RailOf(c, "modeling.loft-rail-fitted")} was followed within 0.00000005 mm, not exactly, as it crosses the sections at uneven spacing.",
+             "Nothing needs doing: no printer or mill could show it.")),
         new(["op.loft"], [Operations.Lofts.NamesUnused], _ =>
             ("Every section has a point of the same name, and the loft doesn't join them.",
              "To join them, set Join corners to At named points. If the names are for another loft that shares a sketch, leave them: this loft goes by its own Join corners.")),
@@ -1039,7 +1101,55 @@ public static class Explain
 
     // The two neighbouring sections Kerf's failure lies between, by its value `section` (the first, from 0).
     private static string Between(Case c, string code) =>
-        c.Value(code, "section") is { } n ? $"sections {Math.Round(n) + 1:0} and {Math.Round(n) + 2:0}" : "two neighbouring sections";
+        c.Value(code, "section") is { } n ? $"sections {Math.Round(n) + 1:0} and {After(c, n):0}" : "two neighbouring sections";
+
+    // The number of the section after one of a loft's (from 0): in a ring the first follows the last.
+    private static double After(Case c, double section) =>
+        TryInput(c, "ends") is ChoiceValue { Choice: "ring" } && TryInput(c, "sections") is ListValue { Items.Count: var count } && Math.Round(section) + 1 >= count ? 1 : Math.Round(section) + 2;
+
+    // A loft's rail or section by its number, as the lists count them, from Kerf's values `rail` and `section` (from 0).
+    private static string RailOf(Case c, string code) => c.Value(code, "rail") is { } n ? $"Rail {Math.Round(n) + 1:0}" : "A rail";
+
+    private static string SectionOf(Case c, string code) => c.Value(code, "section") is { } n ? $"section {Math.Round(n) + 1:0}" : "a section";
+
+    private static string Capital(string said) => char.ToUpperInvariant(said[0]) + said[1..];
+
+    private static string Lower(string said) => char.ToLowerInvariant(said[0]) + said[1..];
+
+    // What else may fold a loft, where it is more than its sections: a ring's order, a rail that goes round it.
+    private static string Shaped(Case c) =>
+        TryInput(c, "ends") is ChoiceValue { Choice: "ring" } ? " In a ring the last section runs on to the first, so check that the list goes round it in order."
+        : TryInput(c, "follow") is ChoiceValue { Choice: "rails" or "both" } ? " A rail turns and grows the sections to reach it, so check that none runs far round the loft or close to its middle."
+        : "";
+
+    // Which two of a loft's choices Kerf can't make together, by the choices themselves: Kerf's words name its own options.
+    private static (string Message, string? Try)? Conflict(Case c)
+    {
+        string? Chosen(string name) => (TryInput(c, name) as ChoiceValue)?.Choice;
+        if (Chosen("ends") == "ring")
+        {
+            return Chosen("between") == "no-bulge" ? ("A ring can't be Don't bulge between its sections, as Kerf holds that along a line from the first section to the last.",
+                "Make it Smooth or Straight between sections; or set Ends to Open.") : null;
+        }
+
+        var follow = Chosen("follow");
+        var (rails, centred) = (follow is "rails" or "both", follow is "centreline" or "both");
+        var curved = Ends.Where(e => Chosen(e.Key) == "curvature").Select(e => e.Name).ToList();
+        if ((rails || centred) && curved.Count > 0)
+        {
+            return ($"A loft that follows {(rails && centred ? "rails and a centreline" : rails ? "rails" : "a centreline")} can't carry on the curvature of the faces beside it too.",
+                    $"Make {string.Join(" and ", curved)} Carry on faces, without their curvature; or set Follow to The sections alone.");
+        }
+
+        if (centred && TryInput(c, "sections") is ListValue { Items: { Count: > 0 } items } &&
+            Ends.Any(e => Chosen(e.Key) is not (null or "free") && items[e.Key == "start" ? 0 : ^1] is var at && (at is VectorValue || at is SketchValue { Sketch: var tip } && tip.Faces().Count == 0)))
+        {
+            return ("A loft along a centreline can close to a point only as a sharp tip.", "Make that end Free; or set Follow to The sections alone, or Rails, for a rounded nose.");
+        }
+
+        return rails && centred ? ("With rails and a centreline together, every section must be square to the centreline, and one isn't.",
+            "Turn the sections square to the centreline; or follow only the rails, or only the centreline.") : null;
+    }
 
     // Which end of a loft Kerf's failure is of, by its value `section` (from 0), as Start and End are said.
     private static string AtSection(Case c, string code) =>
@@ -1108,6 +1218,7 @@ public static class Explain
         {
             "no-bulge" => $"Don't bulge can't always hold it where the sections turn, move sideways or change shape. If that isn't meant, make neighbouring sections more alike, add one where it strays, or choose Straight between sections{ease}.",
             "straight" => "If that isn't meant, make neighbouring sections more alike, or add one where it strays.",
+            _ when TryInput(c, "ends") is ChoiceValue { Choice: "ring" } => "If that isn't meant, space the sections more evenly round the ring or add one where it strays; or choose Straight between sections.",
             _ => $"If that isn't meant, space the sections more evenly or add one where it strays; choose Don't bulge between sections, or Straight{ease}.",
         };
     }

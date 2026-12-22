@@ -13,7 +13,8 @@ namespace Kerf.Swarf.Core.Operations;
 /// <para>
 /// The loft itself is Kerf's. What is Swarf's: which of the list's items are sections and which a point; that a line gives a
 /// direction and never a way along it, as only one way can leave a section (<see cref="Lofted"/>); and that an end asked for is
-/// read back from Kerf's report, so a loft that didn't make it is refused rather than shown as if it had (<see cref="Held"/>).
+/// read back from Kerf's report, so a loft that didn't make it is refused rather than shown as if it had (<see cref="Held"/>);
+/// and that a rail or a centreline is a path as a Sweep's is, one connected run (<see cref="Following"/>).
 /// </para>
 /// </summary>
 public static class Lofts
@@ -51,6 +52,21 @@ public static class Lofts
     /// <summary>The warning of a loft whose sections have names it doesn't join by.</summary>
     public const string NamesUnused = "swarf.loft-names-unused";
 
+    /// <summary>A loft told to follow rails, given none.</summary>
+    public const string NoRails = "swarf.loft-no-rails";
+
+    /// <summary>A loft built off one of its rails, by Kerf's report or by the solid itself.</summary>
+    public const string RailMissed = "swarf.loft-rail-missed";
+
+    /// <summary>A loft Kerf's own report says isn't square to its centreline.</summary>
+    public const string CentrelineMissed = "swarf.loft-centreline-missed";
+
+    /// <summary>The warning of a section that isn't square to the centreline, where the loft can't be either.</summary>
+    public const string SectionTilted = "swarf.loft-section-tilted";
+
+    /// <summary>What a closed ring is refused by where its list isn't one it can go round.</summary>
+    public const string Ring = "swarf.loft-ring";
+
     // <exported>
     // Kerf holds a tangent, leaning or curvature end within 1e-7 rad of what is asked, and a curvature within 1e-6 of its
     // size: a report past these is an end not made, whatever Kerf says of the rest.
@@ -63,16 +79,58 @@ public static class Lofts
     // leaning hard builds only with a small weight.
     private const double LeastWeight = 0.1;
 
+    // How near its rail the loft must run, in millimetres, and how nearly square to its centreline: Kerf refuses a rail followed
+    // worse than 1e-7 mm, and fits a centreline to 5e-8 mm, which over a section a hundredth of a millimetre across is 5e-6 rad.
+    private const double RailHeld = 1e-6, SquareHeld = 1e-5;
+
+    // A section leaning less than this from square to the centreline, in degrees, leans by rounding, not by how it was drawn.
+    private const double LeastTilt = 0.01;
+
     /// <summary>The loft through a list's items, as the exported code makes it before any target: the node's own three steps,
     /// Kerf's warnings and Swarf's kept as every step's are (<see cref="Warned"/>).</summary>
     /// <param name="named">Join corners is At named points.</param>
     public static Part Made(System.Collections.Generic.IEnumerable<object> items, ModelLoftOptions options, bool named = false)
     {
         System.Collections.Generic.IReadOnlyList<object> given = [.. items];
-        var sections = SectionsOf(given);
+        var sections = SectionsOf(given, options.Closed);
         var lofted = Warned.Value(named ? AtNames(given, sections, options) : Lofted(sections, options));
-        Warned.Keep([.. Held(lofted, sections), .. named ? [] : Unjoined(given, sections)]);
+        Warned.Keep([.. Held(lofted, sections, options), .. named ? [] : Unjoined(given, sections)]);
         return lofted.Part;
+    }
+
+    /// <summary>The same loft, following rails, a centreline or both: each a path as a Sweep's is (a curve, a sketch's open
+    /// curves, edges picked on a solid), so one connected run, or refused by its number. Which way it runs is no matter to a
+    /// loft.</summary>
+    public static ModelLoftOptions Following(ModelLoftOptions options, System.Collections.IEnumerable? rails = null, object? centreline = null)
+    {
+        if (rails is not null)
+        {
+            options = options with { Rails = [.. rails.Cast<object>().Select((rail, n) => new LoftRail(Track(rail, $"Rail {n + 1}")))] };
+            if (options.Rails.IsEmpty)
+            {
+                throw new Refused("swarf.loft-no-rails", "The loft is to follow rails, and its list of them is empty.",
+                    "Add a rail to the list: a curve that crosses every section's outline. Or set Follow to The sections alone.");
+            }
+        }
+
+        return centreline is null ? options : options with { Centerline = Track(centreline, "The centreline") };
+    }
+
+    private static Curve Track(object given, string what)
+    {
+        if (given is not (Sketch or System.Collections.Generic.IEnumerable<Edge> or System.Collections.Generic.IEnumerable<Curve> or System.ValueTuple<ModelShape, ShapeList<Edge>>))
+        {
+            throw new Refused("swarf.wrong-argument", $"{what} isn't a curve, a sketch's curves or edges.", "Give a curve, a sketch of one curve, or edges picked on a solid that join end to end.");
+        }
+
+        try
+        {
+            return new Curve(SpaceCurves.CourseOf(given).Stretches.Select(s => s.Run));
+        }
+        catch (Refused refused)
+        {
+            throw new Refused(refused.Code, $"{what} isn't one curve to follow. {refused.Said}", refused.Try);
+        }
     }
 
     /// <summary>
@@ -112,9 +170,12 @@ public static class Lofts
 
         // Which way round a section runs is seen along the loft there: from the section before it to the one after.
         var middles = sections.Select((x, n) => outlines[n]?.Centre ?? x.Center()).ToList();
-        Vector3D Along(int n) => middles[System.Math.Min(n + 1, middles.Count - 1)] - middles[System.Math.Max(n - 1, 0)];
-        var pairs = Enumerable.Range(0, outlines.Count - 1).Select(n => outlines[n] is { } from && outlines[n + 1] is { } to
-            ? Between(from, to, names, sharing, sameWay: from.Forward(Along(n)) == to.Forward(Along(n + 1))) : []).ToList();
+        // In a ring the last section is followed by the first, and is before it.
+        int Next(int n) => (n + 1) % outlines.Count;
+        Vector3D Along(int n) => options.Closed ? middles[Next(n)] - middles[(n + middles.Count - 1) % middles.Count]
+            : middles[System.Math.Min(n + 1, middles.Count - 1)] - middles[System.Math.Max(n - 1, 0)];
+        var pairs = Enumerable.Range(0, options.Closed ? outlines.Count : outlines.Count - 1).Select(n => outlines[n] is { } from && outlines[Next(n)] is { } to
+            ? Between(from, to, names, sharing, sameWay: from.Forward(Along(n)) == to.Forward(Along(Next(n)))) : []).ToList();
 
         // The names that share no corner first, as Kerf starts the loft's sides at the first.
         var result = Ordered(sections, options with { Tags = [.. names.OrderBy(n => sharing.Contains(n) ? 1 : 0)] }, pairs,
@@ -152,24 +213,58 @@ public static class Lofts
     private static void Joined(Part part, System.Collections.Generic.IReadOnlyList<Outline?> outlines, System.Collections.Generic.IReadOnlyList<string> names,
         System.Collections.Generic.List<System.Collections.Generic.List<System.Collections.Generic.List<(Point3D From, Point3D To)>>> pairs)
     {
-        const double near = 1e-5;
-        var edges = part.Edges().Select(e => (Shape)e).ToList();
-        for (var n = 0; n + 1 < outlines.Count; n++)
+        var edges = part.Edges().ToList();
+        for (var n = 0; n < pairs.Count; n++)
         {
-            if (outlines[n] is not { } from || outlines[n + 1] is not { } to)
+            var next = (n + 1) % outlines.Count; // a ring's last section joins its first
+            if (outlines[n] is not { } from || outlines[next] is not { } to)
             {
                 continue;
             }
 
             foreach (var (a, b, what) in names.Select(x => (from.At[x], to.At[x], $"the point named {x}")).Concat(pairs[n].Take(1).SelectMany(w => w).Select(c => (c.From, c.To, "a corner between named points"))))
             {
-                if (!edges.Any(e => e.DistanceTo(a) <= near && e.DistanceTo(b) <= near))
+                if (!Runs(edges, a, b))
                 {
-                    throw new Refused("swarf.loft-names-missed", $"The loft was built with {what} on section {n + 1} joined to another place on section {n + 2} than its own, so it was refused.",
+                    throw new Refused("swarf.loft-names-missed", $"The loft was built with {what} on section {n + 1} joined to another place on section {next + 1} than its own, so it was refused.",
                         "Name more of the corners, on every section; and please report it, with the file.");
                 }
             }
         }
+    }
+
+    // Whether the solid has an edge from one place to another, or edges that carry straight on from one to the next: along a
+    // centreline Kerf cuts a loft's faces between sections, where a straight meets a bend, and every joined line with them.
+    private static bool Runs(System.Collections.Generic.IReadOnlyList<Edge> edges, Point3D from, Point3D to)
+    {
+        const double near = 1e-5, straightOn = 0.9999;
+        static double Off(Edge e, Point3D p) => ((Shape)e).DistanceTo(p);
+        foreach (var first in edges.Where(e => Off(e, from) <= near))
+        {
+            var (edge, at) = (first, from);
+            for (var steps = 0; steps < edges.Count; steps++)
+            {
+                if (Off(edge, to) <= near)
+                {
+                    return true;
+                }
+
+                var backwards = edge.PositionAt(0).DistanceTo(at) > near;
+                at = edge.PositionAt(backwards ? 0 : 1);
+                var way = edge.TangentAt(backwards ? 0 : 1) * (backwards ? -1 : 1);
+                double On(Edge e) => e.PositionAt(0).DistanceTo(at) <= near ? e.TangentAt(0).Dot(way) : e.PositionAt(1).DistanceTo(at) <= near ? -e.TangentAt(1).Dot(way) : -1;
+                var here = edge;
+                var onwards = edges.Where(e => !e.IsSame(here) && On(e) > straightOn).ToList();
+                if (onwards.Count == 0)
+                {
+                    break;
+                }
+
+                edge = onwards.MaxBy(On);
+            }
+        }
+
+        return false;
     }
 
     /// <summary>The warning where every section has a point of one name, and the loft isn't set to join at them: a name is only
@@ -199,14 +294,16 @@ public static class Lofts
             : result;
     }
 
-    /// <summary>Both ends held to what was asked of them, refused where one isn't so; and what there is to warn of.</summary>
-    public static System.Collections.Generic.List<global::Kerf.Diagnostic> Held(LoftedPart lofted, System.Collections.Generic.IReadOnlyList<Shape> sections) =>
-        [.. new[] { (End: lofted.Report.Start, First: true), (End: lofted.Report.End, First: false) }
+    /// <summary>Both ends, the rails and the centreline held to what was asked of them, refused where one isn't so; and what there
+    /// is to warn of.</summary>
+    public static System.Collections.Generic.List<global::Kerf.Diagnostic> Held(LoftedPart lofted, System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options) =>
+        [.. Followed(lofted, sections, options), .. new[] { (End: lofted.Report.Start, First: true), (End: lofted.Report.End, First: false) }
             .SelectMany(e => e.End is null ? [] : Held(e.End, e.First, sections[e.First ? 0 : ^1].Type == ShapeKind.Vertex))];
 
     /// <summary>What Kerf is given for a list's items: sketches of one face each, and a point (a vector, or a sketch of one
     /// point alone) first or last, where the loft closes to a tip; refused by its place in the list where it is neither.</summary>
-    public static System.Collections.Generic.List<Shape> SectionsOf(System.Collections.Generic.IReadOnlyList<object> items)
+    /// <param name="closed">Whether the last section runs on to the first, in a ring, which has no end to be a point.</param>
+    public static System.Collections.Generic.List<Shape> SectionsOf(System.Collections.Generic.IReadOnlyList<object> items, bool closed = false)
     {
         if (items.Count < 2)
         {
@@ -226,6 +323,11 @@ public static class Lofts
             Sketch s => (Shape)s.Shape,
             _ => throw new Refused("swarf.wrong-argument", $"Sections must all be sketches, or a point first or last; item {n} is neither."),
         }).ToList();
+        if (closed)
+        {
+            Round(sections);
+        }
+
         for (var n = 1; n < sections.Count - 1; n++)
         {
             if (sections[n].Type == ShapeKind.Vertex)
@@ -242,6 +344,29 @@ public static class Lofts
         }
 
         return sections;
+    }
+
+    // What a ring can go round: three sections or more, each with edges, and the first given once.
+    private static void Round(System.Collections.Generic.IReadOnlyList<Shape> sections)
+    {
+        if (sections.Count < 3)
+        {
+            throw new Refused("swarf.loft-ring", $"A ring needs at least three sections to go round; the list has {sections.Count}.",
+                "Add another part-way round, in order; or set Ends to Open.");
+        }
+
+        if (sections.Select((s, n) => (Shape: s, Number: n + 1)).FirstOrDefault(s => s.Shape.Type == ShapeKind.Vertex) is { Number: > 0 } point)
+        {
+            throw new Refused("swarf.loft-ring", $"Section {point.Number} is a point, and a ring has no end to close to one.",
+                "Give that section a shape, take it out, or set Ends to Open.");
+        }
+
+        var (first, last) = (sections[0], sections[^1]);
+        if (first.Center().DistanceTo(last.Center()) < 1e-4 && first.Faces()[0].NormalAt() is var a && last.Faces()[0].NormalAt() is var b && a.Cross(b).Magnitude < 1e-6)
+        {
+            throw new Refused("swarf.loft-ring", "The last section lies where the first does, and a ring goes back to its first section by itself.",
+                "Take the last section out of the list.");
+        }
     }
 
     // How near two points are to be one: as near as a named point lies to its outline (PointNames).
@@ -474,6 +599,61 @@ public static class Lofts
 
     private static SectionCondition Turned(SectionCondition end) =>
         end is SectionCondition.Along along ? new SectionCondition.Along(along.Direction * -1, along.Weight) : end;
+
+    // The loft held to what it follows. Kerf's report measures each rail against the edge it meant to lay along it; the solid is
+    // measured too, as what is shown: from section to section the rail must lie on its faces. How square the loft is to a
+    // centreline is Kerf's measure alone, of the surface it made; and where a section itself isn't, the loft beside it can't be,
+    // which Kerf's report holds and says nothing of.
+    private static System.Collections.Generic.IEnumerable<global::Kerf.Diagnostic> Followed(LoftedPart lofted, System.Collections.Generic.IReadOnlyList<Shape> sections, ModelLoftOptions options)
+    {
+        var faces = options.Rails.IsEmpty ? [] : lofted.Part.Faces().Select(f => (Shape)f).ToList();
+        for (var n = 0; n < options.Rails.Length; n++)
+        {
+            var report = n < lofted.Report.Rails.Length ? lofted.Report.Rails[n] : null;
+            if (report is null || !(report.Deviation <= RailHeld) || !Lies(options.Rails[n].Path, [.. report.Crossings], faces))
+            {
+                throw new Refused("swarf.loft-rail-missed", $"The loft was built away from rail {n + 1} between its sections, so it was refused.",
+                    // Kerf 0.12.1 leaves such a rail out and reports it followed exactly.
+                    sections.Count == 2 && sections.Any(s => s.Type == ShapeKind.Vertex)
+                        ? "Between one shape and a point, a loft can follow a rail only from a corner of the shape. Take the rail from a corner, or add a section between the shape and the point."
+                        : "Take that rail out, or ease it; and please report it, with the file.");
+            }
+        }
+
+        if (options.Centerline is null)
+        {
+            yield break;
+        }
+
+        if (lofted.Report.Centerline is not { } centre || !(centre.LargestTilt.Radians <= SquareHeld))
+        {
+            throw new Refused("swarf.loft-centreline-missed", "The loft was built away from square to its centreline, by Kerf's own measure, so it was refused.",
+                "Ease the centreline, or loft without it; and please report it, with the file.");
+        }
+
+        // Kerf gives none for a point, which stands in no plane.
+        var planes = Enumerable.Range(0, sections.Count).Where(n => sections[n].Type != ShapeKind.Vertex).ToList();
+        var tilts = (centre.Tilts.Length == sections.Count ? [.. Enumerable.Range(0, sections.Count)] : planes)
+            .Zip(centre.Tilts, (section, t) => (t.Degrees, Section: section)).ToList();
+        if (tilts.MaxBy(t => t.Degrees) is { Degrees: > LeastTilt } most)
+        {
+            yield return global::Kerf.Diagnostic.Warning(new global::Kerf.DiagnosticCode("swarf.loft-section-tilted"),
+                $"Section {most.Section + 1} leans {most.Degrees.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}° from square to the centreline, so the loft beside it does too.")
+                .WithValue("section", most.Section).WithValue("degrees", most.Degrees).WithValue("sections", tilts.Count(t => t.Degrees > LeastTilt));
+        }
+    }
+
+    // Whether a rail lies on the solid's faces from each section it crosses to the next: the way between on an open one, either
+    // way round a closed one.
+    private static bool Lies(Curve rail, System.Collections.Generic.IReadOnlyList<Point3D> crossings, System.Collections.Generic.IReadOnlyList<Shape> faces)
+    {
+        const int samples = 8;
+        var closed = rail.PositionAt(0).DistanceTo(rail.PositionAt(1)) <= Same;
+        var at = crossings.Select(p => rail.ParameterAtPoint(p)).ToList();
+        bool Holds(double from, double to) => Enumerable.Range(1, samples).Select(k => from + (to - from) * k / (samples + 1))
+            .All(t => faces.Any(f => f.DistanceTo(rail.PositionAt(t - System.Math.Floor(t))) <= RailHeld));
+        return Enumerable.Range(0, at.Count - 1).All(n => Holds(at[n], at[n + 1]) || closed && Holds(at[n], at[n + 1] + (at[n + 1] < at[n] ? 1 : -1)));
+    }
 
     // An end held to what was asked of it, by Kerf's report of the surface it made: refused where it isn't; warned of where
     // its curvature was only searched, or its weight (the one it was made with, Kerf's own where none was given) is too small

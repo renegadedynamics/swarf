@@ -331,16 +331,16 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
         }
 
+        // Loft's rules: Swarf's own code, as Swarf runs it. Before the curves', which its rails are read by.
+        if (Calls("Lofts."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Lofts.cs", "Lofts", "Swarf's rules for a loft (C9): which sections are points, which way a direction runs, and whether each end is as asked.");
+        }
+
         // The rules of points and curves in space: Swarf's own code, as Swarf runs it.
         if (Calls("SpaceCurves."))
         {
             Nested("Kerf.Swarf.Core.Operations.SpaceCurves.cs", "SpaceCurves", "Swarf's rules for points and curves in space (C9): where a curve starts, which way it goes.");
-        }
-
-        // Loft's rules: Swarf's own code, as Swarf runs it.
-        if (Calls("Lofts."))
-        {
-            Nested("Kerf.Swarf.Core.Operations.Lofts.cs", "Lofts", "Swarf's rules for a loft (C9): which sections are points, which way a direction runs, and whether each end is as asked.");
         }
 
         // Place against's rules: Swarf's own code, as Swarf runs it.

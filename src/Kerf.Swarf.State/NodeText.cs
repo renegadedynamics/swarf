@@ -248,7 +248,7 @@ public static class NodeText
                 if (!p.IsDefault(a))
                 {
                     var shown = Argument(graph, registry, node.Id, a, p, nameBefore);
-                    parts.Add(p.Name is "between" ? shown.ToLowerInvariant() : a is Literal { Value: ChoiceValue } ? $"{p.DisplayName.ToLowerInvariant()} {shown.ToLowerInvariant()}" : $"{p.DisplayName.ToLowerInvariant()} {shown}");
+                    parts.Add(p.Name is "between" ? shown.ToLowerInvariant() : a is ArgumentList && !nameBefore ? shown : a is Literal { Value: ChoiceValue } ? $"{p.DisplayName.ToLowerInvariant()} {shown.ToLowerInvariant()}" : $"{p.DisplayName.ToLowerInvariant()} {shown}");
                 }
 
                 continue;
@@ -522,7 +522,7 @@ public static class NodeText
         // A list written in item by item (a polyline's points): for the tools in full, as they read it back; on the graph's row
         // how many, and any that has gone.
         ArgumentList list when nameBefore => Selectors.Written(graph, from, list),
-        ArgumentList list => string.Join(", ", list.Items.OfType<Missing>().Select(m => $"(missing: was {m.Was})").Prepend($"{list.Items.Count} point{(list.Items.Count == 1 ? "" : "s")}")),
+        ArgumentList list => string.Join(", ", list.Items.OfType<Missing>().Select(m => $"(missing: was {m.Was})").Prepend($"{list.Items.Count} {parameter?.Item?.DisplayName.ToLowerInvariant() ?? "point"}{(list.Items.Count == 1 ? "" : "s")}")),
         Call c => $"{Commands.OperationOf(graph, registry, c.Operation)?.DisplayName ?? c.Operation} of " +
             string.Join(", ", c.Arguments.Select(a => Argument(graph, registry, from, a.Value, nameBefore: nameBefore))),
         _ => "?",
