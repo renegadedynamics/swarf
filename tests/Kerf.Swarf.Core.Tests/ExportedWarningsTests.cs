@@ -117,26 +117,37 @@ public sealed class ExportedWarningsTests(ITestOutputHelper output)
     public async Task Every_Kerf_result_an_exported_program_takes_keeps_its_warnings()
     {
         var programs = await Programs();
-        var compilation = ExportSweep.Compiled([.. programs.Select(p => p.Code)], out var trees, out var broken);
-        foreach (var (at, why) in broken)
+        // Compiled and read a hundred at a time, each batch let go before the next: all at once, 850 programs and what the
+        // compiler works out of them took more than 6 GB. No program reads another, so the batches find what one reading would.
+        var found = new List<(string Site, string Anywhere, string Label)>();
+        var uncompiled = new List<string>();
+        foreach (var batch in programs.Chunk(100))
         {
-            output.WriteLine($"Doesn't compile, so not read: {programs[at].Label}: {why}");
+            Read(batch, found, uncompiled);
         }
 
-        var sites = KeptResults.Find(compilation);
         // A helper Swarf writes into every program that uses it is said once, with the programs it is in; a step of the model's
         // own, with the first program it is in.
-        static string Anywhere(KeptResults.Site s) => $"{s.Why}: {s.Call}";
-        var gone = Allowed.Keys.Where(k => sites.All(s => s.ToString() != k)).Concat(AllowedAnywhere.Keys.Where(k => sites.All(s => Anywhere(s) != k))).ToList();
-        var said = sites.Where(s => !Allowed.ContainsKey(s.ToString()) && !AllowedAnywhere.ContainsKey(Anywhere(s))).GroupBy(s => s.ToString()).Select(g =>
+        var gone = Allowed.Keys.Where(k => found.All(s => s.Site != k)).Concat(AllowedAnywhere.Keys.Where(k => found.All(s => s.Anywhere != k))).ToList();
+        var said = found.Where(s => !Allowed.ContainsKey(s.Site) && !AllowedAnywhere.ContainsKey(s.Anywhere)).GroupBy(s => s.Site).Select(g =>
         {
-            var labels = g.Select(s => programs[trees.IndexOf(s.Tree)].Label).Distinct().ToList();
+            var labels = g.Select(s => s.Label).Distinct().ToList();
             return $"{g.Key}\n    in {labels[0]}{(labels.Count > 1 ? $" and {labels.Count - 1} more" : "")}";
         }).Order(StringComparer.Ordinal).ToList();
         output.WriteLine($"{programs.Count} programs read.");
         Assert.True(programs.Count > 300, $"Only {programs.Count} programs were read.");
+        // A program that doesn't compile can't be read, and is a fault of its own.
+        Assert.True(uncompiled.Count == 0, $"{uncompiled.Count} exported programs don't compile:\n{string.Join("\n", uncompiled)}");
         Assert.True(said.Count == 0, $"{said.Count} Kerf results an exported program takes without keeping their warnings:\n{string.Join("\n", said)}");
         Assert.True(gone.Count == 0, $"Allowances no longer needed: take them off:\n{string.Join("\n", gone)}");
+    }
+
+    // A batch of programs compiled and read, nothing of the compiler's kept: a site by its words.
+    private static void Read((string Label, string Code)[] batch, List<(string Site, string Anywhere, string Label)> found, List<string> uncompiled)
+    {
+        var compilation = ExportSweep.Compiled([.. batch.Select(p => p.Code)], out var trees, out var broken);
+        uncompiled.AddRange(broken.Select(b => $"{batch[b.Key].Label}: {b.Value}"));
+        found.AddRange(KeptResults.Find(compilation).Select(s => (s.ToString(), $"{s.Why}: {s.Call}", batch[trees.IndexOf(s.Tree)].Label)));
     }
 
     /// <summary>
