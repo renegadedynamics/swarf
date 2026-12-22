@@ -1,0 +1,78 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "df3jrjj9cf",
+      "operation": "import.mesh",
+      "arguments": {
+        "file": {
+          "file": {
+            "name": "pair.glb",
+            "hash": "sha256:6e4f09ba59a562542ec1da6bece4217265525dadb62bc904c2c27c79cfce7cd5",
+            "size": 1812,
+            "base64": [
+              "Z2xURgIAAAAUBwAA6AQAAEpTT057ImFzc2V0Ijp7ImdlbmVyYXRvciI6IldyaXR0ZW4gYnkgU3dh",
+              "cmYiLCJ2ZXJzaW9uIjoiMi4wIn0sInNjZW5lIjowLCJzY2VuZXMiOlt7Im5vZGVzIjpbMF19XSwi",
+              "bm9kZXMiOlt7ImNoaWxkcmVuIjpbMSwyXX0seyJuYW1lIjoiYmFzZSIsIm1lc2giOjB9LHsibmFt",
+              "ZSI6ImxpZCIsIm1lc2giOjF9XSwibWVzaGVzIjpbeyJuYW1lIjoiYmFzZSIsInByaW1pdGl2ZXMi",
+              "Olt7ImF0dHJpYnV0ZXMiOnsiTk9STUFMIjoxLCJQT1NJVElPTiI6MH0sImluZGljZXMiOjIsIm1v",
+              "ZGUiOjR9XX0seyJuYW1lIjoibGlkIiwicHJpbWl0aXZlcyI6W3siYXR0cmlidXRlcyI6eyJOT1JN",
+              "QUwiOjQsIlBPU0lUSU9OIjozfSwiaW5kaWNlcyI6NSwibW9kZSI6NH1dfV0sImFjY2Vzc29ycyI6",
+              "W3siYnVmZmVyVmlldyI6MCwiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjgsInR5cGUiOiJW",
+              "RUMzIiwibWluIjpbMCwwLC0wLjAxXSwibWF4IjpbMC4wMSwwLjAxLC0wXX0seyJidWZmZXJWaWV3",
+              "IjoxLCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6OCwidHlwZSI6IlZFQzMifSx7ImJ1ZmZl",
+              "clZpZXciOjIsImNvbXBvbmVudFR5cGUiOjUxMjMsImNvdW50IjozNiwidHlwZSI6IlNDQUxBUiJ9",
+              "LHsiYnVmZmVyVmlldyI6MywiY29tcG9uZW50VHlwZSI6NTEyNiwiY291bnQiOjgsInR5cGUiOiJW",
+              "RUMzIiwibWluIjpbMC4wMiwwLC0wLjAwNV0sIm1heCI6WzAuMDI1LDAuMDA1LC0wXX0seyJidWZm",
+              "ZXJWaWV3Ijo0LCJjb21wb25lbnRUeXBlIjo1MTI2LCJjb3VudCI6OCwidHlwZSI6IlZFQzMifSx7",
+              "ImJ1ZmZlclZpZXciOjUsImNvbXBvbmVudFR5cGUiOjUxMjMsImNvdW50IjozNiwidHlwZSI6IlND",
+              "QUxBUiJ9XSwiYnVmZmVyVmlld3MiOlt7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6MCwiYnl0ZUxl",
+              "bmd0aCI6OTYsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0Ijo5NiwiYnl0",
+              "ZUxlbmd0aCI6OTYsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRlT2Zmc2V0IjoxOTIs",
+              "ImJ5dGVMZW5ndGgiOjcyLCJ0YXJnZXQiOjM0OTYzfSx7ImJ1ZmZlciI6MCwiYnl0ZU9mZnNldCI6",
+              "MjY0LCJieXRlTGVuZ3RoIjo5NiwidGFyZ2V0IjozNDk2Mn0seyJidWZmZXIiOjAsImJ5dGVPZmZz",
+              "ZXQiOjM2MCwiYnl0ZUxlbmd0aCI6OTYsInRhcmdldCI6MzQ5NjJ9LHsiYnVmZmVyIjowLCJieXRl",
+              "T2Zmc2V0Ijo0NTYsImJ5dGVMZW5ndGgiOjcyLCJ0YXJnZXQiOjM0OTYzfV0sImJ1ZmZlcnMiOlt7",
+              "ImJ5dGVMZW5ndGgiOjUyOH1dfSAgIBACAABCSU4AAAAAAAAAAAAAAACAAAAAAArXIzwAAACAAAAA",
+              "AArXIzwK1yO8AAAAAAAAAAAK1yO8CtcjPAAAAAAAAACACtcjPArXIzwAAACACtcjPArXIzwK1yO8",
+              "CtcjPAAAAAAK1yO8q6qqvquqKr+rqio/q6oqv6uqKj+rqqo+Os0TvzrNEz86zRO/q6oqv6uqqr6r",
+              "qiq/Os0TPzrNE786zRM/q6oqP6uqqj6rqio/q6qqPquqKj+rqiq/q6oqP6uqKr+rqqq+AQADAAAA",
+              "AQACAAMABQAEAAcABQAHAAYABQAAAAQABQABAAAABgAHAAMABgADAAIABwAAAAMABwAEAAAABgAC",
+              "AAEABgABAAUACtejPAAAAAAAAACACtejPArXozsAAACACtejPArXozsK16O7CtejPAAAAAAK16O7",
+              "zczMPAAAAAAAAACAzczMPArXozsAAACAzczMPArXozsK16O7zczMPAAAAAAK16O7q6qqvquqKr+r",
+              "qio/q6oqv6uqKj+rqqo+Os0TvzrNEz86zRO/q6oqv6uqqr6rqiq/Os0TPzrNE786zRM/q6oqP6uq",
+              "qj6rqio/q6qqPquqKj+rqiq/q6oqP6uqKr+rqqq+AQADAAAAAQACAAMABQAEAAcABQAHAAYABQAA",
+              "AAQABQABAAAABgAHAAMABgADAAIABwAAAAMABwAEAAAABgACAAEABgABAAUA"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "a2iyx49gne",
+      "operation": "mesh.solid",
+      "arguments": {
+        "mesh": {
+          "node": "df3jrjj9cf"
+        }
+      }
+    }
+  ]
+}

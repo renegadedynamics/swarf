@@ -928,10 +928,51 @@ public sealed class FreeCadImportTests
         Assert.Contains("mirrored", alone.Message, StringComparison.Ordinal);
     }
 
+    // One FreeCAD's Reverse shapes made, inside out where it stands: turned round and said, by the rule a BREP's is
+    // (ExactSolids), and one mirrored too still left out.
+    [Fact]
+    public async Task A_shape_stored_inside_out_is_turned_round_and_said()
+    {
+        var value = await Part(Fcstd(
+        [
+            new Fc("Turned", "Part::Reverse") { Shape = Box(10, 10, 10).Reversed() },
+            new Fc("Other", "Part::Box") { Shape = Box(1, 1, 1, at: 50) },
+        ]));
+        Assert.Equal(["Turned", "Other"], value.BodyNames);
+        Assert.Equal(1001, value.Part.Volume, 6);
+        Assert.Contains("\"Turned\" in part.FCStd was stored inside out", Warned(value, "swarf.import-freecad-inside-out").Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(value.Warnings, w => w.Code == "swarf.import-freecad-mirrored");
+        var mirrored = Box(10, 10, 10).Moved(Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0))).Reversed();
+        Assert.Contains("mirrored", (await Error(Fcstd([new Fc("Mirror", "Part::Box") { Shape = mirrored }]))).Message, StringComparison.Ordinal);
+    }
+
+    // A mirror within a mirror leaves a solid as sound as any: no word of it, and its mesh and volume agree. One invalid as
+    // stored is said so though it passes once turned round, and one missing a face is left out by name, the rest brought in.
+    [Fact]
+    public async Task Solids_mirrored_twice_invalid_as_stored_or_not_closed_are_each_told_for_what_they_are()
+    {
+        static Shape Solid(params Shape[] shells) => (Shape)Kerf.Topology.Solid.Create(shells.Select(s => (Shell)s));
+        static Shape Shell(Shape box) => (Shape)box.Shells()[0];
+        var mirror = Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
+        var twice = await Part(Fcstd([new Fc("Twice", "Part::Feature") { Shape = Solid(Shell(Box(10, 20, 30)).Moved(mirror)).Moved(mirror) }]));
+        Assert.Empty(twice.Warnings);
+        var mesh = SolidMesh.Of(twice.Part.Shape, new Kerf.Meshing.MeshOptions(), cancellationToken: Token).Result.Value;
+        Assert.Equal((6000, 6000), (Math.Round(twice.Part.Volume, 3), Math.Round(Kerf.Swarf.Core.Export.BodyMeshes.Volume(mesh.Positions, mesh.Triangles), 3)));
+
+        var two = await Part(Fcstd([new Fc("Two", "Part::Feature") { Shape = Solid(Shell(Box(10, 10, 10)), Shell(Box(20, 20, 20, at: 50)).Reversed()) }]));
+        Assert.Contains("\"Two\"", Warned(two, "swarf.import-freecad-invalid-solid").Message, StringComparison.Ordinal);
+
+        var open = new Fc("Gap", "Part::Feature") { Shape = Solid((Shape)Kerf.Topology.Shell.Create(Box(10, 10, 10).Faces().Skip(1))) };
+        var rest = await Part(Fcstd([open, new Fc("Whole", "Part::Box") { Shape = Box(1, 1, 1) }]));
+        Assert.Equal(["Whole"], rest.BodyNames);
+        Assert.StartsWith("\"Gap\" in part.FCStd isn't a closed solid: a face is missing", Warned(rest, "swarf.import-freecad-open").Message, StringComparison.Ordinal);
+        Assert.Contains("isn't a closed solid", (await Error(Fcstd([open]))).Message, StringComparison.Ordinal);
+    }
+
     // A 10 mm box's text BREP with the placements given added to its table (each "1" and a matrix's three rows, or "2" and
     // pairs of a number and a power, ending 0), its root placed by the one numbered `root` (review 5, S1). Kerf writes the
     // box with no placements and its root as "+1 0".
-    private static byte[] RootPlaced(string[] places, int root)
+    internal static byte[] RootPlaced(string[] places, int root)
     {
         var brep = Encoding.Latin1.GetString(Brep(Box(10, 10, 10))).Replace("\r\n", "\n", StringComparison.Ordinal);
         var at = brep.IndexOf("Locations 0\n", StringComparison.Ordinal);
@@ -944,7 +985,7 @@ public sealed class FreeCadImportTests
 
     private const string Moved5 = "1\n1 0 0 5\n0 1 0 0\n0 0 1 0";
     private const string Turned = "1\n0 -1 0 0\n1 0 0 0\n0 0 1 0";
-    private const string Twice = "1\n2 0 0 0\n0 2 0 0\n0 0 2 0";
+    internal const string Twice = "1\n2 0 0 0\n0 2 0 0\n0 0 2 0";
     private const string Half = "1\n0.5 0 0 0\n0 0.5 0 0\n0 0 0.5 0";
     private const string Thousandth = "1\n0.001 0 0 0\n0 0.001 0 0\n0 0 0.001 0";
     private const string MirroredInX = "1\n-1 0 0 0\n0 1 0 0\n0 0 1 0";
@@ -1462,6 +1503,10 @@ public sealed class FreeCadImportTests
         // Two solids sharing nothing loose: nothing said.
         var two = await Part(Fcstd([new Fc("Pair", "Part::Compound") { Shape = Compound.Create([Box(1, 1, 1), Box(1, 1, 1, at: 1)]) }]));
         Assert.Empty(two.Warnings);
+
+        // A solid listed beside its own face: nothing is lost, so nothing is said, as of a BREP.
+        var box = Box(1, 1, 1);
+        Assert.Empty((await Part(Fcstd([new Fc("Own", "Part::Compound") { Shape = Compound.Create([box, (Shape)box.Faces()[0]]) }]))).Warnings);
     }
 
     [Fact]

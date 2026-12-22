@@ -50,8 +50,9 @@ public static class Exports
         if (OffValue.Shown(s.ResultOf(selected.Id)) switch
             {
                 PartValue => !ShapeExport.IsOutline(format),
-                SketchValue => format is ShapeFormat.Step or ShapeFormat.Svg or ShapeFormat.Dxf,
-                // A mesh selected is what an STL or 3MF writes, and what a STEP refuses, saying so: never another node's.
+                SketchValue => ShapeExport.IsExact(format) || ShapeExport.IsOutline(format),
+                // A mesh selected is what a mesh format writes, and what a STEP or a BREP writes as its solid or refuses,
+                // saying so: never another node's.
                 MeshValue => !ShapeExport.IsOutline(format),
                 ListValue or GroupValue => Shown.WholeOf(s, selected.Id) is not null,
                 _ => false,
@@ -86,7 +87,7 @@ public static class Exports
         }
 
         var needed = needs ?? (outline ? $"an {ShapeExport.TypeName(format)} is written from a sketch or a flat face"
-                                   : $"{ShapeExport.TypeName(format)} needs a solid{(format == ShapeFormat.Step ? " or a sketch" : "")}");
+                                   : $"{ShapeExport.TypeName(format)} needs a solid{(ShapeExport.IsExact(format) ? " or a sketch" : "")}");
         var (said, code) = OffValue.Shown(result) switch
         {
             null when result is OffValue => ("is off and hands nothing on, so there's nothing of it to export", "swarf.export-nothing"),
@@ -202,7 +203,7 @@ public static class Exports
     }
 
     /// <summary>
-    /// What a mesh or STEP export of a state writes (<see cref="ExportTarget"/>): the node's result, or a list's or a
+    /// What a mesh, STEP or BREP export of a state writes (<see cref="ExportTarget"/>): the node's result, or a list's or a
     /// group's shapes together as the view shows them (C8), and its bodies. **What is shown is what is exported:** a body
     /// hidden in the view (its eye off) is left out, said in the file's notes, unless <paramref name="withHidden"/>. A
     /// body is named as the view's list of bodies names it; where several are written and one has no name of its own (its
@@ -227,6 +228,15 @@ public static class Exports
         var left = new List<string>();
         var unnamed = new List<string>();
         var flat = new List<string>();
+        // Each body's place among all of them, hidden ones too, which gives a glTF's body its colour from the view's palette,
+        // so hiding one body doesn't change the colour of another beside it.
+        var place = 0;
+        static Kerf.Color Colour(int at)
+        {
+            var colour = BodyPalette.Of(at);
+            return new Kerf.Color(colour.X, colour.Y, colour.Z);
+        }
+
         // In the list's order, so a 3MF lists its objects as the view lists its shapes; a mesh among them remembers how
         // many bodies come before it.
         foreach (var item in items)
@@ -236,6 +246,7 @@ public static class Exports
             var label = own ?? (item.Node is { } m && s.Graph.Find(m) is not null ? Tree.Label(s.Graph, m) : item.Id);
             if (MeshValue.Of(item.Shape) is { } mesh)
             {
+                var colour = Colour(place++);
                 if (hidden.Any(h => h.IsSame(BodyMap.Of(item.Shape).Solids[0])))
                 {
                     left.Add(label);
@@ -243,7 +254,7 @@ public static class Exports
                 }
 
                 // A lone mesh with no name of its own is left unnamed, as a lone solid is: a slicer names it after the file.
-                meshes.AddRange(ShapeExport.MeshesOf(mesh, own is null && items.Count == 1 ? null : label, bodies.Count));
+                meshes.AddRange(ShapeExport.MeshesOf(mesh, own is null && items.Count == 1 ? null : label, bodies.Count).Select(m => m with { Colour = colour }));
                 if (own is null)
                 {
                     unnamed.Add(label);
@@ -262,6 +273,7 @@ public static class Exports
             var named = item.Node is { } of ? ShapeExport.FileNames(s.ResultOf(of), item.Shape) : [];
             for (var i = 0; i < map.Count; i++)
             {
+                var colour = Colour(place++);
                 var name = ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
                 if (hidden.Any(h => h.IsSame(map.Solids[i])))
                 {
@@ -270,7 +282,7 @@ public static class Exports
                 }
 
                 // A lone body with no name of its own is left unnamed: a slicer names it after the file.
-                bodies.Add(new ExportBody(own is null && map.Count == 1 && items.Count == 1 ? null : name, map.Solids[i]));
+                bodies.Add(new ExportBody(own is null && map.Count == 1 && items.Count == 1 ? null : name, map.Solids[i]) { Colour = colour });
                 if (own is null)
                 {
                     unnamed.Add(name);
@@ -296,23 +308,24 @@ public static class Exports
             });
         }
 
-        // A sketch or curves beside what is printed: an STL or a 3MF holds what has a volume, so they are left out, said
-        // (a STEP holds them, and writes them).
+        // A sketch or curves beside what is printed: a mesh format holds what has a volume, so they are left out, said
+        // (a STEP or a BREP holds them, and writes them).
         if (flat.Count > 0 && ShapeExport.IsMesh(format))
         {
             notes.Add(new Notice("swarf.export-sketch-left-out",
-                                 $"{(flat.Count == 1 ? "A sketch or curve" : $"{flat.Count} sketches or curves")} ({string.Join(", ", flat)}) {(flat.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume to print.")
+                                 $"{(flat.Count == 1 ? "A sketch or curve" : $"{flat.Count} sketches or curves")} ({string.Join(", ", flat)}) {(flat.Count == 1 ? "was" : "were")} left out: {ShapeExport.TypeName(format)} holds what has a volume{(ShapeExport.IsForPrinting(format) ? " to print" : "")}.")
             {
                 Try = "Export as STEP to have them with the rest, or as SVG or DXF for a cutter.",
             });
         }
 
-        if (unnamed.Count > 0 && bodies.Count + meshes.Count > 1 && format == ShapeFormat.ThreeMf)
+        if (unnamed.Count > 0 && bodies.Count + meshes.Count > 1 && format is ShapeFormat.ThreeMf or ShapeFormat.Gltf)
         {
+            var lister = format == ShapeFormat.Gltf ? "a program that opens it" : "a slicer";
             notes.Add(new Notice("swarf.export-body-unnamed",
-                                 $"{Count(unnamed.Count, "body")} {(unnamed.Count == 1 ? "has" : "have")} no name of {(unnamed.Count == 1 ? "its" : "their")} own, so a slicer lists {(unnamed.Count == 1 ? "it" : "them")} by place: {string.Join(", ", unnamed)}.")
+                                 $"{Count(unnamed.Count, "body")} {(unnamed.Count == 1 ? "has" : "have")} no name of {(unnamed.Count == 1 ? "its" : "their")} own, so {lister} lists {(unnamed.Count == 1 ? "it" : "them")} by place: {string.Join(", ", unnamed)}.")
             {
-                Try = "Name the node that makes each body (F2, or its name in the inspector), and the slicer lists it by that name.",
+                Try = "Name the node that makes each body (F2, or its name in the inspector), and it is listed by that name.",
             });
         }
 
@@ -351,7 +364,7 @@ public static class Exports
             var n = shape.Faces()[wayUp.Face!.Value].NormalAt();
             var turning = PrintGeometry.TurningExactly((n.X, n.Y, n.Z));
             notes.Add(new Notice("swarf.export-turned-for-print",
-                                 $"Turned for printing: {wayUp.Said}{(wayUp.Above > PrintGeometry.OnBed ? "" : ", resting on the bed")}, as the document's print orientation says, so the slicer gets it the way up it was checked.")
+                                 $"Turned for printing: {wayUp.Said}{(wayUp.Above > PrintGeometry.OnBed ? "" : ", resting on the bed")}, as the document's print orientation says, {(ShapeExport.IsForPrinting(format) ? "so the slicer gets it the way up it was checked" : "the way up it was checked")}.")
             {
                 Try = "To have it as drawn, choose Export again as drawn in this message, or Export as drawn, not turned for printing in the palette.",
             });
@@ -362,13 +375,13 @@ public static class Exports
     }
 
     /// <summary>
-    /// Writes a state's export: a mesh or STEP (<see cref="Target"/>), or an outline (<see cref="Outline"/>) as SVG or
+    /// Writes a state's export: a mesh, STEP or BREP (<see cref="Target"/>), or an outline (<see cref="Outline"/>) as SVG or
     /// DXF. The same function for the app, the command line and the assistants, so the same state writes the same bytes.
     /// </summary>
     /// <param name="checkedReport">The print checks' report the maker has at hand (the app's panel), if any: where it is of
     /// this very state, an STL or 3MF says its findings once (a warning, never a refusal: supports can be added in the
     /// slicer); otherwise it says, quietly, that the checks haven't been run on it. An export never runs the checks
-    /// itself, so it never waits on them; STEP is for other CAD programs, and says nothing of printing.</param>
+    /// itself, so it never waits on them; glTF, STEP and BREP are for other programs, and say nothing of printing.</param>
     /// <param name="asDrawn">Whether to write the part as drawn, though the document turns exports for printing (the
     /// banner's Export again as drawn).</param>
     public static ShapeFile Write(AppState s, ShapeFormat format, NodeId? node = null, bool withHidden = false, int? face = null,
@@ -400,7 +413,7 @@ public static class Exports
         var target = Target(s, format, node, withHidden, asDrawn);
         target = target with { Notes = [.. Grave(s, target.Node), .. target.Notes] };
         string? remark = null;
-        if (ShapeExport.IsMesh(format) && target.Shape is Part)
+        if (ShapeExport.IsForPrinting(format) && target.Shape is Part)
         {
             if (checkedReport is { } r && ReferenceEquals(r.Graph, s.Graph) && r.Node == target.Node && r.Hidden.SequenceEqual(withHidden ? Array.Empty<HiddenBody>() : s.View.HiddenBodies) &&
                 r.Finished)

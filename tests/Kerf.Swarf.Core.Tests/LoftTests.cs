@@ -102,4 +102,25 @@ public sealed class LoftTests
         Assert.Contains("Loft(", code);
         Assert.Equal(expected.Volume, Assert.IsAssignableFrom<Part>(ExportTests.Run(code)).Volume, 9);
     }
+
+    [Fact]
+    public async Task A_loft_that_bulges_past_its_sections_says_so_as_a_share_of_their_size()
+    {
+        // Two like discs and then a small one, close above: smooth swings past the first two.
+        Node[] Nodes(bool straight)
+        {
+            var (wide, narrow) = (Disc(10), Disc(3));
+            return [wide, narrow, Sections(At(wide, 0), At(wide, 20), At(narrow, 24)), LoftNode(straight)];
+        }
+
+        var smooth = await Last(Nodes(false));
+        Assert.True(PartOf(smooth).Bounds().Value.Maximum.X > 10.5);
+        var notice = Assert.Single(smooth.Warnings, w => w.Code == "modeling.loft-overshoot");
+        Assert.False(notice.Unexplained);
+        // Kerf's figure is a share of the largest section's size, so never millimetres.
+        Assert.Matches(@"^The loft strays past its sections between them, by [\d.]+% of the largest section's size: ", notice.Message);
+        Assert.Contains("choose Don't bulge between sections, or Straight", notice.Try, StringComparison.Ordinal);
+
+        Assert.DoesNotContain((await Last(Nodes(true))).Warnings, w => w.Code == "modeling.loft-overshoot");
+    }
 }

@@ -276,7 +276,7 @@ public sealed partial class MainView
             new("Save as…", "File", Icons.Save, () => Ui.Observe(SaveAsync(true)), Command: "file.save-as"),
             // Imports (D19): the simple case is one action with nothing asked, or a file dropped on the window.
             new(ImportTitle, "File", Icons.FolderOpen, () => Ui.Observe(ImportAsync()),
-                Description: "Brings a file in at true size: STEP as solids (a supplier's motor), STL or 3MF as a mesh with a report of its health (a part from a " +
+                Description: "Brings a file in at true size: STEP or BREP as solids (a supplier's motor), STL, 3MF or glTF as a mesh with a report of its health (a part from a " +
                              "model site), SVG or DXF as a sketch to extrude (a logo, a laser file), a PNG or JPEG as a reference image to draw over. Or drop " +
                              "the file on the window. Kept in the document up to 2 MB, beside it by its path beyond.", Command: "file.import"),
             .. PictureCommands(),
@@ -295,7 +295,13 @@ public sealed partial class MainView
             new("Export as C#…", "File", Icons.FileCode, () => Ui.Observe(ExportAsync()), Command: "export.csharp"),
             new("Export as STL… (for 3D printing)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Stl)), Command: "export.stl"),
             new("Export as 3MF… (for 3D printing)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.ThreeMf)), Command: "export.3mf"),
+            new("Export as glTF… (to show it: a web page, Blender)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Gltf)),
+                Description: "A .glb file for a web page, a presentation or Blender: the same triangles as a 3MF's, each body with its name and a colour from the view's palette. " +
+                             "glTF is in metres with Y up, and the file is written so, so it opens at true size and the right way up.", Command: "export.gltf"),
             new("Export as STEP… (for other CAD programs)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Step)), Command: "export.step"),
+            new("Export as BREP… (for FreeCAD and Open CASCADE)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Brep)),
+                Description: "The exact shape in Open CASCADE's own text format, which FreeCAD, build123d and CadQuery read. It holds no unit, no names and no colours: " +
+                             "its numbers are millimetres. For any other CAD program, export as STEP.", Command: "export.brep"),
             new("Export as SVG… (an outline at true size, for a laser)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Svg)),
                 Description: "For a laser cutter, a vinyl cutter or a paper template: the selected sketch, or the one flat face picked, at true size in millimetres; lines, arcs and circles as they are, hairline strokes, construction left out.", Command: "export.svg"),
             new("Export as DXF… (an outline, for a laser or CAD)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Dxf)),
@@ -834,7 +840,7 @@ public sealed partial class MainView
     /// the bed (PickActions), where it can be pointed at.
     /// </summary>
     /// <summary>The palette's Import…, by its title, which the synonyms and the absences name too.</summary>
-    public const string ImportTitle = "Import… (STEP, FreeCAD, STL, 3MF, SVG, DXF, PNG, JPEG)";
+    public const string ImportTitle = "Import… (STEP, FreeCAD, BREP, STL, 3MF, glTF, SVG, DXF, PNG, JPEG)";
 
     /// <summary>The palette's way to bring a picture in to draw over.</summary>
     public const string PictureTitle = "Reference image…";
@@ -888,7 +894,7 @@ public sealed partial class MainView
                 Description: "Puts the model's own −Z back on the bed: the print checks and exports take the part as it is drawn.", Command: "print.as-drawn") { Unavailable = AsDrawn() },
             new(print.TurnExports ? "Export as drawn, not turned for printing" : "Turn exports for printing", "Check", Icons.SlidersHorizontal,
                 () => Store.Dispatch(s => Commands.SetPrint(s, s.Graph.Settings.Print with { TurnExports = !s.Graph.Settings.Print.TurnExports })),
-                Description: "Whether STL, 3MF and STEP exports turn the part the way up it prints (a setting of the document, undone as any edit). " +
+                Description: "Whether STL, 3MF, glTF, STEP and BREP exports turn the part the way up it prints (a setting of the document, undone as any edit). " +
                              "On, the slicer gets it the right way up; off, as drawn, and the checks still use the way up you chose.", Command: "print.turn-exports")
             {
                 Unavailable = print.IsAsDrawn ? "It prints as drawn, so there's nothing to turn: Put on the bed, on a flat face, chooses another way up." : null,

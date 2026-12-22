@@ -44,7 +44,7 @@ select, or a link to another document placed.
 
 ## Into Swarf
 
-Run **Import… (STEP, FreeCAD, STL, 3MF, SVG, DXF, PNG, JPEG)** in the palette (**Ctrl+K**, **Cmd+K** on a Mac) and choose the
+Run **Import… (STEP, FreeCAD, BREP, STL, 3MF, glTF, SVG, DXF, PNG, JPEG)** in the palette (**Ctrl+K**, **Cmd+K** on a Mac) and choose the
 file, or drop it on Swarf's window. An **Import STEP** node appears after the selected node, named after the file, and
 the message bar says what it became. One undo takes it out again.
 

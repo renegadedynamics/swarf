@@ -318,6 +318,13 @@ public sealed class MeshExportTests
         Assert.Equal("Some of the bump's faces are meshed further off the true surface than the tolerance of 0.001 mm: " +
                      "a point of the mesh is at least 0.007258 mm off it, and Kerf bounds it at about 0.007298 mm.", past.Message);
         Assert.Contains("is further", past.Detail, StringComparison.Ordinal);
+
+        // As glTF, where Kerf meshes the solid again as it writes it: the same said, and once.
+        foreach (var shape in new[] { loft, extruded })
+        {
+            string[] Said(ShapeFormat format) => [.. ShapeExport.Write(shape, new("n"), "The bump", format, fine, Token).Warnings.Select(w => w.Code + w.Message)];
+            Assert.Equal(Said(ShapeFormat.Stl), Said(ShapeFormat.Gltf));
+        }
     }
 
     [Fact]

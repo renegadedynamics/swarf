@@ -5,7 +5,7 @@ using Kerf.Swarf.Core.Values;
 namespace Kerf.Swarf.Core.Operations;
 
 /// <summary>
-/// Imports (the roadmap's phase 3 "Import"; D19 of docs/format-4.md): a STEP file's solids, an STL's mesh, an SVG's or a
+/// Imports (the roadmap's phase 3 "Import"; D19 of docs/format-4.md): a STEP file's or a BREP's solids, an STL's, a 3MF's or a glTF's mesh, an SVG's or a
 /// DXF's curves as a sketch, and a sound mesh made a solid. Each import is a source, as a Box is: it takes a file, by path
 /// or in the document (<see cref="FileValue"/>), which the evaluator is given with its content, never reading a disk
 /// itself, and the cache parses once per content. A file that is missing is the node's error; one that changed since it
@@ -17,11 +17,12 @@ public static partial class BuiltIn
     public const string ImportMeshId = "import.mesh";
     public const string ImportDrawingId = "import.drawing";
     public const string ImportFreeCadId = "import.freecad";
+    public const string ImportBrepId = "import.brep";
     public const string MeshSolidId = "mesh.solid";
 
     private const string ImportCategory = "Import";
 
-    private static IEnumerable<Operation> ImportOperations() => [ImportStep(), ImportFreeCad(), ImportMesh(), ImportDrawing(), MeshSolid(), ImportImage()];
+    private static IEnumerable<Operation> ImportOperations() => [ImportStep(), ImportFreeCad(), ImportBrep(), ImportMesh(), ImportDrawing(), MeshSolid(), ImportImage()];
 
     public const string ImportImageId = "import.image";
 
@@ -206,7 +207,7 @@ public static partial class BuiltIn
         Output = ValueKind.Part,
         Chain = Chain.None,
         Evaluate = i => Imported(i, ImportStepId, (file, bytes) => StepImport.Read(file, bytes, Kerf.Cancellation.Current)),
-        Export = e => $"ImportedStep({e["file"]})",
+        Export = e => $"ImportedStep({e["file"]}, {Results.String((e.Literal("file") as FileValue)?.Name ?? "the STEP file")})",
     };
 
     private static Operation ImportFreeCad() => new()
@@ -223,6 +224,20 @@ public static partial class BuiltIn
         Export = e => $"ImportedFreeCad({e["file"]}, {Results.String((e.Literal("file") as FileValue)?.Name ?? "the FreeCAD document")})",
     };
 
+    private static Operation ImportBrep() => new()
+    {
+        Id = ImportBrepId, DisplayName = "Import BREP", Category = ImportCategory, Icon = "file-plus", NameStem = "imported",
+        Documentation = "The solids of a BREP file, Open CASCADE's own text format (from FreeCAD, build123d or CadQuery), as a solid like any other. " +
+                        "Several solids are bodies, without names, as the format holds none. It says no unit either, so its numbers are taken as " +
+                        "millimetres and the size is said. Anything that isn't a solid (surfaces, curves) is left out and said. A STEP file says " +
+                        "its unit and names, so is the better choice where the program writes both.",
+        Parameters = [FileInput("a text BREP file (.brep, .brp)")],
+        Output = ValueKind.Part,
+        Chain = Chain.None,
+        Evaluate = i => Imported(i, ImportBrepId, (file, bytes) => BrepImport.Read(file, bytes, Kerf.Cancellation.Current)),
+        Export = e => $"ImportedBrep({e["file"]}, {Results.String((e.Literal("file") as FileValue)?.Name ?? "the BREP file")})",
+    };
+
     private static Parameter MeshUnit() =>
         ChoiceOf("unit", "Unit", [.. MeshImport.Units.Select(u => new ChoiceOption(u.Key, u.Name))], "mm") with
         {
@@ -234,38 +249,39 @@ public static partial class BuiltIn
             Documentation = "The unit an STL's numbers are in. STL says none, so Import… asks every time; not given (an import where no one " +
                             "could be asked, without units), it is read as millimetres and warned of. A unit given is taken as the maker's " +
                             "and nothing warns of it, so whoever gives one asks the maker and never guesses it from the part's size. A 3MF " +
-                            "says its own unit, which is used.",
+                            "says its own unit, which is used, and a glTF is always in metres.",
         };
 
     private static Operation ImportMesh() => new()
     {
         Id = ImportMeshId, DisplayName = "Import mesh", Category = ImportCategory, Icon = "file-plus", NameStem = "mesh",
-        Documentation = "An STL or 3MF file's triangles, as a mesh: shown, measured and placed, with a report of its health (closed or with holes, " +
+        Documentation = "An STL, 3MF or glTF file's triangles, as a mesh: shown, measured and placed, with a report of its health (closed or with holes, " +
                         "inside out, crossing itself, its volume). A 3MF's meshes are its bodies, named as the file names them, placed by its build " +
-                        "and in its own unit, converted to millimetres; its colours, materials and slicer settings are left out and said. A closed mesh is cut, joined, drilled and patterned as the solid it bounds, " +
+                        "and in its own unit, converted to millimetres; its colours, materials and slicer settings are left out and said. A glTF's (.glb) are its scene's, named likewise, " +
+                        "turned Z up and converted from metres. A closed mesh is cut, joined, drilled and patterned as the solid it bounds, " +
                         "and Mesh to solid makes that solid a node of its own.",
-        Parameters = [FileInput("an STL file (.stl), binary or text, or a 3MF file (.3mf)"), MeshUnit()],
+        Parameters = [FileInput("an STL file (.stl), binary or text, a 3MF file (.3mf), or a glTF (.glb, or a .gltf that holds its own data)"), MeshUnit()],
         Output = ValueKind.Mesh,
         Chain = Chain.None,
         Evaluate = i => Imported(i, ImportMeshId, (file, bytes) =>
             MeshImport.Read(file, bytes, i.All.Any(kv => kv.Key == "unit") ? i.Choice("unit") : null, Kerf.Cancellation.Current)),
         // The unit as the node has it: given, written in (a driven one is a literal in each of its cases); not given, left
         // out, so the program reads millimetres and keeps the same warning as it runs, as the node does.
-        Export = e => e.Literal("file") is FileValue { Name: var name } file && name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase)
-            ? ThreeMfCode(file)
+        Export = e => e.Literal("file") is FileValue { Name: var name } file && MeshImport.HoldsBodies(name)
+            ? BodiesCode(file)
             : e.Literal("unit") is ChoiceValue { Choice: var unit }
                 ? $"ImportedStl({e["file"]}, units: {Results.String(unit)}, name: {Results.String((e.Literal("file") as FileValue)?.Name ?? "the STL")})"
                 : $"ImportedStl({e["file"]}, name: {Results.String((e.Literal("file") as FileValue)?.Name ?? "the STL")})",
     };
 
     /// <summary>
-    /// The C# of a 3MF's mesh: each body's own triangles as the file gave them, every transform applied and in millimetres
+    /// The C# of a 3MF's or a glTF's mesh: each body's own triangles as the file gave them, every transform applied and in millimetres
     /// (its points' positions as doubles, written as their very bits, and three point numbers a triangle), so the program
     /// makes its points one by the rule the node does (MeshCheck.Weld) and judges and sews the same arrays; and, only to
     /// show it, Kerf's face of the triangles, written in as a binary STL for Kerf's reader (Kerf reads no 3MF). The program
     /// needs no reader of Swarf's, and never reads the file's path.
     /// </summary>
-    private static string ThreeMfCode(FileValue file)
+    private static string BodiesCode(FileValue file)
     {
         if (file.Content is not { } bytes)
         {
@@ -273,14 +289,15 @@ public static partial class BuiltIn
         }
 
         // Refused as the node refuses it, with its code, so the code and the graph agree on why.
-        if (MeshImport.ReadThreeMf(file, bytes, "mm", CancellationToken.None) is not MeshValue mesh)
+        var made = MeshImport.Read(file, bytes, "mm", CancellationToken.None);
+        if (made is not MeshValue mesh)
         {
-            var refused = MeshImport.ReadThreeMf(file, bytes, "mm", CancellationToken.None) as ErrorValue;
+            var refused = made as ErrorValue;
             throw new Export.ExportException(refused?.Code ?? Export.ExportException.Unwritten, $"The mesh {file.Name} can't be exported: {refused?.Message ?? "its triangles aren't known."}");
         }
 
         // The bodies as read, before their points are made one: the program does that itself, by the same code.
-        var read = ThreeMfReader.Read(bytes, file.Name, CancellationToken.None).Bodies;
+        var read = MeshImport.BodiesOf(file, bytes);
         static byte[] Doubles(double[] xs)
         {
             var b = new byte[8 * xs.Length];
@@ -499,6 +516,11 @@ public static partial class BuiltIn
     /// million.</summary>
     private static string Base64Code(ReadOnlySpan<byte> bytes)
     {
+        if (bytes.IsEmpty)
+        {
+            return "Array.Empty<byte>()"; // an empty file, which the program refuses as the node does
+        }
+
         var lines = new List<string>();
         var all = Convert.ToBase64String(bytes);
         for (var i = 0; i < all.Length; i += 100)
@@ -513,7 +535,7 @@ public static partial class BuiltIn
     /// export (C28), or null where it reads nothing.</summary>
     public static string? FilesNamed(Graphs.Graph graph)
     {
-        // A 3MF's triangles and a reference image are written into the code, or left out of it: neither reads its path.
+        // A 3MF's or a glTF's triangles and a reference image are written into the code, or left out of it: neither reads its path.
         var paths = Imports.ImportFiles.Files(graph).Where(f => f.File.Path is not null && !f.Node.Suppressed && ReadInCode(f.Node, f.File)).Select(f => f.File.Path!).Distinct(StringComparer.Ordinal).ToList();
         return paths.Count == 0 ? null
             : $"The code reads {(paths.Count == 1 ? "a file" : $"{paths.Count} files")} from this computer by {(paths.Count == 1 ? "its path" : "their paths")} " +
@@ -521,7 +543,7 @@ public static partial class BuiltIn
     }
 
     private static bool ReadInCode(Graphs.Node node, FileValue file) =>
-        node.Operation != ImportImageId && !file.Name.EndsWith(".3mf", StringComparison.OrdinalIgnoreCase);
+        node.Operation != ImportImageId && !(node.Operation == ImportMeshId && MeshImport.HoldsBodies(file.Name));
 
     /// <summary>The C# a drawing makes: its curves as Kerf calls, read now from the file's content, so the program needs no
     /// reader of its own and builds the sketch the node gives.</summary>
@@ -618,8 +640,10 @@ public static partial class BuiltIn
                 var face = Warned.Kept(Importers.ImportStl(new System.IO.MemoryStream(file), unit)).Value.SingleFace();
                 if (units is null)
                 {
-                    // Its size as Swarf says it: the extent of the triangles shown, each axis's.
-                    var shown = Kerf.Swarf.Core.Export.SolidMesh.Triangulated((Kerf.Topology.Shape)face);
+                    // Its size as Swarf says it: the extent of its triangles, each axis's (its own, whatever the tolerance: Kerf
+                    // gives a face read as triangles back as them).
+                    var shown = ((Kerf.Topology.Shape)face).Triangulate(0.1);
+                    Warned.KeepOnce(shown.Warnings);
                     var (lo, hi) = (new[] { double.MaxValue, double.MaxValue, double.MaxValue }, new[] { double.MinValue, double.MinValue, double.MinValue });
                     foreach (var f in shown.Faces)
                     {
@@ -637,9 +661,20 @@ public static partial class BuiltIn
                 return new SwarfMesh(face, null, null, name == "the STL" ? null : name);
             }
 
-            /// <summary>A STEP file's solids, placed, as one part (Swarf's Import STEP).</summary>
-            private static Part ImportedStep(byte[] file) =>
-                new Part(((Shape)Warned.Kept(Importers.ImportStep(new System.IO.MemoryStream(file))).Value).Solids().Select(s => (Shape)s));
+            /// <summary>A STEP file's solids, placed, as one part (Swarf's Import STEP): a file of none refused, and one stored
+            /// inside out turned round, as the node does.</summary>
+            private static Part ImportedStep(byte[] file, string name)
+            {
+                var read = (Shape)Warned.Kept(Importers.ImportStep(new System.IO.MemoryStream(file))).Value;
+                var solids = read.Solids().Select(s => (Shape)s).ToList();
+                return solids.Count > 0 ? ExactSolids.Taken(name, "swarf.import-step", "Import STEP", solids)
+                    : throw new Refused("swarf.import-step-no-solid", $"{name} holds no solid{ExactSolids.Loose.Of(read).Said(" (only ", ")")}: Swarf imports a STEP file's solids.",
+                        "Export it again as solids (a \"solid\" or \"body\" export, not surfaces). A mesh is better imported as STL.");
+            }
+
+            /// <summary>A BREP file's solids as one part (Swarf's Import BREP), its numbers taken as millimetres, read by Swarf's
+            /// own reader, so what the node refuses is refused here.</summary>
+            private static Part ImportedBrep(byte[] file, string name) => BrepFile.Taken(file, name);
 
             /// <summary>A FreeCAD document's final solids as one part (Swarf's Import FreeCAD), read by Swarf's own reader, what it
             /// says kept as the node says it.</summary>

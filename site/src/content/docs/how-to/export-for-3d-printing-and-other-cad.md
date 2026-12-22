@@ -1,6 +1,6 @@
 ---
 title: Export for 3D printing and other CAD
-description: Write the model as STL or 3MF for a slicer (or open it in one), as STEP for other CAD programs, as SVG or DXF for a laser or vinyl cutter, or as C# code.
+description: Write the model as STL or 3MF for a slicer (or open it in one), as glTF for a web page or Blender, as STEP or BREP for other CAD programs, as SVG or DXF for a laser or vinyl cutter, or as C# code.
 sidebar:
   order: 12
 ---
@@ -11,7 +11,7 @@ nothing but where to save: the choices below are there if you want them.
 
 ## Which result is exported
 
-The **selected node's** result, when it's a solid (or, for STEP, a sketch too): select a part on the way to the graph's
+The **selected node's** result, when it's a solid (or, for STEP and BREP, a sketch too): select a part on the way to the graph's
 result, or one of several parts the graph makes, and export it. A selected node the format can't take (a sketch, for an
 STL) is refused, saying why: press **Esc** to clear the selection and export the model, or select a part. A file opens
 with nothing selected. With no node selected, **the
@@ -45,7 +45,7 @@ STL's bodies meet, and a 3MF, or joining the bodies, avoids it.
 
 Before printing, [check whether it will print](/swarf/how-to/will-it-print/): once you have, an export of a part with
 overhangs, thin walls or a bed it doesn't fit says so in its message. If you chose another face to print on (**Put on
-the bed**), STL, 3MF and STEP exports are turned so and rest on the bed, and say it, with **Export again as drawn**
+the bed**), STL, 3MF, glTF, STEP and BREP exports are turned so and rest on the bed, and say it, with **Export again as drawn**
 beside it.
 
 ### Open in slicer
@@ -101,7 +101,7 @@ Every body's mesh is checked before it's written, and anything wrong is said wit
 - **Further off the surface than the tolerance**, by Kerf's own measure or by the volume the mesh encloses against the
   solid's: written, and said (`swarf.mesh-off-tolerance`).
 - **Too fine to hold**: a tolerance finer than 0.001 mm, or one that would take more than ten million triangles, is
-  refused, saying to choose a coarser one (`swarf.export-too-fine`); one finer than STL and 3MF's numbers can hold that far from the origin is said
+  refused, saying to choose a coarser one (`swarf.export-too-fine`); one finer than STL, 3MF and glTF's numbers can hold that far from the origin is said
   (`swarf.export-tolerance-unkept`).
 
 A long export can be cancelled: the banner says which body is being meshed, with **Cancel**. You can go on working
@@ -129,6 +129,23 @@ Run **Export as STEP… (for other CAD programs)**. STEP holds the exact geometr
 curved in FreeCAD, Fusion, Onshape and other CAD programs. STEP can also hold a sketch. A hidden body is left out of it
 too.
 
+### BREP, for programs built on Open CASCADE
+
+**Export as BREP… (for FreeCAD and Open CASCADE)** writes the same exact shape in Open CASCADE's own text format
+(`.brep`), which FreeCAD, build123d and CadQuery read. It holds the shape alone: **no unit, no names and no colours**, and
+the banner says so. Its numbers are millimetres, which those programs take them for. For anything else, choose STEP,
+which says its unit.
+
+## To show it: glTF
+
+Run **Export as glTF… (to show it: a web page, Blender)** for a `.glb`, one file that web pages, presentations and
+Blender open. It holds the same triangles as a 3MF, made to the same tolerance, each body its own object with **its name** and
+**a colour from the view's palette** (the light theme's, whichever you use), given by its place in the list of bodies:
+the view keeps a body's colour as you edit, so the two can differ. Sharp edges are drawn sharp and curved faces smooth;
+in an imported mesh, an edge is sharp where the surface turns by more than 30°. glTF is always in metres with Y up, and Swarf
+writes it so: the part opens at its true size, the right way up. It is for looking at: export 3MF to print and STEP to go
+on modelling. A sketch has no surface to show, so is refused, as for an STL.
+
 ## As C# code
 
 Run **Export as C#…**. Swarf writes the graph as one C# class over Kerf.Modeling (on nuget.org), named after the file:
@@ -145,7 +162,7 @@ say so.
 
 ## From the command line, or an assistant
 
-`swarf export FILE 3mf --out PATH` (or `stl`, `step`, `svg`, `dxf`, `csharp`) does the same without opening Swarf;
+`swarf export FILE 3mf --out PATH` (or `stl`, `gltf`, `step`, `brep`, `svg`, `dxf`, `csharp`) does the same without opening Swarf;
 `--node NODE` exports a node other than the model, and `--face N` a flat face of it as SVG or DXF. An
 assistant's `export` tool takes the same choices. Both write the same file, byte for byte, as the app does with nothing
 hidden, and say the same notes and every body written by name. They export the whole graph: a body you've hidden in
@@ -161,7 +178,7 @@ Every refusal and every note has a code in brackets, as in `(swarf.export-not-a-
 - **"The selected node, node 11 (circle1), is a sketch; STL mesh needs a solid":** the node selected isn't one the
   format takes. Press **Esc** to clear the selection and export the model, or select a part.
 - **"The graph's result, node 4, is 10 mm; STL mesh needs a solid":** with nothing selected, no node of the graph makes
-  a part or holds an imported mesh. STEP takes a sketch too, and SVG and DXF take a sketch or a flat face.
+  a part or holds an imported mesh. STEP and BREP take a sketch too, and SVG and DXF take a sketch or a flat face.
 - **"… is still being worked out; try again when it's done":** a node is still running. Wait for it, then export again.
 - **"Every body of … is hidden in the view":** show one (its eye, or **Show all**) first.
 - **"… couldn't be started"**, after **Open in slicer**: the file was written, and the message says where; open it from

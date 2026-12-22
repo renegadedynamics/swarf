@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
@@ -131,9 +132,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         OffValue { Passed: { } passed } => $"off, handing on {Result(passed, operation)}",
         ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
         ErrorValue e => $"ERROR {e.Message} ({e.Code})",
-        { Warnings.Count: > 0 } v => $"{Said(v, operation)}; {(v.Warnings.Any(w => w.Grave) ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {string.Join(" ", v.Warnings)}",
+        { Warnings.Count: > 0 } v => Said(v, operation) + Warned([.. v.Warnings.Where(w => !w.Note)]) + Noted([.. v.Warnings.Where(w => w.Note)]),
         var v => Said(v, operation),
     };
+
+    private static string Warned(List<Notice> warnings) =>
+        warnings.Count == 0 ? "" : $"; {(warnings.Any(w => w.Grave) ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {string.Join(" ", warnings)}";
+
+    // A note is never said as a warning (C14), as `check` says it.
+    private static string Noted(List<Notice> notes) => notes.Count == 0 ? "" : $"; NOTE {string.Join(" ", notes)}";
 
     private string Said(Value value, string? operation) =>
         operation is not null && Core.Sketching.SketchNodes.InSketchOnly(operation) ? NodeText.Output(value, operation, Graph.Settings) : Graph.Settings.Show(value);
@@ -380,7 +387,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         foreach (var warning in value?.Warnings ?? [])
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"{(warning.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{(warning.Note ? "NOTE" : warning.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
             Explained(text, warning.Try, warning.Where, warning.Detail, false, all: true);
         }
 
@@ -439,7 +446,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         string Named(NodeId id) => s.Graph.Find(id) is { } found ? $"{Addresses.Of(Graph, id)}{(found.Node.Name is { } n ? $" ({n})" : "")}" : id.ToString();
         foreach (var problem in Problems.Of(s).Items)
         {
-            // A note (C14: not checked yet), never a warning or an error, and folded where there are several.
+            // A note (C14: not checked yet; or a BREP's unit, say), never a warning or an error, and folded where there are several.
             if (problem.Kind == ProblemKind.Note)
             {
                 text.AppendLine(CultureInfo.InvariantCulture, $"NOTE at {Named(problem.Node)}: {problem.Message} ({problem.Code})");
@@ -633,8 +640,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                   $"{string.Join(", ", problems.OffWith.Select(id => Addresses.Of(Graph, id)))}.") +
               (problems.Suppressed.Count == 1 ? " The model is worked out without it; `suppress NODE off` switches it back on."
                   : " The model is worked out without them; `suppress NODE off` switches one back on.");
-        // Notes (C14): what was remembered as a call or a pass was made and not yet looked at, never counted as warnings.
-        var notes = problems.Notes == 0 ? "" : $" NOTES {problems.Notes}: not checked yet ({string.Join("; ", problems.Items.Where(p => p.Kind == ProblemKind.Note).Take(6).Select(p => $"{Addresses.Of(Graph, p.Node)}{(Graph.Find(p.Node)?.Node.Name is { } nn ? $" ({nn})" : "")}"))}); look, then `remember` there.";
+        // Notes, never counted as warnings. What was remembered as a call or a pass was made and not yet looked at (C14) is
+        // looked at and remembered; any other (a BREP's unit, a glTF's colours) asks nothing, and check says it in full.
+        string At(IEnumerable<Problem> those) => string.Join("; ", those.Select(p => p.Node).Distinct().Take(6).Select(id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } nn ? $" ({nn})" : "")}"));
+        var noted = problems.Items.Where(p => p.Kind == ProblemKind.Note).ToList();
+        var unchecked_ = noted.Where(p => (p.OwnCode ?? p.Code) == BuiltIn.SelectionNotChecked).ToList();
+        var others = noted.Except(unchecked_).ToList();
+        var notes = (unchecked_.Count == 0 ? "" : $" NOTES {unchecked_.Count}: not checked yet ({At(unchecked_)}); look, then `remember` there.") +
+                    (others.Count == 0 ? "" : $" NOTES {others.Count}: nothing wrong, said for you to know ({At(others)}); `check` says {(others.Count == 1 ? "it" : "them")}.");
         return $"{status}{notes}{result}{off}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
     }
 
@@ -743,7 +756,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     }
 
     /// <summary>
-    /// Imports a file the caller names (D19 of docs/format-4.md), as the app's Import does: STEP as solids, STL as a mesh,
+    /// Imports a file the caller names (D19 of docs/format-4.md), as the app's Import does: STEP and BREP as solids, STL, 3MF and glTF as a mesh,
     /// SVG or DXF as a sketch, by its kind; the node after <paramref name="after"/> or at the end, named after the file, one
     /// undo step. Only that file is read, by the rules every import reads by (<see cref="ImportFiles.ReadAt"/>: an ordinary
     /// file of a kind Swarf imports, within its size), and nothing it names is followed. Kept in the document up to
@@ -832,7 +845,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var result = workspace.State.ResultOf(added.Value);
         var warnings = result is ErrorValue failed
             ? $"\nERROR {failed.Message} ({failed.Code}){(failed.Try is { } et ? $"\n  Try: {et}" : "")}"
-            : string.Concat((result?.Warnings ?? []).Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
+            : string.Concat((result?.Warnings ?? []).Select(w => $"\n{(w.Note ? "NOTE" : "WARNING")} {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
         return $"{said}\n{report.TrimEnd()}{warnings}";
     }
 
@@ -1229,7 +1242,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         var e = Graph.Settings.Export;
-        return $"Lengths in {Graph.Settings.Length.Name}. Exports (STL and 3MF) are made to a tolerance of {Expressions.Number(e.Tolerance)} " +
+        return $"Lengths in {Graph.Settings.Length.Name}. Mesh exports (STL, 3MF and glTF) are made to a tolerance of {Expressions.Number(e.Tolerance)} " +
                $"(no facet further off the true surface) and an angle of {Expressions.Number(e.Angle)} between facets along a curve.";
     }
 
@@ -2004,7 +2017,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     {
         "stl" => ShapeFormat.Stl,
         "3mf" => ShapeFormat.ThreeMf,
+        "gltf" or "glb" => ShapeFormat.Gltf,
         "step" or "stp" => ShapeFormat.Step,
+        "brep" or "brp" => ShapeFormat.Brep,
         "svg" => ShapeFormat.Svg,
         "dxf" => ShapeFormat.Dxf,
         _ => null,
@@ -2012,7 +2027,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     /// <summary>
     /// Writes a node's result (the model if none is named: its end, as the view shows it, <see cref="ModelTaken"/>, said
-    /// where it isn't the last node) as STL, 3MF, STEP, SVG or DXF to a path, by the same rules as the app's export
+    /// where it isn't the last node) as STL, 3MF, glTF, STEP, BREP, SVG or DXF to a path, by the same rules as the app's export
     /// (<see cref="Exports"/>): the document's export settings, each body named, every note said with its code. Of the
     /// graph alone, never of the maker's view (what is selected, picked or hidden there), so the
     /// command line and an assistant write the same bytes for the same file; the reply names every body written, and says
@@ -2022,9 +2037,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// </summary>
     public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default)
     {
-        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, step, svg or dxf; not \"{format}\". (swarf.export-unknown-format)");
+        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, gltf, step, brep, svg or dxf; not \"{format}\". (swarf.export-unknown-format)");
         var full = Path.GetFullPath(path);
-        var extensions = kind == ShapeFormat.Step ? new[] { ".step", ".stp" } : [$".{ShapeExport.Extension(kind)}"];
+        string[] extensions = kind switch
+        {
+            ShapeFormat.Step => [".step", ".stp"],
+            ShapeFormat.Brep => [".brep", ".brp"],
+            _ => [$".{ShapeExport.Extension(kind)}"],
+        };
         if (!extensions.Contains(Path.GetExtension(full), StringComparer.OrdinalIgnoreCase))
         {
             throw new AssistException($"{full} doesn't end with {string.Join(" or ", extensions)}, so it isn't a {ShapeExport.TypeName(kind)}'s name; nothing was written. (swarf.export-wrong-extension)");
@@ -2095,7 +2115,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     /// <summary>
     /// Whether a file already there is one Swarf wrote, of the format, by Swarf's mark in it (<see cref="ShapeExport.Mark"/>):
-    /// a 3MF's Application metadata, a binary STL's header, a comment at a STEP's, an SVG's or a DXF's start. Anything else
+    /// a 3MF's Application metadata, a binary STL's header, a glTF's generator, a comment at a STEP's, an SVG's or a DXF's start, the line before a BREP's. Anything else
     /// (a slicer's project 3MF, an STL from elsewhere, an ASCII STL, which Swarf never writes) can't be told for one of
     /// Swarf's, so it is never written over.
     /// </summary>
@@ -2117,6 +2137,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 return new string(start, 0, read).Contains($"<metadata name=\"Application\">{ShapeExport.Mark}</metadata>", StringComparison.Ordinal);
             }
 
+            if (format == ShapeFormat.Gltf)
+            {
+                return GlbGenerator(path) == ShapeExport.Mark;
+            }
+
             var head = new byte[512];
             int count;
             using (var stream = File.OpenRead(path))
@@ -2129,6 +2154,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 ShapeFormat.Stl => text.StartsWith(ShapeExport.StlHeader, StringComparison.Ordinal),
                 ShapeFormat.Step => text.StartsWith("ISO-10303-21;", StringComparison.Ordinal) && text.Contains(ShapeExport.StepMark, StringComparison.Ordinal),
+                ShapeFormat.Brep => text.StartsWith(ShapeExport.BrepMark + "\n", StringComparison.Ordinal),
                 ShapeFormat.Svg => text.Contains(ShapeExport.SvgMark, StringComparison.Ordinal),
                 ShapeFormat.Dxf => text.Replace("\r", "", StringComparison.Ordinal).StartsWith("999\n" + ShapeExport.Mark + "\n", StringComparison.Ordinal),
                 _ => false,
@@ -2137,6 +2163,39 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             return false;
+        }
+    }
+
+    /// <summary>The program a .glb says made it (its asset's generator), or null where the file isn't a .glb that says one.
+    /// Its JSON is read whole, as the generator may stand anywhere in it, and never past what an export of Swarf's holds.</summary>
+    private static string? GlbGenerator(string path)
+    {
+        using var stream = File.OpenRead(path);
+        var head = new byte[20];
+        if (stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false) < head.Length || !head.AsSpan(0, 4).SequenceEqual("glTF"u8) ||
+            !head.AsSpan(16, 4).SequenceEqual("JSON"u8))
+        {
+            return null;
+        }
+
+        var length = System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(12));
+        if (length > 64_000_000 || length > stream.Length - head.Length)
+        {
+            return null;
+        }
+
+        var json = new byte[length];
+        stream.ReadExactly(json);
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("asset", out var asset) && asset.ValueKind == JsonValueKind.Object &&
+                   asset.TryGetProperty("generator", out var generator) && generator.ValueKind == JsonValueKind.String ? generator.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 
