@@ -70,12 +70,12 @@ public sealed class StepBesideSolidsTests
     private static Task<AppState> Listed(string items) =>
         Worked(Graph.Of(Make(Flow.List).WithName("all").WithBlocks(Block.Of("items", [.. items.Split(' ').Select(Item)]))));
 
-    // With the outermost +X face of its solids chosen for the bed, and exports turned onto it.
-    private static async Task<AppState> Turned(AppState s)
+    // With the outermost +X (or -X) face of its solids chosen for the bed, and exports turned onto it.
+    private static async Task<AppState> Turned(AppState s, int side = 1)
     {
         var printed = PrintFace.Printed(s)!.Value.Shape;
         var faces = printed.Faces();
-        var put = PrintFace.PutOnBed(s, printed, Enumerable.Range(0, faces.Count).Where(i => faces[i].NormalAt().X > 0.99).MaxBy(i => faces[i].Center().X));
+        var put = PrintFace.PutOnBed(s, printed, Enumerable.Range(0, faces.Count).Where(i => faces[i].NormalAt().X * side > 0.99).MaxBy(i => faces[i].Center().X * side));
         Assert.Null(put.Refusal);
         return await Worked(put.Graph);
     }
@@ -203,4 +203,38 @@ public sealed class StepBesideSolidsTests
         Assert.Contains("(plate)", Assert.Single(file.Warnings, w => w.Code == "swarf.export-sketch-left-out").Message, StringComparison.Ordinal);
         Assert.DoesNotContain(file.Warnings, w => w.Code == "swarf.export-hidden-left-out");
     }
+
+    // The mesh, 60 to 70 mm out along X, is beyond the boxes' +X side at 5 mm: below the bed with +X
+    // down, above it with -X down. A STEP stands where an STL of the same export does, solids and mesh alike.
+    [Theory]
+    [InlineData(1, -65, "swarf.export-mesh-below-bed", "Lump, an imported mesh, reaches 65 mm below the bed")]
+    [InlineData(-1, 65, "swarf.export-mesh-above-bed", "Lump, an imported mesh, stands 65 mm above the bed")]
+    public async Task A_turned_STEP_is_set_down_by_its_solids_as_the_STL_is(int side, double low, string code, string words)
+    {
+        var state = await Turned(await Listed("lump one two plate"), side);
+        var step = Exports.Write(state, ShapeFormat.Step, cancellationToken: Token);
+        var stl = Exports.Write(state, ShapeFormat.Stl, cancellationToken: Token);
+        Assert.True(step.Turned && stl.Turned);
+
+        var solids = Read(step).Solids();
+        var mesh = Assert.Single(solids, s => s.Faces().Count == 4);
+        var boxes = solids.Where(s => s.Faces().Count == 6).Select(s => Boxes.Of(s).Box).ToList();
+        Assert.Equal(2, boxes.Count);
+        Assert.All(boxes, b => Assert.Equal((0.0, 10.0), (Math.Round(b.Minimum.Z, 6) + 0.0, Math.Round(b.Maximum.Z, 6))));
+        Assert.Equal(low, Boxes.Of(mesh).Box.Minimum.Z, 4);
+
+        // The STL's triangles, in the list's order: the mesh's 4, then 12 of each box.
+        float[] Zs(int from, int count) => [.. Enumerable.Range(from, count).SelectMany(t => Enumerable.Range(0, 3).Select(k =>
+            BinaryPrimitives.ReadSingleLittleEndian(stl.Data.AsSpan(84 + (50 * t) + 20 + (12 * k)))))];
+        Assert.Equal((Boxes.Of(mesh).Box.Minimum.Z, Boxes.Of(mesh).Box.Maximum.Z), (Zs(0, 4).Min(), Zs(0, 4).Max()), Near);
+        Assert.Equal((0, 10), (Zs(4, 24).Min(), Zs(4, 24).Max()), Near);
+
+        Assert.Contains("resting on the bed", Assert.Single(step.Warnings, w => w.Code == "swarf.export-turned-for-print").Message, StringComparison.Ordinal);
+        var said = Assert.Single(step.Warnings, w => w.Code.StartsWith("swarf.export-mesh-", StringComparison.Ordinal));
+        Assert.Equal(code, said.Code);
+        Assert.StartsWith(words, said.Message, StringComparison.Ordinal);
+    }
+
+    private static readonly IEqualityComparer<(double, double)> Near = EqualityComparer<(double, double)>.Create(
+        (a, b) => Math.Abs(a.Item1 - b.Item1) < 1e-4 && Math.Abs(a.Item2 - b.Item2) < 1e-4, _ => 0);
 }

@@ -5631,7 +5631,9 @@ the choices are there for those who want them.
   solids, and one then below the bed is said (`swarf.export-beside-below-bed`). A sketch's or a curve's eye off leaves it
   out of a STEP, said as a hidden body is; an STL or 3MF says it holds none, hidden or not. With every solid hidden, a
   STEP writes the sketches still shown, and is refused where only curves are. With no solid written, an export isn't
-  turned (`swarf.export-not-turned`), as there is no face to put down.
+  turned (`swarf.export-not-turned`), as there is no face to put down. A turned STEP is set down by its solids alone, as
+  an STL is, never by an imported mesh written beside them; a mesh then off the bed is said
+  (`swarf.export-mesh-below-bed`, `swarf.export-mesh-above-bed`).
 - **The tolerance is a distance** (D18 of docs/format-4.md, its meaning made true): no facet anywhere on the model
   stands further off the true surface than the document's tolerance, in millimetres, whatever the model's size. Swarf
   meshes each body with Kerf's mesher at the distance (`BodyMeshes`), checks the mesh, and gives it to Kerf's writers,

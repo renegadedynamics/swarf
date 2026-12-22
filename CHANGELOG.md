@@ -615,6 +615,9 @@ means a development build or one of those candidates.
   bed. A sketch or a curve hidden in the view is left out, and that is said too, where before it was written. With
   every solid hidden, the sketches still shown are written; a list of curves alone is no longer called hidden. An
   export to be turned with every solid hidden, but a mesh shown, is written as drawn, and says so, where it failed.
+- **A STEP turned for printing is set down by its solids, as an STL is.** An imported mesh beside them was counted too, so
+  one reaching lower left the solids in the air, though the message said they rested on the bed. A mesh that ends up
+  below the bed, or above it, is now said in a STEP.
 
 ### Editing a sketch in the view
 

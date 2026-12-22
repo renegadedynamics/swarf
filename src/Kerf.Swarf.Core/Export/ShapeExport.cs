@@ -109,6 +109,10 @@ public sealed record ExportTarget(NodeId Node, string What, ModelShape Shape, IR
     /// can offer to export again as drawn.</summary>
     public bool Turned { get; init; }
 
+    /// <summary>How many of <see cref="Bodies"/>, from the first, are set down on the bed once turned; the rest are imported
+    /// meshes made solids for a STEP, moved with them as an STL's meshes are. Null for all of them.</summary>
+    public int? Resting { get; init; }
+
     /// <summary>The turn, about the origin (an axis and degrees), where <see cref="Turned"/>; none for a turn of nothing
     /// (the face already down). After it the bodies are set down with their lowest point at Z = 0.</summary>
     public (Kerf.Geometry.Vector3D Axis, double Degrees)? Turn { get; init; }
@@ -411,6 +415,7 @@ public static class ShapeExport
             var written = target.Partial ? new Part([.. solids, .. flat]) : shape;
             if (target.Turned)
             {
+                notes.AddRange(OffBed(target, solids));
                 notes.AddRange(BelowBed(target.Flat, flat));
             }
 
@@ -537,7 +542,7 @@ public static class ShapeExport
             // The whole shape (its sketches too, where a list holds some) with the meshes' solids beside it; or, where bodies
             // were left out or are turned, the bodies alone, as without a mesh.
             List<ExportBody> all = [.. target.Bodies, .. bodies];
-            return Write(target with { Meshes = [], Notes = notes, Bodies = all, Shape = new Part([whole.Shape, .. bodies.Select(b => b.Solid)]) }, format, settings, progress, cancellationToken);
+            return Write(target with { Meshes = [], Notes = notes, Bodies = all, Resting = target.Bodies.Count, Shape = new Part([whole.Shape, .. bodies.Select(b => b.Solid)]) }, format, settings, progress, cancellationToken);
         }
 
         if (target.Shape is not Sketch)
@@ -716,6 +721,32 @@ public static class ShapeExport
     // How far below the bed a mesh's point may be and still be on it: a float's step at a model's size, not a reach.
     private const double PrintBelow = 1e-3;
 
+    // The bodies the turned export is set down by: the model's own solids, never a mesh beside them.
+    private static IEnumerable<ExportBody> Resting(ExportTarget target) => target.Bodies.Take(target.Resting ?? target.Bodies.Count);
+
+    // Each imported mesh written as a solid beside them that isn't on the bed once turned: below it, or standing above it. A
+    // mesh of several pieces is one, by its lowest.
+    private static IEnumerable<Notice> OffBed(ExportTarget target, IReadOnlyList<Shape> placed)
+    {
+        var meshes = Enumerable.Range(0, placed.Count).Skip(target.Resting ?? placed.Count).Select(i => (target.Bodies[i].Name, Box: Boxes.Of(placed[i])))
+                               .Where(m => m.Box.IsKnown).GroupBy(m => m.Name, m => m.Box.Box.Minimum.Z);
+        foreach (var mesh in meshes)
+        {
+            var low = mesh.Min();
+            if (Math.Abs(low) <= PrintBelow)
+            {
+                continue;
+            }
+
+            yield return new Notice(low < 0 ? "swarf.export-mesh-below-bed" : "swarf.export-mesh-above-bed",
+                                    $"{Capital(mesh.Key ?? "the imported mesh")}, an imported mesh, {(low < 0 ? "reaches" : "stands")} {NumberValue.Format(Math.Round(Math.Abs(low), 3))} mm {(low < 0 ? "below" : "above")} the bed once turned for printing: " +
+                                    "the solids are set down on the bed, and the mesh is turned and moved with them, so it stays where it is beside them.")
+            {
+                Try = $"Move the mesh {(low < 0 ? "up" : "down")} in the model, the way up it prints; or export as drawn; or export the mesh in a list of its own.",
+            };
+        }
+    }
+
     // What beside the solids is below the bed once turned with them: it stays where it is beside them, so it is said.
     private static IEnumerable<Notice> BelowBed(IReadOnlyList<ExportBeside> those, IReadOnlyList<Shape> placed)
     {
@@ -753,12 +784,12 @@ public static class ShapeExport
     // Whether the solids, turned, can be set down by their boxes (C32): not where Kerf can't bound one (a damaged face),
     // whose lowest point by its box would be 1e100 below the bed. A mesh file is set down by its mesh's lowest point after,
     // as always; a STEP is refused.
-    private static bool SetDown(ExportTarget target) => target.Bodies.All(b => Boxes.Of(b.Solid).IsKnown);
+    private static bool SetDown(ExportTarget target) => Resting(target).All(b => Boxes.Of(b.Solid).IsKnown);
 
     // Why a body can't be set down by its box: the first one's own words, and Kerf's where it gave them.
     // (Not FirstOrDefault: a Boxed's default is an unknown box, so it can't tell none from one.)
     private static string NotBounded(ExportTarget target) =>
-        target.Bodies.Select(b => Boxes.Of(b.Solid)).Where(b => !b.IsKnown).Select(b => b.Said).FirstOrDefault() ?? Boxes.Words + ".";
+        Resting(target).Select(b => Boxes.Of(b.Solid)).Where(b => !b.IsKnown).Select(b => b.Said).FirstOrDefault() ?? Boxes.Words + ".";
 
     private static Notice NotSetDownByBox(string what, ExportTarget target) =>
         new(Boxes.Code, $"{what} was turned for printing and set down on the bed by its mesh's lowest point alone: {NotBounded(target)}")
@@ -782,7 +813,7 @@ public static class ShapeExport
             return (solids, 0);
         }
 
-        var lowest = solids.Min(s => Boxes.Of(s).Box.Minimum.Z);
+        var lowest = solids.Take(target.Resting ?? solids.Count).Min(s => Boxes.Of(s).Box.Minimum.Z);
         return Math.Abs(lowest) > 0 ? ([.. solids.Select(s => s.Translated(new Kerf.Geometry.Vector3D(0, 0, -lowest)))], lowest) : (solids, 0);
     }
 
