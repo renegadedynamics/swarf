@@ -166,7 +166,13 @@ internal static partial class ExportSweep
     // What the programs are compiled against, every assembly the test process can load: read once, as reading them for
     // each build churned about 500 MB of memory a build.
     internal static readonly Lazy<MetadataReference[]> References = new(() =>
-        [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Select(p => MetadataReference.CreateFromFile(p))]);
+        [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator).Where(Alone).Select(p => MetadataReference.CreateFromFile(p))]);
+
+    // Whether an exported program may use an assembly: .NET's own, and Kerf's packages. Never Swarf's, nor what else the tests
+    // have loaded: a program that leaned on one would compile here and not on the machine it is exported for.
+    private static bool Alone(string path) =>
+        string.Equals(Path.GetDirectoryName(path), Path.GetDirectoryName(typeof(object).Assembly.Location), StringComparison.Ordinal) ||
+        (Path.GetFileName(path) is var name && name.StartsWith("Kerf.", StringComparison.Ordinal) && !name.StartsWith("Kerf.Swarf", StringComparison.Ordinal));
 
     /// <summary>The programs compiled together, each in a namespace of its own as <see cref="Build(IReadOnlyList{string})"/>
     /// compiles them, but unmarked and not run, for what reads their code by type (<see cref="KeptResults"/>). One that

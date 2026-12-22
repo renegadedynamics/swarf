@@ -157,6 +157,94 @@ public sealed class BrepImportTests
         Assert.Equal((6000, 6000), (Math.Round(Assert.IsType<PartValue>(value).Part.Volume, 6), Math.Round(built!.Volume, 6)));
     }
 
+    private static Shape Solid(params Shape[] shells) => (Shape)Kerf.Topology.Solid.Create(shells.Select(s => (Shell)s));
+
+    private static Shape Shell(Shape box) => (Shape)box.Shells()[0];
+
+    private static Placement Mirror => Placement.FromTransform(Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
+
+    // A solid that is no mirror image of itself, so one shown mirrored is told: a box with a smaller one at a corner of it.
+    private static Shape Handed => Core.Operations.Booleans.Join(new Part(Box(30, 4, 4)), new Part(Box(4, 20, 9))).Shape;
+
+    // A mirror anywhere in a solid's placements, in its shell's, or in both, where one undoes the other: read as the file means
+    // it, its volume and its mesh agreeing, and nothing said of a solid that was never inside out.
+    [Theory]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public async Task A_mirror_in_a_solids_placements_is_read_right_however_it_is_nested(bool outer, bool inner, bool reversed)
+    {
+        var shell = Shell(Handed);
+        var solid = Solid(inner ? shell.Moved(Mirror) : shell);
+        solid = outer ? solid.Moved(Mirror) : solid;
+        solid = reversed ? solid.Reversed() : solid;
+        var (value, built, _) = await Both(Written(solid));
+        var part = Assert.IsType<PartValue>(value).Part;
+        Assert.Equal(Handed.Volume, part.Volume, 6);
+        Assert.Equal(Handed.Volume, built!.Volume, 6);
+        Assert.Equal(reversed, value.Warnings.Any(w => w.Code == "swarf.import-brep-inside-out"));
+        var mesh = SolidMesh.Of(part.Shape, new Kerf.Meshing.MeshOptions(), cancellationToken: Token).Result.Value;
+        Assert.Equal(Handed.Volume, BodyMeshes.Volume(mesh.Positions, mesh.Triangles), 2);
+        Assert.Equal(outer != inner ? (-30, 0) : (0, 30), (Math.Round(part.Bounds().Value.Minimum.X, 6), Math.Round(part.Bounds().Value.Maximum.X, 6)));
+    }
+
+    [Fact]
+    public async Task Some_faces_mirrored_and_not_the_rest_is_refused()
+    {
+        Assert.Equal("swarf.import-brep-mirrored", await Refused(Written(Solid(Shell(Box(10, 10, 10)), Shell(Box(20, 20, 20, 40)).Moved(Mirror)))));
+    }
+
+    // Two shells apart, the larger facing in: Kerf finds it invalid as stored and valid once turned round, though the smaller
+    // then faces in.
+    [Fact]
+    public async Task A_solid_invalid_as_stored_is_said_so_though_turned_round_it_would_pass()
+    {
+        var (value, built, _) = await Both(Written(Solid(Shell(Box(10, 10, 10)), Shell(Box(20, 20, 20, 50)).Reversed())));
+        Assert.Contains(value.Warnings, w => w.Code == "swarf.import-brep-inside-out");
+        Assert.Contains("Body 1 of part.brep isn't a valid solid", Assert.Single(value.Warnings, w => w.Code == "swarf.import-brep-invalid-solid").Message, StringComparison.Ordinal);
+        Assert.NotNull(built);
+    }
+
+    [Fact]
+    public async Task A_solid_missing_a_face_is_refused_as_not_closed()
+    {
+        var open = Solid((Shape)Kerf.Topology.Shell.Create(Box(10, 10, 10).Faces().Skip(1)));
+        var (value, _, refused) = await Both(Written(Compound.Create([Box(5, 5, 5, 50), open])));
+        var error = Assert.IsType<ErrorValue>(value);
+        Assert.Equal("swarf.import-brep-open", error.Code);
+        Assert.StartsWith("Body 2 of part.brep isn't a closed solid: a face is missing", error.Message, StringComparison.Ordinal);
+        Assert.Contains("don't close", error.Detail, StringComparison.Ordinal);
+        Assert.StartsWith($"{error.Code}: {error.Message}", refused, StringComparison.Ordinal);
+    }
+
+    // Where Kerf can't confirm a volume (KerfConfirmsNothing), which way the solid faces rests on its fixed rule: said, whether
+    // or not it was turned round, and Kerf's own warning kept with it.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_volume_Kerf_cant_confirm_is_said_whichever_way_the_solid_faces(bool reversed)
+    {
+        var box = reversed ? Box(10, 20, 30).Reversed() : Box(10, 20, 30);
+        var (solids, said, volume) = Kerf.Swarf.Tests.KerfConfirmsNothing.While(() => ExactSolids.Of("part.brep", "swarf.import-brep", [box]));
+        Assert.Equal(6000, volume, 6);
+        Assert.Equal(6000, Assert.Single(solids).Volume, 6);
+        Assert.Contains("couldn't confirm the volume of body 1 of part.brep", Assert.Single(said, s => s.Code == "swarf.import-brep-volume-unsure").Words, StringComparison.Ordinal);
+        Assert.Equal(reversed, said.Any(s => s.Code == "swarf.import-brep-inside-out"));
+    }
+
+    // What Kerf warns of as it reads is kept (ExportedWarningsTests holds the code to it), but its scaled root, said by Swarf alone.
+    [Fact]
+    public void A_scaled_root_is_said_once_in_Swarfs_words()
+    {
+        var scaled = FreeCadImportTests.RootPlaced([FreeCadImportTests.Twice], 1); // Kerf places nothing at a scale itself
+        var said = KerfWarnings.Around(() => BrepImport.Read(ImportFiles.Embedded("part.brep", scaled), scaled, Token));
+        Assert.Equal(["swarf.import-brep-scaled"], said.Warnings.Where(w => !w.Note).Select(w => w.Code));
+        Assert.Equal(8000, Assert.IsType<PartValue>(said).Part.Volume, 6);
+    }
+
     // What the node refuses, the exported program refuses, by the same code (C9).
     [Fact]
     public async Task The_exported_code_refuses_what_the_node_refuses_and_warns_of_what_it_warns()

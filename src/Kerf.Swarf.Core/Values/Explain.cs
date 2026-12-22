@@ -655,6 +655,10 @@ public static class Explain
                    ? $"Kerf confirms it only to {Precision(confirmed)}."
                    : "Kerf confirms it to no precision, and the figure is its fixed rule's, which can be several per cent out on a curved face."),
                "Where Kerf's words name a face, it is the one Kerf couldn't measure: if the part came from a file, look at that face in the program that made it.")),
+        // A figure by Kerf's fixed rule on faces it can be some per cent out on (its decision 3092): Swarf asks for one only
+        // where Kerf confirms no better, to tell which way an imported solid faces (ExactSolids).
+        new([], ["measurement.accuracy-unchecked"], c =>
+            ($"Kerf measured this {c.Noun} by its quicker rule, which it doesn't check and which can be several per cent out on a curved face.", null)),
         // An approximation Kerf kept further from what it stands for than its tolerance, with no exact form to fall back on
         // (Kerf 0.10.0-offline.8, its decisions 11303 and 11306): `largest` a bound on how far it may be off, proved, and
         // `tolerance` what was asked; with no `largest`, Kerf couldn't prove any bound. A fillet's or chamfer's is the filling

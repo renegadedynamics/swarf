@@ -105,7 +105,10 @@ solids come in as a STEP's do, each a body. The format holds the shape alone, so
 - **It has no names or colours.** Its bodies are listed by number. Where the program can write STEP too, choose that.
 - **What isn't a solid is left out and said**: loose faces, shells and curves. A file with no solid at all is refused.
 - **A binary BREP is refused**: save it as text, or as STEP.
-- **A solid stored inside out is turned round**, with a warning, as in a STEP or a FreeCAD document.
+- **A solid stored inside out is turned round**, with a warning, as in a FreeCAD document. (A
+  STEP's is turned round as it is read, without one.)
+- **A solid whose faces don't close**, as where one is missing, is refused, naming which. In a FreeCAD document it is left
+  out and named, and the rest comes in.
 
 A file that lists its parts so many times over that reading them would take minutes is refused, as a FreeCAD document's
 shape is.

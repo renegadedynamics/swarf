@@ -18,35 +18,77 @@ public static class ExactSolids
     /// <summary>Something said of a file's solids: Swarf's code, its words, and what to try.</summary>
     public sealed record Said(string Code, string Words, string Try = "");
 
+    /// <summary>A solid as Swarf takes it (<see cref="FacingOut"/>): its volume, never negative; whether it was turned round;
+    /// whether its volume is unsure, so which way it faces was read by Kerf's fixed rule; whether Kerf found it valid, as
+    /// stored and as taken; and, where its faces don't close so it has no volume at all, Kerf's words on it.</summary>
+    public sealed record Facing(global::Kerf.Topology.Shape Solid, double Volume, bool Turned, bool Unsure, bool Valid, string? Open);
+
+    /// <summary>Whether a solid's faces are placed mirrored, each counted by all the placements above it: <c>true</c> where
+    /// every one is, <c>false</c> where none is (a mirror within a mirror is none), null where only some are.</summary>
+    public static bool? Mirrored(global::Kerf.Topology.Shape solid)
+    {
+        var (mirrored, plain) = (false, false);
+        foreach (var face in solid.Faces())
+        {
+            var over = ((global::Kerf.Topology.Shape)face).Placement.Transform.IsNegative;
+            mirrored |= over;
+            plain |= !over;
+        }
+
+        return mirrored && plain ? null : mirrored;
+    }
+
     /// <summary>
     /// A solid facing out. One stored inside out (its faces all facing in, so its volume is negative) is never meant: it
     /// would be everything but the part. So it is turned round, as Kerf turns a STEP's as it reads it and a closed mesh is
-    /// (C28). One placed mirrored has the mirror made part of its geometry first, as Kerf's STEP reader does, whichever way
-    /// it then faces: left in the placement, Kerf's volume of it is negative while its mesh faces out, so it could be neither
-    /// used nor turned round. <paramref name="roughly"/> is whether Kerf couldn't confirm the volume (NIST's CTC-02 in its AP203 file with
-    /// PMI), so that its sign was read by Kerf's fixed rule, which gives one for any solid.
+    /// (C28). One whose faces are all placed mirrored has the mirror made part of its geometry first, as Kerf's STEP reader
+    /// does, whichever way it then faces: left in the placement, Kerf's volume of it is negative while its mesh faces out,
+    /// so it could be neither used nor turned round. Where Kerf can't confirm the volume (NIST's CTC-02 in its AP203 file
+    /// with PMI), its sign is read by Kerf's fixed rule, which is said, whichever way it says; and where its faces don't
+    /// close, no rule gives one. Whether it is valid is asked as it is stored too: turned round, a solid of two shells that
+    /// don't agree can pass as valid.
     /// </summary>
-    public static global::Kerf.Topology.Shape FacingOut(global::Kerf.Topology.Shape solid, out double volume, out bool turned, out bool roughly)
+    public static Facing FacingOut(global::Kerf.Topology.Shape solid)
     {
-        roughly = false;
-        if (solid.Placement.Transform is { IsNegative: true } mirror)
+        var valid = solid.IsValid;
+        var taken = solid;
+        var mirrored = Mirrored(solid) == true;
+        if (mirrored)
         {
-            solid = global::Kerf.Construction.ShapeTransforms.Transformed(solid.Located(new global::Kerf.Topology.Placement()), mirror, copyGeometry: true).Value;
+            // Mirrored over, which leaves its faces unmirrored, and that mirror undone in the geometry itself.
+            var mirror = global::Kerf.Geometry.Transform3D.FromValues(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0);
+            taken = Warned.Value(global::Kerf.Construction.ShapeTransforms.Transformed(solid.Moved(global::Kerf.Topology.Placement.FromTransform(mirror)), mirror, copyGeometry: true));
         }
 
+        var (volume, unsure) = (0.0, false);
         try
         {
-            volume = solid.Volume;
+            volume = taken.Volume;
         }
         catch (ModelingException e) when (e.Error.Code == global::Kerf.Measurement.MeasurementDiagnostics.AccuracyUnconfirmed)
         {
-            roughly = true;
-            volume = global::Kerf.Measurement.MeasureOperations.IntegrateVolume(solid, new global::Kerf.Measurement.MassOptions { Tolerance = 0 }).Value;
+            // Its warning (on curved faces, that its figure isn't checked) is kept, as the figure decides which way it faces.
+            var fixedRule = Warned.Kept(global::Kerf.Measurement.MeasureOperations.IntegrateVolume(taken, new global::Kerf.Measurement.MassOptions { Tolerance = 0 }));
+            if (!fixedRule.TryGetValue(out volume))
+            {
+                if (fixedRule.Error?.Code != global::Kerf.Measurement.MeasurementDiagnostics.AccuracyUnconfirmed)
+                {
+                    throw new KerfRefused(fixedRule.Diagnostics);
+                }
+
+                return new Facing(taken, 0, false, true, false, fixedRule.Error?.Message);
+            }
+
+            unsure = true;
         }
 
-        turned = volume < 0;
-        volume = System.Math.Abs(volume);
-        return turned ? solid.Reversed() : solid;
+        var turned = volume < 0;
+        if (turned)
+        {
+            taken = taken.Reversed();
+        }
+
+        return new Facing(taken, System.Math.Abs(volume), turned, unsure, valid && (!(mirrored || turned) || taken.IsValid), null);
     }
 
     /// <summary>A file's solids as they come in, in its order, each facing out (<see cref="FacingOut"/>), with what is said
@@ -57,30 +99,41 @@ public static class ExactSolids
     {
         var solids = new System.Collections.Generic.List<global::Kerf.Topology.Shape>();
         var said = new System.Collections.Generic.List<Said>();
-        var (invalid, turned) = (new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<int>());
-        var (total, guessed) = (0.0, false);
+        var (invalid, turned, unsure) = (new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<int>());
+        var total = 0.0;
         foreach (var given in stored)
         {
-            var solid = FacingOut(given, out var volume, out var wasInsideOut, out var roughly);
-            solids.Add(solid);
-            // A mirror kept inside a solid, on a face alone, which no program is known to write: Kerf would measure it one way
-            // and mesh it the other.
-            if (System.Linq.Enumerable.Any(solid.Faces(), f => ((global::Kerf.Topology.Shape)f).Placement.Transform.IsNegative))
+            var number = solids.Count + 1;
+            // A mirror kept inside a solid, on some of its faces alone, which no program is known to write: Kerf would measure
+            // it one way and mesh it the other.
+            if (Mirrored(given) is null)
             {
-                throw new Refused(code + "-mirrored", $"Body {solids.Count} of {file} holds a face placed mirrored within it, which Swarf doesn't read, as it couldn't be shown as the file means it.",
+                throw new Refused(code + "-mirrored", $"Body {number} of {file} has some of its faces placed mirrored within it, which Swarf doesn't read, as it couldn't be shown as the file means it.",
                     "Make the mirror part of the shape in the program that made it (in FreeCAD, a simple copy), and export it again.");
             }
 
-            total += volume;
-            if (!solid.IsValid)
+            var facing = FacingOut(given);
+            if (facing.Open is { } kerfs)
             {
-                invalid.Add(solids.Count);
+                throw new Refused(code + "-open", $"Body {number} of {file} isn't a closed solid: a face is missing or damaged, or its faces don't meet, so it has no volume.",
+                    "Close it in the program that made it (in FreeCAD, Part, Check geometry finds the gap), and export it again.") { Detail = kerfs };
             }
 
-            if (wasInsideOut)
+            solids.Add(facing.Solid);
+            total += facing.Volume;
+            if (!facing.Valid)
             {
-                turned.Add(solids.Count);
-                guessed |= roughly;
+                invalid.Add(number);
+            }
+
+            if (facing.Turned)
+            {
+                turned.Add(number);
+            }
+
+            if (facing.Unsure)
+            {
+                unsure.Add(number);
             }
         }
 
@@ -96,9 +149,16 @@ public static class ExactSolids
         {
             var one = turned.Count == 1;
             said.Add(new Said(code + "-inside-out",
-                $"{(one ? $"Body {turned[0]} of {file} was" : $"{turned.Count} bodies of {file} were")} stored inside out (a negative volume), so Swarf turned {(one ? "it" : "them")} round." +
-                (guessed ? " Kerf couldn't confirm the volume, so its sign was read by Kerf's fixed rule." : ""),
+                $"{(one ? $"Body {turned[0]} of {file} was" : $"{turned.Count} bodies of {file} were")} stored inside out (a negative volume), so Swarf turned {(one ? "it" : "them")} round.",
                 "Check the shape is the one you expect. To have the file right, reverse the solid in the program that made it (in FreeCAD, Part, Reverse shapes)."));
+        }
+
+        if (unsure.Count > 0)
+        {
+            var one = unsure.Count == 1;
+            said.Add(new Said(code + "-volume-unsure",
+                $"Kerf couldn't confirm the volume of {(one ? $"body {unsure[0]}" : $"{unsure.Count} bodies")} of {file}, so which way {(one ? "it faces" : "they face")} was read by Kerf's quicker rule, which could be wrong.",
+                "Check the shape is the one you expect: one read the wrong way round is cut and joined as the space around it."));
         }
 
         return (solids, said, total);

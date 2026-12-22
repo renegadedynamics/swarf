@@ -24,8 +24,16 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 ### Changed
 
 - The command line and the assistants say a node's quiet note as `NOTE`, no longer as `WARNING`, wherever they show it.
-- **A solid stored inside out in a FreeCAD document** is turned round and said, as in a STEP or a BREP. It was left out.
+- **A solid stored inside out in a FreeCAD document** is turned round and said, as in a BREP. It was left out. (Kerf turns
+  a STEP's round itself as it reads it, and doesn't say so.)
+- **An imported solid whose faces don't close** (one is missing, say) is said to be so: a FreeCAD document's is left out
+  and the rest brought in, where the whole document was called damaged, and a BREP is refused, saying which body it is.
 - **Exported C# refuses a STEP that holds no solid**, as Import STEP does.
+
+### Fixed
+
+- **Exported C# that wouldn't compile outside Swarf's own tests.** Code for a graph whose selector remembers a face, or
+  that imports an STL with no unit chosen, named two things in Swarf itself.
 
 ## 0.12.0 (not yet released)
 
