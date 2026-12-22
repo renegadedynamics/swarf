@@ -9847,10 +9847,20 @@ last.**
   centreline takes a selector itself too, as a Sweep's Path does. A selection that changed is said on the loft either way.
 - **A rail must cross every section's outline exactly:** Kerf allows 0.00000005 mm, so a rail typed with rounded figures is refused,
   saying by how much it misses. Swarf doesn't move a rail to meet a section. A rail runs along the outline, never a hole.
-- **The solid is measured against each rail,** not only Kerf's report: between the sections the rail must lie on its faces within
-  0.000001 mm, or the loft is refused (`swarf.loft-rail-missed`). Kerf 0.12.1, from one shape to a point, leaves out a rail
-  that doesn't start at a corner of the shape, and reports that it was followed; the refusal says to start at a corner or add a
-  section between.
+- **Each rail is proved on the solid,** not taken from Kerf's report: from the first section to the last there must be edges of the
+  solid that lie along it, end to end, or the loft is refused (`swarf.loft-rail-missed`). Where the rail runs up the middle of a
+  face, as two of four rails round a disc to a point do, the face's own line there serves instead. "Along it" is proved
+  for the whole length, not looked at in places: two lines of one length that meet at places near enough together can't part between
+  them by more than the length and the distance allow, and they are looked at closer until that is under 0.001 mm (or a
+  millionth of the rail's length, if more). Kerf 0.12.1, between one shape and a point, or a point each side, leaves out a rail
+  that doesn't start at a corner of the shape, and reports that it was followed; the refusal says to start at a corner or add
+  a section between.
+- **A rail can seldom reach a point that isn't over the middle of the sections,** such as a boat's bow: Kerf refuses it
+  (`modeling.loft-inexact`), and the words say to end on a small section instead. One curve given as two rails is refused
+  (`swarf.loft-rail-twice`).
+- **A section or a rail that is off in a List node is left out, as every List does, and the loft says so** (a warning,
+  `swarf.loft-item-off`, in the graph and the exported C#), since the loft made without it is another loft. Written straight into the
+  loft's own list, one that is off turns the loft off, as before.
 - **How square a loft is to its centreline is Kerf's figure** (`CenterlineReport.LargestTilt`), over 0.00001 rad refused
   (`swarf.loft-centreline-missed`). It was measured apart from Kerf on 30 lofts and was right on each whose sections are square.
 - **A section that isn't square to the centreline is warned of, not refused** (`swarf.loft-section-tilted`, from 0.01°), as Kerf
@@ -9858,8 +9868,13 @@ last.**
 - **A ring needs three sections or more,** none a point, the first given once (`swarf.loft-ring`). Kerf's ring has no ends and
   follows nothing, so Start, End and Follow are hidden. Don't bulge is refused with a ring, in words: it is one of the ways between
   sections, and hiding one option of a choice isn't something Swarf does.
-- **In a ring the last section is joined to the first as any two neighbours are:** by name too, checked on the solid. Joins
-  that, followed round, don't come back to where they started are Kerf's to refuse, and are said in words.
+- **In a ring every pair is joined as those two sections would be alone,** the last to the first too. By shape, Kerf 0.12.1 can
+  close a ring only where the corners, followed round, come back to where they started; where they don't, it twists one pair back
+  and says nothing. So each pair, holes included, is held to the open loft of those two: a pair turned over 1° further is given that
+  loft's own joins and tried once more, and if the ring still twists it is refused (`swarf.loft-ring-turned`), saying which
+  pair and to name points. By name the joins are checked on the solid, and a ring that comes back a corner on is as the maker named
+  it. In drawing order is as drawn, and isn't checked.
+- **On a closed centreline the order of the sections says which way round the loft goes.**
 - **With a centreline a weight is hidden,** as Kerf allows only its own. Carrying on curvature, or a point that isn't Free, is
   refused with it in words; so is carrying on curvature with rails.
 - **An input can need two choices at once** (`UsedWhen.And`), as Start needs both a loft with curved sides and open ends.

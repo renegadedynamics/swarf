@@ -756,8 +756,10 @@ public sealed class Evaluator
 
         private static ListValue Listed(ListValue list)
         {
-            var items = list.Items.Select(item => item is OffValue or ListValue ? Handed(item, null) : item).Where(item => item is not OffValue && !item.HandsNothingOn).ToSchematiqList();
-            return items.SequenceEqual(list.Items) ? list : list with { Items = items };
+            var given = list.Items.Select(item => item is OffValue or ListValue ? Handed(item, null) : item).ToList();
+            var items = given.Where(item => item is not OffValue && !item.HandsNothingOn).ToSchematiqList();
+            return items.SequenceEqual(list.Items) ? list
+                : list with { Items = items, LeftOut = given.Select((item, k) => (item, k)).Where(x => x.item is OffValue).Select(x => x.k + 1).ToSchematiqList() };
         }
 
         /// <summary>Gives every node in some blocks the same result: the nodes of a branch not taken, or of a loop that

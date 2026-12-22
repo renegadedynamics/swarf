@@ -1320,6 +1320,24 @@ public static class CSharpExport
             s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(_ids[node.Id]).Append(" = ").Append(expression).AppendLine(";");
         }
 
+        // Which items of a list aren't in it, being off (ListValue.LeftOut): of a List node, reached as what is off hands it on.
+        private IReadOnlyList<int> LeftOut(Argument? given)
+        {
+            while (given is NodeReference r && _graph.Find(r.Node)?.Node is { } node)
+            {
+                if (_offs.TryGetValue(node.Id, out var off))
+                {
+                    given = off.Passes ? HandingOn.BaseOf(_graph, _registry, node)?.Reference : null;
+                    continue;
+                }
+
+                return node.Operation != Flow.List ? []
+                    : [.. (node.Block("items")?.Nodes ?? []).Select((item, k) => (item, k)).Where(x => _offs.TryGetValue(x.item.Id, out var o) && !o.Passes).Select(x => x.k + 1)];
+            }
+
+            return [];
+        }
+
         // ----- Selections and their shapes (D4)
 
         /// <summary>
@@ -1918,7 +1936,7 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { Remembers = checks, LeftOut = name => LeftOut(arguments.GetValueOrDefault(name)) }.WithFrames(frames));
 
             // A step that makes a new sketch of one whose points are named says which names it dropped, as the node does. Only in
             // a graph with names, and not for the steps that only place a sketch, which keep them: the rest read as they did.

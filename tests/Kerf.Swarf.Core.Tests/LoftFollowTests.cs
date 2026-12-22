@@ -224,7 +224,123 @@ public sealed class LoftFollowTests
         var apart = await Refused("swarf.not-one-curve", "rails", square, box, corners, List(At(square, -15), At(square, 15)), Loft(Rails(corners)));
         Assert.StartsWith("Rail 1 isn't one curve to follow. ", apart.Message);
         var none = await Refused("swarf.loft-no-rails", "rails", square, List(At(square, 0), At(square, 30)), Loft(("follow", Choice("rails")), ("rails", Refs())));
-        Assert.Contains("empty", none.Message);
+        Assert.Contains("has none in it", none.Message);
+        // The one curve twice, whichever way it is drawn.
+        var twice = await Refuses("swarf.loft-rail-twice", "rails", good, Through([.. Bow.Reverse()]));
+        Assert.StartsWith("Rail 2 is the same curve as rail 1", twice.Message);
+    }
+
+    // A straight run from (foot, 0) up to (0, height) on XZ, with a smooth bead of three arcs on it, so far along.
+    private static Node Beaded(double foot, double height, double radius, double degrees, double along)
+    {
+        var length = Math.Sqrt(foot * foot + height * height);
+        string At(double s, double h) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"({foot - foot / length * s + height / length * h:R}, {height / length * s + foot / length * h:R})");
+        var (sin, cos, mid) = (Math.Sin(degrees * Math.PI / 180), Math.Cos(degrees * Math.PI / 180), length * along);
+        var (half, top) = (2 * radius * sin, 2 * radius * (1 - cos));
+        var (a, b, c, d) = (At(mid - half, 0), At(mid - half / 2, top / 2), At(mid + half / 2, top / 2), At(mid + half, 0));
+        return Sketch(string.Join('\n', $"line a {At(0, 0)} {a}", $"arc b {At(mid - half, radius)} {b} {a}", $"arc c {At(mid, top - radius)} {b} {c}", $"arc d {At(mid + half, radius)} {d} {c}",
+            $"line e {d} {At(length, 0)}", "fix a", "fix b", "fix c", "fix d", "fix e"));
+    }
+
+    [Theory]
+    [InlineData(200, 300, 6.9, 60, 0.5, "smooth")]
+    [InlineData(200, 300, 6.9, 60, 0.5, "straight")]
+    [InlineData(200, 300, 6.9, 60, 0.5, "no-bulge")]
+    [InlineData(20, 30, 0.6, 30, 0.5, "smooth")]
+    [InlineData(20, 30, 0.6, 30, 0.05, "smooth")]
+    [InlineData(20, 30, 0.6, 30, 0.945, "smooth")]
+    [InlineData(20, 30, 0.05, 30, 0.31, "smooth")]
+    public async Task A_rail_left_out_is_found_however_short_its_bend(double width, double height, double radius, double degrees, double along, string between)
+    {
+        // The loft Kerf makes instead is a plain pyramid, along the rail everywhere but at the bead.
+        var (square, drawn) = (Rect(width, width), Beaded(width / 2, height, radius, degrees, along));
+        var rail = Node("sketch.place", ("sketch", Ref(drawn)), ("plane", PlaneOf("XZ")));
+        var error = await Refused("swarf.loft-rail-missed", null, square, drawn, rail, List(At(square, 0), Tip(0, 0, height)), Loft([("between", Choice(between)), .. Rails(rail)]));
+        Assert.Contains("only from a corner of the shape", error.Try);
+    }
+
+    [Fact]
+    public async Task A_rail_up_the_middle_of_a_face_is_followed_too()
+    {
+        // Round a disc to a point Kerf makes two faces of four rails, so two of the rails are no edge of the solid.
+        var disc = Disc(10);
+        var ribs = new[] { (1, 0), (0, 1), (-1, 0), (0, -1) }.Select(c => Through((10 * c.Item1, 10 * c.Item2, 0), (8 * c.Item1, 8 * c.Item2, 15), (0, 0, 30))).ToArray();
+        foreach (var sections in new[] { List(At(disc, 0), Tip(0, 0, 30)), List(Tip(0, 0, 30), At(disc, 0)) })
+        {
+            var (part, _) = await Made([disc, .. ribs, sections, Loft(Rails(ribs))]);
+            foreach (var rib in ribs)
+            {
+                Assert.True(Off(part, await On(rib)) < 1e-6);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task A_shape_between_two_points_says_a_rail_starts_from_its_corners()
+    {
+        var square = Rect(20, 20);
+        var side = Through((0, 0, 0), (7, 0, 6), (10, 0, 15), (0, 0, 30));
+        var error = await Refused("swarf.loft-rail-missed", null, square, side, List(Tip(0, 0, 0), At(square, 15), Tip(0, 0, 30)), Loft(Rails(side)));
+        Assert.Contains("only from a corner of the shape", error.Try);
+    }
+
+    [Fact]
+    public async Task A_rail_to_a_point_off_to_one_side_is_refused_in_words_that_help()
+    {
+        var square = Rect(20, 20);
+        var rail = Through((10, 10, 0), (9, 7, 15), (3, 0, 30));
+        var error = await Refused("modeling.loft-inexact", null, square, rail, List(At(square, 0), Tip(3, 0, 30)), Loft(Rails(rail)));
+        Assert.StartsWith("The loft can't be made to follow its rails to a point that isn't over the middle", error.Message);
+        Assert.StartsWith("End on a small section instead of the point", error.Try);
+        // The small section, as it says.
+        var small = Rect(1, 1);
+        var raised = At(small, 30);
+        var onto = Node("op.move", ("shape", Ref(raised)), ("by", Vector(3, 0, 0)));
+        var ended = Through((10, 10, 0), (9, 7, 15), (3.5, 0.5, 30));
+        var (part, _) = await Made(square, ended, small, raised, List(At(square, 0), onto), Loft(Rails(ended)));
+        Assert.True(Off(part, await On(ended)) < 1e-6);
+    }
+
+    [Fact]
+    public async Task An_item_that_is_off_in_a_List_is_said_on_the_loft_made_without_it()
+    {
+        var square = Rect(20, 20);
+        var (bow, back) = (Through(Bow), Through((-10, 0, 0), (-14, 0, 15), (-10, 0, 30)));
+        var token = TestContext.Current.CancellationToken;
+        async Task Says(string words, params Node[] nodes)
+        {
+            var graph = Linked(nodes);
+            var value = (await new Evaluator().Evaluate(graph, token))[graph.Nodes[^1].Id];
+            PartOf(value);
+            var said = Assert.Single(value.Warnings, w => w.Code == "swarf.loft-item-off");
+            Assert.Equal(words, said.Message);
+            var kept = new List<IReadOnlyList<string>>();
+            Assert.IsAssignableFrom<Part>(Assert.Single(ExportSweep.Build([CSharpExport.Export(graph)], null, words: kept)));
+            Assert.Contains(kept.Single(), w => w.Contains(words, StringComparison.Ordinal));
+        }
+
+        var away = Rect(20, 20) with { Suppressed = true };
+        var listed = List(bow, back with { Suppressed = true });
+        await Says("Item 2 of the list of rails is off, so the loft was made without it.", square, listed, List(At(square, 0), At(square, 30)), Loft(("follow", Choice("rails")), ("rails", Ref(listed))));
+        await Says("Item 2 of the list of sections is off, so the loft was made without it.", square, away, List(At(square, 0), At(away, 10), At(square, 30)), Loft());
+        await Says("Items 1 and 3 of the list of sections are off, so the loft was made without them.", square, away,
+            List(At(away, -9), At(square, 0), At(away, 10), At(square, 30)), Loft());
+        // A step that is off hands on what it works on, so nothing is left out of the list.
+        var narrow = Rect(16, 16);
+        var through = Linked(square, narrow, List(At(square, 0), At(square, 30), At(narrow, 60) with { Suppressed = true }), Loft());
+        Assert.DoesNotContain((await new Evaluator().Evaluate(through, token))[through.Nodes[^1].Id].Warnings, w => w.Code == "swarf.loft-item-off");
+        // All of them off is no rails at all.
+        var none = List(bow with { Suppressed = true });
+        Assert.Contains("none that is on", (await Refused("swarf.loft-no-rails", "rails", square, none, List(At(square, 0), At(square, 30)), Loft(("follow", Choice("rails")), ("rails", Ref(none))))).Message);
+    }
+
+    [Fact]
+    public async Task Sections_are_looked_at_before_rails_in_the_graph_and_in_its_code()
+    {
+        var (square, box) = (Rect(20, 20), Box(20, 20, 30));
+        var corners = Node("select.edges", ("select", Select("select.edges", Ref(box), ".ParallelTo(Axis.Z)")));
+        // One section, and a rail that is four: Refused holds the code to the graph's.
+        await Refused("swarf.loft", null, square, box, corners, List(At(square, 0)), Loft(Rails(corners)));
     }
 
     [Fact]
@@ -385,6 +501,60 @@ public sealed class LoftFollowTests
         var (other, onwards) = Around(Named(1), 4);
         var twisted = await Last([.. before, .. other, List([.. round[..3], onwards[3]]), Loft(Ring, ("joins", Choice("named")))]);
         Assert.True(twisted is PartValue || ErrorOf(twisted).Code is "modeling.loft-not-proved" or "construction.loft-folds", (twisted as ErrorValue)?.Code);
+    }
+
+    // The same ring, each section turned on in its own plane by an equal part of so much.
+    private static (Node[] Before, Node[] Round) Twisting(Node[] drawn, int count, double degrees)
+    {
+        var stood = At(drawn[^1], 0, "XZ");
+        var out40 = Node("op.move", ("shape", Ref(stood)), ("by", Vector(40, 0, 0)));
+        var axis = Call("axis.along", ("point", Vector(40, 0, 0)), ("direction", Vector(0, 1, 0)));
+        Node[] spun = [.. Enumerable.Range(0, count).Select(k => Node("op.rotate", ("shape", Ref(out40)), ("axis", axis), ("angle", Deg(degrees * k / count))))];
+        return ([.. drawn, stood, out40, .. spun], [.. spun.Select((s, k) => Node("op.rotate", ("shape", Ref(s)), ("angle", Deg(360.0 * k / count))))]);
+    }
+
+    [Theory]
+    [InlineData(4, 90)]
+    [InlineData(8, 90)]
+    [InlineData(12, 90)]
+    [InlineData(8, 60)]
+    [InlineData(4, 100)]
+    [InlineData(8, 180)]
+    [InlineData(4, -90)]
+    public async Task A_ring_by_shape_that_comes_back_a_corner_on_is_refused(int count, double degrees)
+    {
+        var (before, round) = Twisting([Rect(8, 8)], count, degrees);
+        // Smooth, eight sections turned 180 degrees are refused by Kerf first, as it can't show they don't fold.
+        foreach (var between in degrees == 180 ? new[] { "straight" } : ["straight", "smooth"])
+        {
+            var error = await Refused("swarf.loft-ring-turned", null, [.. before, List(round), Loft(Ring, ("between", Choice(between)))]);
+            Assert.Contains("their corners don't come back to where they started", error.Message);
+            Assert.Contains("At named points", error.Try);
+        }
+
+        // Asked for in drawing order, it is made as drawn.
+        await Made([.. before, List(round), Loft(Ring, ("between", Choice("straight")), ("joins", Choice("drawn")))]);
+    }
+
+    [Fact]
+    public async Task A_ring_is_held_to_its_shapes_in_its_holes_and_made_by_names_as_the_refusal_says()
+    {
+        var (disc, square) = (Disc(8), Rect(6, 6));
+        var (holed, round) = Twisting([disc, square, Node("op.cut", ("target", Ref(disc)), ("tool", Ref(square)))], 4, 90);
+        await Refused("swarf.loft-ring-turned", null, [.. holed, List(round), Loft(Ring, ("between", Choice("straight")))]);
+        // Turned so little that every pair joins as it would alone.
+        var (little, near) = Twisting([Rect(8, 8)], 8, 20);
+        await Made([.. little, List(near), Loft(Ring, ("between", Choice("straight")))]);
+        // A square to one turned 45 degrees goes either way as well, so there is a way round that suits every pair.
+        var (tied, half) = Twisting([Rect(8, 8)], 4, 180);
+        await Made([.. tied, List(half), Loft(Ring, ("between", Choice("straight")))]);
+        // Discs have no corners to come back to, however far round their seams are turned.
+        var (discs, spun) = Twisting([Disc(4)], 4, 90);
+        await Made([.. discs, List(spun), Loft(Ring)]);
+        // By names, a ring that comes back a corner on is made as it is named.
+        var named = Sketch("line l0 (-4, -4) (4, -4)\nline l1 (4, -4) (4, 4)\nline l2 (4, 4) (-4, 4)\nline l3 (-4, 4) (-4, -4)\na: name l0.start");
+        var (corners, four) = Twisting([named], 4, 90);
+        await Made([.. corners, List(four), Loft(Ring, ("between", Choice("straight")), ("joins", Choice("named")))]);
     }
 
     [Fact]

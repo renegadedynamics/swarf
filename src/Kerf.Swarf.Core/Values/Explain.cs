@@ -323,9 +323,12 @@ public static class Explain
         new(["op.loft"], ["modeling.loft-face-under-loft"], c =>
             ($"Which side of the section one of the faces chosen lies {AtSection(c, "modeling.loft-face-under-loft")} can't be told, so the loft can't carry it on.",
              "Choose only the faces on the far side of the section from the loft.")),
-        new(["op.loft"], ["modeling.loft-inexact"], c =>
+        // Rails first: with them it is the rails, or the point they end at, that Kerf can't make, and its ends may be Free.
+        new(["op.loft"], ["modeling.loft-inexact"], c => Railed(c) ??
             ($"The loft couldn't be made to run as asked {AtSection(c, "modeling.loft-inexact")} closely enough to be right, so it was refused.",
-             TryInput(c, "follow") is ChoiceValue { Choice: "centreline" or "both" } ? "Give that end no taper, or start the centreline with a straight stretch there; or ease the centreline." :
+             TryInput(c, "follow") is ChoiceValue { Choice: "centreline" or "both" } ? (new[] { "start-taper", "end-taper" }.Any(taper => c.Number(taper) is { } lean && lean != 0)
+                 ? "Give that end no taper, or start the centreline with a straight stretch there; or ease the centreline."
+                 : "Ease the centreline, or start and end it with a straight stretch.") :
              c.Number("start-weight") < 0.1 || c.Number("end-weight") < 0.1 ? "Give that end a larger weight, if it builds: with one so small it turns too sharply to follow. Or make that end Free." :
              "Make that end Carry on faces without their curvature, or Square to the section; or draw the section with fewer, simpler curves.")),
         new(["op.loft"], ["modeling.loft-direction-not-along"], c =>
@@ -1122,6 +1125,40 @@ public static class Explain
         : TryInput(c, "follow") is ChoiceValue { Choice: "rails" or "both" } ? " A rail turns and grows the sections to reach it, so check that none runs far round the loft or close to its middle."
         : "";
 
+    // A loft along rails that Kerf can't make closely enough (0.12.1). Where it closes to a point, that is what it most often
+    // can't: towers of two to four sections were made with the point over the sections' middle, and none with it to one side.
+    private static (string Message, string? Try)? Railed(Case c)
+    {
+        if (TryInput(c, "follow") is not ChoiceValue { Choice: "rails" or "both" })
+        {
+            return null;
+        }
+
+        const string small = "End on a small section instead of the point, with the rails across its outline.";
+        return TryInput(c, "sections") is ListValue { Items: { Count: > 1 } items } && (IsPoint(items[0]) || IsPoint(items[^1]))
+            ? Aside(items[0], items[1]) || Aside(items[^1], items[^2])
+                ? ("The loft can't be made to follow its rails to a point that isn't over the middle of the section beside it, as at a boat's bow, closely enough to be right, so it was refused.",
+                   $"{small} Or move the point over the middle of the section; or set Follow to The sections alone.")
+                : ("The loft can't be made to follow its rails to the point closely enough to be right, so it was refused.",
+                   $"{small} Or ease the rails, or set Follow to The sections alone.")
+            : ("The loft can't be made to follow its rails closely enough to be right, so it was refused.",
+               "Ease the rails, or draw each as one Curve through points with a point at every section; or use fewer rails, or simpler sections.");
+
+        // Whether a point stands to one side of the section beside it, looking square to that.
+        static bool Aside(Value point, Value beside)
+        {
+            if (!IsPoint(point) || beside is not SketchValue { Sketch: var sketch } || sketch.Faces() is not [var face, ..])
+            {
+                return false;
+            }
+
+            var tip = point is VectorValue v ? new Point3D(v.X, v.Y, v.Z) : ((SketchValue)point).Sketch.Vertices()[0].Center();
+            return (tip - ((Kerf.Topology.Shape)face).Center()).Cross(face.NormalAt()).Magnitude > 1e-3;
+        }
+    }
+
+    private static bool IsPoint(Value at) => at is VectorValue || at is SketchValue { Sketch: var tip } && tip.Faces().Count == 0;
+
     // Which two of a loft's choices Kerf can't make together, by the choices themselves: Kerf's words name its own options.
     private static (string Message, string? Try)? Conflict(Case c)
     {
@@ -1142,7 +1179,7 @@ public static class Explain
         }
 
         if (centred && TryInput(c, "sections") is ListValue { Items: { Count: > 0 } items } &&
-            Ends.Any(e => Chosen(e.Key) is not (null or "free") && items[e.Key == "start" ? 0 : ^1] is var at && (at is VectorValue || at is SketchValue { Sketch: var tip } && tip.Faces().Count == 0)))
+            Ends.Any(e => Chosen(e.Key) is not (null or "free") && items[e.Key == "start" ? 0 : ^1] is var at && IsPoint(at)))
         {
             return ("A loft along a centreline can close to a point only as a sharp tip.", "Make that end Free; or set Follow to The sections alone, or Rails, for a rounded nose.");
         }

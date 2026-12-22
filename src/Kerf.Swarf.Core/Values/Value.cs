@@ -942,10 +942,14 @@ public sealed record ListValue(ISchematiqList<Value> Items) : Value
 {
     public static ListValue Empty { get; } = new(SchematiqList.Empty<Value>());
 
+    /// <summary>The places, counted from 1 in the list as it was made, of the items that were off and so aren't in it as an
+    /// input takes it: what makes another thing without one says so (a Loft's sections and rails).</summary>
+    public ISchematiqList<int> LeftOut { get; init; } = SchematiqList.Empty<int>();
+
     public override ValueKind Kind => ValueKind.List;
     public override string Summary => Items.Count switch { 0 => "an empty list", 1 => "a list of 1", var n => $"a list of {n}" };
 
-    public bool Equals(ListValue? other) => other is not null && Items.SequenceEqual(other.Items);
+    public bool Equals(ListValue? other) => other is not null && Items.SequenceEqual(other.Items) && LeftOut.SequenceEqual(other.LeftOut);
 
     public override int GetHashCode() => Items.Aggregate(Items.Count, (h, v) => HashCode.Combine(h, v));
 }

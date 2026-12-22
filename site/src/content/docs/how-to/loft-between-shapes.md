@@ -106,7 +106,7 @@ straight up instead, choose **Along a direction** and set its direction to Z.
 
 ## Run its sides along a curve
 
-A **rail** is a curve the loft's side follows exactly, such as the outline of a hull seen from the side. You need the sections and,
+A **rail** is a curve the loft's side follows exactly, such as the outline of a bottle seen from the side. You need the sections and,
 for each rail, a curve that crosses the outline of every one.
 
 1. Draw the rail as an open curve in a sketch, or add a **Curve through points** and give it a point on each section's outline.
@@ -118,6 +118,9 @@ A rail has to meet each section exactly, so start and end it on a corner, or on 
 edge, rather than at figures you've rounded. It can run on past the first and last sections. One rail part-way along a flat side pulls
 it into a ridge, and the node warns you; rails at the corners, or on both sides, shape it more evenly.
 
+If the loft closes to a point, the point has to be over the middle of the sections for rails to reach it. For a boat's bow,
+where it isn't, end on a small section instead and run the rails across its outline.
+
 ## Bend it along a centreline
 
 A **centreline** is a curve the loft stays square to all the way, so it bends as a pipe does, while its section changes.
@@ -128,6 +131,9 @@ A **centreline** is a curve the loft stays square to all the way, so it bends as
 
 The path needn't go through the middle of the sections, but it must reach the plane of every one. If a section isn't square to it, the
 loft leans there, and the node says by how much. **Rails and a centreline** does both.
+
+On a closed centreline, such as a circle, the loft goes round the way the order of the sections does. Turn the list round to go
+the other way.
 
 ## Join it in a ring
 
@@ -141,8 +147,14 @@ end. A ring has no Start or End, and can't follow rails or a centreline.
   curve of that section's edge.
 - **"Rail 1 turns a corner of 29.9° between its first section and its last":** join the rail's curves smoothly, or use a Curve through points.
 - **"Rail 1 and rail 2 meet or cross":** keep the rails apart, in the same order round every section.
-- **"The loft was built away from rail 1":** between one shape and a point, a loft follows a rail only from a corner of the
-  shape. Start the rail at a corner, or add a section between.
+- **"The loft was built away from rail 1":** between one shape and a point, or a point each side, a loft follows a rail only from a
+  corner of the shape. Take the rail through a corner, or add a section between.
+- **"The loft can't be made to follow its rails to a point that isn't over the middle":** the point is to one side of the sections. End on a small section
+  instead.
+- **"Item 2 of the list of rails is off":** the loft was made without it. Turn it on, or take it out of the list.
+- **"The sections can't all be joined by shape":** each section of the ring is turned a little further than the last, so its corners
+  don't meet up when they come round. Turn the sections so they do, or name a corner alike on every section and set **Join corners**
+  to **At named points**.
 - **"The centreline bends too tightly for the loft there":** the inside of the bend would fold through itself. Ease the bend, or make the
   sections smaller.
 - **"The centreline doesn't pass through the plane of section 2":** make it long enough to reach every section.
