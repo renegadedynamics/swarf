@@ -1133,7 +1133,7 @@ public sealed class ModelEdgeTests
         var stopped = Assert.IsType<SketchFollow.Trouble>(followed.Stopped);
         Assert.Equal(SketchFollow.NotFollowed, stopped.Code);
         Assert.Equal("The sketch couldn't follow its model edges to where they now are: it would take more than 16 solves to follow left there, and it stopped " +
-                     "when left had gone 2.344 mm of the 300 mm it has moved", stopped.Words);
+                     "when left had gone 2.344 mm of the 300 mm it has moved", Values.InWords.Plain(stopped.Words));
         Assert.Equal(["left"], stopped.Geometry);
         Assert.False(followed.Solved.TryGetValue(out _));
         Assert.Equal(SketchFollow.NotFollowed, followed.Solved.Error!.Code.Value);

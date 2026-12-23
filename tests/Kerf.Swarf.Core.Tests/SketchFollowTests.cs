@@ -278,7 +278,7 @@ public sealed class SketchFollowTests
         var said = Assert.Single(followed.Troubles);
         Assert.Equal(SketchFollow.Flipped, said.Code);
         Assert.Equal("The corner where a and b meet, at (0, -5), now turns the other way from how it was drawn: the two went through a straight line as the " +
-                     "sketch followed its model edges", said.Words);
+                     "sketch followed its model edges", Values.InWords.Plain(said.Words));
         Assert.Equal(["a", "b"], said.Geometry);
         Assert.True(followed.Solves <= 68, $"{followed.Solves} solves");
     }
@@ -303,7 +303,7 @@ public sealed class SketchFollowTests
         var said = Assert.Single(followed.Troubles);
         Assert.Equal(SketchFollow.Flipped, said.Code);
         Assert.Equal("a now sweeps 36.87°, where it was drawn sweeping 330°: its end went past its start, its sweep through a whole turn, as the sketch " +
-                     "followed its model edges", said.Words);
+                     "followed its model edges", Values.InWords.Plain(said.Words));
         Assert.Equal(["a"], said.Geometry);
         Assert.True(followed.Solves <= 93, $"{followed.Solves} solves");
     }
@@ -453,7 +453,7 @@ public sealed class SketchFollowTests
         var followed = SketchFollow.Follow(sketch, was);
         TestContext.Current.TestOutputHelper?.WriteLine($"{what}: {followed.Solves} solves; {string.Join(" | ", followed.Troubles.Select(t => t.Words))}");
         Assert.True(followed.Stopped is null, followed.Stopped?.Words);
-        return Assert.Single(followed.Troubles).Words;
+        return Values.InWords.Plain(Assert.Single(followed.Troubles).Words);
     }
 
     private static readonly SketchFollow.Was[] LeftOnly = [new("left", Start: new(-30, -20), End: new(-30, 20))];
@@ -559,7 +559,7 @@ public sealed class SketchFollowTests
         Near(new(x, Math.Sqrt(9 - (x + 20) * (x + 20))), followed.Solved.Value.Position("arm.end"), "the arm's end");
         if (turnedRound)
         {
-            Assert.StartsWith("arm has turned round as the sketch followed its model edges, and now runs from (-20, 0) to", Assert.Single(followed.Troubles).Words,
+            Assert.StartsWith("arm has turned round as the sketch followed its model edges, and now runs from (-20, 0) to", Values.InWords.Plain(Assert.Single(followed.Troubles).Words),
                 StringComparison.Ordinal);
         }
         else
@@ -799,7 +799,7 @@ public sealed class SketchFollowTests
             Near(new(-10, 5), followed.Solved.Value.Position("p"), "the free point");
             if (crossed)
             {
-                Assert.StartsWith("p is now on the other side of left from where it was drawn: one went across the other", Assert.Single(followed.Troubles).Words,
+                Assert.StartsWith("p is now on the other side of left from where it was drawn: one went across the other", Values.InWords.Plain(Assert.Single(followed.Troubles).Words),
                     StringComparison.Ordinal);
             }
             else

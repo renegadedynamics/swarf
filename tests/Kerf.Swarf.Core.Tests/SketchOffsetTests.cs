@@ -146,7 +146,7 @@ public sealed class SketchOffsetTests
             [LineShape("a", 0, 0, 1, 0), LineShape("b", 1, 0, 1, 10)]);
         Assert.Null(corner.Made);
         Assert.Equal(SketchDerived.Near, corner.Refused!.Code);
-        Assert.Contains("would pass 1 mm from a, at (-1, 0), nearer than its distance of 2 mm", corner.Refused.Words, StringComparison.Ordinal);
+        Assert.Contains("would pass 1 mm from a, at (-1, 0), nearer than its distance of 2 mm", Values.InWords.Plain(corner.Refused.Words), StringComparison.Ordinal);
 
         var zigzag = SketchDerived.OffsetWithoutTheEndRule(new SketchDerived.Offset("w", ["a", "b", "c"], 4, "left"),
             [LineShape("a", 0, 0, 10, 0), LineShape("b", 10, 0, 0, 1), LineShape("c", 0, 1, 10, 1)]);

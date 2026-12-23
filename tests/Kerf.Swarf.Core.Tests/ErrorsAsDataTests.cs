@@ -1153,7 +1153,7 @@ public sealed class ErrorsAsDataTests
         var kerfWords = new Regex(@"\b(Error!?|issue|diagnostic|d|i|x)\.Message\b|(?<![Ss]olution\.|Sketching)Diagnostics[^;]*\.Message\b|Select\(\w+ => \w+\.Message\)");
         // A statement that makes an error's or a warning's message, and any message it reads.
         var makes = new Regex(@"new (ErrorValue|Notice)\(|\bnew\(""swarf\.|with \{[^}]*\bMessage = ");
-        var reads = new Regex(@"\b(\w+)\.Message\b");
+        var reads = new Regex(@"\b(\w+)(?:\.Carrying)?\.Message\b"); // its Carrying: the same words with their lengths (InWords)
         // Statements reading a message that is Swarf's own, each with why.
         var allowed = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -1190,8 +1190,8 @@ public sealed class ErrorsAsDataTests
                     {
                         var who = m.Groups[1].Value;
                         // Swarf's own message, wrapped in more of Swarf's words: e with { Message = $"Item 2 failed: {e.Message}" }.
-                        var wrapped = Regex.IsMatch(statement, $@"\b{who} with \{{[^}}]*Message = [^;]*\b{who}\.Message\b");
-                        var detail = Regex.IsMatch(statement, $@"Detail = [^,}}]*\b{who}\.Message\b");
+                        var wrapped = Regex.IsMatch(statement, $@"\b{who} with \{{[^}}]*Message = [^;]*\b{who}(\.Carrying)?\.Message\b");
+                        var detail = Regex.IsMatch(statement, $@"Detail = [^,}}]*\b{who}(\.Carrying)?\.Message\b");
                         var said = who is "said"; // Explain's table's words
                         if (!wrapped && !detail && !said && !(allowed.ContainsKey(file) && statement.Contains("SelectorException", StringComparison.Ordinal)))
                         {

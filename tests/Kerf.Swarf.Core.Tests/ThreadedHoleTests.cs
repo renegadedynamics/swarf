@@ -174,7 +174,7 @@ public sealed class ThreadedHoleTests
         // The words a wall gets where neither Kerf nor its surface settles it: 3.6 found, proved to within 0.0036, the major
         // radius 2.6 taken off.
         var wall = new Checks.Apart(3.6, 3.6 - 0.0036, true, 0.0036);
-        Assert.Equal("Kerf measured the wall as 1 mm, proved only to within 0.0036 mm", wall.Figures("the wall", 2.6));
+        Assert.Equal("Kerf measured the wall as 1 mm, proved only to within 0.0036 mm", InWords.Plain(wall.Figures("the wall", 2.6)));
         Assert.StartsWith("The part may leave less than 1 mm", MayBeThin, StringComparison.Ordinal);
     }
 

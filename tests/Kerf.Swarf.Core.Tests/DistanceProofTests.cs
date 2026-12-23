@@ -44,7 +44,7 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         Assert.InRange(apart.Least, 0.2 - 1.0001e-7, 0.2 - 1e-7);
         // The allowance is 1.00004e-7 (the edges' gaps added, Kerf 0.10.0-offline.12), said rounded up: never "0.0000001",
         // which would claim more than Kerf proved.
-        Assert.Equal("Kerf proves a distance to within 0.000000101 mm", apart.Said);
+        Assert.Equal("Kerf proves a distance to within 0.000000101 mm", InWords.Plain(apart.Said));
 
         // Searched, a cone against a face it faces is proved only to about a thousandth of the figure: the least proved is
         // under the truth, 0.2, by 0.000198787.
@@ -54,7 +54,7 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         Assert.Equal(0.2 - 0.000198787, searched.Least, 9);
         Assert.True(searched.Least < 0.2);
         // The allowance is 0.000198787, said rounded up.
-        Assert.Equal("Kerf proves a distance to within 0.000199 mm", searched.Said);
+        Assert.Equal("Kerf proves a distance to within 0.000199 mm", InWords.Plain(searched.Said));
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         Checks.Apart? asked = null;
         Assert.True(Checks.Near(Cone.Shape, B.Shape, 0.1999, a => (asked = a) is { }));
         Assert.Equal(0.2, asked!.Value.Found, 9);
-        Assert.Equal("Kerf measured the gap as 0.2 mm, proved only to within 0.000199 mm", asked.Value.Figures("the gap"));
+        Assert.Equal("Kerf measured the gap as 0.2 mm, proved only to within 0.000199 mm", InWords.Plain(asked.Value.Figures("the gap")));
         Assert.False(Checks.Near(Cone.Shape, B.Shape, 0.1999, _ => false));
         Assert.True(Checks.Near(A.Shape, B.Shape, 0.3, _ => throw new InvalidOperationException("proved: never asked")));
         Assert.False(Checks.Near(A.Shape, B.Shape, 0.1, _ => throw new InvalidOperationException("proved: never asked")));
@@ -124,8 +124,8 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         Assert.False(apart.Proved);
         Assert.Contains(measured.Diagnostics, d => d.Code == MeasurementDiagnostics.DistanceUnproven);
         Assert.InRange(apart.Least, 0.09, apart.Found);
-        Assert.StartsWith("Kerf found them 0.0999", apart.Said);
-        Assert.Contains("couldn't prove there is no nearer place: the least may be as little as 0.099", apart.Said);
+        Assert.StartsWith("Kerf found them 0.0999", InWords.Plain(apart.Said));
+        Assert.Contains("couldn't prove there is no nearer place: the least may be as little as 0.099", InWords.Plain(apart.Said));
 
         Assert.True(Checks.Within(Holed.Shape, Peg.Shape, apart.Found, "whether the peg is near"));
         Assert.False(Checks.Within(Holed.Shape, Peg.Shape, apart.Least / 2, "whether the peg is near"));
@@ -134,8 +134,8 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
         Assert.StartsWith("Kerf couldn't measure a distance closely enough to tell whether the peg is near: Kerf found them 0.0999", refused.Said);
         Assert.Contains("couldn't prove there is no nearer place", refused.Said);
         Assert.False(Checks.Near(Holed.Shape, Peg.Shape, (apart.Found + apart.Least) / 2, _ => false));
-        Assert.StartsWith("Kerf found the gap 0.0999", apart.Figures("the gap"));
-        Assert.Contains("but couldn't prove there is no nearer place, and it may be as little as 0.099", apart.Figures("the gap"));
+        Assert.StartsWith("Kerf found the gap 0.0999", InWords.Plain(apart.Figures("the gap")));
+        Assert.Contains("but couldn't prove there is no nearer place, and it may be as little as 0.099", InWords.Plain(apart.Figures("the gap")));
     }
 
     [Fact]
@@ -155,5 +155,5 @@ public sealed class DistanceProofTests(ITestOutputHelper output)
     [InlineData(1e-6, "0.000001")]
     [InlineData(0.09934, "0.0993")]
     [InlineData(0, "0")]
-    public void A_small_figure_keeps_three_significant_figures(double mm, string said) => Assert.Equal(said, Checks.Fine(mm));
+    public void A_small_figure_keeps_three_significant_figures(double mm, string said) => Assert.Equal(said, InWords.Plain(Checks.Fine(mm)));
 }

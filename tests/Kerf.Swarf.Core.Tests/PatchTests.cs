@@ -610,7 +610,7 @@ public sealed class PatchTests
     [InlineData(40, 120, 60, "2375 mm²; the other is 2651.6 mm²")]
     [InlineData(10, 170, 10, "213.9 mm²; the other is 4812.7 mm²")]
     public void Which_part_of_a_ball_was_taken_is_said_where_either_could_be_meant(double from, double to, double slit, string words) =>
-        Assert.Contains(words, Fill(Belt(from, to, slit, 0)).Said.Single(s => s.Code == "swarf.patch-smaller-part").Said);
+        Assert.Contains(words, InWords.Plain(Fill(Belt(from, to, slit, 0)).Said.Single(s => s.Code == "swarf.patch-smaller-part").Said), StringComparison.Ordinal);
 
     // The points are off the middle, where Kerf's control points swing millions of millimetres off so plain a dome: it is proved sound all the same.
     [Theory]

@@ -191,7 +191,7 @@ public sealed class MeshExportTests
             ShapeExport.Write(ball, new("n"), "The ball", ShapeFormat.Stl, new ExportSettings(Mm(0.0001), Deg(15)), Token));
         Assert.Equal("swarf.export-too-fine", refused.Code);
         Assert.Contains("0.001 mm or more", refused.Try);
-        Assert.Equal("the tolerance must be from 0.001 mm to 10 mm; it is 0.0001 mm", ExportSettings.Problem("tolerance", Mm(0.0001)));
+        Assert.Equal("the tolerance must be from 0.001 mm to 10 mm; it is 0.0001 mm", Values.InWords.Plain(ExportSettings.Problem("tolerance", Mm(0.0001))));
         Assert.Null(ExportSettings.Problem("tolerance", Mm(0.001)));
     }
 
@@ -273,7 +273,7 @@ public sealed class MeshExportTests
                 d = d.WithValue(name, value);
             }
 
-            return BodyMeshes.OffTolerance(d, "lid", ExportSettings.Default);
+            return Values.InWords.Plain(BodyMeshes.OffTolerance(d, "lid", ExportSettings.Default));
         }
 
         Assert.Equal("Some of lid's faces are meshed further off the true surface than the tolerance of 0.01 mm.", Said());
@@ -408,7 +408,7 @@ public sealed class MeshExportTests
         var graph = Linked(Box(10, 10, 10)) with { Settings = Settings.Default with { Export = new ExportSettings(Mm(0.0005), Deg(15)) } };
         var read = Files.GraphFile.Read(System.Text.Encoding.UTF8.GetBytes(Files.GraphFile.Write(graph)));
         Assert.Equal(0.0005, read.Settings.Export.Millimetres);
-        Assert.Contains("0.001 mm or more", read.Settings.Export.Unmet);
+        Assert.Contains("0.001 mm or more", Values.InWords.Plain(read.Settings.Export.Unmet));
         var results = await new Evaluation.Evaluator().Evaluate(read, Token);
         Assert.IsType<PartValue>(results[read.Nodes[0].Id]);
         var refused = Assert.Throws<ShapeExportException>(() => ShapeExport.Write(read, results, ShapeFormat.Stl, Token));
