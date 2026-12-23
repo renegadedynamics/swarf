@@ -197,7 +197,7 @@ public sealed class CurveStartTests
         var block = Block();
         var top = Edges(block, Top);
         await Refused("swarf.start-off-curve", "10 mm away", block, OfEdges(top, Vector(-20, -10, -5)));
-        await Refused("swarf.start-off-curve", "0.002 mm away", block, OfEdges(top, Vector(0, -10.002, 5)));
+        await Refused("swarf.start-off-curve", "0.5 mm away", block, OfEdges(top, Vector(0, -10.5, 5))); // more than a hundredth of 40 mm
         await Refused("swarf.start-unclear", "don't all end at one point", block, OfEdges(top, Edges(block, ".ParallelTo(Axis.Z)")));
         await Refused("swarf.start-unclear", "2 places on the curve", block, OfEdges(top, Edges(block, Top + ".GroupBy(Axis.X)[0]")));
         // A rule that finds nothing is the selector's own error.
@@ -212,6 +212,72 @@ public sealed class CurveStartTests
         var line = Line((0, 0, 0), (10, 0, 0), (10, 10, 0));
         var off = await Refused("swarf.start-off-curve", "(0, 0, 0) mm or (10, 10, 0) mm", line, OfEdges(Ref(line), Vector(0, 5, 0)));
         Assert.Contains("5 mm away", off.Message, StringComparison.Ordinal);
+    }
+
+    // Within a millionth of the curve's largest dimension, and never less than 0.001 mm, nothing is said; to a hundredth, the
+    // nearest place is taken and that is said (owner, 23 December 2026).
+    [Theory]
+    [InlineData(0, -10.0009, 0, -10, null)]
+    [InlineData(0, -10.002, 0, -10, "0.002 mm")]
+    [InlineData(5, -10.39, 5, -10, "0.39 mm")]
+    [InlineData(5, -9.7, 5, -10, "0.3 mm")]
+    [InlineData(-19.9, -10, -19.9, -10, null)] // on the curve, near a corner: never pulled to it
+    [InlineData(-20.2, -10.2, -20, -10, "mm from the curve")] // outside a corner, which is the nearest place
+    [InlineData(-19.9995, -10.1, -20, -10, "mm from the curve")] // nearest a hair from the corner: the corner, and no sliver
+    public async Task A_point_a_little_off_the_curve_is_moved_to_the_nearest_place_and_that_is_said(double x, double y, double toX, double toY, string? says)
+    {
+        var block = Block();
+        var value = await Last(block, OfEdges(Edges(block, Top), Vector(x, y, 5)));
+        Near(new Point3D(toX, toY, 5), Curve(value).Start);
+        Assert.Equal((toX, toY) == (-20, -10) ? 4 : 5, Curve(value).Segments.Count);
+        if (says is null)
+        {
+            Assert.Empty(value.Warnings);
+        }
+        else
+        {
+            var said = Assert.Single(value.Warnings);
+            Assert.Equal("swarf.start-moved", said.Code);
+            Assert.Contains(says, said.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task How_far_off_a_start_may_be_goes_by_the_curves_size()
+    {
+        // 100 m square: 0.09 mm off is on it, 900 mm off is moved, and 1,100 mm refused. 1 mm square: 0.02 mm off is refused.
+        const double far = 100_000;
+        var large = Loop((0, 0, 0), (far, 0, 0), (far, far, 0), (0, far, 0));
+        var value = await Last(large, OfEdges(Ref(large), Vector(500, 0.09, 0)));
+        Assert.Empty(value.Warnings);
+        value = await Last(large, OfEdges(Ref(large), Vector(50_000, -900, 0)));
+        Near(new Point3D(50_000, 0, 0), Curve(value).Start, 0.0001);
+        Assert.Contains("900 mm from the curve", Assert.Single(value.Warnings).Message, StringComparison.Ordinal);
+        await Refused("swarf.start-off-curve", "mm away", large, OfEdges(Ref(large), Vector(50_000, -1100, 0)));
+        var small = Loop((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0));
+        await Refused("swarf.start-off-curve", "0.02 mm away", small, OfEdges(Ref(small), Vector(0.5, -0.02, 0)));
+    }
+
+    [Fact]
+    public async Task A_point_about_as_near_two_places_is_refused_and_an_open_curves_end_is_taken_from_either_side()
+    {
+        // Just inside a corner, as near one side as the other; and between two legs 0.6 mm apart.
+        var block = Block();
+        await Refused("swarf.start-unclear", "about as near two places", block, OfEdges(Edges(block, Top), Vector(-19.8, -9.8, 5)));
+        var slit = Loop((0, 0, 0), (100, 0, 0), (100, 0.6, 0), (0, 0.6, 0));
+        await Refused("swarf.start-unclear", "about as near two places", slit, OfEdges(Ref(slit), Vector(50, 0.3, 0)));
+        Starts(await Last(slit, OfEdges(Ref(slit), Vector(50, 0.1, 0))), (50, 0, 0), (1, 0, 0));
+        // An open curve starts only at an end: one a little past it, short of it or beside it is that end, said.
+        var line = Line((0, 0, 0), (100, 0, 0));
+        foreach (var (x, y) in new[] { (100.5, 0.0), (99.5, 0.0), (100.0, 0.5) })
+        {
+            var value = await Last(line, OfEdges(Ref(line), Vector(x, y, 0)));
+            Starts(value, (100, 0, 0), (-1, 0, 0));
+            Assert.Contains("0.5 mm from the nearer end of the curve", Assert.Single(value.Warnings).Message, StringComparison.Ordinal);
+        }
+
+        await Refused("swarf.start-not-an-end", "part-way along", line, OfEdges(Ref(line), Vector(98, 0, 0)));
+        await Refused("swarf.start-off-curve", "one of its ends", line, OfEdges(Ref(line), Vector(102, 0, 0)));
     }
 
     [Fact]

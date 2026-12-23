@@ -177,9 +177,11 @@ public static class PrintChecks
         // An imported mesh beside the solids (a list's STL) is exported with them, but checked as a mesh is alone: not
         // at all, said by name, with the bed's fit, which is measured on what is checked. Only meshes: refused, as one is.
         var meshItems = all.Where(i => MeshValue.IsMesh(i.Shape)).ToList();
-        var items = all.Where(i => !MeshValue.IsMesh(i.Shape)).ToList();
+        // A surface beside the solids is left out, by name, as it is of the STL or 3MF the checks are for (owner, 23 December 2026).
+        var thinItems = all.Where(i => SurfaceValue.IsSurface(i.Shape)).ToList();
+        var items = all.Where(i => !MeshValue.IsMesh(i.Shape) && !SurfaceValue.IsSurface(i.Shape)).ToList();
         string Named(ShownItem i) => i.Node is { } n && s.Graph.Find(n) is not null ? Telling.Name(s.Graph, n) : i.Id;
-        if (meshItems.Count > 0 && items.Count == 0)
+        if (meshItems.Count > 0 && items.Count == 0 && thinItems.Count == 0)
         {
             throw new PrintCheckException($"{what} is imported meshes only ({string.Join(", ", meshItems.Select(Named))}), and Swarf checks overhangs and walls on solids: they are measured " +
                                           "from the true surface. Mesh to solid makes a closed mesh one; or check it in the slicer.", "swarf.print-mesh");
@@ -194,12 +196,13 @@ public static class PrintChecks
             Taken = Exports.Taken(s, ShapeFormat.ThreeMf, node),
         };
 
-        if (items.Where(i => SurfaceValue.IsSurface(i.Shape)).Select(Named).ToList() is { Count: > 0 } thin)
+        // With no solid beside them there is nothing to check.
+        if (items.Count == 0 && thinItems.Select(Named).ToList() is { Count: > 0 } thin)
         {
-            throw new ShapeExportException($"{what} has {(thin.Count == 1 ? $"a surface in it ({thin[0]}), which has" : $"surfaces in it ({string.Join(", ", thin)}), which have")} no thickness, so there's nothing of {(thin.Count == 1 ? "it" : "them")} to print or check.",
+            throw new ShapeExportException($"{what} has no solid to print or check: {string.Join(", ", thin)} {(thin.Count == 1 ? "is a surface, which has" : "are surfaces, which have")} no thickness.",
                                            ShapeExport.SurfaceNotWritten)
             {
-                Try = "Thicken it to make a solid of it, or select the solid to check on its own.",
+                Try = "Thicken it to make a solid of it.",
             };
         }
 
@@ -237,7 +240,7 @@ public static class PrintChecks
 
         if (checkedItems.All(i => i.Bodies.Count == 0))
         {
-            throw new ShapeExportException($"Every body of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden")
+            throw new ShapeExportException($"Every {(thinItems.Count > 0 ? "solid" : "body")} of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden")
             {
                 Try = "Show a body (its eye in the list of bodies, or Show all) and check again.",
             };
@@ -247,6 +250,14 @@ public static class PrintChecks
         if (left > 0)
         {
             missed.Add($"{(left == 1 ? "1 body" : $"{left} bodies")} hidden in the view {(left == 1 ? "isn't" : "aren't")} checked: what is shown is what is checked, as it is what is exported.");
+        }
+
+        // A hidden surface is left out of the view as well as the file, so isn't said.
+        var thinShown = thinItems.Where(i => !Exports.IsHidden(hidden, all, i, BodyMap.Of(i.Shape).Solids[0])).Select(Named).ToList();
+        if (thinShown.Count > 0)
+        {
+            missed.Add($"{(thinShown.Count == 1 ? $"{thinShown[0]}, a surface, isn't" : $"{thinShown.Count} surfaces ({string.Join(", ", thinShown)}) aren't")} checked, " +
+                       $"and an STL or a 3MF leaves {(thinShown.Count == 1 ? "it" : "them")} out: a surface has no thickness, so there's nothing of it to print. Thicken it to make a solid of it.");
         }
 
         // A hidden mesh isn't exported either, so isn't said: only those the export writes.
