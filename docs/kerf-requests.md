@@ -617,16 +617,25 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
-*Requests 84 to 132 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
+*Requests 84 to 133 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
 22 December 2026. The figures are the ones measured then; where one wasn't recorded, the request says so. **85 to 88,
 102 to 105, 108 to 117, 119, 120, 131 and 132 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
 one, the request says how, so the way round can go when Kerf answers.*
 
 *They are issues in Kerf's own repository since 22 December 2026, for Kerf 0.14.0, each example run on 0.12.1 first. One each:
 request 85 is #103, 86 #109, 87 #105, 88 #110, 102 #104, 103 #106, 104 #108, 105 #107, 108 to 115 #111 to #118, 117 #119, 119
-#120, 120 #121, 131 #129 and 132 #130. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
+#120, 120 #121, 131 #129, 132 #130 and 133 #131. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
 curves #124 (89, 91 to 94, 101, 123, 125), surfaces and thickening #125 (83, 90, 121), STEP and glTF #126 (95, 96), tapers #127
 (124) and solids #128 (84, 97, 98, 100, 107).*
+
+### 133. Part of a cone is meshed with triangles of no width at its tip
+
+- **What:** no triangle with its three corners in a line.
+- **Why:** each straight edge that ends at the tip is given points along it, and the side joins them to the tip, on the same
+  line. The mesh is closed and its volume right, so nothing is wrong to print; but read back from a 3MF, Swarf takes those
+  triangles for crossing their neighbours and gives no volume, a false alarm.
+- **Example:** `new Cone(10, 0, 20, Angle.FromDegrees(90))` meshed at 0.01 mm: 358 triangles, 8 of them less than 0.000001 mm
+  across. A whole cone has none. A taper with rounded corners has them too. The whole program is in the issue, #131.
 
 ### 132. Thicken can return a solid that passes through itself, and call it valid
 
