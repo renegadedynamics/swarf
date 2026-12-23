@@ -20,8 +20,7 @@ public sealed class PaletteSearchTests
     /// <summary>Every operation, those offered only in a sketch too, and every command.</summary>
     private static List<PaletteItem> Everything() =>
     [
-        .. Registry.Default.All.Where(o => o.Category != BuiltIn.ExpressionCategory && !o.NotOffered) // the palette's own rule
-            .Select(o => new PaletteItem(o.DisplayName, o.Category, o.Icon, () => { }, Description: o.Documentation, Id: o.Id)),
+        .. Registry.Default.Offered.Select(o => new PaletteItem(o.DisplayName, o.Category, o.Icon, () => { }, Description: o.Documentation, Id: o.Id)),
         .. Catalogue().Where(i => i.Id is null),
     ];
 

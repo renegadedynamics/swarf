@@ -162,7 +162,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                                                        op.Category.Contains(w, StringComparison.OrdinalIgnoreCase) ||
                                                        BuiltIn.OldNamesOf(op.Id).Any(n => n.Contains(w, StringComparison.OrdinalIgnoreCase));
         bool MatchesAll(Operation op) => words.All(w => Matches(op, w));
-        var all = Registry.All.Where(o => (!Core.Sketching.SketchNodes.InSketchOnly(o.Id) || words.Length > 0) && o.Category != BuiltIn.ExpressionCategory && !o.NotOffered)
+        var all = Registry.Offered.Where(o => !Core.Sketching.SketchNodes.InSketchOnly(o.Id) || words.Length > 0)
             .Concat(StarterOperations).Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
         var ops = all.Where(MatchesAll).ToList();
         if (ops.Count == 0 && words.Length > 1)
