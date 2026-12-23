@@ -10066,7 +10066,7 @@ rail.**
   `swarf.surface-not-taken`, naming the input and the node it came from, on its own or anywhere in a list or a group. So an
   operation written later refuses one until it is made to work with it. A sweep over every input of every operation holds
   this (`SurfaceSweepTests`), and the list of those that take one is written out there. Kerf alone wouldn't do: an Intersect by a
-  surface succeeds with no volume. Thicken's Faces and Split's Plane work with one; If, Switch and the loops pass one on; Push and Count
+  surface succeeds with no volume. Thicken's Faces, Split's Plane, a Patch's Edges and Faces and an Enclose's Faces work with one; If, Switch and the loops pass one on; Push and Count
   keep or count one. The exported C# refuses with the node's own code, also where only the running code can tell what it was
   given. A function may have a surface for an input.
 - **Move, Rotate and Mirror place one and give one** (owner, 22 December 2026); Scale and the patterns refuse one. The side it
@@ -10107,6 +10107,28 @@ rail.**
 - **It isn't the model's end** (C17), as a sketch isn't: the last solid is.
 - **A file of surfaces alone is still refused on import,** saying what it holds. An import that gives a surface needs a node
   whose kind doesn't follow its file, so it isn't built.
+
+*Proposed* (23 December 2026; step 14 of docs/kerf-features.md; what each does, and that a gap is an error, are the owner's): **a patch fills a loop, and faces that
+close enclose a solid.**
+
+- **A Patch needs only its edges** (`op.patch`). They are one pick, in any order; or a sketch, a closed curve or a surface's open
+  edge; or a List of these, for a loop across several solids. The rest is asked for: **Beside the loop**, Free or Carry on
+  faces, with the faces picked; and **Through points**, under More options.
+- **How close it must come isn't an input.** It is a hundred-thousandth of the loop's size (0.0003 mm for 30 mm), Kerf's own bound: a looser
+  one would only make a patch that no longer closes. Past it, it is refused. The node always says how far off its edges it is, off its points, along how many
+  edges it carries on and within what angle, and how far it rises. Past 0.001 mm, which only a loop over 100 mm across allows, it warns (`swarf.patch-off`).
+  It carries on to within 0.1°.
+- **It faces up;** else towards +X, else +Y; and where it carries on faces, the way they do. So Thicken's Out and Split's Top don't hang on the order
+  of the picks.
+- **One that folds back over itself is warned of** (`swarf.patch-folds`), as Kerf checks only some of its ways of making one; one that passes
+  through itself is refused (`swarf.patch-crosses`); and one that swells past its loop, and past its points, by more than three quarters
+  of the loop's width is warned of (`swarf.patch-swells`; a half ball is half).
+- **Enclose makes a solid of faces that meet edge to edge all round** (`op.enclose`): surfaces, sketches of closed shapes, and faces picked
+  on solids. Which way each faces doesn't matter. It has the Result of an Extrude. A solid itself is refused, in words: its faces can be picked.
+- **A gap is an error, saying where and how wide** (`swarf.enclose-open`), however narrow, down to a millionth of a millimetre, under which Kerf joins the edges. An opening, where a face is
+  missing, is told from a gap, and a face that joins no other is named. Nothing closes a gap by itself: a solid closed over one isn't what was drawn.
+- **One face given twice is one face; two that lie on each other are refused** (`swarf.enclose-twice`), as which closes the solid can't be told. Two separate
+  solids, or one inside another, are refused: Enclose makes one, with no space inside it.
 
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**

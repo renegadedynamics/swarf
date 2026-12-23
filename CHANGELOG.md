@@ -88,6 +88,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   Sections whose corners don't come back to where they started round the ring are refused by shape; name a corner to say how they go.
 - **A loft says when a section or a rail in its List is off** and was left out, however the list reaches it: through a group, a
   function, a loop or a Push.
+- **Patch: a surface across a loop of edges.** Pick the edges round an opening and Patch fills it, flat or curved. It can
+  carry on the faces beside it with no crease, and pass through points you give. The node says how close it came to its edges and
+  points, and how far it rises. One that folds back on itself, or swells far past its loop, warns; one that can't come near enough is an error.
+- **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a
+  List, and Enclose makes a solid of them, or joins it to a target or cuts it from one. A gap is an error that says where it is and how wide.
 - **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges
   picked on a solid, and makes a surface: a sail, a wing's skin, a curved lid's underside. **Thicken** makes it a solid,
   and **Split** cuts a solid along it. **Move**, **Rotate** and **Mirror** place it, and the side it faces goes with it. It has
