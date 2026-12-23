@@ -1031,7 +1031,8 @@ public sealed class Evaluator
                         results[i] = await block.Tasks[i].ConfigureAwait(false);
                     }
 
-                    return Assembled(block.Nodes, results);
+                    return Assembled(block.Nodes, results) is var made && made is AssemblyValue assembly && (assembly.Parts.Count > 1 || assembly.Parts.Any(p => p.Placed.Meant.Length > 0))
+                        ? await Clashing(assembly, block.Nodes).ConfigureAwait(false) : made;
                 }
 
                 case Flow.List:
@@ -1362,6 +1363,79 @@ public sealed class Evaluator
                     },
                 ],
             };
+        }
+
+        // The assembly with what is wrong of how its parts meet (Clashes): each two whose boxes share room judged once for the shapes and how
+        // one lies to the other, so a bolt and its hole that are placed forty times are judged once, and moving a part judges only it again.
+        private async Task<Value> Clashing(AssemblyValue assembly, IReadOnlyList<Node> nodes)
+        {
+            var parts = assembly.Parts;
+            var bodies = parts.Select(p => new ClashBodies(p.Placed)).ToList();
+            var named = parts.Select(p => new Clashes.Named(p.Name, nodes.First(n => n.Id == p.Node).Name is not null, p.Placed.Meant)).ToList();
+            var where = parts.Select(p => Where(p.Placed)).ToList();
+            var together = new List<(int A, int B)>();
+            var asked = new List<(int A, int B, Task<(Value Value, bool FromCache)> Judged)>();
+            for (var a = 0; a < parts.Count; a++)
+            {
+                for (var b = a + 1; b < parts.Count; b++)
+                {
+                    if (parts[a].Kind == parts[b].Kind && where[a] == where[b])
+                    {
+                        together.Add((a, b)); // already said (Assembled)
+                    }
+                    else if (Clashes.MayMeet(bodies[a].Box, bodies[b].Box))
+                    {
+                        var (one, other) = (bodies[a], bodies[b]);
+                        asked.Add((a, b, evaluator.Compute(new CacheKey("asm.assembly clash", 1, [parts[a].Placed.Shape, parts[b].Placed.Shape, new TextValue(Between(parts[a].Placed, parts[b].Placed))]),
+                                                           "Assembly", () => new ClashValue(ClashBodies.Judge(one, other)), Number, token)));
+                    }
+                }
+            }
+
+            await Task.WhenAll(asked.Select(p => p.Judged)).ConfigureAwait(false);
+            var (pairs, kerfs) = (new List<Clashes.Pair>(), new List<(Notice Notice, int A, int B)>());
+            foreach (var (a, b, judged) in asked)
+            {
+                var value = (await judged.ConfigureAwait(false)).Value;
+                kerfs.AddRange(value.Warnings.Select(w => (w, a, b)));
+                var shared = value switch
+                {
+                    ClashValue clash => clash.Shared,
+                    ErrorValue failed => new Clashes.Shared(Clashes.Verdict.Unknown, Why: failed.Message.TrimEnd('.')),
+                    _ => throw new InvalidOperationException($"A check for clashes gave {value.Kind}."),
+                };
+                if (shared.Is != Clashes.Verdict.Clear)
+                {
+                    pairs.Add(new Clashes.Pair(a, b, shared));
+                }
+            }
+
+            var meant = Clashes.Meant(named);
+            return assembly with
+            {
+                Overlaps =
+                [
+                    .. together.Select(p => new PartOverlap(p.A, p.B, new Clashes.Shared(Clashes.Verdict.Overlap), meant.Contains(p)) { Together = true }),
+                    .. pairs.Select(p => new PartOverlap(p.A, p.B, p.Shared, meant.Contains((p.A, p.B)))),
+                ],
+                Warnings =
+                [
+                    .. assembly.Warnings,
+                    .. Clashes.Say(named, pairs, together, [.. assembly.LeftOut]).Select(f => f.Fault is { } fault ? Notice.Unchecked(fault, f.Said) : new Notice(f.Code, f.Said) { Try = f.Try }),
+                    // Kerf's own warnings of the comparing, each once, with the first pair it is about.
+                    .. kerfs.GroupBy(k => (k.Notice.Code, k.Notice.Message)).Select(g => g.First().Notice.After(
+                        $"{parts[g.First().A].Name} and {parts[g.First().B].Name}{(g.Count() == 1 ? "" : g.Count() == 2 ? ", and 1 more pair" : $", and {g.Count() - 1} more pairs")}")),
+                ],
+            };
+        }
+
+        // How one part lies to another, to what a millionth of a millimetre tells apart: finer than two parts can be judged by.
+        private static string Between(PlacedValue a, PlacedValue b)
+        {
+            var frame = (a.Place.Inverted() * b.Place).Frame;
+            static double R(double x, int places) => Math.Round(x, places) + 0.0;
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"{R(frame.Origin.X, 9)} {R(frame.Origin.Y, 9)} {R(frame.Origin.Z, 9)} {R(frame.XDirection.X, 12)} {R(frame.XDirection.Y, 12)} {R(frame.XDirection.Z, 12)} {R(frame.ZDirection.X, 12)} {R(frame.ZDirection.Y, 12)} {R(frame.ZDirection.Z, 12)}");
         }
 
         // Where a part is, to what a millionth of a millimetre and of a turn tell apart: by the place itself, as a full turn, or a turn
@@ -3427,6 +3501,54 @@ public sealed class Evaluator
                 },
             ],
         };
+    }
+
+    /// <summary>What two parts share, as the cache keeps it (<see cref="Run"/>'s Clashing). Never a node's value.</summary>
+    private sealed record ClashValue(Clashes.Shared Shared) : Value
+    {
+        public override ValueKind Kind => ValueKind.Placed;
+        public override string Summary => "a check for clashes";
+    }
+
+    // One part's bodies as they are compared: its solids; or, against a mesh, triangles, made when first asked for and once for the
+    // assembly's check, however many meshes it comes near.
+    private sealed class ClashBodies(PlacedValue placed)
+    {
+        private readonly Lock _making = new();
+        private IReadOnlyList<Kerf.Topology.Shape>? _solids;
+        private IReadOnlyList<MeshMeeting.FitMesh>? _meshes;
+
+        public Boxed Box { get; } = placed.Placed is MeshValue mesh ? new Boxed(new Kerf.Geometry.BoundingBox(mesh.Mesh.Box.Min, mesh.Mesh.Box.Max)) : Boxes.Loose(placed.Shown);
+
+        private bool IsMesh => placed.Placed is MeshValue;
+
+        private IReadOnlyList<Kerf.Topology.Shape> Solids
+        {
+            get
+            {
+                lock (_making)
+                {
+                    return _solids ??= [.. placed.Shown.Shape.Solids().Select(s => (Kerf.Topology.Shape)s)];
+                }
+            }
+        }
+
+        private IReadOnlyList<MeshMeeting.FitMesh> Meshes
+        {
+            get
+            {
+                // Kept only once made: a pair's work that is stopped leaves the next to make them.
+                lock (_making)
+                {
+                    return _meshes ??= placed.Placed is not MeshValue mesh ? [.. Solids.Select(Clashes.Meshed)]
+                        : mesh.Bodies.Count > 1 ? [.. mesh.Bodies.Select(b => Of(b.Mesh, b.Health))] : [Of(mesh.Mesh, mesh.Health)];
+                }
+
+                static MeshMeeting.FitMesh Of(Imports.Triangles triangles, Imports.MeshHealth health) => MeshMeeting.FitMesh.Of(triangles.Positions, triangles.Corners, health.OpenEdges == 0);
+            }
+        }
+
+        public static Clashes.Shared Judge(ClashBodies a, ClashBodies b) => a.IsMesh || b.IsMesh ? Clashes.OfMeshes(a.Meshes, b.Meshes) : Clashes.OfSolids(a.Solids, b.Solids);
     }
 
     /// <summary>A sketch's solve as the cache keeps it (<see cref="Run"/>'s Solve): its result, its nodes' and the snapshot

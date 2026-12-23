@@ -162,6 +162,18 @@ public sealed class AssemblyAddTests
             }
 
             var uses = Core.Graphs.Apart.Uses(new1.Arguments.Values).ToHashSet();
+            if (id == Core.Operations.BuiltIn.BillId)
+            {
+                // Of the whole assembly the part is in, and after it.
+                var bill = after.Graph.Find(new1.Id)!;
+                if (!uses.SetEquals([box.Id]) || bill.Index == 0 || bill.Nodes[bill.Index - 1].Id != box.Id)
+                {
+                    wrong.Add($"{id}: not of the part's assembly, after it");
+                }
+
+                continue;
+            }
+
             if (!TakesShape(graph, id))
             {
                 var at = after.Graph.Find(new1.Id)!;
@@ -307,7 +319,7 @@ public sealed class AssemblyAddTests
         var graph = Graph.Of(lid, box) with { Functions = [Round, Peg] };
         var s = await Assembled.Evaluated(graph, selected ? box.Id : null);
         var wrong = new List<string>();
-        foreach (var id in Operations().Where(id => id is not (Flow.Part or Flow.Assembly)))
+        foreach (var id in Operations().Where(id => id is not (Flow.Part or Flow.Assembly or Core.Operations.BuiltIn.BillId)))
         {
             var after = Commands.AddOn(s, Registry, id);
             if (TakesShape(graph, id) && id != "value.is-error") // which asks it of anything, an assembly too
@@ -324,6 +336,11 @@ public sealed class AssemblyAddTests
         }
 
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+
+        // A bill is of the assembly itself, so it goes after it.
+        var billed = Commands.AddOn(s, Registry, Core.Operations.BuiltIn.BillId).Graph;
+        Assert.Equal([lid.Id, box.Id], billed.Nodes.Take(2).Select(n => n.Id));
+        Assert.Equal(new NodeReference(box.Id), billed.Nodes[2].Arguments["assembly"]);
 
         // Placed by the next part added, and the assembly still the model.
         s = Commands.AddOn(Commands.Select(Commands.AddOn(s, Registry, "part.box"), box.Id), Registry, Flow.Part);

@@ -21,7 +21,7 @@ public static class PaletteAbsent
             "Swarf doesn't trace a picture into curves by itself. A reference image lays a picture on a plane, scaled by two points, " +
             "for you to draw over in a sketch.",
             [MainView.PictureTitle]),
-        new(["joint", "joints", "mate", "mates"],
+        new(["joint", "joints", "mates"],
             "Swarf has no joints or mates: each part of an Assembly is put in its place by an offset and a turn, and stays there.",
             ["asm.assembly"]),
         new(["stretch", "squash"],

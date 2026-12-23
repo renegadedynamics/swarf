@@ -347,8 +347,10 @@ public sealed class PerCaseStateTests
         // whatever its code: Notice.From makes it a note.
         // The third and fourth (C28, 22 December 2026): a BREP's millimetres and the size read, said each time as the format
         // names no unit, and a glTF's looks left out, which loses nothing of the shape.
+        // Two of a bill of materials (C33, 23 December 2026): kinds that look alike and are counted apart, and parts left out as
+        // suppressed, neither of which makes the count wrong.
         // The last two (22 December 2026): a taper's Corners or Holes that changed nothing, as the profile has none to change.
-        Assert.Equal([Core.Imports.BrepImport.UnitAssumed, Core.Imports.GltfReader.LooksLeftOut, "swarf.mesh-faces-merged", BuiltIn.SelectionNotChecked,
+        Assert.Equal([Bills.Alike, Bills.LeftOut, Core.Imports.BrepImport.UnitAssumed, Core.Imports.GltfReader.LooksLeftOut, "swarf.mesh-faces-merged", BuiltIn.SelectionNotChecked,
             BuiltIn.TaperNoHoles, BuiltIn.TaperRoundsNothing], Notice.Notes.Order(StringComparer.Ordinal));
     }
 

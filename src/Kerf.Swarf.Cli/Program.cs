@@ -284,7 +284,7 @@ public static class Program
             "sketch-dimension" => await tools.SketchDimension(Need(rest, 0, "a node"), Need(rest, 1, "what it measures, such as \"length bottom\""),
                                                               Need(rest, 2, "a name"), Need(rest, 3, "a value")).ConfigureAwait(false),
             "render" => await Render(tools, rest, options).ConfigureAwait(false),
-            "export" => await Export(tools, workspace, Need(rest, 0, "a format: csharp, stl, 3mf, gltf, step, brep, svg or dxf"), options).ConfigureAwait(false),
+            "export" => await Export(tools, workspace, Need(rest, 0, "a format: csharp, stl, 3mf, gltf, step, brep, svg, dxf or csv"), options).ConfigureAwait(false),
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
 
@@ -330,7 +330,7 @@ public static class Program
 
         if (AssistantTools.Format(format) is null)
         {
-            throw new UsageException($"Export as csharp, stl, 3mf, gltf, step, brep, svg or dxf; not \"{format}\". Nothing was written. (swarf.export-unknown-format)");
+            throw new UsageException($"Export as csharp, stl, 3mf, gltf, step, brep, svg, dxf or csv; not \"{format}\". Nothing was written. (swarf.export-unknown-format)");
         }
 
         int? face = null;

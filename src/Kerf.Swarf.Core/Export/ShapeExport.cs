@@ -32,6 +32,9 @@ public enum ShapeFormat
 
     /// <summary>A sketch's or a flat face's outline, for laser cutters and other CAD programs (DXF 2013).</summary>
     Dxf,
+
+    /// <summary>A bill of materials, for a spreadsheet (CSV): text, never a shape.</summary>
+    Csv,
 }
 
 /// <summary>
@@ -183,6 +186,7 @@ public static class ShapeExport
         ShapeFormat.Brep => "brep",
         ShapeFormat.Svg => "svg",
         ShapeFormat.Dxf => "dxf",
+        ShapeFormat.Csv => "csv",
         _ => "step",
     };
 
@@ -194,6 +198,7 @@ public static class ShapeExport
         ShapeFormat.Brep => "BREP model",
         ShapeFormat.Svg => "SVG outline",
         ShapeFormat.Dxf => "DXF outline",
+        ShapeFormat.Csv => "CSV bill of materials",
         _ => "STEP model",
     };
 

@@ -30,7 +30,7 @@ public sealed class AssemblyTests
         Assert.True(assembly.Parts[0].Placed.AsDrawn);
         Assert.Equal("assembly, 4 parts", assembly.Summary);
         Assert.Equal(box.Block("nodes")!.Nodes[0].Id, assembly.Grounded);
-        Assert.Empty(assembly.Warnings);
+        Assert.All(assembly.Warnings, w => Assert.Equal(Clashes.Clash, w.Code)); // turned about the origin, they pass through each other
     }
 
     // Kerf's Located would put a moved shape back where it was drawn, and place it from there.
@@ -242,7 +242,7 @@ public sealed class AssemblyTests
         var pin = Pin().Named("pin");
         var results = await Run(pin, Assembly("box", Part("a", Ref(pin), At(1, 2, 3), Turn(first), About(about)), Part("b", Ref(pin), At(1, 2, 3), Turn(second), About(then)),
                                               Part("c", Ref(pin), At(1, 2, 3.001))));
-        var warnings = results.Values.OfType<AssemblyValue>().Single().Warnings;
+        var warnings = results.Values.OfType<AssemblyValue>().Single().Warnings.Where(w => w.Code == BuiltIn.SamePlace).ToList();
         if (!same)
         {
             Assert.Empty(warnings);

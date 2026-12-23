@@ -32,6 +32,9 @@ public sealed record PlacedValue(Value Shape, Placement Place, Value Placed, boo
     /// <summary>In degrees.</summary>
     public required double Angle { get; init; }
 
+    /// <summary>The parts it is meant to overlap, by name, as the maker wrote them (<see cref="Clashes"/>); empty for none.</summary>
+    public string Meant { get; init; } = "";
+
     /// <summary>What its shape is called ("hinge pin"), for a refusal of the part to name; null where it has no name. Never part of
     /// what the value is.</summary>
     public string? From { get; init; }
@@ -52,7 +55,7 @@ public sealed record PlacedValue(Value Shape, Placement Place, Value Placed, boo
     // that hasn't moved is the same value and isn't drawn again.
     public bool Equals(PlacedValue? other) =>
         other is not null && Shape.Equals(other.Shape) && Placed.Equals(other.Placed) && Grounded == other.Grounded && Colour == other.Colour &&
-        Offset.Equals(other.Offset) && Axis.Equals(other.Axis) && Angle == other.Angle;
+        Offset.Equals(other.Offset) && Axis.Equals(other.Axis) && Angle == other.Angle && Meant == other.Meant;
 
     public override int GetHashCode() => HashCode.Combine(Shape, Placed, Grounded, Colour);
 }
@@ -68,6 +71,14 @@ public sealed record AssemblyPart(NodeId Node, string Name, PlacedValue Placed, 
 {
     /// <summary>Its colour, <c>#rrggbb</c>: its own, or the view's for its kind, so parts of one shape have one colour.</summary>
     public string Colour => Placed.Colour ?? PartColours.Of(Kind);
+}
+
+/// <summary>Two parts of an assembly that overlap, or that it couldn't be told of: their places among its parts, what they share, and whether
+/// one says it is meant to.</summary>
+public sealed record PartOverlap(int A, int B, Clashes.Shared Shared, bool Meant)
+{
+    /// <summary>Whether they are one shape in one place, which is said as that.</summary>
+    public bool Together { get; init; }
 }
 
 /// <summary>
@@ -89,6 +100,31 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
 
     /// <summary>The parts it was made without, as they are suppressed or their shapes are, by name.</summary>
     public ISchematiqList<string> LeftOut { get; init; } = SchematiqList.Empty<string>();
+
+    /// <summary>The pairs of parts that overlap, and those it couldn't be told of, whether or not they are meant to (<see cref="Clashes"/>). Worked
+    /// out from the parts, so never part of what the value is.</summary>
+    public IReadOnlyList<PartOverlap> Overlaps { get; init; } = [];
+
+    /// <summary>What was found of parts in one place, in a line: "none", or "2 pairs overlap, 1 of them meant to".</summary>
+    public string ClashesSaid
+    {
+        get
+        {
+            var overlap = Overlaps.Where(o => o.Shared.Is == Clashes.Verdict.Overlap).ToList();
+            var (meant, unknown) = (overlap.Count(o => o.Meant), Overlaps.Count - overlap.Count);
+            static string Pairs(int n) => n == 1 ? "1 pair" : $"{n} pairs";
+            var said = overlap.Count == 0 ? "none" : $"{Pairs(overlap.Count)} overlap{(overlap.Count == 1 ? "s" : "")}" +
+                (meant == 0 ? "" : meant == overlap.Count ? ", as meant" : $", {meant} of them meant to");
+            return unknown == 0 ? said : overlap.Count == 0 ? $"not known of {Pairs(unknown)}" : $"{said}; not known of {Pairs(unknown)}";
+        }
+    }
+
+    /// <summary>One pair of <see cref="Overlaps"/>, in a line: "pin and base share 12.3 mm³, as meant".</summary>
+    public string Said(PartOverlap pair) =>
+        $"{Parts[pair.A].Name} and {Parts[pair.B].Name} " +
+        (pair.Shared.Is == Clashes.Verdict.Unknown ? "couldn't be compared"
+            : pair.Shared.Volume is { } volume ? $"share {(pair.Shared.AtLeast ? "at least " : "")}{Clashes.Amount(volume)}{(pair.Shared.Confirmed ? "" : " (not confirmed)")}" : "overlap") +
+        (pair.Meant ? ", as meant" : "");
 
     /// <summary>What else in its block has a name (a Number), reached from outside with a dot: <c>box.gap</c>.</summary>
     public ISchematiqDictionary<string, Value> Named { get; init; } = SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal);

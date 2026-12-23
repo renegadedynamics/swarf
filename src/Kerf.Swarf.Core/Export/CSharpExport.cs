@@ -275,6 +275,22 @@ public static class CSharpExport
         }
 
         // The plane each sketch is on, where the code must ask as it runs.
+        if (Calls("Bills."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Bills.cs", "Bills", "An assembly's parts counted by kind, and written as CSV (C9): Swarf's own code, as Swarf runs it.");
+        }
+
+        // Which parts overlap, and, where one is a mesh, their triangles compared: before the checks they use.
+        if (Calls("Clashes."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Clashes.cs", "Clashes", "Which parts of an assembly overlap, but for those meant to (C9): Swarf's own code, as Swarf runs it.");
+        }
+
+        if (Calls("MeshMeeting."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.FitGeometry.cs", "MeshMeeting", "Bodies compared on their triangles (C9): Swarf's own code, as Swarf runs it.");
+        }
+
         if (Calls("SketchPlanes."))
         {
             Nested("Kerf.Swarf.Core.Operations.SketchPlanes.cs", "SketchPlanes", "The plane each sketch is on, kept as it is made for a step that needs it (C9): Swarf's own code.");
@@ -593,7 +609,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "Bills", "Clashes", "MeshMeeting", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -2005,12 +2021,43 @@ public static class CSharpExport
             _shapes[node.Id] = new Shape(ValueKind.Assembly, block.Where(n => n.Name is not null && !_absent.Contains(n.Id)).ToDictionary(n => n.Name!, n => ShapeOf(n.Id), StringComparer.Ordinal));
             s.Append(indent).Append(TypeOf(ValueKind.Assembly)).Append(' ').Append(id).Append(" = new Assembly(new ModelShape[] { ").Append(string.Join(", ", on.Select(i => Use(block[i].Id))))
              .Append(on.Count == 0 ? "" : " ").Append("}, ").Append(StringLiteral(node.Name ?? "assembly")).AppendLine(");");
+
+            // Which of its parts overlap, as the node says it, but for those meant to.
+            var placer = _registry.Find(Operations.Flow.Part)!;
+            var meant = on.Select(i => Argument(placer, placer.Parameter("overlaps")!, block[i].Arguments, context, block, i, where).Expression).ToList();
+            if (on.Count > 1 || meant.Any(m => m != "\"\""))
+            {
+                var meshes = on.Any(i => Argument(placer, placer.Parameter("shape")!, block[i].Arguments, context, block, i, where).Shape.Kind == ValueKind.Mesh);
+                var off = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && !on.Contains(i)).Select(i => StringLiteral(AssemblyShapes.Called(block, i)));
+                s.Append(indent).Append(meshes ? "Clashes.CheckWithMeshes(" : "Clashes.Check(").Append(id).Append(", [")
+                 .Append(string.Join(", ", on.Select((i, k) => $"new({StringLiteral(AssemblyShapes.Called(block, i))}, {(block[i].Name is null ? "false" : "true")}, {meant[k]})"))).Append(']')
+                 .Append(string.Concat(off.Select(o => $", {o}"))).AppendLine(");");
+            }
+
+            // What a bill of it counts, where the program has one.
+            if (_billed ??= _graph.EveryNode().Any(n => n.Operation == BuiltIn.BillId))
+            {
+                var shapes = on.Select(i => Argument(placer, placer.Parameter("shape")!, block[i].Arguments, context, block, i, where)).ToList();
+                var meshes = shapes.Any(p => p.Shape.Kind == ValueKind.Mesh);
+                var off = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Operations.Flow.Part && !on.Contains(i)).Select(i => StringLiteral(AssemblyShapes.Called(block, i)));
+                s.Append(indent).Append(meshes ? "Bills.KeepWithMeshes(" : "Bills.Keep(").Append(id).Append(", [").Append(string.Join(", ", on.Select((i, k) =>
+                {
+                    var (called, colour) = _inAssembly[block[i].Id];
+                    var own = block[i].Arguments.GetValueOrDefault("colour") is Graphs.Literal { Value: ChoiceValue { Choice: BuiltIn.CustomColour } };
+                    var custom = (block[i].Arguments.GetValueOrDefault("custom") as Graphs.Literal)?.Value is TextValue { Text: var text } ? text.Trim().ToLowerInvariant() : "#4a90d9";
+                    var kind = shown?.Parts.FirstOrDefault(p => p.Node == block[i].Id)?.Kind ?? kinds.FindIndex(n => PlacesTheSame(n, block[i]));
+                    var drawn = shapes[k].Shape.Kind == ValueKind.Mesh ? $"new Assembly((Shape)({shapes[k].Expression}).Face)" : shapes[k].Expression;
+                    return $"new({StringLiteral(called)}, {(AssemblyShapes.Of(_graph, block[i]).Name is { } name ? StringLiteral(name) : "null")}, {kind}, \"{(own ? custom : colour)}\", {drawn})";
+                }))).Append(']').Append(string.Concat(off.Select(o => $", {o}"))).AppendLine(");");
+            }
         }
 
         private readonly IReadOnlyDictionary<NodeId, Value>? _results;
 
         // What each Part being written is called in its assembly, and the colour that gives it.
         private readonly Dictionary<NodeId, (string Name, string Colour)> _inAssembly = [];
+
+        private bool? _billed;
 
         // Whether two parts place one shape: the same node, or two that are written alike all the way up, which the graph gives one result.
         private bool PlacesTheSame(Node a, Node b) => Alike(a.Arguments.GetValueOrDefault("shape"), b.Arguments.GetValueOrDefault("shape"));
@@ -2246,7 +2293,7 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, Length = _graph.Settings.Length, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
 
             // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
             // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.
@@ -3003,6 +3050,8 @@ public static class CSharpExport
         // Kerf's own too, of its parts; and one of those, which is a solid or a mesh where it stands (docs/assemblies.md).
         ValueKind.Assembly => "Assembly",
         ValueKind.Placed => "ModelShape",
+        // Its CSV.
+        ValueKind.Bill => "string",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
         _ => "object",
     };

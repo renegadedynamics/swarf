@@ -24,6 +24,13 @@ public sealed class AssemblyCodeTests
         var warned = new List<IReadOnlyList<string>>();
         var built = ExportSweep.Build([code], warned)[0];
         Assert.True(ExportSweep.Same(ExportSweep.Expected(graph, results), built, out var why, ExportSweep.Warned(results)), why + "\n" + code);
+        // What an assembly and its bill warn of, by code and as often; but where an If or a loop gives on what the assembly in it says, whether it is said.
+        var once = graph.EveryNode().Any(n => n.Operation is Flow.If or Flow.Repeat);
+        List<string> Told(IEnumerable<string> codes) => [.. (once ? codes.Distinct() : codes).Where(c => c is BuiltIn.SamePlace or Clashes.Clash or Clashes.Unchecked or Clashes.Excuse || c.StartsWith("swarf.bom-", StringComparison.Ordinal)).Order(StringComparer.Ordinal)];
+        if (withResults && ExportSweep.Expected(graph, results) is not ErrorValue)
+        {
+            Assert.Equal(Told(results.Values.Where(v => v is AssemblyValue or BillValue).SelectMany(v => v.Warnings).Select(w => w.Code)), Told(warned[0].Select(w => w.Split(':')[0].Trim())));
+        }
     }
 
     private static Node Box(params Node[] more) => Assembly("box", [Part("base", Ref(Tray)), Part("pin 1", Ref(Bolt), At(5, 0, 0)), .. more]);
@@ -38,6 +45,44 @@ public sealed class AssemblyCodeTests
         await Same(Linked(Tray, Bolt, alike, Box(
             Part("pin 2", Ref(Bolt), At(1, 2, 3), Turn(90), About("X")), Part("pin 3", Ref(Bolt), At(-1e4, 0, 1e-3), Turn(-37.5), About("Y")),
             Part("pin \"four\"", Ref(Bolt), [Turn(400), .. Coloured(" #D94A4A ")]), Part(null, Ref(alike), At(0, 0, 9)))), withResults);
+    }
+
+    /// <summary>Which parts overlap is said as the graph says it, by code: those meant to, those named wrongly, those in one place, one that is off,
+    /// one with no name, and those of a mesh.</summary>
+    [Fact]
+    public async Task What_overlaps_is_said_as_the_graph_says_it()
+    {
+        static (string, Argument) Meant(string names) => ("overlaps", new Literal(new TextValue(names)));
+        await Same(Linked(Tray, Bolt, Assembly("box", Part("base", Ref(Tray)), Part("in", Ref(Bolt), At(5, 0, 0)), Part("pressed", Ref(Bolt), At(-5, 0, 0), Meant("base")),
+            Part("clear", Ref(Bolt), At(50, 0, 0), Meant("base; nobody, clear")), Part("on top", Ref(Bolt), At(0, 0, 20)))));
+        await Same(Linked(Tray, Bolt, Assembly("box", Part("base", Ref(Tray), Meant("off, part 3")), Part("off", Ref(Bolt)) with { Suppressed = true }, Part(null, Ref(Bolt)))));
+        await Same(Linked(Tray, Bolt, Assembly("box", Part("alone", Ref(Tray), Meant("lid")))));
+        var tetra = Clashes.Meshed((Kerf.Topology.Shape)new Kerf.Modeling.Box(6, 6, 6).Solids()[0]);
+        var mesh = Node(BuiltIn.ImportMeshId, ("file", new Literal(Imports.ImportFiles.Embedded("lump.stl", Imports.MeshImport.Stl(new Imports.Triangles(tetra.P, tetra.T)))))).Named("lump");
+        await Same(Linked(Tray, mesh, Assembly("box", Part("base", Ref(Tray)), Part("in", Ref(mesh), At(0, 0, 10)), Part("across", Ref(mesh), At(20, 0, 10), Turn(30)), Part("clear", Ref(mesh), At(50, 0, 0)))));
+    }
+
+    /// <summary>A bill gives the very text the node's CSV is, with what it warns of: kinds by shape, name and colour, a mirrored one, one that is off, one
+    /// shape twice in one place, a mesh, and an assembly given through a group.</summary>
+    [Fact]
+    public async Task A_bill_of_materials_is_the_same_text()
+    {
+        static Node Bill(Argument of) => Node(BuiltIn.BillId, ("assembly", of)).Named("bill");
+        var skew = Node("op.fillet", ("edges", new Selector(Selects.Edges, Ref(Tray), SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).First()"), null)), ("radius", Mm(4))).Named("=skew, \"left\"");
+        var other = Node("op.mirror", ("shape", Ref(skew)), ("plane", new Literal(PlaneValue.Named("YZ")!))).Named("right");
+        var box = Assembly("box", Part("base", Ref(Tray)), Part("pin 1", Ref(Bolt), At(50, 0, 0)), Part("pin 2", Ref(Bolt), At(60, 0, 0), Turn(30)), Part("red pin", Ref(Bolt), [At(70, 0, 0), .. Coloured("#D94A4A")]),
+            Part("l", Ref(skew), At(0, 90, 0)), Part("r", Ref(other), At(0, 200, 0)), Part("twin", Ref(Bolt), At(50, 0, 0)), Part("spare", Ref(Bolt)) with { Suppressed = true });
+        await Same(Linked(Tray, Bolt, skew, other, box, Bill(Ref(box))));
+        await Same(Linked(Tray, Bolt, skew, other, box, Bill(Ref(box))), withResults: false);
+        var empty = Assembly("empty");
+        await Same(Linked(empty, Bill(Ref(empty))));
+        var group = Node(Flow.Group).Named("design").WithBlocks(Block.Of("nodes", Box()));
+        await Same(Linked(Tray, Bolt, group, Bill(Ref(group))));
+
+        var tetra = Clashes.Meshed((Kerf.Topology.Shape)new Kerf.Modeling.Box(6, 5, 4).Solids()[0]);
+        var mesh = Node(BuiltIn.ImportMeshId, ("file", new Literal(Imports.ImportFiles.Embedded("lump.stl", Imports.MeshImport.Stl(new Imports.Triangles(tetra.P, tetra.T)))))).Named("lump");
+        var mixed = Assembly("mixed", Part("base", Ref(Tray)), Part("one", Ref(mesh), At(0, 0, 50)), Part("two", Ref(mesh), At(0, 0, 70), Turn(20)));
+        await Same(Linked(Tray, mesh, mixed, Bill(Ref(mixed))));
     }
 
     [Fact]

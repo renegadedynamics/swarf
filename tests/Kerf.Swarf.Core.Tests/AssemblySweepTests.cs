@@ -15,10 +15,10 @@ namespace Kerf.Swarf.Core.Tests;
 /// </summary>
 public sealed class AssemblySweepTests(ITestOutputHelper output)
 {
-    // What takes an assembly: what only passes a value on, keeps it or counts it, and what asks whether it failed.
+    // What takes an assembly: what only passes a value on, keeps it or counts it, what asks whether it failed, and a bill of its parts.
     private static readonly string[] Taking =
     [
-        "flow.if.from", "flow.repeat.from", "flow.switch.from", "flow.until.from", "flow.while.from",
+        "asm.bom.assembly", "flow.if.from", "flow.repeat.from", "flow.switch.from", "flow.until.from", "flow.while.from",
         "list.count.list", "list.push.item", "list.push.list", "value.is-error.value",
     ];
 

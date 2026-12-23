@@ -313,6 +313,9 @@ public sealed partial class MainView
                 Description: "For a laser cutter, a vinyl cutter or a paper template: the selected sketch, or the one flat face picked, at true size in millimetres; lines, arcs and circles as they are, hairline strokes, construction left out.", Command: "export.svg"),
             new("Export as DXF… (an outline, for a laser or CAD)", "File", Icons.FileCode, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Dxf)),
                 Description: "For a laser cutter or another CAD program: the selected sketch, or the one flat face picked, in millimetres; lines, arcs, circles, ellipses and splines as entities, construction left out.", Command: "export.dxf"),
+            new("Export as CSV… (a bill of materials, for a spreadsheet)", "File", Icons.FileText, () => Ui.Observe(ExportShapeAsync(ShapeFormat.Csv)),
+                Description: "The selected Bill of materials, or the only one: each kind of part, how many, its volume and size in the document's unit, and which parts are of it. " +
+                             "Add a Bill of materials of an assembly first.", Command: "export.csv"),
             .. ExportSettingCommands(),
             .. SlicerCommands(),
             .. PrintCommands(),

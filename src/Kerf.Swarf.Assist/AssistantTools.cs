@@ -411,9 +411,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     text.AppendLine(CultureInfo.InvariantCulture, $"  Left out, as suppressed: {string.Join(", ", a.LeftOut)}.");
                 }
 
-                text.AppendLine("  Whether its parts pass through each other isn't checked here: fit_check says. A STEP, a 3MF and a glTF export keep its parts; nothing that works on a solid takes it.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"  Parts that overlap: {a.ClashesSaid}{(a.Overlaps.Count == 0 ? "" : $": {string.Join("; ", a.Overlaps.Take(20).Select(a.Said))}{(a.Overlaps.Count > 20 ? $"; and {a.Overlaps.Count - 20} more" : "")}")}. Gaps between them aren't measured here: fit_check does that.");
+                text.AppendLine("  A STEP, a 3MF and a glTF export keep its parts; nothing that works on a solid takes it.");
                 break;
             }
+
+            case BillValue bill:
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a {bill.Summary}. As its CSV has it (export it as csv):");
+                text.AppendLine(bill.Csv(settings.Length).Replace("\r\n", "\n", StringComparison.Ordinal).TrimEnd());
+                break;
 
             case PlacedValue placed:
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a part of an assembly, {(placed.From is { } from ? $"{from} " : "")}{Lies(placed)}. To change its shape, change {placed.From ?? "the shape it places"}: every part of that shape has it.");
@@ -2137,6 +2143,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         "brep" or "brp" => ShapeFormat.Brep,
         "svg" => ShapeFormat.Svg,
         "dxf" => ShapeFormat.Dxf,
+        "csv" => ShapeFormat.Csv,
         _ => null,
     };
 
@@ -2152,7 +2159,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// </summary>
     public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default)
     {
-        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, gltf, step, brep, svg or dxf; not \"{format}\". (swarf.export-unknown-format)");
+        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, gltf, step, brep, svg, dxf or csv (a bill of materials); not \"{format}\". (swarf.export-unknown-format)");
         var full = Path.GetFullPath(path);
         string[] extensions = kind switch
         {
@@ -2219,7 +2226,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var bodies = file.BodyNames.Count == 0 ? "" : $"\nBodies written: {string.Join(", ", file.BodyNames.Select(n => n ?? "one with no name of its own"))}.";
         // What the maker hid in Swarf's view isn't the graph's: written all the same, and said, as the app would leave it out
         // (Exports.Hidden: the bodies hidden of the node written, as the view draws it selected).
-        var hidden = Exports.Hidden(maker with { Selected = null }, kind, file.Node).Select(b => b.Name).ToList();
+        var hidden = kind == ShapeFormat.Csv ? [] : Exports.Hidden(maker with { Selected = null }, kind, file.Node).Select(b => b.Name).ToList();
         var hiddenNote = hidden.Count == 0 || ShapeExport.IsOutline(kind) ? ""
             : $"\nIt holds every body of the graph, the {(hidden.Count == 1 ? "body" : $"{hidden.Count} bodies")} the maker has hidden in Swarf's view included ({string.Join(", ", hidden)}): Swarf's own export would leave {(hidden.Count == 1 ? "it" : "them")} out.";
         return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size}).{bodies}{hiddenNote}" +
@@ -2271,6 +2278,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 ShapeFormat.Step => text.StartsWith("ISO-10303-21;", StringComparison.Ordinal) && text.Contains(ShapeExport.StepMark, StringComparison.Ordinal),
                 ShapeFormat.Brep => text.StartsWith(ShapeExport.BrepMark + "\n", StringComparison.Ordinal),
                 ShapeFormat.Svg => text.Contains(ShapeExport.SvgMark, StringComparison.Ordinal),
+                // A CSV holds no mark, as a spreadsheet would show it: told by the heading, in either of a document's units.
+                ShapeFormat.Csv => NumberUnit.DocumentLengths.Any(u => Encoding.UTF8.GetString(head, 0, count).TrimStart('\uFEFF').StartsWith(Bills.Heading(u.Key) + "\r\n", StringComparison.Ordinal)),
                 ShapeFormat.Dxf => text.Replace("\r", "", StringComparison.Ordinal).StartsWith("999\n" + ShapeExport.Mark + "\n", StringComparison.Ordinal),
                 _ => false,
             };

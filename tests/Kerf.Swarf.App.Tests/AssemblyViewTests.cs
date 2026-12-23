@@ -181,7 +181,7 @@ public sealed class AssemblyViewTests
     // ----- In the app (headless)
 
     [AvaloniaFact]
-    public async Task In_the_app_a_click_selects_the_part_the_grounded_part_stays_exploded_and_the_inspector_says_clashes_arent_checked()
+    public async Task In_the_app_a_click_selects_the_part_the_grounded_part_stays_exploded_and_the_inspector_says_whether_parts_overlap()
     {
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         new Window { Width = 1440, Height = 900, Content = view }.Show();
@@ -208,7 +208,8 @@ public sealed class AssemblyViewTests
         Assert.NotNull(session.Bodies[parts[3].Id.Value].Own);
 
         string Said() => string.Join("\n", view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text));
-        Assert.Contains("not checked: parts may pass through each other", Said());
+        Assert.DoesNotContain("not checked", Said());
+        Assert.Contains("Overlaps\n", Said());
         Assert.Contains("its parts added up", Said());
 
         view.Store.Dispatch(s => Commands.View(s, v => v with { Exploded = (assembly.Id, 1f) }));

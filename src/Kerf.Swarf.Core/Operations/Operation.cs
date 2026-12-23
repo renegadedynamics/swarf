@@ -297,9 +297,9 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// refused there as it is by an input of shapes.</summary>
     public bool RefusesAssemblies { get; init; }
 
-    /// <summary>Whether an assembly may be given for it, on its own or in a list or a group: only where it takes any value, to keep
-    /// it, count it or pass it on. Never by default, so an operation written later refuses one until it is made to work with it.</summary>
-    public bool TakesAssembly => (Kind == ValueKind.Any || KeepsItems) && !RefusesAssemblies;
+    /// <summary>Whether an assembly may be given for it, on its own or in a list or a group: only where it asks for one (a
+    /// Bill of materials), or takes any value, to keep it, count it or pass it on. Never by default, so an operation written later refuses one until it is made to work with it.</summary>
+    public bool TakesAssembly => Kind == ValueKind.Assembly || (Kind == ValueKind.Any || KeepsItems) && !RefusesAssemblies;
 
     /// <summary>Whether one placed part may be given for it: only where what is asked is whether it failed (Is error).</summary>
     public bool TakesPlaced => Kind == ValueKind.Any && AcceptsErrors && Name != Flow.From;
@@ -424,6 +424,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         ValueKind.File => "a file",
         ValueKind.Assembly => "an assembly",
         ValueKind.Placed => "a part of an assembly",
+        ValueKind.Bill => "a bill of materials",
         _ => "a " + kind.ToString().ToLowerInvariant(),
     };
 
@@ -783,6 +784,9 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 
     /// <summary>For a Part of an assembly, what it is called there, and the colour the assembly gives it (<c>#rrggbb</c>) where it has none of its own.</summary>
     public (string Name, string Colour)? InAssembly { get; init; }
+
+    /// <summary>The document's unit of length, which a bill of materials writes its figures in.</summary>
+    public NumberUnit Length { get; init; } = NumberUnit.Millimetre;
 
     /// <summary>Whether the solid an input's selection is of is known, as C# (<see cref="Of"/>).</summary>
     public bool HasShape(string name) => shapes?.ContainsKey(name) == true;

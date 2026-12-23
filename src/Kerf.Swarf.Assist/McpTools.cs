@@ -229,7 +229,9 @@ public static class McpTools
           offset. One shape in several places is several parts of it, never copies made with Move. Name each part: the
           name is what a STEP, a 3MF and a glTF carry. The assembly is several parts, not a solid: change the shapes
           before it, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a step
-          added there must say its shape. Run `fit_check` to see whether the parts clash.
+          added there must say its shape. The assembly warns of parts that overlap (swarf.parts-overlap): move one or cut
+          room for it, and only where they are meant to (a press fit) name the other part in one's overlaps. `fit_check`
+          says how near the others come. asm.bom counts an assembly's parts, and `export` writes it as csv.
         - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
           group, @body is that group's own; outside, a name inside a group is reached only through the group
           (@lid.body), and a node to change is addressed the same way (lid.body). A node uses only nodes before it, in its
@@ -378,8 +380,8 @@ public static class McpTools
              [Description("iso, top, front or right.")] string? view = null,
              [Description("A .swarf file; leave out for the graph open in Swarf.")] string? file = null) =>
                 Picture(live, file, node, view ?? "iso"));
-        Add("export", "Writes a node's result, or the model (its end, as the view shows it: the last node that gives a part, said where that isn't the last node), to a file: stl or 3mf (a mesh for 3D printing, made to the document's export tolerance; a 3MF has each body as its own object, named by its node's name), gltf (the same mesh as a .glb, each body named and in its colour, for a web page or Blender), step (exact, for other CAD programs), brep (exact, Open CASCADE's own format, for FreeCAD, build123d and CadQuery; it holds no unit, names or colours), or svg or dxf (a sketch's outline, or a flat face's by its number, at true size in millimetres, construction left out). Of the graph alone, as the command line's export: never of what the maker has selected or hidden in the view. The reply gives the size and every note with its code (a body unnamed, a curve written as points, a mesh not closed).",
-            ([Description("stl, 3mf, gltf, step, brep, svg or dxf.")] string format,
+        Add("export", "Writes a node's result, or the model (its end, as the view shows it: the last node that gives a part, said where that isn't the last node), to a file: stl or 3mf (a mesh for 3D printing, made to the document's export tolerance; a 3MF has each body as its own object, named by its node's name), gltf (the same mesh as a .glb, each body named and in its colour, for a web page or Blender), step (exact, for other CAD programs), brep (exact, Open CASCADE's own format, for FreeCAD, build123d and CadQuery; it holds no unit, names or colours), or svg or dxf (a sketch's outline, or a flat face's by its number, at true size in millimetres, construction left out), or csv (a Bill of materials, asm.bom, in the document's unit, for a spreadsheet). Of the graph alone, as the command line's export: never of what the maker has selected or hidden in the view. The reply gives the size and every note with its code (a body unnamed, a curve written as points, a mesh not closed).",
+            ([Description("stl, 3mf, gltf, step, brep, svg, dxf or csv.")] string format,
              [Description("The file to write, with its extension.")] string path,
              [Description("The node (name or place); leave out for the model.")] string? node = null,
              [Description("For svg or dxf: a face of the node's result, by its number (as check and describe number faces), to write that flat face's outline in place of a sketch.")] int? face = null,

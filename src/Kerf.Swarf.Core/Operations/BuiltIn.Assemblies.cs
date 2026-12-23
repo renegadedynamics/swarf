@@ -26,7 +26,7 @@ public static partial class BuiltIn
             Id = Flow.Assembly, DisplayName = "Assembly", Category = AssembliesCategory, Icon = "layout-grid", NameStem = "assembly",
             Documentation = "Puts parts together, each a shape in its place: a box, its lid and the pins between them. Each Part in it names a shape made " +
                             "above, so one shape can be placed many times. The parts stay apart, each with its own name and colour, in the view and in a " +
-                            "STEP, a 3MF and a glTF.",
+                            "STEP, a 3MF and a glTF. It warns of parts that overlap.",
             Parameters = [],
             Output = ValueKind.Assembly,
             Chain = Chain.None,
@@ -75,6 +75,12 @@ public static partial class BuiltIn
                     Default = new TextValue("#4a90d9"), OnlyWhen = new UsedWhen("colour", [CustomColour]),
                     Documentation = "The colour, as # and six figures: #d94a4a is a red. Two each for red, green and blue, from 00 to ff.",
                 },
+                new Parameter("overlaps", "Meant to overlap", ValueKind.Text)
+                {
+                    Default = new TextValue(""),
+                    Documentation = "The other parts this one is meant to overlap, by name, with commas between them: the hole a pin is pressed into, or what a plain " +
+                                    "rod standing in for a thread is screwed into. Any other two parts that overlap are warned of.",
+                },
             ],
             Output = ValueKind.Placed,
             // The shape a new part places is the nearest above it; what it gives is that shape in its place, never a new
@@ -83,6 +89,55 @@ public static partial class BuiltIn
             Evaluate = PlacedOf,
             Export = PlacedCode,
         };
+        yield return Bill();
+    }
+
+    /// <summary>The Bill of materials.</summary>
+    public const string BillId = "asm.bom";
+
+    private static Operation Bill() => new()
+    {
+        Id = BillId, DisplayName = "Bill of materials", Category = AssembliesCategory, Icon = "file-text", NameStem = "bill",
+        Documentation = "Counts an assembly's parts: each kind, how many there are, its volume and its size as it was drawn, to read or to export as CSV for a " +
+                        "spreadsheet. Parts are one kind where they place the same shape, called the same, in the same colour, however each is turned. A mirrored " +
+                        "copy is another kind, and so is a second drawing of the same thing, which it points out.",
+        Parameters =
+        [
+            new Parameter("assembly", "Assembly", ValueKind.Assembly)
+            {
+                Verb = "count", WhenMissing = "Choose the assembly whose parts it counts.",
+                Documentation = "The assembly whose parts are counted. Parts that are suppressed aren't, and it says which.",
+            },
+        ],
+        Output = ValueKind.Bill,
+        Chain = Chain.Leads("assembly", carriesOn: null),
+        Evaluate = i => Counted((AssemblyValue)i["assembly"]),
+        Export = e => FormattableString.Invariant($"Bills.Of({e["assembly"]}, \"{e.Length.Key}\", {e.Length.Size})"),
+    };
+
+    private static BillValue Counted(AssemblyValue assembly)
+    {
+        var shapes = assembly.Parts.GroupBy(p => AssemblyValue.ShownOf(p.Placed.Shape)).ToDictionary(g => g.Key, g => g.First().Placed.Shape);
+        var rows = Bills.Count(assembly.Parts.Select(p => new Bills.Item(p.Name, p.ShapeName, p.Kind, p.Colour, AssemblyValue.ShownOf(p.Placed.Shape))), shape => Measured(shapes[shape]));
+        var twice = assembly.Overlaps.Where(o => o.Together).SelectMany(o => new[] { o.A, o.B }).Distinct().Order().Select(p => assembly.Parts[p].Name).ToList();
+        return new BillValue(rows)
+        {
+            Warnings = [.. Bills.Say(rows, [.. assembly.LeftOut], twice).Select(s => new Notice(s.Code, s.Said) { Note = s.Code is Bills.LeftOut or Bills.Alike })],
+        };
+    }
+
+    // A shape as it was drawn: its volume as Swarf shows every one, a mesh's by its triangles, where they enclose one.
+    private static Bills.Measure Measured(Value shape)
+    {
+        if (shape is MeshValue mesh)
+        {
+            var (from, to) = mesh.Mesh.Box;
+            return new Bills.Measure(mesh.Health.Volume, true, (to.X - from.X, to.Y - from.Y, to.Z - from.Z));
+        }
+
+        var solid = AssemblyValue.ShownOf(shape);
+        var volume = Volumes.ForDecision(solid)[0];
+        return new Bills.Measure(volume.Failed ? null : volume.Value, volume.Confirmed, Boxes.Of(solid).TryGet(out var box) ? (box.Maximum.X - box.Minimum.X, box.Maximum.Y - box.Minimum.Y, box.Maximum.Z - box.Minimum.Z) : null);
     }
 
     // What to do with what isn't one solid, in a part's own terms.
@@ -123,7 +178,7 @@ public static partial class BuiltIn
             (_, PartValue solid) => new PartValue((Part)(place * solid.Part)),
             var (_, other) => throw new InvalidOperationException($"A part places a solid or a mesh, not {other.Kind}."),
         };
-        return new PlacedValue(i["shape"], place, placed, ((BooleanValue)i["grounded"]).Boolean, colour) { Offset = offset, Axis = (AxisValue)i["axis"], Angle = angle };
+        return new PlacedValue(i["shape"], place, placed, ((BooleanValue)i["grounded"]).Boolean, colour) { Offset = offset, Axis = (AxisValue)i["axis"], Angle = angle, Meant = i.Text("overlaps").Trim() };
     }
 
     // The same as C#: the shape turned and offset, by its name and in its colour, as the files have it. A colour the program works out

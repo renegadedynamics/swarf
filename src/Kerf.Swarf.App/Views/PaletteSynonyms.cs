@@ -31,8 +31,9 @@ public static class PaletteSynonyms
         ["part.wedge"] = ["ramp", "triangular prism", "prism", "slope"],
 
         // ----- Assemblies
-        ["asm.assembly"] = ["assemble", "components", "several parts", "put together", "product"],
-        ["asm.part"] = ["component", "instance", "occurrence", "place a part", "copy of a part"],
+        ["asm.assembly"] = ["mate", "assemble", "components", "several parts", "put together", "product"],
+        ["asm.part"] = ["component", "instance", "occurrence", "place a part", "copy of a part", "press fit", "interference fit"],
+        ["asm.bom"] = ["bom", "parts list", "part list", "cut list", "count parts", "how many parts", "csv", "spreadsheet"],
 
         // ----- Placing
         // The old names of the operations merged with D12 (docs/format-4.md), so a maker who types one still finds it.
