@@ -5,9 +5,9 @@ sidebar:
   order: 2
 ---
 
-Swarf makes single parts for making: for a 3D printer, a CNC router or a laser cutter. This page says plainly what it
-doesn't do, why, and when it might. The "when" comes from Swarf's roadmap, which sets an order of work, not dates: where
-it says "after 1.0", that's all there is to say, and none of it is promised.
+Swarf is for designing things you'll 3D print, cut or machine. This page says plainly what it doesn't do, why, and when
+it might. The "when" comes from Swarf's roadmap, which sets an order of work, not dates: where it says "after 1.0",
+that's all there is to say, and none of it is promised.
 
 ## 2D drawings
 
@@ -25,19 +25,20 @@ dashed, and [measuring](/swarf/start/the-window/#measuring) gives sizes.
 
 **When:** after 1.0.
 
-## Assemblies
+## Joints and motion
 
-**What's missing:** several parts joined so that they move against each other (a hinge, a slider), with the parts kept
-as components you can reuse.
+**What's missing:** parts of an assembly joined so that they move against each other (a hinge, a slider), and an assembly
+inside another.
 
-**Why not yet:** one part had to be right first. Assemblies are planned with joints, each linking two parts and leaving
-them a set freedom (turning, sliding and so on). Parts joined in a closed loop, such as a lid with two hinges, will also
-need a solver for those joints from Kerf, the kernel Swarf is built on.
+**Why not yet:** placing the parts came first. Joints are planned next, each linking two parts and leaving them a set
+freedom (turning, sliding and so on). Parts joined in a closed loop, such as a four-bar linkage, will also need a solver
+for those joints from Kerf, the kernel Swarf is built on.
 
-**What there is instead:** one graph can hold several bodies. **Place against** puts one part on a face of another,
-flush with it or with their axes in line, and keeps it there when the other changes; **Check fit** finds where parts
-overlap or are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view pulls the
-bodies apart to look at.
+**What there is instead:** an **Assembly** [puts parts together](/swarf/how-to/put-parts-together/), each in its place by
+an offset and a turn, which can be expressions, so one number can open a lid. **Place against** puts one shape on a face
+of another, flush with it or with their axes in line, and keeps it there when the other changes; **Check fit** finds
+where parts overlap or are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view
+pulls the parts away from the grounded one to look at.
 
 **When:** before 1.0.
 

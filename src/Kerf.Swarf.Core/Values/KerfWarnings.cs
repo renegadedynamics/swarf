@@ -102,6 +102,16 @@ public static class KerfWarnings
                 case SurfaceValue f:
                     Add(f.Shown.Warnings);
                     break;
+                case PlacedValue placed:
+                    pending.Push(placed.Placed);
+                    break;
+                case AssemblyValue assembly:
+                    foreach (var part in assembly.Parts)
+                    {
+                        pending.Push(part.Placed);
+                    }
+
+                    break;
                 case CurveValue c:
                     foreach (var segment in c.Segments)
                     {

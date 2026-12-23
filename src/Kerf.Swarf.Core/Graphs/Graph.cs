@@ -564,7 +564,8 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
         return -1;
     }
 
-    /// <summary>Whether a node is anywhere in the graph's nodes (not functions' bodies).</summary>
+    /// <summary>Whether a node is anywhere in the graph's nodes, not in a function's body. <see cref="Find"/> is what to ask of a node a
+    /// maker may be working on, as a function may be open.</summary>
     public bool Contains(NodeId id) => Find(id) is { Function: null };
 
     /// <summary>Where a node is: in the graph's tree, or in a function's body; or null. Where an id is in the graph more
@@ -730,6 +731,10 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     /// <summary>Inserts a node just after another, in the same block.</summary>
     public Graph InsertAfter(NodeId after, Node node) =>
         Edit(after, (nodes, i) => nodes.Insert(i + 1, node)) ?? throw new KeyNotFoundException($"No node {after}.");
+
+    /// <summary>Inserts a node just before another, in the same block.</summary>
+    public Graph InsertBefore(NodeId before, Node node) =>
+        Edit(before, (nodes, i) => nodes.Insert(i, node)) ?? throw new KeyNotFoundException($"No node {before}.");
 
     /// <summary>Inserts nodes just after another, in the same block, in their order: in one edit of the block, so many
     /// put in at once (a paste of several, a duplicate of several) cost what the block does.</summary>

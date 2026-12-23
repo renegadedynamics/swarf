@@ -12,7 +12,12 @@ namespace Kerf.Swarf.State;
 /// whose fingerprint matches; where none does (it moved or changed shape) or several do (alike in every way), it is shown
 /// again and that is said, never another body hidden in its place.
 /// </summary>
-public sealed record HiddenBody(string Item, Shape Solid, BodyPrint Print);
+public sealed record HiddenBody(string Item, Shape Solid, BodyPrint Print)
+{
+    /// <summary>Whether it was all there is of a part of an assembly: then it is that part, wherever it is put and however its shape
+    /// changes, while the part has one body.</summary>
+    public bool WholePart { get; init; }
+}
 
 /// <summary>
 /// One body drawn solid in the view: a solid of the shape shown (a part of several solids has a body for each, in Kerf's
@@ -22,7 +27,15 @@ public sealed record HiddenBody(string Item, Shape Solid, BodyPrint Print);
 /// </summary>
 public sealed record Body(string Item, NodeId? Node, int Index, int Of, Shape Solid, BodyPrint Print, string Name, int Colour, bool Hidden)
 {
-    public HiddenBody Key => new(Item, Solid, Print);
+    /// <summary>What it is remembered by, hidden. A part of an assembly is remembered by its shape as it was drawn, not where the
+    /// part puts it, so a part moved stays hidden.</summary>
+    public HiddenBody Key => new(Item, Drawn?.Solid ?? Solid, Drawn?.Print ?? Print) { WholePart = Drawn is not null && Of == 1 };
+
+    /// <summary>The same solid of an assembly's part as its shape was drawn; null for any other body.</summary>
+    public (Shape Solid, BodyPrint Print)? Drawn { get; init; }
+
+    /// <summary>A colour of its own, <c>#rrggbb</c>, in place of the palette's: a part of an assembly with a colour chosen.</summary>
+    public string? Own { get; init; }
 }
 
 /// <summary>The bodies drawn solid; what was hidden that can't be known again, in words; and those hidden entries to let
@@ -44,7 +57,11 @@ public static class Bodies
 {
     /// <summary>The shapes drawn solid for what's shown, each with the item id the view gives it.</summary>
     public static IReadOnlyList<ShownItem> Drawn(Shown? shown) =>
-        shown is null ? [] : shown.IsWhole ? shown.Items : [new ShownItem(shown.Node.Value, shown.Node, shown.Shape)];
+        shown is null ? [] : shown.IsWhole ? shown.Items : [new ShownItem(shown.Node.Value, shown.Node, shown.Shape) { Part = shown.Placed }];
+
+    /// <summary>The bodies a hidden one is looked for among: an item's own, or those of an assembly's part as its shape was drawn, in
+    /// the same order (a shape put somewhere else keeps the order of its solids).</summary>
+    public static BodyMap Remembered(ShownItem item, BodyMap map) => item.Part is { } part ? BodyMap.Of(Shown.ShapeOf(part.Placed.Shape)!) : map;
 
     /// <summary>
     /// Which body of an item's map a hidden one is: the very same solid where the result is the one it was hidden in;
@@ -58,6 +75,11 @@ public static class Bodies
             {
                 return (i, 1);
             }
+        }
+
+        if (hidden.WholePart && map.Count == 1)
+        {
+            return (0, 1);
         }
 
         var alike = Enumerable.Range(0, map.Count).Where(i => map.Prints[i].Matches(hidden.Print)).ToList();
@@ -83,11 +105,12 @@ public static class Bodies
         var forget = new List<HiddenBody>();
         foreach (var (item, map) in mapped)
         {
-            var label = item.Node is { } node && s.Graph.Find(node) is not null ? Telling.Name(s.Graph, node) : item.Id;
+            var label = item.Part?.Name ?? (item.Node is { } node && s.Graph.Find(node) is not null ? Telling.Name(s.Graph, node) : item.Id);
+            var remembered = Remembered(item, map);
             var hidden = new HashSet<int>();
             foreach (var h in s.View.HiddenBodies.Where(h => h.Item == item.Id))
             {
-                var (index, candidates) = Match(h, map);
+                var (index, candidates) = Match(h, remembered);
                 if (index is { } i)
                 {
                     hidden.Add(i);
@@ -100,12 +123,15 @@ public static class Bodies
                 forget.Add(h);
             }
 
-            var named = item.Node is { } of ? Core.Export.ShapeExport.FileNames(s.ResultOf(of), item.Shape) : [];
+            var named = item.Part is not null ? Core.Export.ShapeExport.FileNames(item.Part.Placed.Shape, Shown.ShapeOf(item.Part.Placed.Shape)!) : item.Node is { } of ? Core.Export.ShapeExport.FileNames(s.ResultOf(of), item.Shape) : [];
             for (var i = 0; i < map.Count; i++)
             {
                 // As a 3MF names it too; with the name its file gives it, where it was imported (C17).
                 var name = Core.Export.ShapeExport.BodyName(label, i, map.Count, named.Count == map.Count ? named[i] : null);
-                bodies.Add(new Body(item.Id, item.Node, i, map.Count, map.Solids[i], map.Prints[i], name, -1, hidden.Contains(i)));
+                bodies.Add(new Body(item.Id, item.Node, i, map.Count, map.Solids[i], map.Prints[i], name, item.Part?.Kind ?? -1, hidden.Contains(i))
+                {
+                    Drawn = item.Part is null ? null : (remembered.Solids[i], remembered.Prints[i]), Own = item.Part?.Placed.Colour,
+                });
             }
         }
 
@@ -125,16 +151,23 @@ public static class Bodies
     {
         if (bodies.Count == 1)
         {
-            return; // the plain colour, as the view always was
+            return; // the plain colour, as the view always was; a part of an assembly, the colour it has among the others
         }
 
-        var colours = new int?[bodies.Count];
-        var taken = new HashSet<int>();
+        // An assembly's part has its kind's colour whatever is beside it, so parts of one shape have one colour, in the view and in
+        // every file; anything beside them takes the colours left.
+        var colours = bodies.Select(b => b.Drawn is null ? (int?)null : b.Colour).ToArray();
+        var taken = colours.OfType<int>().ToHashSet();
         if (before is not null)
         {
             for (var i = 0; i < bodies.Count; i++)
             {
                 var b = bodies[i];
+                if (colours[i] is not null)
+                {
+                    continue;
+                }
+
                 var was = before.Bodies.Where(p => p.Item == b.Item).ToList();
                 var same = was.FirstOrDefault(p => ShapeComparer.Same.Equals(p.Solid, b.Solid));
                 var alike = was.Where(p => p.Print.Matches(b.Print)).ToList();
@@ -165,8 +198,9 @@ public static class Bodies
     /// </summary>
     public static AppState Show(AppState s, Body body, bool shown)
     {
-        var map = Drawn(Shown.For(s)).FirstOrDefault(i => i.Id == body.Item) is { } item ? BodyMap.Of(item.Shape) : null;
-        bool Same(HiddenBody h) => h.Item == body.Item && (map is null ? ShapeComparer.Same.Equals(h.Solid, body.Solid) : Match(h, map).Index == body.Index);
+        var item = Drawn(Shown.For(s)).FirstOrDefault(i => i.Id == body.Item);
+        var map = item is null ? null : BodyMap.Of(item.Shape);
+        bool Same(HiddenBody h) => h.Item == body.Item && (map is null ? ShapeComparer.Same.Equals(h.Solid, body.Key.Solid) : Match(h, Remembered(item!, map)).Index == body.Index);
         var hidden = s.View.HiddenBodies.Where(h => !Same(h)).ToList();
         if (!shown)
         {

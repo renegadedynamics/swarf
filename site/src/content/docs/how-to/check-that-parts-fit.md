@@ -14,7 +14,8 @@ picture of them.
 ## Steps
 
 1. Put the parts in a **List** (as [Put a lid on a box](/swarf/how-to/put-a-lid-on-a-box/) does), so the model's
-   result is the parts side by side; or have a part of several solids.
+   result is the parts side by side; or in an [Assembly](/swarf/how-to/put-parts-together/), whose parts are named as you
+   named them there; or have a part of several solids.
 2. Choose **Check fit: do the parts overlap or touch?** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/),
    **Cmd+K** on a Mac; "interference" or "clearance" finds it too), or right-click empty space in the view. It runs while
    you go on working, with **Cancel** beside it.

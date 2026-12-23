@@ -174,6 +174,7 @@ public static class DocScenes
         ["gridfinity-bin"] = v => Sample(v, Examples.GridfinityBin()),
         ["insert-mount"] = v => Sample(v, Examples.InsertMount()),
         ["lidded-box"] = v => Sample(v, Examples.LiddedBox()),
+        ["hinged-box"] = v => Sample(v, Examples.HingedBox()),
 
         // The how-to pages: each scene is the page's own recipe, step by step, as the assistants' tools take it.
         ["shell-open-box"] = v => Script(v, "part.box | length=60 mm; width=40 mm; height=25 mm", "op.shell | openings=faces(.GroupBy(Axis.Z).Last()); thickness=2 mm"),

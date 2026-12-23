@@ -78,8 +78,8 @@ public static class PrintFace
     {
         try
         {
-            var (id, _, shape, _) = Exports.Items(s, ShapeFormat.ThreeMf, node ?? ModelTaken.For(s, ShapeFormat.ThreeMf)?.Id);
-            return shape is Part ? (id, shape) : null;
+            var (id, _, shape, items) = Exports.Items(s, ShapeFormat.ThreeMf, node ?? ModelTaken.For(s, ShapeFormat.ThreeMf)?.Id);
+            return shape is Part && items.All(i => i.Part is null) ? (id, shape) : null;
         }
         catch (ShapeExportException)
         {
@@ -537,7 +537,12 @@ public static class PrintFace
 
         if (Printed(s) is not var (node, printed))
         {
-            return s with { Refusal = "The model's result isn't a solid, so there's nothing to put on the bed." };
+            return s with
+            {
+                Refusal = ModelTaken.For(s, ShapeFormat.ThreeMf)?.Id is { } end && Exports.Assembled(s, end) is not null
+                    ? $"{Telling.Name(s.Graph, end)} is an assembly, whose parts are printed apart, so it has no one way up. Select a part's shape, then put this face on the bed."
+                    : "The model's result isn't a solid, so there's nothing to put on the bed.",
+            };
         }
 
         var index = printed.Faces().Select((f, i) => (f, i)).Where(x => x.f.IsSame(picked)).Select(x => x.i).DefaultIfEmpty(-1).First();

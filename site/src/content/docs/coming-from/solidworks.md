@@ -88,10 +88,10 @@ gives a **triad** of arrows, squares and rings to drag.
 
 [What Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/) has the whole list, with why and when for each.
 
-Swarf makes single parts for making. Several things SOLIDWORKS does, it doesn't:
+Swarf is for designing things you'll 3D print, cut or machine. Several things SOLIDWORKS does, it doesn't:
 
-- **Assemblies and mates.** Parts can be placed against each other (**Place against**: on a face, flush, axes in line)
-  and checked for overlaps (**Check fit**), but there are no mates and no motion. Assemblies are planned.
+- **Mates.** Parts can be [put together in an assembly](/swarf/how-to/put-parts-together/), each by an offset and a turn,
+  and checked for overlaps (**Check fit**), but there are no mates and no motion. Joints are planned.
 - **Drawings**, with views, dimensions and tolerances for a workshop. Swarf exports outlines for a laser as SVG or DXF,
   not drawings.
 - **Configurations and design tables.** For now, change the part's numbers, or make a

@@ -366,7 +366,7 @@ public sealed partial class ModelView
         {
             foreach (var item in State.Bodies.Drawn(shown))
             {
-                _ = BodyMap.Of(item.Shape).Prints;
+                _ = State.Bodies.Remembered(item, BodyMap.Of(item.Shape)).Prints;
             }
         });
 
@@ -395,7 +395,7 @@ public sealed partial class ModelView
         var viewer = new Dictionary<string, ItemBodies>();
         foreach (var group in list.Bodies.GroupBy(b => b.Item))
         {
-            if (group.All(b => b.Colour < 0 && !b.Hidden) || State.Bodies.Drawn(shown).FirstOrDefault(i => i.Id == group.Key) is not { } item)
+            if (group.All(b => b.Colour < 0 && b.Own is null && !b.Hidden) || State.Bodies.Drawn(shown).FirstOrDefault(i => i.Id == group.Key) is not { } item)
             {
                 continue;
             }
@@ -407,7 +407,7 @@ public sealed partial class ModelView
                 colours[b.Index] = b.Colour;
             }
 
-            viewer[group.Key] = new ItemBodies(map.Faces, map.Edges, map.Vertices, colours, group.Where(b => b.Hidden).Select(b => b.Index).ToHashSet());
+            viewer[group.Key] = new ItemBodies(map.Faces, map.Edges, map.Vertices, colours, group.Where(b => b.Hidden).Select(b => b.Index).ToHashSet()) { Own = OwnOf(group.First()) };
         }
 
         // Keep colours (E3): the rest of the model's bodies each in its own colour, the colour it has solid, known again by
@@ -422,14 +422,16 @@ public sealed partial class ModelView
             foreach (var (item, map) in mapped)
             {
                 var colours = new int[map.Count];
+                System.Numerics.Vector3? own = null;
                 foreach (var b in GhostBodies.Bodies.Where(b => b.Item == item.Id))
                 {
                     colours[b.Index] = b.Colour;
+                    own = OwnOf(b);
                 }
 
-                if (colours.Any(c => c >= 0))
+                if (own is not null || colours.Any(c => c >= 0))
                 {
-                    viewer[item.Id + State.Shown.ContextSuffix] = new ItemBodies(map.Faces, map.Edges, map.Vertices, colours, new HashSet<int>());
+                    viewer[item.Id + State.Shown.ContextSuffix] = new ItemBodies(map.Faces, map.Edges, map.Vertices, colours, new HashSet<int>()) { Own = own };
                 }
             }
         }
@@ -450,7 +452,11 @@ public sealed partial class ModelView
         ghosted.Bodies.Count == 0 ? solid : new BodyList([.. solid.Bodies, .. ghosted.Bodies], [], []);
 
     private static bool Same(ItemBodies a, ItemBodies b) =>
-        ReferenceEquals(a.FaceBody, b.FaceBody) && a.Colours.SequenceEqual(b.Colours) && a.Hidden.SetEquals(b.Hidden);
+        ReferenceEquals(a.FaceBody, b.FaceBody) && a.Colours.SequenceEqual(b.Colours) && a.Own == b.Own && a.Hidden.SetEquals(b.Hidden);
+
+    // A body's own colour, where it has one in place of the palette's.
+    private static System.Numerics.Vector3? OwnOf(Body body) =>
+        body.Own is { } own && Core.Values.PartColours.Read(own) is var (red, green, blue) ? new(red, green, blue) : null;
 
     /// <summary>What a hidden body still counts for, said wherever bodies are hidden.</summary>
     public const string HiddenStillCounts = "Hidden only in the view: still part of the model, so measured in its size and checked against the bed, but left out of an export (said, with a button to put it in).";
@@ -458,7 +464,7 @@ public sealed partial class ModelView
     /// <summary>The list: an eye, a swatch of its colour and its name for each body, while there are several.</summary>
     private void ListBodies(BodyList list)
     {
-        var key = (string.Join("|", list.Bodies.Select(b => $"{b.Item}:{b.Index}:{b.Of}:{b.Name}:{b.Colour}:{b.Hidden}")), ActualThemeVariant);
+        var key = (string.Join("|", list.Bodies.Select(b => $"{b.Item}:{b.Index}:{b.Of}:{b.Name}:{b.Colour}:{b.Own}:{b.Hidden}")), ActualThemeVariant);
         if (Equals(key, _bodiesShown))
         {
             return;
@@ -477,7 +483,7 @@ public sealed partial class ModelView
         var palette = Tokens.BodyColours(ActualThemeVariant);
         foreach (var body in list.Bodies)
         {
-            var colour = body.Colour < 0 ? palette[0] : palette[body.Colour % palette.Count];
+            var colour = OwnOf(body) ?? (body.Colour < 0 ? palette[0] : palette[body.Colour % palette.Count]);
             var swatch = new Border
             {
                 Width = 10, Height = 10, CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Center,

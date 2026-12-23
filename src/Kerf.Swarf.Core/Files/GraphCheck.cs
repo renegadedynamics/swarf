@@ -80,11 +80,11 @@ internal static class GraphCheck
             }
         }
 
-        check.Nodes(graph.Nodes, "", inSketch: false, inputs: null, Scope.Top);
+        check.Nodes(graph.Nodes, "", inSketch: false, inputs: null, Scope.Top, owner: null);
         for (var i = 0; i < graph.Functions.Count; i++)
         {
             var inputs = graph.Functions[i].Inputs.Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
-            check.Nodes(graph.Functions[i].Body, Places.Function(graph.Functions[i].Name, i + 1) + ", ", inSketch: false, inputs, Scope.Top);
+            check.Nodes(graph.Functions[i].Body, Places.Function(graph.Functions[i].Name, i + 1) + ", ", inSketch: false, inputs, Scope.Top, owner: null);
         }
 
         Cases(graph);
@@ -255,7 +255,7 @@ internal static class GraphCheck
         /// <param name="inSketch">Whether the block is a sketch's.</param>
         /// <param name="inputs">The inputs of the function whose body this is in; null in the graph itself.</param>
         /// <param name="scope">What the block's nodes see from outside it.</param>
-        public void Nodes(IReadOnlyList<Node> nodes, string prefix, bool inSketch, IReadOnlySet<string>? inputs, Scope scope)
+        public void Nodes(IReadOnlyList<Node> nodes, string prefix, bool inSketch, IReadOnlySet<string>? inputs, Scope scope, string? owner)
         {
             // The block's own nodes above the one being checked; what is outside the block, the scope says.
             var above = new HashSet<string>(StringComparer.Ordinal);
@@ -277,6 +277,12 @@ internal static class GraphCheck
                 if (SketchNodes.InSketchOnly(operation.Id) && !inSketch)
                 {
                     throw new GraphFileException($"{where}: {operation.DisplayName} ({operation.Id}) goes only in a sketch.");
+                }
+
+                // An assembly holds its parts and the numbers they use, and a part goes nowhere else.
+                if (Flow.Misplaced(operation, owner) is { } misplaced)
+                {
+                    throw new GraphFileException($"{where}: {misplaced}.");
                 }
 
                 // What it remembers of its own rule (Node.Taken): only where its rule takes something, and whole.
@@ -365,7 +371,7 @@ internal static class GraphCheck
                     var (outer, outerNodes) = (_sketch, _inSketch);
                     _sketch = operation.Id == Flow.Sketch ? node.Id.Value : null;
                     _inSketch = operation.Id == Flow.Sketch ? block.Nodes.Select(b => b.Id.Value).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
-                    Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch, inputs, inside);
+                    Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch, inputs, inside, operation.Id);
                     (_sketch, _inSketch) = (outer, outerNodes);
                 }
 

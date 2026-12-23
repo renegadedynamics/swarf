@@ -152,7 +152,12 @@ public sealed class SurfaceSweepTests(ITestOutputHelper output)
     private static (Node Node, Graph Graph) Case(Operation operation, Parameter parameter, string how, Func<Argument, Argument>? selected = null)
     {
         var through = Sheet()[0];
-        var surface = Node("op.surface-loft", ("sections", Ref(through))).Named("skin");
+        return Case(operation, parameter, how, through, Node("op.surface-loft", ("sections", Ref(through))).Named("skin"), selected);
+    }
+
+    // The same, given any node to give it, and the one that is made from.
+    internal static (Node Node, Graph Graph) Case(Operation operation, Parameter parameter, string how, Node through, Node surface, Func<Argument, Argument>? selected = null)
+    {
         var functions = new List<Function>();
         Argument? reached = null;
         Node[] given;

@@ -17,7 +17,7 @@ public static partial class BuiltIn
     public static IReadOnlyList<Operation> All { get; } =
     [
         Number(), YesOrNo(), Choice(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), PlaceAgainstOperation(), Scale(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
-        Extrude(), Shell(), Hole(), Thread(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Points(), .. SpaceCurveOperations(), .. Sketches(), .. ImportOperations(), .. Program(), .. Expressions(), .. Flow.All(),
+        Extrude(), Shell(), Hole(), Thread(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Points(), .. SpaceCurveOperations(), .. Sketches(), .. ImportOperations(), .. Program(), .. Assemblies(), .. Expressions(), .. Flow.All(),
     ];
 
     // Parameters, briefly.

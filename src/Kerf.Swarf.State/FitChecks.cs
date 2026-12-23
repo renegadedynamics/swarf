@@ -312,8 +312,9 @@ public static class FitChecks
         foreach (var item in items)
         {
             // Named as the view's list of bodies names them, so the words and the list agree.
-            var label = item.Node is { } n && s.Graph.Find(n) is not null ? Telling.Name(s.Graph, n) : item.Id;
-            var value = item.Node is { } of ? OffValue.Shown(s.ResultOf(of)) : null;
+            var label = item.Part?.Name ?? (item.Node is { } n && s.Graph.Find(n) is not null ? Telling.Name(s.Graph, n) : item.Id);
+            // A part of an assembly's by the shape it places, with its threads and its nut traps where the part has them.
+            var value = item.Part is { } part ? part.Placed.Shape : item.Node is { } of ? OffValue.Shown(s.ResultOf(of)) : null;
             var map = Take(label, () => BodyMap.Of(item.Shape));
             // A mesh by its shape, so one no node stands behind (a loop's list) is checked as one with a node is.
             if (MeshValue.Of(item.Shape) is { } mesh)
@@ -348,9 +349,9 @@ public static class FitChecks
                 continue;
             }
 
-            var named = value is not null ? ShapeExport.FileNames(value, item.Shape) : [];
-            var threads = value is PartValue p ? p.Threads : [];
-            var traps = value is PartValue q ? q.NutTraps.Select(t => (t, label)).ToList() : [];
+            var named = value is not null ? ShapeExport.FileNames(value, item.Part is null ? item.Shape : Shown.ShapeOf(value)!) : [];
+            var threads = item.Part?.Placed.Threads ?? (value is PartValue p ? p.Threads : []);
+            var traps = (item.Part?.Placed.NutTraps ?? (value is PartValue q ? q.NutTraps : [])).Select(t => (t, label)).ToList();
             for (var i = 0; i < map.Count; i++)
             {
                 if (hidden.Contains((item.Id, i)))

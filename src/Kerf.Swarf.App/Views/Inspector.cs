@@ -590,6 +590,8 @@ public sealed partial class Inspector : UserControl
         ValueKind.Boolean => "yes or no",
         ValueKind.List => "a list",
         ValueKind.Group => "a group",
+        ValueKind.Assembly => "an assembly",
+        ValueKind.Placed => "a part of an assembly",
         ValueKind.Any => "a value",
         _ => "a number",
     };
@@ -881,6 +883,19 @@ public sealed partial class Inspector : UserControl
                 break;
             }
 
+            case AssemblyValue assembly:
+                AssemblyProperties(assembly);
+                Warnings(node, assembly);
+                break;
+            case PlacedValue placed:
+                _properties.Children.Add(Property("Shape", placed.From ?? placed.Shape.Summary));
+                if (placed.Placed is PartValue there)
+                {
+                    PartProperties(there.Part); // as it stands, so its size is along the assembly's axes
+                }
+
+                Warnings(node, placed);
+                break;
             case GroupValue o:
                 // A group's shape (Flow.ShapeOf), then its named nodes (C8), one level: a nested one shows its summary.
                 _properties.Children.Add(Property("Shape", o.Shape switch
@@ -1138,6 +1153,54 @@ public sealed partial class Inspector : UserControl
         keep.Margin = new Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
         ToolTip.SetTip(keep, "This is meant to be another one: it's kept as a copy, and not warned of");
         return new WrapPanel { Orientation = Orientation.Horizontal, Name = "PartAgainAnswers", Children = { inPlace, keep } };
+    }
+
+    // An assembly: its parts by name with the shape each places, what stays still, what was left out, and its size; and that nothing
+    // has looked for parts passing through each other, as a volume and a tidy list would otherwise read as a check of it.
+    private void AssemblyProperties(AssemblyValue assembly)
+    {
+        _properties.Children.Add(Property("Parts", assembly.Parts.Count.ToString(CultureInfo.InvariantCulture)));
+        foreach (var part in assembly.Parts.Take(50))
+        {
+            _properties.Children.Add(Property(part.Name, part.ShapeName ?? part.Placed.Shape.Summary));
+        }
+
+        if (assembly.Parts.Count > 50)
+        {
+            _properties.Children.Add(Property("…", $"and {assembly.Parts.Count - 50} more"));
+        }
+
+        if (assembly.Parts.FirstOrDefault(p => p.Node == assembly.Grounded) is { } grounded)
+        {
+            _properties.Children.Add(Property("Grounded", grounded.Name));
+        }
+        else if (assembly.WhyNotGrounded is { } why)
+        {
+            _properties.Children.Add(Property("Grounded", $"nothing: {why}"));
+        }
+
+        if (assembly.LeftOut.Count > 0)
+        {
+            _properties.Children.Add(Property("Left out", AssemblyValue.Listed(assembly.LeftOut)));
+        }
+
+        foreach (var (name, value) in assembly.Named.OrderBy(p => p.Key, StringComparer.Ordinal))
+        {
+            _properties.Children.Add(Property($".{name}", S.Graph.Settings.Show(value)));
+        }
+
+        if (assembly.Parts.Count == 0)
+        {
+            return;
+        }
+
+        var volume = assembly.AddedUp(Core.Operations.Volumes.Shown, out var without);
+        _properties.Children.Add(Property("Volume", without is not null ? $"not given: {without}"
+                                                    : volume is not { } figure ? "working…" : $"{figure.Said(S.Graph.Settings.Volume(figure.Value))}, its parts added up"));
+        var box = assembly.Box;
+        _properties.Children.Add(Property("Size", box.Known is { } b ? S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(box)
+                                                  : $"unknown: {box.Said}"));
+        _properties.Children.Add(Property("Clashes", "not checked: parts may pass through each other"));
     }
 
     // What the node found of what it made (a sweep's turn, a loft's bulge), a line each.

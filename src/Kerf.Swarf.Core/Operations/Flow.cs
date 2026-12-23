@@ -71,12 +71,27 @@ public static class Flow
     /// numbers they use. Run like a structure: its numbers, then the solve.</summary>
     public const string Sketch = "sketch.drawn";
 
+    /// <summary>An assembly (step 16 of docs/kerf-features.md): one block of its Parts, and any numbers they use. A
+    /// <see cref="Part"/> goes nowhere else.</summary>
+    public const string Assembly = "asm.assembly", Part = "asm.part";
+
     /// <summary>Whether an operation is run as blocks by the evaluator, and written as statements by the exporter.</summary>
-    public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory || operation.Id == Sketch;
+    public static bool HasBlocks(Operation operation) => operation.Category is Category or StructureCategory || operation.Id is Sketch or Assembly;
 
     /// <summary>Whether a node's block keeps names of its own (C7, scoped names): a group's named nodes, a sketch's
-    /// dimensions.</summary>
-    public static bool ScopesNames(string operation) => operation is Group or Sketch;
+    /// dimensions, an assembly's parts.</summary>
+    public static bool ScopesNames(string operation) => operation is Group or Sketch or Assembly;
+
+    /// <summary>
+    /// Why a node of an operation can't go in a block of <paramref name="owner"/>'s (null for the graph itself, or a function's
+    /// body), as an assembly has it, or null where it can: an assembly holds Parts and Numbers and nothing else, and a Part
+    /// goes only in an assembly. The one rule, which the file check, every move and paste, and the palette ask.
+    /// </summary>
+    public static string? Misplaced(Operation operation, string? owner) =>
+        operation.Id == Part ? owner == Assembly ? null : $"{operation.DisplayName} ({operation.Id}) goes only in an assembly"
+        : owner != Assembly || operation.Id == "value.number" ? null
+        : operation.Id == Assembly ? "an assembly can't go in another yet: place the shapes of both in one"
+        : $"an assembly holds only parts and numbers: put the {operation.DisplayName} ({operation.Id}) before the assembly, and give its result to a part";
 
     /// <summary>A switch's case blocks are named "case " and the value; the rest go to "default".</summary>
     public const string CasePrefix = "case ", Default = "default";
@@ -94,6 +109,7 @@ public static class Flow
         Until => ["body", "condition"],
         Group => ["nodes"],
         Sketch => [Sketching.SketchNodes.Nodes],
+        Assembly => ["nodes"],
         List => ["items"],
         _ => [],
     };
@@ -119,6 +135,7 @@ public static class Flow
         yield return Op(Switch, "Switch", "list-tree", "Runs the nodes of the case matching the value, or of \"default\"; its result is the last node of the case run (an empty case gives what the switch is given, its From).",
                         new Parameter("value", "Value", ValueKind.Any)
                         {
+                            RefusesAssemblies = true,
                             Documentation = "The value matched against each case's; when none matches, \"default\" runs.",
                         });
         // A loop's passes chain, each on the last's result (C8).

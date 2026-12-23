@@ -101,7 +101,7 @@ Some you'll meet:
   that used it what it worked on, where it can; an input it can't hand anything to is left missing, and one that
   would otherwise fall back to a default (a size, a count, a condition) keeps what it was (`plate.length`) and says
   so, rather than quietly becoming 10 mm. Give it something else in the inspector, or undo the delete.
-- **A reference that can't work**: a node refers to one below it, or to a node inside another node's block, which
+- **A reference that can't work**: a node refers to one below it, or to a node inside another node's block or a function, which
   can't be seen from outside; or, inside an If or a loop, to what that works on when it has no From.
 - **A selector that selects nothing**: the edges or faces it describes aren't there any more. Or a **selector step
   that can't be applied**, such as grouping straight edges by radius, which names the step.

@@ -6,7 +6,7 @@
 #   before the first tag, is gone.
 #   Pull requests no longer deploy previews: only tags do, to save GitHub's minutes (owner, 1 December 2026).
 # The build is the multithreaded one, served cross-origin isolated (web/staticwebapp.config.json), compiled ahead of
-# time (C2), as is the single-threaded one under /basic/: a deploy takes about 13 minutes.
+# time (C2); the single-threaded one under /basic/ is interpreted. A deploy takes about 13 minutes.
 name: Web app
 
 on:
@@ -27,8 +27,9 @@ jobs:
     strategy:
       matrix:
         include:
-          - { build: web, threads: true }
-          - { build: basic, threads: false }
+          - { build: web, threads: true, aot: true }
+          # Interpreted: two builds compiled ahead of time are too big for the Free plan's 250 MB (docs/web-app.md).
+          - { build: basic, threads: false, aot: false }
     concurrency:
       group: web-build-${{ matrix.build }}-${{ github.ref }}
       cancel-in-progress: true
@@ -44,7 +45,7 @@ jobs:
       - name: Install the wasm-tools workload
         run: dotnet workload install wasm-tools
       - name: Publish
-        run: dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/${{ matrix.build }} -p:WasmEnableThreads=${{ matrix.threads }} -p:RunAOTCompilation=true
+        run: dotnet publish src/Kerf.Swarf.Browser -c Release -o artifacts/${{ matrix.build }} -p:WasmEnableThreads=${{ matrix.threads }} -p:RunAOTCompilation=${{ matrix.aot }}
       # What's deployed must start and model (CI's check, ci.yml): two guide scenes, in headless Chrome.
       - name: Start it and evaluate the examples
         run: tools/web/check-start.sh artifacts/${{ matrix.build }}/wwwroot ${{ matrix.threads }}

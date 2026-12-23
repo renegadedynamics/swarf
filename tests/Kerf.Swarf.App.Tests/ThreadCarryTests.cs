@@ -49,6 +49,7 @@ public sealed class ThreadCarryTests
     public static TheoryData<string> Operations() =>
     [
         .. Registry.All.Where(o => o.Category != BuiltIn.ExpressionCategory && !Core.Sketching.SketchNodes.InSketchOnly(o.Id) &&
+                                   o.Id != Flow.Part && // it goes only in an assembly, and no solid comes of it: its threads are read by Check fit alone (AssemblyExportTests)
                                    o.Parameters.Any(p => p.Kind is ValueKind.Part or ValueKind.Faces or ValueKind.Edges || p.AlsoAccepts.Contains(ValueKind.Part)))
             .Select(o => o.Id).Where(id => SlowSuite.On || !Slow.ContainsKey(id)).Order(StringComparer.Ordinal),
     ];

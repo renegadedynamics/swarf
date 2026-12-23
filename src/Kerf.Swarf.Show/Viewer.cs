@@ -1,3 +1,4 @@
+using Kerf.Modeling;
 using Kerf.Swarf.Scene;
 using Kerf.Topology;
 
@@ -31,7 +32,7 @@ public static class Viewer
     /// <summary>Shows one shape by name.</summary>
     public static bool Show(string name, IShape shape) => Show((name, shape));
 
-    /// <summary>Shows shapes by name, each its own body in the viewer's list, in this order.</summary>
+    /// <summary>Shows shapes by name, each its own body in the viewer's list, in this order. A Kerf <see cref="Assembly"/> is a body for each of its parts: "box / lid".</summary>
     public static bool Show(params (string Name, IShape Shape)[] shapes) => Client.Value.Show(shapes);
 
     /// <summary>Shows shapes by name, each its own body in the viewer's list, in this order.</summary>
@@ -89,7 +90,13 @@ internal sealed class ShowClient
             return Warn(_problem!);
         }
 
-        var bodies = shapes.Select((s, i) => Body(string.IsNullOrWhiteSpace(s.Name) ? $"{i + 1}" : s.Name, s.Shape)).ToList();
+        var parts = new List<(string Name, IShape Shape)>();
+        foreach (var (name, shape) in shapes.Select((s, i) => (string.IsNullOrWhiteSpace(s.Name) ? $"{i + 1}" : s.Name, s.Shape)))
+        {
+            Parts(name, shape, parts);
+        }
+
+        var bodies = parts.Select(p => Body(p.Name, p.Shape)).ToList();
         foreach (var failed in bodies.Where(b => b.Error is not null))
         {
             Warn($"{failed.Name} couldn't be meshed, so the viewer shows it as an error: {failed.Error}");
@@ -126,6 +133,31 @@ internal sealed class ShowClient
 
     /// <summary>An address as a warning shows it: without its path, which holds the extension's token.</summary>
     private static string Shown(Uri address) => address.GetLeftPart(UriPartial.Authority);
+
+    // An assembly's parts, each a body of its own by the names it has there ("box / lid"), so each can be hidden, focused and exploded:
+    // the viewer keeps those by name, so two of one name are told apart by a number. Anything else is one body.
+    private static void Parts(string name, IShape shape, List<(string Name, IShape Shape)> into)
+    {
+        if (shape is not Assembly { Children: { Count: > 0 } children } assembly)
+        {
+            into.Add((name, shape));
+            return;
+        }
+
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < children.Count; i++)
+        {
+            var own = string.IsNullOrWhiteSpace(children[i].Label) ? $"part {i + 1}" : children[i].Label;
+            var called = own;
+            for (var n = 2; !taken.Add(called); n++)
+            {
+                called = $"{own} {n}";
+            }
+
+            // A child's own place is in the assembly's axes, so the assembly's moves it too, and so on down.
+            Parts($"{name} / {called}", assembly.Shape.Placement * children[i], into);
+        }
+    }
 
     private SceneBody Body(string name, IShape shape)
     {

@@ -1,0 +1,71 @@
+---
+title: Put parts together in an assembly
+description: Place a design's parts where they go, one shape as many times as it is used, each with its own name and colour, in the view and in a STEP, a 3MF and a glTF.
+sidebar:
+  order: 15
+---
+
+A box, its lid and the pins between them are four things, not one solid. An **Assembly** holds them as four **parts**:
+each names a shape made above it and says where that shape goes. A shape is made once and placed as often as you like,
+so when the shape changes, every part of it does.
+
+## Steps
+
+1. Make each shape above, and name it: `base`, `lid`, `hinge pin`. A
+   [group](/swarf/concepts/names-and-groups/) for each is tidy, but any node that makes a solid will do, and so will an
+   imported mesh.
+2. Add an **Assembly** from the palette ([**Ctrl+K**](/swarf/reference/shortcuts/), **Cmd+K** on a Mac).
+3. With the assembly selected, add a **Part**. It places the nearest shape that isn't placed yet; choose another as its
+   **Shape** if you mean another. Add one for each piece, and name each: `pin 1`, `pin 2`.
+4. Put each where it goes with its **Offset** and its **Angle**, or drag its handles in the view. A part is turned first,
+   about its **Axis** through the assembly's origin, and then offset. With neither, it is where it was drawn, so parts
+   designed in place need nothing.
+
+Another shape later? With the assembly selected, or nothing, add it as usual: it goes just above the assembly, ready for
+a part to place.
+
+Both the Offset and the Angle take [expressions](/swarf/tutorials/make-it-parametric/), so a lid whose Angle is `-inputs.lid_angle` opens as you change that number.
+
+To see one, open **Example: a hinged box, put together as an assembly** from the palette and change **lid_angle** in its
+inputs.
+
+## What you should see
+
+- **Each part is a body of its own** in the view and in the list of bodies, by its name. Parts of one shape have one
+  colour; set a part's **Colour** to **Custom** to give it its own.
+- The row says how many parts there are and which is **grounded**: the one that stays still while an exploded view moves
+  the others out from it. It is the first, unless another's **Grounded** is on. Suppress the grounded part and the row
+  says nothing is grounded, and why.
+- **Work on a part's face or edge and the shape itself changes.** Pick an edge of `pin 1` and add a Fillet: it goes on
+  `hinge pin`, so `pin 2` has it too. The panel says so before you do it. The same goes for anything you add
+  with a part selected. Where a shape comes from a loop, a list or a function there is no one step to add to, and Swarf
+  says that instead of guessing.
+- **Volume** is the parts' volumes added up. Parts that pass through each other are counted twice, and the inspector says
+  clashes aren't checked: run [**Check fit**](/swarf/how-to/check-that-parts-fit/) to find them. It names each part.
+
+## What comes out
+
+- **STEP** keeps the assembly: its name, and each part in its place with its colour. A STEP names a shape, not each place
+  it is used in, so two pins alike are both written as `hinge pin`, and the banner says which. Give each a colour of its
+  own to have it written by its own name.
+- **3MF** and **glTF** have an object for each part, by its name; a glTF has the colours too.
+- **STL** and **BREP** have the shapes in their places, but not which is which, and the banner says so.
+- **C#** builds the same assembly with Kerf.
+
+**To print, select a part's shape**, not the assembly. Parts put together have no one way up, so the
+[print checks](/swarf/how-to/will-it-print/) refuse an assembly, and an export of one isn't turned for the bed.
+
+## If it goes wrong
+
+- **"It places base as it was before a later step, … , changed it":** a step after the one the part names has changed the
+  shape. After an If or a loop it says "which may change it". Give the part's Shape the later step. If you mean both, place both, each in a part, and nothing is said.
+- **"… are both hinge pin in the same place, so they look like one part":** one was added and not yet moved.
+- **"Its parts … each say they are the grounded one":** only one can stay still. Turn Grounded off on the others.
+- **"… isn't a colour":** a custom colour is `#` and six figures, as `#d94a4a`.
+- **"Nothing was added: Fillet works on a shape, and box is an assembly":** an Assembly isn't a solid, so a Fillet, a Cut
+  or a Move of one is refused. Select one of its parts, or the shape itself, and add it there; to move a part, set its
+  Offset. An
+  assembly can't go inside another yet, nor a sketch or a surface be a part.
+
+There are no joints yet: a part stays where its Offset and Angle put it, and doesn't follow another part unless they
+share a number. See [what Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/#joints-and-motion).

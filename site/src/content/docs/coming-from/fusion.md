@@ -90,11 +90,10 @@ it matched. A few to know:
 
 [What Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/) has the whole list, with why and when for each.
 
-Swarf makes single parts for making. Several things Fusion does, it doesn't:
+Swarf is for designing things you'll 3D print, cut or machine. Several things Fusion does, it doesn't:
 
-- **Assemblies and joints.** Parts can be placed against each other (**Place against**: on a face, flush, axes in
-  line) and checked for overlaps (**Check fit**), but there are no components that move against each other, and no
-  motion. Assemblies are planned.
+- **Joints.** Parts can be [put together in an assembly](/swarf/how-to/put-parts-together/), each by an offset and a turn,
+  and checked for overlaps (**Check fit**), but no component moves against another. Joints are planned.
 - **2D drawings** with views and dimensions for a workshop. Swarf exports outlines for a laser as SVG or DXF, but not
   drawings.
 - **Sheet metal:** no flanges, bends or flat patterns.

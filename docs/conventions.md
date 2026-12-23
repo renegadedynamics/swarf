@@ -152,7 +152,9 @@ proved** (CI's "Rebuilt with a changed Kerf" follows the README: Kerf packed at 
 the web app's build published AOT against it, checked and started). The desktop keeps Kerf's assemblies as separate
 files. Local builds and pull requests stay interpreted (quicker to build); CI builds AOT on `main` and the release
 branches, and every deploy. It was: the browser ships only as the interpreted build, in which Kerf's assemblies stay
-separate files, until the owner decides on AOT (if and when it runs). The text as first proposed follows. This matches
+separate files, until the owner decides on AOT (if and when it runs). *Changed* (owner, 23 December 2026): `/basic/` ships interpreted again, as two
+builds compiled ahead of time are over the web host's 250 MB ([web-app.md](web-app.md), "Risks"); it works out models four to
+five times more slowly, for the few browsers that can't run the full one. The text as first proposed follows. This matches
 Kerf.Modeling. Note that Kerf.Kernel is LGPL 2.1 with Open
 CASCADE's exception, which allows linking provided users can replace the library. On the desktop, Kerf's assemblies are
 separate files, so that holds. In the browser, ahead-of-time (AOT) compilation merges everything into one WebAssembly
@@ -7446,6 +7448,49 @@ translation of it.
   language is chosen and in About Swarf) until a native speaker has reviewed that language, when the mark comes off.
 - *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
   blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own. *Changed* (*settled*, owner, 6 December 2026, the conventions triage's choice 9 (b), with his note on languages the same day; not yet built, and done last before 1.0 as above): **a string missing from a language is shown in English, never blank, and a release build fails on any string missing**, where a list would let one ship. **The language follows the system's**, and can be changed on its own. **Kerf's messages are in the language Swarf runs in:** Swarf hands its language to Kerf, so Kerf never takes one from the machine (Kerf's own rule, 24 November 2026), and Swarf's English is British, so Kerf's messages in Swarf are in British English too. **Kerf and Swarf support the same languages**, English and the ten above: a release check fails where either supports a language the other doesn't, or Kerf lacks a string Swarf can show. Kerf's half is done last before 1.0, beside Swarf's.
+
+**C33. An assembly holds shapes in their places, and is a kind of value of its own.** *Proposed* (23 December 2026,
+`feat/assembly-node`, step 16 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
+
+- **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`) and numbers and nothing
+  else; a Part goes nowhere else. The reader, a paste, a move, a group and the assistants' tools keep to one rule
+  (`Flow.Misplaced`).
+- **What a new node works on is decided in one place,** `WorksOn` in `Kerf.Swarf.State`, for every operation and every way of adding one. A
+  part selected, or a pick on one, means that part's shape: the node goes after the step that makes it, and works on nothing else. Where no
+  one step makes it (a loop, a list, a function), or it is an item of a written list, where a step after it would be one more item, or it is
+  suppressed, failed or still being worked out, or the operation doesn't take it, nothing is added and the reason is said. It is never given the nearest shape
+  instead, which is as likely another part's. A sweep of the registry holds every operation to it (`AssemblyAddTests`).
+- **With the assembly selected, or nothing selected and an assembly the model,** a new shape, sketch, import or paste goes just above the
+  assembly and nothing is said of it, so the assembly stays the model and can place it (ruled 23 December 2026). An operation that needs
+  a shape is refused: select a part, or its shape. Of several assemblies it is the one that is the model. A copied part, and any numbers copied with it, pasted with
+  the assembly selected go in it. Lists are as they were. An assistant that names the place (`after`) or the shape is taken at its word.
+- **A part names a shape and says where it goes:** turned by Angle about Axis, then moved by Offset, so with neither it is where it was
+  drawn, and is that very shape, not a copy. The shape is a solid or a mesh. A solid of several bodies is one part.
+- **A part works out its own place,** and the assembly gathers the parts. Moving one part works out and draws that part alone.
+- **The assembly is a new kind, Assembly,** and a part's value another, Placed, which only its assembly takes. Every operation
+  refuses an assembly by name, in one place (`Parameter.RefusesAssembly`, `swarf.assembly-not-taken`), with what to do instead; a
+  list or group holding one is refused or taken as the assembly itself is. A sweep of the registry holds every operation to it. An
+  assembly in an assembly waits for step 19.
+- **The model's end counts it** (C27), as a solid does: an assembly after its shapes is the model, and they aren't written beside it.
+- **One part at most is grounded,** by its own input; two are an error (`swarf.two-grounded`). Where none says so it is the first. A
+  grounded part that is suppressed leaves nothing grounded, and the row says why; one that is deleted leaves the first part left.
+- **A suppressed part, or a part whose shape is, is left out and named.** One that fails fails the assembly, as a list's item does.
+- **Each part is one item in the view,** by its name, in one colour for each different shape, or its own Custom colour. The files
+  carry the same colours.
+- **What is picked on a part is made on its shape,** so on every part of that shape, and the panel says so first. Where no one node
+  makes the shape (a loop, a list, a function) it is refused in words. A measurement is of the part where it stands.
+- **Quiet mistakes warn:** two parts of one shape in one place (`swarf.parts-in-one-place`), and a part whose shape a later step has changed
+  (`swarf.part-shape-changed`), which offers the later one. The second is silent where a later version is itself a part of
+  the assembly, and for a step that only used the shape to make something else. An If, a Switch or a loop that works on the shape counts as a
+  step that may have changed it. Parts that coincide only because their shape is symmetrical (a pin turned end for end where another
+  stands) aren't warned of: Check fit finds them, and step 18 will.
+- **Files:** a STEP keeps the tree, names, colours and places; a 3MF and a glTF an object for each part; an STL and a BREP the shapes in place, saying the
+  names are lost (`swarf.export-parts-lost`). **A STEP names a shape, not each placing,** so parts of one shape and colour take the shape's name, and no two things
+  in the file share one, the bodies of a part of several among them; the export names the parts (`swarf.export-step-names`). An assembly is never turned for the bed. A list
+  holding one isn't exported (`swarf.export-assembly-in-list`). The C# builds Kerf's `Assembly`.
+- **The print checks refuse an assembly** (`swarf.print-assembly`): its parts are printed apart. **Check fit** takes its parts as bodies, by name.
+- **What isn't known is said:** its Volume is its parts' added up, so an overlap counts twice, and the inspector says clashes
+  aren't checked.
 
 ## The viewer
 

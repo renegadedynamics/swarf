@@ -95,6 +95,13 @@ public enum ValueKind
 
     /// <summary>A reference image (<see cref="PictureValue"/>): a picture on a plane to draw over, never part of the model.</summary>
     Picture,
+
+    /// <summary>An assembly (<see cref="AssemblyValue"/>): parts, each a shape in its place. Shown, exported and checked for fit;
+    /// refused by name by everything that works on a solid.</summary>
+    Assembly,
+
+    /// <summary>One part of an assembly (<see cref="PlacedValue"/>), as its Part node gives it: it goes in its assembly only.</summary>
+    Placed,
 }
 
 public sealed record NumberValue(double Number, Dimension Dimension) : Value
@@ -304,6 +311,9 @@ public sealed record NutPlace((double X, double Y, double Z) Origin, (double X, 
 
     /// <summary>The nut's own thickness (a thin nut's where the trap is for one).</summary>
     public double Thickness { get; init; }
+
+    /// <summary>The same trap in a part put somewhere else (a part of an assembly).</summary>
+    public NutPlace Moved(Operations.RigidTransform by) => this with { Origin = by.Apply(Origin), Axis = by.Direction(Axis), Corner = by.Direction(Corner) };
 }
 
 public sealed record PartValue(Part Part) : Value

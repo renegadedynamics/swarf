@@ -18,6 +18,8 @@ public static class ModelEnd
     public static bool HoldsPart(Value? value) => value switch
     {
         PartValue or MeshValue => true,
+        // An assembly is the model once it has a part in it; an empty one never hides what is above it.
+        AssemblyValue assembly => assembly.Parts.Count > 0,
         OffValue { Passed: { } passed } => HoldsPart(passed),
         ListValue list => list.Items.Any(HoldsPart),
         GroupValue group => HoldsPart(group.Shape),
@@ -196,7 +198,7 @@ public static class ModelEnd
                     After(node, at, count.Value - 1, count.Value);
                 }
             }
-            else if (registry.Find(node.Operation) is { } op && Flow.HasBlocks(op) && op.Id != Flow.Sketch)
+            else if (registry.Find(node.Operation) is { } op && Flow.HasBlocks(op) && op.Id is not (Flow.Sketch or Flow.Assembly))
             {
                 foreach (var block in node.Blocks.Where(b => b.Name != "condition"))
                 {
