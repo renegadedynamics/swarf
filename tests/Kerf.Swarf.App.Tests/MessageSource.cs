@@ -35,6 +35,10 @@ internal sealed partial class MessageSource
     // Text that is what it was but for its ends or its case.
     private static readonly HashSet<string> Passes = ["Trim", "TrimEnd", "TrimStart", "ToString", "Insert", "Replace", "Concat", "Join"];
 
+    // What every reading is compiled with, read once.
+    private static readonly List<MetadataReference> Others = [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
+        .Where(p => !Path.GetFileName(p).StartsWith("Kerf.Swarf.", StringComparison.Ordinal)).Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))];
+
     private readonly Dictionary<SyntaxTree, Compilation> _of = [];
     private readonly Dictionary<SyntaxTree, SemanticModel> _models = [];
     private readonly Dictionary<string, List<ExpressionSyntax>> _given = [];
@@ -46,8 +50,6 @@ internal sealed partial class MessageSource
     /// <summary>Projects in the order they build, each with its files.</summary>
     internal MessageSource(IEnumerable<(string Project, IEnumerable<(string File, string Text)> Files)> projects)
     {
-        var others = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Where(p => !Path.GetFileName(p).StartsWith("Kerf.Swarf.", StringComparison.Ordinal)).Select(p => (MetadataReference)MetadataReference.CreateFromFile(p)).ToList();
         var made = new List<Compilation>();
         var every = projects.ToList();
         var usings = CSharpSyntaxTree.ParseText("global using System; global using System.IO; global using System.Linq; global using System.Collections.Generic; global using System.Net.Http; " +
@@ -55,7 +57,7 @@ internal sealed partial class MessageSource
         foreach (var (project, files) in every)
         {
             var trees = files.Select(f => CSharpSyntaxTree.ParseText(f.Text, path: f.File)).ToList();
-            var compiled = CSharpCompilation.Create($"Kerf.Swarf.{project}", [.. trees, usings], [.. others, .. made.Select(m => m.ToMetadataReference())],
+            var compiled = CSharpCompilation.Create($"Kerf.Swarf.{project}", [.. trees, usings], [.. Others, .. made.Select(m => m.ToMetadataReference())],
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
             made.Add(compiled);
             foreach (var tree in trees)

@@ -13,6 +13,7 @@ namespace Kerf.Swarf.App.Tests;
 /// checked as they are made and as they are shown (LengthsCarried.cs). It is here, not in Core's tests, as only these have
 /// everything Swarf's projects are compiled with.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(60, "All of Swarf's source compiled and read with its types: 16 s alone, up to 60 s on a loaded machine (23 December 2026).")]
 public sealed class LengthsInSourceTests(ITestOutputHelper output)
 {
     private const string Drawing = "a sketch's text, in millimetres as a drawing is",

@@ -1576,10 +1576,10 @@ hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed.
 row geometry.pattern-line: error swarf.whole-number "row's count must be a whole number from 1 to 1000, what it copies included; it is 2.5." try "" detail "" cause #2 where []
 results for 3 nodes
 == kept 4/problems/pattern-on-itself.swarf: sketch 1
-sketch: error swarf.pattern-same "row: row's copy 1 lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than a thousandth of a millimetre (the drawing's own precision)." try "" detail "" cause  where []
+sketch: error swarf.pattern-same "row: row's copy 1 lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than 0.001 mm (the drawing's own precision)." try "" detail "" cause  where []
 hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
 - constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
-row geometry.pattern-line: error swarf.pattern-same "row's copy 1 lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than a thousandth of a millimetre (the drawing's own precision)." try "" detail "" cause #2 where []
+row geometry.pattern-line: error swarf.pattern-same "row's copy 1 lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than 0.001 mm (the drawing's own precision)." try "" detail "" cause #2 where []
 results for 3 nodes
 == kept 4/problems/pattern-turned-about-its-own-centre.swarf: sketch 1
 sketch: error swarf.pattern-same "ring: ring's copy 1 lands on what it copies (it is turned about its own centre, or not turned), so the copies would lie on top of one another: turn it about a point away from its middle, or give it an angle." try "" detail "" cause  where []
