@@ -40,11 +40,16 @@ public sealed record PrintWayUp(Vector3 Down)
 
     /// <summary>In words: "as drawn, its Z up", or "on the face chosen for the bed (its outward normal (0, −1, 0))".</summary>
     public string Said => !Turned ? "as drawn, its Z up"
+        : FaceHidden ? $"with the face chosen for the bed down (it faces {Describe(Down)} in the model), though that face is on a body hidden in the view"
         : Above > PrintGeometry.OnBed ? $"printed with the face chosen for the bed downwards (it faces {Describe(Down)} in the model), though it doesn't touch the bed: the part rests on what lies lower, {NumberValue.Format(Math.Round(Above, 2))} mm below it"
         : $"with the face chosen for the bed down (it faces {Describe(Down)} in the model)";
 
     /// <summary>How far the face chosen stands above where the part rests on the bed, in millimetres: 0 where it is on it.</summary>
     public double Above { get; init; }
+
+    /// <summary>Whether the face chosen is on a solid that is hidden, so it isn't in the file or the checks: the part goes the
+    /// same way up, resting on what is shown.</summary>
+    public bool FaceHidden { get; init; }
 
     /// <summary>"−Y" for an axis, "(0.71, 0, −0.71)" for any other direction.</summary>
     public static string Describe(Vector3 d)
@@ -99,14 +104,15 @@ public static class PrintFace
 
     /// <summary>Which way up the printed part goes (<see cref="Of(AppState)"/>), for a given node's shape, with what Kerf
     /// warned in working it out (<see cref="PrintWayUp.Warnings"/>).</summary>
-    public static PrintWayUp Of(AppState s, NodeId node, ModelShape shape)
+    /// <param name="shown">The solids of the shape that are printed, a hidden one left out: only they rest on the bed. Null for all.</param>
+    public static PrintWayUp Of(AppState s, NodeId node, ModelShape shape, IReadOnlyList<Kerf.Topology.Shape>? shown = null)
     {
         // Every box, turn and face found here is Kerf's measuring, outside any node: taken, so its warnings are said.
-        var taken = KerfWarnings.Taken(() => Finding(s, node, shape));
+        var taken = KerfWarnings.Taken(() => Finding(s, node, shape, shown));
         return taken.Warnings.Count == 0 ? taken.Value : taken.Value with { Warnings = KerfWarnings.Said(taken.Warnings, "measure", "print orientation") };
     }
 
-    private static PrintWayUp Finding(AppState s, NodeId node, ModelShape shape)
+    private static PrintWayUp Finding(AppState s, NodeId node, ModelShape shape, IReadOnlyList<Kerf.Topology.Shape>? shown)
     {
         var print = s.Graph.Settings.Print;
         if (print.Face is not { } face)
@@ -195,14 +201,16 @@ public static class PrintFace
         // How far the face stands above where the part rests needs the part's box (C32): where Kerf can't bound it, the part
         // isn't turned onto the face, as where it lies on the bed then can't be known; said, never a figure 1e100 below it.
         // The part is its solids: a sketch or a curve beside them in a list isn't what rests on the bed, however low it is.
-        var solids = shape.Solids();
+        // Nor is a hidden solid: it isn't written.
+        IReadOnlyList<Kerf.Topology.Shape> solids = shown ?? [.. shape.Solids().Select(x => (Kerf.Topology.Shape)x)];
+        var hidden = shown is not null && !shown.Any(x => new Part(x).Faces().Any(f => f.IsSame(found)));
         var (above, why) = Above(solids.Count == 0 ? shape : new Part(solids), found);
         if (above is null)
         {
             return PrintWayUp.AsDrawn with { Doubt = $"The part can't be turned onto the face chosen for the bed: {why}" };
         }
 
-        return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index, Above = above.Value };
+        return new PrintWayUp(Vector3.Normalize(new Vector3((float)n.X, (float)n.Y, (float)n.Z))) { Face = index, Above = hidden ? 0 : above.Value, FaceHidden = hidden };
     }
 
     // How far a flat face stands above the lowest point of the part, the way up it puts the part: both turned by the one

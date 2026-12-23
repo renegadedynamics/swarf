@@ -290,7 +290,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
             return Unmoved(now, old, places) || InPlace(now, old, places) ? null : unsure;
         }
 
-        if (Unmoved(now, old, places) && !(run.Numbered && other && TurnedOnto(now, run.At, other)))
+        // Given no start, the rule goes by place, so a curve just where it was is the same, whichever of the part's corners are there now.
+        if (Unmoved(now, old, places) && !(now._given && run.Numbered && other && TurnedOnto(now, run.At, other)))
         {
             return null;
         }
@@ -324,7 +325,7 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
         var most = one ? length / 16 : On[0].Part == 0 && now.On[0].Part == 0 ? Frames.Fine : Math.Min(length / 100, course.Lengths[run.At[On[0].Edge]] / 4);
         var moved = !now._placed && Math.Min(start, length - start) > most; // a point goes where the maker put it
         unsure = now._given && !moved && other ? way : unsure; // the corner picked, by its edges: only its way is in doubt
-        if (Unmoved(now, old, places) && !(run.Numbered && (moved || other) && TurnedOnto(now, run.At, other)))
+        if (Unmoved(now, old, places) && !(now._given && run.Numbered && (moved || other) && TurnedOnto(now, run.At, other)))
         {
             return over ? unsure : null;
         }

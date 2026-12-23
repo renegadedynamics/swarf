@@ -161,6 +161,13 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **A menu stays open.** One opened by a right-click on a node, or with Shift+F10, closed by itself when a volume or a result
   arrived a moment later.
 - **Every closed path takes regions metres across.** Kerf couldn't settle on a point inside one, and the node failed.
+- **Claude Desktop and Claude Code find a Swarf opened after them.** They looked once, for half a second, as they started, and
+  from then on said Swarf wasn't open. They look again whenever a tool needs the open graph.
+- **What an export says it rests on is what is in the file.** A hidden body no longer counts as lower than the face put on the bed,
+  in the message, the Print panel or the print checks, and a face on a hidden body is said to be hidden.
+- **A list of nothing but points** is refused for a STEP as what it is ("2 points and nothing else"), not as empty.
+- **A STEP holds an imported mesh as often as it is shown.** One listed twice, or listed beside itself, was written once, unsaid.
+- **A half turn or a mirror that puts an outline back exactly** says nothing of a curve given no start, as the curve is where it was.
 
 ## 0.12.0 (not yet released)
 

@@ -109,6 +109,13 @@ public sealed class SpaceStartSweepTests
         return (at, Along((at + 1) % n) > Along((at + n - 1) % n));
     }
 
+    // The loop's corners from where the curve starts, the way it goes.
+    private static Point3D[] Round(Made made, Value value)
+    {
+        var ((at, forward), n) = (Start(made, value), made.Corners.Length);
+        return [.. Enumerable.Range(0, n).Select(k => made.Corners[(at + (forward ? k : n - k)) % n])];
+    }
+
     private static Graph Graphed(Made made)
     {
         var last = made.Nodes[^1];
@@ -148,7 +155,7 @@ public sealed class SpaceStartSweepTests
     private static async Task Sweep(int edits, double harmless, Func<Random, (Made Was, Made Now)> make)
     {
         var random = new Random(20261222);
-        var (moved, still, warned, stated) = (0, 0, 0, 0);
+        var (moved, still, warned, stated, back) = (0, 0, 0, 0, 0);
         var silent = new List<string>();
         for (var k = 0; k < edits; k++)
         {
@@ -161,6 +168,15 @@ public sealed class SpaceStartSweepTests
                 still++;
                 warned += says ? 1 : 0;
                 Assert.False(States(after), $"It starts where it did, and yet: {string.Join("; ", after.Warnings.Select(w => w.Message))}");
+                continue;
+            }
+
+            // Turned onto itself: another of the part's corners is there now, but the curve given no start is the same curve, to a
+            // millionth, from the same place and the same way round. Nothing made along it differs, so nothing is said.
+            if (Round(was, before).Zip(Round(now, after), (a, b) => a.DistanceTo(b)).Max() < 1e-6)
+            {
+                back++;
+                Assert.False(says, $"It is just where it was, and yet: {string.Join("; ", after.Warnings.Select(w => w.Message))}");
                 continue;
             }
 
@@ -177,7 +193,7 @@ public sealed class SpaceStartSweepTests
             }
         }
 
-        TestContext.Current.TestOutputHelper?.WriteLine($"{edits} edits: {moved} moved the start, {silent.Count} of them silent, {stated} stated and {moved - stated - silent.Count} \"can't be told\"; {still} didn't, {warned} of them \"can't be told\", none stated.");
+        TestContext.Current.TestOutputHelper?.WriteLine($"{edits} edits: {moved} moved the start, {silent.Count} of them silent, {stated} stated and {moved - stated - silent.Count} \"can't be told\"; {back} were put back exactly; {still} didn't, {warned} of them \"can't be told\", none stated.");
         Assert.True(silent.Count == 0, $"{silent.Count} of {moved} moved without a word: {string.Join("; ", silent.Take(5))}");
         Assert.True(moved > edits / 20, $"Only {moved} of {edits} edits moved the start, so they try nothing.");
         Assert.True(warned <= harmless * still, $"{warned} of {still} edits that moved nothing were said.");
@@ -401,11 +417,11 @@ public sealed class SpaceStartSweepTests
                 var resized = await Said(Longer(With(settled)));
                 Assert.All(resized, w => Assert.True(w.Length == 0 || w.Contains("can't be told", StringComparison.Ordinal), w));
                 words.Add($"{feature} at {x} in {length} by {width}, resized: {string.Join(" / ", resized.Select(w => w.Length == 0 ? "nothing" : "can't be told"))}");
-                // A plate that has it already, remembered so and turned by half: another corner, and said.
+                // Turned by half, with it or before it, the outline is just where it was, and so is where it starts, by the rule: nothing is
+                // said, though another of the part's corners is there now (owner, 22 December 2026: a curve given a Start says it).
                 var had = await Filled(With(Linked([.. nodes, wall, stood, .. takers])));
-                Assert.NotEqual("", (await Said(Half(had)))[0]);
-                // Turned by half it starts at the opposite corner, which is said; then the feature, and all lies as it did when accepted.
-                Assert.NotEqual("", (await Said(Half(settled)))[0]);
+                Assert.Equal("", (await Said(Half(had)))[0]);
+                Assert.Equal("", (await Said(Half(settled)))[0]);
                 var drilled = await Said(With(Half(settled)));
 Assert.Equal("", drilled[0]);
                 // Made longer too, it is no longer what was remembered, and is said again.

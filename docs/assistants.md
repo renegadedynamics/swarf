@@ -101,7 +101,8 @@ the maker can see at a glance what to look over:
 - **The desktop app listens on a local pipe** (a named pipe on Windows, a Unix socket elsewhere), for this user only.
 - **`swarf mcp`** is an MCP server over standard input and output, which is how Claude Desktop starts local servers.
   It passes calls to the running Swarf through the pipe, or, if none is running, works on a file as the command line
-  does. Claude Code can use it the same way.
+  does. Claude Code can use it the same way. A Swarf opened after it is found at the next call that needs the open graph
+  (*proposed*, 23 December 2026, C21).
 - **What the maker sees:** Claude's edits appear in the sheet as they happen, each one undoable. A small banner shows
   that an assistant is connected, with a button to disconnect. The assistant can also read what the maker has
   selected and picked, so "fillet these edges" works.
