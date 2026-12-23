@@ -10056,6 +10056,27 @@ rail.**
   refused with it in words; so is carrying on curvature with rails.
 - **An input can need two choices at once** (`UsedWhen.And`), as Start needs both a loft with curved sides and open ends.
 
+*Proposed* (23 December 2026, step 12d of docs/kerf-features.md): **what a loft did.**
+
+- **A Loft's result, and a Surface loft's, says what it did** (`LoftFound`, by `PartValue.Figures` and `SurfaceValue.Figures`, as a
+  Sweep's does), on that node alone and in the document's unit; the assistants and the command line say the same. It is of the loft as it was
+  made, before it was joined to or cut from anything. No result, file or exported program changes for it.
+- **Bulge:** how far it goes past the two sections it is between, seen along the line from the middle of one to the middle of the other,
+  and between which. A dip inside them counts as much. **Swarf measures it on the solid.** Kerf 0.12.1's own figure is a share of a size its report
+  doesn't state, it changes with where the loft starts round (an L that strays 5.93 mm reads 5.65), and it is 0 for a loft a rail draws
+  8.5 mm out. Left out where it has no one meaning, or can't be measured all the way: a Straight loft, a ring, and sections that aren't parallel.
+- **Twist:** the most any two sections turn, and which. Kerf's figure is the outline's alone, and reads 0 where a hole turns 40°
+  inside an outline that doesn't, so the holes are measured from their joined corners, and one that turns further is said to be a hole's.
+- **At the start, At the end:** the most its sides lean from square to the section, by Kerf's figure, which agrees with the solid's to about
+  0.3°, so it says "up to about". None at a point, in a ring, or where a surface's section has no one plane.
+- **Rails** gives the distance Swarf proved the sides keep within, one for them all; **Tightest bend** the centreline's tightest radius and how
+  far the loft reaches towards its inside.
+- **The joins are drawn over the selected loft:** a violet line along each edge its sides meet along, with a dot where it passes each section, and
+  a line in the legend. They are the solid's own edges, not Kerf's list of joins, which leaves out every line to a point and most of
+  those from a square to a circle. They show through the solid, as a hole's are inside it; a section view cuts them; what is hovered or picked is drawn over them.
+- **Only over the loft's own shape:** never on a later step's, whose moves and cuts they don't have, nor while sketching, picking, or with a body hidden.
+  Over 100 lines none are drawn, and the legend says how many there are.
+
 *Settled* (owner, 23 December 2026; proposed 22 December 2026, step 13 of docs/kerf-features.md; the kind, what takes one and STEP are the owner's choices of
 21 December 2026): **a surface is a kind of value of its own.**
 
