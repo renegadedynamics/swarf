@@ -7510,15 +7510,23 @@ translation of it.
 - **Zero from** is the part's own X, Y or Z laid flat across the way it points, or an edge or a flat face of the part. It turns smoothly as the shape does, where the rule for a
   face's X jumps. Within 5° of the way it points it is an error naming the one to use (`swarf.frame-zero`).
 - *Written for any input that turns something about a line,* and used by none yet: whether they are all to keep their way is the owner's to say.
-- **It remembers** where it was and which way it pointed (C14), and says when an edit has moved it on its part with nothing else to show for it:
-  its Z or X turned by more than 5°; the face or edge it is the middle or an end of cut short (a rebate, a countersink, a chamfer); or its
-  part turned round, turned over or mirrored where it is drawn, and the frame not with it. A hole moved, or a part made longer, is followed and nothing is said.
-- **How a turned part is told.** With the frame are kept the length of the shape's edges and how far their middles spread, which are the same however it is turned,
-  and how they lie about the frame, which isn't. If only the second has changed the part was turned under the frame, by whatever angle. If the shape has changed as well, only a quarter or
-  half turn or a mirroring can be told, by which side the middle of its edges leans to and by the box's sizes, so what it says is "may".
-- **What it can't tell, it doesn't say:** a part that looks the same turned over, or whose edges balance as if it did; and one turned by some angle between
-  after its shape was changed too. A hole or a boss added on the lighter side of a part may be taken for a turn: remembering the frame
-  settles it, and what is remembered is then up to date.
+- **It remembers** where it was and which way it pointed (C14), and up to 40 of the part's own **places** (`FrameMemory`): its corners, the centres of its round edges, its balls and
+  its cones' tips, each with its size, how it looks from outside, which way round it was made, and whether it is of what was picked.
+- **What it says comes of one question:** which motion puts those places where the part has them now? It says so when
+  - its Z or X has turned on the part by more than 5°;
+  - a turn or a mirroring puts more of them back than every way of leaving the part unturned: the part was turned under its frame, and it says how, as "as if", since places are
+    all it goes by. A motion that puts every place back is no change, and nothing is said;
+  - what is picked now is where another thing was, or the like of what was picked is still where that was: the frame has gone to another hole, face or edge;
+  - the face or edge it is the middle or an end of was cut short (a rebate, a countersink, a chamfer).
+
+  A hole moved, resized or added, or a part made longer, is followed and nothing is said.
+- **How a thing was made decides only where places can't.** A plate whose one hole goes from one side to the other looks just as one turned half round does. A circle starts, and an edge runs, the way
+  it was made, and a turn turns that as well while a move doesn't. So a moved hole is quiet and a turned plate is said. The frame itself never goes by how anything was made.
+- **What it can't tell.** A turn that leaves the part looking as it did needs no word. A turn under 0.1° isn't told from rounding. An edit that leaves the part looking turned is said
+  as one: length and width swapped, or a step taken to the other end and the part made wider at once. A part with more than 40 places is remembered by those of the pick, the nearest like
+  it, the outline's and the rarest, so a change that shows only in the others isn't noticed.
+- **A warning about the part stands until it is answered** (`Operation.Answers`): another pick, or remembering the frame. Changing Zero from, Points or Where while it warns keeps what was
+  remembered. Its kind is a frame's own (`"part-frame"` in a file), and a memory of another kind is refused by name.
 - **The view** marks a frame on its part, where that is: a ball at its place, a long arrow the way it points and a short one along its X.
 - *Known:* C14's own check tells a circle or a round face by a point at its seam, so turning the cutter of a hole warns that the selection has changed, though the frame
   hasn't. It is a false alarm, and an old one.

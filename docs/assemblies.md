@@ -58,6 +58,8 @@ The field has settled on joints with set freedoms, which is what's agreed.
 - **A frame is a node of its own,** beside the parts, so two joints can share one and it can be named, looked at and mended by itself.
 - **A corner is an edge's end.** Picking a vertex isn't kept: no selector is of one.
 - **It has no flip.** Which way it points is said outright, by a way of the part as drawn, so nothing depends on how the shape was made.
+- **It remembers some of the part's own places** (corners, the centres of round edges), not a summary of its shape: by a middle and a spread, a hole moved
+  to the other side read as a part turned round, and a frame that went to another hole when its own was deleted said nothing.
 - **Only its place and its ways are checked yet.** Nothing in an assembly is held by a frame, so its warnings are its own and the
   assembly doesn't repeat them. When joints come, they must.
 
