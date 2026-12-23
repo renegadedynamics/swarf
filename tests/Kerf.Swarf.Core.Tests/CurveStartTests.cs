@@ -280,6 +280,30 @@ public sealed class CurveStartTests
         await Refused("swarf.start-off-curve", "one of its ends", line, OfEdges(Ref(line), Vector(102, 0, 0)));
     }
 
+    // Inside a shallow corner each side has a place as near, a hair apart: the corner between them, never "two places".
+    [Theory]
+    [InlineData(360, 49.5)]
+    [InlineData(72, 49.9)]
+    [InlineData(36, 49.5)]
+    public async Task A_point_just_inside_a_shallow_corner_starts_at_it(int sides, double x)
+    {
+        var loop = Loop([.. Enumerable.Range(0, sides).Select(k => (50 * Math.Cos(Math.Tau * k / sides), 50 * Math.Sin(Math.Tau * k / sides), 0.0))]);
+        var value = await Last(loop, OfEdges(Ref(loop), Vector(x, 0, 0)));
+        Near(new Point3D(50, 0, 0), Curve(value).Start);
+        Assert.Equal((sides, "swarf.start-moved"), (Curve(value).Segments.Count, Assert.Single(value.Warnings).Code));
+    }
+
+    [Fact]
+    public async Task Near_a_place_the_curve_passes_twice_says_so_and_a_coil_is_as_wide_as_it_is()
+    {
+        var crossed = Loop((-50, -20, 0), (50, 20, 0), (50, -20, 0), (-50, 20, 0));
+        await Refused("swarf.start-unclear", "more than once", crossed, OfEdges(Ref(crossed), Vector(0, 0, 0.3)));
+        // 64 turns: looked at 64 times evenly, it is all on one side. 0.728 mm is less than a hundredth of its 100 mm.
+        var coil = Node("curve.helix", ("diameter", Mm(100)), ("pitch", Mm(0.5)), ("height", Mm(32)));
+        var end = Curve(await Last(coil)).End;
+        Assert.Equal("swarf.start-moved", Assert.Single((await Last(coil, OfEdges(Ref(coil), Vector(end.X + 0.728, end.Y, end.Z)))).Warnings).Code);
+    }
+
     [Fact]
     public async Task A_place_the_curve_passes_twice_is_refused_and_two_curves_meeting_there_are_not()
     {

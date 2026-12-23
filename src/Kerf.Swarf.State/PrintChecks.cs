@@ -177,13 +177,15 @@ public static class PrintChecks
         // An imported mesh beside the solids (a list's STL) is exported with them, but checked as a mesh is alone: not
         // at all, said by name, with the bed's fit, which is measured on what is checked. Only meshes: refused, as one is.
         var meshItems = all.Where(i => MeshValue.IsMesh(i.Shape)).ToList();
-        // A surface beside the solids is left out, by name, as it is of the STL or 3MF the checks are for (owner, 23 December 2026).
+        // A surface beside the solids is left out, by name, as it is of the STL or 3MF the checks are for (owner, 23 December 2026);
+        // and so, alike, is a sketch or a curve.
         var thinItems = all.Where(i => SurfaceValue.IsSurface(i.Shape)).ToList();
-        var items = all.Where(i => !MeshValue.IsMesh(i.Shape) && !SurfaceValue.IsSurface(i.Shape)).ToList();
+        var items = all.Where(i => i.Shape is Part && !MeshValue.IsMesh(i.Shape) && !SurfaceValue.IsSurface(i.Shape)).ToList();
+        var drawnItems = all.Except(meshItems).Except(thinItems).Except(items).ToList();
         string Named(ShownItem i) => i.Node is { } n && s.Graph.Find(n) is not null ? Telling.Name(s.Graph, n) : i.Id;
-        if (meshItems.Count > 0 && items.Count == 0 && thinItems.Count == 0)
+        if (meshItems.Count > 0 && items.Count == 0)
         {
-            throw new PrintCheckException($"{what} is imported meshes only ({string.Join(", ", meshItems.Select(Named))}), and Swarf checks overhangs and walls on solids: they are measured " +
+            throw new PrintCheckException($"{what} {(thinItems.Count + drawnItems.Count == 0 ? "is imported meshes only" : "has no solid but imported meshes")} ({string.Join(", ", meshItems.Select(Named))}), and Swarf checks overhangs and walls on solids: they are measured " +
                                           "from the true surface. Mesh to solid makes a closed mesh one; or check it in the slicer.", "swarf.print-mesh");
         }
 
@@ -202,11 +204,11 @@ public static class PrintChecks
             throw new ShapeExportException($"{what} has no solid to print or check: {string.Join(", ", thin)} {(thin.Count == 1 ? "is a surface, which has" : "are surfaces, which have")} no thickness.",
                                            ShapeExport.SurfaceNotWritten)
             {
-                Try = "Thicken it to make a solid of it.",
+                Try = thin.Count == 1 ? "Thicken it to make a solid of it." : "Thicken them to make solids of them.",
             };
         }
 
-        if (items.Any(i => i.Shape is not Part))
+        if (items.Count == 0)
         {
             // A sketch or curves: nothing to print, so nothing to check; an export would refuse the same.
             throw new ShapeExportException($"{what} is no solid, so there's nothing to print or check.", "swarf.export-not-a-solid");
@@ -240,7 +242,7 @@ public static class PrintChecks
 
         if (checkedItems.All(i => i.Bodies.Count == 0))
         {
-            throw new ShapeExportException($"Every {(thinItems.Count > 0 ? "solid" : "body")} of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden")
+            throw new ShapeExportException($"Every {(thinItems.Count + drawnItems.Count > 0 ? "solid" : "body")} of {ShapeExport.Lower(what)} is hidden in the view, so there's nothing to check.", "swarf.export-all-hidden")
             {
                 Try = "Show a body (its eye in the list of bodies, or Show all) and check again.",
             };
@@ -258,6 +260,13 @@ public static class PrintChecks
         {
             missed.Add($"{(thinShown.Count == 1 ? $"{thinShown[0]}, a surface, isn't" : $"{thinShown.Count} surfaces ({string.Join(", ", thinShown)}) aren't")} checked, " +
                        $"and an STL or a 3MF leaves {(thinShown.Count == 1 ? "it" : "them")} out: a surface has no thickness, so there's nothing of it to print. Thicken it to make a solid of it.");
+        }
+
+        var drawnShown = drawnItems.Where(i => !i.Shape.IsEmpty && !Exports.IsHidden(hidden, all, i, i.Shape.Shape)).Select(i => Named(i) + (i.Shape is Sketch ? ", a sketch" : ", a curve")).ToList();
+        if (drawnShown.Count > 0)
+        {
+            missed.Add(drawnShown.Count == 1 ? $"{drawnShown[0]}, isn't checked, and an STL or a 3MF leaves it out: only solids are printed."
+                : $"{drawnShown.Count} sketches and curves aren't checked ({string.Join("; ", drawnShown)}), and an STL or a 3MF leaves them out: only solids are printed.");
         }
 
         // A hidden mesh isn't exported either, so isn't said: only those the export writes.

@@ -1025,9 +1025,10 @@ public static class SpaceCurves
     }
 
     // The largest of a course's sizes along X, Y and Z, from points along it: near enough to say how far off it a point may be.
+    // The steps are a prime number, so that a coil of a round number of turns isn't looked at on one side alone.
     private static double Largest(Course course)
     {
-        var points = course.Stretches.SelectMany(s => s.Edge.AsCurve() is var c ? Enumerable.Range(0, 65).Select(i => c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * i / 64)) : []).ToList();
+        var points = course.Stretches.SelectMany(s => s.Edge.AsCurve() is var c ? Enumerable.Range(0, 98).Select(i => c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * i / 97)) : []).ToList();
         return new System.Func<Point3D, double>[] { p => p.X, p => p.Y, p => p.Z }.Max(along => points.Max(along) - points.Min(along));
     }
 
@@ -1048,7 +1049,23 @@ public static class SpaceCurves
             return null;
         }
 
-        if (places.Count > 1 && places[1].Off <= AsNear * best.Off)
+        var tied = places.Where(q => q.Off <= AsNear * best.Off).ToList();
+        double Between(double a, double b) => System.Math.Abs(a - b) is var d && course.Closed ? System.Math.Min(d, course.Length - d) : d;
+        if (course.Closed && tied.Count > 1 && tied.All(q => Between(q.Along, best.Along) <= best.Off))
+        {
+            // Just inside a shallow corner, as a many-sided loop's, each side has a place, and they are nearer one another than
+            // the point is to either: one place, and the corner between them is it.
+            var middle = course.Stretches.Select((s, k) => (course.DistanceTo(k, 0), At: s.Start)).Select(c => (Off: p.DistanceTo(c.At), Along: c.Item1, c.At)).MinBy(c => c.Off);
+            return (0, middle.Along, middle.At);
+        }
+
+        if (tied.Count > 1 && best.At.DistanceTo(places[1].At) <= close)
+        {
+            throw new Refused("swarf.start-unclear", $"The curve comes to {P(best.At)}, the nearest place to the Start, more than once, so where on it to start can't be told.",
+                "Start from a place it passes once.");
+        }
+
+        if (tied.Count > 1)
         {
             throw new Refused("swarf.start-unclear",
                 $"The Start, at {P(p)}, isn't on the curve, and is about as near two places on it: {P(best.At)}, {Apart(0, best.Off).B} mm away, and {P(places[1].At)}, {Apart(0, places[1].Off).B} mm away. So which is meant can't be told.",
