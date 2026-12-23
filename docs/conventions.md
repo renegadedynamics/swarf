@@ -9843,8 +9843,9 @@ starting point"): **a curve starts where the maker picks.**
   - within a millionth, and never less than 0.001 mm (figures typed to three places), it is on the curve, and a corner as near is
     the start;
   - up to a hundredth, it is moved to the nearest place on the curve, with a warning that says how far (`swarf.start-moved`);
-  - further, it is refused, as it is where two places are about equally near (the further no more than 1.25 times as far). An
-    open curve's nearest place is the nearer of its ends, as it starts nowhere else.
+  - further, it is refused, as it is where two places are about equally near (the further no more than 1.25 times as far). Two
+    nearer one another along the curve than the point is to them, as just inside a many-sided loop's corner, are one place: the
+    corner between them. An open curve's nearest place is the nearer of its ends, as it starts nowhere else.
 
   Edges picked must end on the curve to within 0.001 mm: they are the part's own, so one that is off is on another part.
 - **Part-way along is allowed on a closed curve, by a point only.** A circle has no corners, and Kerf 0.12.1 sweeps a loop cut
@@ -10124,7 +10125,7 @@ rail.**
   glTF, as Kerf writes its faces one-sided and it would vanish from behind (`swarf.export-surface`). Beside solids they leave it
   out and say so (`swarf.export-surface-left-out`). Turned for printing, what is beside the solids turns with them, and is said
   where it ends up below the bed (`swarf.export-beside-below-bed`). The print checks check the solids beside it and say it isn't
-  checked, as an STL leaves it out (*settled*, owner, 23 December 2026); alone it is refused. Check fit leaves it out, by name.
+  checked, as an STL leaves it out (*settled*, owner, 23 December 2026), and they do the same beside a sketch or a curve; alone it is refused. Check fit leaves it out, by name.
 - **It isn't the model's end** (C17), as a sketch isn't: the last solid is.
 - **A file of surfaces alone is still refused on import,** saying what it holds. An import that gives a surface needs a node
   whose kind doesn't follow its file, so it isn't built.
