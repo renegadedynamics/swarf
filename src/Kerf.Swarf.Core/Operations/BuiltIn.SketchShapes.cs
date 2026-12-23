@@ -91,7 +91,7 @@ public static partial class BuiltIn
         Output = ValueKind.Sketch,
         Chain = Chain.Leads("sketch", carriesOn: "sketch"),
         Evaluate = i => Shaped(i, "sketch", (sketch, frame) => SketchShapes.Hull(sketch, frame)),
-        Export = e => $"SketchShapes.Hull({e["sketch"]}, {e.Frame("sketch") ?? "null"})",
+        Export = e => $"SketchShapes.Hull({e["sketch"]}, {e.FrameKept("sketch")})",
     };
 
     private static Operation LineToShape() => new()
@@ -124,7 +124,7 @@ public static partial class BuiltIn
             });
             return made is SketchValue ? made with { Warnings = [.. warnings.Select(w => new Notice(w.Code, w.Said) { Try = w.Try })] } : made;
         },
-        Export = e => $"SketchShapes.Widened({e["sketch"]}, {e.Frame("sketch") ?? "null"}, {e["width"]}, roundCorners: {Said(e, "corners")}, roundEnds: {Said(e, "ends")})",
+        Export = e => $"SketchShapes.Widened({e["sketch"]}, {e.FrameKept("sketch")}, {e["width"]}, roundCorners: {Said(e, "corners")}, roundEnds: {Said(e, "ends")})",
     };
 
     private static string Said(ExportInputs e, string choice) => (e.Literal(choice) as ChoiceValue)?.Choice == "round" ? "true" : "false";

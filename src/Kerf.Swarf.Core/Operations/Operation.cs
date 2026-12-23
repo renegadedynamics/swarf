@@ -744,6 +744,13 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
     /// (D10: <c>SketchValue.Frame</c>); null where it can't, which the operation's export refuses, saying so.</summary>
     public string? Frame(string name) => _frames?.GetValueOrDefault(name);
 
+    /// <summary>The same, for what can be asked as the code runs: the plane written, where the export follows it, else the one the
+    /// sketch given has kept (<see cref="SketchPlanes"/>), a <c>Frame3D?</c>.</summary>
+    public string FrameKept(string name) => Frame(name) ?? PlaneKept?.Invoke(name) ?? "null";
+
+    /// <summary>The C# that asks a sketch given for its plane as the code runs.</summary>
+    public Func<string, string>? PlaneKept { get; init; }
+
     private IReadOnlyDictionary<string, string>? _frames;
 
     /// <summary>The same inputs with the planes of the sketches given for them, by input.</summary>

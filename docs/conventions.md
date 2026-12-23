@@ -10374,6 +10374,10 @@ are choices of the one Text node, whose defaults, and so every Text there was, a
   bottom, letters inside, so either reads from left to right. Text that doesn't fit is **refused**, and letters that lie on one
   another at a tight bend are joined and **warned** of. A character goes on the path whole, by its own middle, however many
   parts it has (an i, a %, a quotation mark), and an accent typed after a letter goes with it.
+- **Exported C# follows the path's plane wherever the path goes** (*proposed*, 23 December 2026): out of an If, a Switch or a loop, into a
+  function or out of one. The plane is written in where the export can follow the sketch to it, as before. Else the code keeps
+  each sketch's plane beside it as it is made (`SketchPlanes`, C9), by the graph's own rule, and the text asks its path. Hull and
+  Line to shape ask the same. An axis or a plane taken *of a sketch* there is still refused, saying what to choose.
 - **Text read from right to left** is **warned** of, on a plane too (`swarf.text-right-to-left`): Kerf sets every letter
   from left to right, in the order typed, and joins none. The warning says that and no more, as text typed in the opposite
   order reads rightly. Two such letters side by side are needed for it: one alone (א as a sign) has no order.
