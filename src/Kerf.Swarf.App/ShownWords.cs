@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.Viewer.Drawing;
@@ -49,12 +50,44 @@ internal static class ShownWords
 
     private static string Words(string words) => InWords.Shown(words);
 
+    // What has been put in plain words and not looked at again yet. A control that keeps its text in two places (a drop-down
+    // list that can be typed in) writes it back as it was, during the change or as the change that was answered goes on to
+    // what is bound to it: answered each time, they would go round without end. So each is answered once, and looked at once
+    // more when all that is done, before anything is drawn.
+    [ThreadStatic]
+    private static HashSet<(AvaloniaObject, AvaloniaProperty)>? s_putting;
+
     private static void On<T>(AvaloniaProperty property) where T : AvaloniaObject =>
         property.Changed.AddClassHandler<T>((shows, e) =>
         {
-            if (e.NewValue is string said && InWords.Shown(said) is var words && !ReferenceEquals(words, said))
+            // A drop-down list keeps its choice's text in a box it shows only where it can be typed in; put in other words
+            // there, it would look for an item of those words, and choose it or none.
+            if (e.NewValue is not string said || shows is TextBox { TemplatedParent: ComboBox { IsEditable: false } })
             {
-                shows.SetCurrentValue(property, words);
+                return;
             }
+
+            var words = InWords.Shown(said);
+            var putting = s_putting ??= [];
+            if (ReferenceEquals(words, said) || !putting.Add((shows, property)))
+            {
+                return;
+            }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                try
+                {
+                    if (shows.GetValue(property) is string left && InWords.Plain(left) is var plain && !ReferenceEquals(plain, left))
+                    {
+                        shows.SetCurrentValue(property, plain);
+                    }
+                }
+                finally
+                {
+                    putting.Remove((shows, property));
+                }
+            }, DispatcherPriority.Send);
+            shows.SetCurrentValue(property, words);
         });
 }

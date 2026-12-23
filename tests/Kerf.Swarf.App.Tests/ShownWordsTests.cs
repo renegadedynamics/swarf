@@ -95,4 +95,85 @@ public sealed class ShownWordsTests
 
         Assert.Throws<InvalidOperationException>(() => new TextBlock { Text = missed });
     }
+
+    private sealed record Item(string Name)
+    {
+        public override string ToString() => Name;
+    }
+
+    // Writes its text back whenever it is changed, as a control that keeps its own does.
+    private sealed class Insists : TextBox
+    {
+        private readonly string _own;
+
+        public Insists(string own) => Text = _own = own;
+
+        protected override Type StyleKeyOverride => typeof(TextBox);
+
+        protected override void OnPropertyChanged(Avalonia.AvaloniaPropertyChangedEventArgs change)
+        {
+            base.OnPropertyChanged(change);
+            if (change.Property == TextProperty && _own is not null && Text != _own)
+            {
+                SetCurrentValue(TextProperty, _own);
+            }
+        }
+    }
+
+    /// <summary>A control that writes its words back as they were ends, with its choice as it was made: a drop-down list, of
+    /// words or of things that say them, that can be typed in or not. (It overflowed the stack: the review of 23 December 2026.)</summary>
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task ADropDownListOfWordsThatWereMissedShowsThemPlain(bool things, bool typed)
+    {
+        var missed = $"It is {InWords.Figure(25.4, "25.4")} mm.";
+        var was = InWords.Left;
+        InWords.Left = null;
+        object[] items = things ? [new Item(missed), new Item("b")] : [missed, "b"];
+        var list = new ComboBox { ItemsSource = items, IsEditable = typed, SelectedIndex = 0 };
+        var window = new Window { Width = 400, Height = 300, Content = new StackPanel { Children = { list, new Insists(missed) } } };
+        try
+        {
+            window.Show();
+            foreach (var chosen in new[] { 0, 1, 0 })
+            {
+                list.SelectedIndex = chosen;
+                await Task.Yield();
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var shown = window.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible)
+                    .Select(c => c switch { TextBlock t => t.Text, TextBox { TemplatedParent: ComboBox } t => t.Text, _ => null }).OfType<string>().ToList();
+                Assert.DoesNotContain(shown, s => s.Any(c => c is >= '\uFDD0' and <= '\uFDEF'));
+                if (!typed) // what is in the box is looked for in the list, so words put plain there may choose none
+                {
+                    Assert.Equal(chosen, list.SelectedIndex);
+                    Assert.Contains(chosen == 0 ? "It is 25.4 mm." : "b", shown);
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+            InWords.Left = was;
+        }
+    }
+
+    /// <summary>A fault's entry in the log is its exception's own text, which may be a message as it was made.</summary>
+    [Fact]
+    public void AFaultsEntryReadsInMillimetres()
+    {
+        var was = InWords.Left;
+        InWords.Left = null;
+        try
+        {
+            var entry = FaultWords.Entry(new SwarfFault(new ArgumentException($"A rail isn't {InWords.Figure(5, "5")} mm."), FaultDuring.Command, DateTimeOffset.UtcNow));
+            Assert.Contains("A rail isn't 5 mm.", entry, StringComparison.Ordinal);
+        }
+        finally
+        {
+            InWords.Left = was;
+        }
+    }
 }
