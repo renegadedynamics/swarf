@@ -2194,6 +2194,8 @@ units, and a vector is three expressions.**
   - **Compared in millimetres, shown in the unit.** Messages are compared, and said once, before they are put in the
     document's unit; a value is put in it all the way down (`InWords.In(Value)`: a list's items, a group's, an assembly's
     parts).
+  - **A message a file keeps** (a Joint frame's doubt, C34) keeps each length beside its words (`InWords.Pieces`), never the
+    characters that carry it, so a change of unit later changes what it says.
   - **It fails safe.** Every text the app shows passes one place (`ShownWords`: text, tips, headings, window titles, what a
     screen reader is told, the view's labels), and every answer of the command line and the tools `InWords.Shown`: a message
     whoever shows it forgot to convert reads in plain words, in millimetres and saying so, never with the characters that
@@ -7574,7 +7576,8 @@ translation of it.
   1.5°, 3° and 4.5° are quiet, and 6° is said.
 - **What was said is written down** by the next edit (`"doubt"` in the file), beside the places as they were before it, and stands through every later edit until it is answered. Three things answer it:
   remembering the frame, another pick, or the part put back as it was. Zero from, Points and Where don't, nor does renaming, hiding, moving the part, or saving and opening. Undo and redo
-  bring back what was remembered and doubted at that step. A copy has what its original remembers and doubts; pasted once its original is gone, onto a part that has changed since, it says it can't tell.
+  bring back what was remembered and doubted at that step. Its lengths are written down as lengths, not only as words: a doubt with any in it is a list, its words as text and each length as
+  `{"figure": "10.6", "mm": 10.6026…, "places": 2}`, so it is said in whatever unit the document has when it is read (C11). A copy has what its original remembers and doubts; pasted once its original is gone, onto a part that has changed since, it says it can't tell.
   One copied together with its part, and all that is made from, keeps what it had when it was copied.
 - **What its pick was warned of is written down too,** as the frame's doubt, with the same three answers, since C14 measures that from when it was picked and a later change could quieten it unanswered.
   Remembering the frame remembers its pick, and remembering the pick answers a doubt that was only of the pick.

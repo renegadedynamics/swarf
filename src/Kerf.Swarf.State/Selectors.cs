@@ -337,7 +337,8 @@ public static class Selectors
         if (took.Framed is { Origin: var o, Z: var z, X: var x })
         {
             string Of(double[] d) => string.Create(CultureInfo.InvariantCulture, $"({d[0]:0.####}, {d[1]:0.####}, {d[2]:0.####})");
-            return $"a frame at {Of(o)} mm, pointing along {Of(z)}, its X along {Of(x)}, in its part as that is drawn";
+            string F(double mm) => InWords.Figure(mm, mm.ToString("0.####", CultureInfo.InvariantCulture));
+            return $"{InWords.In($"a frame at ({F(o[0])}, {F(o[1])}, {F(o[2])}) mm", unit)}, pointing along {Of(z)}, its X along {Of(x)}, in its part as that is drawn";
         }
 
         if (took.ChosenAt is not { } p)

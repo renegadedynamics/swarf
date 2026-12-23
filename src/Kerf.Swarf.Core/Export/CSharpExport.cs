@@ -143,7 +143,7 @@ public static class CSharpExport
         {
             return $"new({A(frame.Origin)}, {A(frame.X)}, {A(frame.Z)}, {A(frame.Of)}, {A(frame.Centre)}, {A(frame.Size)}, [{string.Join(", ", frame.How.Select(StringLiteral))}],\n{indent}[\n" +
                    string.Concat(frame.Marks.Select(m => $"{indent}    new({StringLiteral(m.Kind)}, {(m.Outline ? "true" : "false")}, {(m.Picked ? "true" : "false")}, {A(m.At)}, {N(m.Size)}, {A(m.Look)}, {A(m.Made)}, {A(m.Run)}),\n")) + $"{indent}])" +
-                   (new[] { frame.FirstX is { } fx ? $"FirstX = {A(fx)}" : "", frame.FirstZ is { } fz ? $"FirstZ = {A(fz)}" : "", frame.Doubt is { } doubt ? $"Doubt = {StringLiteral(doubt)}" : "" }
+                   (new[] { frame.FirstX is { } fx ? $"FirstX = {A(fx)}" : "", frame.FirstZ is { } fz ? $"FirstZ = {A(fz)}" : "", frame.Doubt is { } doubt ? $"Doubt = {StringLiteral(InWords.Plain(doubt))}" : "" }
                        .Where(p => p.Length > 0).ToArray() is { Length: > 0 } more ? $" {{ {string.Join(", ", more)} }}" : "");
         }
 
@@ -2260,7 +2260,7 @@ public static class CSharpExport
             // A frame of no part, or of two: refused as the node is.
             if (AssemblyShapes.FrameProblem(_graph, operation, nodes[index]) is { } unheld)
             {
-                throw new ExportException(unheld.Code, $"{where}: {unheld.Message}");
+                throw new ExportException(unheld.Code, $"{where}: {unheld.Carrying.Message}");
             }
 
             // A placement against a part made from the part placed: refused as the node is (Parameter.Apart).

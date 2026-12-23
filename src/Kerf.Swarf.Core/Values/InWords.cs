@@ -120,6 +120,38 @@ public static partial class InWords
         return said.ToString();
     }
 
+    /// <summary>
+    /// One piece of a message that a file keeps (a Joint frame's doubt): plain words, or a figure with the length it carries, so
+    /// the file holds nothing no text can, and the message read back is said in whatever unit the document has by then.
+    /// </summary>
+    /// <param name="Text">The words, or the figure as it reads in millimetres.</param>
+    /// <param name="Millimetres">The figure's length (an area's, a volume's), or null for words.</param>
+    /// <param name="Places">How many places it was rounded to.</param>
+    /// <param name="Up">Whether it was rounded up or cut down; null where to the nearest.</param>
+    /// <param name="Alone">What it is where no unit after it says.</param>
+    internal readonly record struct Piece(string Text, double? Millimetres = null, int Places = 0, bool? Up = null, int Alone = 0);
+
+    /// <summary>A message as the pieces a file keeps.</summary>
+    internal static IReadOnlyList<Piece> Pieces(string words) =>
+        [.. Read(words).Select(p => p.Figure is { } f ? new Piece(f.Text, f.Millimetres, f.Places, f.Up, f.Alone) : new Piece(p.Text))];
+
+    /// <summary>The message those pieces were, or null where one isn't a piece of any: a length that isn't finite, or marked as nothing is.</summary>
+    internal static string? Joined(IEnumerable<Piece> pieces)
+    {
+        var words = new StringBuilder();
+        foreach (var p in pieces)
+        {
+            if (p.Text.AsSpan().IndexOfAny(Open, Beside, Close) >= 0 || p.Places is < 0 or > 15 || p.Alone is < 0 or > Quoting || p.Millimetres is { } given && !double.IsFinite(given))
+            {
+                return null;
+            }
+
+            words.Append(p.Millimetres is { } mm ? Carry(new Kept(mm, p.Text, p.Places, p.Up, p.Alone)) : p.Text);
+        }
+
+        return words.ToString();
+    }
+
     /// <summary>A message in a document's unit.</summary>
     [return: NotNullIfNotNull(nameof(words))]
     public static string? In(string? words, Settings settings) => In(words, settings.Length);
@@ -153,7 +185,7 @@ public static partial class InWords
 
             var after = i + 1 < parts.Count && parts[i + 1].Figure is null ? parts[i + 1].Text : "";
             powers[i] = UnitAfter().Match(after) is { Success: true } said ? Power(said.Groups["power"].Value)
-                : i + 2 < parts.Count && parts[i + 2].Figure is not null && Joined().IsMatch(after) && powers[i + 2] is not (Included or Typed or Quoting) ? powers[i + 2]
+                : i + 2 < parts.Count && parts[i + 2].Figure is not null && Between().IsMatch(after) && powers[i + 2] is not (Included or Typed or Quoting) ? powers[i + 2]
                 : 0;
             if (powers[i] == 0)
             {
@@ -341,7 +373,7 @@ public static partial class InWords
 
     // What stands between figures that share the unit after the last of them.
     [GeneratedRegex(@"^(?:, | × | and | or | to | by )$", RegexOptions.CultureInvariant)]
-    private static partial Regex Joined();
+    private static partial Regex Between();
 
     // Each length, and whether the words beside it say it is a least or a most.
     [GeneratedRegex(@"(?:(?<=\b(?<least>at least|(?<!no )more than) )|(?<=\b(?<most>at most|no more than) )|(?<![\w.]))(?<figure>\d+(?:\.\d+)?)(?= mm[²³]?(?!\w)(?:(?<least> or more)|(?<most> or less))?)", RegexOptions.CultureInvariant)]
