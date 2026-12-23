@@ -51,6 +51,13 @@ public sealed record SurfaceValue : Value
 
     private IReadOnlyList<Edge>? _boundary;
 
+    /// <summary>What the loft that made it did (<see cref="PartValue.Loft"/>), on that node's own result only. Never part of what the
+    /// value is.</summary>
+    public Operations.LoftFound? Loft { get; init; }
+
+    /// <summary>What the node that made it found of it, a line each (<see cref="PartValue.Figures"/>).</summary>
+    public IReadOnlyList<Figure> Figures => Loft?.Figures ?? [];
+
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelShape, SurfaceValue> Known = new();
 
     /// <summary>The surface a shape shows (<see cref="Shown"/>), or null for any other shape.</summary>

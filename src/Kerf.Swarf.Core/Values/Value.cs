@@ -371,7 +371,17 @@ public sealed record PartValue(Part Part) : Value
     /// for the inspector and the assistants to say with the result; on that node's own result only. Empty for most. Never part of
     /// what the value is.
     /// </summary>
-    public IReadOnlyList<Figure> Figures { get; init; } = [];
+    public IReadOnlyList<Figure> Figures
+    {
+        get => Loft?.Figures ?? field;
+        init;
+    } = [];
+
+    /// <summary>
+    /// What a loft did, on the Loft's own result only, as its <see cref="Figures"/> are: which point of each section runs to which of
+    /// the next, for the view to draw, and the figures. Null for any other. Never part of what the value is.
+    /// </summary>
+    public Operations.LoftFound? Loft { get; init; }
 
     /// <summary>
     /// For a pattern's result, where each copy of its Shape went beside the solid itself (each a rigid move of it), so what

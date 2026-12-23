@@ -301,6 +301,7 @@ public static partial class BuiltIn
             }
 
             var loft = Combined(i, "loft", Result<Part>.Success(lofted.Part, [.. made.Diagnostics, .. Lofts.Held(lofted, shapes, options), .. named ? [] : Lofts.Unjoined(sections, shapes)]));
+            loft = loft is PartValue solid ? solid with { Loft = new LoftFound(lofted.Part, lofted.Report, shapes, options) } : loft;
             return loft is ErrorValue ? loft : loft with { Warnings = [.. loft.Warnings, .. LoftSaid(i, "sections", "rails")] };
         }
         catch (RefusedInput refused)
