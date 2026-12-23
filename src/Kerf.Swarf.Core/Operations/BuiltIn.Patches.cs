@@ -24,7 +24,7 @@ public static partial class BuiltIn
         Id = PatchId, DisplayName = "Patch", Category = "Features", Icon = "layers", NameStem = "patch",
         Documentation = "A surface, with no thickness, across a closed loop of edges: a cover over an opening, or the missing face between others. It can carry on the " +
                         "faces beside it with no crease, and pass through points. It lies on its edges to within a hundred-thousandth of the loop's size, and the " +
-                        "node says how close it came. Enclose it with other faces to make a solid, Thicken it, or Split a solid along it.",
+                        "node says how close it came. Of a ball, it is the smaller of the two parts the loop leaves. Enclose it with other faces to make a solid, Thicken it, or Split a solid along it.",
         Parameters =
         [
             new Parameter("edges", "Edges", ValueKind.Edges)

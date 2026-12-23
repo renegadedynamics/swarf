@@ -604,6 +604,14 @@ public sealed class PatchTests
         Assert.Empty(made.Said);
     }
 
+    // The loop parts the ball in two, and Kerf takes the smaller: here the two caps and the slit, where the belt is the more likely.
+    [Theory]
+    [InlineData(40, 120, 10, "1933 mm²; the other is 3093.5 mm²")]
+    [InlineData(40, 120, 60, "2375 mm²; the other is 2651.6 mm²")]
+    [InlineData(10, 170, 10, "213.9 mm²; the other is 4812.7 mm²")]
+    public void Which_part_of_a_ball_was_taken_is_said_where_either_could_be_meant(double from, double to, double slit, string words) =>
+        Assert.Contains(words, Fill(Belt(from, to, slit, 0)).Said.Single(s => s.Code == "swarf.patch-smaller-part").Said);
+
     // The points are off the middle, where Kerf's control points swing millions of millimetres off so plain a dome: it is proved sound all the same.
     [Theory]
     [InlineData(5, 5)]

@@ -57,6 +57,8 @@ Most patches take a few seconds. If one is refused because the time ran out, cho
   **Fillet** first, or move the points nearer the level of the edges.
 - **"The patch folds back over itself"** (a warning): the loop has a corner that turns inwards. Fill it in two parts, with an edge drawn across
   from that corner.
+- **"The loop lies on a ball and parts it in two"** (a warning): the patch is always the smaller part of the ball. If you meant the larger, such
+  as a belt round it with a slit, fill it in two halves, with an arc drawn across it between them.
 - **"The patch is not fully checked"** (a warning): Swarf couldn't tell whether it folds or passes through itself. It found nothing wrong, so
   look it over in the view, or fill the loop in parts.
 - **"The patch would pass through itself":** the loop is too twisted for one surface. Fill it in parts, with an edge drawn across it between them.

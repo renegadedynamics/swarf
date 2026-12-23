@@ -218,6 +218,16 @@ public static class Patches
                 "Look it over in the view before using it; or fill the loop in parts."));
         }
 
+        if (patch.Report.Construction == PatchConstruction.Quadric && beside.Count == 0 && facings is not null && Beyond(face, facings, ring) is { } rest)
+        {
+            said.Add(("swarf.patch-smaller-part", $"The loop lies on a ball and parts it in two, and either part could be meant, as this one goes more than half way round the ball. The patch is the smaller, {F(System.Math.Round(face.Area, 1))} mm²; the other is {F(System.Math.Round(rest, 1))} mm².",
+                "If the other was meant, fill it in two halves, with an arc drawn across it between them."));
+            if (wall is not { Sure: >= 0 })
+            {
+                said.Add(("swarf.patch-side-unsure", "The patch goes more than half way round the ball and yet stands no one way, so whether it faces out of the ball or into it hangs on little.", CheckSide));
+            }
+        }
+
         var wraps = wall is { Sure: >= 0, Stands: true } && !folds;
         check();
         var middle = Middle(rims);
@@ -313,6 +323,60 @@ public static class Patches
 
         found.AddRange(rims.Select(q => (face.NormalAt(q), 0.0, q)));
         return found.Count > rims.Count ? found : null;
+    }
+
+    // The area of the rest of a ball that a patch is a part of, where the patch has two places straight opposite each other on it: no cap,
+    // star or strip that half a ball holds does, and a belt that goes round does, or the two caps and the slit that such a belt leaves. Null for the others.
+    private static double? Beyond(Face face, System.Collections.Generic.IReadOnlyList<(Vector3D Unit, double Area, Point3D At)> facings, System.Collections.Generic.IReadOnlyList<Point3D> ring)
+    {
+        // The ball, by its edges: where they are, and how they face there.
+        var edges = facings.Where(f => f.Area == 0).ToList();
+        var far = edges.MaxBy(f => f.At.DistanceTo(edges[0].At));
+        var (between, turn) = (far.At - edges[0].At, far.Unit - edges[0].Unit);
+        if (turn.Magnitude < 1e-6)
+        {
+            return null;
+        }
+
+        var radius = between.Dot(turn) / turn.Dot(turn);
+        var centre = edges[0].At - (edges[0].Unit * radius);
+        var way = ring.Select(q => q - centre).ToList();
+        var from = Unit(facings.MaxBy(f => f.Area).At - centre);
+        // Whether the loop is crossed an odd number of times going straight over the ball to a place from one that is on the patch.
+        bool Off(Vector3D to)
+        {
+            var over = from.Cross(to);
+            var odd = false;
+            for (var k = 0; k < way.Count; k++)
+            {
+                var (a, b) = (way[k], way[(k + 1) % way.Count]);
+                if (over.Dot(a) > 0 == over.Dot(b) > 0)
+                {
+                    continue;
+                }
+
+                // Where the two circles meet, on this side of the ball, is on both of the short ways or on neither.
+                var side = a.Cross(b);
+                var meet = over.Cross(side);
+                meet *= meet.Dot(a + b) < 0 ? -1 : 1;
+                odd ^= side.Dot(from) > 0 != side.Dot(to) > 0 && meet.Dot(from + to) > 0;
+            }
+
+            return odd;
+        }
+
+        const int places = 2000;
+        for (var k = 0; k < places / 2; k++)
+        {
+            var (z, turned) = (1 - (((2 * k) + 1.0) / places), k * System.Math.PI * (3 - System.Math.Sqrt(5)));
+            var to = new Vector3D(System.Math.Sqrt(1 - (z * z)) * System.Math.Cos(turned), System.Math.Sqrt(1 - (z * z)) * System.Math.Sin(turned), z);
+            if (!Off(to) && !Off(to * -1))
+            {
+                return (4 * System.Math.PI * radius * radius) - face.Area;
+            }
+        }
+
+        return null;
     }
 
     // Whether a surface is a wall that goes more than half way round a middle of its own, which isn't within its loop as a dome's is, and whether it

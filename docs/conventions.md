@@ -10177,6 +10177,9 @@ close enclose a solid.**
   by its loop: seen along the way it stands (that in which how it faces varies least), it faces more than half way round a middle of its own, which isn't within its loop, as a
   dome's is; it isn't all but flat; and it faces away from that middle, or towards it, more than it winds both ways. A belt of a ball is asked the same though Kerf makes it
   exactly, so it faces out as one a hair off a ball does; and as every line square to a ball goes through its middle, which way it stands is asked of its edges: the way they bend round most.
+- **On a ball Kerf takes the smaller of the two parts a loop leaves,** and the other could be meant only where the loop goes round and comes back beside itself, as round a belt
+  with a slit: there the smaller may be the two caps and the slit. So where the part taken has two places straight opposite each other on the ball, the areas of both are said
+  (`swarf.patch-smaller-part`). No cap, star or strip that half a ball holds has two such places, so nothing is said of those.
 - **Its side never turns over under a small change unsaid.** Where the shape is balanced between a wall and a cover (within 2° of half way round, say) and the two would face
   different ways, or it stands within 1° of upright and faces up only by that lean, it is warned of (`swarf.patch-side-unsure`). So is one that nothing decides (an even twist
   round an axis), as its side then does go by how its edges were drawn.
