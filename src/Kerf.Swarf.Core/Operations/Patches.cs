@@ -187,20 +187,24 @@ public static class Patches
         }).ToList();
         var rims = sampled.SelectMany(e => e).ToList();
         var flat = patch.Report.Construction == PatchConstruction.Plane;
-        // A plane, and a ball or a cone Kerf carries on as itself, can neither fold nor cross.
+        // A plane, and a ball or a cone Kerf carries on as itself, can neither fold nor cross. But a ball's belt is a wall as any other is.
         var exact = flat || patch.Report.Construction == PatchConstruction.Quadric;
         var seen = exact ? null : Look(face, sampled, rims, whole: patch.Report.Construction == PatchConstruction.Coons, patch.Report.Deviation, check);
+        var facings = flat ? null : seen?.Facings ?? Meshed(face, rims);
         var ring = Ring(sampled);
         var across = Through(ring);
         // The way straight through its loop; none for a wall that comes nearly back to where it starts, or a strip twisted evenly.
-        var way = flat ? face.NormalAt() : across.Magnitude > 0.01 * (seen?.Area ?? face.Area) ? Unit(across) * (across.Dot(seen?.Facing ?? face.NormalAt()) < 0 ? -1 : 1) : (Vector3D?)null;
+        var way = flat ? face.NormalAt() : across.Magnitude > 0.01 * (seen?.Area ?? face.Area)
+            ? Unit(across) * (across.Dot(facings?.Aggregate(new Vector3D(0, 0, 0), (sum, f) => sum + (f.Unit * f.Area)) ?? face.NormalAt()) < 0 ? -1 : 1) : (Vector3D?)null;
         var (crosses, unsure) = exact ? (false, false) : seen is null ? (false, true) : SelfCrossing.Look(face, seen.Outline, check);
         if (crosses)
         {
             throw new Refused("swarf.patch-crosses", "The patch would pass through itself, so it was refused.", "The loop is too twisted for one surface: fill it in parts, with an edge drawn across it between them.");
         }
 
-        var wall = seen is null ? null : Walled(seen.Facings, ring);
+        var wall = facings is null ? null
+            // Every line square to a ball goes through its middle, so how it faces says little of which way a belt of it stands: its edges do.
+            : Walled(facings, ring, patch.Report.Construction == PatchConstruction.Quadric ? Upright(ring) : null);
         // A fold is judged where it is. That some of it faces against the way straight out is none: a wall bent far enough does, and must.
         var folds = seen is { Folds: true };
         if (folds)
@@ -287,12 +291,36 @@ public static class Patches
     private sealed record Looked(Vector3D Facing, double Area, bool Folds, bool Fine, System.Collections.Generic.IReadOnlyList<(Vector3D Unit, double Area, Point3D At)> Facings,
         System.Collections.Generic.IReadOnlyList<Point3D> Places, System.Collections.Generic.IReadOnlyList<((double U, double V) A, (double U, double V) B)>? Outline);
 
+    // How the triangles of a face face, and its edges, with no area; null where Kerf can't mesh it. For one that needs no looking over.
+    private static System.Collections.Generic.List<(Vector3D Unit, double Area, Point3D At)>? Meshed(Face face, System.Collections.Generic.IReadOnlyList<Point3D> rims)
+    {
+        if (ThickenedFaces.Triangles((Shape)face) is not var (p, t))
+        {
+            return null;
+        }
+
+        Point3D At(int corner) => new(p[3 * t[corner]], p[(3 * t[corner]) + 1], p[(3 * t[corner]) + 2]);
+        var found = new System.Collections.Generic.List<(Vector3D, double, Point3D)>();
+        for (var k = 0; k < t.Length; k += 3)
+        {
+            var (a, b, c) = (At(k), At(k + 1), At(k + 2));
+            var n = (b - a).Cross(c - a);
+            if (n.Magnitude > 0)
+            {
+                found.Add((n * (1 / n.Magnitude), n.Magnitude / 2, Middle([a, b, c])));
+            }
+        }
+
+        found.AddRange(rims.Select(q => (face.NormalAt(q), 0.0, q)));
+        return found.Count > rims.Count ? found : null;
+    }
+
     // Whether a surface is a wall that goes more than half way round a middle of its own, which isn't within its loop as a dome's is, and whether it
     // faces out from there (1 for a tube, 0 for a strip that winds both ways). Sure from 1, that it is one, to -1, that it isn't. And whether all of
     // it stands: a sheet twisted right over faces every way too, but some of it lies flat across the way the rest stands.
-    private static (double Sure, double Outwards, bool Stands)? Walled(System.Collections.Generic.IReadOnlyList<(Vector3D Unit, double Area, Point3D At)> facings, System.Collections.Generic.IReadOnlyList<Point3D> ring)
+    private static (double Sure, double Outwards, bool Stands)? Walled(System.Collections.Generic.IReadOnlyList<(Vector3D Unit, double Area, Point3D At)> facings, System.Collections.Generic.IReadOnlyList<Point3D> ring, Vector3D? upright = null)
     {
-        // The way it stands: that in which how it faces varies least, whatever its flare.
+        // The way it stands, where that isn't given: that in which how it faces varies least, whatever its flare.
         var all = facings.Sum(f => f.Area);
         var mean = facings.Aggregate(new Vector3D(0, 0, 0), (sum, f) => sum + (f.Unit * (f.Area / all)));
         var spread = new double[3, 3];
@@ -308,7 +336,7 @@ public static class Patches
             }
         }
 
-        var stands = Least(spread);
+        var stands = upright ?? Least(spread);
         var x = Unit(stands.Cross(System.Math.Abs(stands.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0)));
         var y = stands.Cross(x);
         var from = ring[0];
@@ -322,7 +350,7 @@ public static class Patches
         // How far round it faces: all but the widest gap.
         var turns = level.Select(f => System.Math.Atan2(f.Y, f.X) * 180 / System.Math.PI).Order().ToList();
         var round = 360 - turns.Select((t, k) => k == 0 ? t + 360 - turns[^1] : t - turns[k - 1]).Max();
-        var upright = level.Sum(f => f.Area * System.Math.Sqrt((f.X * f.X) + (f.Y * f.Y))) / all;
+        var steep = level.Sum(f => f.Area * System.Math.Sqrt((f.X * f.X) + (f.Y * f.Y))) / all;
         // Its middle: the place its facings, seen along the way it stands, pass nearest to.
         var (a, b, c, p, q) = (0.0, 0.0, 0.0, 0.0, 0.0);
         foreach (var f in level)
@@ -362,8 +390,32 @@ public static class Patches
         // Each from -1, surely not, through 0, balanced, to 1, surely.
         static double Between(double measured, double low, double high) => System.Math.Clamp(((2 * measured) - low - high) / (high - low), -1, 1);
         var facing = reach > 0 ? outwards / reach : 0;
-        double[] sure = [Between(round, 178, 182), Between(upright, 0.18, 0.22), Between(System.Math.Abs(facing), 0.05, 0.15), Between((inside ? -near : near) / size, -0.02, 0.02)];
+        double[] sure = [Between(round, 178, 182), Between(steep, 0.18, 0.22), Between(System.Math.Abs(facing), 0.05, 0.15), Between((inside ? -near : near) / size, -0.02, 0.02)];
         return (sure.Min(), facing, level.Min(f => (f.X * f.X) + (f.Y * f.Y)) > 0.01);
+    }
+
+    // The way a loop bends round most, its corners aside: up, for a belt of a ball, whose two rims bend round that and its sides never do.
+    private static Vector3D Upright(System.Collections.Generic.IReadOnlyList<Point3D> ring)
+    {
+        var spread = new double[3, 3];
+        var steps = Enumerable.Range(0, ring.Count).Select(k => ring[(k + 1) % ring.Count] - ring[k]).Where(d => d.Magnitude > 0).Select(Unit).ToList();
+        for (var k = 0; k < steps.Count; k++)
+        {
+            var turn = steps[k].Cross(steps[(k + 1) % steps.Count]);
+            // An edge turns by a few degrees at most from one of its places to the next.
+            if (turn.Magnitude is 0 or > 0.15 || steps[k].Dot(steps[(k + 1) % steps.Count]) < 0)
+            {
+                continue;
+            }
+
+            double[] d = [turn.X, turn.Y, turn.Z];
+            for (var n = 0; n < 9; n++)
+            {
+                spread[n / 3, n % 3] -= d[n / 3] * d[n % 3] / turn.Magnitude;
+            }
+        }
+
+        return Least(spread);
     }
 
     // The way in which a spread is least: of a symmetric matrix, by turning it square in one plane after another.

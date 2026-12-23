@@ -539,6 +539,71 @@ public sealed class PatchTests
     }
 
     // A channel whose foot turns a little more than half way round and whose rim a little less: it folds nowhere.
+    private static Point3D OnBall(double down, double round, double push = 0) =>
+        new(20 * (1 + push) * Math.Sin(down * Math.PI / 180) * Math.Cos(round * Math.PI / 180), 20 * (1 + push) * Math.Sin(down * Math.PI / 180) * Math.Sin(round * Math.PI / 180), -20 * Math.Cos(down * Math.PI / 180));
+
+    // A belt of a ball 40 mm across, from so many degrees from its bottom to so many, but for a slit; its two short sides pushed out by a share.
+    private static List<Edge> Belt(double from, double to, double slit, double push)
+    {
+        Edge Rim(double at) => new ThreePointArc(OnBall(at, slit / 2), OnBall(at, 180), OnBall(at, 360 - (slit / 2))).Edges()[0];
+        Edge Side(double round) => new ThreePointArc(OnBall(from, round), OnBall((from + to) / 2, round, push), OnBall(to, round)).Edges()[0];
+        return [Rim(from), Side(slit / 2), Rim(to), Side(-slit / 2)];
+    }
+
+    // Kerf makes a belt of a ball as the ball itself, and one a hair off it another way: both face out alike where they go more than half way
+    // round, as walls, and up where they go less, as covers.
+    [Theory]
+    [InlineData(60, 110, 10, true)]
+    [InlineData(60, 110, 60, true)]
+    [InlineData(60, 110, 120, true)]
+    [InlineData(60, 110, 170, true)]
+    [InlineData(20, 80, 10, true)]
+    [InlineData(20, 80, 60, true)]
+    [InlineData(20, 80, 120, true)]
+    [InlineData(20, 80, 170, true)]
+    [InlineData(5, 80, 10, true)]
+    [InlineData(5, 80, 60, true)]
+    [InlineData(5, 80, 120, true)]
+    [InlineData(5, 80, 170, true)]
+    [InlineData(40, 120, 120, true)]
+    [InlineData(40, 120, 170, true)]
+    [InlineData(60, 110, 200, false)]
+    [InlineData(20, 80, 200, false)]
+    [InlineData(5, 80, 200, false)]
+    [InlineData(40, 120, 200, false)]
+    public void A_belt_of_a_ball_faces_alike_whether_or_not_it_is_exactly_one(double from, double to, double slit, bool wall)
+    {
+        foreach (var push in new[] { 0, 1e-6, 1e-4, -1e-4 })
+        {
+            var made = Fill(Belt(from, to, slit, push));
+            Assert.Equal(Math.Abs(push) < 1e-5 ? PatchConstruction.Quadric : PatchConstruction.Coons, made.Report.Construction);
+            var middle = OnBall((from + to) / 2, 180);
+            Assert.True(made.Shell.Faces()[0].NormalAt(middle).Dot(middle - new Point3D(0, 0, middle.Z)) > 0 == wall, $"pushed {push}, it faces {(wall ? "in" : "out")}");
+        }
+    }
+
+    // What half a ball holds is a cover: it faces up, and nothing is said of the rest of the ball.
+    [Theory]
+    [InlineData(3, 50, 1)]
+    [InlineData(3, 80, 1)]
+    [InlineData(5, 50, 0.5)]
+    [InlineData(5, 80, 0.5)]
+    public void A_cap_or_a_star_of_a_ball_faces_up_and_is_said_nothing_of(int corners, double down, double notch)
+    {
+        var at = Enumerable.Range(0, 2 * corners).Select(k => OnBall(k % 2 == 0 ? down : down * notch, k * 180.0 / corners)).ToList();
+        Edge Side(Point3D a, Point3D b)
+        {
+            var middle = (a - new Point3D(0, 0, 0)) + (b - new Point3D(0, 0, 0));
+            middle *= 20 / middle.Magnitude;
+            return new ThreePointArc(a, new Point3D(middle.X, middle.Y, middle.Z), b).Edges()[0];
+        }
+
+        var made = Fill(at.Select((p, k) => Side(p, at[(k + 1) % at.Count])));
+        Assert.Equal(PatchConstruction.Quadric, made.Report.Construction);
+        Assert.True(made.Shell.Faces()[0].NormalAt().Z > 0);
+        Assert.Empty(made.Said);
+    }
+
     // The points are off the middle, where Kerf's control points swing millions of millimetres off so plain a dome: it is proved sound all the same.
     [Theory]
     [InlineData(5, 5)]
