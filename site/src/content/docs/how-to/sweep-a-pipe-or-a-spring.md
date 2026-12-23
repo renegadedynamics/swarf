@@ -102,8 +102,8 @@ With Profile at **At the start**, the sketch's own X points at the rail. The rai
 meeting it. A copy of the path moved square to it always does: straight up, for a path drawn flat on XY, which keeps a
 handrail level.
 
-Under **Result**, the Sweep then says how far the profile turned and tilted, the radius of the path's tightest bend beside how
-far the profile reaches towards its inside, and how near the rail comes.
+Under **Result**, the Sweep then says how far the profile turned and tilted, the radius of the bend where it comes nearest to folding
+over itself beside how far the profile reaches towards its inside (with several sections, how far the largest would reach there), and how near the rail comes.
 
 ## If it goes wrong
 

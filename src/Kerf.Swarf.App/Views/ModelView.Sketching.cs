@@ -664,10 +664,10 @@ public sealed partial class ModelView
         }
     }
 
-    // What the legend shows: the problem marks' lines, then sketch mode's.
-    private IReadOnlyList<LegendLine> _problemLegend = [], _sketchLegend = [];
+    // What the legend shows: the problem marks' lines, then sketch mode's, then a loft's joins'.
+    private IReadOnlyList<LegendLine> _problemLegend = [], _sketchLegend = [], _joinLegend = [];
 
-    private void ShowLegend() => Session.Legend = [.. _problemLegend, .. _sketchLegend];
+    private void ShowLegend() => Session.Legend = [.. _problemLegend, .. _sketchLegend, .. _joinLegend];
 
     /// <summary>
     /// Sketch mode's legend, in the view's bottom left as the problem marks' is (C24): a line for each kind of line drawn

@@ -150,9 +150,9 @@ public sealed partial class Inspector : UserControl
                 BuildParameters();
             }
 
-            // And when a fine volume lands (Volumes), so a figure shown as working is shown.
+            // And when a fine volume lands (Volumes), or a loft's report, so a figure shown as working is shown.
             if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Graph, after.Graph) ||
-                before.VolumesLanded != after.VolumesLanded)
+                before.VolumesLanded != after.VolumesLanded || before.LoftsLanded != after.LoftsLanded)
             {
                 BuildProperties();
             }
@@ -838,11 +838,7 @@ public sealed partial class Inspector : UserControl
 
             case PartValue part:
                 PartProperties(part.Part);
-                foreach (var figure in part.Figures)
-                {
-                    _properties.Children.Add(Property(figure.Name, figure.Text(S.Graph.Settings.Show)));
-                }
-
+                FiguresOf(part.Loft, () => part.Figures);
                 Warnings(node, part);
                 break;
             case SketchValue sketch:
@@ -868,6 +864,7 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Faces, edges", $"{all.Faces().Count}, {all.Edges().Count}"));
                 _properties.Children.Add(Property("Open boundary", S.Graph.Settings.Show(new NumberValue(surface.Boundary.Sum(e => e.Length), Dimension.Length))));
                 _properties.Children.Add(Property("Volume", "none: a surface encloses nothing"));
+                FiguresOf(surface.Loft, () => surface.Figures);
                 Warnings(node, surface);
                 break;
             }
@@ -1141,6 +1138,23 @@ public sealed partial class Inspector : UserControl
         keep.Margin = new Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
         ToolTip.SetTip(keep, "This is meant to be another one: it's kept as a copy, and not warned of");
         return new WrapPanel { Orientation = Orientation.Horizontal, Name = "PartAgainAnswers", Children = { inPlace, keep } };
+    }
+
+    // What the node found of what it made (a sweep's turn, a loft's bulge), a line each.
+    // A loft's are never worked out here, on the app's thread: "working…" until they land.
+    private void FiguresOf(LoftFound? loft, Func<IReadOnlyList<Core.Values.Figure>> figures)
+    {
+        if (loft is not null && _store.Read(loft) is not LoftReading.Ready and var reading)
+        {
+            _properties.Children.Add(Property(LoftFound.WhatItDid, reading == LoftReading.Working ? "working…"
+                : "this loft is too big to work out in the browser: the desktop app says it"));
+            return;
+        }
+
+        foreach (var figure in figures())
+        {
+            _properties.Children.Add(Property(figure.Name, figure.Text(S.Graph.Settings)));
+        }
     }
 
     private void PartProperties(Part part)

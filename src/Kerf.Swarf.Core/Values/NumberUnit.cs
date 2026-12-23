@@ -1,3 +1,4 @@
+using System.Globalization;
 using Kerf.Modeling;
 
 namespace Kerf.Swarf.Core.Values;
@@ -185,6 +186,26 @@ public sealed record Settings(NumberUnit Length)
 
     /// <summary>A length in millimetres as this document shows it, the unit after it: <c>1.5 in</c>.</summary>
     public string ShowLength(double millimetres) => Length.Show(Length.FromValue(millimetres));
+
+    /// <summary>
+    /// A measured length in millimetres in this document's unit, no finer than it is worth reading: to about a hundredth of a millimetre
+    /// (0.01 mm, 0.001 in), or to two figures where that would leave fewer. Rounded in the unit it is said in, so that what is small in
+    /// inches isn't said as nought: at its smallest, "less than 0.000001 in".
+    /// </summary>
+    public string ShowMeasured(double millimetres)
+    {
+        const int finest = 6;
+        var x = Length.FromValue(millimetres);
+        if (Math.Abs(millimetres) < 1e-7) // Kerf's own exactness: as good as none
+        {
+            return Length.Show(0);
+        }
+
+        var places = Math.Max(2 + (int)Math.Round(Math.Log10(Length.Size)), 1 - (int)Math.Floor(Math.Log10(Math.Abs(x))));
+        places = Math.Clamp(places, 0, finest);
+        var said = Math.Round(x, places).ToString("0.######", CultureInfo.InvariantCulture);
+        return said is "0" or "-0" ? $"less than {Math.Pow(10, -finest).ToString("0.######", CultureInfo.InvariantCulture)}{Length.Written}" : said + Length.Written;
+    }
 
     /// <summary>A length in millimetres as <see cref="ShowLength"/> shows it but cut down at its last place, never rounded up
     /// past itself: a limit said so that anything under the figure is under the limit (a fillet's largest radius, 4.0414518

@@ -104,7 +104,7 @@ public sealed class SweepSectionsTests
     {
         var (first, path, list) = (Disc(5), Straight(), Listed(Disc(4), Disc(3), Disc(2)));
         var made = await Made(Cone(30, 5, 2), first, path, list, Swept(path, first, ("sections", Ref(list))));
-        Assert.Equal("4, at 0 mm, 10 mm, 20 mm, 30 mm along the path", made.Figures.Single(f => f.Name == "Sections").Text(v => v.Summary));
+        Assert.Equal("4, at 0 mm, 10 mm, 20 mm, 30 mm along the path", made.Figures.Single(f => f.Name == "Sections").Text(Settings.Default));
         var ends = made.Part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).OrderBy(f => f.Center().Z).ToList();
         Assert.Equal(2, ends.Count);
         Assert.Equal((Math.PI * 25, Math.PI * 4), (ends[0].Area, ends[1].Area), Near);
@@ -180,7 +180,7 @@ public sealed class SweepSectionsTests
 
         // Not evenly spaced: a cone still, as each is on it.
         var made = await Made(Cone(30, 5, 2), With((5, 0), (4.5, 5), (2, 30)));
-        Assert.Equal("3, at 0 mm, 5 mm, 30 mm along the path", made.Figures.Single(f => f.Name == "Sections").Text(v => v.Summary));
+        Assert.Equal("3, at 0 mm, 5 mm, 30 mm along the path", made.Figures.Single(f => f.Name == "Sections").Text(Settings.Default));
 
         var order = await Refused("swarf.sweep-sections-order", With((5, 0), (2, 30), (4, 10)));
         Assert.Contains("section 2 is 30 mm along it, and section 3 is 10 mm along it", order.Message, StringComparison.Ordinal);
@@ -695,8 +695,8 @@ public sealed class SweepSectionsTests
             Assert.Equal((x, y), (points.Max(p => p.X) - points.Min(p => p.X), points.Max(p => p.Y) - points.Min(p => p.Y)), Near);
         }
 
-        Assert.Equal("as much as 90° about the path", made.Figures.Single(f => f.Name == "Turn").Text(v => v.Summary));
-        Assert.Equal("10 mm from the path all the way", made.Figures.Single(f => f.Name == "Rail").Text(v => v.Summary));
+        Assert.Equal("as much as 90° about the path", made.Figures.Single(f => f.Name == "Turn").Text(Settings.Default));
+        Assert.Equal("10 mm from the path all the way", made.Figures.Single(f => f.Name == "Rail").Text(Settings.Default));
     }
 
     [Theory]
@@ -847,7 +847,37 @@ public sealed class SweepSectionsTests
         // A section suppressed in its list is left out of it.
         var two = Listed(Disc(1) with { Suppressed = true }, Disc(2));
         var made = await Made(Cone(30, 5, 2), path, disc, two, Swept(path, disc, ("sections", Ref(two))));
-        Assert.StartsWith("2, at", made.Figures.Single(f => f.Name == "Sections").Text(v => v.Summary), StringComparison.Ordinal);
+        Assert.StartsWith("2, at", made.Figures.Single(f => f.Name == "Sections").Text(Settings.Default), StringComparison.Ordinal);
+    }
+
+    // Up, round a bend of 20 mm, across, round one of 60 mm, and up.
+    private static Node Winding() => Sketch("""
+        line up (0, 0) (0, 20)
+        arc tight (20, 20) (20, 40) (0, 20)
+        line across (20, 40) (40, 40)
+        arc wide (40, 100) (40, 40) (100, 100)
+        line on (100, 100) (100, 120)
+        """);
+
+    [Fact]
+    public async Task The_bend_nearest_to_folding_is_said_to_be_judged_by_the_largest_section()
+    {
+        // The solid reaches no more than 6.4 mm there, as the sweep is still small: never said to be what the profile does.
+        var (path, first, list) = (Winding(), Rect(4, 4), Listed(Rect(36, 36)));
+        var made = await Made(double.NaN, path, first, list, Swept(path, first, ("sections", Ref(list))));
+        Assert.Equal("by its largest section: the path's radius there is 20 mm, and that section would reach 18 mm towards the inside",
+            made.Figures.Single(f => f.Name == LoftFound.NearestToFolding).Text(Settings.Default));
+    }
+
+    [Fact]
+    public async Task Made_a_stretch_at_a_time_it_says_what_all_of_them_did_and_not_the_first_alone()
+    {
+        // Kerf refuses it whole, as 60 mm couldn't go round the first bend, where it is far smaller; each stretch it makes.
+        var (path, first, list) = (Winding(), Rect(4, 4), Listed(Rect(8, 8), Rect(60, 60)));
+        var made = await Made(double.NaN, path, first, list, Swept(path, first, ("sections", Ref(list))));
+        Assert.Equal("by the larger of the sections either side: the path's radius there is 60 mm, and that section would reach 30 mm towards the inside",
+            made.Figures.Single(f => f.Name == LoftFound.NearestToFolding).Text(Settings.Default));
+        Assert.Equal("none about the path", made.Figures.Single(f => f.Name == "Turn").Text(Settings.Default));
     }
 
     [Fact]
@@ -869,7 +899,7 @@ public sealed class SweepSectionsTests
         var rail = Node("curve.helix", ("pitch", Mm(240)), ("height", Mm(60)), ("diameter", Mm(30)));
         var twisted = await Made(72 * 60, bar, path, rail, Swept(path, bar, ("rail", Ref(rail))));
         Assert.Empty(twisted.Warnings);
-        Assert.Equal("as much as 90° about the path", twisted.Figures.Single(f => f.Name == "Turn").Text(v => v.Summary));
+        Assert.Equal("as much as 90° about the path", twisted.Figures.Single(f => f.Name == "Turn").Text(Settings.Default));
     }
 
     [Fact]
