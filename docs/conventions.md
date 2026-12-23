@@ -6166,7 +6166,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   - **STEP** writes a mesh as its solid, alone or in a list beside solids and sketches; a mesh that bounds none
     **refuses the whole file**, naming the mesh, its file and the fault, with "Leave that node out of the export, or mend
     the mesh." (*settled*, the coordinator, 4 December 2026: a STEP that quietly lacked a part looks complete once it leaves
-    Swarf). `swarf.export-mesh-left-out` is no longer given for STEP.
+    Swarf). A mesh shown twice is written twice, as a solid shown twice is (*proposed*, 23 December 2026). `swarf.export-mesh-left-out` is no longer given for STEP.
   - **The cost:** the conversion and the Boolean run in the node's evaluation, off the app's thread and stopped by the
     next edit, as every node's work is; measured figures are in the pull request (`MeshesInBooleansAppTests`,
     `SWARF_MESH_COST=1`).

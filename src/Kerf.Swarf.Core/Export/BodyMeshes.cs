@@ -30,6 +30,9 @@ public sealed record ExportMesh(string? Name, Imports.Triangles Mesh, Imports.Me
     /// solid it bounds (C28); null where it isn't known.</summary>
     public Values.MeshValue? Source { get; init; }
 
+    /// <summary>One for each time the mesh is shown, its bodies' alike: a mesh shown twice is written twice, as a solid is.</summary>
+    public object? Showing { get; init; }
+
     /// <summary>Its node as a maker reads it, to name the mesh where it can't be written; null where unnamed.</summary>
     public string? Label { get; init; }
 

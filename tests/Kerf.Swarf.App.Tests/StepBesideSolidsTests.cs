@@ -291,6 +291,32 @@ public sealed class StepBesideSolidsTests
         Assert.Equal(said != "empty", mesh.Message.Contains(said, StringComparison.Ordinal));
     }
 
+    // One mesh shown by its import and again by a step after it that is off: a solid shown so is written twice, and a mesh as many.
+    [Theory]
+    [InlineData("lump")]
+    [InlineData("lump one")]
+    [InlineData("lump plate")]
+    [InlineData("one")]
+    public async Task A_shape_shown_twice_is_written_twice(string items)
+    {
+        var made = items.Split(' ').Select(Item).ToList();
+        var again = Make("op.move", ("shape", new NodeReference(made[0].Id))).WithName("again") with { Suppressed = true };
+        var state = await Worked(Graph.Of(Make(Flow.List).WithName("all").WithBlocks(Block.Of("items", [.. made, again]))));
+        var solids = items.Contains("one", StringComparison.Ordinal) && items != "one" ? 3 : 2;
+        foreach (var format in Exact)
+        {
+            var file = Exports.Write(state, format, cancellationToken: Token);
+            Assert.Equal((solids, solids), (file.Bodies, file.BodyNames.Count));
+            if (format == ShapeFormat.Step)
+            {
+                // Counted in the file, as Kerf gives one solid back for two in one place.
+                Assert.Equal(solids, System.Text.Encoding.ASCII.GetString(file.Data).Split("MANIFOLD_SOLID_BREP").Length - 1);
+            }
+        }
+
+        Assert.Equal(solids, Exports.Write(state, ShapeFormat.ThreeMf, cancellationToken: Token).Bodies);
+    }
+
     // Points in a sketch that has a face too: Kerf's STEP loses one that is in a compound within another beside a solid, and says
     // nothing (Kerf request 131), so each is looked for by its place.
     [Theory]

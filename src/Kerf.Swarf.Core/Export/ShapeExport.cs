@@ -301,10 +301,13 @@ public static class ShapeExport
     /// solid unnamed is written): the mesh itself, or for a 3MF's of several bodies each body its own, named as its file names
     /// it ("label, body", as the view and Check fit name it), with its own health; <paramref name="before"/> bodies before it.
     /// </summary>
-    public static IReadOnlyList<ExportMesh> MeshesOf(MeshValue mesh, string? label, int before = 0) =>
-        mesh.Bodies.Count > 1
-            ? [.. mesh.Bodies.Select(b => new ExportMesh(label is null ? b.Name : BodyName(label, 0, 1, b.Name), b.Mesh, b.Health, before) { Source = mesh, Label = label })]
-            : [new ExportMesh(label, mesh.Mesh, mesh.Health, before) { Source = mesh, Label = label }];
+    public static IReadOnlyList<ExportMesh> MeshesOf(MeshValue mesh, string? label, int before = 0)
+    {
+        var showing = new object();
+        return mesh.Bodies.Count > 1
+            ? [.. mesh.Bodies.Select(b => new ExportMesh(label is null ? b.Name : BodyName(label, 0, 1, b.Name), b.Mesh, b.Health, before) { Source = mesh, Label = label, Showing = showing })]
+            : [new ExportMesh(label, mesh.Mesh, mesh.Health, before) { Source = mesh, Label = label, Showing = showing }];
+    }
 
     /// <summary>
     /// A node's result as the shape an export writes, and how messages name it. Throws <see cref="ShapeExportException"/>,
@@ -647,7 +650,7 @@ public static class ShapeExport
     {
         var bodies = new List<ExportBody>();
         var notes = new List<Notice>(target.Notes);
-        foreach (var mesh in target.Meshes.GroupBy(m => (object?)m.Source ?? m).Select(g => g.First()))
+        foreach (var mesh in target.Meshes.GroupBy(m => m.Showing ?? m.Source ?? (object)m).Select(g => g.First()))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (mesh.Source is not { } source)
@@ -675,7 +678,7 @@ public static class ShapeExport
                         bodies.Add(new ExportBody(name, solids[i]));
                     }
 
-                    notes.AddRange(made.Warnings.Where(w => !w.Note));
+                    notes.AddRange(made.Warnings.Where(w => !w.Note && !notes.Any(n => n.Code == w.Code && n.Message == w.Message)).ToList());
                     break;
             }
         }
