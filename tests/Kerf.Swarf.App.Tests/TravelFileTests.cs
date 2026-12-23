@@ -87,17 +87,17 @@ public sealed class TravelFileTests
     // none, has the second's, and every code without its Expectation held.
     // The five with an Expectation moved again on 22 December 2026 (feat/where-a-curve-starts): it can also remember a start the
     // maker gave a curve, which none of these models has. Every code without its Expectation held. Text only.
-    // The same five moved again on 23 December 2026 (fix/small-faults-0.13-b): the Expectation they carry can tell a circle or a round
-    // wall turned about its own axis from another. The files' figures held, and every code without its Expectation. Text only.
+    // The same five moved again on 23 December 2026 (fix/small-faults-0.13-b): the Expectation they carry says nothing of
+    // a curve given no start whose outline is put back exactly. The files' figures held, and every code without its Expectation. Text only.
     private static readonly Dictionary<string, (string File, string Code)> AtB79924bc = new(StringComparer.Ordinal)
     {
-        ["bracket"] = ("83A492D1E6E7FEBB", "F8FF6CBE6C9309C8"),
+        ["bracket"] = ("83A492D1E6E7FEBB", "01BA7A61715AE4AF"),
         ["constrained-link"] = ("9685E10010B55553", "1A9A908507C889FC"),
-        ["enclosure, the box 30 → 40 tall"] = ("", "1CFFB7063F895687"),
-        ["flange, the bolt holes suppressed"] = ("", "F9938D9004DE31C0"),
+        ["enclosure, the box 30 → 40 tall"] = ("", "E984D672112FA241"),
+        ["flange, the bolt holes suppressed"] = ("", "81AB7D3ED923201C"),
         ["hole-plate"] = ("4F96B2355EB602AF", "231D1946602EFC74"),
-        ["sketched-link"] = ("BB1A958C8F14CC14", "E0F02A99BE1D4A10"),
-        ["spacer"] = ("0A811681EC061B25", "4F8BBC9D4E56A974"),
+        ["sketched-link"] = ("BB1A958C8F14CC14", "C6DA4412822AD27C"),
+        ["spacer"] = ("0A811681EC061B25", "441C86A3FB1C0336"),
     };
 
     [Fact]

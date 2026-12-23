@@ -3097,12 +3097,11 @@ written inline in an argument.
     hundredth of the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a
     look-alike added later, or one beside another at a shaft's shoulder, warns; holes kept in place, top edges at any
     length, a boss's or a fillet's radius changed, a pocket made larger, a part with one way round moved or turned a
-    quarter, don't. *Changed* (*proposed*, 23 December 2026): **nor does a cutter turned about its own axis**, a
-    drill's say, though the point remembered on a rim or a round wall goes round with it. That is quiet only where it is proved:
-    each such element is one there is now, turned about its own axis, with the same size and facings; and the part's
-    box is as it was, and the mean of its vertices moved by just what turning those seams moves it. A wall cut into, a
-    curve that isn't a whole circle, or a turn in the same edit as a change that moves the box or that mean, is still said.
-    Said plainly: a part turned by any other angle warns, and is remembered anew; so does a half turn
+    quarter, don't. Said plainly: a part turned by any other angle warns, and is remembered anew; **and so does a cutter turned
+    about its own axis**, a drill's say, though its hole is the same: a known false alarm, as the point remembered on a rim or
+    a round wall goes round with its seam. A rule that kept quiet where the box and the corners' mean agreed with such a turn was tried and
+    taken out (23 December 2026): a row's pitch changed, and a part turned half round, can agree with one too, and
+    another circle was selected unsaid (`CirclesChangedTests`). Matching places, as joint frames are to do, may settle it. So does a half turn
     of a part about its own box's axis. What it says names, for each remembered element not given back, a point on it
     then and on what is selected in its place ("the circle through (9, 0, 2.5) mm in place of the one through (-3, 0,
     2.5) mm"), and never that an element moved. Measuring 256 remembered elements against a shape of 3,000 edges
