@@ -84,9 +84,10 @@ public static class Sweeping
     public sealed record Doubt(string Code, string Said, string Try);
 
     /// <summary>What a sweep made and what it met: Kerf's report, how far along the path each section is and how far it leans from
-    /// square to it, how near and how far the rail is, and where it is nearest; and whether the path closes.</summary>
+    /// square to it, how near and how far the rail is, and where it is nearest; whether the path closes; and whether it was made a stretch at a
+    /// time, each reported by its own two sections.</summary>
     public sealed record Swept(Part Part, System.Collections.Generic.IReadOnlyList<Doubt> Doubts, SweepReport Report,
-                               System.Collections.Generic.IReadOnlyList<(double At, double Lean)> Places, (double Nearest, double Furthest, double At)? Rail, bool Closed);
+                               System.Collections.Generic.IReadOnlyList<(double At, double Lean)> Places, (double Nearest, double Furthest, double At)? Rail, bool Closed, bool Apart);
 
     /// <summary>The sweep as the exported code makes it before any target, its warnings kept (<see cref="Warned"/>).</summary>
     public static Part Made(Wire path, Sketch profile, System.Collections.Generic.IEnumerable<object>? further, bool placed, object? rail, Vector3D? up, SweepCorners corners)
@@ -145,7 +146,7 @@ public static class Sweeping
         }
 
         var options = new ModelSweepOptions { Frame = frame, Corners = corners, Multisection = sections.Count > 1 };
-        var (part, report) = sections.Count == 1 ? One(sections[0], route, options) : Several(sections, route, options, at, frames, beside, doubts);
+        var (part, report, apart) = sections.Count == 1 ? One(sections[0], route, options) : Several(sections, route, options, at, frames, beside, doubts);
         (double, double, double)? near = null;
         if (beside is not null)
         {
@@ -153,7 +154,7 @@ public static class Sweeping
             near = (beside.Nearest, beside.Furthest, beside.NearestAt);
         }
 
-        return new Swept(part, doubts, report, [.. sections.Select((s, k) => (at[k], sections.Count == 1 ? 0 : Lean(s, route, at[k])))], near, route.Closed);
+        return new Swept(part, doubts, report, [.. sections.Select((s, k) => (at[k], sections.Count == 1 ? 0 : Lean(s, route, at[k])))], near, route.Closed, apart);
     }
 
     // ----- The sections
@@ -413,16 +414,16 @@ public static class Sweeping
 
     // ----- The sweep
 
-    private static (Part, SweepReport) One(Sketch profile, Route route, ModelSweepOptions options)
+    private static (Part, SweepReport, bool) One(Sketch profile, Route route, ModelSweepOptions options)
     {
         var swept = Warned.Value(global::Kerf.Modeling.Operations.Sweep(profile, route.Path, options));
-        return (swept.Shape, swept.Report);
+        return (swept.Shape, swept.Report, false);
     }
 
     private const string Mend = "Add a section where it strays, space the sections more evenly, or change less from one to the next.";
 
     // One solid through every section. Kerf sweeps their outsides alone, so each hole is swept as they are and cut out.
-    private static (Part, SweepReport) Several(System.Collections.Generic.List<Sketch> sections, Route route, ModelSweepOptions options, double[] at,
+    private static (Part, SweepReport, bool) Several(System.Collections.Generic.List<Sketch> sections, Route route, ModelSweepOptions options, double[] at,
                                                System.Func<double, Placement> frames, Track? beside, System.Collections.Generic.List<Doubt> doubts)
     {
         var hair = System.Math.Max(1e-9, 1e-12 * route.Length); // far less than anything made could show
@@ -492,7 +493,7 @@ public static class Sweeping
 
         if (cut.Count == 0)
         {
-            return (part, report);
+            return (part, report, alone is not null);
         }
 
         // All at once: one after another, each takes as long as the last (27 s for four along a helix of three turns, for 5).
@@ -506,7 +507,7 @@ public static class Sweeping
                 "Leave more wall round the holes, or add a section where they come too close.");
         }
 
-        return (part, report);
+        return (part, report, alone is not null);
 
         // The sweep a stretch at a time: whole, each hole's stretches, and the outlines of each. Straight from section to section; or on
         // the way `held` says, where a cubic through four places is the way itself. Round a loop that nothing else turns, Kerf's frame
@@ -515,7 +516,7 @@ public static class Sweeping
         (Part Whole, System.Collections.Generic.List<Part> Holes, Seen Seen, SweepReport Report)? Stretches(Held? held)
         {
             var pieces = route.Closed && beside is null && options.Frame == ModelSweepFrame.MinimalTwist ? 6 : 3;
-            var (solids, read, said) = (new System.Collections.Generic.List<System.Collections.Generic.List<Part>>(), new System.Collections.Generic.List<System.Collections.Generic.List<Rings>>(), default(SweepReport));
+            var (solids, read, said) = (new System.Collections.Generic.List<System.Collections.Generic.List<Part>>(), new System.Collections.Generic.List<System.Collections.Generic.List<Rings>>(), new System.Collections.Generic.List<(double From, SweepReport Report)>());
             for (var k = 0; k + 1 < places.Length; k++)
             {
                 var (from, stretch) = (places[k], route.Piece(places[k], places[k + 1]));
@@ -533,7 +534,11 @@ public static class Sweeping
                         return null;
                     }
 
-                    said ??= one.Report;
+                    if (i == 0)
+                    {
+                        said.Add((from, one.Report));
+                    }
+
                     solids[k].Add(one.Part);
                     // Marked on from the stretch before, or as what was drawn was.
                     var marked = held is not null ? held.Outlined(i, k) : k > 0 ? read[k - 1][i].Outlined(places[k] - places[k - 1]) : null;
@@ -543,7 +548,18 @@ public static class Sweeping
 
             var joined = Warned.Kept(solids[0][0].Add(solids.Skip(1).Select(s => (IShape)s[0])));
             return joined.IsSuccess && joined.Value.Solids().Count == 1 && System.Math.Abs(joined.Value.Volume / solids.Sum(s => s[0].Volume) - 1) < 1e-5
-                ? (joined.Value, [.. solids.SelectMany(s => s.Skip(1))], new Seen(read, places), said!) : null;
+                ? (joined.Value, [.. solids.SelectMany(s => s.Skip(1))], new Seen(read, places), Together(said)) : null;
+        }
+
+        // What Kerf says of each stretch, as one of them all: the worst bend of any; and how far the profile turns and tilts from the start, which
+        // a stretch counts from its own, from a sweep of the first section alone. Where that can't be made, the most the stretches can add up to.
+        SweepReport Together(System.Collections.Generic.List<(double From, SweepReport Report)> said)
+        {
+            var (from, bend) = said.MaxBy(s => s.Report.TightestRatio);
+            var tilted = said.MaxBy(s => s.Report.LargestTilt.Degrees).Report;
+            var one = global::Kerf.Modeling.Operations.Sweep([drawn[0][0]], route.Path, options with { Multisection = false });
+            var all = one.IsSuccess ? one.Value.Report : tilted with { LargestTwist = Angle.FromDegrees(said.Sum(s => s.Report.LargestTwist.Degrees)) };
+            return all with { TightestRatio = bend.TightestRatio, TightestRadius = bend.TightestRadius, TightestExtent = bend.TightestExtent, TightestAt = from + bend.TightestAt, TightestPoint = bend.TightestPoint };
         }
     }
 

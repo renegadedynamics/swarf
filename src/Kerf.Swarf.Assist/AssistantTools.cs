@@ -351,6 +351,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var settings = Graph.Settings;
         var key = settings.Length.Key;
         string L(double mm) => F(settings.Length.FromValue(mm));
+        void Found(IReadOnlyList<Core.Values.Figure> figures)
+        {
+            foreach (var figure in figures)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {figure.Name}: {figure.Text(settings)}.");
+            }
+        }
+
         switch (value)
         {
             case PartValue p:
@@ -361,11 +369,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
                     : $"where it lies unknown ({boxed.Said})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"  {where}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
-                foreach (var figure in p.Figures)
-                {
-                    text.AppendLine(CultureInfo.InvariantCulture, $"  {figure.Name}: {figure.Text(settings.Show)}.");
-                }
-
+                Found(p.Figures);
                 break;
             }
 
@@ -389,11 +393,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
                     : $"where it lies unknown ({boxed.Said})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a surface, not a solid (no volume, no thickness), area {settings.Area(f.Area)} of one side, {f.Shown.Faces().Count} faces, {f.Shown.Edges().Count} edges, open boundary {L(f.Boundary.Sum(e => e.Length))} {key} long, {where}. Only Thicken, Split, Patch, Enclose, Move, Rotate, Mirror and a STEP or BREP export take it.");
-                foreach (var figure in f.Figures)
-                {
-                    text.AppendLine(CultureInfo.InvariantCulture, $"  {figure.Name}: {figure.Text(settings.Show)}.");
-                }
-
+                Found(f.Figures);
                 break;
             }
 

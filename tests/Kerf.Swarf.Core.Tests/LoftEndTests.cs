@@ -96,8 +96,8 @@ public sealed class LoftEndTests
         var (smooth, warned) = await Made(Nodes("smooth"));
         Assert.True(smooth.Bounds().Value.Maximum.X > 10.5);
         var notice = Assert.Single(warned.Warnings, w => w.Code == "modeling.loft-overshoot");
-        Assert.Contains("% of the largest section's size", notice.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("mm", notice.Message, StringComparison.Ordinal);
+        Assert.StartsWith("The loft strays past its sections between sections ", notice.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("%", notice.Message, StringComparison.Ordinal);
         Assert.Contains("Don't bulge", notice.Try, StringComparison.Ordinal);
 
         var (kept, quiet) = await Made(Nodes("no-bulge"));
@@ -642,7 +642,7 @@ public sealed class LoftEndTests
         var (_, leaning) = await Made(square, small, Sections(At(square, 0), At(small, 25)), Loft(("between", Choice("no-bulge")), ("start", Choice("square")), ("start-taper", Deg(-30))));
         said = Bulging(leaning).Try!;
         Assert.DoesNotContain("choose Don't bulge", said, StringComparison.Ordinal);
-        Assert.Contains("if Start is what carries it out", said, StringComparison.Ordinal);
+        Assert.Contains("if Start is what makes it stray", said, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -660,7 +660,7 @@ public sealed class LoftEndTests
 
         // Past its figure the start carries it out too, and less would leave the sections' own straying: nothing is promised.
         var past = await Advice("start", 3);
-        Assert.StartsWith("Give Start a weight of 2.88 or less: with more, that end alone carries it out. If it still strays", past, StringComparison.Ordinal);
+        Assert.StartsWith("Give Start a weight of 2.88 or less: with more, that end alone makes it stray. If it still strays", past, StringComparison.Ordinal);
 
         // Where the weight is what does it, the figure is given, and it works.
         var (square, disc) = (Rect(20, 20), Disc(6));

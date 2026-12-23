@@ -765,9 +765,11 @@ public static class Explain
                 : ($"Kerf warns about this {c.Noun}.", null)),
         // Kerf 0.12's loft strays past its sections (a vase's bulge, unevenly spaced sections): lofts that built silently
         // in 0.11 warn of it. The shape is as before; straight lofts stray least.
-        // Its `largest` is a share of the largest section's size, not a length (it was once said here in millimetres).
+        // Its `largest` isn't said: it is a share of a size Kerf doesn't give, about half the section's width, so said as a share of
+        // anything it would be false. Nor is whether the sides go out, in or back past a section, which Kerf doesn't say.
         new(["op.loft"], ["modeling.loft-overshoot"], c =>
-            ($"The loft strays past its sections between them{(c.Value("modeling.loft-overshoot", "largest") is { } l ? $", by {Share(l)} of the largest section's size" : "")}: its sides curve further out, or in, than the sections it was drawn through.",
+            ($"The loft strays past its sections{(c.Value("modeling.loft-overshoot", "span") is { } span ? $" between {Span(c, span)}" : " between them")}" +
+             $"{(c.Value("modeling.loft-overshoot", "x") is { } x && c.Value("modeling.loft-overshoot", "y") is { } y && c.Value("modeling.loft-overshoot", "z") is { } z ? $", the most near {Point(new Point3D(x, y, z))}" : "")}.",
              NotStraying(c))),
         // An end whose weight is too small to see (Lofts.Held says how small, and why it is warned of and not refused).
         new(["op.loft"], [Operations.Lofts.EndAbrupt], c =>
@@ -1353,6 +1355,14 @@ public static class Explain
             "Turn the sections square to the centreline; or follow only the rails, or only the centreline.") : null;
     }
 
+    // The two sections a stretch of a loft is between, by Kerf's `span` (the first of them, from 0): a ring's last runs on to its first.
+    private static string Span(Case c, double span)
+    {
+        var first = (int)Math.Round(span) + 1;
+        var ring = TryInput(c, "ends") is ChoiceValue { Choice: "ring" } && TryInput(c, "sections") is ListValue { Items.Count: var count } && first >= count;
+        return $"sections {first} and {(ring ? 1 : first + 1)}";
+    }
+
     // Which end of a loft Kerf's failure is of, by its value `section` (from 0), as Start and End are said.
     private static string AtSection(Case c, string code) =>
         c.Value(code, "section") is { } n ? n == 0 ? "at the first section" : "at the last section" : "at that section";
@@ -1437,12 +1447,12 @@ public static class Explain
     {
         if ((Eased(c, "start") ?? Eased(c, "end")) is { } eased)
         {
-            // Kerf's figure is where the weight begins to carry it out, not a promise: the sections alone may stray too.
-            return $"Give {eased}: with more, that end alone carries it out. If it still strays, make neighbouring sections more alike, or choose Straight between sections.";
+            // Kerf's figure is where the weight begins to make it stray, not a promise: the sections alone may stray too.
+            return $"Give {eased}: with more, that end alone makes it stray. If it still strays, make neighbouring sections more alike, or choose Straight between sections.";
         }
 
         var ends = Ends.Where(e => TryInput(c, e.Key) is ChoiceValue { Choice: not "free" }).Select(e => e.Name).ToList();
-        var ease = ends.Count == 0 ? "" : $"; or, if {string.Join(" or ", ends)} is what carries it out, give that end a smaller weight or lean, or make it Free";
+        var ease = ends.Count == 0 ? "" : $"; or, if {string.Join(" or ", ends)} is what makes it stray, give that end a smaller weight or lean, or make it Free";
         return (TryInput(c, "between") as ChoiceValue)?.Choice switch
         {
             "no-bulge" => $"Don't bulge can't always hold it where the sections turn, move sideways or change shape. If that isn't meant, make neighbouring sections more alike, add one where it strays, or choose Straight between sections{ease}.",
@@ -1466,10 +1476,6 @@ public static class Explain
         var fine = w >= 0.1 || !(w > 0) ? 100 : Math.Pow(10, Math.Ceiling(-Math.Log10(w)) + 1);
         return (Math.Floor(w * fine + 1e-6) / fine).ToString("0.################", CultureInfo.InvariantCulture);
     }
-
-    // A share as a maker reads it, never said as none: "22%", "0.3%", "less than 0.01%".
-    private static string Share(double x) => x * 100 is var p && p < 0.01 ? "less than 0.01%"
-        : p.ToString(p < 1 ? "0.##" : p < 10 ? "0.#" : "0", System.Globalization.CultureInfo.InvariantCulture) + "%";
 
     private static (string Message, string? Try)? Say(Row[] rows, Case c)
     {

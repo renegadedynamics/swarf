@@ -367,11 +367,21 @@ public sealed record PartValue(Part Part) : Value
     public IReadOnlyList<NutPlace> NutTraps { get; init; } = [];
 
     /// <summary>
-    /// What the node that made this solid found of it that a maker can act on (a sweep's turn, its tightest bend), a line each,
-    /// for the inspector and the assistants to say with the result; on that node's own result only. Empty for most. Never part of
-    /// what the value is.
+    /// What the node that made this solid found of it that a maker can act on (a sweep's turn, a loft's bulge), a line each,
+    /// for the inspector and the assistants to say with the result: on that node's own result, and on that of a loop, a group or a function that
+    /// hands the same solid on. Empty for most. Never part of what the value is.
     /// </summary>
-    public IReadOnlyList<Figure> Figures { get; init; } = [];
+    public IReadOnlyList<Figure> Figures
+    {
+        get => Loft?.Figures ?? field;
+        init;
+    } = [];
+
+    /// <summary>
+    /// What a loft did, wherever its <see cref="Figures"/> are said: which point of each section runs to which of
+    /// the next, for the view to draw, and the figures. Null for any other. Never part of what the value is.
+    /// </summary>
+    public Operations.LoftFound? Loft { get; init; }
 
     /// <summary>
     /// For a pattern's result, where each copy of its Shape went beside the solid itself (each a rigid move of it), so what
@@ -395,13 +405,15 @@ public sealed record PartValue(Part Part) : Value
 /// One line of what a node found of what it made (<see cref="PartValue.Figures"/>): what it is of, and its words, whose lengths
 /// and angles are kept as numbers, so each place that says it says them in the document's unit.
 /// </summary>
-/// <param name="Name">What it is of ("Tightest bend").</param>
+/// <param name="Name">What it is of ("Bulge").</param>
 /// <param name="Said">Its words, with {0}, {1} where the numbers go.</param>
 /// <param name="Numbers">The numbers.</param>
 public sealed record Figure(string Name, string Said, params IReadOnlyList<NumberValue> Numbers)
 {
-    /// <summary>Its words, each number as <paramref name="show"/> says it.</summary>
-    public string Text(Func<Value, string> show) => string.Format(System.Globalization.CultureInfo.InvariantCulture, Said, [.. Numbers.Select(show)]);
+    /// <summary>Its words, each number in a document's unit, a length to about a hundredth of a millimetre or, where it is smaller than
+    /// that shows, two figures (<see cref="Settings.ShowMeasured"/>).</summary>
+    public string Text(Settings settings) => string.Format(CultureInfo.InvariantCulture, Said,
+        [.. Numbers.Select(n => n.Dimension == Dimension.Length ? settings.ShowMeasured(n.Number) : settings.Show(n))]);
 }
 
 /// <summary>A sketch (C20): faces on a plane, as Kerf's Sketch. Equality by identity, as a solid's.</summary>

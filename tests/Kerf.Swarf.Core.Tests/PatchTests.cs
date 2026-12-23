@@ -90,7 +90,7 @@ public sealed class PatchTests
 
     private static List<string> Said(Value v) => [.. v.Warnings.Select(w => w.Code).Where(c => c != BuiltIn.NotRemembered)];
 
-    private static string Figure(Value v, string name) => SurfaceOf(v).Figures.Single(f => f.Name == name).Text(x => x.Summary);
+    private static string Figure(Value v, string name) => SurfaceOf(v).Figures.Single(f => f.Name == name).Text(Settings.Default);
 
     private static Vector3D Facing(Value v) => SurfaceOf(v).Shown.Faces()[0].NormalAt();
 
