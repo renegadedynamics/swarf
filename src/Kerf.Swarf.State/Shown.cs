@@ -294,6 +294,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 return new Shown(target.Id, surface.Shown, [], [], $"{label} is a surface, not a solid: it has no thickness and encloses nothing.");
             case PlacedValue placed:
                 return new Shown(target.Id, placed.Shown, [], [], null) { Placed = PartOf(s, target.Id) };
+            case JointFrameValue { Part: { } on } when s.ResultOf(on) is PlacedValue { } held && s.Graph.Find(on) is not null:
+                // Marked on its part, where that is (Guides.Mark).
+                return new Shown(on, held.Shown, [], [], $"{label} is a joint's frame, marked in the view; showing {Tree.Label(graph, on)}, the part it is on.") { Placed = PartOf(s, on) };
             case ListValue or GroupValue or AssemblyValue when Whole(s, target, value, label) is { } whole:
                 return whole;
             case EdgesValue e when Source(s, target) is { } source:
@@ -451,7 +454,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
 
     // Whether a node's result is this very shape (a group stands for its shape, as wherever a shape goes).
     private static bool Same(Value? value, ModelShape shape) =>
-        ReferenceEquals(ShapeOf(value is GroupValue { Shape: { } made } ? made : value), shape);
+        ReferenceEquals(ShapeOf(value is GroupValue { Shape: { } made } ? made : value), shape) ||
+        // A Joint frame's faces are of its part's shape as that is drawn, and picked there.
+        value is PlacedValue placed && ReferenceEquals(ShapeOf(placed.Shape), shape);
 
     /// <summary>The solid an argument means, seen from a node, and the node that made it; null if it isn't a solid (yet).
     /// A selection is shown on the shape it is of (D4): a selector's, as it was given it; or a selector node's that an
