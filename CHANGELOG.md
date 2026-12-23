@@ -111,7 +111,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Sweep through several sections.** Further sections, under a Sweep's More options, is a List of sketches it passes through
   after the first: a duct that goes from square to round, a pipe that narrows. They are spaced along the path for you, or
   left where you drew them. Holes are kept, and it never swells or pinches more than 1% past its sections, down to a thin
-  web or wall.
+  web or wall. A section turned far from the one before it, which the sweep doesn't turn with, is warned of.
 - **Turn a sweep to face a rail**, a second curve beside the path: a twisted bar, a handrail that stays level. A rail that
   isn't beside the whole path, or meets it, is refused or warned of.
 - **Such a sweep says what it did**, under Result: where its sections are, how far it turned and tilted, how the bend it comes
@@ -149,6 +149,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Round corners keeps a hole made of two curves.** Kerf filled in a drop-shaped hole with one corner without a word. What
   Round corners and Chamfer corners make is now checked against the sketch: such a hole is rounded rightly, and a wrong
   result is an error, never shown.
+- **A menu stays open.** One opened by a right-click on a node, or with Shift+F10, closed by itself when a volume or a result
+  arrived a moment later.
 - **Every closed path takes regions metres across.** Kerf couldn't settle on a point inside one, and the node failed.
 
 ## 0.12.0 (not yet released)

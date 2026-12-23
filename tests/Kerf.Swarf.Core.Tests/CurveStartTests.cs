@@ -504,6 +504,36 @@ public sealed class CurveStartTests
         }
     }
 
+    // With no Start the rule goes by place, so where a part turned over leaves the outline exactly where it was, the start and all that is
+    // made along it are where they were too, and nothing is said (owner, 22 December 2026). Where the outline moved, it is said.
+    [Theory]
+    [InlineData("X", false)]
+    [InlineData("Y", false)]
+    [InlineData("XY", false)]
+    [InlineData("X", true)]
+    [InlineData("Y", true)]
+    public async Task A_curve_given_no_start_says_nothing_of_a_part_turned_over_onto_itself_and_says_so_where_its_outline_moved(string over, bool off)
+    {
+        foreach (var hole in new[] { false, true })
+        {
+            var made = Plate(hole, _ => null).Made[..^1];
+            made = off ? [.. made, Moved(made[^1], 7, 3, 0)] : made;
+            var turn = (over == "XY" ? Node("op.mirror", ("shape", Ref(made[^1])), ("plane", PlaneOf(over)), ("result", Choice("new"))) : Turned(made[^1], over, 180)) with { Suppressed = true };
+            var rim = Edges(turn, Top + (hole ? ".Where(GeomType.Line)" : ""));
+            var curve = OfEdges(rim);
+            var point = Node("point.along", ("curve", rim), ("measured", Choice("part")), ("part", Plain(0.1)));
+            var settled = await Filled(Linked([.. made, turn, point, curve]));
+            var was = await new Evaluator().Evaluate(settled, TestContext.Current.CancellationToken);
+            var turned = settled.Replace(settled[turn.Id] with { Suppressed = false });
+            var now = await new Evaluator().Evaluate(turned, TestContext.Current.CancellationToken);
+            await Last(turned);
+            var (from, to) = ((VectorValue)was[point.Id], (VectorValue)now[point.Id]);
+            var still = Curve(was[curve.Id]).Start.DistanceTo(Curve(now[curve.Id]).Start) + (from.ToVector() - to.ToVector()).Magnitude < 1e-6;
+            Assert.Equal(!off, still);
+            Assert.All([curve, point], n => Assert.Equal(off, now[n.Id].Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && w.Message.StartsWith("The loop", StringComparison.Ordinal))));
+        }
+    }
+
     [Theory]
     [InlineData("YZ")]
     [InlineData("XZ")]

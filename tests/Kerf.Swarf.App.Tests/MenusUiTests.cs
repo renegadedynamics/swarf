@@ -203,6 +203,41 @@ public sealed class MenusUiTests
     }
 
     [AvaloniaFact]
+    public async Task A_menu_stays_open_and_in_place_when_a_volume_or_a_result_lands_behind_it()
+    {
+        // The graph's rows are drawn again as each lands, the row under the menu with them, a moment after the model is worked
+        // out: later on a busy machine, which closed a menu just opened.
+        var (window, view, plate, _) = await Plate();
+        foreach (var pointer in new[] { false, true })
+        {
+            if (pointer)
+            {
+                await RightClick(window, view, Row(view, plate.Id), "plate's row");
+            }
+            else
+            {
+                view.Graph.Focus();
+                window.KeyPress(Key.F10, RawInputModifiers.Shift, PhysicalKey.F10, null);
+                await Settle(view);
+            }
+
+            var menu = Assert.IsType<ContextMenu>(view.OpenMenu);
+            var row = view.Graph.RowOf(view.Store.State.Selected!.Value)!;
+            var (below, at) = (row.TranslatePoint(new Point(0, row.Bounds.Height), window)!.Value, menu.TranslatePoint(default, window) ?? menu.PointToScreen(default).ToPoint(1));
+            Assert.True(Math.Abs(at.Y - below.Y) < 12, $"The menu is at {at}, and its row ends at {below}.");
+            view.Store.Dispatch(s => s with { VolumesLanded = s.VolumesLanded + 1 });
+            view.Store.Dispatch(s => s with { Results = new Dictionary<NodeId, Value>(s.Results) });
+            await Settle(view);
+            Assert.Same(menu, view.OpenMenu);
+            Assert.True(menu.IsOpen);
+            menu.Close();
+            await Settle(view);
+        }
+
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task A_box_being_typed_in_keeps_shift_F10_for_itself()
     {
         var (window, view, _, _) = await Plate();
