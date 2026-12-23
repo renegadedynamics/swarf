@@ -13,6 +13,7 @@ namespace Kerf.Swarf.Core.Tests;
 /// What a Joint frame says once its part has changed (C34, <see cref="FrameMemory"/>): that the part was turned under it, or that it has
 /// gone to another hole; and nothing where a thing was only moved, resized or added. Each case is a part as it was and as it is.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(20, "hundreds of small parts, each built as it was and as it is: 21 s alone, 63 s in all on a loaded machine (23 December 2026).")]
 public sealed class FrameMemoryTests
 {
     // A part built up step by step, each thing about the middle unless it is put elsewhere.
@@ -65,6 +66,8 @@ public sealed class FrameMemoryTests
 
         public Built Boss(double x, double y, double z, double l, double w, double h) => With("op.join", Block(l, w, h), x, y, z);
 
+        public Built Post(double x, double y, double z, double d, double h) => With("op.join", Pin(d, h), x, y, z);
+
         /// <summary>Holes round a circle, the first at an angle.</summary>
         public Built Ring(int n, double from, double d = 6, double radius = 20)
         {
@@ -95,8 +98,8 @@ public sealed class FrameMemoryTests
 
     private static readonly Node Lid = Part("lid", Ref(Node("op.move") with { Id = new NodeId("lid-shape") }), At(100, 0, 0)) with { Id = new NodeId("lid") };
 
-    private static Node Frame(string rule, string points = "out", string zero = "x", bool edges = false) =>
-        Node("asm.frame", ("pick", Select(edges ? "select.edges" : "select.faces", new NodeReference(new NodeId("lid")), rule)), ("points", Choice(points)), ("at", Choice("middle")), ("zero", Choice(zero)))
+    private static Node Frame(string rule, string points = "out", string zero = "x", bool edges = false, string at = "middle") =>
+        Node("asm.frame", ("pick", Select(edges ? "select.edges" : "select.faces", new NodeReference(new NodeId("lid")), rule)), ("points", Choice(points)), ("at", Choice(at)), ("zero", Choice(zero)))
             with { Id = new NodeId("hinge"), Name = "hinge" };
 
     private static readonly Node OnTop = Frame(Top);
@@ -185,6 +188,10 @@ public sealed class FrameMemoryTests
         Built Stepped() => Built.Box(60, 30, 10).Pocket(30, 0, -5, 12, 100, 10).Hole(-10, 5, 4);
         await c.Says("stepped, turned round", "turned by 180° about Z", Stepped(), Stepped().Turn("Z", 180));
         await c.Says("stepped, turned 30", "turned by 30° about Z", Stepped(), Stepped().Turn("Z", 30));
+        await c.Says("about the way the part is drawn, for a frame on its end", "turned by 180° about Z", Plate(), Plate().Turn("Z", 180), Frame(".Where(GeomType.Plane).GroupBy(Axis.X).Last()", zero: "y"));
+        await c.Says("length and width swapped", "sizes along X and Y look swapped, 60 × 30 mm to 30 × 60 mm, or it was turned or mirrored", Plate(), Plate(30, 60));
+        await c.Says("a plain one swapped", "sizes along X and Y look swapped", Built.Box(60, 30, 10), Built.Box(30, 60, 10));
+        await c.Says("a plain one turned", "turned by 90° about Z", Built.Box(60, 30, 10), Built.Box(60, 30, 10).Turn("Z", 90));
         await c.Says("frame on the hole", Under, Plate(), Plate().Turn("Y", 180), Frame(Hole, "plus-z"));
         c.All();
     }
@@ -263,6 +270,21 @@ public sealed class FrameMemoryTests
         await c.Quiet("corners rounded", Plate(), Plate().Fillet(".ParallelTo(Axis.Z).Where(GeomType.Line)", 3));
         await c.Quiet("bottom chamfered", Plate(), Plate().Chamfer(".GroupBy(Axis.Z).First().Where(GeomType.Line)", 1));
         await c.Quiet("the step moved to the other end", Built.Box(60, 30, 10).Pocket(30, 0, -5, 12, 100, 10), Built.Box(60, 30, 10).Pocket(-30, 0, -5, 12, 100, 10));
+        var corner = Frame(".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last()", "plus-z", edges: true, at: "end");
+        Built Bracket(double thick) => Built.Box(80, 38, thick).Boss(-36, 0, 14, 8, 38, 40);
+        await c.Quiet("a step made thicker", Bracket(8), Bracket(11), corner);
+        // The line down a round face where it meets itself, which a rule for upright edges finds where a part has no other: it is of that round face.
+        await c.Says("a hole drilled in a turned part, whose line the rule then finds", Like, Built.Disc(90, 9).Post(0, 0, 14, 24, 20).Turn("Z", 180), Built.Disc(90, 9).Post(0, 0, 14, 24, 20).Hole(-27, -29, 5).Turn("Z", 180), corner);
+        // A shaft with a flange round it, the frame on a hole's rim in the flange, on the shaft's end and on the flange's face.
+        Built Shaft(double thick, double across = 40) => Built.Disc(across, thick).Post(0, 0, 20, 12, 60).Hole(15, 0, 4);
+        foreach (var (on, frame) in new[]
+        {
+            ("rim", Frame(".Where(GeomType.Circle).GroupBy(Axis.X).Last().GroupBy(Axis.Z).Last()", edges: true)), ("end", OnTop), ("face", Frame(".Where(GeomType.Plane).GroupBy(Axis.Z)[^2]")),
+        })
+        {
+            await c.Quiet($"a flange made thicker, {on}", Shaft(18), Shaft(20), frame);
+            await c.Quiet($"a flange made wider, {on}", Shaft(8), Shaft(8, 44), frame);
+        }
         await c.Quiet("a raised pad moved", Built.Box(60, 30, 10).Boss(0, 0, 7, 20, 20, 6), Built.Box(60, 30, 10).Boss(10, 0, 7, 20, 20, 6));
         // Turned so that everything is where it was, there is nothing to tell.
         await c.Quiet("a square turned a quarter", Square(), Square().Turn("Z", 90));
@@ -294,6 +316,8 @@ public sealed class FrameMemoryTests
             await c.Quiet("a hole moved", Holes(), Holes(moved: 4), frame);
             await c.Quiet("another hole gone", Holes(), Holes(but: 15), frame);
             await c.Says("turned over", "turned over", Holes(), Holes().Turn("Y", 180), frame);
+            await c.Says("full but for one, round", "turned by 180° about Z", Holes(but: 15), Holes(but: 15).Turn("Z", 180), OnTop);
+            await c.Says("full but for one, over", "turned over", Holes(but: 15), Holes(but: 15).Turn("X", 180), OnTop);
             await c.Says("turned 7", "turned by 7° about Z", Holes(), Holes().Turn("Z", 7), OnTop);
         }
 

@@ -969,6 +969,16 @@ internal static class GraphCheck
                 throw new GraphFileException($"{remembered}: its x and its z are each a direction of length 1, square to each other.");
             }
 
+            if ((held.FirstX is { } firstX && !Unit(firstX)) || (held.FirstZ is { } firstZ && !Unit(firstZ)))
+            {
+                throw new GraphFileException($"{remembered}: its first-x and its first-z are each a direction of length 1.");
+            }
+
+            if (held.Doubt is { } doubt && string.IsNullOrWhiteSpace(doubt))
+            {
+                throw new GraphFileException($"{remembered}: its \"doubt\" is what was said of it and isn't answered yet, or isn't there.");
+            }
+
             if (held.How.Count != 3 || held.How.Any(string.IsNullOrEmpty))
             {
                 throw new GraphFileException($"{remembered}: how it was set is three texts: which way it points, where it is, and where its zero is from.");

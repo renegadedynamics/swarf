@@ -65,6 +65,17 @@ public static class FrameMemory
         /// remembered can't matter to where they are found. Never stored.</summary>
         public System.Collections.Generic.IReadOnlyList<Mark>? All { get; init; }
 
+        /// <summary>Which way its X pointed when it was made or last remembered by the maker, where that isn't <see cref="X"/>: the places
+        /// follow the part from edit to edit, and small turns that add up are still measured from the first.</summary>
+        public double[]? FirstX { get; init; }
+
+        /// <summary>The same of its Z.</summary>
+        public double[]? FirstZ { get; init; }
+
+        /// <summary>What was said of it after an earlier edit and hasn't been answered, or null. The places are then as they were before that,
+        /// and only the part being so again clears it, but for the maker's answer.</summary>
+        public string? Doubt { get; init; }
+
         public bool Equals(Held? other) => other is not null && ToString() == other.ToString();
 
         public override int GetHashCode() => ToString().GetHashCode(System.StringComparison.Ordinal);
@@ -72,7 +83,7 @@ public static class FrameMemory
         public override string ToString()
         {
             static string J(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
-            return $"{J(Origin)};{J(X)};{J(Z)};{J(Of)};{J(Centre)};{J(Size)};{string.Join("/", How)};" +
+            return $"{(Doubt is null ? "" : $"{Doubt};")}{(FirstX is null ? "" : $"fx={J(FirstX)};")}{(FirstZ is null ? "" : $"fz={J(FirstZ)};")}{J(Origin)};{J(X)};{J(Z)};{J(Of)};{J(Centre)};{J(Size)};{string.Join("/", How)};" +
                    string.Join("|", Marks.Select(m => $"{m.Kind},{m.Outline},{m.Picked},{J(m.At)},{J([m.Size])},{J(m.Look)},{J(m.Made)},{J(m.Run)}"));
         }
     }
@@ -154,6 +165,7 @@ public static class FrameMemory
         }
 
         var (seams, edged) = (new System.Collections.Generic.List<(int Vertex, Face Of)>(), new System.Collections.Generic.HashSet<int>());
+        var seamed = new System.Collections.Generic.HashSet<int>();
         var extents = new System.Collections.Generic.List<(int Vertex, double[] Low, double[] High)>();
         var round = new System.Collections.Generic.List<(Mark Mark, int Vertex)>();
         foreach (var edge in shape.Edges())
@@ -174,8 +186,9 @@ public static class FrameMemory
             extents.Add((a, [along.Min(p => p.X), along.Min(p => p.Y), along.Min(p => p.Z)], [along.Max(p => p.X), along.Max(p => p.Y), along.Max(p => p.Z)]));
             if ((graph?.Ancestors(edge.AsShape(), ShapeKind.Face) ?? []).Select(f => (Face)f).Where(f => edge.IsSeam(f)).ToArray() is [var itself, ..])
             {
-                // Where a round face meets itself: nowhere a maker could see.
+                // Where a round face meets itself: nowhere a maker could see. One picked is of the round face, and so of the circles it ends at.
                 seams.AddRange([(a, itself), (b, itself)]);
+                seamed.UnionWith(picked.Contains(edge.AsShape()) ? [a, b] : []);
                 continue;
             }
 
@@ -232,7 +245,7 @@ public static class FrameMemory
             marks.Add(new Mark("corner", Root(n) == outline, ends.Any(e => e.Picked), spots[n], 0, Sum(e => e.Out), Sum(e => e.Run), [0, 0, 0]));
         }
 
-        marks.AddRange(round.Select(r => r.Mark with { Outline = Root(r.Vertex) == outline }));
+        marks.AddRange(round.Select(r => r.Mark with { Outline = Root(r.Vertex) == outline, Picked = r.Mark.Picked || seamed.Contains(r.Vertex) }));
 
         // What no edge shows: a ball's centre, a cone's tip and a ring's middle.
         foreach (var f in shape.Faces())
@@ -314,23 +327,29 @@ public static class FrameMemory
     /// <summary>What is to be said of a frame that was remembered as <paramref name="then"/> and is now <paramref name="now"/>; null where it went where its part did.</summary>
     public static string? Differences(Held then, Held now)
     {
+        if (then.Doubt is { } doubt)
+        {
+            return Back(then, now) ? null : doubt;
+        }
+
         var said = new System.Collections.Generic.List<string>();
         var (sameWay, sameZero) = (then.How[0] == now.How[0], then.How[0] == now.How[0] && then.How[2] == now.How[2]);
         // Set to point another way since, its Z is compared as the line it is along.
-        var z = !sameWay && Dot(then.Z, now.Z) < 0 ? Times(then.Z, -1) : then.Z;
-        if (Angle(z, now.Z) is var tipped && tipped > TurnAllowed)
+        double[] Along(double[] was) => !sameWay && Dot(was, now.Z) < 0 ? Times(was, -1) : was;
+        var (z, first) = (Along(then.Z), Along(then.FirstZ ?? then.Z));
+        if (Angle(first, now.Z) is var tipped && tipped > TurnAllowed)
         {
-            said.Add($"The way it points has turned by {Degrees(tipped)} in its part, as that is drawn: it now points along {Way(now.Z)}, where it pointed along {Way(then.Z)} when this was made.");
+            said.Add($"The way it points has turned by {Degrees(tipped)} in its part, as that is drawn: it now points along {Way(now.Z)}, where it pointed along {Way(then.FirstZ ?? then.Z)} when this was made.");
         }
         else if (sameZero && Spun(then, now) is var spun && spun > TurnAllowed)
         {
-            said.Add($"Its X, where a turn is counted from, has turned by {Degrees(spun)} in its part, as that is drawn: it is now along {Way(now.X)}, where it was along {Way(then.X)} when this was made.");
+            said.Add($"Its X, where a turn is counted from, has turned by {Degrees(spun)} in its part, as that is drawn: it is now along {Way(now.X)}, where it was along {Way(then.FirstX ?? then.X)} when this was made.");
         }
 
         var part = new Laying(then, now, sameZero ? Turning(then.X, then.Z, now.X, now.Z) : Turning(z, now.Z), said.Count == 0);
         if (said.Count == 0 && part.Turned is { } turned)
         {
-            said.Add($"Its part now lies as if it had been {turned} where it is drawn, and this points as it did. {part.Elsewhere ?? "So it may be on another side of the part, or the other way round on it."}");
+            said.Add($"{(part.Swapped is { } swapped ? $"{swapped}, or it was turned or mirrored where it is drawn. This points as it did." : $"Its part now lies as if it had been {turned} where it is drawn, and this points as it did.")} {part.Elsewhere ?? "So it may be on another side of the part, or the other way round on it."}");
         }
         else if (part.Elsewhere is { } elsewhere)
         {
@@ -341,33 +360,97 @@ public static class FrameMemory
             said.Add(slid);
         }
 
-        return said.Count > 0 ? string.Join(" ", said)
-            : then.How.SequenceEqual(now.How) ? null
-            : "It was set another way while this warned, so what it remembers is of how it was before, and it can't warn of every change until it is remembered anew.";
+        return said.Count > 0 ? string.Join(" ", said) : null;
     }
 
-    // How far a frame's X has turned about its Z, once its Z is laid where it is now.
-    private static double Spun(Held then, Held now) => Angle(Applied(Turning(then.Z, now.Z), then.X), now.X);
+    // <not-exported>
+    /// <summary>
+    /// What is to be remembered as the next edit is made, of a frame remembered as <paramref name="then"/> and worked out since as
+    /// <paramref name="now"/>. With nothing to say of it, its places as they are now, so each comparison is over one edit; only the first ways
+    /// it pointed are kept, so small turns still add up. With something to say, that, beside the places as they were: it stands until it is
+    /// answered, whatever is changed next.
+    /// </summary>
+    public static Held Followed(Held then, Held now)
+    {
+        if (then with { FirstX = null, FirstZ = null } is var bare && bare.Equals(now))
+        {
+            return then;
+        }
+
+        if (Differences(then, now) is { } said)
+        {
+            return then.Doubt is null ? then with { Doubt = $"Said after an earlier change, and not answered yet: {said}", All = null } : then;
+        }
+
+        var sameWay = then.How[0] == now.How[0];
+        if (then.Doubt is null && new Laying(then, now, Turning(then.X, then.Z, now.X, now.Z), false).Barely)
+        {
+            return then; // turned by less than is ever said: measured from where it was, so many of those add up too
+        }
+
+        double[]? First(double[] was, double[] isNow) => was.SequenceEqual(isNow) ? null : was;
+        return now with
+        {
+            All = null, FirstZ = sameWay ? First(then.FirstZ ?? then.Z, now.Z) : null, FirstX = sameWay && then.How[2] == now.How[2] ? First(then.FirstX ?? then.X, now.X) : null,
+        };
+    }
+
+    /// <summary>A frame put in from a copy whose original isn't there to say what its part has been through: if the part isn't as it was when
+    /// that was remembered, one comparison can't be trusted, so it is said.</summary>
+    public static Held Pasted(Held then) => then.Doubt is not null ? then : then with
+    {
+        Doubt = "It was pasted from a copy, and its part isn't now as it was when that was remembered. So it may be taken from another place on it.",
+    };
+
+    // </not-exported>
+    // Whether the part, and the frame on it, are as they were: every place remembered, looking and made as it was, and no more of them.
+    private static bool Back(Held then, Held now)
+    {
+        var fine = Fine(then, now);
+        bool Near(double[] a, double[] b) => Length(Minus(a, b)) <= fine;
+        bool Way(double[] a, double[] b) => Length(Minus(a, b)) < 1e-3;
+        return then.Marks.Count == now.Marks.Count && Near(then.Centre, now.Centre) && Near(then.Size, now.Size) &&
+               (then.How[1] != now.How[1] || Near(then.Origin, now.Origin)) && (then.How[0] != now.How[0] || (Way(then.Z, now.Z) && (then.How[2] != now.How[2] || Way(then.X, now.X)))) &&
+               then.Marks.All(m => now.Marks.Any(n => n.Kind == m.Kind && n.Picked == m.Picked && Near(n.At, m.At) && System.Math.Abs(n.Size - m.Size) <= fine && Way(n.Look, m.Look) && Way(n.Made, m.Made) && Way(n.Run, m.Run)));
+    }
+
+    // Whether the part has the same things on it, each looking and made as it was, however they were moved or resized.
+    private static bool SameThings(Held then, Held now)
+    {
+        string Thing(Mark m) => $"{m.Kind},{m.Outline},{m.Picked},{string.Join(",", m.Look.Concat(m.Made).Concat(m.Run).Select(x => System.Math.Round(x, 2) + 0.0))}";
+        return then.Marks.Count == now.Marks.Count && then.Marks.Count < Most && then.Marks.Select(Thing).Order(System.StringComparer.Ordinal).SequenceEqual(now.Marks.Select(Thing).Order(System.StringComparer.Ordinal));
+    }
+
+    // How far a frame's X has turned about its Z since it was made, once its Z is laid where it is now.
+    private static double Spun(Held then, Held now) => Angle(Applied(Turning(then.FirstZ ?? then.Z, now.Z), then.FirstX ?? then.X), now.X);
 
     // Whether the origin has moved on the part because what it is the middle or an end of was made longer or shorter. Along an axis
     // where that size is what it was, the origin went where the whole face or edge went, which is what a frame is for. Where the
     // part was resized, the origin is where it was from one of the part's sides, from its middle, or at the same part of the way.
     private static string? Slid(Held then, Held now)
     {
+        // The same things on it as before, so the face or edge is the one it was, longer or shorter: a step made thicker.
+        if (SameThings(then, now))
+        {
+            return null;
+        }
+
         var fine = Fine(then, now);
         // Measured along the frame's own ways, so tilting the part changes no size; then which of the part's X, Y and Z a change is along.
         double[][] ways = [now.X, Cross(now.Z, now.X), now.Z];
         var by = new double[3];
         for (var i = 0; i < 3; i++)
         {
-            if (Enumerable.Range(0, 3).Sum(k => System.Math.Abs((now.Of[k] - then.Of[k]) * ways[k][i])) <= fine)
+            var grown = Enumerable.Range(0, 3).Sum(k => System.Math.Abs((now.Of[k] - then.Of[k]) * ways[k][i]));
+            if (grown <= fine)
             {
                 continue;
             }
 
             var (from, fromNow, grew) = (then.Origin[i] - then.Centre[i], now.Origin[i] - now.Centre[i], (now.Size[i] - then.Size[i]) / 2);
             double[] kept = [now.Origin[i] - then.Origin[i], fromNow - from, fromNow - from + grew, fromNow - from - grew, then.Size[i] > fine ? fromNow - from * now.Size[i] / then.Size[i] : double.MaxValue];
-            by[i] = kept.Min(System.Math.Abs);
+            // Its middle, or an end, moves no further than the size did: one that went further went with the whole face, as a slope's does that is made steeper.
+            by[i] = kept.Min(System.Math.Abs) is var slid && slid <= grown + fine ? slid : 0;
         }
 
         string Long(double[] size) => size.Where(s => s > fine).ToArray() is { Length: > 0 } some ? $"{string.Join(" × ", some.Select(x => Figure(x, now)))} mm{(some.Length == 1 ? " long" : "")}" : "a point";
@@ -392,6 +475,12 @@ public static class FrameMemory
         /// <summary>How the part was turned, in words, or null.</summary>
         public string? Turned { get; }
 
+        /// <summary>With <see cref="Turned"/>, that two of its sizes look swapped, in words, where nothing on it was made another way round.</summary>
+        public string? Swapped { get; }
+
+        /// <summary>Whether it was turned under its frame by less than is ever said.</summary>
+        public bool Barely { get; }
+
         /// <summary>That what is picked isn't what was, in words, or null: words that follow <see cref="Turned"/>'s where that is said too.</summary>
         public string? Elsewhere { get; }
 
@@ -412,11 +501,15 @@ public static class FrameMemory
             var motions = Motions().Select(motion => (Turn: motion, Under: Times(motion, Undone(frame)))).Select(m => (m.Turn, Mirrored: Determinant(m.Turn) < 0, Angle: AngleOf(m.Under))).ToArray();
             bool Least((double[][] Turn, bool Mirrored, double Angle) m) => !m.Mirrored && (m.Angle <= allowed || AngleOf(m.Turn) <= LeastTurn);
             // Not turned: as it was drawn, or gone with its frame, or turned by less than is ever said.
-            Fit[] stills = [.. Fits(Same), .. Fits(frame), .. motions.Where(Least).SelectMany(m => Fits(m.Turn))];
+            Fit[] plain = [.. Fits(Same), .. Fits(frame)];
+            Fit[] least = [.. motions.Where(Least).SelectMany(m => Fits(m.Turn))];
+            Fit[] stills = [.. plain, .. least];
             var still = Best(stills);
+            Barely = least.Length > 0 && Best(least).Worth > Best(plain).Worth;
             var best = still;
-            // Every place back where it was, there is nothing to tell, however the part was turned.
-            if (!still.Found.All(f => f.Place == 3))
+            // Every place back where it was and made as it was, there is nothing to tell.
+            var allBack = still.Found.All(f => f.Place == 3);
+            if (!allBack || still.Found.Any(f => !f.Made))
             {
                 (Fit Fit, int Votes, bool Mirrored, double Angle)? turned = null;
                 foreach (var (motion, mirrored, angle) in motions.Where(m => !Least(m)))
@@ -430,14 +523,41 @@ public static class FrameMemory
                     }
                 }
 
-                if (turned is { } found)
+                // Turned so that every place remembered is back: that is nothing to tell where it is so of the whole part, and not only of
+                // the places remembered of a part with more.
+                if (turned is { } found && !(allBack && WholeBack(found.Fit, still)))
                 {
                     best = found.Fit;
                     Turned = found.Mirrored ? "mirrored" : Words(Times(found.Fit.Turn, Undone(frame)), found.Angle);
+                    Swapped = Exchanged(then.Marks.Select((m, i) => (m.Outline, Made: stills.Any(s => s.Found[i].Made))).Where(m => m.Outline).All(m => m.Made));
                 }
             }
 
             Elsewhere = Gone(best, tellTurned && Turned is not null);
+        }
+
+        // Whether the part as it is looks the same laid on itself by a turn made beside having stayed.
+        private bool WholeBack(Fit moved, Fit still) => _all.All(m =>
+        {
+            var (at, look) = (Applied(Undone(still.Turn), Minus(m.At, still.By)), Applied(Undone(still.Turn), m.Look));
+            return Find(moved.Turn, m with { Look = look }, Plus(Applied(moved.Turn, at), moved.By), Applied(moved.Turn, look)).Place == 3;
+        });
+
+        // Two of the box's sizes changed for each other, and its corners made the way they were: more likely that than a turn.
+        private string? Exchanged(bool madeSo)
+        {
+            for (var i = 0; madeSo && i < 3; i++)
+            {
+                var (j, k) = ((i + 1) % 3, (i + 2) % 3);
+                var (a, b) = (System.Math.Min(i, j), System.Math.Max(i, j));
+                if (System.Math.Abs(_then.Size[i] - _now.Size[j]) <= _fine && System.Math.Abs(_then.Size[j] - _now.Size[i]) <= _fine && System.Math.Abs(_then.Size[k] - _now.Size[k]) <= _fine &&
+                    System.Math.Abs(_then.Size[i] - _then.Size[j]) > _fine)
+                {
+                    return $"Its part's sizes along {"XYZ"[a]} and {"XYZ"[b]} look swapped, {Figure(_then.Size[a], _now)} × {Figure(_then.Size[b], _now)} mm to {Figure(_now.Size[a], _now)} × {Figure(_now.Size[b], _now)} mm";
+                }
+            }
+
+            return null;
         }
 
         private string Words(double[][] under, double angle)
@@ -451,7 +571,8 @@ public static class FrameMemory
 
             axis = Unit(axis);
             // Of the two ways to say a turn, the one about the positive way.
-            var over = System.Math.Abs(Dot(axis, _now.Z)) < 0.1 && angle > 170;
+            // Turned over as the part is drawn, and not as the frame points: about something that lies flat.
+            var over = System.Math.Abs(axis[2]) < 0.1 && angle > 170;
             var (about, by) = axis.MaxBy(x => System.Math.Round(System.Math.Abs(x), 3)) < 0 ? (Times(axis, -1), -angle) : (axis, angle);
             var line = Way(about).TrimStart('+');
             return over ? $"turned over, about {line}," : $"turned by {(angle > 179.9 ? "" : by < 0 ? "−" : "")}{Degrees(angle)} about {line}";

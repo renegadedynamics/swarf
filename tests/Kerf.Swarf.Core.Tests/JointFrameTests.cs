@@ -445,6 +445,17 @@ public sealed class JointFrameTests
         await Changed(new Plate(Turn: 180, Axis: "Y"), Frame(Of(Top)));
         await Changed(new Plate(Turn: 12, Axis: "Y"), Frame(Of(Hole), "plus-z"));
         await Changed(new Plate(Notch: 6), Frame(Of(Top)));
+
+        // One whose doubt was written down at a later edit, which the code has as the file does, and gives; and one that followed its part.
+        var kept = await Filled(Model(new Plate(), Frame(Of(Top))));
+        var hinge = kept[new NodeId("hinge")];
+        Graph With(FrameMemory.Held held) => kept.Replace(hinge with { Taken = hinge.Taken!.Paid(hinge.Taken.Expect! with { Framed = held }) });
+        var first = hinge.Taken!.Expect!.Framed!;
+        var turned = FrameMemory.Followed(first, (await Filled(Model(new Plate(Turn: 180, Axis: "Y"), Frame(Of(Top)))))[new NodeId("hinge")].Taken!.Expect!.Framed!);
+        Assert.Contains("turned over, about Y", turned.Doubt);
+        await Written(Linked([.. new Plate(Length: 70).Nodes(), With(turned)[new NodeId("box")]]), "Doubt = \"Said after an earlier change");
+        await Written(With(turned)); // the part as it was answers it
+        await Written(With(FrameMemory.Followed(first with { FirstX = [Math.Cos(0.05), Math.Sin(0.05), 0] }, first)), "FirstX = ");
         var no = Assert.Throws<ExportException>(() => CSharpExport.Export(Model(new Plate(), Frame(Of(Top, part: "lid-shape")))));
         Assert.Equal(BuiltIn.FrameOfNoPart, no.Code);
     }
@@ -598,6 +609,20 @@ public sealed class JointFrameTests
         var at = text.IndexOf("\"part-frame\"", text.IndexOf("\"taken\"", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.True(at > 0, text);
         Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(text[..at] + text[at..].Replace("\"marks\"", "\"places\"", StringComparison.Ordinal)));
+        // What it has followed from and what is doubted are there only where there is any, and are read as strictly.
+        Assert.DoesNotContain("\"first-x\"", text);
+        Assert.DoesNotContain("\"doubt\"", text);
+        var hinge = (await Filled(graph))[new NodeId("hinge")];
+        string Doubting(string doubt, double[] first) => GraphFile.Write(graph.Replace(hinge with
+        {
+            Taken = hinge.Taken!.Paid(hinge.Taken.Expect! with { Framed = hinge.Taken.Expect!.Framed! with { Doubt = doubt, FirstX = first, FirstZ = [0, 0, 1] } }),
+        }));
+        var doubting = Doubting("turned over", [1, 0, 0]);
+        Assert.Contains("\"doubt\": \"turned over\"", doubting);
+        Assert.Equal(doubting, GraphFile.Write(GraphFile.Read(doubting)));
+        Assert.Contains("isn't answered yet", Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(doubting.Replace("\"doubt\": \"turned over\"", "\"doubt\": \" \"", StringComparison.Ordinal))).Message);
+        Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(doubting.Replace("\"doubt\": \"turned over\"", "\"doubt\": 3", StringComparison.Ordinal)));
+        Assert.Contains("a direction of length 1", Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(System.Text.RegularExpressions.Regex.Replace(doubting, "\"first-x\": *\\[[^\\]]*\\]", "\"first-x\": [2, 0, 0]"))).Message);
     }
 }
 

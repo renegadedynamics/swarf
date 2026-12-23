@@ -747,6 +747,22 @@ public static partial class GraphFile
             Line("x", held.X);
             Line("z", held.Z);
             Line("of", held.Of);
+            // Its first ways, where it has followed its part since; and what was said of it and isn't answered yet.
+            if (held.FirstX is { } firstX)
+            {
+                Line("first-x", firstX);
+            }
+
+            if (held.FirstZ is { } firstZ)
+            {
+                Line("first-z", firstZ);
+            }
+
+            if (held.Doubt is { } doubt)
+            {
+                w.WriteString("doubt", doubt);
+            }
+
             w.WritePropertyName("shape");
             w.WriteRawValue(() => Compact(new Selection.Extent(held.Centre, held.Size)), 2);
             w.WriteStartArray("how");
@@ -1927,7 +1943,7 @@ public static partial class GraphFile
         }
 
         var (held, here) = (Property(e, "part-frame", where, JsonValueKind.Object), $"{where}, its frame");
-        Fields(held, here, "origin", "x", "z", "of", "shape", "how", "marks");
+        Fields(held, here, "origin", "x", "z", "of", "first-x", "first-z", "doubt", "shape", "how", "marks");
         var box = Extent(Property(held, "shape", here, JsonValueKind.Object), $"{here}, its shape");
         string Text(JsonElement of, string at) => of.ValueKind == JsonValueKind.String ? of.GetString()! : throw new GraphFileException($"{at}: it must be text.");
         bool Yes(JsonElement of, string name, string at) => of.TryGetProperty(name, out var said) && said.ValueKind is JsonValueKind.True or JsonValueKind.False ? said.GetBoolean()
@@ -1940,7 +1956,11 @@ public static partial class GraphFile
                 Fields(m, at, "kind", "outline", "picked", "at", "size", "look", "made", "run");
                 return new Selection.FrameMemory.Mark(Text(Property(m, "kind", at, JsonValueKind.String), at), Yes(m, "outline", at), Yes(m, "picked", at), Three(m, "at", at),
                     Number(Property(m, "size", at, JsonValueKind.Number), at), Three(m, "look", at), Three(m, "made", at), Three(m, "run", at));
-            })])) with { Count = Int(e, "count", where) };
+            })])
+        {
+            FirstX = held.TryGetProperty("first-x", out _) ? Three(held, "first-x", here) : null, FirstZ = held.TryGetProperty("first-z", out _) ? Three(held, "first-z", here) : null,
+            Doubt = held.TryGetProperty("doubt", out var doubt) ? Text(doubt, $"{here}, its \"doubt\"") : null,
+        }) with { Count = Int(e, "count", where) };
     }
 
     // What a selector selected, element by element (D6): each element whole, its type, a point on it, its size, its length

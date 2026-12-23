@@ -35,7 +35,9 @@ public static partial class BuiltIn
         Documentation = "Where on a part a joint holds it: a place, the way it points (its Z), and where a turn about that is counted from (its X). " +
                         "It is taken from a face or an edge of the part as that is drawn, so it goes wherever the part is put. " +
                         "It remembers some of the part's corners and round edges, and says when the part seems to have been turned where it is drawn, or when it has gone to another hole or edge. " +
+                        "What it says stays until you remember the frame again, pick something else, or put the part back as it was. " +
                         "It goes by where those are, so a change that leaves the part looking turned is said too, such as its length and width swapped. " +
+                        "It compares the part with how it was just before each change. Where several are made before the part has been worked out, it compares over all of them at once, and may miss a turn or a lost hole. " +
                         "It can't tell a turn that leaves the part looking as it did, or one of less than 0.1°. On a part with more than 40 corners and round edges, " +
                         "it can't tell a change that shows only in those it doesn't remember.",
         Parameters =

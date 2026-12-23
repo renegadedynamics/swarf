@@ -139,7 +139,9 @@ public static class CSharpExport
         if (e.Framed is { } frame)
         {
             return $"new({A(frame.Origin)}, {A(frame.X)}, {A(frame.Z)}, {A(frame.Of)}, {A(frame.Centre)}, {A(frame.Size)}, [{string.Join(", ", frame.How.Select(StringLiteral))}],\n{indent}[\n" +
-                   string.Concat(frame.Marks.Select(m => $"{indent}    new({StringLiteral(m.Kind)}, {(m.Outline ? "true" : "false")}, {(m.Picked ? "true" : "false")}, {A(m.At)}, {N(m.Size)}, {A(m.Look)}, {A(m.Made)}, {A(m.Run)}),\n")) + $"{indent}])";
+                   string.Concat(frame.Marks.Select(m => $"{indent}    new({StringLiteral(m.Kind)}, {(m.Outline ? "true" : "false")}, {(m.Picked ? "true" : "false")}, {A(m.At)}, {N(m.Size)}, {A(m.Look)}, {A(m.Made)}, {A(m.Run)}),\n")) + $"{indent}])" +
+                   (new[] { frame.FirstX is { } fx ? $"FirstX = {A(fx)}" : "", frame.FirstZ is { } fz ? $"FirstZ = {A(fz)}" : "", frame.Doubt is { } doubt ? $"Doubt = {StringLiteral(doubt)}" : "" }
+                       .Where(p => p.Length > 0).ToArray() is { Length: > 0 } more ? $" {{ {string.Join(", ", more)} }}" : "");
         }
 
         var parts = new List<string>();
