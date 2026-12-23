@@ -138,8 +138,9 @@ choose a **Point along a curve** as the Start, or type a point.
 corner, while a typed point stays where you typed it, which may now be part-way along a side, or off the curve. If the part is turned or
 mirrored so that the start may be at another of its corners, the node says so: look at the arrow, and pick again if it is wrong.
 
-An open curve starts at one of its two ends, and runs to the other. If the Start isn't on the curve, isn't an open curve's end, or could mean
-two places, the node is an error saying where; it never goes back to Swarf's own start.
+An open curve starts at one of its two ends, and runs to the other. A point a little off the curve, by up to a hundredth of the
+curve's size, is moved to the nearest place on it, or an open curve's nearer end, with a warning that says how far. If it is further off,
+or could mean two places, the node is an error saying where; it never goes back to Swarf's own start.
 
 ## How a face stands for a plane
 

@@ -31,8 +31,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   them, put copies along them, or put points on them.
 - **Choose where a curve starts.** Curve from edges has a **Start**: click a corner, or give a point, and a sweep, copies, text or
   points along the curve start there. A corner you pick is followed as the model changes, with a warning where a turn may have
-  put the start at another; a point you type stays where you typed it. A circle can start anywhere on it. A start
-  that isn't on the curve, or isn't an open curve's end, is an error saying where it could be. Text can follow a Curve from edges
+  put the start at another; a point you type stays where you typed it. A circle can start anywhere on it. A point
+  a little off the curve, by up to a hundredth of its size, is moved to the nearest place on it (an open curve's nearer end), and a
+  warning says how far. One further off is an error saying where it could be. Text can follow a Curve from edges
   made from a sketch. With no Start, everything starts where it did.
 - **A curve or a point that changes ends says so.** Point along a curve and Curve from edges remember which corner of the part
   picked edges start at and which way they run, and Point where a curve meets a face remembers which place it took, of how
@@ -41,6 +42,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   start or the place really changes. A hole put in a plate says nothing; once the plate is resized as well, it may say that
   it can't be told.
 - **Lists of points** are typed in the inspector, a row each: lengths, expressions, or a point from another node.
+- **The print checks check the solids beside anything else.** A list that also holds a surface, a sketch or a curve was refused.
+  Now its solids are checked, and what was left out is named, as it is when you export an STL or a 3MF.
 - **Split by a face:** Split's Plane also takes a curved face, or several faces that join edge to edge, and cuts along
   them where they are. Keep's Top is the side the faces point to. Faces that don't join, or don't reach right through
   the solid, are errors that say so. One flat face still means its whole plane, as before.
