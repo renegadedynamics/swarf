@@ -8,5 +8,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)LongFirst.cs" Link="LongFirst.cs" />
     <!-- Warns of a slow test class not marked RunsLong (SlowClasses.cs). -->
     <Compile Include="$(MSBuildThisFileDirectory)SlowClasses.cs" Link="SlowClasses.cs" />
+    <!-- How much longer a time limit is on GitHub's machines (Machine.cs). -->
+    <Compile Include="$(MSBuildThisFileDirectory)Machine.cs" Link="Machine.cs" />
   </ItemGroup>
 </Project>

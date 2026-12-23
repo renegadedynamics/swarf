@@ -495,7 +495,7 @@ public static class ShapeExport
                 return Breped(target, written, notes);
             }
 
-            var result = Exporters3D.ExportStep(written, stream, StepWriteOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
+            var result = Exporters3D.ExportStep(PointsLaidOut(written), stream, StepWriteOptions.Default with { Timestamp = StepTimestamp }, cancellationToken);
             if (result.IsFailure)
             {
                 var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
@@ -866,6 +866,17 @@ public static class ShapeExport
         {
             Try = "Show a body (its eye in the list of bodies, or Show all) and export again.",
         };
+
+    // What a STEP is written of: the shape as it is, or, where a list's sketch has points beside a face or a curve, its shapes laid
+    // out side by side. Kerf 0.12.1 loses such points from a STEP, saying nothing, wherever the sketch is one shape within
+    // another (Kerf request 131), and keeps them side by side. A BREP keeps them either way.
+    private static ModelShape PointsLaidOut(ModelShape shape)
+    {
+        static bool Loses(Kerf.Topology.Shape s) => s.Type == ShapeKind.Compound && s.Children.ToList() is var held
+            && ((held.Any(c => c.Type == ShapeKind.Vertex) && held.Any(c => c.Type != ShapeKind.Vertex)) || held.Any(Loses));
+        static IEnumerable<Kerf.Topology.Shape> Leaves(Kerf.Topology.Shape s) => s.Type == ShapeKind.Compound ? s.Children.SelectMany(Leaves) : [s];
+        return shape.Shape is { Type: ShapeKind.Compound } whole && whole.Children.Any(Loses) ? new Part([.. Leaves(whole)]) : shape;
+    }
 
     // The bodies the turned export is set down by: the model's own solids, never a mesh beside them.
     private static IEnumerable<ExportBody> Resting(ExportTarget target) => target.Bodies.Take(target.Resting ?? target.Bodies.Count);

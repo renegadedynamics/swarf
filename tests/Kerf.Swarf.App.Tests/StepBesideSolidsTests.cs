@@ -40,6 +40,7 @@ public sealed class StepBesideSolidsTests
         "disc" => Drawn("disc", "circle c (0, 0) 5"),
         "blank" => Make(Flow.Sketch).WithName("blank"), // nothing drawn in it yet
         "holes" => Drawn("holes", "point p (3, 3)\npoint q (30, 3)"), // points alone, as hole centres are: no edges
+        "mixed" => Drawn("mixed", "circle c (0, 0) 5\npoint p (30, 3)\npoint q (3, 3)"), // a face, and points off it and on it
         "lump" => Make(BuiltIn.ImportMeshId, ("file", new Literal(ImportFiles.Embedded("lump.stl", Tetrahedron())))).WithName("lump"),
         "skin" => Make("op.surface-loft", ("sections", new NodeReference(Through.Id))).WithName("skin"), // 10 by 20 mm, standing on XZ
         "wire2" => Make("curve.helix").WithName("wire2"),
@@ -267,6 +268,34 @@ public sealed class StepBesideSolidsTests
                 var read = Read(file, format);
                 Assert.Equal((solids, (8 * solids) + points), (read.Solids().Count, read.Vertices().Count));
                 Said(file, hidden);
+            }
+        }
+    }
+
+    // Points in a sketch that has a face too: Kerf's STEP loses one that is in a compound within another beside a solid, and says
+    // nothing (Kerf request 131), so each is looked for by its place.
+    [Theory]
+    [InlineData("mixed", "")]
+    [InlineData("one mixed", "")]
+    [InlineData("one two mixed", "one")]
+    [InlineData("one mixed", "one")]
+    [InlineData("mixed disc", "")]
+    [InlineData("lump mixed", "")]
+    [InlineData("one lump mixed", "")]
+    [InlineData("one lump mixed", "lump")]
+    public async Task A_sketchs_points_are_written_beside_its_face_and_beside_solids(string items, string hide)
+    {
+        var listed = await Listed(items);
+        foreach (var state in items.Contains("one", StringComparison.Ordinal) ? new[] { listed, await Turned(listed) } : [listed])
+        {
+            var file = Exports.Write(Hide(state, hide), ShapeFormat.Step, cancellationToken: Token);
+            var read = Read(file, ShapeFormat.Step);
+            var circle = read.Faces().First(f => Math.Abs(f.Area - (25 * Math.PI)) < 1e-6).Center();
+            Assert.Equal(items.Split(' ').Except(hide.Split(' ')).Count(i => i is "one" or "two" or "lump"), read.Solids().Count);
+            // 30.15 and 4.24 mm from the circle's middle, however the export was turned.
+            foreach (var away in new[] { Math.Sqrt(909), Math.Sqrt(18) })
+            {
+                Assert.Contains(read.Vertices(), v => Math.Abs(v.Center().DistanceTo(circle) - away) < 1e-6);
             }
         }
     }

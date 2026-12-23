@@ -856,14 +856,14 @@ public sealed class FreeCadImportTests
         var read = FreeCadDocument.OpenFreeCad(bytes, "deep.FCStd", Token);
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 500L * 1024 * 1024);
         var best = TimeSpan.MaxValue;
-        for (var i = 0; i < 5 && best >= TimeSpan.FromSeconds(3); i++)
+        for (var i = 0; i < 5 && best >= TimeSpan.FromSeconds(3 * Machine.Slower); i++)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             FreeCadDocument.OpenFreeCad(bytes, "deep.FCStd", Token);
             best = clock.Elapsed < best ? clock.Elapsed : best;
         }
 
-        Assert.True(best < TimeSpan.FromSeconds(3), $"{best.TotalMilliseconds} ms at best");
+        Assert.True(best < TimeSpan.FromSeconds(3 * Machine.Slower), $"{best.TotalMilliseconds} ms at best");
         // 9,999 App::Parts each 0.001 mm along X.
         Assert.Equal(9.999, read.Bodies.Single().Solid.Bounds().Value.Minimum.X, 6);
     }
@@ -1559,14 +1559,14 @@ public sealed class FreeCadImportTests
         var read = FreeCadDocument.OpenFreeCad(bytes, "long.FCStd", Token);
         Assert.True(GC.GetAllocatedBytesForCurrentThread() - allocated < 400L * 1024 * 1024, $"{(GC.GetAllocatedBytesForCurrentThread() - allocated) / (1024 * 1024)} MB");
         var best = TimeSpan.MaxValue;
-        for (var i = 0; i < 5 && best >= TimeSpan.FromSeconds(4); i++)
+        for (var i = 0; i < 5 && best >= TimeSpan.FromSeconds(4 * Machine.Slower); i++)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             FreeCadDocument.OpenFreeCad(bytes, "long.FCStd", Token);
             best = clock.Elapsed < best ? clock.Elapsed : best;
         }
 
-        Assert.True(best < TimeSpan.FromSeconds(4), $"{best.TotalMilliseconds} ms at best");
+        Assert.True(best < TimeSpan.FromSeconds(4 * Machine.Slower), $"{best.TotalMilliseconds} ms at best");
 
         // Each body keeps its number within the 80 characters (N7), so no two share a name; every label is cut in what is
         // said, and the renaming said once, briefly.
@@ -1667,7 +1667,8 @@ public sealed class FreeCadImportTests
     // `heard`: how soon Cancel must be heard, a quarter of a second unless a case says why it may take longer.
     private static object Bounded(byte[] bytes, long mostMegabytes, TimeSpan most, bool cancels = true, TimeSpan? heard = null)
     {
-        var soon = heard ?? TimeSpan.FromMilliseconds(250);
+        var soon = Machine.Slower * (heard ?? TimeSpan.FromMilliseconds(250));
+        most *= Machine.Slower;
         var allocated = GC.GetAllocatedBytesForCurrentThread();
         var read = ReadOrRefused(bytes, Token);
         var used = (GC.GetAllocatedBytesForCurrentThread() - allocated) / (1024 * 1024);

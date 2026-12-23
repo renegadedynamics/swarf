@@ -521,7 +521,7 @@ public sealed class MeshesInBooleansTests(ITestOutputHelper output)
         var stopped = clock.Elapsed;
         Assert.False(first.IsCompleted, "the first finished before the second was stopped, so this proves nothing: make the mesh larger");
         output.WriteLine($"stopped {stopped.TotalMilliseconds:0} ms after it began waiting");
-        Assert.True(stopped < TimeSpan.FromSeconds(1), $"{stopped.TotalMilliseconds:0} ms");
+        Assert.True(stopped < TimeSpan.FromSeconds(1 * Machine.Slower), $"{stopped.TotalMilliseconds:0} ms");
         await making.CancelAsync();
         try
         {

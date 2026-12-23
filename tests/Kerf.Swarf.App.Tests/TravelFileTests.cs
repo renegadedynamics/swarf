@@ -21,7 +21,7 @@ public sealed class TravelFileTests
 
     // SHA-256 of the file as written and of the C# as exported with the results Swarf showed, each worked out on its text
     // with every "\r" taken out (Lf), as macOS and Linux write it, so every platform gives the same figure: on Windows the
-    // export writes "\r\n" in places, and "\r\r\n" where a CRLF checkout's text meets an AppendLine, so making "\r\n" "\n"
+    // export wrote "\r\n" in places, and "\r\r\n" where a CRLF checkout's text meets an AppendLine, so making "\r\n" "\n"
     // alone isn't enough (the second review of kerf/offline-21). The line endings are held apart, below.
     // Written again on 3 December 2026 (fix/every-call-checked): the files are at draft 35, and the code that checks a
     // selection carries Swarf's Expectation, which no longer holds a pass (C14: each pass remembers its own); nothing of a
@@ -186,12 +186,10 @@ public sealed class TravelFileTests
 
         moved.AddRange(AtB79924bc.Keys.Where(k => !found.ContainsKey(k)).Select(k => $"{k} is recorded but wasn't worked out"));
 
-        // The line endings, held apart from the figures: the export writes "\n" alone on macOS and Linux, and "\r" in places on
-        // Windows (CSharpExport's AppendLine and Environment.NewLine, and text read from a CRLF checkout; the Windows
-        // baseline's triage, 5 December 2026). That is the export's fault, known and not yet fixed; said on its own, so a
-        // figure that moved is never mistaken for it, nor hidden by it.
+        // The line endings, held apart from the figures: the export writes "\n" alone everywhere (since 23 December 2026; on
+        // Windows it wrote "\r" in places). Said on its own, so a figure that moved is never mistaken for it, nor hidden by it.
         var endings = _carriageReturns.Count == 0 ? "" :
-            "The exported code isn't written with \"\\n\" alone (the export's known line-ending fault on Windows, not a figure): " +
+            "The exported code isn't written with \"\\n\" alone (not a figure): " +
             string.Join(", ", _carriageReturns.Select(c => $"{c.Key} has {c.Value} \"\\r\"")) + ".";
         Assert.True(moved.Count == 0 && endings.Length == 0,
             (moved.Count == 0

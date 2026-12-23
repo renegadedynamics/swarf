@@ -286,7 +286,7 @@ public sealed class RevolvedSplineShellTests
         var shell = KerfBowlShell(0.5);
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal($"solid, {Operations.Volumes.Working}", new PartValue(shell).Summary);
-        Assert.True(clock.ElapsedMilliseconds < 500, $"reading it took {clock.ElapsedMilliseconds} ms: it waited for the measure");
+        Assert.True(clock.ElapsedMilliseconds < 500 * Machine.Slower, $"reading it took {clock.ElapsedMilliseconds} ms: it waited for the measure");
         var deadline = DateTime.UtcNow.AddSeconds(60);
         while (Operations.Volumes.Shown(shell) is null && DateTime.UtcNow < deadline)
         {
@@ -318,7 +318,7 @@ public sealed class RevolvedSplineShellTests
         var clock = System.Diagnostics.Stopwatch.StartNew();
         Assert.ThrowsAny<OperationCanceledException>(() => Operations.Volumes.Warm(shell, cancel.Token));
         TestContext.Current.TestOutputHelper?.WriteLine($"stopped waiting after {clock.ElapsedMilliseconds} ms");
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the warm waited {clock.ElapsedMilliseconds} ms after it was cancelled at 200");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2 * Machine.Slower), $"the warm waited {clock.ElapsedMilliseconds} ms after it was cancelled at 200");
 
         // Begun, it runs on and is kept; not yet begun, it was dropped, and the app's asking (Shown, below) queues it again:
         // either way the figure comes (bounded: a minute and a half on a loaded machine).
