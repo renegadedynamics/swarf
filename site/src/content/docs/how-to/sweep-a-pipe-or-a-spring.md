@@ -87,6 +87,9 @@ Through three sections or more the sweep curves smoothly from one to the next, a
 them. Where it curves you may see an edge at a section, with no crease there. Between just two sections, on a path that
 isn't a loop, it runs straight.
 
+It doesn't turn with a section that is turned: each corner runs straight to the one nearest it in the next, so a flat bar turned 80° in
+one step swells on the way. Swarf warns you. For a twist, turn each section about 15° further than the last, or use a rail.
+
 ## Turn the profile to face a rail
 
 A rail is a second curve beside the path. The profile turns to face it as it goes, and is never stretched. For a bar with a

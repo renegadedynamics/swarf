@@ -9994,6 +9994,12 @@ rail.**
 - **What was made is held to the same rule** at 15 places between each two sections, with 5% for 1%, and said where it isn't
   (`swarf.sweep-strays`), as is a solid that can't be measured. It is a guard for where Kerf can't make a stretch, and seldom
   met. A loop then left with its sides meeting at more than 5° where it closes is warned of (`swarf.sweep-crease`).
+- **A section turned far from the one before it is said** (*proposed*, 23 December 2026; `swarf.sweep-strays`), as the straight blend that
+  the rule above holds to isn't a turn. A 20 × 4 bar turned 80° in one step runs each corner to the nearest one, through
+  a near square 78% larger; a square turned 45° is drawn in by 15%. Said where the two sections, or a hole in them, fit far better
+  turned than as they lie, and what was made is over 5% larger than the larger of the two, or smaller than the smaller, by area. It is
+  made as drawn, as a tall shape growing from a wide one may be meant; to twist, turn sections about 15° at a time. One shape blending into another
+  that no turn makes it (a square into a slab) isn't said, though it is larger half-way: that is what a blend of them is.
 - **A circle starts where the sweep has it, not where it was drawn.** Kerf joins two circles where each starts, and a rail that
   turned one 30° from the other drew the sweep in by a twentieth. So each round outline or hole is turned about its own middle.
 - **A rail turns the profile and never stretches it.** At the start, the Sketch's own X points at it. Which way along it runs

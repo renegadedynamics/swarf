@@ -485,6 +485,7 @@ public static class Sweeping
         if (seen.Read)
         {
             Placed(s => seen.At(Enumerable.Range(0, places.Length - 1).Last(k => places[k] <= s), s), route, at);
+            Turned(seen, places, at.Length, doubts);
         }
         else
         {
@@ -699,6 +700,43 @@ public static class Sweeping
         {
             doubts.Add(new Doubt("swarf.sweep-crease", $"Where the loop closes, at the first section, the sides meet at a crease of about {F(crease, 0)}°: Kerf doesn't smooth the join.",
                 "Start the loop where the shape changes least: put two like sections either side of the first, near it. Or start it where a crease won't show."));
+        }
+    }
+
+    // A section that fits the one before it only once turned is meant as a twist, and the straight blend between the two, which is all
+    // the rule above holds a sweep to, isn't one: each place goes straight to one in the next section, across the turn. A little of
+    // that draws the profile in; more, and each corner goes to another corner, so a slim bar swells through a square on the way.
+    private static void Turned(Seen seen, double[] places, int sections, System.Collections.Generic.List<Doubt> doubts)
+    {
+        const int looks = 16;
+        for (var k = 0; k + 1 < places.Length; k++)
+        {
+            var (one, other) = (seen.At(k, places[k]), seen.At(k, places[k + 1]));
+            var worst = (By: Stray, Ring: -1, At: 0.0, Larger: false);
+            for (var n = 1; n < looks; n++)
+            {
+                var s = places[k] + (places[k + 1] - places[k]) * n / looks;
+                var here = seen.At(k, s);
+                for (var i = 0; i < here.Count; i++)
+                {
+                    var (least, most) = (System.Math.Min(one[i].Area, other[i].Area), System.Math.Max(one[i].Area, other[i].Area));
+                    var by = System.Math.Max(here[i].Area / most - 1, 1 - here[i].Area / least);
+                    // The outside's is said where a hole's is as much.
+                    worst = by > worst.By + (worst.Ring < 0 ? 0 : 1e-6) ? (by, i, s, here[i].Area > most) : worst;
+                }
+            }
+
+            if (worst.Ring < 0 || one[worst.Ring].TurnTo(other[worst.Ring], Stray) is not { } turn)
+            {
+                continue;
+            }
+
+            var (next, middle) = (k + 1 < sections ? k + 2 : 1, seen.At(k, worst.At)[0]);
+            var what = worst.Ring == 0 ? "Section" : "A hole in section";
+            var place = P(seen.Of(0, k).Placing(seen.Along(k, worst.At), middle.Plane)(middle.X, middle.Y));
+            doubts.Add(new Doubt("swarf.sweep-strays",
+                $"{what} {next} is turned about {F(turn, 0)}° from section {k + 1}, and the sweep goes straight from one to the other, not round with the turn: near {place} {(worst.Ring == 0 ? "its cross-section" : "the hole")} is {F(worst.By * 100, 0)}% {(worst.Larger ? "larger" : "smaller")} than at either.",
+                "If a twist is meant, put more sections between them, each turned about 15° further than the last."));
         }
     }
 
@@ -1262,6 +1300,58 @@ public static class Sweeping
 
         /// <summary>The plane it lies in, against the frame's: how it slopes along the frame's X and Y, and how far it is along itself.</summary>
         public (double P, double Q, double Off) Plane { get; }
+
+        /// <summary>How far it is turned to be the other, in degrees: where, each about its own middle and at one size, they fit far better so
+        /// than as they lie. Null where they fit as they lie, to within a share of their size, or no turn makes them fit much better.</summary>
+        public double? TurnTo(Ring other, double within)
+        {
+            static System.Collections.Generic.List<(double X, double Y)> Home(Ring of) =>
+                [.. of._points.Select(p => ((p.X - of.X) / System.Math.Sqrt(of.Area), (p.Y - of.Y) / System.Math.Sqrt(of.Area)))];
+            var (mine, theirs) = (Home(this), Home(other));
+            // Places enough of each, however many it has: a shape of flat sides has its corners alone.
+            static System.Collections.Generic.List<(double X, double Y)> Some(System.Collections.Generic.List<(double X, double Y)> of) =>
+                [.. Enumerable.Range(0, System.Math.Min(of.Count, 96)).Select(n => of[n * of.Count / System.Math.Min(of.Count, 96)])];
+            var (some, others) = (Some(mine), Some(theirs));
+            double Unlike(double degrees)
+            {
+                var (cos, sin) = (System.Math.Cos(degrees * System.Math.PI / 180), System.Math.Sin(degrees * System.Math.PI / 180));
+                return System.Math.Max(some.Max(p => Away(theirs, p.X * cos - p.Y * sin, p.X * sin + p.Y * cos)),
+                    others.Max(p => Away(mine, p.X * cos + p.Y * sin, p.Y * cos - p.X * sin)));
+            }
+
+            static double Away(System.Collections.Generic.List<(double X, double Y)> from, double x, double y)
+            {
+                var least = double.PositiveInfinity;
+                for (var k = 0; k < from.Count; k++)
+                {
+                    var (a, b) = (from[k], from[(k + 1) % from.Count]);
+                    var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+                    var size = dx * dx + dy * dy;
+                    var part = size > 0 ? System.Math.Clamp(((x - a.X) * dx + (y - a.Y) * dy) / size, 0, 1) : 0;
+                    var (ox, oy) = (x - a.X - dx * part, y - a.Y - dy * part);
+                    least = System.Math.Min(least, ox * ox + oy * oy);
+                }
+
+                return System.Math.Sqrt(least);
+            }
+
+            var asTheyLie = Unlike(0);
+            if (asTheyLie <= within)
+            {
+                return null;
+            }
+
+            // The least turn of those that fit as well as any: a bar turned 80 degrees is one turned 100 back too.
+            var tried = Enumerable.Range(-36, 73).Select(n => (Turn: 5.0 * n, Off: Unlike(5.0 * n))).ToList();
+            var best = tried.Min(t => t.Off);
+            var turn = tried.Where(t => t.Off <= best + 0.2 * within).MinBy(t => System.Math.Abs(t.Turn)).Turn;
+            for (var step = 2.5; step > 0.1; step /= 2)
+            {
+                turn = new[] { turn, turn - step, turn + step }.MinBy(Unlike);
+            }
+
+            return Unlike(turn) < asTheyLie / 2 ? System.Math.Abs(turn) : null;
+        }
 
         /// <summary>The marks of its points.</summary>
         public System.Collections.Generic.IEnumerable<double> Marks => _points.Select(p => p.Mark);
