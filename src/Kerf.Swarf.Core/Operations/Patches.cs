@@ -265,8 +265,8 @@ public static class Patches
 
     // The coarsest patch that is near enough. The finest Kerf can make comes nearest, but Kerf takes 15 s to enclose one that it takes
     // 0.3 s for where it is coarser, so each finer one is made only where the one before was refused for how near it came.
-    // Kerf looks at its time between its own steps, not within one, and at a cancel not at all: so one that is stopped, or out of time, goes on
-    // until the step it is in is done (6 s past its 20 for a star of many points), and Swarf looks for both between them.
+    // Kerf looks at its time and at a cancel between its own steps, not within one: so one that is stopped, or out of time, goes on until the step
+    // it is in is done (6 s past its 20 for a star of many points), and Swarf looks for both again before the next.
     private static global::Kerf.Result<Patch> Near(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> tangent, System.Collections.Generic.List<Point3D> through, int step, System.Diagnostics.Stopwatch clock, double seconds, System.Action check)
     {
         check();
