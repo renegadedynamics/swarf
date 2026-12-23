@@ -334,8 +334,13 @@ public static class PrintFace
     }
 
     // An argument's value now: as the inspector works it out, and an inline call (a vector written in) by its operation.
-    private static Value? ValueOf(AppState s, Argument argument)
+    private static Value? ValueOf(AppState s, Node node, Argument argument)
     {
+        if (argument is Selector selector)
+        {
+            return SelectionOf(s, node, selector);
+        }
+
         if (Expressions.Value(s, argument) is { } known)
         {
             return known;
@@ -349,8 +354,13 @@ public static class PrintFace
         var values = new Dictionary<string, Value>(StringComparer.Ordinal);
         foreach (var p in op.Parameters)
         {
-            if ((call.Arguments.TryGetValue(p.Name, out var a) ? ValueOf(s, a) : p.Default) is not { } v || v is ErrorValue)
+            if ((call.Arguments.TryGetValue(p.Name, out var a) ? ValueOf(s, node, a) : p.Default) is not { } v || v is ErrorValue)
             {
+                if (a is null && p.Optional)
+                {
+                    continue; // it may be left out, and is
+                }
+
                 return null;
             }
 
@@ -374,7 +384,12 @@ public static class PrintFace
         foreach (var p in operation.Parameters)
         {
             // A selection (a Place against's faces) as the node was given it; any other argument as worked out now.
-            var value = node.Arguments.TryGetValue(p.Name, out var a) ? a is Selector selector ? SelectionOf(s, node, selector) : ValueOf(s, a) : p.Default;
+            var value = node.Arguments.TryGetValue(p.Name, out var a) ? ValueOf(s, node, a) : p.Default;
+            if (value is null && a is null && p.Optional)
+            {
+                continue; // it may be left out, and is: the step says what it does without it
+            }
+
             if (value is null or ErrorValue)
             {
                 return null;
