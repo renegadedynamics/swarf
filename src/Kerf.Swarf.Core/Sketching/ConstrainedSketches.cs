@@ -77,7 +77,7 @@ public static class ConstrainedSketches
             var words = unfinished.Carrying.Message;
             return new(new ErrorValue(unfinished.Code, words)
             {
-                Try = unfinished.Carrying.Try, Detail = unfinished.Detail, Where = unfinished.Where, Warnings = [.. said],
+                Try = unfinished.Carrying.Try, Detail = unfinished.CarryingDetail, Where = unfinished.Where, Warnings = [.. said],
             }, shown, Failed: true);
         }
 
@@ -94,7 +94,7 @@ public static class ConstrainedSketches
             {
                 failed = new ErrorValue(words.Code, words.Words + ".")
                 {
-                    Detail = failed.Detail ?? failed.Message, Where = [.. words.Geometry.Select(Explain.Sketch)], KerfCodes = [words.Code],
+                    Detail = failed.CarryingDetail ?? failed.Message, Where = [.. words.Geometry.Select(Explain.Sketch)], KerfCodes = [words.Code],
                     Try = words.Code == SketchingDiagnostics.Degenerate.Value
                         ? "Make the offset's distance less than the radius the sketch solves to, or the curve it offsets larger."
                         : "Change the dimension or constraint named, or the pattern's or offset's own value in the inspector; a pattern in a line's spacing left out is driven, set by the solve.",

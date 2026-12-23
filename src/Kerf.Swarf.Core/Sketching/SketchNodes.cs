@@ -1463,7 +1463,7 @@ public static partial class SketchNodes
             var (words, tryThis) = told.Carrying;
             parts[edge.Id] = new GroupValue(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal))
             {
-                Warnings = Raised(edge, [new Notice(told.Code, words) { Try = tryThis, Where = told.Where, Detail = told.Detail }]),
+                Warnings = Raised(edge, [new Notice(told.Code, words) { Try = tryThis, Where = told.Where, Detail = told.CarryingDetail }]),
             };
         }
 

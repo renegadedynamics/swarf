@@ -623,7 +623,7 @@ public static class ShapeExport
         if (result.IsFailure)
         {
             var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
-            throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.", "swarf.export-kerf-refused") { Detail = error.Detail };
+            throw new ShapeExportException($"Kerf couldn't write the {TypeName(format)}.", "swarf.export-kerf-refused") { Detail = error.CarryingDetail };
         }
 
         notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
@@ -643,7 +643,7 @@ public static class ShapeExport
         if (result.IsFailure)
         {
             var error = Explain.Error("export", null, null, ErrorValue.From([.. result.Diagnostics]));
-            throw new ShapeExportException($"Kerf couldn't write the {TypeName(ShapeFormat.Brep)}.", "swarf.export-kerf-refused") { Detail = error.Detail };
+            throw new ShapeExportException($"Kerf couldn't write the {TypeName(ShapeFormat.Brep)}.", "swarf.export-kerf-refused") { Detail = error.CarryingDetail };
         }
 
         notes.AddRange(Explain.Notices("export", null, null, Notice.Of(result.Diagnostics)));
