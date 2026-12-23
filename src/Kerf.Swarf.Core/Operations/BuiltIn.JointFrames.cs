@@ -38,7 +38,7 @@ public static partial class BuiltIn
                         "What it says stays until you remember the frame again, pick something else, or put the part back as it was. " +
                         "It goes by where those are, so a change that leaves the part looking turned is said too, such as its length and width swapped. " +
                         "It compares the part with how it was just before each change. Where several are made before the part has been worked out, it compares over all of them at once, and may miss a turn or a lost hole. " +
-                        "It can't tell a turn that leaves the part looking as it did, or one of less than 0.1°. On a part with more than 40 corners and round edges, " +
+                        "It can't tell a turn that leaves the part looking as it did, or one of less than 0.1°. A ring of like holes turned more than half way to its next looks like one turned back, and is taken for that. On a part with more than 40 corners and round edges, " +
                         "it can't tell a change that shows only in those it doesn't remember.",
         Parameters =
         [

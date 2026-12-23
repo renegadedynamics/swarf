@@ -2404,6 +2404,9 @@ public static partial class Commands
     {
         var graph = s.Graph;
         var done = new List<Remembering>();
+        places = WithFrames(s, places);
+        // Nothing is known of what is there now while the last change is being worked out: said, and never passed over.
+        var pending = !ReferenceEquals(s.ResultsOf, s.Graph);
         // Inside a loop or a function, each instance's case, by node and way, set in one map per selector (C14): a
         // thousand passes remembered at once build one map, not a thousand.
         var cases = new Dictionary<SelectorPlace, List<KeyValuePair<string, CaseEntry>>>();
@@ -2412,6 +2415,11 @@ public static partial class Commands
             var selector = s.Graph.Find(at.Node) is { } place ? SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == at.Path).Selector : null;
             var (selection, way, why) = selector is null ? (null, null, null) : Remembered(s, at);
             var from = way is null ? null : Ways.Named(s.Graph, way);
+            if (pending && selection is null)
+            {
+                why ??= StillWorking;
+            }
+
             if (selector is not null && why is not null)
             {
                 done.Add(new Remembering(at, selector, null, null) { Why = why, From = from });
@@ -2444,7 +2452,37 @@ public static partial class Commands
             graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Cases = remembered.Cases.WithMany(entries) }));
         }
 
-        return (ReferenceEquals(graph, s.Graph) ? s : Edit(s, graph), done);
+        return (!ReferenceEquals(graph, s.Graph) ? Edit(s, graph) : pending && done.Any(d => d.Why == StillWorking) ? s with { Refusal = $"Nothing was remembered: {StillWorking}" } : s, done);
+    }
+
+    private const string StillWorking = "the model is still being worked out after the last change. Try again once it is.";
+
+    // A joint's frame and what it is picked by are remembered as one: a warning of the pick is written down as the frame's (Takings), so the
+    // frame remembered alone would be warned of again at the next edit. The pick remembered alone answers the frame only where the frame has
+    // nothing more to say, since looking at the pick doesn't say the part wasn't turned.
+    private static IReadOnlyList<SelectorPlace> WithFrames(AppState s, IReadOnlyList<SelectorPlace> places)
+    {
+        const string pick = "pick";
+        var more = new List<SelectorPlace>();
+        foreach (var at in places)
+        {
+            if (s.Graph.Find(at.Node) is not { Node: { Operation: Flow.JointFrame, Taken: { } taken } node })
+            {
+                continue;
+            }
+
+            if (at.Path == SelectorPlace.Taken)
+            {
+                more.AddRange(SelectorPlace.In(node).Select(found => at with { Path = found.Path }).Where(p => p.IsIn(at with { Path = pick })));
+            }
+            else if (Remembered(s, at).Way is var way && at.IsIn(at with { Path = pick }) &&
+                     (way is null ? taken.Expect : taken.Cases[way]?.Expect)?.Framed?.Doubt?.StartsWith(Core.Selection.FrameMemory.PickDoubted, StringComparison.Ordinal) == true)
+            {
+                more.Add(at with { Path = SelectorPlace.Taken });
+            }
+        }
+
+        return more.Count == 0 ? places : [.. places.Concat(more).Distinct()];
     }
 
     /// <summary>

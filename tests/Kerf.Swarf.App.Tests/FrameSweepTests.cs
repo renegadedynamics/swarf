@@ -136,6 +136,13 @@ public sealed class FrameSweepTests
     {
         var (a, b) = (was.In(old), now.In(frame));
         var on = (Was: was.On(a.O, a.Z, name), Now: now.On(b.O, b.Z, name));
+        if (was.Round is { } ring && now.Round is { } since && ring.Count != since.Count && ring.Holes.Any(h => on.Was.Contains($"hole{h.Id}")))
+        {
+            // Of another count, no hole is one of those there were: the nearest to where it was is the one it should be on.
+            double From(Way p) => new Way(p.X - a.O.X, p.Y - a.O.Y, 0).Length;
+            on.Now = From(b.O) <= since.Holes.Min(h => From(h.At)) + 1e-3 ? on.Was : ["farther"];
+        }
+
         var wrong = Way.Angle(a.Z, b.Z) > 0.1 ? "Z" : Way.Angle(a.X, b.X) > 0.1 ? "X" : on.Was.Count > 0 && on.Now.Count > 0 && !on.Was.Overlaps(on.Now) ? "place" : "";
         var turn = was.Lies.Undone.After(now.Lies) with { By = default };
         return wrong == "" || (turn.IsTurn && (was.LooksTheSame(turn) || now.LooksTheSame(turn))) ? "" : $"{wrong} {string.Join("/", on.Was)} to {string.Join("/", on.Now)}";
@@ -267,14 +274,32 @@ public sealed class FrameSweepTests
         public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Kind}{Id}({At.X:0.##},{At.Y:0.##},{At.Z:0.##};{Size.X:0.##},{Size.Y:0.##},{Size.Z:0.##})");
     }
 
+    // Like holes round the middle, each placed by itself or as a pattern of one.
+    private sealed record Ring(int Count, double Radius, double From, double Across, bool Pattern)
+    {
+        public IEnumerable<Thing> Holes => Enumerable.Range(0, Count).Select(i => new Thing(100 + i, "hole", At(i), new(Across, 0, 0)));
+
+        public Way At(int i)
+        {
+            var (s, c) = Math.SinCos((From + (360.0 * i / Count)) * Math.PI / 180);
+            return new(Math.Round(Radius * c, 6), Math.Round(Radius * s, 6), 0);
+        }
+
+        public override string ToString() => string.Create(CultureInfo.InvariantCulture, $" ring({Count} at {Radius:0.##} from {From:0.##} of {Across:0.##}{(Pattern ? " as a pattern" : "")})");
+    }
+
     private sealed record Done(string How, string About, double Angle, Way By);
 
     // A part: a plate or a disc, the things on it, and how it was then turned, mirrored and moved.
     private sealed record Made(bool Disc, Way Size, IReadOnlyList<Thing> Things, bool Rounded, IReadOnlyList<Done> Steps)
     {
+        public Ring? Round { get; init; }
+
+        private IReadOnlyList<Thing> All => [.. Things, .. Round?.Holes ?? []];
+
         public Lie Lies => Steps.Aggregate(Lie.Drawn, (lie, s) => (s.How switch { "turn" => Lie.Turned(s.About, s.Angle), "mirror" => Lie.Mirrored(s.About), _ => Lie.Drawn with { By = s.By } }).After(lie));
 
-        public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{(Disc ? "disc" : "box")} {Size.X:0.##}x{Size.Y:0.##}x{Size.Z:0.##} [{string.Join(" ", Things)}]{(Rounded ? " rounded" : "")}{string.Concat(Steps.Select(s => $" {s.How} {s.About}{s.Angle:0.##}{(s.How == "move" ? $"({s.By.X},{s.By.Y},{s.By.Z})" : "")}"))}");
+        public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{(Disc ? "disc" : "box")} {Size.X:0.##}x{Size.Y:0.##}x{Size.Z:0.##} [{string.Join(" ", Things)}]{Round}{(Rounded ? " rounded" : "")}{string.Concat(Steps.Select(s => $" {s.How} {s.About}{s.Angle:0.##}{(s.How == "move" ? $"({s.By.X},{s.By.Y},{s.By.Z})" : "")}"))}");
 
         // The same part lying the same way, however it came to: turned half round twice, it is as it was.
         public bool Same(Made other)
@@ -302,7 +327,14 @@ public sealed class FrameSweepTests
             Node Block(Way s) => Assembled.N("part.box", ("length", Assembled.Mm(s.X)), ("width", Assembled.Mm(s.Y)), ("height", Assembled.Mm(s.Z)), ("align", Word("centre")));
             Node Pin(double d, double h) => Assembled.N("part.cylinder", ("diameter", Assembled.Mm(d)), ("height", Assembled.Mm(h)), ("align", Word("centre")));
             var at = Add(Disc ? Pin(Size.X, Size.Z) : Block(Size));
-            foreach (var t in Things)
+            if (Round is { Pattern: true } ring)
+            {
+                var first = Add(Assembled.N("op.move", ("shape", Assembled.Ref(Add(Pin(ring.Across, 200)))), ("by", Literals.Vector(ring.At(0).X, ring.At(0).Y, 0))));
+                at = Add(Assembled.N("op.pattern-circle", ("shape", Assembled.Ref(first)), ("count", new Literal(new NumberValue(ring.Count, Dimension.None))), ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", Assembled.Deg(360)),
+                    ("result", Word("cut")), ("target", Assembled.Ref(at))));
+            }
+
+            foreach (var t in Round is { Pattern: false } ? All : Things)
             {
                 var tool = Add(t.Kind switch { "hole" => Pin(t.Size.X, 200), "post" => Pin(t.Size.X, t.Size.Z), _ => Block(t.Size) });
                 var there = Add(Assembled.N("op.move", ("shape", Assembled.Ref(tool)), ("by", Literals.Vector(t.At.X, t.At.Y, t.At.Z))));
@@ -334,7 +366,7 @@ public sealed class FrameSweepTests
             var round = frame is "last hole" or "first hole" or "rim";
             if (round)
             {
-                on.UnionWith(Things.Where(t => t.IsRound && Near(o.X, t.At.X) && Near(o.Y, t.At.Y)).Select(t => $"{t.Kind}{t.Id}"));
+                on.UnionWith(All.Where(t => t.IsRound && Near(o.X, t.At.X) && Near(o.Y, t.At.Y)).Select(t => $"{t.Kind}{t.Id}"));
                 if (Disc && Near(o.X, 0) && Near(o.Y, 0))
                 {
                     on.Add("disc");
@@ -373,7 +405,7 @@ public sealed class FrameSweepTests
 
             var upright = Math.Abs(Math.Abs(turn.C.Z) - 1) < 1e-9;
             return (!Rounded || turn.A.X > 0.999999) && (Disc ? upright : Box(default, Size, default, Size)) &&
-                   Things.All(t => Things.Any(u => u.Kind == t.Kind && (t.IsRound
+                   All.All(t => All.Any(u => u.Kind == t.Kind && (t.IsRound
                        ? upright && Near(t.Size.X, u.Size.X) && Near(t.Size.Z, u.Size.Z) && (turn.At(t.At) - u.At).Length < 1e-3
                        : Box(t.At, t.Size, u.At, u.Size))));
         }
@@ -401,14 +433,12 @@ public sealed class FrameSweepTests
                 case 1: // a flange
                     (disc, size) = (true, size with { Y = size.X });
                     Hole(0, 0, 16);
-                    var (count, from) = (r.Next(1, 7), One(r, 0.0, 15, 45));
-                    for (var i = 0; i < count; i++)
+                    if (r.Next(2) == 0)
                     {
-                        var (s, c) = Math.SinCos((from + (360.0 * i / count)) * Math.PI / 180);
-                        Hole(Math.Round(((size.X / 2) - 7) * c, 6), Math.Round(((size.X / 2) - 7) * s, 6), 5);
+                        things.Add(new(1, "pocket", new(0, 13, size.Z / 2), new(8, 6, 4)));
                     }
 
-                    break;
+                    return new(disc, size, things, false, []) { Round = new(r.Next(1, 9), (size.X / 2) - 7, One(r, 0.0, 10, 15, 45), 5, r.Next(2) == 0) };
                 case 2: // a bracket
                     things.Add(new(0, "boss", new((-size.X / 2) + 4, 0, (size.Z / 2) + 10), new(8, size.Y, 20)));
                     Hole(Pick(r, 0, 18, 1), Pick(r, -8, 8, 4), 6);
@@ -462,9 +492,9 @@ public sealed class FrameSweepTests
                 var t = i < 0 ? null : Things[i];
                 Made With(Thing? now) => this with { Things = [.. Things.Where((_, j) => j != i), .. now is null ? Array.Empty<Thing>() : [now]] };
                 Made In(Thing now) => this with { Things = [.. Things.Select((x, j) => j == i ? now : x)] };
-                var next = Things.Select(x => x.Id).DefaultIfEmpty(-1).Max() + 1;
+                var next = Things.Select(x => x.Id).Where(id => id < 100).DefaultIfEmpty(-1).Max() + 1;
                 bool Fits(Way at) => Disc ? new Way(at.X, at.Y, 0).Length < (Size.X / 2) - 4 : Math.Abs(at.X) < (Size.X / 2) - 4 && Math.Abs(at.Y) < (Size.Y / 2) - 4;
-                switch (r.Next(17))
+                switch (r.Next(Round is null ? 17 : 25))
                 {
                     case 0 or 1 when t?.Kind == "hole":
                         var at = t.At + new Way(Pick(r, -8, 8, 1), Pick(r, -5, 5, 1), 0);
@@ -504,6 +534,16 @@ public sealed class FrameSweepTests
                         return (Turned("turn", One(r, "X", "Y"), One(r, 180, 180, 180, 90, 45)), "turned over");
                     case 13:
                         return (Turned("mirror", One(r, "XZ", "YZ", "XY"), 0), "mirrored");
+                    case 17 or 18 or 19 when Round is { Count: > 1 } ring: // by less than half the way to its next: further, it is as near another
+                        return (this with { Round = ring with { From = ring.From + (One(r, 0.2, 0.35, 0.45, -0.3, -0.45) * 360 / ring.Count) } }, "ring begun elsewhere");
+                    case 20 when Round is { } ring:
+                        return (this with { Round = ring with { Radius = ring.Radius + One(r, -4, -2, 2) } }, "ring made wider or narrower");
+                    case 21 or 22 when Round is { } ring:
+                        return (this with { Round = ring with { Count = Math.Max(1, ring.Count + One(r, -1, 1, 2)) } }, "ring of another count");
+                    case 23 when Round is { } ring:
+                        return (this with { Round = ring with { Across = ring.Across + 1 } }, "ring's holes resized");
+                    case 24 when Round is { Pattern: false } ring:
+                        return (this with { Round = null, Things = [.. Things, .. ring.Holes.Select((h, k) => k == 0 ? h with { At = h.At + new Way(One(r, -2, 2), 1, 0) } : h)] }, "ring's first hole moved");
                     case 14:
                         return (Turned("move", "", 0, new(Pick(r, -30, 30, 1), Pick(r, -30, 30, 1), Pick(r, -30, 30, 1))), "moved");
                 }

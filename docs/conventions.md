@@ -7525,6 +7525,8 @@ translation of it.
   - a turn or a mirroring puts more of them back than every way of leaving the part unturned: the part was turned under its frame, and it says how, as "as if", since places are
     all it goes by. A motion that puts every place back is no change, and nothing is said;
   - what is picked now is where another thing was, or the like of what was picked is still where that was: the frame has gone to another hole, face or edge;
+  - the part stayed and every thing like the one picked moved, and the frame isn't on the one it was on, each taken to have gone as little as may be, all together: a ring of holes
+    begun at another angle. A row or a ring put further apart, nearer, wider, or with one more is followed;
   - the face or edge it is the middle or an end of was cut short (a rebate, a countersink, a chamfer).
 
   A hole moved, resized or added, a step made thicker, or a part made longer, is followed and nothing is said.
@@ -7534,16 +7536,20 @@ translation of it.
 - **What was said is written down** by the next edit (`"doubt"` in the file), beside the places as they were before it, and stands through every later edit until it is answered. Three things answer it:
   remembering the frame, another pick, or the part put back as it was. Zero from, Points and Where don't, nor does renaming, hiding, moving the part, or saving and opening. Undo and redo
   bring back what was remembered and doubted at that step. A copy has what its original remembers and doubts; pasted once its original is gone, onto a part that has changed since, it says it can't tell.
+  One copied together with its part, and all that is made from, keeps what it had when it was copied.
+- **What its pick was warned of is written down too,** as the frame's doubt, with the same three answers, since C14 measures that from when it was picked and a later change could quieten it unanswered.
+  Remembering the frame remembers its pick, and remembering the pick answers a doubt that was only of the pick.
 - **How a thing was made decides only where places can't.** A plate whose one hole goes from one side to the other looks just as one turned half round does. A circle starts, and an edge runs, the way
   it was made, and a turn turns that as well while a move doesn't. So a moved hole is quiet and a turned plate is said. The frame itself never goes by how anything was made.
 - **What it can't tell.** A turn that leaves the part looking as it did needs no word. A turn under 0.1° isn't told from rounding. An edit that leaves the part looking turned is said
   as one: length and width swapped (it says they look swapped, or that it was turned or mirrored), or a step taken to the other end and the part made wider at once. A part with more than
-  40 places is remembered by those of the pick, the nearest like it, the outline's and the rarest, so a change that shows only in the others isn't noticed.
+  40 places is remembered by those of the pick, the nearest like it, the outline's and the rarest, so a change that shows only in the others isn't noticed. A ring of like holes turned by more than half
+  the way to its next is the same shape as one turned back by less: four holes turned 60° are as if turned back 30°. The frame is then on the nearest, and nothing is said.
 - **It is weaker over several edits at once,** where the places had no chance to follow between them, and a turn or a lost hole can then go unsaid, as when a hole is deleted and the part made thicker
-  together. That is: an edit made before the one before it was worked out; edits made while the part was suppressed or in error; one step that changes several things (an assistant's, or a
+  together. That is: an edit made before the one before it was worked out; edits made while the part, or the frame, was suppressed or in error; one step that changes several things (an assistant's, or a
   file changed by other means); and exported C# whose numbers are changed, which compares with what the file remembered. A doubt already written down stands through all of these. An old copy pasted inside a loop or a function
   isn't told from its original.
-- *Said by its pick alone:* an edge rounded off, or a post deleted, whose rule then finds the edge beside it. That is C14's warning on the pick, and stands as any pick's does; the frame adds nothing.
+- *Said by its pick alone, at first:* an edge rounded off, or a post deleted, whose rule then finds the edge beside it. The next edit writes that down as the frame's.
 - *In a file,* its kind is a frame's own (`"part-frame"`), and a memory of another kind is refused by name.
 - **The view** marks a frame on its part, where that is: a ball at its place, a long arrow the way it points and a short one along its X.
 - *Known:* C14's own check tells a circle or a round face by a point at its seam, so turning the cutter of a hole warns that the selection has changed, though the frame

@@ -15,7 +15,8 @@ namespace Kerf.Swarf.State;
 /// (<see cref="Operation.Answers"/>), choosing another anew while it warns leaves it as it is too.
 /// <para>
 /// A Joint frame's memory follows its part (<see cref="Followed"/>): the edit after one that was worked out with nothing to say of the frame
-/// takes its places as they then were, and the edit after one that was warned of writes the warning down beside the places before it. It is
+/// takes its places as they then were, and the edit after one that was warned of writes the warning down beside the places before it: one of
+/// the frame's own, or one of what it is picked by, which is measured from when that was picked and could go quiet by itself. It is
 /// done inside the edit, from what the graph before it gave, so it is in that edit's undo step and nothing waits. Where the graph before gave
 /// nothing yet (an edit made before the last was worked out, a suppressed part, an error), what is remembered stays as it was, and the next
 /// comparison is over all the edits since.
@@ -34,7 +35,7 @@ public static class Takings
         var changed = new List<Node>();
         foreach (var held in after.EveryNode())
         {
-            var node = before is null || held.Taken is null || registry.Find(held.Operation) is not { Answers: not null } ? held : Following(before, held, gave);
+            var node = before is null || held.Taken is null || registry.Find(held.Operation) is not { Answers: not null } ? held : Following(before, after, held, gave);
             if (registry.Find(node.Operation) is not { Takes: { Count: > 0 } takes } operation)
             {
                 continue;
@@ -66,7 +67,7 @@ public static class Takings
     public static Graph Followed(AppState s, Registry registry)
     {
         var gave = Gave(s);
-        var changed = s.Graph.EveryNode().Where(n => n.Taken is not null && registry.Find(n.Operation) is { Answers: not null }).Select(n => (Was: n, Now: Following(s.Graph, n, gave)))
+        var changed = s.Graph.EveryNode().Where(n => n.Taken is not null && registry.Find(n.Operation) is { Answers: not null }).Select(n => (Was: n, Now: Following(s.Graph, s.Graph, n, gave)))
             .Where(n => !ReferenceEquals(n.Was, n.Now)).Select(n => n.Now).ToList();
         return changed.Count == 0 ? s.Graph : s.Graph.ReplaceAll(changed);
     }
@@ -75,30 +76,73 @@ public static class Takings
     public static Func<SelectorPlace, Value?>? Gave(AppState s) => ReferenceEquals(s.ResultsOf, s.Graph) ? at => s.Selections.GetValueOrDefault(at) : null;
 
     // A node with what it remembers brought up to the graph before the edit. One the edit itself gave a memory (Remember) keeps that. A copy
-    // put in by the edit is given its original's; where that is gone, only the part being as it was can vouch for it.
-    private static Node Following(Graph before, Node node, Func<SelectorPlace, Value?>? gave)
+    // put in by the edit is given its original's; where that is gone, only the part being as it was can vouch for it. One whose part was put in
+    // with it, and all that is made from, keeps what it had: nothing done to the original since was done to that.
+    private static Node Following(Graph before, Graph after, Node node, Func<SelectorPlace, Value?>? gave)
     {
         var taken = node.Taken!;
         if (before.Find(node.Id) is { Node: var was })
         {
-            return was.Taken is not null && ReferenceEquals(was.Taken.Owed, taken.Owed) ? With(node, Following(was.Id, taken, gave)) : node;
+            return was.Taken is not null && ReferenceEquals(was.Taken.Owed, taken.Owed) ? With(node, Following(was.Id, taken, gave, Picked(was, node))) : node;
         }
 
-        if (taken.Expect?.Framed is not { } held)
+        if (taken.Expect?.Framed is not { } held || PutInWithItsPart(before, after, node))
         {
             return node;
         }
 
         return before.EveryNode().FirstOrDefault(n => n.Taken is { Expect: not null } t && ReferenceEquals(t.Owed, taken.Owed)) is { } original
-            ? With(node, taken.Paid(Following(original.Id, original.Taken!, gave).Expect!))
+            ? With(node, taken.Paid(Following(original.Id, original.Taken!, gave, false).Expect!))
             : With(node, taken.Paid(taken.Expect with { Framed = FrameMemory.Pasted(held) }));
     }
 
     private static Node With(Node node, Selector taken) => Equals(node.Taken, taken) ? node : node with { Taken = taken };
 
-    private static Selector Following(NodeId node, Selector taken, Func<SelectorPlace, Value?>? gave)
+    // The input a frame is picked by.
+    private const string Pick = "pick";
+
+    // Whether the edit remembered its pick anew, or picked again: that answers what was said of the pick before it.
+    private static bool Picked(Node was, Node now) => was.Arguments.GetValueOrDefault(Pick) is Selector a && now.Arguments.GetValueOrDefault(Pick) is Selector b &&
+        !(Equals(a.Expect, b.Expect) && Equals(a.Cases, b.Cases));
+
+    // Whether a node put in by an edit works on nothing that was there before it.
+    private static bool PutInWithItsPart(Graph before, Graph after, Node node)
     {
-        Expectation? Next(Expectation? then, string? way) => then?.Framed is { } was && Now(gave, node, way) is { } now && FrameMemory.Followed(was, now) is var held && !ReferenceEquals(held, was)
+        var seen = new HashSet<NodeId>();
+        var next = new Stack<NodeId>(Apart.Uses(node.Arguments.Values));
+        while (next.TryPop(out var id))
+        {
+            if (!seen.Add(id))
+            {
+                continue;
+            }
+
+            if (before.Find(id) is not null || after.Find(id) is not { Node: var used })
+            {
+                return false;
+            }
+
+            foreach (var inside in Tree.Flatten([used]))
+            {
+                if (before.Function(inside.Operation) is not null)
+                {
+                    return false;
+                }
+
+                foreach (var of in Apart.Uses(inside.Arguments.Values))
+                {
+                    next.Push(of);
+                }
+            }
+        }
+
+        return seen.Count > 0;
+    }
+
+    private static Selector Following(NodeId node, Selector taken, Func<SelectorPlace, Value?>? gave, bool picked)
+    {
+        string? OfPick(string? way) => picked ? null : gave?.Invoke(new SelectorPlace(node, Pick) { Way = way })?.Warnings.FirstOrDefault(w => w.Code == BuiltIn.SelectionChanged)?.Message;
+        Expectation? Next(Expectation? then, string? way) => then?.Framed is { } was && Now(gave, node, way) is { } now && FrameMemory.Followed(was, now, OfPick(way)) is var held && !ReferenceEquals(held, was)
             ? then with { Framed = held } : then;
         var expect = Next(taken.Expect, null);
         var next = ReferenceEquals(expect, taken.Expect) ? taken : taken.Paid(expect!);

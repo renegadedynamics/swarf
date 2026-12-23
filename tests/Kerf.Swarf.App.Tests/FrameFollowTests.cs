@@ -351,4 +351,124 @@ public sealed class FrameFollowTests
 
         Assert.StartsWith(Standing, await d.Do(s => Commands.SetArgument(s, plate.Id, "length", Assembled.Mm(62))));
     }
+
+    // A disc with a bore, a pocket off its middle that says how it lies, and holes round it, the frame on the one furthest along X.
+    private static async Task<(Document D, Func<double, Func<AppState, AppState>> From)> Ringed(int count)
+    {
+        var disc = Assembled.N("part.cylinder", ("diameter", Assembled.Mm(80)), ("height", Assembled.Mm(8)), ("align", Word("centre"))).WithName("disc");
+        var pocket = Assembled.Box("pocket", 8, 6, 4).WithArgument("align", Word("centre"));
+        var there = Assembled.N("op.move", ("shape", Assembled.Ref(pocket)), ("by", Literals.Vector(0, 16, 4))).WithName("there");
+        var pocketed = Assembled.N("op.cut", ("target", Assembled.Ref(disc)), ("tool", Assembled.Ref(there))).WithName("pocketed");
+        Way At(double from, int i) => new(31 * Math.Cos((from + (360.0 * i / count)) * Math.PI / 180), 31 * Math.Sin((from + (360.0 * i / count)) * Math.PI / 180));
+        Node[] holes = [.. Hole("bore", 0, 0, 16), .. Enumerable.Range(0, count).SelectMany(i => Hole($"ring{i}", At(10, i).X, At(10, i).Y, 5))];
+        var cuts = Cut(pocketed, holes);
+        var lid = Assembled.Part("lid", cuts[^1]);
+        var hinge = Frame(lid, ".Where(GeomType.Cylinder).GroupBy(Axis.X).Last()", "plus-z") with { Id = Hinge.Id };
+        var d = await Document.Of(Graph.Of([disc, pocket, there, pocketed, .. holes, .. cuts, Assembled.Assembly("box", lid, hinge)]));
+        var moves = holes.Where(h => h.Operation == "op.move").Skip(1).ToArray();
+        // Every hole in one edit, as one figure they were all placed by would.
+        return (d, from => s => Commands.Edit(s, s.Graph.ReplaceAll([.. moves.Select((m, i) => s.Graph[m.Id].WithArgument("by", Literals.Vector(At(from, i).X, At(from, i).Y, 0)))])));
+    }
+
+    private readonly record struct Way(double X, double Y);
+
+    [Fact]
+    public async Task A_ring_of_holes_begun_elsewhere_that_leaves_the_frame_on_another_is_said()
+    {
+        const string moved = "The things like the one it was taken from have moved, and this may now be on another of them";
+        var (d, from) = await Ringed(4);
+        Assert.Equal("", await d.Do(from(40))); // on the same one, 30° round
+        var said = await d.Do(from(70)); // and now on the next, at −20°
+        Assert.Contains(moved, said);
+        Assert.Contains("the one it was on looks to be at (10.6, 29.13, 0) mm", said);
+        await d.Reopen();
+        Assert.StartsWith(Standing, await d.Do(from(75)));
+        Assert.Equal("", await d.Do(s => Commands.Remember(s, Hinge.Id, SelectorPlace.Taken)));
+        Assert.Equal("", await d.Do(from(80)));
+
+        // Turned by more than half the way to the next, the ring is as it would be turned the other way by less: on the nearest, nothing is said.
+        (d, from) = await Ringed(4);
+        Assert.Equal("", await d.Do(from(70)));
+    }
+
+    [Fact]
+    public async Task What_its_pick_was_warned_of_stands_until_it_is_answered()
+    {
+        const string pick = "Its face or edge was warned of after an earlier change, and that isn't answered yet: ";
+        Task<string> Sets(Document d, string name, double mm) => d.Do(s => Commands.SetArgument(s, s.Graph.EveryNode().Single(n => n.Name == name).Id, name == "disc" ? "height" : "diameter", Assembled.Mm(mm)));
+        async Task<(Document, Func<double, Func<AppState, AppState>>)> Warned()
+        {
+            var (d, from) = await Ringed(8);
+            Assert.DoesNotContain(d.State.ResultOf(Hinge.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
+            await d.Do(from(25));
+            Assert.Contains(d.State.ResultOf(Hinge.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
+            return (d, from);
+        }
+
+        // 10° to 25° puts it on the next hole along, and 40° puts that next to where the first was: its pick alone would say nothing then.
+        var (d, from) = await Warned();
+        Assert.NotEqual("", await d.Do(from(40)));
+        Assert.NotNull(d.Held().Doubt);
+        await d.Reopen();
+        Assert.NotEqual("", await Sets(d, "disc", 9));
+        Assert.Equal("", await d.Do(s => Commands.Remember(s, Hinge.Id, SelectorPlace.Taken)));
+        Assert.DoesNotContain(d.State.ResultOf(Hinge.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged); // both at once
+        Assert.Equal("", await Sets(d, "disc", 10));
+
+        // One of the pick's alone, the frame having nothing to say itself: its hole's cutter turned about itself, which C14 tells by where its seam is.
+        (d, _) = await Ringed(4);
+        Assert.Equal("", d.Says());
+        await d.Do(s =>
+        {
+            var pin = s.Graph.EveryNode().Single(n => n.Name == "ring0 pin");
+            var turned = Assembled.N("op.rotate", ("shape", Assembled.Ref(pin)), ("axis", new Literal(AxisValue.Named("Z")!)), ("angle", Assembled.Deg(90)));
+            return Commands.Edit(s, s.Graph.InsertAfter(pin.Id, turned).Replace(s.Graph.EveryNode().Single(n => n.Name == "ring0").WithArgument("shape", Assembled.Ref(turned))));
+        });
+        Assert.Contains(d.State.ResultOf(Hinge.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
+        Assert.StartsWith(pick, await Sets(d, "disc", 9));
+        Assert.StartsWith(pick, await Sets(d, "disc", 10));
+        // Remembering the pick answers what was only ever said of the pick.
+        Assert.Equal("", await d.Do(s => Commands.Remember(s, Hinge.Id, "pick")));
+        Assert.Equal("", await Sets(d, "disc", 11));
+        Assert.Null(d.Held().Doubt);
+    }
+
+    [Fact]
+    public async Task Remembering_the_pick_doesnt_answer_that_the_part_was_turned()
+    {
+        var d = await Document.Of(Model);
+        await d.Do(Turn(180));
+        Assert.StartsWith(Standing, await d.Do(Length(62)));
+        Assert.StartsWith(Standing, await d.Do(s => Commands.Remember(s, Hinge.Id, "pick")));
+    }
+
+    [Fact]
+    public async Task Remembering_while_the_model_is_worked_out_says_why_it_does_nothing()
+    {
+        var d = await Document.Of(Model);
+        var pending = Commands.Remember(Length(62)(d.State), Hinge.Id, SelectorPlace.Taken);
+        Assert.Contains("the model is still being worked out", pending.Refusal);
+        Assert.Equal(d.Held(), pending.Graph[Hinge.Id].Taken!.Expect!.Framed);
+    }
+
+    [Fact]
+    public async Task A_shape_and_its_assembly_copied_together_keep_what_they_had()
+    {
+        var d = await Document.Of(Model);
+        await d.Do(Length(62));
+        var clip = Clip.Of(d.State, [.. d.State.Graph.Nodes.Select(n => n.Id)])!;
+        await d.Do(Length(64));
+        await d.Do(Turn(180));
+        await d.Do(s =>
+        {
+            var (pasted, refused) = Commands.Paste(Commands.Select(s, Box.Id), Assembled.Registry, clip);
+            Assert.Null(refused);
+            return pasted;
+        });
+        var copy = d.State.Graph.EveryNode().Last(n => n.Operation == Flow.JointFrame).Id;
+        Assert.NotEqual(Hinge.Id, copy);
+        Assert.Contains(Over, d.Says());
+        Assert.Equal("", d.Says(copy));
+        Assert.Equal("", await d.Do(Length(66), copy));
+    }
 }

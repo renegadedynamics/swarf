@@ -364,13 +364,20 @@ public static class FrameMemory
     }
 
     // <not-exported>
+    /// <summary>How a doubt begins that is of the pick alone, which remembering the pick answers too.</summary>
+    public const string PickDoubted = "Its face or edge was warned of after an earlier change, and that isn't answered yet: ";
+
     /// <summary>
     /// What is to be remembered as the next edit is made, of a frame remembered as <paramref name="then"/> and worked out since as
     /// <paramref name="now"/>. With nothing to say of it, its places as they are now, so each comparison is over one edit; only the first ways
     /// it pointed are kept, so small turns still add up. With something to say, that, beside the places as they were: it stands until it is
     /// answered, whatever is changed next.
     /// </summary>
-    public static Held Followed(Held then, Held now)
+    /// <param name="then">What was remembered.</param>
+    /// <param name="now">The frame since.</param>
+    /// <param name="ofPick">What is said of the face or the edge it is taken from, by the selector that picks it: that is measured from when it
+    /// was picked, so a later change could quieten it with nothing answered. Null where nothing is.</param>
+    public static Held Followed(Held then, Held now, string? ofPick = null)
     {
         if (then with { FirstX = null, FirstZ = null } is var bare && bare.Equals(now))
         {
@@ -380,6 +387,11 @@ public static class FrameMemory
         if (Differences(then, now) is { } said)
         {
             return then.Doubt is null ? then with { Doubt = $"Said after an earlier change, and not answered yet: {said}", All = null } : then;
+        }
+
+        if (ofPick is not null)
+        {
+            return then with { Doubt = $"{PickDoubted}{ofPick}", All = null };
         }
 
         var sameWay = then.How[0] == now.How[0];
@@ -761,7 +773,127 @@ public static class FrameMemory
 
             return stillThere ? $"It is now taken from another place on its part, at {to}: there is still one like the one it was taken from where that was, at {from}."
                 : anothers ? $"It is now taken from where another thing was when this was made, at {to}: what it was taken from, at {from}, isn't there now."
-                : null;
+                : Shifted(fit, was, now);
+        }
+
+        // Whether, the part itself having stayed, the things like what was picked have all moved and the frame has gone to another of them: a
+        // ring of holes begun at another angle. Each is taken to have gone as little as may be, all of them together, which is right of any
+        // made further apart, nearer, along or out from a middle, however far; and of a ring turned by up to half the way to its next.
+        private string? Shifted(Fit fit, Mark[] was, Mark[] now)
+        {
+            // A part with more places than are remembered doesn't say where every one of them was.
+            if (_then.Marks.Count >= Most || was.FirstOrDefault(m => now.Any(n => Likes(n, m, fit))) is not { } mine)
+            {
+                return null;
+            }
+
+            var like = _then.Marks.Select(m => Likes(m with { Look = Applied(fit.Turn, m.Look) }, mine, fit)).ToArray();
+            Mark[] olds = [.. _then.Marks.Where((_, i) => like[i])], news = [.. _all.Where(n => Likes(n, mine, fit))];
+            bool[] rest = [.. fit.Found.Where((_, i) => !like[i]).Select(f => f.Place == 3)];
+            if (news.Length is < 2 or > 200 || 2 * rest.Count(f => f) <= rest.Length)
+            {
+                return null;
+            }
+
+            double[] There(Mark m) => Plus(Applied(fit.Turn, m.At), fit.By);
+            double[][] cost = [.. olds.Select(o => news.Select(n => Minus(n.At, There(o)) is var d ? Dot(d, d) : 0).ToArray())];
+            var at = System.Array.IndexOf(olds, mine);
+            var (least, goes) = Cheapest(cost, at);
+            // The least it could be with the frame on the one it was on: every other way for it costs more than all the rest together.
+            var never = 1e3 * (olds.Length + 1) * cost.Max(row => row.Max());
+            var kept = Enumerable.Range(0, news.Length).Where(j => news[j].Picked)
+                .Min(j => Cheapest([.. cost.Select((row, i) => row.Select((c, k) => (i == at) == (k == j) ? c : never).ToArray())], at).Cost);
+            if (kept - least <= 1e-3 * kept)
+            {
+                return null;
+            }
+
+            var instead = goes < 0 ? "" : $", and the one it was on looks to be at {Said(Plus(Plus(Applied(fit.Turn, _then.Origin), fit.By), Minus(news[goes].At, There(mine))))}";
+            return $"The things like the one it was taken from have moved, and this may now be on another of them: it is at {Said(_now.Origin)}{instead}.";
+        }
+
+        private bool Likes(Mark m, Mark was, Fit fit) => Kin(m.Kind, was.Kind) && Alike(m, was, Applied(fit.Turn, was.Look));
+
+        // The least that pairs can cost, each of the fewer with one of the more, and which one a row is given; -1 for none.
+        private static (double Cost, int Of) Cheapest(double[][] cost, int of)
+        {
+            var (n, m) = (cost.Length, cost[0].Length);
+            if (n > m)
+            {
+                double[][] over = [.. Enumerable.Range(0, m).Select(j => cost.Select(row => row[j]).ToArray())];
+                var turned = Pairs(over);
+                return (turned.Select((i, j) => cost[i][j]).Sum(), System.Array.IndexOf(turned, of));
+            }
+
+            var pairs = Pairs(cost);
+            return (pairs.Select((j, i) => cost[i][j]).Sum(), pairs[of]);
+        }
+
+        // Which column each row is given, for the least sum: a row at a time, each moving those before it along where that costs less.
+        private static int[] Pairs(double[][] cost)
+        {
+            var (n, m) = (cost.Length, cost[0].Length);
+            var (rows, columns, held, from) = (new double[n + 1], new double[m + 1], new int[m + 1], new int[m + 1]);
+            for (var i = 1; i <= n; i++)
+            {
+                held[0] = i;
+                var (at, least, done) = (0, Enumerable.Repeat(double.MaxValue, m + 1).ToArray(), new bool[m + 1]);
+                do
+                {
+                    done[at] = true;
+                    var (row, by, next) = (held[at], double.MaxValue, 0);
+                    for (var j = 1; j <= m; j++)
+                    {
+                        if (done[j])
+                        {
+                            continue;
+                        }
+
+                        var over = cost[row - 1][j - 1] - rows[row] - columns[j];
+                        if (over < least[j])
+                        {
+                            (least[j], from[j]) = (over, at);
+                        }
+
+                        if (least[j] < by)
+                        {
+                            (by, next) = (least[j], j);
+                        }
+                    }
+
+                    for (var j = 0; j <= m; j++)
+                    {
+                        if (done[j])
+                        {
+                            rows[held[j]] += by;
+                            columns[j] -= by;
+                        }
+                        else
+                        {
+                            least[j] -= by;
+                        }
+                    }
+
+                    at = next;
+                }
+                while (held[at] != 0);
+
+                for (; at != 0; at = from[at])
+                {
+                    held[at] = held[from[at]];
+                }
+            }
+
+            var given = new int[n];
+            for (var j = 1; j <= m; j++)
+            {
+                if (held[j] > 0)
+                {
+                    given[held[j] - 1] = j - 1;
+                }
+            }
+
+            return given;
         }
 
         private string Said(double[] p) => $"({string.Join(", ", p.Select(x => Figure(x, _now)))}) mm";

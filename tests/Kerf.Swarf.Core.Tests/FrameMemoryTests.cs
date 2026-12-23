@@ -285,6 +285,20 @@ public sealed class FrameMemoryTests
             await c.Quiet($"a flange made thicker, {on}", Shaft(18), Shaft(20), frame);
             await c.Quiet($"a flange made wider, {on}", Shaft(8), Shaft(8, 44), frame);
         }
+        // Like things all moved at once, each still the one it was: put further apart or nearer, out from the middle, or a little round it.
+        Built Row(int n, double apart, double from = 0) => Enumerable.Range(0, n).Aggregate(Built.Box(160, 30, 10).Pocket(0, 10, 5, 8, 6, 4), (b, i) => b.Hole((i - ((n - 1) / 2.0)) * apart + from, 0, 5));
+        Built Round(int n, double from, double radius = 26) => Built.Disc(70, 8).Hole(0, 0, 16).Pocket(0, 13, 4, 8, 6, 4).Ring(n, from, 5, radius);
+        var last = Frame(LastHole, "plus-z");
+        await c.Quiet("a row put further apart", Row(6, 10), Row(6, 15), last);
+        await c.Quiet("a row put nearer", Row(6, 20), Row(6, 9), last);
+        await c.Quiet("a row moved along", Row(6, 10), Row(6, 10, 7), last);
+        await c.Quiet("a row of one more", Row(4, 15), Row(5, 15), last);
+        await c.Quiet("a row of one fewer", Row(5, 15), Row(4, 15), last);
+        await c.Quiet("a ring made wider", Round(6, 10), Round(6, 10, 30), last);
+        await c.Quiet("a ring of one more", Round(6, 0), Round(7, 0), last);
+        await c.Quiet("a ring begun a little round", Round(6, 5), Round(6, 25), last);
+        await c.Quiet("a ring turned past half way, which is the next one's turning back", Round(4, 10), Round(4, 70), last);
+        await c.Says("a ring turned to where the rule finds the one before", "have moved, and this may now be on another of them", Round(6, 20), Round(6, 40), last);
         await c.Quiet("a raised pad moved", Built.Box(60, 30, 10).Boss(0, 0, 7, 20, 20, 6), Built.Box(60, 30, 10).Boss(10, 0, 7, 20, 20, 6));
         // Turned so that everything is where it was, there is nothing to tell.
         await c.Quiet("a square turned a quarter", Square(), Square().Turn("Z", 90));
