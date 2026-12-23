@@ -7456,12 +7456,12 @@ translation of it.
 - **What a new node works on is decided in one place,** `WorksOn` in `Kerf.Swarf.State`, for every operation and every way of adding one. A
   part selected, or a pick on one, means that part's shape: the node goes after the step that makes it, and works on nothing else. Where no
   one step makes it (a loop, a list, a function), or it is an item of a written list, where a step after it would be one more item, or it is
-  suppressed or failed, or the operation doesn't take it, nothing is added and the reason is said. It is never given the nearest shape
+  suppressed, failed or still being worked out, or the operation doesn't take it, nothing is added and the reason is said. It is never given the nearest shape
   instead, which is as likely another part's. A sweep of the registry holds every operation to it (`AssemblyAddTests`).
 - **With the assembly selected, or nothing selected and an assembly the model,** a new shape, sketch, import or paste goes just above the
   assembly and nothing is said of it, so the assembly stays the model and can place it (ruled 23 December 2026). An operation that needs
-  a shape is refused: select a part, or its shape. Of several assemblies it is the one that is the model. A copied part pasted with the
-  assembly selected goes in it. Lists are as they were. An assistant that names the place (`after`) or the shape is taken at its word.
+  a shape is refused: select a part, or its shape. Of several assemblies it is the one that is the model. A copied part, and any numbers copied with it, pasted with
+  the assembly selected go in it. Lists are as they were. An assistant that names the place (`after`) or the shape is taken at its word.
 - **A part names a shape and says where it goes:** turned by Angle about Axis, then moved by Offset, so with neither it is where it was
   drawn, and is that very shape, not a copy. The shape is a solid or a mesh. A solid of several bodies is one part.
 - **A part works out its own place,** and the assembly gathers the parts. Moving one part works out and draws that part alone.
