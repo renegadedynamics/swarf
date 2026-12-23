@@ -61,5 +61,5 @@ Sets 1 to 4 in PLA come first. Each later material repeats all six. Several mate
 
 - **Printers** (owner, 23 December 2026): the Prusa Mini first, with a 0.4 mm nozzle and PLA. The Prusa Mk3s and Bambu H2D come later, as may other nozzle sizes.
 - **Materials** (owner, 23 December 2026): PLA first; PETG, ABS, TPU and PC are there for later.
-- *Open:* what there is to measure with (calipers, pin gauges).
+- **Measuring** (owner, 23 December 2026): digital calipers. They read small holes too small, so a hole's size also goes by which peg or drill of a measured size fits it.
 - *Proposed:* the skill and its PLA prints run beside the work to 1.0 and don't hold it up.
