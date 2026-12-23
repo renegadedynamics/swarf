@@ -31,6 +31,7 @@ public sealed class BoxSeamTests
     {
         [("Boxes.cs", "checked")] = (1, "the seam itself: a shape's box as Kerf's result, which says where it fell back, for a shape's box and its edges' for a viewing fineness where the shape's is unknown"),
         [("Boxes.cs", "picture")] = (1, "the seam's picture options, Kerf's own where the shape's loose box is known"),
+        [("ThickenedFaces.cs", "defaults")] = (1, "exported code, a thickened face's triangles to see whether it runs into itself: asked only where the seam knows the shape's box, else it is said not to be known"),
         [("SketchFaces.cs", "defaults")] = (1, "exported code, a sketch's flat face's triangles for a point inside it: a flat face Kerf always bounds, and the seam's mesh isn't in the exported code"),
     };
 

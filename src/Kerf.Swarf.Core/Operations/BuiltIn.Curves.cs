@@ -167,7 +167,8 @@ public static partial class BuiltIn
                 AlsoAccepts = [ValueKind.Vector], Optional = true, NotGiven = "not given: by Swarf's rule", Picking = "that meet at the corner to start from, or the corner itself", CornerOf = "edges",
                 Documentation = "Where the curve starts: a corner of it, by an edge that ends there and nowhere else on the curve (one standing up from a rim's " +
                                 "corner), or by several that meet only there, which are remembered and followed as the solid changes; or a point on it, from " +
-                                "a node such as Point along a curve. By a point, a closed curve may start anywhere, part-way along an " +
+                                "a node such as Point along a curve. A point a little off it, by up to a hundredth of the curve's size, is moved to the nearest " +
+                                "place on it, with a warning. By a point, a closed curve may start anywhere, part-way along an " +
                                 "edge too; an open one starts only at one of its ends, and runs to the other. Anything else is an " +
                                 "error saying why, never another start.",
             },
@@ -186,9 +187,13 @@ public static partial class BuiltIn
             try
             {
                 Expectation? took = null;
-                var curve = SpaceCurves.OfEdges(Along(i["edges"]), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["edges"], i["edges"]), StartOf(i));
+                var (curve, doubt) = SpaceCurves.Started(Along(i["edges"]), ((BooleanValue)i["reverse"]).Boolean, Taking(t => took = t, i["edges"], i["edges"]), StartOf(i));
                 // On the plane of the sketch it is of, which text along it stands on.
-                return new CurveValue(curve) { Took = took, Frame = i["edges"] switch { SketchValue k => k.Frame, SelectionValue s => s.Frame, CurveValue c => c.Frame, _ => null } };
+                return new CurveValue(curve)
+                {
+                    Took = took, Frame = i["edges"] switch { SketchValue k => k.Frame, SelectionValue s => s.Frame, CurveValue c => c.Frame, _ => null },
+                    Warnings = doubt is null ? [] : [new Notice("swarf.start-moved", doubt) { Try = "Give a point on the curve, such as one from Point along a curve, if it should start exactly there." }],
+                };
             }
             catch (Refused refused)
             {

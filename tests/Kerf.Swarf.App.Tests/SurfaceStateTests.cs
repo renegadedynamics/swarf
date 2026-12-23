@@ -110,15 +110,28 @@ public sealed class SurfaceStateTests
     }
 
     [Fact]
-    public async Task The_print_checks_refuse_it_by_name_and_Check_fit_leaves_it_out_by_name()
+    public async Task The_print_checks_check_the_solids_beside_it_and_Check_fit_leaves_it_out_by_name()
     {
-        foreach (var list in new[] { false, true })
-        {
-            var state = (await Made(list)).Work.State;
-            var id = state.Graph.Nodes[^1].Id;
-            var refused = Assert.Throws<ShapeExportException>(() => PrintChecks.Run(state, Printer.Default, id, cancellationToken: Token));
-            Assert.Contains("surface", refused.Message, StringComparison.Ordinal);
-        }
+        // Alone it is refused, as there is no solid.
+        var alone = (await Made()).Work.State;
+        var refused = Assert.Throws<ShapeExportException>(() => PrintChecks.Run(alone, Printer.Default, alone.Graph.Nodes[^1].Id, cancellationToken: Token));
+        Assert.Contains("a surface", refused.Message, StringComparison.Ordinal);
+
+        // Beside a box, the box is checked just as it is on its own, and the surface is said not to be.
+        var state = (await Made(list: true)).Work.State;
+        var both = state.Graph.Nodes[^1].Id;
+        var block = Tree.AllNodes(state.Graph).Single(n => n.Name == "block").Id;
+        var beside = PrintChecks.Run(state, Printer.Default, both, cancellationToken: Token);
+        var own = PrintChecks.Run(state, Printer.Default, block, cancellationToken: Token);
+        Assert.Equal(own.Findings.Select(f => f.ToString()), beside.Findings.Select(f => f.ToString()));
+        Assert.Contains(beside.Unchecked, u => u.StartsWith("skin, a surface, isn't checked", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(own.Unchecked, u => u.Contains("surface, isn't", StringComparison.Ordinal));
+
+        // Hidden, it is said no more; and with the box hidden there is nothing to check, though the surface is shown.
+        AppState Hide(string name) => Bodies.Show(state, Assert.Single(Bodies.Of(state, Shown.For(state)).Bodies, b => string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)), shown: false);
+        Assert.DoesNotContain(PrintChecks.Run(Hide("skin"), Printer.Default, both, cancellationToken: Token).Unchecked, u => u.Contains("a surface, isn't", StringComparison.Ordinal));
+        var hidden = Assert.Throws<ShapeExportException>(() => PrintChecks.Run(Hide("block"), Printer.Default, both, cancellationToken: Token));
+        Assert.StartsWith("Every solid of", hidden.Message, StringComparison.Ordinal);
 
         // Two boxes and a surface through the gap between them.
         var (tools, work) = await Made(list: true);

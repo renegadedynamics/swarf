@@ -426,6 +426,12 @@ public static class ThickenedFaces
 
     private static (double[] P, int[] T)? Triangles(Shape shape)
     {
+        // Kerf's own tolerances come of the shape's box, so where that isn't known the mesh would be too coarse to tell by.
+        if (!Boxes.Loose(shape).IsKnown)
+        {
+            return null;
+        }
+
         Kerf.Modeling.ViewerMesh mesh;
         try
         {

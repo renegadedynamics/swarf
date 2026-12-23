@@ -886,7 +886,20 @@ public static class SpaceCurves
     /// is where it starts: a point, or edges that end there; else it starts by <see cref="CourseOf"/>'s rule.</summary>
     public static System.Collections.Immutable.ImmutableList<Curve> OfEdges(object given, bool reverse = false, Took? took = null, object? start = null)
     {
-        var course = start is null ? CourseOf(given, reverse) : StartedAt(CourseOf(given), start, reverse);
+        var (curve, doubt) = Started(given, reverse, took, start);
+        if (doubt is not null)
+        {
+            Warned.Add("swarf.start-moved", doubt);
+        }
+
+        return curve;
+    }
+
+    /// <summary>The curve <see cref="OfEdges"/> gives, and what to warn of: that the point given for its start was moved onto it.</summary>
+    public static (System.Collections.Immutable.ImmutableList<Curve> Curve, string? Doubt) Started(object given, bool reverse, Took? took, object? start)
+    {
+        string? doubt = null;
+        var course = start is null ? CourseOf(given, reverse) : StartedAt(CourseOf(given), start, reverse, out doubt);
         if (start is null)
         {
             Told(course, took);
@@ -906,7 +919,7 @@ public static class SpaceCurves
             made[0] = new StartsHere(made[0].Edges(), into > 0 || kept is { PartWay: true });
         }
 
-        return System.Collections.Immutable.ImmutableList.Create(made);
+        return (System.Collections.Immutable.ImmutableList.Create(made), doubt);
     }
 
     // ----- A start the maker gave
@@ -915,9 +928,17 @@ public static class SpaceCurves
     // is then put on the curve, at its corner where one is as near.
     private const double OnCurve = 1e-3;
 
+    // A point may be further off the larger the curve is (owner, 23 December 2026), as shares of its largest dimension: within
+    // the first it is on the curve and nothing is said; within the second it is moved to the nearest place, and that is warned of.
+    private const double OnShare = 1e-6, MovedShare = 0.01;
+
+    // Two places are about equally near where the further is no more than this many times as far: which was meant can't be told.
+    private const double AsNear = 1.25;
+
     // The course from the place given: a closed one from there, the way it ran; an open one from whichever end that is.
-    private static Course StartedAt(Course course, object start, bool reverse)
+    private static Course StartedAt(Course course, object start, bool reverse, out string? doubt)
     {
+        doubt = null;
         if (start is System.ValueTuple<ModelShape, ShapeList<Edge>> carried)
         {
             start = carried.Item2;
@@ -928,8 +949,16 @@ public static class SpaceCurves
         var meant = start is Vector3D v ? [Point(v)] : picked is not null ? Ends([.. picked])
             : throw new Refused("swarf.wrong-argument", "The Start isn't a point or edges.", "Give a point, or edges that meet at the corner to start from.");
         var ends = course.Closed ? "" : $" It is open, so it starts at one of its ends: {P(course.At(0))} or {P(course.At(course.Length))}.";
-        var found = meant.Select(p => (At: p, Near: Nearest(course, p))).ToList();
-        var on = found.Where(f => f.Near.Any(n => n.Off <= OnCurve)).ToList();
+        var size = picked is null ? Largest(course) : 0;
+        var (close, far) = (System.Math.Max(OnCurve, OnShare * size), MovedShare * size);
+        var found = meant.Select(p => (At: p, Near: Nearest(course, p, close))).ToList();
+        var on = found.Where(f => f.Near.Any(n => n.Off <= close)).ToList();
+        if (picked is null && Moved(course, meant[0], on.Count > 0, close, far) is { } moved)
+        {
+            doubt = $"The Start, at {P(meant[0])}, is {Apart(0, meant[0].DistanceTo(moved.At)).B} mm from {(course.Closed ? "the curve, so the curve starts at the nearest place on it" : "the nearer end of the curve, so the curve starts at that end")}, {P(moved.At)}.";
+            on = [(moved.At, [moved])];
+        }
+
         if (on.Count == 0)
         {
             var (at, near) = found.MinBy(f => f.Near[0].Off);
@@ -943,7 +972,7 @@ public static class SpaceCurves
         {
             // Only an end will do, so a point the curve also passes on its way is the end it is at.
             var (a, b) = (course.At(0), course.At(course.Length));
-            var (first, last) = (on.Min(f => f.At.DistanceTo(a)) is var x && x <= OnCurve, on.Min(f => f.At.DistanceTo(b)) is var y && y <= OnCurve);
+            var (first, last) = (on.Min(f => f.At.DistanceTo(a)) is var x && x <= close, on.Min(f => f.At.DistanceTo(b)) is var y && y <= close);
             if (first && last)
             {
                 throw new Refused("swarf.start-unclear", $"The Start is at both ends of the curve, {P(a)} and {P(b)}, so which is meant can't be told.",
@@ -981,7 +1010,7 @@ public static class SpaceCurves
                 "Pick edges that meet at a corner of the curve, on the same part, where it is now; or, to start part-way along, give a point there, such as one from Point along a curve.");
         }
 
-        var here = on[0].Near.Where(n => n.Off <= OnCurve).ToList();
+        var here = on[0].Near.Where(n => n.Off <= close).ToList();
         if (here.Count > 1)
         {
             throw new Refused("swarf.start-unclear", $"The curve comes to {P(on[0].At)} more than once, {F(here[0].Along)} mm and {F(here[1].Along)} mm along it, so where on it to start can't be told.",
@@ -993,6 +1022,64 @@ public static class SpaceCurves
         along = reverse ? course.Length - along : along;
         along = along < 0 ? along + course.Length : along >= course.Length ? along - course.Length : along;
         return new Course(turned, true, along, course.Made);
+    }
+
+    // The largest of a course's sizes along X, Y and Z, from points along it: near enough to say how far off it a point may be.
+    private static double Largest(Course course)
+    {
+        var points = course.Stretches.SelectMany(s => s.Edge.AsCurve() is var c ? Enumerable.Range(0, 65).Select(i => c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * i / 64)) : []).ToList();
+        return new System.Func<Point3D, double>[] { p => p.X, p => p.Y, p => p.Z }.Max(along => points.Max(along) - points.Min(along));
+    }
+
+    // Where a point given for a start that isn't on the course, but is near it, is moved to: the nearest end of an open one (no
+    // other place will do), or the nearest place of a closed one. Null where it is where it may start already, or too far off.
+    private static (double Off, double Along, Point3D At)? Moved(Course course, Point3D p, bool on, double close, double far)
+    {
+        if (course.Closed && on)
+        {
+            return null;
+        }
+
+        var places = course.Closed ? Dips(course, p, close)
+            : [.. new[] { 0, course.Length }.Select(along => (Off: p.DistanceTo(course.At(along)), Along: along, At: course.At(along))).OrderBy(e => e.Off)];
+        var best = places[0];
+        if (best.Off > far || best.Off <= close)
+        {
+            return null;
+        }
+
+        if (places.Count > 1 && places[1].Off <= AsNear * best.Off)
+        {
+            throw new Refused("swarf.start-unclear",
+                $"The Start, at {P(p)}, isn't on the curve, and is about as near two places on it: {P(best.At)}, {Apart(0, best.Off).B} mm away, and {P(places[1].At)}, {Apart(0, places[1].Off).B} mm away. So which is meant can't be told.",
+                "Give a point nearer to one of them.");
+        }
+
+        return (0, best.Along, best.At);
+    }
+
+    // Every place where a course comes nearer a point than it does on either side, nearest first; at a corner where one is as
+    // near as a start by a corner may be, so that no sliver of an edge is left.
+    private static System.Collections.Generic.List<(double Off, double Along, Point3D At)> Dips(Course course, Point3D p, double close)
+    {
+        double Away(double along) => p.DistanceTo(course.At(along < 0 ? along + course.Length : along > course.Length ? along - course.Length : along));
+        double Round(double a, double b) => System.Math.Abs(a - b) is var d ? System.Math.Min(d, course.Length - d) : d;
+        var all = Places(course, p);
+        var corners = all.Where(f => course.Stretches.Any(s => s.Start.DistanceTo(f.At) == 0 || s.End.DistanceTo(f.At) == 0)).ToList();
+        var dips = new System.Collections.Generic.List<(double Off, double Along, Point3D At)>();
+        foreach (var f in all.OrderBy(f => f.Off))
+        {
+            // An edge's end is no dip where the next edge runs on nearer.
+            if (dips.Any(d => Round(d.Along, f.Along) <= 4 * close) || Away(f.Along - close) < f.Off - 1e-9 || Away(f.Along + close) < f.Off - 1e-9)
+            {
+                continue;
+            }
+
+            var corner = corners.Where(c => Round(c.Along, f.Along) <= close).ToList();
+            dips.Add(corner.Count > 0 ? (f.Off, corner[0].Along, corner[0].At) : f);
+        }
+
+        return dips.Count > 0 ? dips : [all.MinBy(f => f.Off)];
     }
 
     // The points where edges all end: usually one, the corner they meet at. An edge alone has its two ends, or, closed on itself,
@@ -1038,7 +1125,26 @@ public static class SpaceCurves
 
     // The places on a course nearest a point, nearest first: how far off, how far along from its start, and where. Every place as
     // near as a start may be is given, each once, so that a curve which comes back to one says so; else the nearest alone.
-    private static System.Collections.Generic.List<(double Off, double Along, Point3D At)> Nearest(Course course, Point3D p)
+    private static System.Collections.Generic.List<(double Off, double Along, Point3D At)> Nearest(Course course, Point3D p, double close)
+    {
+        var found = Places(course, p);
+        // The ends come first of those near enough, then the nearest; and of two found by one another, along the curve, the first.
+        var near = new System.Collections.Generic.List<(double Off, double Along, Point3D At)>();
+        double Round(double a, double b) => System.Math.Abs(a - b) is var d && course.Closed ? System.Math.Min(d, course.Length - d) : d;
+        var corners = found.Where(f => f.Off <= close && course.Stretches.Any(s => s.Start.DistanceTo(f.At) == 0 || s.End.DistanceTo(f.At) == 0)).OrderBy(f => f.Off).ToList();
+        foreach (var f in corners.Concat(found.Where(f => f.Off <= close).OrderBy(f => f.Off)))
+        {
+            if (!near.Any(n => Round(n.Along, f.Along) <= 4 * close))
+            {
+                near.Add(f);
+            }
+        }
+
+        return near.Count > 0 ? near : [found.MinBy(f => f.Off)];
+    }
+
+    // The ends of a course's edges, and the places along each that are nearer a point than those beside them.
+    private static System.Collections.Generic.List<(double Off, double Along, Point3D At)> Places(Course course, Point3D p)
     {
         var found = new System.Collections.Generic.List<(double Off, double Along, Point3D At)>();
         for (var k = 0; k < course.Stretches.Count; k++)
@@ -1076,19 +1182,7 @@ public static class SpaceCurves
             }
         }
 
-        // The ends come first of those near enough, then the nearest; and of two found by one another, along the curve, the first.
-        var near = new System.Collections.Generic.List<(double Off, double Along, Point3D At)>();
-        double Round(double a, double b) => System.Math.Abs(a - b) is var d && course.Closed ? System.Math.Min(d, course.Length - d) : d;
-        var corners = found.Where(f => f.Off <= OnCurve && course.Stretches.Any(s => s.Start.DistanceTo(f.At) == 0 || s.End.DistanceTo(f.At) == 0)).OrderBy(f => f.Off).ToList();
-        foreach (var f in corners.Concat(found.Where(f => f.Off <= OnCurve).OrderBy(f => f.Off)))
-        {
-            if (!near.Any(n => Round(n.Along, f.Along) <= 4 * OnCurve))
-            {
-                near.Add(f);
-            }
-        }
-
-        return near.Count > 0 ? near : [found.MinBy(f => f.Off)];
+        return found;
     }
 
     private static Point3D Point(Vector3D v) => new(v.X, v.Y, v.Z);

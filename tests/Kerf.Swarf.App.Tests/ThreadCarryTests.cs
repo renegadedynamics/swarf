@@ -144,6 +144,8 @@ public sealed class ThreadCarryTests
         ["axis.of-edge"] = "an axis", ["axis.of-face"] = "an axis", ["plane.between"] = "a plane", ["plane.of-face"] = "a plane",
         ["point.along"] = "a point", ["point.meeting"] = "a point", ["curve.of-edges"] = "a curve",
         ["select.edges"] = "a selection", ["select.faces"] = "a selection",
+        ["sketch.project"] = "a sketch", ["sketch.section"] = "a sketch", ["op.surface-loft"] = "a surface",
+        ["sketch.name-point"] = "a sketch, of a sketch's edges and not the plate's", ["sketch.full-round"] = "a sketch, of a sketch's edges and not the plate's",
         ["op.thread"] = "the tapped plate has no round outer face to thread (a tapped part with a boss is threaded in ThreadMarkTests)",
     };
 
