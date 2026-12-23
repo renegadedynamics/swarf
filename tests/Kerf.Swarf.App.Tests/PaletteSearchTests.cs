@@ -251,6 +251,17 @@ public sealed class PaletteSearchTests
         Assert.True(promising.Count == 0, "These promise what may not come:\n" + string.Join("\n", promising));
     }
 
+    /// <summary>"mate" finds the Assembly, and says as "mates" does that there are no mates.</summary>
+    [AvaloniaFact]
+    public void Mate_finds_the_Assembly_and_says_there_are_no_mates()
+    {
+        var mate = Find("mate");
+        Assert.Equal("Assembly", mate.Found[0].Item.Title);
+        Assert.Contains("no joints or mates", mate.Absent!.Message, StringComparison.Ordinal);
+        Assert.Same(Find("mates").Absent, mate.Absent);
+        Assert.Null(Find("assemble").Absent);
+    }
+
     [AvaloniaFact]
     public void Thread_finds_the_Thread_and_the_Hole_that_cut_real_threads()
     {
