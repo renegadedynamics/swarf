@@ -106,11 +106,15 @@ public static class CSharpExport
         // Where the code keeps warnings, each Build keeps its own: it begins afresh.
         if (!keeps)
         {
-            return text;
+            return Lf(text);
         }
 
         var open = text.IndexOf("    {" + Environment.NewLine, text.IndexOf(" Build(", StringComparison.Ordinal), StringComparison.Ordinal) + 5 + Environment.NewLine.Length;
-        return text.Insert(open, "        Warned.Begin();" + Environment.NewLine);
+        return Lf(text.Insert(open, "        Warned.Begin();" + Environment.NewLine));
+
+        // "\n" alone on every platform, so a model's code is the same wherever it is exported: on Windows AppendLine writes
+        // "\r\n", and text built in from a checkout there may hold it. A "\r" in the document's own text is escaped, so none is lost.
+        static string Lf(string code) => code.Replace("\r", "", StringComparison.Ordinal);
     }
 
     /// <summary>What a selector remembered (D6) as C#: the record built as the file holds it, every figure exact. Its lines end in
