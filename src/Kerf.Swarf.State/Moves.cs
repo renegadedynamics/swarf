@@ -1209,7 +1209,7 @@ public static class Moves
     public static IReadOnlyList<OwnerChange> Owners(Graph before, Graph after, Registry registry)
     {
         var changes = new List<OwnerChange>();
-        foreach (var node in Tree.AllNodes(after).Where(n => n.Blocks.Count > 0 && n.Operation != Flow.Sketch))
+        foreach (var node in Tree.AllNodes(after).Where(n => n.Blocks.Count > 0 && n.Operation is not (Flow.Sketch or Flow.Assembly)))
         {
             if (before.Find(node.Id)?.Node is not { } was)
             {
@@ -1265,6 +1265,37 @@ public static class Moves
     public static IReadOnlyList<NodeId> Changed(Graph from, Graph to) => References.Changed(from, to);
 
     /// <summary>
+    /// What is in a block it can't go in, if anything: a sketch's own nodes anywhere else, or anything else in a sketch
+    /// (<see cref="SketchProblem"/>); a part outside an assembly, or anything but parts and numbers in one
+    /// (<see cref="Flow.Misplaced"/>).
+    /// </summary>
+    public static string? BlockProblem(Graph graph, Registry registry, Graph? names = null)
+    {
+        if (SketchProblem(graph, names) is { } sketch)
+        {
+            return sketch;
+        }
+
+        foreach (var node in Tree.AllNodes(graph).Where(n => n.Operation is Flow.Part or Flow.Assembly))
+        {
+            if (node.Operation == Flow.Part && (graph.Find(node.Id)!.Owners is not [.., var (owner, _)] || owner.Operation != Flow.Assembly))
+            {
+                return $"{Called(names ?? graph, node.Id)} is a part of an assembly, and can't be anywhere else";
+            }
+
+            foreach (var inner in node.Operation == Flow.Assembly ? node.Blocks.SelectMany(b => b.Nodes) : [])
+            {
+                if (Commands.OperationOf(graph, registry, inner.Operation) is { } op && Flow.Misplaced(op, Flow.Assembly) is not null)
+                {
+                    return $"only parts and numbers go in an assembly, not {Called(names ?? graph, inner.Id)}";
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// What's out of place in a sketch, if anything (docs/sketch-nodes.md): its geometry, constraints and dimensions stay in
     /// it, and nothing else goes there but Number nodes. So no move takes a line out of its sketch, or a
     /// box into one.
@@ -1298,9 +1329,9 @@ public static class Moves
     public static string? Invalid(Graph graph, Graph? names = null)
     {
         names ??= graph;
-        if (SketchProblem(graph, names) is { } sketch)
+        if (BlockProblem(graph, Registry.Default, names) is { } misplaced)
         {
-            return sketch;
+            return misplaced;
         }
 
         // What each node can see, asked of one Sight: a list of it made for every node cost the square of a block's size.

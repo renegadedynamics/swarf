@@ -1,0 +1,137 @@
+using Kerf.Swarf.Core.Operations;
+
+namespace Kerf.Swarf.Core.Graphs;
+
+/// <summary>What the parts of an assembly place, as the graph says it: the names a row, a file and a refusal use, and the node a feature picked on
+/// a part goes on.</summary>
+public static class AssemblyShapes
+{
+    /// <summary>
+    /// What a Part's shape is called, and the node that gives it: a node by its name; one in a group by its path ("design.lid"),
+    /// and by its own node where the path reaches one whole; a function's input by the input's name. No name for a shape made in
+    /// place by a call, and no node for one no single node gives (an item of a list a loop made).
+    /// </summary>
+    public static (string? Name, NodeId? Node) Of(Graph graph, Node part)
+    {
+        switch (part.Arguments.GetValueOrDefault("shape"))
+        {
+            case NodeReference r:
+                return (graph.Find(r.Node)?.Node.Name, graph.Contains(r.Node) ? r.Node : null);
+            case PathReference p when HandingOn.Resolve(graph, p) is { } reached:
+            {
+                var root = p.Root is NodeReference from ? graph.Find(from.Node)?.Node.Name : null;
+                return (root is null ? null : root + string.Concat(p.Steps.Select(s => s.ToString())), reached.Left.Count == 0 && graph.Contains(reached.Target) ? reached.Target : null);
+            }
+
+            case Input input:
+                return (input.Name, null);
+            default:
+                return (null, null);
+        }
+    }
+
+    /// <summary>
+    /// The latest step that changed the shape a part places, where no part of its assembly places any that did: the part then shows the
+    /// shape as it was before it, which is rarely meant (a lid placed, and the lid with its holes not). A step changes a shape where its
+    /// result carries it on (<see cref="HandingOn.BaseOf"/>): a Fillet of it, a Cut from it, a Hole in it. Not one that takes it as a tool,
+    /// or reads it to make something else; nor a Mirror or a Pattern (<see cref="Operation.Copies"/>) or a call of a function, whose results
+    /// are other shapes; nor a step that is off. A Move or a Rotate alone counts only above the assembly, where it may have been meant to put the
+    /// part in its place; below it, it is another use of the shape (laid flat to print). Both placed is a choice, so nothing is said.
+    /// </summary>
+    public static Node? Later(Graph graph, Registry registry, NodeId part)
+    {
+        if (graph.Find(part) is not { Owners: [.., var (assembly, _)] } place || Of(graph, place.Node).Node is not { } shape)
+        {
+            return null;
+        }
+
+        var steps = Steps.GetValue(graph, g => new Changes(ChangesOf(g, registry))).Of;
+        var found = new Dictionary<NodeId, (Node Node, int At, bool Moved)>();
+        void Follow(NodeId from, bool moved)
+        {
+            foreach (var step in steps.GetValueOrDefault(from) ?? [])
+            {
+                if (!found.TryGetValue(step.Node.Id, out var known) || known.Moved && !(moved && step.Moved))
+                {
+                    found[step.Node.Id] = step with { Moved = moved && step.Moved };
+                    Follow(step.Node.Id, moved && step.Moved);
+                }
+            }
+        }
+
+        Follow(shape, moved: true);
+        if (found.Count == 0)
+        {
+            return null;
+        }
+
+        var placed = (assembly.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes ?? []).Where(n => n.Operation == Flow.Part).Select(n => Of(graph, n).Node).OfType<NodeId>().ToHashSet();
+        // A group placed is its shape's node placed.
+        placed.UnionWith(placed.Select(id => graph.Find(id)?.Node).OfType<Node>().Select(n => Flow.ShapeOf(n, registry.Find)?.Id).OfType<NodeId>().ToList());
+        var at = graph.EveryNode().TakeWhile(n => n.Id != assembly.Id).Count();
+        return found.Keys.Any(placed.Contains) ? null
+            : found.Values.Where(f => f.At < at || !f.Moved).OrderBy(f => f.At).Select(f => f.Node).LastOrDefault();
+    }
+
+    // The steps that change each node's shape, each with its place in the graph and whether all it does is move it. Worked out once a graph.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, Changes> Steps = new();
+
+    private sealed record Changes(IReadOnlyDictionary<NodeId, List<(Node Node, int At, bool Moved)>> Of);
+
+    private static Dictionary<NodeId, List<(Node Node, int At, bool Moved)>> ChangesOf(Graph graph, Registry registry)
+    {
+        var changes = new Dictionary<NodeId, List<(Node, int, bool)>>();
+        var off = HandingOn.Offs(graph, registry);
+        var at = -1;
+        foreach (var node in graph.EveryNode())
+        {
+            at++;
+            if (off.ContainsKey(node.Id) || registry.Find(node.Operation) is not { Copies: false } operation || Flow.HasBlocks(operation) ||
+                HandingOn.BaseOf(graph, registry, node) is not (_, var @base) || HandingOn.Resolve(graph, @base) is not { Left.Count: 0 } reached)
+            {
+                continue;
+            }
+
+            // Of a group, its shape: what changes the group's shape changes the node that made it.
+            foreach (var of in new[] { reached.Target, graph.Find(reached.Target)?.Node is { } n ? Flow.ShapeOf(n, registry.Find)?.Id : null }.OfType<NodeId>().Distinct())
+            {
+                (changes.TryGetValue(of, out var list) ? list : changes[of] = []).Add((node, at, operation.Id is "op.move" or "op.rotate"));
+            }
+        }
+
+        return changes;
+    }
+
+    /// <summary>
+    /// Which part of an assembly stays still, as its nodes say it: the one part whose Grounded is yes; or else the first. Where that
+    /// one is off nothing is, and <c>Why</c> says so, as the evaluator does; no name and no reason where only running it can
+    /// tell (two say so, which is its error, or one's is worked out), or there are no parts.
+    /// </summary>
+    public static (string? Name, string? Why) Grounded(Node assembly, Func<NodeId, bool> off)
+    {
+        var block = assembly.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes ?? [];
+        var parts = Enumerable.Range(0, block.Count).Where(i => block[i].Operation == Flow.Part).ToList();
+        if (parts.Any(i => block[i].Arguments.GetValueOrDefault("grounded") is not (null or Literal)))
+        {
+            return (null, null);
+        }
+
+        bool Asks(int i) => block[i].Arguments.GetValueOrDefault("grounded") is Literal { Value: Values.BooleanValue { Boolean: true } };
+        var asked = parts.Where(Asks).ToList();
+        var on = asked.Where(i => !off(block[i].Id)).ToList();
+        if (parts.Count == 0 || on.Count > 1)
+        {
+            return (null, null);
+        }
+
+        var at = on.Count == 1 ? on[0] : asked.Count > 0 ? asked[0] : parts[0];
+        return !off(block[at].Id) ? (Called(block, at), null) : (null, Off(block, at));
+    }
+
+    /// <summary>Why a part of an assembly is off, as a reason: "base is suppressed".</summary>
+    public static string Off(IReadOnlyList<Node> block, int at) => block[at].Suppressed ? $"{Called(block, at)} is suppressed" : $"{Called(block, at)}'s shape is suppressed";
+
+    /// <summary>What a part is called: its name; or, where it has none, its place among the assembly's parts ("part 2").</summary>
+    public static string Called(IReadOnlyList<Node> block, int at) =>
+        block[at].Name ?? $"part {block.Take(at + 1).Count(n => n.Operation == Flow.Part)}";
+}

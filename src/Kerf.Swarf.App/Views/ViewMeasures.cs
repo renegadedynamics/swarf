@@ -267,7 +267,7 @@ public sealed class ViewMeasures
             return new(null, null); // a selector's selection is shown: what it selects is the point, not the solid's size
         }
 
-        var label = shown.IsWhole ? $"the {shown.Items.Count} shapes of {Of(s.Graph, shown.Node)}" : Of(s.Graph, shown.Node);
+        var label = shown.IsWhole ? $"the {shown.Items.Count} {(shown.Items.All(i => i.Part is not null) ? "parts" : "shapes")} of {Of(s.Graph, shown.Node)}" : Of(s.Graph, shown.Node);
         // A pin of a size is on the node, measured again on its result: so only a node shown as its own result can be
         // pinned (not shapes shown together, or a failed node's input shown in its place).
         var own = !shown.IsWhole && ReferenceEquals(Shown.ShapeOf(s.ResultOf(shown.Node)), shown.Shape);

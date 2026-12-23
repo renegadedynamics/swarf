@@ -37,6 +37,16 @@ public static class GraveWarnings
                 }
 
                 break;
+            case AssemblyValue assembly:
+                foreach (var part in assembly.Parts)
+                {
+                    Gather(part.Placed, found);
+                }
+
+                break;
+            case PlacedValue placed:
+                Gather(placed.Shape, found);
+                break;
             case GroupValue group:
                 foreach (var named in group.Named.Values)
                 {

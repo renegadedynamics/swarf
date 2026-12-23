@@ -78,8 +78,8 @@ public static class PrintFace
     {
         try
         {
-            var (id, _, shape, _) = Exports.Items(s, ShapeFormat.ThreeMf, node ?? ModelTaken.For(s, ShapeFormat.ThreeMf)?.Id);
-            return shape is Part ? (id, shape) : null;
+            var (id, _, shape, items) = Exports.Items(s, ShapeFormat.ThreeMf, node ?? ModelTaken.For(s, ShapeFormat.ThreeMf)?.Id);
+            return shape is Part && items.All(i => i.Part is null) ? (id, shape) : null;
         }
         catch (ShapeExportException)
         {

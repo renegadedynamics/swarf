@@ -61,6 +61,9 @@ public sealed record ViewerColours
 /// </summary>
 public sealed record ItemBodies(int[] FaceBody, int[] EdgeBody, int[] VertexBody, int[] Colours, IReadOnlySet<int> Hidden)
 {
+    /// <summary>A colour for every one of the item's bodies in place of the palette's: a part of an assembly with a colour of its own.</summary>
+    public Vector3? Own { get; init; }
+
     /// <summary>The body an element is of (0 for a number past the end).</summary>
     public int Of(ElementKind kind, int index)
     {
@@ -1301,7 +1304,7 @@ public sealed class Renderer
             var drawn = f < item.FaceCount && !bodies.Hidden.Contains(of) && peeled?.Contains(new ElementRef(item.Id, ElementKind.Face, f)) != true;
             if (start >= 0 && (!drawn || of != body))
             {
-                Colour3(_uMeshColour, look(c.Body(bodies.ColourOf(body))));
+                Colour3(_uMeshColour, look(bodies.Own ?? c.Body(bodies.ColourOf(body))));
                 var first = item.FaceTriangles[start];
                 _gl.DrawElements(Gl.Triangles, (item.FaceTriangles[f] - first) * 3, first * 3);
                 start = -1;

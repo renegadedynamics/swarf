@@ -142,6 +142,16 @@ public static class NodeText
             return SketchPart(graph, registry, node, op);
         }
 
+        if (op.Id == Flow.Assembly)
+        {
+            return $"{op.DisplayName}: {AssemblyText(graph, registry, node)}";
+        }
+
+        if (op.Id == Flow.Part)
+        {
+            return $"{op.DisplayName}: {PartText(graph, registry, node)}";
+        }
+
         if (op.Id is Flow.Group or Flow.List)
         {
             // A structure reads as what is in it: its nodes are shown beneath it.
@@ -333,6 +343,46 @@ public static class NodeText
             : op.Id == "part.box" ? $"{op.DisplayName}: {string.Join(" × ", parts.Select(p => p.Contains(' ', StringComparison.Ordinal) && UnitOf(p) is null && !p.StartsWith("(missing:", StringComparison.Ordinal) ? $"({p})" : p))}{box}"
             : $"{op.DisplayName}: {string.Join(", ", parts)}";
     }
+
+    // An assembly as it reads: "4 parts · base grounded", "3 parts, 1 suppressed · nothing grounded, as base is suppressed".
+    private static string AssemblyText(Graph graph, Registry registry, Node node)
+    {
+        var offs = Core.Graphs.HandingOn.Offs(graph, registry);
+        var nodes = node.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes ?? [];
+        var (parts, off) = (nodes.Count(n => n.Operation == Flow.Part), nodes.Count(n => n.Operation == Flow.Part && offs.ContainsKey(n.Id)));
+        var count = AssemblyValue.Count(parts - off) + (off == 0 ? "" : $", {off} suppressed");
+        return AssemblyShapes.Grounded(node, offs.ContainsKey) switch
+        {
+            { Name: { } name, Why: null } => $"{count} · {name} grounded",
+            { Why: { } why } => $"{count} · nothing grounded, as {why}",
+            _ => count,
+        };
+    }
+
+    // A part as it reads: "hinge pin · 20, 0, 5 · 90° about X", or "lid · where it was drawn".
+    private static string PartText(Graph graph, Registry registry, Node node)
+    {
+        string Said(string name) => node.Arguments.TryGetValue(name, out var a) ? Argument(graph, registry, node.Id, a, registry.Find(Flow.Part)!.Parameter(name)) : "";
+        bool Default(string name) => !node.Arguments.TryGetValue(name, out var a) || registry.Find(Flow.Part)!.Parameter(name)!.IsDefault(Plain(a));
+        var place = new List<string>();
+        if (!Default("offset"))
+        {
+            place.Add(Said("offset") is ['(', .. var inside, ')'] ? inside : Said("offset"));
+        }
+
+        if (!Default("angle"))
+        {
+            place.Add($"{Said("angle")} about {(node.Arguments.ContainsKey("axis") ? Said("axis") : "Z")}");
+        }
+
+        return string.Join(" · ", [
+            node.Arguments.ContainsKey("shape") ? Said("shape") : "no shape yet", .. place.Count == 0 ? ["where it was drawn"] : place,
+            .. node.Arguments.GetValueOrDefault("grounded") is Literal { Value: BooleanValue { Boolean: true } } ? ["grounded"] : Array.Empty<string>(),
+        ]);
+    }
+
+    // A vector written in as three numbers, as the value it is, to compare with a default.
+    private static Argument Plain(Argument argument) => argument is Call c && Literals.IsVector(c) && Literals.Value(c) is { } value ? new Literal(value) : argument;
 
     // A sketch's geometry, constraint or dimension node as it reads: "Line: (0, 0) to (40, 0)", "Coincident: bottom.end,
     // right.start", "Length: bottom = width", "Length: right (driven)".

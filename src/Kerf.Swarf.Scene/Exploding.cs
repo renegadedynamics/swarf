@@ -14,7 +14,16 @@ public static class Exploding
     /// the line from that middle to its own, by up to the largest body's size at 1: bodies on one line from the middle
     /// move alike, so none passes another. A body at the middle moves up; several there (parts each modelled at the
     /// origin, say) spread round a ring instead, far enough at 1 that neighbours the largest body's size don't meet.
+    /// <paramref name="still"/>, an assembly's grounded part, stays where it is, and the others move out from it by as much.
     /// </summary>
+    public static IReadOnlyDictionary<string, Vector3> Offsets(IReadOnlyList<SceneItem> bodies, float amount, string? still)
+    {
+        var offsets = Offsets(bodies, amount);
+        return still is null || !offsets.TryGetValue(still, out var by) ? offsets
+            : bodies.ToDictionary(b => b.Id, b => offsets.GetValueOrDefault(b.Id) - by, StringComparer.Ordinal);
+    }
+
+    /// <inheritdoc cref="Offsets(IReadOnlyList{SceneItem}, float, string?)"/>
     public static IReadOnlyDictionary<string, Vector3> Offsets(IReadOnlyList<SceneItem> bodies, float amount)
     {
         var offsets = new Dictionary<string, Vector3>(StringComparer.Ordinal);

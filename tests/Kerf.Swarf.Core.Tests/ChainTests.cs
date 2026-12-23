@@ -56,6 +56,8 @@ public sealed class ChainTests
         ["import.step"] = ("-", "-", "-"), ["import.freecad"] = ("-", "-", "-"), ["import.brep"] = ("-", "-", "-"), ["import.mesh"] = ("-", "-", "-"), ["import.drawing"] = ("-", "-", "-"), ["mesh.solid"] = ("mesh", "-", "-"), ["import.image"] = ("-", "-", "-"),
         ["curve.helix"] = ("-", "-", "-"), ["value.number"] = ("-", "-", "-"), ["value.boolean"] = ("-", "-", "-"), ["value.choice"] = ("-", "-", "-"), ["value.vector"] = ("-", "-", "-"),
         ["value.group"] = ("-", "-", "-"), ["value.list"] = ("-", "-", "-"),
+        // An assembly is made of its parts, and goes in no step; a part takes the shape it places, and hands on none.
+        ["asm.assembly"] = ("-", "-", "-"), ["asm.part"] = ("shape", "-", "-"),
         // Planes and axes (D10): sources too, though made of faces and edges.
         ["plane.offset"] = ("-", "-", "-"), ["plane.of-face"] = ("-", "-", "-"), ["axis.of-edge"] = ("-", "-", "-"),
         ["axis.of-face"] = ("-", "-", "-"), ["axis.through"] = ("-", "-", "-"), ["plane.between"] = ("-", "-", "-"), ["plane.of-sketch"] = ("-", "-", "-"),

@@ -30,6 +30,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         MeshValue m => m.Shown,
         // Neither a solid nor a sketch either, and said to be a surface.
         SurfaceValue f => f.Shown,
+        // A part of an assembly, in its place there.
+        PlacedValue p => p.Shown,
         _ => null,
     };
 
@@ -91,8 +93,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             return state == RestState.Hidden ? shown with { Rest = state, ContextOf = end.Id } : shown with { ContextNote = note, ContextOf = end.Id, Rest = state };
         }
 
-        IReadOnlyList<ShownItem> items = value is ListValue or GroupValue
-            ? WholeOf(s, end.Id) is { } whole ? whole.IsWhole ? whole.Items : [new ShownItem(whole.Node.Value, whole.Node, whole.Shape)] : []
+        IReadOnlyList<ShownItem> items = value is ListValue or GroupValue or AssemblyValue
+            ? WholeOf(s, end.Id) is { } whole ? Bodies.Drawn(whole) : []
             : ShapeOf(value) is { } one ? [new ShownItem(end.Id.Value, end.Id, one)] : [];
 
         // Drawn solid already (the selected node's own shape is the model's, or one of a list's): not drawn twice.
@@ -162,6 +164,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 var inside = graph.Find(id)?.Node switch
                 {
                     { Operation: Flow.List } list => list.Blocks.SelectMany(b => b.Nodes),
+                    // A part left out of what it is made of (suppressed, or its shape is) is still one of its parts.
+                    { Operation: Flow.Assembly } assembly => assembly.Blocks.SelectMany(b => b.Nodes),
                     { Operation: Flow.Group } group => group.Blocks.SelectMany(b => b.Nodes).Where(n => n.Name is not null),
                     { Operation: Flow.Sketch } sketch => Core.Sketching.SketchNodes.NodesOf(sketch),
                     _ => [],
@@ -288,7 +292,9 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             case SurfaceValue surface:
                 // Said every time it is shown, as nothing about its look alone says it is no solid.
                 return new Shown(target.Id, surface.Shown, [], [], $"{label} is a surface, not a solid: it has no thickness and encloses nothing.");
-            case ListValue or GroupValue when Whole(s, target, value, label) is { } whole:
+            case PlacedValue placed:
+                return new Shown(target.Id, placed.Shown, [], [], null) { Placed = PartOf(s, target.Id) };
+            case ListValue or GroupValue or AssemblyValue when Whole(s, target, value, label) is { } whole:
                 return whole;
             case EdgesValue e when Source(s, target) is { } source:
                 return new Shown(source.Node, source.Part, IndicesOf(e.Edges, source.Part.Edges()), [], NoNode(s, source.Node, label));
@@ -314,6 +320,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                     null => $"{label} is being worked out",
                     ErrorValue { IsNotRun: true } => $"{label} didn't run, as an input failed", // it didn't fail itself
                     ErrorValue => $"{label} failed",
+                    AssemblyValue => $"{label} has no parts yet",
                     VectorValue point when Core.Operations.BuiltIn.IsPoint(target.Operation) => $"{label} is the point {s.Graph.Settings.Show(point)}, marked in the view",
                     _ => $"{label} is {value.Summary}, not a shape",
                 };
@@ -572,6 +579,19 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     /// round this one and not picked; else empty.</summary>
     public IReadOnlyList<ShownItem> Others { get; init; } = [];
 
+    /// <summary>The part of an assembly this shows by itself, in its place, where that is what is selected.</summary>
+    public AssemblyPart? Placed { get; init; }
+
+    /// <summary>The part of an assembly a node is, as the assembly holds it (its name, its colour); null for any other node, and while
+    /// its assembly isn't made.</summary>
+    public static AssemblyPart? PartOf(AppState s, NodeId id) =>
+        s.Graph.Find(id) is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.Assembly && s.ResultOf(owner.Id) is AssemblyValue assembly
+            ? assembly.Parts.FirstOrDefault(p => p.Node == id) : null;
+
+    /// <summary>The view's item for the part an assembly keeps still, where a node gives an assembly and one is grounded.</summary>
+    public static string? Grounded(AppState s, NodeId id) =>
+        s.ResultOf(id) is AssemblyValue { Grounded: { } grounded } ? s.Graph.Find(id)?.Node.Operation == Flow.Assembly ? grounded.Value : $"{id.Value}/{grounded.Value}" : null;
+
     /// <summary>The list or group this shape is focused among, while focused.</summary>
     public NodeId? FocusedAmong { get; init; }
 
@@ -593,7 +613,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             }
 
             return last.Count == 1 && last[0].Node is { } node
-                ? new Shown(node, last[0].Shape, [], [], $"{label} shows its last shape, {Tree.Label(s.Graph, node)}.")
+                ? new Shown(node, last[0].Shape, [], [], $"{label} shows its last shape, {Tree.Label(s.Graph, node)}.") { Placed = last[0].Part }
                 : Together(target.Id, last, $"{label} shows its last shape, {Tree.Label(s.Graph, last[0].Node ?? target.Id)}");
         }
 
@@ -602,6 +622,12 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
         if (items.Count == 0)
         {
             return null;
+        }
+
+        if (value is AssemblyValue assembly)
+        {
+            var left = assembly.LeftOut.Count == 0 ? "" : $"; {AssemblyValue.Listed(assembly.LeftOut)} {(assembly.LeftOut.Count == 1 ? "is" : "are")} left out";
+            return Together(target.Id, items, $"{label}: {AssemblyValue.Count(assembly.Parts.Count)}, each in its place{left}. Select a part to see it by itself, or point at one and {KeyText.Press("view.focus")} to focus on it among the rest");
         }
 
         var note = $"{label}: {items.Count} shape{(items.Count == 1 ? "" : "s")} together. Select one to pick on it, or point at one and {KeyText.Press("view.focus")} to focus on it among the rest";
@@ -613,14 +639,14 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
     public static Shown? WholeOf(AppState s, NodeId id)
     {
         // A node that is off handing on a list or a group (D2, "Suppress"): what its base shows, as what is exported.
-        if (s.ResultOf(id) is OffValue { Passed: ListValue or GroupValue } && s.Graph.Find(id)?.Node is { } off &&
+        if (s.ResultOf(id) is OffValue { Passed: ListValue or GroupValue or AssemblyValue } && s.Graph.Find(id)?.Node is { } off &&
             HandingOn.BaseOf(s.Graph, Registry.Default, off) is { } @base && HandingOn.Resolve(s.Graph, @base.Reference) is { Left.Count: 0 } reached &&
             reached.Target != id)
         {
             return WholeOf(s, reached.Target);
         }
 
-        if (s.Graph.Find(id)?.Node is not { } node || s.ResultOf(id) is not (ListValue or GroupValue) || s.ResultOf(id) is not { } value)
+        if (s.Graph.Find(id)?.Node is not { } node || s.ResultOf(id) is not (ListValue or GroupValue or AssemblyValue) || s.ResultOf(id) is not { } value)
         {
             return null;
         }
@@ -675,7 +701,11 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
                 }
 
                 break;
-            case ListValue or GroupValue:
+            // Its parts under their own nodes, as a list's items are; made by a call or a loop, under the name of what made it.
+            case AssemblyValue assembly when node.Operation == Flow.Assembly:
+                items.AddRange(assembly.Parts.Select(p => new ShownItem(p.Node.Value, p.Node, p.Placed.Shown) { Part = p }));
+                break;
+            case ListValue or GroupValue or AssemblyValue:
                 Unrowed(node.Id.Value, value, items);
                 break;
         }
@@ -701,11 +731,14 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             case GroupValue { Shape: { } shape }:
                 Unrowed(id, shape, items);
                 break;
+            case AssemblyValue assembly:
+                items.AddRange(assembly.Parts.Select(p => new ShownItem($"{id}/{p.Node.Value}", null, p.Placed.Shown) { Part = p }));
+                break;
         }
     }
 
     /// <summary>Several shapes as one, for exporting and pictures: a part of the solids, a sketch of the sketches, or,
-    /// mixed, a part of them all. With a mesh or a surface among them, an assembly of them all: drawn and measured as a whole, but
+    /// mixed, a part of them all. With a mesh, a surface or an assembly's part among them, an assembly of them all: drawn and measured as a whole, but
     /// neither a solid nor a sketch, so nothing reads a mesh's triangles or a surface as a solid's faces (D19); an export takes the
     /// solids, the meshes and the surfaces each as they are (Exports.Items).</summary>
     private static ModelShape Combined(IReadOnlyList<ShownItem> items)
@@ -715,7 +748,7 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
             return new Sketch(items.Select(i => i.Shape.Shape));
         }
 
-        if (items.Any(i => MeshValue.IsMesh(i.Shape) || SurfaceValue.IsSurface(i.Shape)))
+        if (items.Any(i => i.Part is not null || MeshValue.IsMesh(i.Shape) || SurfaceValue.IsSurface(i.Shape)))
         {
             return new Assembly(items.Select(i => i.Shape));
         }
@@ -778,4 +811,8 @@ public sealed record Shown(NodeId Node, ModelShape Shape, IReadOnlyList<int> Edg
 
 /// <summary>One of several shapes shown together: its id in the view, the node it came from (null for a value no node
 /// stands behind, such as a loop's list), and the shape.</summary>
-public sealed record ShownItem(string Id, NodeId? Node, ModelShape Shape);
+public sealed record ShownItem(string Id, NodeId? Node, ModelShape Shape)
+{
+    /// <summary>The part of an assembly it is, for its name and its colour; null for any other shape.</summary>
+    public AssemblyPart? Part { get; init; }
+}

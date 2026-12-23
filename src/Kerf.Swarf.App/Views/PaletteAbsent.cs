@@ -21,10 +21,9 @@ public static class PaletteAbsent
             "Swarf doesn't trace a picture into curves by itself. A reference image lays a picture on a plane, scaled by two points, " +
             "for you to draw over in a sketch.",
             [MainView.PictureTitle]),
-        new(["assembly", "assemble", "joint", "joints", "mate", "component", "components"],
-            "Swarf models parts, not assemblies: there are no joints or mates. A List or a Group holds several parts " +
-            "side by side, and the view can explode them apart.",
-            ["value.list", "value.group"]),
+        new(["joint", "joints", "mate", "mates"],
+            "Swarf has no joints or mates: each part of an Assembly is put in its place by an offset and a turn, and stays there.",
+            ["asm.assembly"]),
         new(["stretch", "squash"],
             "Swarf's Scale is the same in every direction: it can't stretch a part along one axis, which would turn its " +
             "round holes oval and no longer round to any selector. Change the sizes the part is made from instead: give " +

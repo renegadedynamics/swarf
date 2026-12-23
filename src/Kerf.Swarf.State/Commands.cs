@@ -283,6 +283,13 @@ public static partial class Commands
             arguments.Add((Core.Sketching.ModelEdges.Of, Selectors.Make(Core.Selection.Selects.Edges, null, new NodeReference(solid))));
         }
 
+        // A part places a shape nothing places or works on yet, rather than whatever is nearest.
+        if (op.Id == Flow.Part && PartsShape(graph, registry, op, spot) is { } unplaced)
+        {
+            arguments.RemoveAll(a => a.Name == op.Lead!.Name);
+            arguments.Insert(0, (op.Lead!.Name, unplaced));
+        }
+
         // A Boolean's target (rule 2): its lead is its tool, and its base the solid, or sketch, of the same kind that
         // the tool is joined to, cut from or intersected with.
         if (lead is not null && op.Chain is { Lead: { } tool, Base: { } @base, Combining: null } && tool != @base && op.Parameter(@base) is { } target &&
@@ -296,6 +303,20 @@ public static partial class Commands
         // A new sketch starts empty (D11 of docs/format-4.md): nothing is drawn for the maker, and sketch mode says what to
         // do first. (It started as a 40 × 20 rectangle, to delete.)
         return Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
+    }
+
+    /// <summary>
+    /// The shape a new part places: the nearest above the assembly that no part of it places yet and no step works on (a box a
+    /// fillet rounds is not the finished box); with none, the last part's own again, as the next of several alike. Null where
+    /// neither is there, and the nearest stands.
+    /// </summary>
+    private static Argument? PartsShape(Graph graph, Registry registry, Operation part, Spot spot)
+    {
+        var placed = spot.Nodes.Where(n => n.Operation == Flow.Part).Select(n => n.Arguments.GetValueOrDefault("shape")).OfType<Argument>().ToList();
+        var used = new HashSet<NodeId>(graph.EveryNode().Where(n => n.Operation != Flow.Part).SelectMany(n => Core.Graphs.Apart.Uses(n.Arguments.Values)));
+        used.UnionWith(Core.Graphs.Apart.Uses(placed));
+        return Chains.Above(graph, registry, spot).FirstOrDefault(c => c.Gives is ValueKind.Part or ValueKind.Mesh && c.Node is { } node && !used.Contains(node))?.Reference
+               ?? placed.LastOrDefault();
     }
 
     // Whether a node gives a sketch of faces and no open curves: read from a Sketch's own nodes (where its curves join, as
@@ -386,6 +407,33 @@ public static partial class Commands
     public static AppState AddNode(AppState s, Registry registry, string operation, bool settle = true, string? stem = null)
     {
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
+        // With an assembly or a part selected, a part goes in that assembly; anything an assembly doesn't hold goes just before
+        // it, where its parts can place it (Flow.Misplaced).
+        if (AssemblyHere(s) is { } assembly)
+        {
+            if (op.Id == Flow.Part && assembly.Node.Id == s.Selected)
+            {
+                return AddInto(s, registry, operation, assembly.Node.Id, Flow.BlocksOf(Flow.Assembly)[0], settle, stem);
+            }
+
+            if (assembly.Node.Id != s.Selected && Flow.Misplaced(op, Flow.Assembly) is not null)
+            {
+                // What works on a solid works on the selected part's shape, after the node that makes it.
+                if (PartPicks.IsPart(s, s.Selected!.Value) && s.ResultOf(s.Selected.Value) is PlacedValue && WorksOnAPart(registry, operation))
+                {
+                    return PartPicks.Shape(s, s.Selected.Value) is { } made ? AddNode(Select(s, made.Node), registry, operation, settle, stem)
+                        : s with { Refusal = PartPicks.Refusal(PartPicks.Problem(s, s.Selected.Value)) };
+                }
+
+                var before = NewNode(s, registry, op, Spot.Above(assembly));
+                return Added(s, registry, s.Graph.InsertBefore(assembly.Node.Id, before), before, settle, stem);
+            }
+        }
+        else if (op.Id == Flow.Part)
+        {
+            return s with { Refusal = NoAssembly };
+        }
+
         // With several selected, below the last of them (Below).
         if (Below(s) is { } place)
         {
@@ -398,6 +446,21 @@ public static partial class Commands
         var graph = s.Editing is { } f ? s.Graph.InsertIntoFunction(f, nodes.Count, added) : s.Graph.Append(added);
         return Added(s, registry, graph, added, settle, stem);
     }
+
+    /// <summary>Whether an operation, added with a part of an assembly selected, works on that part's shape: it leads with a solid, or with
+    /// the edges or faces of one (a Fillet). Not one that leads with a sketch, as the nearest above the assembly is meant.</summary>
+    public static bool WorksOnAPart(Registry registry, string operation) =>
+        operation != Flow.Part && registry.Find(operation)?.Lead is { } lead && (lead.Kind == ValueKind.Part || Chain.IsSelection(lead.Kind) || lead.AlsoAccepts.Contains(ValueKind.Part));
+
+    /// <summary>Why a part can't be added: there is no assembly there to put it in.</summary>
+    public const string NoAssembly = "Nothing was added: a part goes in an assembly. Select an assembly, or add one first.";
+
+    /// <summary>The assembly a new node would go in or beside: the one selected, or the one the selected part (or number) is in; null where
+    /// there is neither.</summary>
+    public static NodePlace? AssemblyHere(AppState s) =>
+        Below(s) is not { } at ? null
+        : at.Node.Operation == Flow.Assembly ? at
+        : at.Owners is [.., var (owner, _)] && owner.Operation == Flow.Assembly ? s.Graph.Find(owner.Id) : null;
 
     // A graph with a new node in it, finished, as one undo step: its target filled in where its faces or sketch lead
     // back to a solid (C22); a list's items still reached by the references that reached them; the node in its base's
@@ -420,7 +483,52 @@ public static partial class Commands
             (graph, told) = Settled(graph, registry, node.Id, copy: false, stem);
         }
 
-        return ExpandNew(Edit(s, Names.OnDemand(graph, registry), node.Id, told), node);
+        return ExpandNew(Edit(s, PartNamed(Names.OnDemand(graph, registry), node.Id), node.Id, told), node);
+    }
+
+    // A new part is called after the shape it places (lid, then lid2), since a part's name is what an exported file and every message
+    // about it use.
+    private static Graph PartNamed(Graph graph, NodeId id)
+    {
+        if (graph.Find(id)?.Node is not { Operation: Flow.Part, Name: null } part || AssemblyShapes.Of(graph, part).Name is not { } shape)
+        {
+            return graph;
+        }
+
+        var name = shape[(shape.LastIndexOf('.') + 1)..];
+        name = name.IndexOf('[', StringComparison.Ordinal) is > 0 and var item ? name[..item] : name; // an item of a list: bolts[2] is one of the bolts
+        if (name.AsSpan().IndexOfAny("[]/") >= 0 || name.Length == 0)
+        {
+            return graph;
+        }
+
+        var taken = graph.NameNeighbours(id).Select(n => n.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return graph.Replace(part.WithName(taken.Contains(name) ? NextFree(name, taken) : name));
+    }
+
+    // A part that places a shape inside a group by its name (design.lid) places what a new step makes of it there. A path from outside is
+    // otherwise left as it is (Chains.TakePlace), but a part shows that shape and is what the maker clicked, so left alone it would go on
+    // showing the shape as it was.
+    private static (Graph Graph, IReadOnlyList<InputChange> Changes) PartsFollow(Graph graph, Registry registry, NodeId id, IReadOnlyList<InputChange> changes, string? stem)
+    {
+        if (HandingOn.BaseOf(graph, registry, graph[id]) is not (_, NodeReference { Node: var taken }))
+        {
+            return (graph, changes);
+        }
+
+        var followed = changes.ToList();
+        foreach (var part in graph.EveryNode().Where(n => n.Operation == Flow.Part).ToList())
+        {
+            if (part.Arguments.GetValueOrDefault("shape") is PathReference { Steps: [.., NameStep] } path && HandingOn.Resolve(graph, path) is { Left.Count: 0 } reached && reached.Target == taken)
+            {
+                graph = graph.EnsureNamed(id, stem ?? OperationOf(graph, registry, graph[id].Operation)?.NameStem ?? "node");
+                var now = path with { Steps = path.Steps.Take(path.Steps.Count - 1).Append(new NameStep(graph[id].Name!)).ToSchematiqList() };
+                graph = graph.Replace(part.WithArgument("shape", now));
+                followed.Add(new InputChange(part.Id, "shape", path, now));
+            }
+        }
+
+        return (graph, followed);
     }
 
     // A node just added, in its place: what below it now uses it (rule 3), what its block's owner now gives, and
@@ -428,6 +536,11 @@ public static partial class Commands
     private static (Graph Graph, Told? Told) Settled(Graph graph, Registry registry, NodeId id, bool copy, string? stem = null)
     {
         var (placed, changes) = copy ? (graph, []) : Chains.TakePlace(graph, registry, id);
+        if (!copy)
+        {
+            (placed, changes) = PartsFollow(placed, registry, id, changes, stem);
+        }
+
         var told = new Told
         {
             Node = id, Copy = copy, Changes = changes, Owner = Chains.Decides(placed, registry, id),
@@ -652,6 +765,11 @@ public static partial class Commands
             return s with { Refusal = "Nothing was added: the node it was to go into is no longer in the graph." };
         }
 
+        if (Flow.Misplaced(op, place.Node.Operation) is { } misplaced)
+        {
+            return s with { Refusal = $"Nothing was added: {misplaced}." };
+        }
+
         // What is above the new node: the block's nodes; then, from an empty block or one with nothing that fits, what
         // the block works on (an if, a switch or a loop: D3), or the nodes before the owner (a group, a list).
         var nodes = place.Node.Block(block)?.Nodes ?? SchematiqList.Empty<Node>();
@@ -865,9 +983,9 @@ public static partial class Commands
 
         graph = after is not null ? graph.InsertAllAfter(after.Node.Id, copies)
             : s.Editing is { } f ? copies.Aggregate(graph, (g, c) => g.InsertIntoFunction(f, g.Function(f)!.Body.Count, c)) : copies.Aggregate(graph, (g, c) => g.Append(c));
-        if (Moves.SketchProblem(graph) is { } sketch)
+        if (Moves.BlockProblem(graph, registry) is { } misplaced)
         {
-            return (s, $"It can't be pasted here: {sketch}.");
+            return (s, $"It can't be pasted here: {misplaced}.");
         }
 
         if (after is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.List)

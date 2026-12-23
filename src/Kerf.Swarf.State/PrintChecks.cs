@@ -174,6 +174,12 @@ public static class PrintChecks
         }
 
         var (id, what, whole, all) = Exports.Items(s, ShapeFormat.ThreeMf, node, Needs);
+        if (Exports.Assembled(s, id) is not null || all.Any(i => i.Part is not null))
+        {
+            throw new PrintCheckException($"{Tree.Label(s.Graph, id)} is {(Exports.Assembled(s, id) is not null ? "an assembly" : "a list with an assembly in it")}, and its parts are printed apart: together they have no one way up. " +
+                                          "Select a part's shape to check that.", "swarf.print-assembly");
+        }
+
         // An imported mesh beside the solids (a list's STL) is exported with them, but checked as a mesh is alone: not
         // at all, said by name, with the bed's fit, which is measured on what is checked. Only meshes: refused, as one is.
         var meshItems = all.Where(i => MeshValue.IsMesh(i.Shape)).ToList();

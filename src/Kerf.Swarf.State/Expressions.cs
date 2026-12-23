@@ -1022,6 +1022,7 @@ public static partial class Expressions
                     value = (step, value) switch
                     {
                         (NameStep name, GroupValue o) => o.Named.GetValueOrDefault(name.Name),
+                        (NameStep name, AssemblyValue a) => a.Named.GetValueOrDefault(name.Name),
                         (NameStep name, SketchValue k) => k.Parts.GetValueOrDefault(name.Name),
                         (IndexStep index, ListValue l) when index.Position >= 0 && index.Position < l.Items.Count => l.Items[index.Position],
                         _ => null,
