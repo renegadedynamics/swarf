@@ -60,6 +60,8 @@ The field has settled on joints with set freedoms, which is what's agreed.
 - **It has no flip.** Which way it points is said outright, by a way of the part as drawn, so nothing depends on how the shape was made.
 - **It remembers some of the part's own places** (corners, the centres of round edges), not a summary of its shape: by a middle and a spread, a hole moved
   to the other side read as a part turned round, and a frame that went to another hole when its own was deleted said nothing.
+- **What it remembers follows the part edit by edit,** and a warning is written down and stands until it is answered. It is weaker over several edits made before
+  one is worked out (C34 has the list).
 - **Only its place and its ways are checked yet.** Nothing in an assembly is held by a frame, so its warnings are its own and the
   assembly doesn't repeat them. When joints come, they must.
 
