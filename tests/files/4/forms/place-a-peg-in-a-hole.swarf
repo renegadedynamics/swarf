@@ -182,6 +182,12 @@
         "along": {
           "number": -10,
           "unit": "mm"
+        },
+        "face-points": {
+          "choice": "plus-z"
+        },
+        "against-points": {
+          "choice": "plus-z"
         }
       }
     }
