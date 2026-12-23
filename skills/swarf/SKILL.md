@@ -244,7 +244,7 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   `asm.part` for each into its nodes block, with `shape` the finished shape (`@lid`, or `@lid.body`: a solid or a mesh), and
   `offset`, `axis` and `angle` for where it goes: turned first, about an axis through the origin, then offset. One shape in several
   places is several parts of it, never copies made with a move. Name each part: a STEP, a 3MF and a glTF carry the
-  names. `colour=custom` with `custom=#d94a4a` for a colour of its own; `grounded=yes` on the one that stays still, the first unless said.
+  names. `colour=custom` with `custom=#d94a4a` for a colour of its own; `grounded=true` on the one that stays still, the first unless said.
   Change the shapes, never the assembly or a part, and run `swarf fit-check FILE` to see whether they clash. There are no joints.
 - **A group is its shape:** its last node that makes a solid, a sketch or a list of them (numbers and selections don't
   count). So `@lid` is the finished lid (`op.join target=@base tool=@lid`), and a node added right after a group works

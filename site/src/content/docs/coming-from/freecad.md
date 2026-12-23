@@ -91,10 +91,10 @@ dimensions, and **Finish** (or **Esc**) to leave the sketch. The differences:
 
 [What Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/) has the whole list, with why and when for each.
 
-Swarf makes single parts for making. Several things FreeCAD does, it doesn't:
+Swarf makes parts for making. Several things FreeCAD does, it doesn't:
 
-- **Assemblies.** Parts can be placed against each other (**Place against**: on a face, flush, axes in line) and checked
-  for overlaps (**Check fit**), but there are no joints and no motion. Assemblies are planned.
+- **Joints.** Parts can be [put together in an assembly](/swarf/how-to/put-parts-together/), each by an offset and a turn,
+  and checked for overlaps (**Check fit**), but there are no joints and no motion. They are planned.
 - **TechDraw drawings**, with views and dimensions. Swarf exports outlines for a laser as SVG or DXF, not drawings.
 - **Sheet metal.**
 - **FEM, CAM, architecture and the other workbenches**: Swarf leaves out simulation and CAM on purpose. Export STL or

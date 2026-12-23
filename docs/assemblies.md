@@ -40,12 +40,24 @@ follows Kerf's from 0.11, owner, 12 December 2026, so there is no 0.3.0.)*
 
 The field has settled on joints with set freedoms, which is what's agreed.
 
+## Step 16 as built
+
+*Built 23 December 2026, for 0.13.0 (C33, proposed). Where this plan said otherwise, this is what is so:*
+
+- **A part takes a solid or a mesh, not a sketch.** Two sheets for a laser would need a sketch as a part, and that waits for someone to
+  want it.
+- **Grounded is a part's own input,** and the first part's where none says so. Only an exploded view reads it until joints come.
+- **An assembly in an assembly is refused** until step 19, by name.
+- **A STEP names a shape, not each placing of it,** so ten bolts alike are written as one name, and the export says so.
+- **Clashes aren't checked** by the node until step 18, and its inspector says so; Check fit finds them by the parts' names.
+
 ## What Kerf has
 
-Kerf.Modeling 0.8 has an immutable `Assembly`: a tree of children, each placed relative to its parent, with labels and
-colours; located children share their geometry; `Parts()` gives each part at its global location; and
-`DoChildrenIntersect` finds the first pair of parts that overlap, with the volume they share. `Location` composes,
-inverts and turns; a face has a `CenterLocation`, a curve a frame at a point. Kerf's exchange writes STEP with the
+*Corrected 23 December 2026 for Kerf 0.12.1.* Kerf.Modeling has an immutable `Assembly`: a tree of children, each placed relative to its parent, with labels and
+colours; located children share their geometry; `FindIntersectingChildren` finds
+the first pair of parts that overlap, and only the first, with the volume they share, so step 18 needs its own walk of the pairs, as Check fit has.
+The parts at their global places are Swarf's to work out (`Parts()` isn't public). `Placement` (it was `Location`) composes,
+inverts and turns, and `placement * shape` keeps the move a shape already has, where `Located` replaces it; a face has a `CenterLocation`, a curve a frame at a point. Kerf's exchange writes STEP with the
 assembly's structure (XCAF). It has no joints and no 3D solver: request 13.
 
 ## What it looks like
@@ -69,7 +81,7 @@ assembly's structure (XCAF). It has no joints and no 3D solver: request 13.
 - **The assembly node** (`asm.assembly`, shown as Assembly) has one block of **part** nodes and **joint** nodes, as a
   sketch has its geometry and constraints. Number nodes may go in too, for joint values. Its value is Kerf's
   `Assembly`, each part placed. Collapsed, it says what's in it and what's still free.
-- **A part** (`asm.part`) places one shape: a group by name, or any node that makes a solid or a sketch. Its name in
+- **A part** (`asm.part`) places one shape: a group by name, or any node that makes a solid or a mesh. Its name in
   the assembly is its own (`pin 1`), so ten instances of one bolt are ten parts sharing the bolt's geometry. It has a
   colour. One part is **grounded**: the first, unless another is set.
 - **A joint** links a frame on one part to a frame on another and leaves the freedom of its type:
@@ -86,7 +98,7 @@ assembly's structure (XCAF). It has no joints and no 3D solver: request 13.
 
 ## Placing the parts
 
-- **A tree first:** from the grounded part, each joint places its other part by `Location` products, as build123d's
+- **A tree first:** from the grounded part, each joint places its other part by `Placement` products, as build123d's
   `connect_to` does. Deterministic, fast, and exported as plain C#.
 - **A loop is an error,** naming the joints that make it (a part placed twice, a four-bar linkage), until Kerf's solver
   (request 13). Then loops solve, with Kerf's diagnostics: degrees of freedom and what's free, redundant and conflicting
@@ -99,7 +111,7 @@ assembly's structure (XCAF). It has no joints and no 3D solver: request 13.
 ## Checks, loudly
 
 - **Clashes:** parts that overlap are a warning on the assembly node, naming the pair and the volume they share
-  (`DoChildrenIntersect`). A part meant to overlap (a press fit) can be excused by name.
+  (`FindIntersectingChildren` gives only the first pair). A part meant to overlap (a press fit) can be excused by name.
 - **A joint whose frame can't be found** fails, saying which pick no longer finds anything, as a selector does.
 - **A value outside its limits** is an error on the joint, saying the limit.
 - **Parts that aren't placed** (no joint reaches them from the grounded part) are an error naming them, rather than
@@ -118,7 +130,7 @@ assembly's structure (XCAF). It has no joints and no 3D solver: request 13.
 - **STEP** with the assembly's structure: each part a product, placed, with its name and colour (Kerf's exchange).
 - **3MF** with one object per part, for printing.
 - **A bill of materials** node (`asm.bom`): each kind of part, how many, and its volume and size; exported as CSV.
-- **C#** that builds the same Kerf `Assembly`, the joints written as `Location` products (and, with the solver, as its
+- **C#** that builds the same Kerf `Assembly`, the joints written as `Placement` products (and, with the solver, as its
   call).
 
 ## Sub-assemblies

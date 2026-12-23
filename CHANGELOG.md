@@ -9,6 +9,13 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
+  goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
+  face or edge picked on a part goes on the shape. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
+  glTF and the C# keep the parts apart. Check fit names them. The print checks ask for one part at a time. There are no
+  joints yet, nor an assembly inside another.
+- **An assembly says what looks wrong:** two parts of one shape in the same place, and a part whose shape a later step has changed.
+- **A new example, a hinged box,** put together as an assembly. Change its lid's angle to open it.
 - **Text along a path, and in a font from a file.** A Text can follow a sketch's line, arc or spline, or go round a closed
   shape: on it, astride it or under it, and on the inside, reading from left to right. Its font can be a file (.ttf, .otf or .ttc; drop one on
   the window), kept in the document, so it looks the same on another computer and in the browser.

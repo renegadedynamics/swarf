@@ -134,6 +134,15 @@ reaches below the bed is said (`swarf.export-beside-below-bed`): it is where it 
 imported mesh is moved with the solids too, and one left below the bed is said
 (`swarf.export-mesh-below-bed`).
 
+### An assembly as STEP
+
+An [Assembly](/swarf/how-to/put-parts-together/) is written as one, by its name, with each part in its place and its
+colour. A STEP names a shape, not each place it is used in, so parts of one shape and one colour are written by the shape's
+name, and the banner lists them (`swarf.export-step-names`). A hidden part is left out. An STL or a BREP of an assembly holds the
+shapes in their places without saying which is which, and that is said (`swarf.export-parts-lost`); a 3MF and a glTF keep each part by name.
+An assembly is written as it stands, never turned for the bed. A list with an assembly in it isn't exported
+(`swarf.export-assembly-in-list`): export the assembly.
+
 ### BREP, for programs built on Open CASCADE
 
 **Export as BREP… (for FreeCAD and Open CASCADE)** writes the same exact shape in Open CASCADE's own text format

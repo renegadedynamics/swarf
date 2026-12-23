@@ -7446,6 +7446,38 @@ translation of it.
 - *Proposed* (the session writing this down, for the owner): a string missing from a language is shown in English, never
   blank, and a build check lists every one missing; the language follows the system's, and can be changed on its own. *Changed* (*settled*, owner, 6 December 2026, the conventions triage's choice 9 (b), with his note on languages the same day; not yet built, and done last before 1.0 as above): **a string missing from a language is shown in English, never blank, and a release build fails on any string missing**, where a list would let one ship. **The language follows the system's**, and can be changed on its own. **Kerf's messages are in the language Swarf runs in:** Swarf hands its language to Kerf, so Kerf never takes one from the machine (Kerf's own rule, 24 November 2026), and Swarf's English is British, so Kerf's messages in Swarf are in British English too. **Kerf and Swarf support the same languages**, English and the ten above: a release check fails where either supports a language the other doesn't, or Kerf lacks a string Swarf can show. Kerf's half is done last before 1.0, beside Swarf's.
 
+**C33. An assembly holds shapes in their places, and is a kind of value of its own.** *Proposed* (23 December 2026,
+`feat/assembly-node`, step 16 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
+
+- **Two nodes.** `asm.assembly` is a block node, its one block holding **Part** nodes (`asm.part`) and numbers and nothing
+  else; a Part goes nowhere else. The reader, a paste, a move, a group and the assistants' tools keep to one rule
+  (`Flow.Misplaced`). An operation added with a part selected goes just before the assembly.
+- **A part names a shape and says where it goes:** turned by Angle about Axis, then moved by Offset, so with neither it is where it was
+  drawn, and is that very shape, not a copy. The shape is a solid or a mesh. A solid of several bodies is one part.
+- **A part works out its own place,** and the assembly gathers the parts. Moving one part works out and draws that part alone.
+- **The assembly is a new kind, Assembly,** and a part's value another, Placed, which only its assembly takes. Every operation
+  refuses an assembly by name, in one place (`Parameter.RefusesAssembly`, `swarf.assembly-not-taken`), with what to do instead; a
+  list or group holding one is refused or taken as the assembly itself is. A sweep of the registry holds every operation to it. An
+  assembly in an assembly waits for step 19.
+- **The model's end counts it** (C27), as a solid does: an assembly after its shapes is the model, and they aren't written beside it.
+- **One part at most is grounded,** by its own input; two are an error (`swarf.two-grounded`). Where none says so it is the first. A
+  grounded part that is suppressed leaves nothing grounded, and the row says why; one that is deleted leaves the first part left.
+- **A suppressed part, or a part whose shape is, is left out and named.** One that fails fails the assembly, as a list's item does.
+- **Each part is one item in the view,** by its name, in one colour for each different shape, or its own Custom colour. The files
+  carry the same colours.
+- **What is picked on a part is made on its shape,** so on every part of that shape, and the panel says so first. Where no one node
+  makes the shape (a loop, a list, a function) it is refused in words. A measurement is of the part where it stands.
+- **Quiet mistakes warn:** two parts of one shape in one place (`swarf.parts-in-one-place`), and a part whose shape a later step has changed
+  (`swarf.part-shape-changed`), which offers the later one. The second is silent where a later version is itself a part of
+  the assembly, and for a step that only used the shape to make something else.
+- **Files:** a STEP keeps the tree, names, colours and places; a 3MF and a glTF an object for each part; an STL and a BREP the shapes in place, saying the
+  names are lost (`swarf.export-parts-lost`). **A STEP names a shape, not each placing,** so parts of one shape and colour take the shape's name, and two kinds
+  never share one; the export names the parts (`swarf.export-step-names`). An assembly is never turned for the bed. A list
+  holding one isn't exported (`swarf.export-assembly-in-list`). The C# builds Kerf's `Assembly`.
+- **The print checks refuse an assembly** (`swarf.print-assembly`): its parts are printed apart. **Check fit** takes its parts as bodies, by name.
+- **What isn't known is said:** its Volume is its parts' added up, so an overlap counts twice, and the inspector says clashes
+  aren't checked.
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.
