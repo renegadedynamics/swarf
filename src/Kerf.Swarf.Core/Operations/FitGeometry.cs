@@ -162,9 +162,18 @@ public static class MeshMeeting
             var cell = Math.Max(Math.Max(reach, 1e-3), Math.Max(extent.X, Math.Max(extent.Y, extent.Z)) / 64);
             var grid = new System.Collections.Generic.Dictionary<(int, int, int), System.Collections.Generic.List<int>>();
             (int, int, int) Cell(double x, double y, double z) => ((int)Math.Floor((x - lo.X) / cell), (int)Math.Floor((y - lo.Y) / cell), (int)Math.Floor((z - lo.Z) / cell));
+            // Pairs measured, and what is looked through to find them, cheaper each: a long triangle at an angle has a box over thousands of cells.
+            var (work, looked) = (0L, 0L);
             foreach (var t in other)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var (from, to) = (Cell(b.Boxes[6 * t], b.Boxes[6 * t + 1], b.Boxes[6 * t + 2]), Cell(b.Boxes[6 * t + 3], b.Boxes[6 * t + 4], b.Boxes[6 * t + 5]));
+                looked += (long)(to.Item1 - from.Item1 + 1) * (to.Item2 - from.Item2 + 1) * (to.Item3 - from.Item3 + 1);
+                if (looked / 8 > maxWork)
+                {
+                    return new Nearest(double.MaxValue, default, default, false, null, work, true);
+                }
+
                 for (var x = from.Item1; x <= to.Item1; x++)
                 {
                     for (var y = from.Item2; y <= to.Item2; y++)
@@ -186,7 +195,7 @@ public static class MeshMeeting
             D3 bestA = default, bestB = default;
             var (crossing, deep) = (false, false);
             (D3 Min, D3 Max)? crossed = null;
-            long work = 0;
+            Nearest Halted() => best <= reach ? new Nearest(best, bestA, bestB, crossing, crossed, work, true, deep) : new Nearest(double.MaxValue, default, default, crossing, crossed, work, true, deep);
             var seen = new int[b.Count];
             var stamp = 0;
             foreach (var t in near)
@@ -203,11 +212,17 @@ public static class MeshMeeting
                     {
                         for (var z = from.Item3; z <= to.Item3; z++)
                         {
+                            if (++looked / 16 + work > maxWork)
+                            {
+                                return Halted();
+                            }
+
                             if (!grid.TryGetValue((x, y, z), out var list))
                             {
                                 continue;
                             }
 
+                            looked += list.Count;
                             foreach (var u in list)
                             {
                                 if (seen[u] == stamp)
@@ -224,7 +239,7 @@ public static class MeshMeeting
 
                                 if (++work > maxWork)
                                 {
-                                    return best <= reach ? new Nearest(best, bestA, bestB, crossing, crossed, work, true, deep) : new Nearest(double.MaxValue, default, default, crossing, crossed, work, true, deep);
+                                    return Halted();
                                 }
 
                                 var (d, pa, pb, cross) = Between(ta, b.Corners(u));
@@ -536,7 +551,7 @@ public static class MeshMeeting
     /// <summary>The most triangle pairs measured for one pair of bodies.</summary>
     public const long MostWork = 20_000_000;
 
-    /// <summary>The most triangle pairs taken for one volume: cheaper each than a distance.</summary>
+    /// <summary>The most work for one volume, in triangle pairs, with what is looked through to find them: cheaper each than a distance.</summary>
     public const long MostLayers = 100_000_000;
 
     /// <summary>How thin a layer of a mesh is taken for the rounding of its numbers, which hold about seven figures, in a file and as a solid is meshed: a
@@ -575,8 +590,8 @@ public static class MeshMeeting
         }
 
         var (sa, sb) = (Shells.Of(a, cancellationToken), Shells.Of(b, cancellationToken));
-        var opens = new[] { (Open: a, Shells: sa, Other: b, Its: sb), (Open: b, Shells: sb, Other: a, Its: sa) }.Where(o => o.Shells.OpenNear(o.Open, o.Other, meeting)).ToList();
         var closed = Closed(a, sa, b, sb, cancellationToken);
+        var opens = new[] { (Open: a, Shells: sa, Other: b, Its: sb), (Open: b, Shells: sb, Other: a, Its: sa) }.Where(o => o.Shells.OpenAbout(o.Open, o.Other, meeting)).ToList();
         if (opens.Count == 0 || closed.How == Meets.Stopped)
         {
             return closed;
@@ -587,24 +602,29 @@ public static class MeshMeeting
             return closed with { How = Meets.Overlap, Of = null, AtLeast = true };
         }
 
-        // Pieces that aren't closed: surfaces that cross well through each other overlap whatever they bound; else only one that is nowhere near is clear.
-        var found = FitGeometry.Of(a, b, 2 * meeting, MostWork, cancellationToken);
-        if (found is { Deep: true })
+        // Pieces that aren't closed, each by itself: surfaces that cross well through the other's overlap whatever they bound, and so does one inside a closed piece.
+        var found = opens.Select(o => o.Shells.OpenNear(o.Open, o.Other, meeting))
+            .Select((near, i) => opens[i].Open == a ? FitGeometry.Of(near, b, 2 * meeting, MostWork, cancellationToken) : FitGeometry.Of(a, near, 2 * meeting, MostWork, cancellationToken)).ToList();
+        if (found.FirstOrDefault(f => f is { Deep: true }) is { } deep)
         {
-            return new Met(Meets.Overlap, found);
+            return new Met(Meets.Overlap, deep);
         }
 
-        foreach (var (open, shells, other, its) in opens)
+        for (var i = 0; i < opens.Count; i++)
         {
-            if (found is null && shells.OpenIn(open, other, its))
+            if (found[i] is null && opens[i].Shells.OpenIn(opens[i].Open, opens[i].Other, opens[i].Its, cancellationToken))
             {
-                return new Met(Meets.Overlap, Of: open);
+                return new Met(Meets.Overlap, Of: opens[i].Open);
             }
+        }
 
-            // Whether a piece of the other lies in the one that isn't closed can't be told, where it is within its bounds.
-            if (found is not null || shells.MayHold(open, other, its))
+        // Whether a piece of the other lies in what isn't closed can't be told, where that goes round it at all.
+        for (var i = 0; i < opens.Count; i++)
+        {
+            var held = found[i] is not null ? true : opens[i].Shells.MayHold(opens[i].Open, opens[i].Other, meeting, cancellationToken);
+            if (held is not false)
             {
-                return new Met(found is { Stopped: true } ? Meets.Stopped : Meets.Open, found, open);
+                return new Met(held is null || found[i] is { Stopped: true } ? Meets.Stopped : Meets.Open, found[i], opens[i].Open);
             }
         }
 
@@ -694,7 +714,7 @@ public static class MeshMeeting
 
         private readonly int[] _nodes;
 
-        private Shells(int[] t, int[] nodes, int[] piece, int[] from, int[] open, int count) => (T, _nodes, Piece, From, Open, Count) = (t, nodes, piece, from, open, count);
+        private Shells(int[] t, int[] nodes, int[] piece, int[] from, (int[] T, bool Uneven)[] open, int count) => (T, _nodes, Piece, From, Open, Count) = (t, nodes, piece, from, open, count);
 
         /// <summary>The closed pieces' triangles, by their places in <see cref="Points"/>.</summary>
         public int[] T { get; }
@@ -705,8 +725,8 @@ public static class MeshMeeting
         /// <summary>Which of the mesh's triangles each of <see cref="T"/>'s is.</summary>
         public int[] From { get; }
 
-        /// <summary>The triangles of the pieces that aren't closed, by the mesh's own points.</summary>
-        public int[] Open { get; }
+        /// <summary>The pieces that aren't closed: the triangles of each by the mesh's own points, and whether some are wound against their neighbours.</summary>
+        public (int[] T, bool Uneven)[] Open { get; }
 
         public int Count { get; }
 
@@ -816,7 +836,7 @@ public static class MeshMeeting
             var turned = Rewound(count, links, i => uneven.Contains(Root(parent, i)) && !open.Contains(Root(parent, i)), out var twisted);
             open.UnionWith(twisted.Select(i => Root(parent, i)));
             var (number, places, nodes) = (new System.Collections.Generic.Dictionary<int, int>(), new int[t.Length], new System.Collections.Generic.List<int>());
-            var (own, from2, piece, left) = (new System.Collections.Generic.List<int>(t.Length), new System.Collections.Generic.List<int>(count), new System.Collections.Generic.List<int>(count), new System.Collections.Generic.List<int>());
+            var (own, from2, piece, left) = (new System.Collections.Generic.List<int>(t.Length), new System.Collections.Generic.List<int>(count), new System.Collections.Generic.List<int>(count), new System.Collections.Generic.Dictionary<int, System.Collections.Generic.List<int>>());
             int Place(int c)
             {
                 var root = Root(corner, c);
@@ -839,7 +859,12 @@ public static class MeshMeeting
                 var root = Root(parent, i);
                 if (open.Contains(root))
                 {
-                    left.AddRange([t[3 * i], t[3 * i + 1], t[3 * i + 2]]);
+                    if (!left.TryGetValue(root, out var loose))
+                    {
+                        left[root] = loose = [];
+                    }
+
+                    loose.AddRange([t[3 * i], t[3 * i + 1], t[3 * i + 2]]);
                     continue;
                 }
 
@@ -854,7 +879,7 @@ public static class MeshMeeting
                 from2.Add(i);
             }
 
-            return new([.. own], [.. nodes], [.. piece], [.. from2], [.. left], number.Count);
+            return new([.. own], [.. nodes], [.. piece], [.. from2], [.. left.Select(l => (l.Value.ToArray(), uneven.Contains(l.Key)))], number.Count);
         }
 
         // The next corner round a triangle.
@@ -1157,31 +1182,30 @@ public static class MeshMeeting
             return moved;
         }
 
-        /// <summary>Whether a piece that isn't closed comes near a box of the other mesh.</summary>
-        public bool OpenNear(FitMesh mesh, FitMesh other, double near)
+        /// <summary>Whether what isn't closed of this mesh, all of it together, comes near the other's box or lies round it.</summary>
+        public bool OpenAbout(FitMesh mesh, FitMesh other, double near) =>
+            Open.Length > 0 && Bounds(mesh.P, Open.SelectMany(o => o.T)) is var (lo, hi) && Meet(lo, hi, other.Min, other.Max, near);
+
+        /// <summary>The pieces that aren't closed and come near the other's box, as a mesh of their own.</summary>
+        public FitMesh OpenNear(FitMesh mesh, FitMesh other, double near) =>
+            FitMesh.Of(mesh.P, [.. Open.Where(o => Bounds(mesh.P, o.T) is var (lo, hi) && Meet(lo, hi, other.Min, other.Max, near)).SelectMany(o => o.T)], closed: false);
+
+        /// <summary>Whether a piece that isn't closed of this mesh lies inside the other, where nothing of the two comes near: each is told by one place of it.</summary>
+        public bool OpenIn(FitMesh mesh, FitMesh other, Shells its, System.Threading.CancellationToken cancellationToken)
         {
-            for (var i = 0; i < Open.Length; i += 3)
+            if (its.T.Length == 0)
             {
-                var (a, b, c) = (Node(mesh.P, Open[i]), Node(mesh.P, Open[i + 1]), Node(mesh.P, Open[i + 2]));
-                if (Meet(Low(a, Low(b, c)), High(a, High(b, c)), other.Min, other.Max, near))
-                {
-                    return true;
-                }
+                return false;
             }
 
-            // Or lies round it: the box of all that is open, as its pieces aren't told apart.
-            return Open.Length > 0 && Bounds(mesh.P, Open) is var (lo, hi) && Meet(lo, hi, other.Min, other.Max, near);
-        }
-
-        /// <summary>Whether what isn't closed of this mesh lies inside the other, where nothing of the two comes near: told by one place of it.</summary>
-        public bool OpenIn(FitMesh mesh, FitMesh other, Shells its)
-        {
-            // Its pieces aren't told apart, so each triangle within the other's box is asked for, up to a few hundred of them.
-            var (asked, around) = (0, its.Points(other));
-            for (var i = 0; i < Open.Length && asked < 256; i += Math.Max(1, Open.Length / 768) * 3)
+            var around = its.Points(other);
+            var ground = Over(around, its.T, cancellationToken);
+            foreach (var (t, _) in Open)
             {
-                var at = Node(mesh.P, Open[i]);
-                if (Meet(at, at, other.Min, other.Max, 1e-9) && asked++ >= 0 && its.Around(around, at) != 0)
+                cancellationToken.ThrowIfCancellationRequested();
+                // A place of no pattern, so that what is over it isn't an edge.
+                var at = Node(mesh.P, t[0]) * 0.2137 + Node(mesh.P, t[1]) * 0.3391 + Node(mesh.P, t[2]) * 0.4472;
+                if (Meet(at, at, other.Min, other.Max, 0) && (ground.Within(at) ?? (int)Math.Round(Round(around, its.T, at))) != 0)
                 {
                     return true;
                 }
@@ -1190,48 +1214,169 @@ public static class MeshMeeting
             return false;
         }
 
-        // How often the closed pieces go round a place, by the angle each triangle fills seen from it.
-        private int Around(double[] p, D3 at)
+        private static Ground Over(double[] p, int[] t, System.Threading.CancellationToken cancellationToken)
+        {
+            var (lo, hi) = Bounds(p, t);
+            var ground = new Ground(p, t, lo.X - 1e-3, lo.Y - 1e-3, hi.X + 1e-3, hi.Y + 1e-3);
+            ground.Sort(cancellationToken);
+            return ground;
+        }
+
+        // How often triangles go round a place, by the angle each fills seen from it: a whole number of times where they are closed.
+        private static double Round(double[] p, System.Collections.Generic.IReadOnlyList<int> t, D3 at)
         {
             var sum = 0.0;
-            for (var i = 0; i < T.Length; i += 3)
+            for (var i = 0; i < t.Count; i += 3)
             {
-                var (a, b, c) = (Node(p, T[i]) - at, Node(p, T[i + 1]) - at, Node(p, T[i + 2]) - at);
+                var (a, b, c) = (Node(p, t[i]) - at, Node(p, t[i + 1]) - at, Node(p, t[i + 2]) - at);
                 sum += Math.Atan2(D3.Dot(a, D3.Cross(b, c)), a.Length * b.Length * c.Length + D3.Dot(a, b) * c.Length + D3.Dot(b, c) * a.Length + D3.Dot(c, a) * b.Length);
             }
 
-            return (int)Math.Round(sum / (2 * Math.PI));
+            return sum / (2 * Math.PI);
         }
 
-        /// <summary>Whether a piece of the other lies within the bounds of what isn't closed of this mesh.</summary>
-        public bool MayHold(FitMesh mesh, FitMesh other, Shells its)
+        /// <summary>
+        /// Whether any of the other, which comes near none of what isn't closed of this mesh, may lie inside that: where it goes a quarter of the way round or more, seen from
+        /// there, or in the box of a piece wound both ways, which can't be asked. Null where that is too much work.
+        /// </summary>
+        public bool? MayHold(FitMesh mesh, FitMesh other, double meeting, System.Threading.CancellationToken cancellationToken)
         {
-            if (Open.Length == 0)
+            var places = Places(other, Bounds(mesh.P, Open.SelectMany(o => o.T)));
+            if (places.Count == 0)
             {
                 return false;
             }
 
-            var (lo, hi) = Bounds(mesh.P, Open);
-            return its.PieceBoxes(other).Any(b => b.Min.X >= lo.X && b.Min.Y >= lo.Y && b.Min.Z >= lo.Z && b.Max.X <= hi.X && b.Max.Y <= hi.Y && b.Max.Z <= hi.Z);
-        }
-
-        private System.Collections.Generic.IEnumerable<(D3 Min, D3 Max)> PieceBoxes(FitMesh mesh)
-        {
-            var p = Points(mesh);
-            foreach (var piece in Enumerable.Range(0, Piece.Length).GroupBy(i => Piece[i]))
+            var (round, work) = (new double[places.Count], 0L);
+            foreach (var (open, uneven) in Open)
             {
-                yield return Bounds(p, [.. piece.SelectMany(i => new[] { T[3 * i], T[3 * i + 1], T[3 * i + 2] })]);
+                cancellationToken.ThrowIfCancellationRequested();
+                var t = open;
+                if (uneven)
+                {
+                    var (lo, hi) = Bounds(mesh.P, t);
+                    if (places.Any(x => Meet(x, x, lo, hi, meeting)))
+                    {
+                        return true;
+                    }
+
+                    continue;
+                }
+
+                // The sides that have no other triangle, by which triangles to one place close the piece. What those fill of the view is taken from the
+                // whole times the closed piece goes round, which is quickly told by what is over a place.
+                var bare = new System.Collections.Generic.Dictionary<(int, int), int>();
+                for (var c = 0; c < t.Length; c++)
+                {
+                    var (from, to) = (t[c], t[Next(c)]);
+                    var side = (Math.Min(from, to), Math.Max(from, to));
+                    bare[side] = (bare.TryGetValue(side, out var known) ? known : 0) + (from < to ? 1 : -1);
+                }
+
+                var lid = new System.Collections.Generic.List<int>();
+                var (middle, ends) = (default(D3), 0);
+                foreach (var ((from, to), times) in bare)
+                {
+                    for (var k = 0; k < Math.Abs(times); k++)
+                    {
+                        lid.AddRange(times > 0 ? [to, from, mesh.P.Length / 3] : [from, to, mesh.P.Length / 3]);
+                        (middle, ends) = (middle + Node(mesh.P, from) + Node(mesh.P, to), ends + 2);
+                    }
+                }
+
+                var plain = t.Length <= lid.Count + 24;
+                var (points, ground) = (mesh.P, default(Ground));
+                if (!plain)
+                {
+                    middle *= 1.0 / Math.Max(1, ends);
+                    // Only the points the piece uses, as a mesh may have many pieces.
+                    var (own, at) = (new System.Collections.Generic.Dictionary<int, int>(), new System.Collections.Generic.List<double>());
+                    int Own(int node)
+                    {
+                        if (!own.TryGetValue(node, out var n))
+                        {
+                            own[node] = n = own.Count;
+                            var x = node == mesh.P.Length / 3 ? middle : Node(mesh.P, node);
+                            at.AddRange([x.X, x.Y, x.Z]);
+                        }
+
+                        return n;
+                    }
+
+                    t = [.. t.Select(Own)];
+                    lid = [.. lid.Select(Own)];
+                    points = [.. at];
+                    ground = Over(points, [.. t, .. lid], cancellationToken);
+                }
+
+                for (var i = 0; i < places.Count; i++)
+                {
+                    if ((i & 0xFF) == 0)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+
+                    // A little to one side, by less than the piece is away, so that what is over it isn't an edge.
+                    var x = places[i] + new D3(0.37, 0.61, 0.13) * meeting;
+                    var times = ground?.Within(x);
+                    work += (times is null ? t.Length : lid.Count) / 3 + 1;
+                    if (work > MostWork)
+                    {
+                        return null;
+                    }
+
+                    round[i] += Math.Abs(times is { } whole ? whole - Round(points, lid, x) : Round(points, t, x));
+                    if (round[i] > 0.25)
+                    {
+                        return true;
+                    }
+                }
             }
 
-            if (Open.Length > 0)
-            {
-                yield return Bounds(mesh.P, Open);
-            }
+            return false;
         }
 
-        private static (D3 Min, D3 Max) Bounds(double[] p, int[] corners)
+        // Places of a mesh within a box, to ask what is round them: its points, and some along each side that only passes through.
+        private static System.Collections.Generic.List<D3> Places(FitMesh mesh, (D3 Lo, D3 Hi) box)
         {
-            var (lo, hi) = (Node(p, corners[0]), Node(p, corners[0]));
+            var (lo, hi) = box;
+            var (places, seen) = (new System.Collections.Generic.List<D3>(), new System.Collections.Generic.HashSet<int>());
+            bool In(D3 x) => x.X >= lo.X && x.X <= hi.X && x.Y >= lo.Y && x.Y <= hi.Y && x.Z >= lo.Z && x.Z <= hi.Z;
+            for (var c = 0; c < mesh.T.Length; c++)
+            {
+                var (a, b) = (mesh.Node(mesh.T[c]), mesh.Node(mesh.T[Next(c)]));
+                if (In(a) && seen.Add(mesh.T[c]))
+                {
+                    places.Add(a);
+                }
+
+                if ((In(a) && In(b)) || !Meet(Low(a, b), High(a, b), lo, hi, 1e-9))
+                {
+                    continue;
+                }
+
+                var (first, last, along) = (0.0, 1.0, b - a);
+                foreach (var (at, by, least, most) in new[] { (a.X, along.X, lo.X, hi.X), (a.Y, along.Y, lo.Y, hi.Y), (a.Z, along.Z, lo.Z, hi.Z) })
+                {
+                    if (by != 0)
+                    {
+                        var (s, e) = ((least - at) / by, (most - at) / by);
+                        (first, last) = (Math.Max(first, Math.Min(s, e)), Math.Min(last, Math.Max(s, e)));
+                    }
+                }
+
+                if (first < last)
+                {
+                    places.AddRange(new[] { 0.23, 0.48, 0.77 }.Select(s => a + along * (first + s * (last - first))));
+                }
+            }
+
+            return places;
+        }
+
+        private static (D3 Min, D3 Max) Bounds(double[] p, System.Collections.Generic.IEnumerable<int> corners)
+        {
+            var (lo, hi) = (new D3(double.MaxValue, double.MaxValue, double.MaxValue), new D3(double.MinValue, double.MinValue, double.MinValue));
             foreach (var c in corners)
             {
                 (lo, hi) = (Low(lo, Node(p, c)), High(hi, Node(p, c)));
@@ -1286,7 +1431,8 @@ public static class MeshMeeting
             var level = (Math.Max(ga.Z0, gb.Z0) + Math.Min(ga.Z1, gb.Z1)) / 2;
             under.Sort(cancellationToken);
             var seen = new int[b.T.Length / 3];
-            long work = 0;
+            // Pairs taken, and all the work: what was looked through to find them too, about a thirtieth of a pair each.
+            var (pairs, work, pause) = (0L, 0L, 0L);
             Span<double> poly = stackalloc double[24], spare = stackalloc double[24], heights = stackalloc double[24];
             for (var t = 0; t < a.T.Length / 3; t++)
             {
@@ -1304,6 +1450,18 @@ public static class MeshMeeting
                 {
                     for (var cx = from.X; cx <= to.X; cx++)
                     {
+                        work += 1 + under.In(cx, cy).Length / 32;
+                        if (work > MostLayers)
+                        {
+                            return null;
+                        }
+
+                        if (work > pause)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            pause = work + 0xFFFF;
+                        }
+
                         foreach (var u in under.In(cx, cy))
                         {
                             if (seen[u] == t + 1)
@@ -1317,16 +1475,7 @@ public static class MeshMeeting
                                 continue;
                             }
 
-                            if (++work > MostLayers)
-                            {
-                                return null;
-                            }
-
-                            if ((work & 0xFFFF) == 0)
-                            {
-                                cancellationToken.ThrowIfCancellationRequested();
-                            }
-
+                            (pairs, work) = (pairs + 1, work + 1);
                             var corners = Common(over, t, under, u, ref poly, ref spare);
                             if (corners < 3)
                             {
@@ -1336,7 +1485,7 @@ public static class MeshMeeting
                             var (space, ground) = Under(over, t, under, u, poly, corners, heights, level);
                             var key = (a.Piece[t], b.Piece[u]);
                             by[key] = Known(by, key) + sign * over.Way(t) * under.Way(u) * space;
-                            if (ground > 1e-9 && (places.Count < 4096 || work % 64 == 0) && places.Count < 20_000)
+                            if (ground > 1e-9 && (places.Count < 4096 || pairs % 64 == 0) && places.Count < 20_000)
                             {
                                 var (x, y) = (0.0, 0.0);
                                 for (var k = 0; k < corners; k++)
@@ -1600,6 +1749,18 @@ public static class MeshMeeting
         }
 
         public ReadOnlySpan<int> In(int x, int y) => _in.AsSpan(_starts![y * _across + x], _starts[y * _across + x + 1] - _starts[y * _across + x]);
+
+        /// <summary>How often the triangles go round a place, by those under it; null where that is through an edge, and can't be trusted.</summary>
+        public int? Within(D3 at)
+        {
+            var (all, under) = (0, 0);
+            foreach (var (z, way) in Up(at.X, at.Y))
+            {
+                (all, under) = (all + way, under + (z < at.Z ? way : 0));
+            }
+
+            return all == 0 ? under : null;
+        }
 
         /// <summary>The triangles straight up from a place: how high each is there, and 1 where going up through it goes in, -1 where it comes out.</summary>
         public System.Collections.Generic.List<(double Z, int Way)> Up(double x, double y)

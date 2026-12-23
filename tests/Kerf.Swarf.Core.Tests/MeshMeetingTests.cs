@@ -367,4 +367,84 @@ public sealed class MeshMeetingTests(ITestOutputHelper output)
         Assert.Equal(Clashes.Verdict.Overlap, Clashes.OfMeshes(Open(FitMesh.Of([.. cube.P.Select(v => 3 + 0.4 * v)], cube.T, true)), cube).Is); // itself inside a closed one
         Assert.Equal(Clashes.Verdict.Clear, Clashes.OfMeshes(Open(cube), Moved(cube, 10.5)).Is);
     }
+
+    private static FitMesh Block(double x0, double y0, double z0, double x1, double y1, double z1, bool open = false)
+    {
+        var corners = BoxFaces.SelectMany(q => new[] { q[0], q[1], q[2], q[0], q[2], q[3] }).ToArray();
+        return FitMesh.Of([.. BoxCorners(x0, y0, z0, x1, y1, z1).SelectMany(p => new[] { p.X, p.Y, p.Z })], open ? corners[..^3] : corners, !open);
+    }
+
+    private static FitMesh Opened(FitMesh mesh) => FitMesh.Of(mesh.P, mesh.T[..^3], closed: false);
+
+    // Each piece that isn't closed is judged by itself: one far off, or finer, or before it in the file, hides none.
+    [Fact]
+    public void Every_open_piece_of_a_mesh_is_judged()
+    {
+        var (shell, block, far, fine) = (Block(0, 0, 0, 20, 20, 20, open: true), Block(0, 0, 0, 20, 20, 20), Block(100, 0, 0, 103, 3, 3, open: true), Opened(Ball(10, 120, -60)));
+        var bit = Block(5, 5, 5, 8, 8, 8, open: true);
+        foreach (var other in new[] { far, fine })
+        {
+            foreach (var bits in new[] { FitMesh.Joined([bit, other]), FitMesh.Joined([other, bit]) })
+            {
+                Assert.Equal(Clashes.Verdict.Overlap, Clashes.OfMeshes(block, bits).Is);
+                Assert.Equal(Clashes.Verdict.Overlap, Clashes.OfMeshes(bits, block).Is);
+                Assert.Equal(Clashes.Verdict.Unknown, Clashes.OfMeshes(shell, bits).Is);
+                Assert.Equal(Clashes.Verdict.Unknown, Clashes.OfMeshes(bits, shell).Is);
+            }
+        }
+
+        // What goes round a part, in pieces that aren't closed, of which none does alone; and a rod through where the triangle is missing, from outside.
+        var halves = FitMesh.Joined([FitMesh.Of(block.P, block.T[..18], false), FitMesh.Of([.. block.P.Select(v => 1.0001 * v)], block.T[18..], false)]);
+        Assert.Equal(Clashes.Verdict.Unknown, Clashes.OfMeshes(halves, Block(5, 5, 5, 8, 8, 8)).Is);
+        var tall = Block(0, 0, 0, 20, 20, 20);
+        var lidless = FitMesh.Of(tall.P, [.. tall.T[..6], .. tall.T[9..]], false);
+        var missing = (tall.Node(tall.T[6]) + tall.Node(tall.T[7]) + tall.Node(tall.T[8])) * (1 / 3.0);
+        Assert.Equal(20, missing.Z);
+        Assert.Equal(Clashes.Verdict.Unknown, Clashes.OfMeshes(lidless, Block(missing.X - 1, missing.Y - 1, 12, missing.X + 1, missing.Y + 1, 40)).Is);
+
+        // Beside them, all is clear: in the box of them all, but in none.
+        foreach (var bits in new[] { FitMesh.Joined([bit, far]), FitMesh.Joined([bit, fine]) })
+        {
+            Assert.Equal(Clashes.Verdict.Clear, Clashes.OfMeshes(bits, Block(-30, 0, 0, -20, 10, 10)).Is);
+            Assert.Equal(Clashes.Verdict.Clear, Clashes.OfMeshes(Block(9, 0, 0, 12, 4, 4), bits).Is);
+        }
+    }
+
+    private static FitMesh Rod(int sides, double x, bool level = false)
+    {
+        var points = Enumerable.Range(0, 2 * sides).Select(i => (X: x + 10 * Math.Cos(2 * Math.PI * (i / 2) / sides), Y: 10 * Math.Sin(2 * Math.PI * (i / 2) / sides), Z: i % 2 * 100.0));
+        var corners = Enumerable.Range(0, sides).SelectMany(i => new[] { 2 * i, 2 * ((i + 1) % sides), 2 * ((i + 1) % sides) + 1, 2 * i, 2 * ((i + 1) % sides) + 1, 2 * i + 1 });
+        var ends = Enumerable.Range(1, sides - 2).SelectMany(i => new[] { 0, 2 * (i + 1), 2 * i, 1, 2 * i + 1, 2 * (i + 1) + 1 });
+        var turn = (level ? At(3, 5, 7, 0, 90, 45) : At(3, 5, 7, 40, 25, 65)).Frame;
+        var (u, v, w) = (turn.XDirection, turn.YDirection, turn.ZDirection);
+        return Mesh(points.Select(p => (p.X * u.X + p.Y * v.X + p.Z * w.X, p.X * u.Y + p.Y * v.Y + p.Z * w.Y, p.X * u.Z + p.Y * v.Z + p.Z * w.Z)), corners.Concat(ends));
+    }
+
+    // Long thin triangles at an angle have boxes over many squares of ground, and looking through those is most of the work: it counts towards the most that is
+    // done, so past that they are said to be too fine rather than taking minutes.
+    [Fact]
+    public void Turned_rods_of_many_sides_are_judged_or_said_to_be_too_fine()
+    {
+        foreach (var (sides, level) in new[] { 180, 360, 1000 }.SelectMany(n => new[] { (n, false), (n, true) }))
+        {
+            var (one, other) = (Rod(sides, 0, level), Rod(sides, 19.9, level));
+            foreach (var reach in new[] { -1, 0.2 })
+            {
+                var clock = Stopwatch.StartNew();
+                var met = MeshMeeting.Of(one, other, reach, 1e-6, Token);
+                output.WriteLine($"two turned rods of {sides} sides{(level ? ", level" : "")}, reach {reach}: {clock.Elapsed.TotalSeconds:0.00} s, {met.How} {met.Volume}");
+                Assert.True(clock.Elapsed.TotalSeconds < 30 * Machine.Slower, $"{sides} sides took {clock.Elapsed.TotalSeconds:0.0} s");
+                Assert.True(met.How == Meets.Overlap ? met.Volume is > 12.8 and < 13.4 : met.How == Meets.Stopped, $"{sides} sides: {met.How} {met.Volume}");
+                Assert.True(sides > 360 || met.How == Meets.Overlap, $"{sides} sides: {met.How}");
+            }
+
+            // Apart, their distance is looked for through a grid of its own.
+            var near = Stopwatch.StartNew();
+            var gap = MeshMeeting.Of(one, Rod(sides, 20.1, level), 0.2, 1e-6, Token);
+            output.WriteLine($"   0.1 apart: {near.Elapsed.TotalSeconds:0.00} s, {gap.How} {gap.Gap} {gap.Found?.Distance}");
+            Assert.True(near.Elapsed.TotalSeconds < 30 * Machine.Slower, $"{sides} sides apart took {near.Elapsed.TotalSeconds:0.0} s");
+        }
+
+        Assert.Contains("too fine", Clashes.OfMeshes(Rod(1000, 0, level: true), Rod(1000, 19.9, level: true)).Why, StringComparison.Ordinal);
+    }
 }
