@@ -214,6 +214,41 @@ public static class Overhangs
     }
 
     /// <summary>
+    /// The control points of all a face's surface between its bounds, times their weights (x, y, z, w), a row for each along U: a Bézier's for
+    /// each span between knots, the last of one the first of the next; and the ends of the spans, each way from 0 to 1 across the face. Null for a
+    /// surface Swarf can't give them for, or that isn't one spline.
+    /// </summary>
+    public static (double[][][] Points, int DegreeU, int DegreeV, double[] U, double[] V)? Controls(Face face)
+    {
+        if (!face.TryGetSurface(out var surface) || surface is not (BSplineSurface or BezierSurface) || !Warned.Kept(face.UVBounds()).TryGetValue(out var bounds) ||
+            Nets(surface, (bounds.Item1.Minimum, bounds.Item1.Maximum), (bounds.Item2.Minimum, bounds.Item2.Maximum)) is not { Count: > 0 } nets)
+        {
+            return null;
+        }
+
+        var ((u, us), (v, vs)) = ((bounds.Item1.Minimum, bounds.Item1.Maximum - bounds.Item1.Minimum), (bounds.Item2.Minimum, bounds.Item2.Maximum - bounds.Item2.Minimum));
+        // Along V within along U, as they are made.
+        var columns = nets.TakeWhile(n => n.U.From == nets[0].U.From).Count();
+        var (rows, degreeU, degreeV) = (nets.Count / columns, nets[0].Points.Length - 1, nets[0].Points[0].Length - 1);
+        if (rows * columns != nets.Count || nets.Any(n => n.Points.Any(r => r.Any(p => !(p[3] > 0)))))
+        {
+            return null;
+        }
+
+        var points = Enumerable.Range(0, (rows * degreeU) + 1).Select(i => Enumerable.Range(0, (columns * degreeV) + 1).Select(j =>
+        {
+            var (s, t) = (System.Math.Min(i / degreeU, rows - 1), System.Math.Min(j / degreeV, columns - 1));
+            return nets[(s * columns) + t].Points[i - (s * degreeU)][j - (t * degreeV)];
+        }).ToArray()).ToArray();
+        // They are the surface's, or nothing proved from them is: each span's corners must be where Kerf has them.
+        var size = points.Max(r => r.Max(p => (new Point3D(p[0] / p[3], p[1] / p[3], p[2] / p[3]) - new Point3D(points[0][0][0] / points[0][0][3], points[0][0][1] / points[0][0][3], points[0][0][2] / points[0][0][3])).Magnitude));
+        bool Is(Net net, int i, int j) => net.Points[i * degreeU][j * degreeV] is var p &&
+            (new Point3D(p[0] / p[3], p[1] / p[3], p[2] / p[3]) - surface.Evaluate(net.U.At(i), net.V.At(j))).Magnitude <= 1e-7 * size;
+        return !nets.All(n => Is(n, 0, 0) && Is(n, 1, 0) && Is(n, 0, 1) && Is(n, 1, 1)) ? null
+            : (points, degreeU, degreeV, [.. nets.Where((_, n) => n % columns == 0).Select(n => (n.U.From - u) / us), 1], [.. nets.Take(columns).Select(n => (n.V.From - v) / vs), 1]);
+    }
+
+    /// <summary>
     /// The least an edge's points lie on the side of a plane its normal points to, at least: a bound from the edge's control
     /// points, within <paramref name="within"/> of the least there is. Negative infinity for a curve Swarf can't bound.
     /// </summary>

@@ -21,6 +21,9 @@ public static partial class BuiltIn
     /// <summary>The warning of a curve that crosses, touches or runs over itself.</summary>
     public const string CrossesItself = "swarf.curve-crosses-itself";
 
+    /// <summary>The warning of a curve made without points that are off.</summary>
+    public const string PointOff = "swarf.curve-item-off";
+
     private static VectorValue At(double x, double y, double z) => new(x, y, z);
 
     // A curve's points, in order: written in one by one, or a list made elsewhere (a loop's).
@@ -35,11 +38,17 @@ public static partial class BuiltIn
     private static ImmutableList<object> PointsGiven(Value points) =>
         [.. ((ListValue)points).Items.Select(p => p is VectorValue v ? (object)v.ToVector() : p)];
 
-    private static CurveValue Curved((ImmutableList<Curve> Curve, string? Doubt) made) => new(made.Curve)
+    private static string PointsLeftOut(ExportInputs e) => e.LeftOut("points") is { } off ? $", off: {off}" : "";
+
+    // The same, with what the list was made without.
+    private static ImmutableList<object> PointsKept(Value points) => Lists.Without(PointsGiven(points), [.. ((ListValue)points).LeftOut]);
+
+    private static CurveValue Curved(IReadOnlyList<int> off, (ImmutableList<Curve> Curve, string? Doubt) made) => new(made.Curve)
     {
-        Warnings = made.Doubt is null ? [] :
+        Warnings =
         [
-            new Notice(CrossesItself, made.Doubt) { Try = "Check the points and their order. A sweep along it would run into itself there." },
+            .. SpaceCurves.PointsOff(off) is { } without ? [new Notice(PointOff, without) { Try = Lists.TurnOn }] : Array.Empty<Notice>(),
+            .. made.Doubt is null ? Array.Empty<Notice>() : [new Notice(CrossesItself, made.Doubt) { Try = "Check the points and their order. A sweep along it would run into itself there." }],
         ],
     };
 
@@ -87,14 +96,15 @@ public static partial class BuiltIn
         {
             try
             {
-                return Curved(SpaceCurves.Lines(PointsGiven(i["points"]), i.Choice("ends")));
+                var off = ((ListValue)i["points"]).LeftOut;
+                return Curved(off, SpaceCurves.Lines(PointsGiven(i["points"]), i.Choice("ends"), off));
             }
             catch (Refused refused)
             {
                 return RefusedAt(refused, "points");
             }
         },
-        Export = e => $"SpaceCurves.Polyline({e["points"]}, {Results.String((e.Literal("ends") as ChoiceValue)?.Choice ?? "open")})",
+        Export = e => $"SpaceCurves.Polyline({e["points"]}, {Results.String((e.Literal("ends") as ChoiceValue)?.Choice ?? "open")}{PointsLeftOut(e)})",
     };
 
     private static ChoiceOption[] SplineEnds =>
@@ -133,7 +143,8 @@ public static partial class BuiltIn
             var (leaves, arrives) = (ends is "leaves" or "both", ends is "arrives" or "both");
             try
             {
-                return Curved(SpaceCurves.Smooth(PointsGiven(i["points"]), ends, leaves ? i.Vector("leaves").ToVector() : null, arrives ? i.Vector("arrives").ToVector() : null));
+                var off = ((ListValue)i["points"]).LeftOut;
+                return Curved(off, SpaceCurves.Smooth(PointsGiven(i["points"]), ends, leaves ? i.Vector("leaves").ToVector() : null, arrives ? i.Vector("arrives").ToVector() : null, off));
             }
             catch (Refused refused)
             {
@@ -144,7 +155,7 @@ public static partial class BuiltIn
         {
             var ends = (e.Literal("ends") as ChoiceValue)?.Choice ?? "open";
             var ways = (ends is "leaves" or "both" ? $", leaves: {e["leaves"]}" : "") + (ends is "arrives" or "both" ? $", arrives: {e["arrives"]}" : "");
-            return $"SpaceCurves.Spline({e["points"]}, {Results.String(ends)}{ways})";
+            return $"SpaceCurves.Spline({e["points"]}, {Results.String(ends)}{ways}{PointsLeftOut(e)})";
         },
     };
 

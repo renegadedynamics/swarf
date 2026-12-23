@@ -213,8 +213,8 @@ public sealed class PatchTests
     public async Task A_patch_that_folds_back_is_said_to_and_a_flat_one_of_the_same_outline_isnt()
     {
         Assert.Equal(["swarf.patch-folds"], Said(await Last(Loop((0, 0, 0), (20, 0, 0), (5, 5, 1), (0, 20, 0)), Patch(Up))));
-        // Further off flat it turns back with no crease, and still over a loop that has no need of it.
-        Assert.Equal(["swarf.patch-folds"], Said(await Last(Loop((0, 0, 0), (20, 0, 0), (5, 5, 6), (0, 20, 0)), Patch(Up))));
+        // Further off flat it only bends round, with no crease, and meets itself nowhere.
+        Assert.Empty(Said(await Last(Loop((0, 0, 0), (20, 0, 0), (5, 5, 6), (0, 20, 0)), Patch(Up))));
         // A long strip leaning over is no fold, however thin.
         Assert.Empty(Said(await Last(Loop((0, 0, 0), (100, 0, 0), (150, 2, 3), (50, 2, 0)), Patch(Up))));
         var flat = await Last(Loop((0, 0, 0), (20, 0, 0), (5, 5, 0), (0, 20, 0)), Patch(Up));
@@ -418,6 +418,149 @@ public sealed class PatchTests
         }
     }
 
+    // A wall bent into a U, 20 mm high and 10 mm between its legs, whose one end has a bump 2.4 mm wide, half way up, towards the other leg: by so
+    // much more than that is away. It goes through it by a few hundredths of a millimetre, or a tenth or two, or stays as far short.
+    [Theory]
+    [InlineData(12, 1.2, false)]
+    [InlineData(12, 1.35, false)]
+    [InlineData(12, 1.45, true)]
+    [InlineData(12, 1.7, true)]
+    [InlineData(20, 0.6, false)]
+    [InlineData(20, 0.75, false)]
+    [InlineData(20, 0.9, true)]
+    [InlineData(20, 1.2, true)]
+    public void A_narrow_place_that_goes_through_another_is_never_missed(double leg, double past, bool crosses)
+    {
+        static Point3D P(double x, double y, double z) => new(x, y, z);
+        Edge Bend(double z) => new ThreePointArc(P(leg, 0, z), P(leg + 5, 5, z), P(leg, 10, z)).Edges()[0];
+        var foot = (10 + past) * Math.Exp(-50);
+        List<Edge> loop = [Straight(P(0, 0, 0), P(leg, 0, 0)), Bend(0), Straight(P(leg, 10, 0), P(6, 10, 0)), Through(t => P(6, 10 - ((10 + past) * Math.Exp(-(t - 10) * (t - 10) / 2)) + foot, t), 0, 20),
+            Straight(P(6, 10, 20), P(leg, 10, 20)), Bend(20), Straight(P(leg, 0, 20), P(0, 0, 20)), Straight(P(0, 0, 20), P(0, 0, 0))];
+        if (crosses)
+        {
+            Assert.Equal("swarf.patch-crosses", Assert.Throws<Refused>(() => Fill(loop)).Code);
+        }
+        else
+        {
+            Assert.Empty(Fill(loop).Said);
+        }
+    }
+
+    // A scroll whose turns lie a hair apart passes through nothing.
+    [Theory]
+    [InlineData(20, 0.02, 380)]
+    [InlineData(20, 0.02, 720)]
+    [InlineData(200, 0.2, 720)]
+    [InlineData(20, 1, 1440)]
+    public void A_scroll_whose_turns_are_near_is_never_said_to_cross(double radius, double apart, double degrees)
+    {
+        Point3D At(double t, double up) => new((radius + (apart * t / 2 / Math.PI)) * Math.Cos(t), (radius + (apart * t / 2 / Math.PI)) * Math.Sin(t), radius * up);
+        var all = degrees * Math.PI / 180;
+        Assert.Empty(Fill([Through(t => At(t, 0), 0, all, 257), Straight(At(all, 0), At(all, 1)), Through(t => At(t, 1), 0, all, 257), Straight(At(0, 1), At(0, 0))]).Said);
+    }
+
+    // A wall round a cone, for so many degrees, so much wider for each step up, either way up, upright, leaning and lying, drawn both ways round:
+    // it faces out, away from the cone's axis.
+    [Theory]
+    [InlineData(190)]
+    [InlineData(240)]
+    [InlineData(300)]
+    [InlineData(340)]
+    [InlineData(359)]
+    public void A_flared_wall_faces_out_whatever_its_flare_lean_or_order(double degrees)
+    {
+        var all = degrees * Math.PI / 180;
+        foreach (var flare in new[] { 0.3, 0.4, 1, 3 })
+        {
+            foreach (var (wider, lean, back) in from wider in new[] { true, false } from lean in new[] { 0.0, 35, 90 } from back in new[] { false, true } select (wider, lean, back))
+            {
+                const double height = 10;
+                Point3D At(double t, double up)
+                {
+                    var radius = 10 + (flare * height * (wider ? up : 1 - up));
+                    var (x, y, z) = (radius * Math.Cos(t), radius * Math.Sin(t), height * up);
+                    var (c, s) = (Math.Cos(lean * Math.PI / 180), Math.Sin(lean * Math.PI / 180));
+                    return new Point3D(x, (y * c) - (z * s), (y * s) + (z * c));
+                }
+
+                double T(double t) => back ? all - t : t;
+                var made = Fill([Through(t => At(T(t), 0), 0, all, 97), Straight(At(T(all), 0), At(T(all), 1)), Through(t => At(T(t), 1), 0, all, 97), Straight(At(T(0), 1), At(T(0), 0))]);
+                var middle = At(all / 2, 0.5);
+                var centre = At(0, 0.5) + ((At(Math.PI, 0.5) - At(0, 0.5)) * 0.5);
+                Assert.True(made.Shell.Faces()[0].NormalAt(middle).Dot(middle - centre) > 0, $"{degrees} flare {flare} wider {wider} lean {lean} back {back}: {string.Join(", ", made.Said)}");
+                Assert.True(made.Wraps && made.Said.Count == 0, $"{degrees} flare {flare} wider {wider} lean {lean} back {back}: {string.Join(", ", made.Said)}");
+            }
+        }
+    }
+
+    // Small steps from a cover to a wall: a trough bent further round, a cone opened flat, and a bowl slit to its middle and past it. Which way it
+    // faces may turn over somewhere, but never between two that say nothing.
+    [Fact]
+    public void No_small_change_turns_a_patch_over_unsaid()
+    {
+        List<Edge> Cone(double degrees, double foot, double top, double height)
+        {
+            var all = degrees * Math.PI / 180;
+            Point3D At(double t, double radius, double z) => new(radius * Math.Cos(t), radius * Math.Sin(t), z);
+            return [Through(t => At(t, foot, 0), 0, all, 97), Straight(At(all, foot, 0), At(all, top, height)), Through(t => At(t, top, height), 0, all, 97), Straight(At(0, top, height), At(0, foot, 0))];
+        }
+
+        var steps = new Dictionary<string, IEnumerable<(double At, List<Edge> Loop)>>
+        {
+            ["a trough bent further"] = Enumerable.Range(0, 21).Select(k => (170.0 + k, Cone(170 + k, 10, 13, 20))),
+            ["a cone opened flat"] = Enumerable.Range(0, 16).Select(k => (10 - (0.6 * k), Cone(300, 10, 20, 10 - (0.6 * k)))),
+            ["a cone's foot drawn in"] = Enumerable.Range(0, 12).Select(k => (6 - (0.5 * k), Cone(300, 6 - (0.5 * k), 20, 20))),
+        };
+        foreach (var (name, series) in steps)
+        {
+            (double At, bool Out, bool Said)? last = null;
+            foreach (var (at, loop) in series)
+            {
+                var made = Fill(loop);
+                var middle = loop[0].PositionAt(0.5) + ((loop[2].PositionAt(0.5) - loop[0].PositionAt(0.5)) * 0.5);
+                var now = (at, made.Shell.Faces()[0].NormalAt(middle).Dot(new Vector3D(middle.X, middle.Y, 0)) > 0, made.Said.Any(s => s.Code == "swarf.patch-side-unsure"));
+                Assert.True(last is not { } was || was.Out == now.Item2 || was.Said || now.Item3, $"{name}: turned over between {last?.At} and {at}");
+                last = now;
+            }
+        }
+    }
+
+    // Leaning by a hair, a flat patch turns over as it passes upright: said, on the side of upright where it differs.
+    [Theory]
+    [InlineData(0, false, 1)]
+    [InlineData(0.1, true, -1)]
+    [InlineData(-0.1, false, 1)]
+    [InlineData(2, false, -1)]
+    public void A_patch_all_but_upright_says_its_side_hangs_on_a_hair(double lean, bool said, int way)
+    {
+        var made = Fill([Straight(new(0, 0, 0), new(20, 0, 0)), Straight(new(20, 0, 0), new(20, lean, 20)), Straight(new(20, lean, 20), new(0, lean, 20)), Straight(new(0, lean, 20), new(0, 0, 0))]);
+        Assert.Equal(said ? ["swarf.patch-side-unsure"] : [], made.Said.Select(s => s.Code));
+        Assert.Equal(way, Math.Sign(made.Shell.Faces()[0].NormalAt().Y));
+    }
+
+    // A channel whose foot turns a little more than half way round and whose rim a little less: it folds nowhere.
+    [Theory]
+    [InlineData(188, 172)]
+    [InlineData(172, 188)]
+    [InlineData(184, 180)]
+    public void A_channel_that_opens_as_it_rises_is_no_fold(double foot, double rim)
+    {
+        List<Edge> Run(double turn, double z, out Point3D end)
+        {
+            // Along 30 mm, round, and back 30 mm.
+            var all = turn * Math.PI / 180;
+            Point3D Round(double t) => new(30 + (5 * Math.Sin(t)), 5 - (5 * Math.Cos(t)), z);
+            var bent = Round(all);
+            end = new Point3D(bent.X + (30 * Math.Cos(all)), bent.Y + (30 * Math.Sin(all)), z);
+            return [Straight(new Point3D(0, 0, z), new Point3D(30, 0, z)), new ThreePointArc(Round(0), Round(all / 2), bent).Edges()[0], Straight(bent, end)];
+        }
+
+        var (low, high) = (Run(foot, 0, out var from), Run(rim, 20, out var to));
+        var made = Fill([.. low, Straight(from, to), .. high, Straight(new Point3D(0, 0, 20), new Point3D(0, 0, 0))]);
+        Assert.Empty(made.Said);
+        Assert.True(made.Shell.Faces()[0].NormalAt(new Point3D(35, 5, 10)).X > 0.9);
+    }
+
     // A saddle and a rippled ribbon lie between their edges: a crest of an edge is the edge's, not a rise.
     [Fact]
     public async Task What_it_rises_is_the_surfaces_never_a_wave_of_its_edges()
@@ -450,6 +593,24 @@ public sealed class PatchTests
         using (global::Kerf.Cancellation.Use(stop.Token))
         {
             Assert.ThrowsAny<OperationCanceledException>(() => Patches.Filled(loop, null, null, 600));
+        }
+    }
+
+    // Whenever it runs out, in Kerf or in any of the looking over, a patch that comes back came in time.
+    [Fact]
+    public void A_patch_that_comes_back_came_in_the_time_it_was_given()
+    {
+        var loop = Wall(330, ripple: 2, ripples: 20);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Fill(loop);
+        var whole = clock.Elapsed.TotalSeconds;
+        for (var k = 1; k <= 12; k++)
+        {
+            clock.Restart();
+            var given = whole * k / 10;
+            var refused = Record.Exception(() => Patches.Filled(loop, null, null, given));
+            Assert.True(refused is null or Refused { RanOutOfTime: true }, $"{refused}");
+            Assert.True(refused is not null || clock.Elapsed.TotalSeconds < given + (0.05 * Machine.Slower), $"given {given}, took {clock.Elapsed.TotalSeconds}");
         }
     }
 
@@ -590,6 +751,19 @@ public sealed class PatchTests
         var both = Without(Ring(), side[0]);
         Assert.True(both.Contains("or a narrow face is missing there", StringComparison.Ordinal), both);
         Assert.Contains("There is an opening", both, StringComparison.Ordinal);
+    }
+
+    // A pipe with neither end: two rings are missing, each named.
+    [Fact]
+    public void Each_gap_is_named()
+    {
+        var pipe = (Part)new Cylinder(14, 60) - (Part)new Cylinder(10, 80);
+        var open = Assert.Throws<Refused>(() => Patches.Enclosed(pipe.Faces().Where(f => f.Area > 1000).ToList()));
+        Assert.Contains("There are 2 gaps, each between two of them: up to 4 mm wide, near (", open.Message, StringComparison.Ordinal);
+        Assert.Contains(", 30)", open.Message, StringComparison.Ordinal);
+        Assert.Contains(", -30)", open.Message, StringComparison.Ordinal);
+        Assert.Contains("a narrow face is missing at each", open.Message, StringComparison.Ordinal);
+        Assert.Contains("add it, at each of them", open.Try, StringComparison.Ordinal);
     }
 
     // Swarf's own checks of many faces take no longer than Kerf's joining them, whether they close or not.

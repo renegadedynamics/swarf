@@ -60,7 +60,7 @@ public static partial class BuiltIn
         {
             try
             {
-                var made = Patches.Filled(Plain(i["edges"]), i.Given("faces") ? Plain(i["faces"]) : null, i.Given("points") ? Lists.Without(PointsGiven(i["points"]), [.. ((ListValue)i["points"]).LeftOut]) : null, TryForSeconds(i, TryForLonger));
+                var made = Patches.Filled(Plain(i["edges"]), i.Given("faces") ? Plain(i["faces"]) : null, i.Given("points") ? PointsKept(i["points"]) : null, TryForSeconds(i, TryForLonger));
                 var said = made.Said.Select(s => new Notice(s.Code, s.Said) { Try = s.Try });
                 var surface = SurfaceValue.From(made.Shell);
                 return surface with { Figures = PatchFigures(made), Warnings = [.. surface.Warnings, .. said] };

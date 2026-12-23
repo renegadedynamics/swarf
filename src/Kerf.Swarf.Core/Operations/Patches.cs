@@ -1,7 +1,6 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
-using Kerf.Swarf.Core.Imports;
 using Kerf.Swarf.Core.Values;
 using static Kerf.Modeling.Operations;
 
@@ -53,45 +52,7 @@ public static class Patches
         return new Assembly((Shape)made.Shell);
     }
 
-    // What to do about an item that is off.
-    private const string TurnOn = "If that isn't meant, turn it on again; if it is, take it out of the list.";
-
-    // What is said of the items of a list that are off, and of those of any list inside it, each by its place in its own list.
-    private static System.Collections.Generic.IEnumerable<string> ItemsOff(string input, object? given, string made, string within = "")
-    {
-        if (given is not System.Collections.Immutable.ImmutableList<object> list)
-        {
-            yield break;
-        }
-
-        var off = Lists.LeftOut(list);
-        if (off.Length > 0)
-        {
-            yield return off.Length == 1 ? $"Item {off[0]} of the list of {input}{within} is off, so the {made} was made without it."
-                : $"Items {string.Join(", ", off.Take(off.Length - 1))} and {off[^1]} of the list of {input}{within} are off, so the {made} was made without them.";
-        }
-
-        for (var n = 0; n < list.Count; n++)
-        {
-            // An empty list can't hold what it was made without, so that it is empty is said instead.
-            if (list[n] is System.Collections.Immutable.ImmutableList<object> { IsEmpty: true })
-            {
-                yield return $"Item {PlaceOf(list, n)} of the list of {input}{within} is a list with nothing in it, or nothing that is on, so the {made} was made without it.";
-            }
-
-            foreach (var said in ItemsOff(input, list[n], made, $" (the list that is its item {PlaceOf(list, n)}){within}"))
-            {
-                yield return said;
-            }
-        }
-    }
-
-    // Where an item is in its list as the maker sees it, counted from 1, past those that are off.
-    private static int PlaceOf(object list, int n)
-    {
-        var off = Lists.LeftOut(list);
-        return Enumerable.Range(1, n + 1 + off.Length).Except(off).ElementAt(n);
-    }
+    private const string CheckSide = "Check the plain side in the view before thickening it Out or In, or splitting along it.";
 
     /// <summary>
     /// The surface across a loop of edges: tangent to faces beside it, and through points, where asked. The seconds are for all of it,
@@ -155,7 +116,7 @@ public static class Patches
         {
             Vector3D v => new Point3D(v.X, v.Y, v.Z),
             Point3D q => q,
-            _ => throw new Refused("swarf.wrong-argument", $"Through points takes points alone, and item {PlaceOf(points!, n)} is not one.", "Take it out of the list."),
+            _ => throw new Refused("swarf.wrong-argument", $"Through points takes points alone, and item {Lists.PlaceOf(points!, n)} is not one.", "Take it out of the list."),
         }).ToList();
         for (var a = 0; a < through.Count; a++)
         {
@@ -163,13 +124,13 @@ public static class Patches
             {
                 if (through[a].DistanceTo(through[b]) < 1e-6)
                 {
-                    throw new Refused("swarf.patch-point-twice", $"Points {PlaceOf(points!, b)} and {PlaceOf(points!, a)} are the same place, {P(through[a])}.", "Take one of them out.");
+                    throw new Refused("swarf.patch-point-twice", $"Points {Lists.PlaceOf(points!, b)} and {Lists.PlaceOf(points!, a)} are the same place, {P(through[a])}.", "Take one of them out.");
                 }
             }
         }
 
         var tangent = beside.Where((f, n) => !beside.Take(n).Any(g => g.IsSame(f))).ToList();
-        var result = Near(loop, tangent, through, 0, clock, seconds);
+        var result = Near(loop, tangent, through, 0, clock, seconds, check);
         if (!result.TryGetValue(out var patch))
         {
             if (result.Error is { Code.Value: "modeling.patch-timed-out" })
@@ -199,9 +160,9 @@ public static class Patches
                 "If that matters, fill the loop in smaller parts, each with four sides or fewer."));
         }
 
-        foreach (var off in ItemsOff("edges", edges, "patch").Concat(ItemsOff("faces to carry on", faces, "patch")).Concat(ItemsOff("points", points, "patch")))
+        foreach (var off in Lists.ItemsOff("edges", edges, "patch").Concat(Lists.ItemsOff("faces to carry on", faces, "patch")).Concat(Lists.ItemsOff("points", points, "patch")))
         {
-            said.Add(("swarf.patch-item-off", off, TurnOn));
+            said.Add(("swarf.patch-item-off", off, Lists.TurnOn));
         }
 
         if (points is not null && through.Count == 0)
@@ -210,12 +171,20 @@ public static class Patches
         }
 
         check();
-        // Once for all that asks: Kerf goes by an edge's length, so on a finely waved one each place takes it milliseconds.
-        var sampled = loop.Select(e => Enumerable.Range(0, Along + 1).Select(k =>
+        // Once for all that asks. By the edge's own parameter where that goes along it evenly enough: Kerf's going by its length takes it milliseconds
+        // for each place of a finely waved one.
+        var sampled = loop.Select(e =>
         {
             check();
-            return e.PositionAt(k / (double)Along);
-        }).ToArray()).ToList();
+            var curve = e.AsCurve();
+            var (from, to) = (curve.Range.Minimum, curve.Range.Maximum);
+            var places = Enumerable.Range(0, Along + 1).Select(k => curve.Evaluate(from + ((to - from) * k / Along))).ToArray();
+            return places.Zip(places.Skip(1), (a, b) => a.DistanceTo(b)).Max() <= 3 * e.Length / Along ? places : [.. Enumerable.Range(0, Along + 1).Select(k =>
+            {
+                check();
+                return e.PositionAt(k / (double)Along);
+            })];
+        }).ToList();
         var rims = sampled.SelectMany(e => e).ToList();
         var flat = patch.Report.Construction == PatchConstruction.Plane;
         // A plane, and a ball or a cone Kerf carries on as itself, can neither fold nor cross.
@@ -225,32 +194,27 @@ public static class Patches
         var across = Through(ring);
         // The way straight through its loop; none for a wall that comes nearly back to where it starts, or a strip twisted evenly.
         var way = flat ? face.NormalAt() : across.Magnitude > 0.01 * (seen?.Area ?? face.Area) ? Unit(across) * (across.Dot(seen?.Facing ?? face.NormalAt()) < 0 ? -1 : 1) : (Vector3D?)null;
-        if (seen is { Mesh: var (nodes, corners) } && Crosses(nodes, corners, token) is var crosses and not false)
+        var (crosses, unsure) = exact ? (false, false) : seen is null ? (false, true) : SelfCrossing.Look(face, seen.Outline, check);
+        if (crosses)
         {
-            if (crosses is true)
-            {
-                throw new Refused("swarf.patch-crosses", "The patch would pass through itself, so it was refused.", "The loop is too twisted for one surface: fill it in parts, with an edge drawn across it between them.");
-            }
-
-            seen = seen with { Mesh = null };
+            throw new Refused("swarf.patch-crosses", "The patch would pass through itself, so it was refused.", "The loop is too twisted for one surface: fill it in parts, with an edge drawn across it between them.");
         }
 
-        if (!exact && seen is not { Mesh: not null, Fine: true })
-        {
-            said.Add(("swarf.patch-not-checked", "The patch is too finely shaped to look over closely, so Swarf can't tell whether it passes through itself or folds.", "Look it over in the view before using it; or fill the loop in parts."));
-        }
-
-        // Some of it faces against the way straight out: so does a wall that goes more than half way round, and must, as its loop seen straight on
-        // crosses itself. One across a loop that doesn't need never have, unless faces beside it or points sent it there.
-        var against = seen is not null && (way is not { } main || seen.Normals.Any(n => n.Dot(main) < -0.001));
-        var folds = seen is { Folds: true } || (against && way is { } on && tangent.Count == 0 && through.Count == 0 && Clear(ring, on));
+        var wall = seen is null ? null : Walled(seen.Facings, ring);
+        // A fold is judged where it is. That some of it faces against the way straight out is none: a wall bent far enough does, and must.
+        var folds = seen is { Folds: true };
         if (folds)
         {
-            said.Add(("swarf.patch-folds", "The patch folds back over itself, so it reaches outside its edges or doubles over inside them.",
+            said.Add(("swarf.patch-folds", $"The patch folds back over itself, so it reaches outside its edges or doubles over inside them{(unsure ? "; whether it passes through itself too can't be told" : "")}.",
                 "A loop with a corner that turns inwards does this. Fill it in parts, with an edge drawn across from that corner."));
         }
+        else if (unsure || (!exact && seen is not { Fine: true }))
+        {
+            said.Add(("swarf.patch-not-checked", $"The patch is too finely shaped, or parts of it come too near one another, for Swarf to tell whether it {(!unsure ? "folds" : seen is { Fine: true } ? "passes through itself" : "passes through itself or folds")}.",
+                "Look it over in the view before using it; or fill the loop in parts."));
+        }
 
-        var wraps = against && !folds;
+        var wraps = wall is { Sure: >= 0, Stands: true } && !folds;
         check();
         var middle = Middle(rims);
         var width = 2 * rims.Max(p => p.DistanceTo(middle));
@@ -263,25 +227,37 @@ public static class Patches
                 beside.Count > 0 ? "If that isn't meant, add a point under Through points to hold it in, or set Beside the loop to Free." : "If that isn't meant, add a point under Through points to hold it in."));
         }
 
-        // Which side it faces is Swarf's to say, as Thicken's Out and Split's Top go by it: the side the faces it carries on do. Else, where it
-        // wraps, outwards, away from its middle, as a solid's side does; else up, else towards +X, else +Y, as an axis taken from geometry points.
+        check();
+        // Which side it faces is Swarf's to say, as Thicken's Out and Split's Top go by it: the side the faces it carries on do. Else, for a wall
+        // that goes more than half way round, outwards, away from its own middle, as a solid's side does; else up, else towards +X, else +Y, as an
+        // axis taken from geometry points. Between a wall and what is none, where the two rules would have it face different ways, it is said.
         var with = patch.Report.Edges.Where(e => e.TangentTo is not null).Sum(e => face.NormalAt(e.Boundary.PositionAt(0.5)).Dot(e.TangentTo!.Value.NormalAt(e.Boundary.PositionAt(0.5))));
         var turned = false;
         if (System.Math.Abs(with) > 0.5)
         {
             turned = with < 0;
         }
-        else if (wraps && System.Math.Abs(seen!.Outwards) > 0.05)
+        else if (way is not { } n)
         {
-            turned = seen.Outwards < 0;
-        }
-        else if (way is { } n)
-        {
-            turned = !Up(n);
+            turned = wall is { Outwards: < 0 };
+            if (wall is not { } round || System.Math.Abs(round.Outwards) < 0.05)
+            {
+                said.Add(("swarf.patch-side-unsure", "The patch twists or winds so evenly that neither side of it is its outside, so which side it faces goes by how its edges were drawn.", CheckSide));
+            }
         }
         else
         {
-            said.Add(("swarf.patch-side-unsure", "The patch twists or winds so evenly that neither side of it is its outside, so which side it faces goes by how its edges were drawn.", "Check the plain side in the view before thickening it Out or In, or splitting along it."));
+            var (up, outwards) = (Up(n), wall is not { Outwards: < 0 });
+            turned = !(wall is { Sure: >= 0 } ? outwards : up);
+            if (wall is { Sure: > -1 and < 1 } && up != outwards)
+            {
+                said.Add(("swarf.patch-side-unsure", $"The patch is all but balanced between a wall, which faces out, away from its middle, and a cover, which faces up: it was made to face {(turned == up ? "out" : "up")}, and a small change may turn it over.", CheckSide));
+            }
+            else if (wall is not { Sure: >= 0 } && System.Math.Abs(n.Z) is > 1e-6 and < 0.0175 && Up(new Vector3D(n.X, n.Y, 0)) != up)
+            {
+                // Exactly upright, it goes by X or Y, and leaning, by which side is the upper; between, a hair more or less turns it over.
+                said.Add(("swarf.patch-side-unsure", $"The patch leans only {F(System.Math.Round(System.Math.Asin(System.Math.Abs(n.Z)) * 180 / System.Math.PI, 3))}° from upright, and faces up by that alone, so a small change may turn it over.", CheckSide));
+            }
         }
 
         return new Patched(Shell.Create([turned ? face.Reversed() : face]), patch.Report, rise <= hair ? 0 : rise, wraps, said);
@@ -289,8 +265,11 @@ public static class Patches
 
     // The coarsest patch that is near enough. The finest Kerf can make comes nearest, but Kerf takes 15 s to enclose one that it takes
     // 0.3 s for where it is coarser, so each finer one is made only where the one before was refused for how near it came.
-    private static global::Kerf.Result<Patch> Near(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> tangent, System.Collections.Generic.List<Point3D> through, int step, System.Diagnostics.Stopwatch clock, double seconds)
+    // Kerf looks at its time between its own steps, not within one, and at a cancel not at all: so one that is stopped, or out of time, goes on
+    // until the step it is in is done (6 s past its 20 for a star of many points), and Swarf looks for both between them.
+    private static global::Kerf.Result<Patch> Near(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> tangent, System.Collections.Generic.List<Point3D> through, int step, System.Diagnostics.Stopwatch clock, double seconds, System.Action check)
     {
+        check();
         (int Degree, int Segments)[] fineness = [(8, 30), (12, 60), (16, 60), (25, 60)];
         var made = Patch.Make(loop.Cast<IShape>(), new PatchOptions
         {
@@ -298,14 +277,124 @@ public static class Patches
             MaxDegree = fineness[step].Degree, MaxSegments = fineness[step].Segments,
             Timeout = System.TimeSpan.FromSeconds(System.Math.Max(1e-6, seconds - clock.Elapsed.TotalSeconds)),
         });
-        return step < fineness.Length - 1 && made.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" } ? Near(loop, tangent, through, step + 1, clock, seconds) : made;
+        return step < fineness.Length - 1 && made.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" } ? Near(loop, tangent, through, step + 1, clock, seconds, check) : made;
     }
 
     private static bool Up(Vector3D n) => System.Math.Abs(n.Z) > 1e-6 ? n.Z > 0 : System.Math.Abs(n.X) > 1e-6 ? n.X > 0 : n.Y >= 0;
 
-    // What is seen of a patch by going over it: the normals of its small parts, which way they face on the whole, whether outwards from its
-    // middle (1 for a tube, 0 for a plane), whether it folds, its triangles, and whether they are fine enough for how it bends.
-    private sealed record Looked(Vector3D Facing, double Area, double Outwards, bool Folds, bool Fine, System.Collections.Generic.IReadOnlyList<Vector3D> Normals, System.Collections.Generic.IReadOnlyList<Point3D> Places, (double[] P, int[] T)? Mesh);
+    // What is seen of a patch by going over it: which way it faces on the whole, how its small parts and its edges face (the edges with no area),
+    // whether it folds, and whether the parts are fine enough for how it bends; and for a trimmed one, its outline in its own two directions.
+    private sealed record Looked(Vector3D Facing, double Area, bool Folds, bool Fine, System.Collections.Generic.IReadOnlyList<(Vector3D Unit, double Area, Point3D At)> Facings,
+        System.Collections.Generic.IReadOnlyList<Point3D> Places, System.Collections.Generic.IReadOnlyList<((double U, double V) A, (double U, double V) B)>? Outline);
+
+    // Whether a surface is a wall that goes more than half way round a middle of its own, which isn't within its loop as a dome's is, and whether it
+    // faces out from there (1 for a tube, 0 for a strip that winds both ways). Sure from 1, that it is one, to -1, that it isn't. And whether all of
+    // it stands: a sheet twisted right over faces every way too, but some of it lies flat across the way the rest stands.
+    private static (double Sure, double Outwards, bool Stands)? Walled(System.Collections.Generic.IReadOnlyList<(Vector3D Unit, double Area, Point3D At)> facings, System.Collections.Generic.IReadOnlyList<Point3D> ring)
+    {
+        // The way it stands: that in which how it faces varies least, whatever its flare.
+        var all = facings.Sum(f => f.Area);
+        var mean = facings.Aggregate(new Vector3D(0, 0, 0), (sum, f) => sum + (f.Unit * (f.Area / all)));
+        var spread = new double[3, 3];
+        foreach (var f in facings)
+        {
+            double[] d = [f.Unit.X - mean.X, f.Unit.Y - mean.Y, f.Unit.Z - mean.Z];
+            for (var i = 0; i < 3; i++)
+            {
+                for (var j = 0; j < 3; j++)
+                {
+                    spread[i, j] += f.Area / all * d[i] * d[j];
+                }
+            }
+        }
+
+        var stands = Least(spread);
+        var x = Unit(stands.Cross(System.Math.Abs(stands.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0)));
+        var y = stands.Cross(x);
+        var from = ring[0];
+        (double X, double Y) Seen(Point3D p) => ((p - from).Dot(x), (p - from).Dot(y));
+        var level = facings.Select(f => (X: f.Unit.Dot(x), Y: f.Unit.Dot(y), f.Area, At: Seen(f.At))).Where(f => (f.X * f.X) + (f.Y * f.Y) > 1e-6).ToList();
+        if (level.Count < 3)
+        {
+            return null;
+        }
+
+        // How far round it faces: all but the widest gap.
+        var turns = level.Select(f => System.Math.Atan2(f.Y, f.X) * 180 / System.Math.PI).Order().ToList();
+        var round = 360 - turns.Select((t, k) => k == 0 ? t + 360 - turns[^1] : t - turns[k - 1]).Max();
+        var upright = level.Sum(f => f.Area * System.Math.Sqrt((f.X * f.X) + (f.Y * f.Y))) / all;
+        // Its middle: the place its facings, seen along the way it stands, pass nearest to.
+        var (a, b, c, p, q) = (0.0, 0.0, 0.0, 0.0, 0.0);
+        foreach (var f in level)
+        {
+            var off = (f.At.X * f.Y) - (f.At.Y * f.X);
+            (a, b, c, p, q) = (a + (f.Area * f.Y * f.Y), b - (f.Area * f.X * f.Y), c + (f.Area * f.X * f.X), p + (f.Area * f.Y * off), q - (f.Area * f.X * off));
+        }
+
+        var d2 = (a * c) - (b * b);
+        if (d2 <= 1e-9 * (a + c) * (a + c))
+        {
+            return null;
+        }
+
+        var (cx, cy) = (((c * p) - (b * q)) / d2, ((a * q) - (b * p)) / d2);
+        var (outwards, reach) = (0.0, 0.0);
+        foreach (var f in level)
+        {
+            var (dx, dy) = (f.At.X - cx, f.At.Y - cy);
+            (outwards, reach) = (outwards + (f.Area * ((f.X * dx) + (f.Y * dy))), reach + (f.Area * System.Math.Sqrt(((f.X * f.X) + (f.Y * f.Y)) * ((dx * dx) + (dy * dy)))));
+        }
+
+        // How far its middle is outside its loop, seen so; less than nothing inside.
+        var (near, inside) = (double.MaxValue, false);
+        var at = ring.Select(Seen).ToList();
+        for (var k = 0; k < at.Count; k++)
+        {
+            var (s, t) = (at[k], at[(k + 1) % at.Count]);
+            var (lx, ly) = (t.X - s.X, t.Y - s.Y);
+            var along = (lx * lx) + (ly * ly) is > 0 and var l ? System.Math.Clamp((((cx - s.X) * lx) + ((cy - s.Y) * ly)) / l, 0, 1) : 0;
+            var (ox, oy) = (s.X + (along * lx) - cx, s.Y + (along * ly) - cy);
+            near = System.Math.Min(near, System.Math.Sqrt((ox * ox) + (oy * oy)));
+            inside ^= s.Y > cy != t.Y > cy && cx < s.X + ((cy - s.Y) / (t.Y - s.Y) * (t.X - s.X));
+        }
+
+        var size = at.Max(k => System.Math.Sqrt((k.X * k.X) + (k.Y * k.Y)));
+        // Each from -1, surely not, through 0, balanced, to 1, surely.
+        static double Between(double measured, double low, double high) => System.Math.Clamp(((2 * measured) - low - high) / (high - low), -1, 1);
+        var facing = reach > 0 ? outwards / reach : 0;
+        double[] sure = [Between(round, 178, 182), Between(upright, 0.18, 0.22), Between(System.Math.Abs(facing), 0.05, 0.15), Between((inside ? -near : near) / size, -0.02, 0.02)];
+        return (sure.Min(), facing, level.Min(f => (f.X * f.X) + (f.Y * f.Y)) > 0.01);
+    }
+
+    // The way in which a spread is least: of a symmetric matrix, by turning it square in one plane after another.
+    private static Vector3D Least(double[,] m)
+    {
+        var ways = new double[,] { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+        for (var n = 0; n < 60; n++)
+        {
+            var (i, j) = (n % 3) switch { 0 => (0, 1), 1 => (0, 2), _ => (1, 2) };
+            if (System.Math.Abs(m[i, j]) < 1e-15)
+            {
+                continue;
+            }
+
+            var angle = 0.5 * System.Math.Atan2(2 * m[i, j], m[j, j] - m[i, i]);
+            var (c, s) = (System.Math.Cos(angle), System.Math.Sin(angle));
+            for (var k = 0; k < 3; k++)
+            {
+                (m[k, i], m[k, j]) = ((c * m[k, i]) - (s * m[k, j]), (s * m[k, i]) + (c * m[k, j]));
+            }
+
+            for (var k = 0; k < 3; k++)
+            {
+                (m[i, k], m[j, k]) = ((c * m[i, k]) - (s * m[j, k]), (s * m[i, k]) + (c * m[j, k]));
+                (ways[k, i], ways[k, j]) = ((c * ways[k, i]) - (s * ways[k, j]), (s * ways[k, i]) + (c * ways[k, j]));
+            }
+        }
+
+        var least = Enumerable.Range(0, 3).MinBy(k => m[k, k]);
+        return Unit(new Vector3D(ways[0, least], ways[1, least], ways[2, least]));
+    }
 
     // Places round a loop, its edges taken end to end.
     private static System.Collections.Generic.List<Point3D> Ring(System.Collections.Generic.IReadOnlyList<Point3D[]> loop)
@@ -343,53 +432,15 @@ public static class Patches
         return sum;
     }
 
-    // Whether a loop, seen straight on along a way, never crosses or runs over itself.
-    private static bool Clear(System.Collections.Generic.IReadOnlyList<Point3D> ring, Vector3D way)
-    {
-        var x = Unit(way.Cross(System.Math.Abs(way.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0)));
-        var y = way.Cross(x);
-        var at = ring.Select(p => (X: (p - ring[0]).Dot(x), Y: (p - ring[0]).Dot(y))).ToList();
-        at = [.. at.Where((p, k) => System.Math.Abs(p.X - at[(k + 1) % at.Count].X) + System.Math.Abs(p.Y - at[(k + 1) % at.Count].Y) > 0)];
-        var n = at.Count;
-        var hair = 1e-9 * System.Math.Pow(at.Max(p => p.X) - at.Min(p => p.X) + at.Max(p => p.Y) - at.Min(p => p.Y), 2);
-        // Which side of a line from a to b a place is: 0 on it.
-        int Side((double X, double Y) a, (double X, double Y) b, (double X, double Y) p) =>
-            ((b.X - a.X) * (p.Y - a.Y)) - ((b.Y - a.Y) * (p.X - a.X)) is var s && System.Math.Abs(s) <= hair ? 0 : System.Math.Sign(s);
-        for (var i = 0; i < n; i++)
-        {
-            var (a, b) = (at[i], at[(i + 1) % n]);
-            // Back the way it came.
-            var c = at[(i + 2) % n];
-            if (Side(a, b, c) == 0 && ((b.X - a.X) * (c.X - b.X)) + ((b.Y - a.Y) * (c.Y - b.Y)) < 0)
-            {
-                return false;
-            }
-
-            for (var j = i + 2; j < n && (j + 1) % n != i; j++)
-            {
-                var (p, q) = (at[j], at[(j + 1) % n]);
-                if (System.Math.Max(a.X, b.X) >= System.Math.Min(p.X, q.X) && System.Math.Max(p.X, q.X) >= System.Math.Min(a.X, b.X) &&
-                    System.Math.Max(a.Y, b.Y) >= System.Math.Min(p.Y, q.Y) && System.Math.Max(p.Y, q.Y) >= System.Math.Min(a.Y, b.Y) &&
-                    Side(a, b, p) * Side(a, b, q) <= 0 && Side(p, q, a) * Side(p, q, b) <= 0)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
-    }
-
-    // Goes over a patch by its own two directions, in steps of about 10° of its bending. A trimmed one is looked at inside its edges only. What is
-    // narrower than a step isn't seen.
+    // Goes over a patch by its own two directions, in steps of about 10° of its bending. A trimmed one is looked at inside its edges only.
     private static Looked? Look(Face face, System.Collections.Generic.IReadOnlyList<Point3D[]> loop, System.Collections.Generic.IReadOnlyList<Point3D> rims, bool whole, double off, System.Action check)
     {
         const int least = 24, most = 60_000;
-        // How far it turns along a line across it one way, at the line where it turns most, in steps of 10°.
+        // How far it turns along a line across it one way, its edges too, at the line where it turns most, in steps of 10°.
         int Steps(System.Func<double, double, Point3D> at, out double turns)
         {
             turns = 0;
-            foreach (var line in new[] { 0.02, 0.5, 0.98 })
+            foreach (var line in new[] { 0, 0.25, 0.5, 0.75, 1 })
             {
                 check();
                 var (last, turned) = (default(Vector3D?), 0.0);
@@ -429,6 +480,7 @@ public static class Patches
         }
 
         var inside = new bool[across + 1, up + 1];
+        System.Collections.Generic.List<((double U, double V) A, (double U, double V) B)>? outline = null;
         if (whole)
         {
             for (var i = 0; i <= across; i++)
@@ -439,14 +491,17 @@ public static class Patches
                 }
             }
         }
-        else if (!Trimmed(face, loop, rims, p, inside, off, check))
+        else
         {
-            return null;
+            outline = Trimmed(face, loop, rims, p, inside, off, check);
+            if (outline is null)
+            {
+                return null;
+            }
         }
 
         var (sum, all) = (new Vector3D(0, 0, 0), 0.0);
         var normals = new System.Collections.Generic.List<(Vector3D Unit, double Area, Point3D At)>();
-        var corners = new System.Collections.Generic.List<int>();
         (double Sharp, int I, int J) flattest = (-1, 0, 0);
         for (var i = 0; i < across; i++)
         {
@@ -457,8 +512,6 @@ public static class Patches
                     continue;
                 }
 
-                int At(int x, int y) => (x * (up + 1)) + y;
-                corners.AddRange([At(i, j), At(i + 1, j), At(i + 1, j + 1), At(i, j), At(i + 1, j + 1), At(i, j + 1)]);
                 var (s, t) = (p[i + 1, j + 1] - p[i, j], p[i, j + 1] - p[i + 1, j]);
                 var n = s.Cross(t);
                 if (n.Magnitude > 0)
@@ -480,31 +533,26 @@ public static class Patches
         // The face's own side, which its directions needn't agree with.
         var (fi, fj) = (flattest.I, flattest.J);
         var own = face.NormalAt((fi + 0.5) / across, (fj + 0.5) / up).Dot((p[fi + 1, fj + 1] - p[fi, fj]).Cross(p[fi, fj + 1] - p[fi + 1, fj])) < 0 ? -1.0 : 1.0;
-        var middle = normals.Aggregate(new Vector3D(0, 0, 0), (m, n) => m + ((n.At - p[0, 0]) * (n.Area / all)));
-        var centre = p[0, 0] + middle;
-        var (outwards, reach) = (0.0, 0.0);
-        foreach (var n in normals)
+        // Its edges as they face: its small parts' middles stop short of them. A side that is a point faces no way.
+        var edges = outline is not null ? outline.Select(o => o.A) : from k in Enumerable.Range(0, across + up + 2) from end in new[] { 0.0, 1.0 }
+                                                                    select k <= across ? (k / (double)across, end) : (end, (k - across - 1) / (double)up);
+        foreach (var (u, v) in edges)
         {
-            var from = n.At - centre;
-            (outwards, reach) = (outwards + (n.Area * n.Unit.Dot(from)), reach + (n.Area * from.Magnitude));
-        }
-
-        check();
-        var flatNodes = new double[3 * (across + 1) * (up + 1)];
-        for (var i = 0; i <= across; i++)
-        {
-            for (var j = 0; j <= up; j++)
+            var n = face.DerivativeAt(u, v, 1, 0, true).Cross(face.DerivativeAt(u, v, 0, 1, true));
+            if (n.Magnitude > 1e-9 * all)
             {
-                var k = 3 * ((i * (up + 1)) + j);
-                (flatNodes[k], flatNodes[k + 1], flatNodes[k + 2]) = (p[i, j].X, p[i, j].Y, p[i, j].Z);
+                normals.Add((n * (1 / n.Magnitude), 0, face.PositionAt(u, v)));
             }
         }
 
-        return new Looked(sum * own, 0.5 * all, reach > 0 ? own * outwards / reach : 0, Folds(p, inside), fine, [.. normals.Select(n => n.Unit * own)], [.. from i in Enumerable.Range(0, across + 1) from j in Enumerable.Range(0, up + 1) where inside[i, j] select p[i, j]], MeshCheck.Weld(flatNodes, [.. corners]));
+        check();
+        return new Looked(sum * own, 0.5 * all, Folds(p, inside), fine, [.. normals.Select(n => (n.Unit * own, n.Area, n.At))],
+            [.. from i in Enumerable.Range(0, across + 1) from j in Enumerable.Range(0, up + 1) where inside[i, j] select p[i, j]], outline);
     }
 
-    // Which of the places looked at are inside a trimmed patch's edges, by its own two directions. False where an edge can't be found on it.
-    private static bool Trimmed(Face face, System.Collections.Generic.IReadOnlyList<Point3D[]> loop, System.Collections.Generic.IReadOnlyList<Point3D> rims, Point3D[,] p, bool[,] inside, double off, System.Action check)
+    // Which of the places looked at are inside a trimmed patch's edges, by its own two directions; and those edges in them. None where an edge can't
+    // be found on it.
+    private static System.Collections.Generic.List<((double U, double V) A, (double U, double V) B)>? Trimmed(Face face, System.Collections.Generic.IReadOnlyList<Point3D[]> loop, System.Collections.Generic.IReadOnlyList<Point3D> rims, Point3D[,] p, bool[,] inside, double off, System.Action check)
     {
         var (across, up) = (p.GetLength(0) - 1, p.GetLength(1) - 1);
         var size = rims.Max(q => q.DistanceTo(rims[0]));
@@ -549,7 +597,7 @@ public static class Patches
 
                 if (face.PositionAt(u, v).DistanceTo(q) > (10 * off) + (1e-3 * size))
                 {
-                    return false;
+                    return null;
                 }
 
                 if (last is { } from)
@@ -571,7 +619,7 @@ public static class Patches
             }
         }
 
-        return true;
+        return sides;
     }
 
     // Whether a surface folds back over itself. Where it does, its two directions come nearly into line, as at a crease, and it faces the other
@@ -637,9 +685,6 @@ public static class Patches
         return Enumerable.Range(0, up).Any(j => Line(across, i => (i, j))) || Enumerable.Range(0, across).Any(i => Line(up, j => (i, j)));
     }
 
-    // Whether its triangles pass through one another; null where there are too many, or too crowded, to say.
-    private static bool? Crosses(double[] nodes, int[] corners, System.Threading.CancellationToken token) => MeshCheck.Crossings(nodes, corners, token) is { } count ? count > 0 : null;
-
     private static Vector3D Unit(Vector3D v) => v * (1 / v.Magnitude);
 
     // How far a patch goes past its loop straight out from it, and past its loop and points any way. By the boxes Kerf works out exactly, not by
@@ -693,7 +738,7 @@ public static class Patches
         Curve curve => curve.Edges(),
         System.Collections.Generic.IEnumerable<Edge> edges => edges,
         System.Collections.Generic.IEnumerable<Curve> curves => curves.SelectMany(c => c.Edges()),
-        not ModelShape and System.Collections.IEnumerable items and not string => items.Cast<object>().SelectMany((x, n) => EdgesOf(x, item ?? PlaceOf(items, n))),
+        not ModelShape and System.Collections.IEnumerable items and not string => items.Cast<object>().SelectMany((x, n) => EdgesOf(x, item ?? Lists.PlaceOf(items, n))),
         _ => throw new Refused("swarf.wrong-argument", $"Edges needs edges to fill: edges picked, a sketch, a curve or a surface{(item is { } n ? $"; item {n} of the list is none of them" : "")}.",
             "Pick the edges of the solid with A selector, not the solid itself."),
     };
@@ -705,7 +750,7 @@ public static class Patches
         Assembly surface => surface.Faces().Select(f => (f, item ?? 0)),
         Sketch sketch when sketch.Faces().Count > 0 => sketch.Faces().Select(f => (f, item ?? 0)),
         System.Collections.Generic.IEnumerable<Face> faces => faces.Select(f => (f, item ?? 0)),
-        not ModelShape and not System.Collections.Generic.IEnumerable<Edge> and System.Collections.IEnumerable items and not string => items.Cast<object>().SelectMany((x, n) => FacesOf(x, item ?? PlaceOf(items, n))),
+        not ModelShape and not System.Collections.Generic.IEnumerable<Edge> and System.Collections.IEnumerable items and not string => items.Cast<object>().SelectMany((x, n) => FacesOf(x, item ?? Lists.PlaceOf(items, n))),
         _ => throw new Refused("swarf.wrong-argument", $"Faces needs faces, surfaces, or sketches of closed shapes{(item is { } n ? $"; item {n} of the list is none of them" : "")}.",
             given is Part ? "Pick the faces of the solid that are wanted, with A selector, not the solid itself." : "Give faces picked on a solid, a surface, or a sketch of a closed shape."),
     };
@@ -730,7 +775,7 @@ public static class Patches
 
     /// <summary>What is said of the items of Enclose's faces that are off.</summary>
     public static System.Collections.Generic.IEnumerable<(string Code, string Said, string Try)> EnclosedWithout(object faces) =>
-        ItemsOff("faces", faces, "solid").Select(off => ("swarf.enclose-item-off", off, TurnOn));
+        Lists.ItemsOff("faces", faces, "solid").Select(off => ("swarf.enclose-item-off", off, Lists.TurnOn));
 
     /// <summary>The solid that faces enclose, joined edge to edge: Kerf's Enclose. Whatever keeps them from closing is refused, saying where.</summary>
     public static global::Kerf.Result<Part> Enclosed(object given)
@@ -864,8 +909,20 @@ public static class Patches
             token.ThrowIfCancellationRequested();
             return Side.Make(e, Side.To(every, runs[i][4], runs[i][2]).Nearest!.Of);
         }).ToList();
-        (double Wide, Point3D At)? gap = null, strip = null;
+        // What runs beside another, as parts of one gap where they do so with the same or end at one place: how wide, where, and whether that is
+        // so little that it can be nothing but a gap.
         var close = new bool[runs.Count];
+        var part = Enumerable.Range(0, runs.Count).ToArray();
+        var widths = new (double Wide, Point3D At, bool Slight)[runs.Count];
+        void Join(int a, int b)
+        {
+            var (from, to) = (part[b], part[a]);
+            for (var k = 0; from != to && k < part.Length; k++)
+            {
+                part[k] = part[k] == from ? to : part[k];
+            }
+        }
+
         for (var i = 0; i < runs.Count; i++)
         {
             token.ThrowIfCancellationRequested();
@@ -887,18 +944,24 @@ public static class Patches
                 foreach (var j in beside.Select(b => b.J).Append(i))
                 {
                     close[j] = true;
+                    Join(i, j);
                 }
 
-                if (wide <= System.Math.Min(0.01, 0.01 * edges[i].Length))
-                {
-                    gap = gap is { } widest && widest.Wide >= wide ? gap : (wide, at);
-                }
-                else
-                {
-                    strip = strip is { } widest && widest.Wide >= wide ? strip : (wide, at);
-                }
+                widths[i] = (wide, at, wide <= System.Math.Min(0.01, 0.01 * edges[i].Length));
             }
         }
+
+        foreach (var (a, b) in from a in Enumerable.Range(0, runs.Count) where close[a] from b in Enumerable.Range(0, a) where close[b] select (a, b))
+        {
+            if (part[a] != part[b] && new[] { runs[a][0], runs[a][^1] }.Any(p => p.DistanceTo(runs[b][0]) < same || p.DistanceTo(runs[b][^1]) < same))
+            {
+                Join(a, b);
+            }
+        }
+
+        // The widest of each, the widest first.
+        var apart = Enumerable.Range(0, runs.Count).Where(i => widths[i].Wide > 0).GroupBy(i => part[i]).Select(g => g.Select(i => widths[i]).MaxBy(w => w.Wide)).OrderByDescending(w => w.Wide).ToList();
+        var (gaps, strips) = (apart.Where(w => w.Slight).ToList(), apart.Where(w => !w.Slight).ToList());
 
         // A face none of whose edges met another's.
         var alone = faces.Count == 1 ? [] : Enumerable.Range(0, faces.Count).Where(f => rims[f].Count > 0 &&
@@ -918,30 +981,32 @@ public static class Patches
 
         // The end of a gap, where a third face stops at it, is no opening of its own: it reaches from one of the gap's sides to the other, and no
         // further than the gap is wide. Any other opening is one, however small beside the gap.
-        var widestOf = System.Math.Max(gap?.Wide ?? 0, strip?.Wide ?? 0);
+        var widestOf = apart.Select(w => w.Wide).DefaultIfEmpty(0).Max();
         var ends = runs.Where((_, i) => close[i]).SelectMany(r => new[] { r[0], r[^1] }).ToList();
         openings.RemoveAll(o => Across(o) <= (1.5 * widestOf) + same && ends.Count(e => o.Any(p => p.DistanceTo(e) < same)) >= 2);
 
         var said = new System.Collections.Generic.List<string>();
         var tries = new System.Collections.Generic.List<string>();
-        if (gap is var (width, place))
+        static string Gap(System.Collections.Generic.IReadOnlyList<(double Wide, Point3D At, bool Slight)> of) => of.Count == 1 ? $"There is a gap between two of them up to {F(of[0].Wide)} mm wide, near {P(of[0].At)}"
+            : $"There are {of.Count} gaps, each between two of them: {string.Join("; ", of.Take(3).Select(w => $"up to {F(w.Wide)} mm wide, near {P(w.At)}"))}{(of.Count > 3 ? $"; and {of.Count - 3} no wider" : "")}";
+        if (gaps.Count > 0)
         {
-            said.Add($"There is a gap between two of them up to {F(width)} mm wide, near {P(place)}.");
+            said.Add($"{Gap(gaps)}.");
         }
 
-        if (strip is var (apart, there))
+        if (strips.Count > 0)
         {
-            said.Add($"There is a gap between two of them up to {F(apart)} mm wide, near {P(there)}, or a narrow face is missing there.");
+            said.Add($"{Gap(strips)}{(strips.Count == 1 ? ", or a narrow face is missing there" : "; or a narrow face is missing at each")}.");
         }
 
-        if (gap is not null || strip is not null)
+        if (apart.Count > 0)
         {
-            tries.Add($"{(strip is null ? "Make" : "If they are meant to meet, make")} the faces meet exactly, edge to edge: fill the gap with a Patch of the solid's own edges, or draw both faces from the same curve.");
+            tries.Add($"{(strips.Count == 0 ? "Make" : "If they are meant to meet, make")} the faces meet exactly, edge to edge: fill the gap with a Patch of the solid's own edges, or draw both faces from the same curve.");
         }
 
-        if (strip is not null)
+        if (strips.Count > 0)
         {
-            tries.Add("If a face is missing between them, add it: picked on the solid it is of, or a sketch of its shape.");
+            tries.Add($"If a face is missing between them, add it{(strips.Count == 1 ? "" : ", at each of them")}: picked on the solid it is of, or a sketch of its shape.");
         }
 
         if (openings.Count > 0)

@@ -276,12 +276,6 @@ public static class CSharpExport
                 "Swarf's rules for an Extrude up to a face, through or tapered, a Chamfer's first face and Scale's factor (C9).");
         }
 
-        // Whether a curved face turns back, which Up to the next face proves.
-        if (Calls("Overhangs."))
-        {
-            Nested("Kerf.Swarf.Core.Operations.Overhangs.cs", "Overhangs", "Whether a curved face turns back on itself, proved from its control points (C9).");
-        }
-
         // Part of a sphere (docs/kerf-features.md, step 4).
         if (Calls("PartTurns."))
         {
@@ -364,10 +358,16 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.Patches.cs", "Patches", "Swarf's rules for a patch and for faces that enclose a solid (C9): how close, which way it faces, and where a gap is.");
         }
 
-        // What a list was made without, for what is made of it to say. A Patch and an Enclose ask it themselves, so it is written after them.
-        if (Calls("Lists."))
+        // Whether a patch passes through itself, before what gives it the patch's control points.
+        if (Calls("SelfCrossing."))
         {
-            Nested("Kerf.Swarf.Core.Operations.Lists.cs", "Lists", "What a list was made without, its items that are off (C9): Swarf's own code.");
+            Nested("Kerf.Swarf.Core.Operations.SelfCrossing.cs", "SelfCrossing", "Whether a surface passes through itself, proved from its control points (C9).");
+        }
+
+        // Whether a curved face turns back, which Up to the next face proves; and a surface's control points.
+        if (Calls("Overhangs."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Overhangs.cs", "Overhangs", "Whether a curved face turns back on itself, proved from its control points (C9).");
         }
 
         // A Thicken's corners, which the node judges by the same code; it runs the solids' checks and the faces' rules, so it is written first.
@@ -412,6 +412,12 @@ public static class CSharpExport
         if (Calls("SpaceCurves."))
         {
             Nested("Kerf.Swarf.Core.Operations.SpaceCurves.cs", "SpaceCurves", "Swarf's rules for points and curves in space (C9): where a curve starts, which way it goes.");
+        }
+
+        // What a list was made without, for what is made of it to say. A Patch and an Enclose ask it themselves, so it is written after them.
+        if (Calls("Lists."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Lists.cs", "Lists", "What a list was made without, its items that are off (C9): Swarf's own code.");
         }
 
         // Place against's rules: Swarf's own code, as Swarf runs it.
@@ -563,7 +569,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "Lofts", "Surfaces", "Patches", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1400,10 +1406,10 @@ public static class CSharpExport
             s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(_ids[node.Id]).Append(" = ").Append(expression).AppendLine(";");
         }
 
-        // Whether a list in the graph is made without an item that is off, and there is a loft, a Patch or an Enclose to say so. Then every such list
+        // Whether a list in the graph is made without an item that is off, and there is a loft, a curve through points, a Patch or an Enclose to say so. Then every such list
         // is written with what it was made without (Lists), which goes with it wherever it is handed on, as it does in the graph; the
         // rest read as they did.
-        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation is "op.loft" or BuiltIn.SurfaceLoftId or BuiltIn.PatchId or BuiltIn.EncloseId) &&
+        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation is "op.loft" or "curve.polyline" or "curve.spline" or BuiltIn.SurfaceLoftId or BuiltIn.PatchId or BuiltIn.EncloseId) &&
                                            _graph.EveryNode().Any(n => n.Operation == Operations.Flow.List && (n.Block("items")?.Nodes ?? []).Any(IsLeftOut));
 
         private bool? _leaves;
@@ -1707,8 +1713,8 @@ public static class CSharpExport
                         var off = block.Where(r => Operation(r)?.HandsNothingOn != true).Select((r, k) => (r, k)).Where(x => IsLeftOut(x.r)).Select(x => x.k + 1).ToList();
                         if (off.Count > 0 && items.Count == 0 && _graph.EveryNode().Any(n => n.Operation == "list.push"))
                         {
-                            // An empty list can't hold what it was made without, and one pushed onto it goes on to be a loft's.
-                            throw new ExportException(ExportException.Unwritten, $"{where}: every item of this list is off, and the C# export can't write that so a loft of what is added to it later says so. " +
+                            // An empty list can't hold what it was made without, and one pushed onto it goes on to be a loft's or a curve's.
+                            throw new ExportException(ExportException.Unwritten, $"{where}: every item of this list is off, and the C# export can't write that so what is made of it later, once more is added, says so. " +
                                                                                  "Delete the items that are off, or turn one on.");
                         }
 
