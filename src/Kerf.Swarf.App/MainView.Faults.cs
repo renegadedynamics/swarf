@@ -121,7 +121,7 @@ public sealed partial class MainView
     {
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
         {
-            await clipboard.SetTextAsync(text);
+            await clipboard.SetTextAsync(Core.Values.InWords.Shown(text));
         }
     }
 }

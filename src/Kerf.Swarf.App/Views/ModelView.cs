@@ -1312,6 +1312,7 @@ public sealed partial class ModelView : UserControl
 
     // Words whose lengths are carried, in the document's unit.
     [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(words))]
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(words))]
     private string? LengthsSaid(string? words) => Core.Values.InWords.In(words, _store.State.Graph.Settings.Length);
 
     /// <summary>The surroundings in the viewer and in the bar's controls.</summary>
@@ -1944,21 +1945,25 @@ public sealed partial class ModelView : UserControl
         ShowToolOptions(mode);
         // What sketch mode has said, until the next thing done there; else what to do next.
         // A key the state names by a placeholder is named as the maker's keys are now (KeyText).
-        _sketchHint.Text = Keys.Fill(frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.HintIn(_store.State.Graph.Settings.Length));
+        // A length in what it says is in the document's unit: here, the one place its words are shown, as they are filled.
+        _sketchHint.Text = SketchWords(frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hinted);
         _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
         // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
-        ToolTip.SetTip(_sketchHint, mode.Said?.Detail is { } detail ? Keys.Fill(detail) : null);
+        ToolTip.SetTip(_sketchHint, mode.Said?.Detail is { } detail ? SketchWords(detail) : null);
         // What sketch mode says, once, when it says it: never again because a key or its label changed (the bar's words
         // are named again then, quietly), so a screen reader isn't told a refusal twice.
         if (mode.Said is { } said && frame is not null && !ReferenceEquals(said, _announcedSaid))
         {
             _announcedSaid = said;
-            Announcer.Say(this, Keys.Fill(said.Text), urgent: said.Problem); // a refusal at once
+            Announcer.Say(this, SketchWords(said.Text), urgent: said.Problem); // a refusal at once
         }
 
         DescribeView();
     }
+
+    // What sketch mode says, as it is shown: its keys as the maker's are, its lengths in the document's unit.
+    private string SketchWords(Words words) => LengthsSaid(Keys.Fill(words));
 
     /// <summary>
     /// The view described for assistive technology, from the words the bars show (one source, so the two agree): in

@@ -148,12 +148,12 @@ public sealed class AssistantToolsTests
         Assert.EndsWith("(modeling.fillet-failed)", check[0].TrimEnd());
         // The most that fits, as Kerf carries it (its limit, 10), so an assistant can act on the number: just under it.
         Assert.Equal("  Try: Make the radius 9.99 mm or less.", check[1].TrimEnd());
-        Assert.StartsWith("  Where: edge 0, a 20 mm line at (-20, -15, 0);", check[2]);
+        Assert.StartsWith("  Where: edge 0, a 20 mm line at (-20, -15, 0) mm;", check[2]);
         Assert.StartsWith("  Kerf (numbering the edges among those given): The fillet with a radius of 20 is too large", check[3]);
         Assert.Equal("  Not run until it's fixed: 3 (moved).", check[4].TrimEnd());
 
         var described = await tools.Describe("round", Token);
-        Assert.Contains("edge 11, a 40 mm line at (0, 15, 10).", described);
+        Assert.Contains("edge 11, a 40 mm line at (0, 15, 10) mm.", described);
         Assert.Contains("  Kerf (numbering the edges among those given): The fillet with a radius of 20", described);
     }
 

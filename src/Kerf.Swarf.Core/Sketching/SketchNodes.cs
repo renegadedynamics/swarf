@@ -1508,7 +1508,7 @@ public static partial class SketchNodes
                 parts[node.Id] = node.Id == refused?.At
                     ? new ErrorValue(refused.Code ?? "swarf.drawing", (refused.Words is null ? refused.Problem : $"{refused.Words}): {refused.Problem}").TrimStart(' ', ':', '(').Trim())
                     {
-                        Cause = refused.At, Detail = (outcome.Result as ErrorValue)?.Detail,
+                        Cause = refused.At, Detail = (outcome.Result as ErrorValue)?.CarryingDetail,
                     }
                     : ErrorValue.NotRun("the sketch's drawing", null, refused?.At ?? sketch.Id);
             }

@@ -1,3 +1,4 @@
+using Schematiq.Collections;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 
@@ -84,10 +85,73 @@ public sealed class InWordsTests
     public void KerfsWordsAreQuotedInMillimetresAndSaidToBe()
     {
         Assert.Equal("the edge is 3 long", InWords.Kerfs("the edge is 3 long", NumberUnit.Millimetre));
-        Assert.Equal("(in millimetres) the edge is 3 long", InWords.Kerfs("the edge is 3 long", NumberUnit.Inch));
-        Assert.Equal("(in millimetres) the edge is 3 long", InWords.Kerfs(InWords.Kerfs("the edge is 3 long", NumberUnit.Inch), NumberUnit.Inch));
+        Assert.Equal(InWords.InMillimetres + "the edge is 3 long", InWords.Kerfs("the edge is 3 long", NumberUnit.Inch));
+        Assert.Equal(InWords.InMillimetres + "the edge is 3 long", InWords.Kerfs(InWords.Kerfs("the edge is 3 long", NumberUnit.Inch), NumberUnit.Inch));
         Assert.Equal("the edge is 3 long", InWords.OfKerf(InWords.Kerfs("the edge is 3 long", NumberUnit.Inch)));
         Assert.Equal("no figure here", InWords.Kerfs("no figure here", NumberUnit.Inch));
+        Assert.Equal("(Kerf's own words, its lengths in millimetres) ", InWords.InMillimetres);
+
+        // In a message of Swarf's: said to be Kerf's from where they begin.
+        var said = $"It is {F(25.4, "25.4")} mm. Kerf: {InWords.Quoted("face 3 is 2 mm")}";
+        Assert.Equal("It is 25.4 mm. Kerf: face 3 is 2 mm", InWords.Plain(said));
+        Assert.Equal($"It is 1 in. Kerf: {InWords.InMillimetres}face 3 is 2 mm", InWords.In(said, NumberUnit.Inch));
+    }
+
+    /// <summary>Swarf's own words kept as a detail, and Kerf's figures of a file in inches, are never said to be Kerf's
+    /// lengths in millimetres; a length of Swarf's in them is in the document's unit.</summary>
+    [Fact]
+    public void ADetailThatIsntKerfsWordsInMillimetresIsntSaidToBe()
+    {
+        var error = new ErrorValue("test.code", "It failed.") { Detail = InWords.NotKerfs($"Line 3 is {F(25.4, "25.4")} mm long.") };
+        Assert.Equal("Line 3 is 25.4 mm long.", error.Detail);
+        var said = error.In(NumberUnit.Inch);
+        Assert.Equal("Line 3 is 1 in long.", said.Detail);
+        Assert.Equal(said.Detail, said.In(NumberUnit.Inch).Detail); // said again, still not taken for Kerf's
+        Assert.Equal("Line 3", (new Notice("test.code", "It may be wrong.") { Detail = InWords.NotKerfs("Line 3") }).In(NumberUnit.Inch).Detail);
+        Assert.Equal(InWords.InMillimetres + "Line 3", (new Notice("test.code", "It may be wrong.") { Detail = "Line 3" }).In(NumberUnit.Inch).Detail);
+    }
+
+    /// <summary>A limit in fixed words is taken as it is said: a least rounds up, a most down.</summary>
+    [Theory]
+    [InlineData("Choose 0.001 mm or more; 0.01 mm is fine.", "Choose 0.00004 in or more; 0.00039 in is fine.")]
+    [InlineData("There must be at least 1 mm there.", "There must be at least 0.0394 in there.")]
+    [InlineData("Give more than 0.001 mm.", "Give more than 0.00004 in.")]
+    [InlineData("Give at most 5 mm.", "Give at most 0.1968 in.")]
+    [InlineData("Give 5 mm or less.", "Give 0.1968 in or less.")]
+    [InlineData("Give no more than 5 mm.", "Give no more than 0.1968 in.")]
+    public void ALimitInFixedWordsIsRoundedSoItIsTaken(string words, string inches)
+    {
+#pragma warning disable CA1857 // Constant in each case above.
+        var made = InWords.Fixed(words);
+#pragma warning restore CA1857
+        Assert.Equal(words, InWords.Plain(made));
+        Assert.Equal(inches, InWords.In(made, NumberUnit.Inch));
+    }
+
+    /// <summary>What a value holds is said in the unit too, all the way down, so a warning a list carries is the same one as
+    /// its item's (Check fit counted it twice).</summary>
+    [Fact]
+    public void WhatAValueHoldsIsSaidInTheUnitAllTheWayDown()
+    {
+        var warning = new Notice("test.note", $"Only {F(12.7, "12.7")} mm.") { Grave = true };
+        Value item = new NumberValue(1, Dimension.Length) { Warnings = [warning] };
+        Value bare = new NumberValue(2, Dimension.Length);
+        Value list = new ListValue(SchematiqList.Create(bare, item)) { Warnings = [warning] };
+        Value group = GroupValue.Empty with { Named = GroupValue.Empty.Named.SetItem("a", list), Shape = item };
+        Value off = new OffValue(default, group);
+
+        var said = (GroupValue)((OffValue)InWords.In(off, NumberUnit.Inch)).Passed!;
+        var held = (ListValue)said.Named["a"];
+        Assert.Equal("Only 0.5 in.", held.Warnings.Single().Message);
+        Assert.Equal(held.Warnings.Single(), held.Items[1].Warnings.Single());
+        Assert.Equal(held.Warnings.Single(), said.Shape!.Warnings.Single());
+        Assert.Same(bare, held.Items[0]);
+
+        // Nothing to say in it: itself, so nothing that is drawn or kept by it is made again.
+        Value quiet = new ListValue(SchematiqList.Create(bare));
+        Assert.Same(quiet, InWords.In(quiet, NumberUnit.Inch));
+        Value quietGroup = GroupValue.Empty with { Named = GroupValue.Empty.Named.SetItem("a", quiet) };
+        Assert.Same(quietGroup, InWords.In(quietGroup, NumberUnit.Inch));
     }
 
     [Fact]
@@ -112,7 +176,7 @@ public sealed class InWordsTests
         var error = new ErrorValue("test.code", $"It is {F(25.4, "25.4")} mm.") { Try = $"Give {F(50.8, "50.8")} mm.", Detail = "Kerf says 3", Where = [place] };
         Assert.Equal("It is 25.4 mm.", error.Message);
         var said = error.In(NumberUnit.Inch);
-        Assert.Equal(("It is 1 in.", "Give 2 in.", "(in millimetres) Kerf says 3", "the edge at (1, 0, 0) in"), (said.Message, said.Try, said.Detail, said.Where.Single().Description));
+        Assert.Equal(("It is 1 in.", "Give 2 in.", InWords.InMillimetres + "Kerf says 3", "the edge at (1, 0, 0) in"), (said.Message, said.Try, said.Detail, said.Where.Single().Description));
         Assert.Equal(said, said.In(NumberUnit.Inch) with { Where = said.Where });
 
         Value value = new NumberValue(1, Dimension.Length) { Warnings = [new Notice("test.note", $"Only {F(12.7, "12.7")} mm.")] };

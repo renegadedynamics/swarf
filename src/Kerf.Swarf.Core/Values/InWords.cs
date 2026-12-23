@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using Schematiq.Collections;
 
 namespace Kerf.Swarf.Core.Values;
 
@@ -24,8 +25,9 @@ namespace Kerf.Swarf.Core.Values;
 /// </remarks>
 public static partial class InWords
 {
-    // Beside a figure, in place of the power it is said to alone: that its text has its unit in it, or is as it is typed.
-    private const int Included = 4, Typed = 5;
+    // Beside a figure, in place of the power it is said to alone: that its text has its unit in it, or is as it is typed; or
+    // that no figure is there but Kerf's words begin, to be said to be Kerf's in a document that isn't in millimetres.
+    private const int Included = 4, Typed = 5, Quoting = 6;
 
     // Noncharacters: never text in any file or name, so a carried figure can't be typed, and one left unread is seen.
     private const char Open = '\uFDD0', Beside = '\uFDD1', Close = '\uFDD2';
@@ -74,8 +76,9 @@ public static partial class InWords
     /// <summary>A figure that is no length, whatever wrote it: an order, a share.</summary>
     public static string NoLength(string text) => Plain(text);
 
-    /// <summary>Swarf's own fixed words, each length in them ("0.01 mm will do") carried. Only ever a constant, so what is
-    /// read for lengths is what Swarf's source says, never a name.</summary>
+    /// <summary>Swarf's own fixed words, each length in them ("0.01 mm will do") carried: a limit's rounded so that it is
+    /// taken as it is said, "0.001 mm or more", "at least 1 mm" up, "10 mm or less", "at most 10 mm" down. Only ever a
+    /// constant, so what is read for lengths is what Swarf's source says, never a name.</summary>
     [return: NotNullIfNotNull(nameof(words))]
     public static string? Fixed([ConstantExpected] string? words) => words is null ? null : Lengths().Replace(words, Carried);
 
@@ -142,7 +145,7 @@ public static partial class InWords
                 continue;
             }
 
-            if (figure.Alone is Included or Typed)
+            if (figure.Alone is Included or Typed or Quoting)
             {
                 powers[i] = figure.Alone;
                 continue;
@@ -150,7 +153,7 @@ public static partial class InWords
 
             var after = i + 1 < parts.Count && parts[i + 1].Figure is null ? parts[i + 1].Text : "";
             powers[i] = UnitAfter().Match(after) is { Success: true } said ? Power(said.Groups["power"].Value)
-                : i + 2 < parts.Count && parts[i + 2].Figure is not null && Joined().IsMatch(after) && powers[i + 2] is not (Included or Typed) ? powers[i + 2]
+                : i + 2 < parts.Count && parts[i + 2].Figure is not null && Joined().IsMatch(after) && powers[i + 2] is not (Included or Typed or Quoting) ? powers[i + 2]
                 : 0;
             if (powers[i] == 0)
             {
@@ -162,8 +165,8 @@ public static partial class InWords
         for (var i = 0; i < parts.Count; i++)
         {
             var (figure, text) = parts[i];
-            written.Append(figure is { } f ? powers[i] is 0 or Typed ? f.Text : powers[i] == Included ? Written(f, unit, 1) + unit.Written : Written(f, unit, powers[i])
-                : i > 0 && parts[i - 1].Figure is not null ? UnitAfter().Replace(text, m => $"{m.Groups["close"].Value} {unit.Key}{m.Groups["power"].Value}", 1)
+            written.Append(figure is { } f ? powers[i] is 0 or Typed ? f.Text : powers[i] == Quoting ? InMillimetres : powers[i] == Included ? Written(f, unit, 1) + unit.Written : Written(f, unit, powers[i])
+                : i > 0 && parts[i - 1].Figure is { Alone: not Quoting } ? UnitAfter().Replace(text, m => $"{m.Groups["close"].Value} {unit.Key}{m.Groups["power"].Value}", 1)
                 : text);
         }
 
@@ -175,18 +178,36 @@ public static partial class InWords
     /// to be, where they hold a figure. Never converted: which of Kerf's figures is a length only Kerf knows.
     /// </summary>
     [return: NotNullIfNotNull(nameof(words))]
-    public static string? Kerfs(string? words, NumberUnit unit) =>
-        Plain(words) is not { } said ? null
-        : unit == NumberUnit.Millimetre || said.StartsWith(InMillimetres, StringComparison.Ordinal) || !said.Any(char.IsAsciiDigit) ? said
-        : InMillimetres + said;
+    public static string? Kerfs(string? words, NumberUnit unit) => In(words is null ? null : Quoted(Plain(words)), unit);
+
+    /// <summary>Kerf's words in a message of Swarf's, as Kerf said them: said to be Kerf's in a document that isn't in
+    /// millimetres (<see cref="InMillimetres"/>), where they hold a figure.</summary>
+    public static string Quoted(string words) =>
+        words.StartsWith(InMillimetres, StringComparison.Ordinal) || !words.Any(char.IsAsciiDigit) ? words
+        : Carry(new Kept(0, "", 0, null, Quoting)) + words;
+
+    /// <summary>
+    /// What an error or a warning keeps as its detail, where it isn't Kerf's words, or is and its figures aren't in
+    /// millimetres (an imported file's own): never said to be Kerf's in millimetres (<see cref="Detail"/>), and each length
+    /// carried in it said in the document's unit.
+    /// </summary>
+    [return: NotNullIfNotNull(nameof(words))]
+    public static string? NotKerfs(string? words) => words is null ? null : AsTyped("") + words;
+
+    /// <summary>A detail in a document's unit: Kerf's words said to be (<see cref="Kerfs"/>), unless it says it is none
+    /// (<see cref="NotKerfs"/>), which it still says after.</summary>
+    [return: NotNullIfNotNull(nameof(detail))]
+    public static string? Detail(string? detail, NumberUnit unit) =>
+        detail is null || detail.IndexOf(Open) < 0 ? Kerfs(detail, unit) : NotKerfs(In(detail, unit));
 
     /// <summary>Kerf's words as it said them, whatever document they were shown in: to find what is said already.</summary>
     [return: NotNullIfNotNull(nameof(words))]
     public static string? OfKerf(string? words) =>
         words is not null && words.StartsWith(InMillimetres, StringComparison.Ordinal) ? words[InMillimetres.Length..] : words;
 
-    /// <summary>What is said before Kerf's words in a document that isn't in millimetres.</summary>
-    public const string InMillimetres = "(in millimetres) ";
+    /// <summary>What is said before Kerf's words in a document that isn't in millimetres: true of them whatever their
+    /// figures are, as some are counts, angles or line numbers.</summary>
+    public const string InMillimetres = "(Kerf's own words, its lengths in millimetres) ";
 
     /// <summary>A message as it is given to an error, a warning, a place or a refusal: itself, a test told of it.</summary>
     [return: NotNullIfNotNull(nameof(words))]
@@ -248,7 +269,8 @@ public static partial class InWords
         $"{Open}{f.Text}{Beside}{f.Millimetres:R};{f.Places};{(f.Up is { } up ? up ? 'u' : 'd' : 'n')}{f.Alone}{Close}");
 
     private static string Carried(Match m) =>
-        Carry(double.Parse(m.Groups["figure"].Value, CultureInfo.InvariantCulture), m.Groups["figure"].Value, null, null, alone: 0);
+        Carry(double.Parse(m.Groups["figure"].Value, CultureInfo.InvariantCulture), m.Groups["figure"].Value, null,
+              m.Groups["least"].Success ? true : m.Groups["most"].Success ? false : null, alone: 0);
 
     private static string Again(string text, Func<Kept, Kept> change) =>
         string.Concat(Read(text).Select(p => p.Figure is { } f ? Carry(change(f)) : p.Text));
@@ -321,7 +343,8 @@ public static partial class InWords
     [GeneratedRegex(@"^(?:, | × | and | or | to | by )$", RegexOptions.CultureInvariant)]
     private static partial Regex Joined();
 
-    [GeneratedRegex(@"(?<![\w.])(?<figure>\d+(?:\.\d+)?)(?= mm[²³]?(?!\w))", RegexOptions.CultureInvariant)]
+    // Each length, and whether the words beside it say it is a least or a most.
+    [GeneratedRegex(@"(?:(?<=\b(?<least>at least|(?<!no )more than) )|(?<=\b(?<most>at most|no more than) )|(?<![\w.]))(?<figure>\d+(?:\.\d+)?)(?= mm[²³]?(?!\w)(?:(?<least> or more)|(?<most> or less))?)", RegexOptions.CultureInvariant)]
     private static partial Regex Lengths();
 
     [GeneratedRegex(@"[-\d.,)]+ ?mm[²³]?(?!\w)", RegexOptions.CultureInvariant)]
@@ -336,12 +359,15 @@ public static partial class InWords
 
     /// <summary>
     /// A node's value as a document shows it: its failure's and its warnings' words in the document's unit, all else the
-    /// same; the value itself in millimetres, or where it says nothing. Kept, so the same value gives the same one each time.
+    /// same; the value itself in millimetres, or where it says nothing. All the way down: a list's items, a group's values, an
+    /// assembly's parts and what each places say theirs in it too, so a warning a list carries is the same one as its item's,
+    /// never counted twice. Kept, so the same value gives the same one each time.
     /// </summary>
     [return: NotNullIfNotNull(nameof(value))]
     public static Value? In(Value? value, NumberUnit unit)
     {
-        if (value is null || unit == NumberUnit.Millimetre || (value.Warnings.Count == 0 && value is not (ErrorValue or OffValue)))
+        if (value is null || unit == NumberUnit.Millimetre ||
+            (value.Warnings.Count == 0 && value is not (ErrorValue or OffValue or ListValue or GroupValue or AssemblyValue or PlacedValue)))
         {
             return value;
         }
@@ -351,15 +377,70 @@ public static partial class InWords
         {
             if (said.Last is not { } last || last.Unit != unit)
             {
-                said.Last = last = (unit, (value switch
+                var held = value switch
                 {
                     ErrorValue e => e.In(unit),
-                    OffValue o => o with { Passed = In(o.Passed, unit) },
+                    OffValue o when In(o.Passed, unit) is var passed && !ReferenceEquals(passed, o.Passed) => o with { Passed = passed },
+                    ListValue l => Held(l.Items, unit) is { } items ? l with { Items = items } : l,
+                    GroupValue g => Held(g, unit),
+                    AssemblyValue a => Held(a, unit),
+                    PlacedValue p => Held(p, unit),
                     _ => value,
-                }) with { Warnings = [.. value.Warnings.Select(w => w.In(unit))] });
+                };
+                said.Last = last = (unit, value.Warnings.Count == 0 ? held : held with { Warnings = [.. value.Warnings.Select(w => w.In(unit))] });
             }
 
             return last.Value;
         }
+    }
+
+    // What a list holds in a document's unit, or null where none of it says anything.
+    private static ISchematiqList<Value>? Held(ISchematiqList<Value> items, NumberUnit unit)
+    {
+        var held = items;
+        for (var i = 0; i < items.Count; i++)
+        {
+            var item = In(items[i], unit);
+            held = ReferenceEquals(item, items[i]) ? held : held.SetItem(i, item);
+        }
+
+        return ReferenceEquals(held, items) ? null : held;
+    }
+
+    private static ISchematiqDictionary<string, Value> Held(ISchematiqDictionary<string, Value> named, NumberUnit unit)
+    {
+        var held = named;
+        foreach (var (name, value) in named)
+        {
+            var item = In(value, unit);
+            held = ReferenceEquals(item, value) ? held : held.SetItem(name, item);
+        }
+
+        return held;
+    }
+
+    private static GroupValue Held(GroupValue group, NumberUnit unit)
+    {
+        var (named, shape) = (Held(group.Named, unit), In(group.Shape, unit));
+        return ReferenceEquals(named, group.Named) && ReferenceEquals(shape, group.Shape) ? group : group with { Named = named, Shape = shape };
+    }
+
+    private static PlacedValue Held(PlacedValue placed, NumberUnit unit)
+    {
+        var (shape, there) = (In(placed.Shape, unit), In(placed.Placed, unit));
+        return ReferenceEquals(shape, placed.Shape) && ReferenceEquals(there, placed.Placed) ? placed : placed with { Shape = shape, Placed = there };
+    }
+
+    private static AssemblyValue Held(AssemblyValue assembly, NumberUnit unit)
+    {
+        var parts = assembly.Parts;
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var placed = (PlacedValue)In(parts[i].Placed, unit);
+            parts = ReferenceEquals(placed, parts[i].Placed) ? parts : parts.SetItem(i, parts[i] with { Placed = placed });
+        }
+
+        var named = Held(assembly.Named, unit);
+        return ReferenceEquals(parts, assembly.Parts) && ReferenceEquals(named, assembly.Named) ? assembly : assembly with { Parts = parts, Named = named };
     }
 }

@@ -548,7 +548,7 @@ public static class Checks
         catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown)
         {
             throw new Refused(Undecided,
-                $"Kerf couldn't tell whether the point ({/*<*/Values.InWords.Length(point.X, /*>*/Figure(point.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Length(point.Y, /*>*/Figure(point.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Length(point.Z, /*>*/Figure(point.Z)/*<*/)/*>*/}) is inside the shape: it lies too near a curved face to be sure, so it isn't taken as outside.",
+                $"Kerf couldn't tell whether the point ({/*<*/Values.InWords.Figure(point.X, /*>*/Figure(point.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Figure(point.Y, /*>*/Figure(point.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Figure(point.Z, /*>*/Figure(point.Z)/*<*/)/*>*/}) mm is inside the shape: it lies too near a curved face to be sure, so it isn't taken as outside.",
                 /*<*/Values.InWords.Fixed(/*>*/"Move the feature a little (0.01 mm will do), so it doesn't graze the curved face; or check the solid is valid."/*<*/)/*>*/)
             {
                 Detail = e.Error.Message,

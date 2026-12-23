@@ -1012,7 +1012,7 @@ public static class FeatureDepth
     private static string Place(Face face)
     {
         var c = face.Center();
-        return $"({/*<*/Values.InWords.Alone(/*>*/F(c.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(c.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(c.Z)/*<*/)/*>*/})";
+        return $"({F(c.X)}, {F(c.Y)}, {F(c.Z)}) mm";
     }
 
     // The planes a round face's outline lies in, seen along a way: where its normal is square to the way. A sphere's, a
@@ -1123,7 +1123,7 @@ public static class FeatureDepth
     {
         var c = face.Center();
         var nth = faces.Count > 1 ? $"the {Nth(faces.OrderBy(f => f.Center().X).ToList().IndexOf(face) + 1)} face from the left, " : "the face ";
-        return $"{nth}of {Area(face.Area)} mm² at ({/*<*/Values.InWords.Alone(/*>*/F(c.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(c.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(c.Z)/*<*/)/*>*/})";
+        return $"{nth}of {Area(face.Area)} mm² at ({F(c.X)}, {F(c.Y)}, {F(c.Z)}) mm";
     }
 
     // Two faces that meet; where they share a centre, the smaller as the one inside the other.
@@ -2774,7 +2774,7 @@ public static class FeatureDepth
         return off <= 15 * error + tolerance + allowance
             ? (null, null)
             : (null, $"Swarf couldn't check this taper's volume closely enough: Kerf's solid holds {built} mm³, and the " +
-                     $"profile's sides carried straight on {described} mm³, give or take {/*<*/Values.InWords.Alone(/*>*/F(System.Math.Round(15 * error, 3))/*<*/, 3)/*>*/}.");
+                     $"profile's sides carried straight on {described} mm³, give or take {F(System.Math.Round(15 * error, 3))} mm³.");
     }
 
     // Why the guard had nothing to check against where Kerf's offset of the outline is only near its distance.
@@ -3171,7 +3171,7 @@ public static class FeatureDepth
         if (outline is { Check: Check.ChangesShape, Uncertain: false } && fits > 0 && Before() is { Count: > 0 } before)
         {
             var shortest = before.OrderBy(e => e.Length).First().Center();
-            place = $" near ({/*<*/Values.InWords.Alone(/*>*/F(shortest.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(shortest.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(shortest.Z)/*<*/)/*>*/})";
+            place = $" near ({F(shortest.X)}, {F(shortest.Y)}, {F(shortest.Z)}) mm";
         }
 
         // The advised figures, rounded down, each confirmed by one build; one not confirmed is left out.

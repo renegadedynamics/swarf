@@ -1905,7 +1905,7 @@ public static class Explain
     {
         if (!(x > 0) || !double.IsFinite(x))
         {
-            return NumberValue.Format(x);
+            return InWords.Figure(x, NumberValue.Format(x));
         }
 
         var first = SizePlaces(x);
@@ -1942,5 +1942,5 @@ public static class Explain
     }
 
     private static string Point(Point3D p) =>
-        InWords.Alone($"({Two(p.X)}, {Two(p.Y)}, {Two(p.Z)})");
+        $"({Two(p.X)}, {Two(p.Y)}, {Two(p.Z)}) mm";
 }

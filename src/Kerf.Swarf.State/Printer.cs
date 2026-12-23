@@ -43,9 +43,16 @@ public sealed record Printer(PrinterBed Bed, PrintLimits Limits)
     /// <summary>The least gap to start with, in millimetres.</summary>
     public const double DefaultGap = 0.2;
 
+    /// <summary>The largest least gap, in millimetres.</summary>
+    public const double MostGap = 5;
+
+    /// <summary>The largest least gap as a limit said: cut down, so typed it is taken, and to the places a gap of it is said
+    /// to (<see cref="FitChecks.Line"/>), so that a gap at the limit never reads over it.</summary>
+    public static string MostGapSaid => InWords.Figure(MostGap, "5", 4, up: false);
+
     /// <summary>Why a least gap can't be used, or null: from 0 to 5 mm.</summary>
     public static string? GapProblem(double v) =>
-        v is >= 0 and <= 5 ? null : $"the least gap must be from {InWords.Figure(0, "0", up: true)} mm to {InWords.Figure(5, "5", up: false)} mm; it is {InWords.Figure(v, NumberValue.Format(v), 4)} mm";
+        v is >= 0 and <= MostGap ? null : $"the least gap must be from {InWords.Figure(0, "0", up: true)} mm to {MostGapSaid} mm; it is {InWords.Figure(v, NumberValue.Format(v), 4)} mm";
 
     // The preferences' keys: the bed's, as the view has always kept them, and the checks'.
     private const string PrinterKey = "bed.printer", SizeKey = "bed.size", PlacedKey = "bed.origin";

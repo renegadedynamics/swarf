@@ -98,7 +98,7 @@ public static class BodyMeshes
     {
         if (!(settings.Millimetres >= ExportSettings.Finest))
         {
-            throw new ShapeExportException(InWords.Fixed($"A tolerance of {Tolerance(settings)} is finer than Swarf meshes to (0.001 mm): it would take minutes and millions of triangles for nothing a printer can show."),
+            throw new ShapeExportException(InWords.Fixed($"A tolerance of {Tolerance(settings)} is finer than Swarf meshes to ({InWords.RoundedUp(InWords.Fixed("0.001 mm"))}): it would take minutes and millions of triangles for nothing a printer can show."),
                                            "swarf.export-too-fine")
             {
                 Try = InWords.Fixed("Choose a tolerance of 0.001 mm or more in the document's settings; 0.01 mm is finer than any printer shows."),

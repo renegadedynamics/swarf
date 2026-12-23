@@ -1215,7 +1215,7 @@ public static class Patches
     private static Point3D Middle(System.Collections.Generic.IReadOnlyList<Point3D> of) =>
         new((of.Min(p => p.X) + of.Max(p => p.X)) / 2, (of.Min(p => p.Y) + of.Max(p => p.Y)) / 2, (of.Min(p => p.Z) + of.Max(p => p.Z)) / 2);
 
-    private static string P(Point3D p) => $"({/*<*/Values.InWords.Alone(/*>*/F(p.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(p.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(p.Z)/*<*/)/*>*/})";
+    private static string P(Point3D p) => $"({F(p.X)}, {F(p.Y)}, {F(p.Z)}) mm";
 
     // A figure as a maker reads it: four places, and one too small for them in full enough to be told from nothing.
     private static string F(double x)

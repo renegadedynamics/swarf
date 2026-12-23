@@ -64,7 +64,7 @@ public sealed class ErrorsAsDataTests
         Assert.True(error.DetailCountsGiven); // Kerf's "[2] … [3]" count among the edges given, Swarf's in the solid
         Assert.All(error.Where, p => Assert.Equal("edge", p.Kind));
         Assert.All(error.Where, p => Assert.NotNull(p.Shape));
-        Assert.Equal("edge 9, a 40 mm line at (0, -15, 10)", error.Where[0].Description);
+        Assert.Equal("edge 9, a 40 mm line at (0, -15, 10) mm", error.Where[0].Description);
         Assert.Contains("the most that fits is 15", error.Detail, StringComparison.Ordinal);
 
         // Kerf carries the most that fits as a number (its limit, Kerf 0.10.0), which Swarf says: never read from the words.
@@ -699,7 +699,7 @@ public sealed class ErrorsAsDataTests
         var box = Box(40, 30, 20);
         var draft = Node("op.draft", ("faces", Select("select.faces", box, ".GroupBy(Axis.Z).Last()")), ("angle", Deg(5)));
         var error = Explained((await Run(box, draft))[draft.Id], "modeling.draft-failed", "draft", "face 5", "5°");
-        Assert.Equal("face 5, a flat face of 1200 mm² at (0, 0, 10)", Assert.Single(error.Where).Description);
+        Assert.Equal("face 5, a flat face of 1200 mm² at (0, 0, 10) mm", Assert.Single(error.Where).Description);
     }
 
     [Fact]
@@ -805,7 +805,7 @@ public sealed class ErrorsAsDataTests
         var place = Assert.Single(said.Where);
         Assert.Equal(7, place.Number);
         Assert.Equal("tool", place.Input);
-        Assert.Equal("the tool's edge 7, a 5 mm line at (2.5, 0, -10)", place.Description);
+        Assert.Equal("the tool's edge 7, a 5 mm line at (2.5, 0, -10) mm", place.Description);
     }
 
     [Fact]

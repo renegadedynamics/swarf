@@ -875,7 +875,7 @@ public static class SketchDerived
                     ? $"{rule.Id}'s copy {k} lands on what it copies: its spacing is driven, and what is held to its copies drives it to nothing, so the copies would lie on top " +
                       "of one another. Change what holds its copies, or give it a spacing"
                     : rule is Line
-                    ? $"{rule.Id}'s copy {k} lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than a thousandth of a millimetre (the drawing's own precision)"
+                    ? /*<*/Values.InWords.Fixed(/*>*/$"{rule.Id}'s copy {k} lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than 0.001 mm (the drawing's own precision)"/*<*/)/*>*/
                     : $"{rule.Id}'s copy {k} lands on what it copies (it is turned about its own centre, or not turned), so the copies would lie on top of one another: " +
                       "turn it about a point away from its middle, or give it an angle", [rule.Id]));
             }
@@ -1222,7 +1222,7 @@ public static class SketchDerived
                     : FromLine(chain[item.Source], q);
                 if (System.Math.Abs(own - d) > within)
                 {
-                    return new Trouble(Near, $"{piece.Id} is {N(own)} mm from {(item.Source < 0 ? "its corner" : chain[item.Source].Id)} at ({/*<*/Values.InWords.Alone(/*>*/N(q.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/N(q.Y)/*<*/)/*>*/}), " +
+                    return new Trouble(Near, $"{piece.Id} is {N(own)} mm from {(item.Source < 0 ? "its corner" : chain[item.Source].Id)} at ({N(q.X)}, {N(q.Y)}) mm, " +
                                              $"not {N(d)} mm: Swarf won't give an offset that isn't at its distance", [id]);
                 }
 
@@ -1231,7 +1231,7 @@ public static class SketchDerived
                 var (nearest, by) = near.Of(q).Select(c => (Distance(chain[c], q), chain[c].Id)).DefaultIfEmpty((double.PositiveInfinity, "")).MinBy(x => x.Item1);
                 if (nearest < d - within)
                 {
-                    return new Trouble(Near, $"{id} would pass {N(nearest)} mm from {by}, at ({/*<*/Values.InWords.Alone(/*>*/N(q.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/N(q.Y)/*<*/)/*>*/}), nearer than its distance of {N(d)} mm: " +
+                    return new Trouble(Near, $"{id} would pass {N(nearest)} mm from {by}, at ({N(q.X)}, {N(q.Y)}) mm, nearer than its distance of {N(d)} mm: " +
                                              "Swarf won't give an offset that doesn't keep its distance from the whole chain", [id]);
                 }
             }

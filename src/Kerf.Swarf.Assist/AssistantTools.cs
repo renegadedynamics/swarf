@@ -370,7 +370,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 // Where it lies, through the box seam (C32): where Kerf can't bound it, said as unknown, never ±1e100 as fact.
                 var where = Boxes.Of(p.Part) is var boxed && boxed.TryGet(out var b)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
-                    : $"where it lies unknown ({boxed.Said})";
+                    : $"where it lies unknown ({InWords.In(boxed.Said, Unit)})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"  {where}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
                 Found(p.Figures);
                 break;
@@ -385,7 +385,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 // A sketch's faces are flat, which Kerf always bounds; were one not (C32), it is said, not given as a figure.
                 var where = Boxes.Of(k.Sketch) is var boxed && boxed.TryGet(out var b)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
-                    : $"where it lies unknown ({boxed.Said})";
+                    : $"where it lies unknown ({InWords.In(boxed.Said, Unit)})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a sketch of {k.Sketch.Faces().Count} faces, area {settings.Area(k.Sketch.Area)}, {where}.");
                 break;
             }
@@ -394,7 +394,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 var where = Boxes.Of(f.Shown) is var boxed && boxed.TryGet(out var b)
                     ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
-                    : $"where it lies unknown ({boxed.Said})";
+                    : $"where it lies unknown ({InWords.In(boxed.Said, Unit)})";
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a surface, not a solid (no volume, no thickness), area {settings.Area(f.Area)} of one side, {f.Shown.Faces().Count} faces, {f.Shown.Edges().Count} edges, open boundary {L(f.Boundary.Sum(e => e.Length))} {key} long, {where}. Only Thicken, Split, Patch, Enclose, Move, Rotate, Mirror and a STEP or BREP export take it.");
                 Found(f.Figures);
                 break;
@@ -457,7 +457,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var put = placed.AsDrawn ? "where it was drawn"
             : (placed.Angle == 0 ? "" : $"turned {F(placed.Angle)}° about {Planes.Describe(placed.Axis.Axis, length)}, then ") + $"offset ({L(placed.Offset.X)}, {L(placed.Offset.Y)}, {L(placed.Offset.Z)}) {length.Key}";
         return put + (placed.Placed is MeshValue mesh ? Between((mesh.Mesh.Box.Min, mesh.Mesh.Box.Max))
-            : Boxes.Of(placed.Shown) is var boxed && boxed.TryGet(out var b) ? Between((b.Minimum, b.Maximum)) : $", where it lies unknown ({boxed.Said})");
+            : Boxes.Of(placed.Shown) is var boxed && boxed.TryGet(out var b) ? Between((b.Minimum, b.Maximum)) : $", where it lies unknown ({InWords.In(boxed.Said, Unit)})");
 
         string Between((Kerf.Geometry.Point3D Min, Kerf.Geometry.Point3D Max) box) =>
             $", from ({L(box.Min.X)}, {L(box.Min.Y)}, {L(box.Min.Z)}) to ({L(box.Max.X)}, {L(box.Max.Y)}, {L(box.Max.Z)}) {length.Key}";
@@ -666,11 +666,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             var figure = t.TrimEnd([.. "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"]);
             // Millimetres where no unit is given, whatever the document's, as the tool says; or any unit of length, given.
             var typed = figure.Length == t.Length ? NumberUnit.Millimetre : NumberUnit.Typed(t[figure.Length..]);
-            if (typed is not { Dimension: Dimension.Length } || !double.TryParse(figure.TrimEnd(), NumberStyles.Float, CultureInfo.InvariantCulture, out least) ||
-                Printer.GapProblem(least = typed.ToValue(least)) is not null)
+            if (typed is not { Dimension: Dimension.Length } || !double.TryParse(figure.TrimEnd(), NumberStyles.Float, CultureInfo.InvariantCulture, out least))
             {
-                throw new AssistException(Unit == NumberUnit.Millimetre ? $"gap is a length in millimetres from 0 to 5, such as 0.2 mm, not \"{gap}\"."
-                    : $"gap is a length with its unit, {InWords.In(InWords.Fixed($"from 0 to {InWords.Figure(5, "5", up: false)} mm, such as 0.2 mm"), Unit)}, not \"{gap}\".");
+                throw new AssistException(Unit == NumberUnit.Millimetre ? InWords.Plain(InWords.Fixed($"gap is a length in millimetres from 0 to 5, such as 0.2 mm, not \"{gap}\"."))
+                    : $"gap is a length with its unit, {InWords.In(InWords.Fixed($"from 0 to {Printer.MostGapSaid} mm, such as 0.2 mm"), Unit)}, not \"{gap}\".");
+            }
+
+            // Read, but outside the limits: said so, its figure and its limits in one unit, so it never seems to be the unit refused.
+            if (Printer.GapProblem(least = typed.ToValue(least)) is { } outside)
+            {
+                throw new AssistException($"gap can't be \"{gap}\": {InWords.In(outside, Unit)}.");
             }
 
             chosen = true;

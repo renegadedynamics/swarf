@@ -68,7 +68,7 @@ public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<Notice> W
 /// </summary>
 public sealed class ShapeExportException(string message, string code) : Exception(Values.InWords.Plain(message))
 {
-    private readonly string? _try;
+    private readonly string? _try, _detail;
 
     /// <summary>The refusal's code: <c>swarf.export-not-a-solid</c>, say.</summary>
     public string Code { get; } = code;
@@ -81,10 +81,10 @@ public sealed class ShapeExportException(string message, string code) : Exceptio
 
     /// <summary>The same with its words in a document's unit.</summary>
     public ShapeExportException In(NumberUnit unit) => unit == NumberUnit.Millimetre ? this :
-        new(InWords.In(message, unit), Code) { Try = InWords.In(_try, unit), Detail = InWords.Kerfs(Detail, unit) };
+        new(InWords.In(message, unit), Code) { Try = InWords.In(_try, unit), Detail = InWords.Detail(_detail, unit) };
 
     /// <summary>Kerf's own words, where Kerf couldn't write the file.</summary>
-    public string? Detail { get; init; }
+    public string? Detail { get => InWords.Plain(_detail); init => _detail = value; }
 
     /// <summary>The whole of it as one line for a message: the words, what to try, then Kerf's.</summary>
     public string Said => Message + (Try is { } t ? $" {t}" : "") + (Detail is { } d ? $" Kerf: {d}" : "");
@@ -651,7 +651,7 @@ public static class ShapeExport
                     throw new ShapeExportException($"{target.What} can't be written as {(format == ShapeFormat.Brep ? "BREP" : "STEP")}. {error.Carrying.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
                     {
                         Try = $"Leave that node out of the export, or mend the mesh. {error.Carrying.Try}".Trim(),
-                        Detail = error.Detail,
+                        Detail = error.CarryingDetail,
                     };
                 case PartValue made:
                     var solids = made.Part.Solids().Select(x => (Shape)x).ToList();
@@ -1102,7 +1102,7 @@ public static class ShapeExport
             throw new ShapeExportException("Kerf wrote other triangles to the glTF than the mesh Swarf checked, so the file isn't written.", "swarf.export-not-meshed")
             {
                 Try = "This is a fault in Swarf or Kerf, not in your model: please report it with the file. A 3MF of it can still be written.",
-                Detail = $"Triangles checked: {string.Join(", ", meshes.Take(20).Select(m => m.TriangleCount))}; written: {string.Join(", ", written.Take(20))}.",
+                Detail = InWords.NotKerfs($"Triangles checked: {string.Join(", ", meshes.Take(20).Select(m => m.TriangleCount))}; written: {string.Join(", ", written.Take(20))}."),
             };
         }
     }

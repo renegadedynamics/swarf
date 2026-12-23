@@ -36,6 +36,17 @@ public sealed class ImportTests
         return results[node.Id];
     }
 
+    [Fact]
+    public async Task A_corner_too_far_out_is_given_in_the_files_unit_and_not_called_millimetres()
+    {
+        var text = "solid far\nfacet normal 0 0 1\nouter loop\nvertex 1e30 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid far\n";
+        var error = Assert.IsType<ErrorValue>(await Imported(BuiltIn.ImportMeshId, "far.stl", System.Text.Encoding.ASCII.GetBytes(text), ("unit", Choice("in"))));
+        Assert.Equal("swarf.import-stl-not-finite", error.Code);
+        var shown = Assert.IsType<ErrorValue>(InWords.In(error, NumberUnit.Inch));
+        Assert.NotNull(shown.Detail);
+        Assert.DoesNotContain(InWords.InMillimetres, shown.Detail, StringComparison.Ordinal); // the file's corners are in inches
+    }
+
     private static byte[] Step(IShape shape, LengthUnit unit = LengthUnit.Millimeter)
     {
         using var stream = new MemoryStream();

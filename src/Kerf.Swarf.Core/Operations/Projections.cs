@@ -272,7 +272,7 @@ public static class Projections
         catch (Refused refused) when (refused.Code is SketchFaces.Branches or SketchFaces.CrossesItself or SketchFaces.NotClosed or SketchFaces.TooThin)
         {
             throw new Refused(NotClosed, "Seen from the plane, the edges chosen don't make closed paths that keep apart (some cross, branch or stop short), so what they enclose can't be told.",
-                "Choose only the edges round the shape and its holes, or choose Lines and make the areas from them with Regions.") { Detail = refused.Said };
+                "Choose only the edges round the shape and its holes, or choose Lines and make the areas from them with Regions.") { Detail = /*<*/Values.InWords.NotKerfs(/*>*/refused./*<*/Carrying./*>*/Said/*<*/)/*>*/ };
         }
     }
 

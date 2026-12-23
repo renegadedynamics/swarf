@@ -2124,7 +2124,7 @@ public sealed class Evaluator
                               $"major diameter for a sixteenth of its pitch, {deep} mm, so a {operation.DisplayName.ToLowerInvariant()} larger than that can't be cut there.",
                     Try = $"Give the Hole its Lead-in chamfer, a 90° cone a quarter pitch wider than the thread, made with it; or make the {operation.DisplayName} " +
                           $"no more than {deep} mm.",
-                    Detail = failed.Message,
+                    Detail = InWords.NotKerfs(failed.Carrying.Message),
                 };
             }
 
@@ -3083,7 +3083,7 @@ public sealed class Evaluator
         }
 
         Notice Said(Notice w) => w.Message.Contains('\u0001', StringComparison.Ordinal) || w.Detail?.Contains('\u0001', StringComparison.Ordinal) == true
-            ? w with { Message = Named(w.Carrying.Message), Detail = w.Detail is null ? null : Named(w.Detail) }
+            ? w with { Message = Named(w.Carrying.Message), Detail = w.CarryingDetail is { } said ? Named(said) : null }
             : w;
 
         if (!operation.Parameters.Any(q => q.MeshAsSolid))
@@ -3093,7 +3093,7 @@ public sealed class Evaluator
 
         var said = value.Warnings.Any(w => w.Message.Contains('\u0001', StringComparison.Ordinal)) ? value with { Warnings = [.. value.Warnings.Select(Said)] } : value;
         return said is ErrorValue error && error.Message.Contains('\u0001', StringComparison.Ordinal)
-            ? error with { Message = Named(error.Carrying.Message), Try = error.Carrying.Try is { } tryThis ? Named(tryThis) : null, Detail = error.Detail is null ? null : Named(error.Detail) }
+            ? error with { Message = Named(error.Carrying.Message), Try = error.Carrying.Try is { } tryThis ? Named(tryThis) : null, Detail = error.CarryingDetail is { } detail ? Named(detail) : null }
             : said;
     }
 
@@ -3399,7 +3399,7 @@ public sealed class Evaluator
 
         return new ErrorValue(FaultCodes.OperationFailed, $"{what} failed in a way Swarf doesn't expect.")
         {
-            Detail = e.Message,
+            Detail = InWords.NotKerfs(e.Message),
             Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
         };
     }

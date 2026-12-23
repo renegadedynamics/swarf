@@ -822,7 +822,7 @@ public static partial class DrawingSketch
         if (tooLarge.Count > 0)
         {
             warnings.Add(new Notice("swarf.import-drawing-open-branch-too-large",
-                $"Open curves of {name} meet more than two at a point, at {string.Join(", ", tooLarge.Take(3).Select(p => $"({N(p.X)}, {N(p.Y)})"))}, but are too many for Swarf to find the areas they enclose in good time ({MaxRegionPieces:N0} curves at most), so they stay open curves with no face.")
+                $"Open curves of {name} meet more than two at a point, at {string.Join(", ", tooLarge.Take(3).Select(p => $"({At(p.X)}, {At(p.Y)}) mm"))}, but are too many for Swarf to find the areas they enclose in good time ({MaxRegionPieces:N0} curves at most), so they stay open curves with no face.")
             {
                 Try = "Join the lines into closed outlines in the program that made the file (Join, or Polyline Edit), and import it again.",
             });
@@ -1487,7 +1487,7 @@ public static partial class DrawingSketch
             }
         }
 
-        static string Places(List<P2> at) => string.Join(", ", at.Take(3).Select(p => $"({N(p.X)}, {N(p.Y)})")) +
+        static string Places(List<P2> at) => string.Join(", ", at.Take(3).Select(p => $"({At(p.X)}, {At(p.Y)}) mm")) +
                                              (at.Count > 3 ? Invariant($" and {at.Count - 3:N0} more places") : "");
         if (asFaces.Count > 0)
         {
@@ -2042,4 +2042,7 @@ public static partial class DrawingSketch
 
     /// <summary>A number in invariant culture, for messages.</summary>
     internal static string N(double x) => x.ToString("0.######", CultureInfo.InvariantCulture);
+
+    // The same in a message: with its length, for the document's unit.
+    private static string At(double x) => InWords.Figure(x, N(x), 6);
 }

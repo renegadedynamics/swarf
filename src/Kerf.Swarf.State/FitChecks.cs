@@ -998,7 +998,7 @@ public static class FitChecks
             if (c > f)
             {
                 var format = "0." + new string('#', places);
-                return (f.ToString(format, CultureInfo.InvariantCulture), c.ToString(format, CultureInfo.InvariantCulture));
+                return (InWords.Figure(found, f.ToString(format, CultureInfo.InvariantCulture), places, up: true), InWords.Figure(claimed, c.ToString(format, CultureInfo.InvariantCulture), places, up: false));
             }
         }
 
@@ -1698,8 +1698,8 @@ public static class FitChecks
     }
 
     /// <summary>The least gap as a line that a figure said is under: rounded up in another unit, to the places <see cref="Closer"/>
-    /// and <see cref="Under"/> may cut theirs down to, so that figure reads under it there too.</summary>
-    public static string Line(double gap) => InWords.Figure(gap, InWords.Plain(Mm(gap)), 4, up: true);
+    /// and <see cref="Under"/> may cut theirs down to, so that figure reads under it there too; the largest least gap cut down, as its limit is said.</summary>
+    public static string Line(double gap) => gap == Printer.MostGap ? Printer.MostGapSaid : InWords.Figure(gap, InWords.Plain(Mm(gap)), 4, up: true);
 
     /// <summary>The least a pair may be apart, under the line it is too near (the least gap, or a figure found), with as
     /// many places as it takes to tell it from that line.</summary>
@@ -1753,7 +1753,7 @@ public static class FitChecks
     // A number written as rounded, without a fixed count of places (NumberValue.Format keeps four, which made 1.6e-5 nought).
     private static string Figure(double value) => value.ToString("0.###############", CultureInfo.InvariantCulture);
 
-    private static string Place(Vector3 p) => InWords.Alone($"({Mm(p.X)}, {Mm(p.Y)}, {Mm(p.Z)})");
+    private static string Place(Vector3 p) => $"({Mm(p.X)}, {Mm(p.Y)}, {Mm(p.Z)}) mm";
 
     /// <summary>
     /// The report as the command line and the assistants say it: what was checked and against what least gap, each pair

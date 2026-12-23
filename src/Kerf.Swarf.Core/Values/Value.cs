@@ -628,7 +628,7 @@ public sealed record ErrorValue(string Code, string Message) : Value
 
     // As given, its lengths carried (InWords).
     private readonly string _message = InWords.Checked(Message);
-    private readonly string? _try;
+    private readonly string? _try, _detail;
 
     public override ValueKind Kind => ValueKind.Error;
     public override string Summary => Message;
@@ -649,7 +649,7 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// <summary>The error with its words in a document's unit, and Kerf's said to be in millimetres where that isn't it.</summary>
     public ErrorValue In(NumberUnit unit) => unit == NumberUnit.Millimetre ? this : this with
     {
-        Message = InWords.In(_message, unit), Try = InWords.In(_try, unit), Detail = InWords.Kerfs(Detail, unit),
+        Message = InWords.In(_message, unit), Try = InWords.In(_try, unit), Detail = InWords.Detail(_detail, unit),
         Where = [.. Where.Select(p => p.In(unit))], Warnings = [.. Warnings.Select(w => w.In(unit))],
     };
 
@@ -657,7 +657,10 @@ public sealed record ErrorValue(string Code, string Message) : Value
     public IReadOnlyList<Place> Where { get; init; } = [];
 
     /// <summary>The kernel's own words, shown under the message, never in its place; null for Swarf's own errors.</summary>
-    public string? Detail { get; init => field = InWords.Plain(value); }
+    public string? Detail { get => InWords.Plain(_detail); init => _detail = value; }
+
+    /// <summary>The detail as given: whether it is Kerf's words, and its lengths where it isn't (<see cref="InWords.NotKerfs"/>).</summary>
+    public string? CarryingDetail => _detail;
 
     /// <summary>
     /// The node whose failure is the root: on a node that failed itself, that node; on a "not run", the node at the
@@ -798,7 +801,7 @@ public sealed record Notice(string Code, string Message)
 {
     // As given, their lengths carried (InWords).
     private readonly string _message = InWords.Checked(Message);
-    private readonly string? _try, _carriedAs, _carriedTry, _own;
+    private readonly string? _try, _detail, _carriedAs, _carriedTry, _own;
 
     /// <summary>What may not be what was meant, in Swarf's words, its lengths in millimetres: <see cref="In"/> gives them in
     /// a document's unit, and words made from these are made from <see cref="Carrying"/>.</summary>
@@ -814,7 +817,7 @@ public sealed record Notice(string Code, string Message)
     /// <summary>The warning with its words in a document's unit, and Kerf's said to be in millimetres where that isn't it.</summary>
     public Notice In(NumberUnit unit) => unit == NumberUnit.Millimetre ? this : this with
     {
-        Message = InWords.In(_message, unit), Try = InWords.In(_try, unit), Detail = InWords.Kerfs(Detail, unit),
+        Message = InWords.In(_message, unit), Try = InWords.In(_try, unit), Detail = InWords.Detail(_detail, unit),
         Own = InWords.In(_own, unit), CarriedAs = InWords.In(_carriedAs, unit), CarriedTry = InWords.In(_carriedTry, unit),
         Where = [.. Where.Select(p => p.In(unit))],
     };
@@ -831,7 +834,10 @@ public sealed record Notice(string Code, string Message)
     public IReadOnlyList<Place> Where { get; init; } = [];
 
     /// <summary>The kernel's own words, where the warning is Kerf's.</summary>
-    public string? Detail { get; init => field = InWords.Plain(value); }
+    public string? Detail { get => InWords.Plain(_detail); init => _detail = value; }
+
+    /// <summary>The detail as given: whether it is Kerf's words, and its lengths where it isn't (<see cref="InWords.NotKerfs"/>).</summary>
+    public string? CarryingDetail => _detail;
 
     /// <summary>How many times it was raised: a warning Kerf repeats is one notice, counted, not several.</summary>
     public int Count { get; init; } = 1;

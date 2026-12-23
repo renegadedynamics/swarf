@@ -212,7 +212,7 @@ public static class AssemblyExport
                     case ErrorValue error:
                         throw new ShapeExportException($"{target.What} can't be written as {(format == ShapeFormat.Brep ? "BREP" : "STEP")}. {error.Carrying.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
                         {
-                            Try = $"Suppress that part, or mend the mesh. {error.Carrying.Try}".Trim(), Detail = error.Detail,
+                            Try = $"Suppress that part, or mend the mesh. {error.Carrying.Try}".Trim(), Detail = error.CarryingDetail,
                         };
                     default:
                         throw new InvalidOperationException("A mesh is taken as a solid or refused.");

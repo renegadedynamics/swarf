@@ -56,13 +56,12 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
     /// <summary>Whether the Offset tool rounds the corners the offset opens, rather than meeting them sharp.</summary>
     public bool RoundCorners { get; init; }
 
-    /// <summary>What to do next, in words, for the view's hint.</summary>
+    /// <summary>What to do next, in words, its length in millimetres.</summary>
     public string Hint => InWords.Plain(Hinted);
 
-    /// <summary>The same with its length in the document's unit.</summary>
-    public string HintIn(NumberUnit unit) => InWords.In(Hinted, unit);
-
-    private string Hinted => (Tool, Clicks.Count) switch
+    /// <summary>The same as given, its length carried (<see cref="InWords"/>): for the view's hint, which says it in the
+    /// document's unit.</summary>
+    public string Hinted => (Tool, Clicks.Count) switch
     {
         (SketchTool.Select, _) when Selected.Count > 0 => "Choose a constraint or dimension for what's selected, or press Delete. Shift adds to the selection.",
         (SketchTool.Select, _) => "Click lines, circles, arcs and points to select them; near a line's end selects the end.",

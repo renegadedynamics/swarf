@@ -395,8 +395,8 @@ public static partial class BuiltIn
                                                   "can't turn a side that touches its axis where that side is a free-form curve (an ellipse's or a " +
                                                   "spline's), though it turns a line or an arc touching it.")
         {
-            Try = "Move the sketch a little off the axis (a hundredth of a millimetre is enough), or draw the part of it that meets the axis " +
-                  "with a line or an arc.",
+            Try = InWords.Fixed("Move the sketch a little off the axis (0.01 mm is enough), or draw the part of it that meets the axis " +
+                                "with a line or an arc."),
             Detail = ErrorValue.From(revolved).Message,
         };
     }

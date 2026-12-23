@@ -849,7 +849,7 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(k.Area)}"));
                 // An empty sketch (D11) has no size to give: nothing is drawn in it yet.
                 // Its faces are flat, which Kerf always bounds; were one not (C32), the size is said unknown.
-                _properties.Children.Add(Property("Size", Boxes.Of(k) is var boxed && boxed.Known is not { } b ? $"unknown: {boxed.Said}"
+                _properties.Children.Add(Property("Size", Boxes.Of(k) is var boxed && boxed.Known is not { } b ? $"unknown: {InWords.In(boxed.Said, S.Graph.Settings)}"
                                                       : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(boxed, S.Graph.Settings)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
@@ -1089,7 +1089,7 @@ public sealed partial class Inspector : UserControl
     {
         if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
         {
-            await clipboard.SetTextAsync(text);
+            await clipboard.SetTextAsync(InWords.Shown(text));
         }
     }
 

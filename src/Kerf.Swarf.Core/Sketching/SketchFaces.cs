@@ -582,7 +582,7 @@ public static class SketchFaces
     private static string Length(double x) => /*<*/Values.InWords.Figure(x, /*>*/x.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)/*<*/)/*>*/;
 
     private static string Place(double x, double y) =>
-        "(" + /*<*/Values.InWords.Length(x, /*>*/(Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/ + ", " +
-        /*<*/Values.InWords.Length(y, /*>*/(Math.Round(y, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/ + ")";
+        "(" + /*<*/Values.InWords.Figure(x, /*>*/(Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/ + ", " +
+        /*<*/Values.InWords.Figure(y, /*>*/(Math.Round(y, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/ + ") mm";
     // </exported>
 }

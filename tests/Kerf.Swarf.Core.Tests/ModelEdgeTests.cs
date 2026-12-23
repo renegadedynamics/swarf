@@ -1223,7 +1223,7 @@ public sealed class ModelEdgeTests
         Near(-2.5, 0, 10, At(results[sketch.Id], "rib", "end"));
         var said = Assert.Single(results[sketch.Id].Warnings);
         Assert.Equal(ConstrainedSketches.FollowFlipped, said.Code);
-        Assert.Equal("rib now runs the other way from how it was drawn, its start, at (2.5, 0), to the right of its end, at (-2.5, 0): its length went through " +
+        Assert.Equal("rib now runs the other way from how it was drawn, its start, at (2.5, 0) mm, to the right of its end, at (-2.5, 0) mm: its length went through " +
                      "nothing as the sketch followed its model edges.", said.Message);
         Assert.Contains(said.Where, w => w.Description == "rib");
         Solved("rib run the other way", results, sketch, 88);
@@ -1244,10 +1244,10 @@ public sealed class ModelEdgeTests
         Near(2, -10, 10, At(results[sketch.Id], "b", "start"));
         Near(-2, -10, 10, At(results[sketch.Id], "b", "end"));
         var said = results[sketch.Id].Warnings.Where(w => w.Code == ConstrainedSketches.FollowFlipped).Select(w => w.Message).ToList();
-        Assert.Contains("b now runs the other way from how it was drawn, its start, at (2, -10), to the right of its end, at (-2, -10): its length went through " +
+        Assert.Contains("b now runs the other way from how it was drawn, its start, at (2, -10) mm, to the right of its end, at (-2, -10) mm: its length went through " +
                         "nothing as the sketch followed its model edges.", said);
         Assert.Contains(said, m => m.StartsWith("t now runs the other way from how it was drawn", StringComparison.Ordinal));
-        Assert.Contains(said, m => m.StartsWith("The corner where b and r meet, at (-2, -10), now turns the other way", StringComparison.Ordinal));
+        Assert.Contains(said, m => m.StartsWith("The corner where b and r meet, at (-2, -10) mm, now turns the other way", StringComparison.Ordinal));
         Assert.Equal(6, said.Count);
         Solved("rectangle turned inside out", results, sketch, 85);
 
@@ -1277,7 +1277,7 @@ public sealed class ModelEdgeTests
         var stored = Redrawn(graph.Nodes[3], await Results(graph));
         var past = await Results(Linked(graph.Nodes[0], graph.Nodes[1], graph.Nodes[2].WithArgument("by", Vector(-60, 0, 0)), stored));
         Near(-75, 0, 10, At(past[stored.Id], "rib", "end"));
-        Assert.StartsWith("rib now runs the other way from how it was drawn, its start, at (35, 0), to the right of its end, at (-75, 0)",
+        Assert.StartsWith("rib now runs the other way from how it was drawn, its start, at (35, 0) mm, to the right of its end, at (-75, 0) mm",
             Assert.Single(past[stored.Id].Warnings, w => w.Code == ConstrainedSketches.FollowFlipped).Message, StringComparison.Ordinal);
 
         var touching = await Results(Linked(graph.Nodes[0], graph.Nodes[1], graph.Nodes[2].WithArgument("by", Vector(50, 0, 0)), stored));

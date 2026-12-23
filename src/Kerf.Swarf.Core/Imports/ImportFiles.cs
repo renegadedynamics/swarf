@@ -562,7 +562,7 @@ public sealed class ImportException(string code, string message, string? tryThis
 
     /// <summary>The same with its words in a document's unit.</summary>
     public ImportException In(Values.NumberUnit unit) => unit == Values.NumberUnit.Millimetre ? this :
-        new(Code, Values.InWords.In(message, unit), Values.InWords.In(tryThis, unit)) { Detail = Values.InWords.Kerfs(Detail, unit) };
+        new(Code, Values.InWords.In(message, unit), Values.InWords.In(tryThis, unit)) { Detail = Values.InWords.Detail(Detail, unit) };
 
     /// <summary>Swarf's own words for why (the message: never a parser's, which no import passes on).</summary>
     public string Words => Message;

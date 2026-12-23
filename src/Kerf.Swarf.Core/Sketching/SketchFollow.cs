@@ -1164,7 +1164,7 @@ public static class SketchFollow
                 return new Trouble(Flipped, $"{id} closed to nothing as the sketch followed its model edges and has opened again" +
                     $"{(mx * dx + my * dy < 0 ? ", the other way round" : "")}: it now runs from {At(a.Start)} to {At(a.End)} about {At(a.Center)}", [id]);
             case (SketchCircle c, _):
-                return new Trouble(Flipped, $"{id}'s radius went through nothing as the sketch followed its model edges: it is now {/*<*/Values.InWords.Alone(/*>*/Mm(c.Radius)/*<*/)/*>*/} about {At(c.Center)}", [id]);
+                return new Trouble(Flipped, $"{id}'s radius went through nothing as the sketch followed its model edges: it is now {Mm(c.Radius)} mm about {At(c.Center)}", [id]);
             default:
                 return null;
         }
@@ -2107,7 +2107,7 @@ public static class SketchFollow
     private static string Degrees(double degrees) => (System.Math.Round(degrees, 2) + 0.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     // A point in words, in the sketch's own coordinates.
-    private static string At(Point2D p) => $"({/*<*/Values.InWords.Alone(/*>*/Mm(p.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/Mm(p.Y)/*<*/)/*>*/})";
+    private static string At(Point2D p) => $"({Mm(p.X)}, {Mm(p.Y)}) mm";
 
     private static double Apart(Point2D a, Point2D b) => System.Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
 

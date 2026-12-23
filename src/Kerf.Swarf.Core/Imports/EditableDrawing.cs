@@ -363,7 +363,7 @@ public static class EditableDrawing
                 Invariant($"{name} can't be made editable: its faces are what its fill rule paints of filled shapes that overlap, {outlined:N0} ") +
                 "faces that meet only at points or along their edges round a middle left unpainted, a hole that no closed outline of its own bounds. A sketch can't hold that.")
             {
-                Detail = string.Join(" ", reasons),
+                Detail = InWords.NotKerfs(string.Join(" ", reasons)),
                 Try = "Keep it fixed to its file, and draw what you want to change in a sketch of your own over it; or, in the program that made it, " +
                       "make the shapes into one path with its holes (Path, Union or Combine), and import it again.",
             });
@@ -923,7 +923,7 @@ public static class EditableDrawing
         var (input, problem, _) = SketchInput.Of(sketch);
         if (input is null)
         {
-            return (null, Differs("couldn't be read", problem), null);
+            return (null, Differs("couldn't be read", InWords.NotKerfs(problem)), null);
         }
 
         var solved = ConstrainedSketches.Solve(input, new Dictionary<string, Value>(), closedPaths);
@@ -936,7 +936,7 @@ public static class EditableDrawing
 
         if (solved.Result is ErrorValue || solved.Solution is not { } solution || solved.Failed)
         {
-            return (null, Differs("couldn't be solved", (solved.Result as ErrorValue)?.Carrying.Message), null);
+            return (null, Differs("couldn't be solved", InWords.NotKerfs((solved.Result as ErrorValue)?.Carrying.Message)), null);
         }
 
         // Held twice, or held against itself: what Make editable adds must leave nothing of the kind.

@@ -155,7 +155,7 @@ public static class Holes
     public static double ThroughDepth(Part shape) => Boxes.Enclosure(shape).Holding.Diagonal + 1;
 
     private static string Describe(Point3D p) =>
-        Values.InWords.Alone($"({N(p.X)}, {N(p.Y)}, {N(p.Z)})");
+        $"({N(p.X)}, {N(p.Y)}, {N(p.Z)}) mm";
 
     private static string N(double x) => Values.InWords.Figure(x, Values.NumberValue.Format(x), 4);
 

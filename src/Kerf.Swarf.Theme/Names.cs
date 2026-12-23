@@ -599,10 +599,13 @@ public sealed class Announcer : Control
     /// <summary>Raised with each thing said and whether it was urgent, for the tests and the log of what was heard.</summary>
     public event Action<string, bool>? Announced;
 
+    /// <summary>What reads words last before they are said (the app's: a length in them no one wrote in a unit), or null.</summary>
+    public static Func<string, string>? Reads { get; set; }
+
     /// <summary>Says <paramref name="words"/>, unless they are polite and repeat what was just said.</summary>
     public void Say(string words, bool urgent = false)
     {
-        words = words.Trim();
+        words = (Reads?.Invoke(words) ?? words).Trim();
         if (words.Length == 0 || !urgent && words == Said && !_actedSince)
         {
             return;

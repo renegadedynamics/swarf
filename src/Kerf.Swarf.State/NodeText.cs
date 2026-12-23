@@ -389,11 +389,19 @@ public static class NodeText
     // A vector written in as three numbers, as the value it is, to compare with a default.
     private static Argument Plain(Argument argument) => argument is Call c && Literals.IsVector(c) && Literals.Value(c) is { } value ? new Literal(value) : argument;
 
+    // A place in a sketch: bare in millimetres, as a drawing has it, and in any other unit with it, so its figures are never
+    // taken for the drawing's.
+    private static string InSketch(VectorValue v, NumberUnit unit, bool rounded = false)
+    {
+        string N(double mm) => rounded ? Round(unit.FromValue(mm)) : NumberValue.Format(unit.FromValue(mm));
+        return $"({N(v.X)}, {N(v.Y)}){(unit == NumberUnit.Millimetre ? "" : unit.Written)}";
+    }
+
     // A sketch's geometry, constraint or dimension node as it reads: "Line: (0, 0) to (40, 0)", "Coincident: bottom.end,
     // right.start", "Length: bottom = width", "Length: right (driven)".
     private static string SketchPart(Graph graph, Registry registry, Node node, Operation op)
     {
-        static string P(Argument? a) => a is Literal { Value: VectorValue v } ? $"({NumberValue.Format(v.X)}, {NumberValue.Format(v.Y)})" : "?";
+        string P(Argument? a) => a is Literal { Value: VectorValue v } ? InSketch(v, graph.Settings.Length) : "?";
         string A(string name) => node.Arguments.TryGetValue(name, out var a) ? Argument(graph, registry, node.Id, a) : "?";
         var kind = Core.Sketching.SketchNodes.KindOf(op.Id);
         var construction = node.Arguments.GetValueOrDefault("construction") is Literal { Value: BooleanValue { Boolean: true } } ? ", construction" : "";
@@ -443,7 +451,7 @@ public static class NodeText
             ("circle", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r => $"radius {L(r.Number)}",
             ("arc", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r && o.Named.GetValueOrDefault("angle") is NumberValue w =>
                 $"radius {L(r.Number)}, {Round(w.Number)}°",
-            ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => $"({Round(unit.FromValue(v.X))}, {Round(unit.FromValue(v.Y))})",
+            ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => InSketch(v, unit, rounded: true),
             ("ellipse", GroupValue o) when o.Named.GetValueOrDefault("major_radius") is NumberValue a && o.Named.GetValueOrDefault("minor_radius") is NumberValue b =>
                 $"radii {L(a.Number)} and {L(b.Number)}",
             ("spline", GroupValue o) => $"{o.Named.Count(p => p.Value is VectorValue)} control points",

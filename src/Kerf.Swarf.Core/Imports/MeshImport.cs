@@ -403,7 +403,8 @@ public static class MeshImport
                 Invariant($"{name} has a corner{where} more than {Kerf.Exchange.Stl.MaxCoordinate:N0} {unit} ({Kerf.Exchange.Stl.MaxCoordinate * millimetres / 1e6:N0} km) from the origin, so it can't be imported."))
             {
                 Try = "Check its unit, and export it again from the program that made it.",
-                Detail = ErrorValue.Words(error!.Message),
+                // Kerf's words, but the corner's own figures: in the file's unit, as Kerf reads it before it is converted.
+                Detail = InWords.NotKerfs(ErrorValue.Words(error!.Message)),
             },
             _ => new ErrorValue("swarf.import-stl-unreadable", $"{name} isn't an STL file Swarf can read, or holds no triangles.")
             {

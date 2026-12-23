@@ -250,9 +250,9 @@ public static class FaceRules
 
     private static Refused NoSide(Face face, string why)
     {
-        static string F(double x) => /*<*/Values.InWords.Length(x, /*>*/(System.Math.Abs(x) < 5e-5 ? 0 : x).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)/*<*/)/*>*/;
+        static string F(double x) => /*<*/Values.InWords.Figure(x, /*>*/(System.Math.Abs(x) < 5e-5 ? 0 : x).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)/*<*/)/*>*/;
         var c = face.Center();
-        return new Refused(ThickenNoSide, $"The face at ({F(c.X)}, {F(c.Y)}, {F(c.Z)}) has no side to thicken to: it {why}.",
+        return new Refused(ThickenNoSide, $"The face at ({F(c.X)}, {F(c.Y)}, {F(c.Z)}) mm has no side to thicken to: it {why}.",
             "Choose another way for Towards, leave that face out, or choose Out or In for the Direction.");
     }
     // </exported>
