@@ -13,7 +13,7 @@ solid of the faces that close round it. Use them together for a shape no other f
 You'll make a can 20 mm across and 20 mm tall, with a top that rises 5 mm in the middle.
 
 1. Add a **Cylinder**, its Diameter 20 mm and Height 20 mm, and name it `can`.
-2. Click the edge round its top and add a **Patch**. That's all a Patch needs: it fills the loop, flat.
+2. Click the edge round its top, and choose **Patch across them** in the panel that appears. That's all a Patch needs: it fills the loop, flat.
 3. Under **More options**, add a point to **Through points**: 0 mm, 0 mm, 25 mm. The patch rises to it.
 4. Add a **List** (under Structure) with three things in its block: the Patch, a **Faces** node that picks the can's round side, and
    a **Faces** node that picks its bottom.

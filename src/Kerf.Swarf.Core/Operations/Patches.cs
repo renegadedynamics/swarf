@@ -98,24 +98,8 @@ public static class Patches
             }
         }
 
-        // The finest patch Kerf can make comes nearest, but Kerf takes 15 s to enclose one that it takes 0.3 s for where it is
-        // coarser, so each finer one is made only where the one before isn't near enough.
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        global::Kerf.Result<Patch> Made(int degree, int segments) => Patch.Make(loop.Cast<IShape>(), new PatchOptions
-        {
-            TangentTo = [.. beside.Where((f, n) => !beside.Take(n).Any(g => g.IsSame(f)))], Points = [.. through],
-            Tolerance = NoLimit, AngularTolerance = Angle.FromDegrees(0.1), MaxDegree = degree, MaxSegments = segments,
-            Timeout = System.TimeSpan.FromSeconds(System.Math.Max(0.01, seconds - clock.Elapsed.TotalSeconds)),
-        });
-        var result = Made(8, 30);
-        foreach (var (degree, segments) in new[] { (12, 60), (16, 60), (25, 60) })
-        {
-            if (result.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" })
-            {
-                result = Made(degree, segments);
-            }
-        }
-
+        var tangent = beside.Where((f, n) => !beside.Take(n).Any(g => g.IsSame(f))).ToList();
+        var result = Near(loop, tangent, through, 0, System.Diagnostics.Stopwatch.StartNew(), seconds);
         if (!result.TryGetValue(out var patch))
         {
             if (result.Error is { Code.Value: "modeling.patch-not-closed" } open && Loose(loop) is var (gap, at, to))
@@ -189,6 +173,20 @@ public static class Patches
         var with = patch.Report.Edges.Where(e => e.TangentTo is not null).Sum(e => face.NormalAt(e.Boundary.PositionAt(0.5)).Dot(e.TangentTo!.Value.NormalAt(e.Boundary.PositionAt(0.5))));
         var turned = with != 0 ? with < 0 : way is { } n && !Up(n);
         return new Patched(Shell.Create([turned ? face.Reversed() : face]), patch.Report, System.Math.Max(rise, 0), said);
+    }
+
+    // The coarsest patch that is near enough. The finest Kerf can make comes nearest, but Kerf takes 15 s to enclose one that it takes
+    // 0.3 s for where it is coarser, so each finer one is made only where the one before was refused for how near it came.
+    private static global::Kerf.Result<Patch> Near(System.Collections.Generic.List<Edge> loop, System.Collections.Generic.List<Face> tangent, System.Collections.Generic.List<Point3D> through, int step, System.Diagnostics.Stopwatch clock, double seconds)
+    {
+        (int Degree, int Segments)[] fineness = [(8, 30), (12, 60), (16, 60), (25, 60)];
+        var made = Patch.Make(loop.Cast<IShape>(), new PatchOptions
+        {
+            TangentTo = [.. tangent], Points = [.. through], Tolerance = NoLimit, AngularTolerance = Angle.FromDegrees(0.1),
+            MaxDegree = fineness[step].Degree, MaxSegments = fineness[step].Segments,
+            Timeout = System.TimeSpan.FromSeconds(System.Math.Max(1e-6, seconds - clock.Elapsed.TotalSeconds)),
+        });
+        return step < fineness.Length - 1 && made.Error is { Code.Value: "modeling.patch-inexact" or "modeling.patch-not-tangent" } ? Near(loop, tangent, through, step + 1, clock, seconds) : made;
     }
 
     private static bool Up(Vector3D n) => System.Math.Abs(n.Z) > 1e-6 ? n.Z > 0 : System.Math.Abs(n.X) > 1e-6 ? n.X > 0 : n.Y >= 0;

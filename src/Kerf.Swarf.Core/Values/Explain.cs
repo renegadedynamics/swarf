@@ -377,8 +377,9 @@ public static class Explain
         new(["op.patch"], ["modeling.patch-region-ambiguous"], _ =>
             ("The loop lies on a ball, or another round shape, and which side of the loop to fill can't be told.",
              "Move the loop off the middle of the ball, or put a point under Through points on the side to fill.")),
-        new(["op.patch"], ["modeling.patch-timed-out"], c =>
-            ($"Kerf ran out of time{(c.Value("modeling.patch-timed-out", "limit") is { } limit ? $" ({(limit < 60 ? $"{limit:0} seconds" : $"{limit / 60:0} minutes")})" : "")} making the patch, so it was refused unfinished. Nothing was found wrong with it.",
+        // The time Kerf names is what was left for its last try, not what the maker chose, so it isn't said.
+        new(["op.patch"], ["modeling.patch-timed-out"], _ =>
+            ("Kerf ran out of time making the patch, so it was refused unfinished. Nothing was found wrong with it.",
              "Choose a longer Try for (under More options); or try again when the computer is quiet.")),
         new(["op.patch"], ["modeling.patch-failed", "construction.fill-*"], _ =>
             ("Kerf couldn't make a surface across this loop.", "Fill it in parts, each with four edges or fewer; and take out points that are close together.")),
