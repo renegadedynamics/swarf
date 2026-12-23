@@ -424,7 +424,8 @@ public static class ThickenedFaces
     // can't be told.
     private static bool? Crosses(Part slab) => Triangles(slab.Shape) is var (p, t) && MeshCheck.Crossings(p, t, System.Threading.CancellationToken.None) is { } count ? count > 0 : null;
 
-    private static (double[] P, int[] T)? Triangles(Shape shape)
+    /// <summary>A shape's triangles, its points made one; null where Kerf can't mesh it.</summary>
+    public static (double[] P, int[] T)? Triangles(Shape shape)
     {
         // Kerf's own tolerances come of the shape's box, so where that isn't known the mesh would be too coarse to tell by.
         if (!Boxes.Loose(shape).IsKnown)

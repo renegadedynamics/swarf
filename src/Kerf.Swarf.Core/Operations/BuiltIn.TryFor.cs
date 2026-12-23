@@ -19,7 +19,7 @@ public static partial class BuiltIn
         [(TryForUsual, "20 seconds", FeatureDepth.ShadowSeconds), ("2-minutes", "2 minutes", 120), ("10-minutes", "10 minutes", 600)];
 
     // What is timed ("Kerf may take to prove that …"), and the thing made ("loft"), as its help says them.
-    private static Parameter TryForInput(UsedWhen when, string timed, string made) =>
+    private static Parameter TryForInput(UsedWhen? when, string timed, string made) =>
         ChoiceOf(TryFor, "Try for", [.. TryForTimes.Select(t => new ChoiceOption(t.Key, t.Name))], TryForUsual) with
         {
             OnlyWhen = when, Tucked = true,

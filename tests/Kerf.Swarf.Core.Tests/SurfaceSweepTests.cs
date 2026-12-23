@@ -16,10 +16,11 @@ namespace Kerf.Swarf.Core.Tests;
 [Kerf.Swarf.Tests.RunsLong(45, "Every input there is, given a surface in the graph and in 90 programs compiled at once (22 December 2026).")]
 public sealed class SurfaceSweepTests(ITestOutputHelper output)
 {
-    // What takes a surface, and may: the two that work with one, the three that place one, and what only passes a value on, keeps it or counts it.
+    // What takes a surface, and may: those that work with one, the three that place one, and what only passes a value on, keeps it or counts it.
     private static readonly string[] Taking =
     [
         "op.split.plane", "op.thicken.faces", "op.move.shape", "op.rotate.shape", "op.mirror.shape",
+        "op.patch.edges", "op.patch.faces", "op.enclose.faces",
         "flow.if.from", "flow.repeat.from", "flow.switch.from", "flow.switch.value", "flow.until.from", "flow.while.from",
         "list.count.list", "list.push.item", "list.push.list", "value.is-error.value",
     ];

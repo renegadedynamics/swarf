@@ -364,6 +364,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.AlongAPath.cs", "AlongAPath", "Swarf's rules for a pattern along a path (C9): where it starts, where each copy goes.");
         }
 
+        // A Patch's and an Enclose's rules, before those they call: a face's triangles and a surface's boundary.
+        if (Calls("Patches."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Patches.cs", "Patches", "Swarf's rules for a patch and for faces that enclose a solid (C9): how close, which way it faces, and where a gap is.");
+        }
+
         // A Thicken's corners, which the node judges by the same code; it runs the solids' checks and the faces' rules, so it is written first.
         if (Calls("ThickenedFaces."))
         {
@@ -557,7 +563,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "Lofts", "Surfaces", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Lists", "Lofts", "Surfaces", "Patches", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -1394,10 +1400,10 @@ public static class CSharpExport
             s.Append(indent).Append(TypeOf(shape)).Append(' ').Append(_ids[node.Id]).Append(" = ").Append(expression).AppendLine(";");
         }
 
-        // Whether a list in the graph is made without an item that is off, and there is a loft to say so. Then every such list
+        // Whether a list in the graph is made without an item that is off, and there is a loft, a Patch or an Enclose to say so. Then every such list
         // is written with what it was made without (Lists), which goes with it wherever it is handed on, as it does in the graph; the
         // rest read as they did.
-        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation is "op.loft" or BuiltIn.SurfaceLoftId) &&
+        private bool Leaves => _leaves ??= _graph.EveryNode().Any(n => n.Operation is "op.loft" or BuiltIn.SurfaceLoftId or BuiltIn.PatchId or BuiltIn.EncloseId) &&
                                            _graph.EveryNode().Any(n => n.Operation == Operations.Flow.List && (n.Block("items")?.Nodes ?? []).Any(IsLeftOut));
 
         private bool? _leaves;
@@ -2370,7 +2376,7 @@ public static class CSharpExport
         }
 
         // Whether the program makes a surface at all: only then may a value it can't type before it runs be one.
-        private bool MakesSurfaces => _graph.EveryNode().Any(n => n.Operation == BuiltIn.SurfaceLoftId);
+        private bool MakesSurfaces => _graph.EveryNode().Any(n => n.Operation is BuiltIn.SurfaceLoftId or BuiltIn.PatchId);
 
         // A surface where none is taken has a code of its own, in the graph and here.
         private static string MismatchCode(Shape given) => given.Kind == ValueKind.Surface ? Parameter.SurfaceNotTaken : "swarf.wrong-argument";

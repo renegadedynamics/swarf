@@ -635,7 +635,7 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// result (C12; <see cref="Evaluation.Evaluator.ForgetRanOut"/>).</summary>
     public bool RanOutOfTime
     {
-        get => field || KerfValues.Any(v => v.Name == "time-limit");
+        get => field || KerfValues.Any(v => v.Name == "time-limit") || KerfCodes.Contains("modeling.patch-timed-out"); // a patch's says "limit"
         init;
     }
 

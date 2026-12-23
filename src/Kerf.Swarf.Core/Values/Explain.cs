@@ -31,7 +31,7 @@ public static class Explain
     private static readonly Dictionary<string, string> Nouns = new(StringComparer.Ordinal)
     {
         ["op.fillet"] = "fillet", ["op.chamfer"] = "chamfer", ["op.shell"] = "shell", ["op.draft"] = "draft",
-        ["op.loft"] = "loft", ["op.surface-loft"] = "surface", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion",
+        ["op.loft"] = "loft", ["op.surface-loft"] = "surface", ["op.patch"] = "patch", ["op.enclose"] = "solid", ["op.sweep"] = "sweep", ["op.extrude"] = "extrusion",
         ["op.revolve"] = "revolution", ["op.thicken"] = "thickening", ["op.join"] = "join",
         ["op.cut"] = "cut", ["op.intersect"] = "intersection", ["op.split"] = "split",
         ["op.hole"] = "hole", ["op.mirror"] = "mirror", ["op.pattern-line"] = "pattern", ["op.pattern-circle"] = "pattern", ["op.pattern-path"] = "pattern",
@@ -334,6 +334,64 @@ public static class Explain
         new(["op.draft"], ["modeling.draft-failed", "draft.*", "feature.*"], c =>
             ($"The draft can't tilt {Of(c.Where, c.Count("faces"), "face")} by {(c.Number("angle") is { } a ? $"{NumberValue.Format(a)}°" : "this angle")}{Unnamed(c.Where)}.",
              "Draft only flat faces and the sides of cylinders and cones, by a smaller angle, about a neutral plane that crosses them.")),
+
+        // A patch across a loop, and the faces that enclose a solid. An open loop, and faces that leave a gap, are Swarf's to say
+        // (Operations.Patches), as it finds where and how wide.
+        new(["op.patch"], ["modeling.patch-not-closed"], _ =>
+            ("The edges don't close into a loop.", "Pick every edge round the gap, so that each joins the next and they come back to where they start.")),
+        new(["op.patch"], ["modeling.patch-not-one-loop"], _ =>
+            ("The edges aren't one loop: three or more meet at a point, or some are left over once a loop has closed.",
+             "Pick only the edges round one gap. Where two solids touch, pick the edge of one of them, not both. A gap with an island in it can't be filled by one patch.")),
+        new(["op.patch"], ["modeling.patch-loop-crosses"], _ =>
+            ("The loop crosses or touches itself, so no one surface fills it.", "Move the edges apart, or fill each side of the crossing with a Patch of its own.")),
+        new(["op.patch"], ["modeling.patch-degenerate"], _ =>
+            ("The loop encloses next to nothing: its edges lie along one line, or on one another.", "Check that the edges go round a gap, not along one and back.")),
+        new(["op.patch"], ["modeling.patch-corner-overconstrained"], _ =>
+            ("The patch can't carry on the faces at a corner of the loop: they, or the edge beside them that is free, lean different ways there, and a surface leans one way at a point.",
+             "Carry on fewer of the faces, those that run smoothly into one another where they meet; round the corner between them; or set Beside the loop to Free.")),
+        new(["op.patch"], ["modeling.patch-tangent-face"], _ =>
+            ("The patch can't carry on the faces chosen: one of them has none of the loop's edges, or two of them share one.",
+             "Choose only faces beside the loop, one at each edge. An edge of a solid has a face each side of it: choose the one the patch is to run on from.")),
+        new(["op.patch"], ["modeling.patch-not-tangent"], c =>
+            (c.Value("modeling.patch-not-tangent", "angle") is > 135
+                ? "The patch would have to fold back over a face it is to carry on, as the face is inside the loop, not outside it."
+                : $"The patch can't carry on the faces without a crease{(c.Value("modeling.patch-not-tangent", "angle") is { } a ? $": it still meets one at {NumberValue.Format(Math.Round(a, 2))}°" : "")}. A patch can't stand square to its loop, as the top of a wall would need.",
+             c.Value("modeling.patch-not-tangent", "angle") is > 135 ? "Choose the face on the other side of the edge."
+                : "Set Beside the loop to Free; or give the walls a rounded or sloping top first, with a Fillet or a Chamfer, and carry on that.")),
+        new(["op.patch"], ["modeling.patch-point-outside"], c =>
+            ($"{PatchPoint(c, "modeling.patch-point-outside")} is outside the loop, so the patch can't pass through it.", "Move it inside the loop, or take it out.")),
+        new(["op.patch"], ["modeling.patch-inexact"], c =>
+            // Off a point by far more than it is held to, the point is the trouble; off its edges, the shape asked for.
+            c.Value("modeling.patch-inexact", "point") is not null
+                ? ($"The patch can't pass through {PatchPoint(c, "modeling.patch-inexact").ToLowerInvariant()}{Missed(c)}.",
+                   "Check that it is inside the loop, and not close beside another at a different height; or take it out.")
+                : ($"No patch comes near enough to the edges{Missed(c)}, so it was refused rather than shown as a fit.",
+                   TryInput(c, "points") is ListValue { Items.Count: > 0 }
+                       ? "Take a point out, or move them nearer the level of the edges. A loop with sharp corners takes only a slight rise: round its corners first, or fill it in parts."
+                       : "Fill it in parts, each with four edges or fewer; round its sharp corners; or make a Surface loft through curves across it.")),
+        new(["op.patch"], ["modeling.patch-folds"], _ =>
+            ("The patch folds over itself inside the loop, so it was refused.", "Fill the loop in parts, with an edge drawn across it between them; or hold it with a point under Through points.")),
+        new(["op.patch"], ["modeling.patch-unsettled"], _ =>
+            ("The loop doesn't settle one shape for the patch: a hair's difference in the edges would change it far more, so it was refused.",
+             "Take points out, or move them off the edges; or fill the loop in parts.")),
+        new(["op.patch"], ["modeling.patch-region-ambiguous"], _ =>
+            ("The loop lies on a ball, or another round shape, and which side of the loop to fill can't be told.",
+             "Move the loop off the middle of the ball, or put a point under Through points on the side to fill.")),
+        new(["op.patch"], ["modeling.patch-timed-out"], c =>
+            ($"Kerf ran out of time{(c.Value("modeling.patch-timed-out", "limit") is { } limit ? $" ({(limit < 60 ? $"{limit:0} seconds" : $"{limit / 60:0} minutes")})" : "")} making the patch, so it was refused unfinished. Nothing was found wrong with it.",
+             "Choose a longer Try for (under More options); or try again when the computer is quiet.")),
+        new(["op.patch"], ["modeling.patch-failed", "construction.fill-*"], _ =>
+            ("Kerf couldn't make a surface across this loop.", "Fill it in parts, each with four edges or fewer; and take out points that are close together.")),
+        new(["op.enclose"], ["modeling.enclose-not-manifold"], _ =>
+            ("Three or more of the faces meet along one edge, so they don't close round one solid.", "Take out the face that isn't part of the outside: one across the inside, or one given twice.")),
+        new(["op.enclose"], ["modeling.enclose-self-intersects"], _ =>
+            ("Two of the faces pass through one another away from their edges, so the solid would pass through itself, and it was refused.",
+             "Move or reshape one so that they meet only at their edges.")),
+        new(["op.enclose"], ["modeling.enclose-no-volume"], _ =>
+            ("The faces close, but there is next to nothing inside them.", "Check that two of them don't lie one on the other.")),
+        new(["op.enclose"], ["modeling.enclose-invalid"], _ =>
+            ("The faces don't close round one solid: they make more than one closed shape, side by side or one inside another, or a shape Kerf finds faulty.",
+             "Enclose each closed shape on its own, with a list of its own. For a hollow solid, enclose the outside and the inside, then Cut the inside from the outside.")),
 
         // A loft or sweep.
         // How a loft leaves its first section and arrives at its last (Kerf 0.12's SectionCondition), and its nose at a point.
@@ -1333,6 +1391,16 @@ public static class Explain
 
         return null;
     }
+
+    // Which of a patch's points Kerf means, counted from 1 as it counts them.
+    private static string PatchPoint(Case c, string code) => c.Value(code, "point") is { } n ? $"Point {NumberValue.Format(Math.Round(n))}" : "A point";
+
+    // How far off a patch was, and how near it has to be, where Kerf says.
+    private static string Missed(Case c) => c.Value("modeling.patch-inexact", "deviation") is { } off && c.Value("modeling.patch-inexact", "tolerance") is { } most
+        ? $": the nearest is {Small(off)} mm off, and it must be within {Small(most)} mm, a hundred-thousandth of the loop's size" : "";
+
+    // A figure to three places that count, however small.
+    private static string Small(double x) => x >= 1 ? NumberValue.Format(Math.Round(x, 2)) : x.ToString(x < 1e-5 ? "0.#######" : "0.#####", CultureInfo.InvariantCulture);
 
     // Joining corners at names, where that could be what untwists a loft: two neighbouring sections with corners to name. Where
     // it joins at names already, what they are on is the thing to check.

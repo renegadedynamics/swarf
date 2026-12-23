@@ -1,0 +1,182 @@
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
+
+namespace Kerf.Swarf.Core.Operations;
+
+/// <summary>Patch, a surface across a loop of edges, and Enclose, a solid of the faces round it (docs/kerf-features.md, step 14).</summary>
+public static partial class BuiltIn
+{
+    public const string PatchId = "op.patch";
+
+    public const string EncloseId = "op.enclose";
+
+    // A patch's join to what is beside it, in the words a loft's ends have.
+    private static ChoiceOption[] PatchBesides => [new(FreeEnd, "Free"), new(TangentEnd, "Carry on faces")];
+
+    private static ValueKind[] AcrossEdges => [ValueKind.Sketch, ValueKind.Curve, ValueKind.Surface, ValueKind.List];
+
+    /// <summary>
+    /// A surface filling a loop of edges: Kerf's Patch. The edges alone are enough. How close it must come is Swarf's, by the
+    /// loop's size, never an input: a maker could only loosen it, and what is loosened no longer closes.
+    /// </summary>
+    private static Operation Patch() => new()
+    {
+        Id = PatchId, DisplayName = "Patch", Category = "Features", Icon = "layers", NameStem = "patch",
+        Documentation = "A surface, with no thickness, across a closed loop of edges: a cover over an opening, or the missing face between others. It can carry on the " +
+                        "faces beside it with no crease, and pass through points. It lies on its edges to within a hundred-thousandth of the loop's size, and the " +
+                        "node says how close it came. Enclose it with other faces to make a solid, Thicken it, or Split a solid along it.",
+        Parameters =
+        [
+            new Parameter("edges", "Edges", ValueKind.Edges)
+            {
+                AlsoAccepts = AcrossEdges, Verb = "fill", Picking = "all round the gap to fill",
+                Documentation = "The edges round it, joining end to end and coming back to where they start, picked in any order; or a sketch, a closed curve, or a " +
+                                "surface, for its open edge. For a loop across several solids, a List with the edges of each.",
+                WhenMissing = "Choose A selector for the Patch's Edges, then click every edge round the gap.",
+            },
+            ChoiceOf("beside", "Beside the loop", PatchBesides, FreeEnd) with
+            {
+                Documentation = "How it meets what is beside it. Free: as the edges alone shape it. Carry on faces: running on from the faces beside the loop, with no " +
+                                "crease along the edges they share with it. It can't stand square to its own loop, so it can't carry on a box's or a cylinder's walls.",
+            },
+            new Parameter("faces", "Faces", ValueKind.Faces)
+            {
+                AlsoAccepts = [ValueKind.Surface, ValueKind.List], OnlyWhen = new UsedWhen("beside", [TangentEnd]), Picking = "the patch carries on",
+                Documentation = "The faces it carries on, outside the loop, each with an edge of it: picked on a solid, or a surface; or a List of these. Along edges " +
+                                "that are on none of them it is free, and the node says along how many it carries on.",
+                WhenMissing = "Choose A selector for the Patch's Faces, then click the faces beside the loop, outside it, which the patch is to carry on.",
+            },
+            new Parameter("points", "Through points", ValueKind.List)
+            {
+                Item = new Parameter("point", "Point", ValueKind.Vector), Optional = true, Tucked = true, NotGiven = "not given: none",
+                Documentation = "Points inside the loop that it passes through, to raise it or hold it in: each three lengths, or a node that gives a point; or a list of " +
+                                "points a loop makes. A loop with sharp corners can often take only a slight rise: round its corners first.",
+            },
+            TryForInput(null, "Kerf may take over the surface", "a patch"),
+        ],
+        Output = ValueKind.Surface,
+        Chain = Chain.Leads("edges", carriesOn: null),
+        Evaluate = i =>
+        {
+            try
+            {
+                var made = Patches.Filled(Plain(i["edges"]), i.Given("faces") ? Plain(i["faces"]) : null, i.Given("points") ? PointsGiven(i["points"]) : null, TryForSeconds(i));
+                var said = made.Said.Select(s => new Notice(s.Code, s.Said) { Try = s.Try });
+                var surface = SurfaceValue.From(made.Shell);
+                return surface with { Figures = PatchFigures(made), Warnings = [.. surface.Warnings, .. said, .. OffIn(i, "edges", "edges", "patch"), .. OffIn(i, "faces", "faces to carry on", "patch")] };
+            }
+            catch (Refused refused)
+            {
+                return refused.Code == "swarf.patch-no-faces" ? RefusedAt(refused, "faces") : refused.Code == "swarf.patch-point-twice" ? RefusedAt(refused, "points") : Refusal(refused);
+            }
+        },
+        Export = e =>
+        {
+            var more = new List<string>();
+            foreach (var (name, given) in new[] { ("faces", e.Given("faces")), ("points", e.Given("points")) }.Where(x => x.Item2))
+            {
+                more.Add($"{name}: {e[name]}");
+            }
+
+            if (TryForSeconds(e) is { } seconds)
+            {
+                more.Add($"seconds: {seconds}");
+            }
+
+            foreach (var name in new[] { "edges", "faces" }.Where(e.Given))
+            {
+                if (e.Kind(name) is ValueKind.List or ValueKind.Any && e.LeftOut(name) is { } off)
+                {
+                    more.Add($"{name}Off: {off}");
+                }
+            }
+
+            return $"Patches.Patching({e["edges"]}{string.Concat(more.Select(m => $", {m}"))})";
+        },
+    };
+
+    // What a patch did, in what a maker can act on: how near it is to its edges, what it carries on, the points, and how far it rises.
+    private static List<Figure> PatchFigures(Patches.Patched made)
+    {
+        static NumberValue Length(double mm) => new(mm < 1e-7 ? 0 : mm, Dimension.Length);
+        var report = made.Report;
+        var figures = new List<Figure>
+        {
+            report.Construction == PatchConstruction.Plane ? new Figure("Shape", "flat")
+                : made.Rise < 1e-6 ? new Figure("Shape", "curved, not rising past its edges")
+                : new Figure("Shape", "curved, rising about {0} past its edges", Length(Math.Round(made.Rise, 2) is > 0 and var rise ? rise : made.Rise)),
+            report.Deviation < 1e-7 ? new Figure("Off its edges", "nothing: it lies on them") : report.Deviation < 1e-4 ? new Figure("Off its edges", "less than {0}", new NumberValue(1e-4, Dimension.Length))
+                : new Figure("Off its edges", "as much as {0}", Length(Math.Ceiling(report.Deviation * 1e4) / 1e4)),
+        };
+        if (report.TangentAngle is { } angle)
+        {
+            var (along, all) = (report.Edges.Count(e => e.TangentTo is not null), report.Edges.Length);
+            var how = along == all ? (all == 1 ? "all round" : $"along all {all} edges") : $"along {along} of its {all} edges";
+            figures.Add(angle.Degrees < 0.001 ? new Figure("Carries on", $"the faces beside it, {how}") : new Figure("Carries on", $"the faces beside it, {how}, to within {{0}}", new NumberValue(Math.Ceiling(angle.Degrees * 1e3) / 1e3, Dimension.Angle)));
+        }
+
+        if (report.PointDeviations.Length > 0)
+        {
+            var off = report.PointDeviations.Max();
+            figures.Add(off < 1e-4 ? new Figure("Off its points", "less than {0}", new NumberValue(1e-4, Dimension.Length)) : new Figure("Off its points", "as much as {0}", Length(Math.Ceiling(off * 1e4) / 1e4)));
+        }
+
+        return figures;
+    }
+
+    // A value as the shared rules take one: Kerf's shapes, and a list of them.
+    private static object Plain(Value value) => value switch
+    {
+        EdgesValue e => e.Edges,
+        FacesValue f => f.Faces,
+        SketchValue s => s.Sketch,
+        CurveValue c => c.Segments,
+        SurfaceValue s => s.Shown,
+        PartValue p => p.Part,
+        ListValue l => l.Items.Select(Plain).ToList(),
+        _ => value,
+    };
+
+    private static IEnumerable<Notice> OffIn(Inputs i, string input, string said, string made) =>
+        i.Given(input) && i[input] is ListValue list && Patches.ItemsOff(said, list.LeftOut, made) is { } words
+            ? [new Notice(made == "patch" ? "swarf.patch-item-off" : "swarf.enclose-item-off", words) { Try = "If that isn't meant, turn it on again; if it is, take it out of the list." }] : [];
+
+    /// <summary>
+    /// The solid that faces close round: Kerf's Enclose, which sews faces of any surface, each edge on two of them. What
+    /// keeps them from closing is an error saying where and how wide, never a solid with a hole in it.
+    /// </summary>
+    private static Operation Enclose() => new()
+    {
+        Id = EncloseId, DisplayName = "Enclose", Category = "Features", Icon = "package", NameStem = "enclosed",
+        Documentation = "A solid from the faces that close round it: patches and other surfaces, sketches of closed shapes, and faces picked on solids. They must meet edge " +
+                        "to edge all round; a gap is an error saying where it is and how wide. Which way each faces doesn't matter. A new solid, or joined to the target, cut " +
+                        "from it or intersected with it.",
+        Parameters =
+        [
+            new Parameter("faces", "Faces", ValueKind.List)
+            {
+                AlsoAccepts = [ValueKind.Surface, ValueKind.Faces],
+                Documentation = "The faces that close round the solid, in any order: a List of surfaces, sketches of closed shapes, and faces picked on a solid. For a solid's own " +
+                                "faces, pick them; a solid itself is refused.",
+                WhenMissing = "Add a List (under Structure) above the Enclose and put the faces that close round the solid in its block: Patches, sketches, faces picked on a " +
+                              "solid. Then choose the List as the Enclose's Faces in the inspector.",
+            },
+            .. Combining("solid"),
+        ],
+        Output = ValueKind.Part,
+        Chain = Chain.Leads("faces", carriesOn: null).OrCarriesOn("target"),
+        Evaluate = i =>
+        {
+            try
+            {
+                var made = Combined(i, "solid", Patches.Enclosed(Plain(i["faces"])));
+                return made is ErrorValue ? made : made with { Warnings = [.. made.Warnings, .. OffIn(i, "faces", "faces", "solid")] };
+            }
+            catch (Refused refused)
+            {
+                return Refusal(refused);
+            }
+        },
+        Export = e => Combined(e, "solid", $"Patches.Enclosing({e["faces"]}{(e.Kind("faces") is ValueKind.List or ValueKind.Any && e.LeftOut("faces") is { } off ? $", facesOff: {off}" : "")})"),
+    };
+}
