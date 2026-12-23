@@ -546,6 +546,12 @@ public sealed class FileCompatibilityTests
                 s = Commands.AddNode(s, registry, Flow.Assembly); // a part goes only in one, and is added with it selected
             }
 
+            if (op.Id == BuiltIn.BillId)
+            {
+                // It counts an assembly's parts, so there is one, of a box.
+                s = Commands.AddNode(Commands.AddNode(Commands.AddNode(s, registry, "part.box"), registry, Flow.Assembly), registry, Flow.Part);
+            }
+
             s = Commands.AddNode(s, registry, op.Id);
             Assert.True(s.Refusal is null, $"{op.Id}: {s.Refusal}"); // a refused add would keep a file without it
             await Save(folder, held, Path.Combine("operations", op.Id), s.Graph);
@@ -2890,6 +2896,10 @@ public sealed class FileCompatibilityTests
                     r["grounded"] = a.Parts.FirstOrDefault(p => p.Node == a.Grounded)?.Name ?? "";
                     r["volumes"] = a.Parts.Select(p => p.Placed.Placed is PartValue solid ? solid.Part.Volume : 0).ToArray();
                     r["bounds"] = a.Parts.SelectMany(p => p.Placed.Placed is PartValue solid && Bounds(solid.Part) is double[] box ? box : []).ToArray();
+                    break;
+                case BillValue b:
+                    // What it is written as: each kind, how many, and its figures.
+                    r["csv"] = b.Csv(NumberUnit.Millimetre);
                     break;
                 case ListValue l:
                     r["count"] = l.Items.Count;

@@ -83,6 +83,9 @@
                 },
                 "colour": {
                   "choice": "automatic"
+                },
+                "overlaps": {
+                  "text": ""
                 }
               }
             }
