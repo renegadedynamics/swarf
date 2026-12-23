@@ -69,17 +69,16 @@ public sealed class AppStore
     {
         if (loft.Ready)
         {
-            return LoftReading.Ready;
+            return loft.TooBig ? LoftReading.TooMuch : LoftReading.Ready;
         }
 
-        if (_evaluator.OneThreaded && loft.Size > LoftFound.MostOnOneThread)
-        {
-            return LoftReading.TooMuch;
-        }
-
-        loft.Ask();
+        loft.Ask(_evaluator.OneThreaded ? OneThreadsWait : null);
         return LoftReading.Working;
     }
+
+    /// <summary>The longest the app may stand still over what a loft did, where it has one thread: long enough for most, and not so long as to
+    /// be taken for a hang.</summary>
+    public TimeSpan OneThreadsWait { get; init; } = TimeSpan.FromSeconds(1);
 
     public Registry Registry { get; }
     public AppState State { get; private set; } = AppState.Empty;
@@ -1598,6 +1597,6 @@ public enum LoftReading
     /// <summary>Being worked out: said so, and shown when it lands.</summary>
     Working,
 
-    /// <summary>More than the app would stand still for.</summary>
+    /// <summary>Given up, as the app would have stood still too long over it.</summary>
     TooMuch,
 }

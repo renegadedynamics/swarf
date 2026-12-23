@@ -10003,8 +10003,9 @@ rail.**
   (`swarf.sweep-section-unturned`): it may be meant, but its holes may run to one another's places. A round one has no way
   round to be wrong.
 - **The node's result says what a maker can act on** (`PartValue.Figures`, which a loft's report can use too): where the
-  sections are, the turn, the tilt, the bend the profile comes nearest to folding at (Kerf's figure: seldom the
-  tightest, where the profile grows), and how far the rail is. Only with one of these inputs, on this node and on a loop or a function whose
+  sections are, the turn, the tilt, the bend nearest to folding, and how far the rail is. With several sections that bend is
+  judged by the largest, and said to be: Kerf 0.12.1 takes it to be all along the path, so a square growing from 4 mm to 36 is said to reach 18 mm
+  at a bend where the solid reaches 4 to 6. Where the sweep is made a stretch at a time, each is judged by the larger of its own two. Only with one of these inputs, on this node and on a loop or a function whose
   result is its solid as made, in the document's unit; the assistants and the command line say the same.
 - **One class** (`Sweeping`) makes such a sweep in the graph and in the exported C#.
 
@@ -10073,10 +10074,12 @@ rail.**
   8.5 mm out. "None" is never said where Kerf warns that it strays. Not measured round a ring, along a centreline that bends, or between sections that
   aren't parallel; a Straight loft, which can't, has no such line. The warning of straying says between which sections and near which
   point, and no figure, as Kerf's is a share of nothing a maker can see.
-- **Twist:** the most any two sections turn, and which: the mean turn, about the sections' middles, of the lines its sides run along from one to the other,
-  each counted by how much of the outline it stands for. Kerf's figure is the outline's alone, and reads 0 where a hole turns 40° inside an outline
-  that doesn't, so Swarf measures the outline and every hole on the solid's sides, and one that turns further is said to be a hole's. Where
-  the lines turn unevenly, as a turned oval's do, the figure is said to be "on average" (Kerf's, counted otherwise, differs there: 7.8° for Swarf's 12°).
+- **Twist:** the most any two sections turn, and which, by the lines its sides run along from one to the other, each about the sections' middles.
+  One figure where they all turn within half a degree of one another; where they don't, as from a triangle to a square or from an oval to one turned 40°, no one figure
+  is true, so it gives the least and the most: "uneven: its lines turn from 54° one way to 22° the other"; or, where a section's middle is outside it,
+  as a thin L's is, that they turn every way. Never an average. Kerf's
+  figure is one, and the outline's alone: it reads 0 where a hole turns 40° inside an outline that doesn't, so Swarf measures the outline and
+  every hole on the solid's sides, and one that turns further is said to be a hole's.
 - **At the start, At the end:** the most its sides lean from square to the section, by Kerf's figure, which agrees with the solid's to about
   0.3°, so it says "up to about". None at a point, in a ring, or where a surface's section has no one plane.
 - **Rails** gives the distance Swarf proved the sides keep within, one for them all; **Bend nearest to folding** the centreline's radius where the
@@ -10088,8 +10091,9 @@ rail.**
 - **Only over the loft's own shape:** never on a later step's, whose moves and cuts they don't have, nor while sketching, picking, or with a body hidden.
   Over 100 lines none are drawn, and the legend says how many there are.
 - **The figures and joins are worked out off the app's thread,** when the loft is selected: "working…" until they land, and dropped if the model or the
-  selection has moved on. The web app's single-threaded build has no other thread, so past 250 sides by sections (`LoftFound.MostOnOneThread`) it doesn't
-  work them out, and says so.
+  selection has moved on. The web app's single-threaded build has no other thread, so there a loft is given up after a second
+  (`AppStore.OneThreadsWait`) and said to be too big to work out. It is a time and not a size, as what a loft costs hangs on its curves.
+- **Nothing in the report can fail:** a fault in working it out ends as "not measured", once.
 
 *Settled* (owner, 23 December 2026; proposed 22 December 2026, step 13 of docs/kerf-features.md; the kind, what takes one and STEP are the owner's choices of
 21 December 2026): **a surface is a kind of value of its own.**

@@ -1146,8 +1146,8 @@ public sealed partial class Inspector : UserControl
     {
         if (loft is not null && _store.Read(loft) is not LoftReading.Ready and var reading)
         {
-            _properties.Children.Add(Property("What it did", reading == LoftReading.Working ? "working…"
-                : "not worked out in the browser for a loft of this many sides: the desktop app says it"));
+            _properties.Children.Add(Property(LoftFound.WhatItDid, reading == LoftReading.Working ? "working…"
+                : "this loft is too big to work out in the browser: the desktop app says it"));
             return;
         }
 

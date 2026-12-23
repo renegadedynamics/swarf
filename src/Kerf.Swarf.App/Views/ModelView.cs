@@ -980,7 +980,7 @@ public sealed partial class ModelView : UserControl
         // Violet, as a sketch's model edges are, which are never on screen with these: neither what is picked nor what is wrong.
         var colour = ActualThemeVariant == ThemeVariant.Dark ? new System.Numerics.Vector3(0.78f, 0.52f, 1f) : new(0.52f, 0.22f, 0.78f);
         (Session.Joins, _joinLegend) = !drawn ? (null, [])
-            : reading == LoftReading.TooMuch ? (null, [Said("The lines its sections are joined along are too many to draw here")])
+            : reading == LoftReading.TooMuch ? (null, [Said("This loft is too big to work out here which points are joined: the desktop app shows it")])
             : loft!.Joins.Count > MostJoins ? (null, [Said($"The {loft.Joins.Count} lines its sections are joined along are too many to draw")])
             : loft.Joins.Count == 0 ? (null, [Said("The lines its sections are joined along couldn't be found")])
             : (new JoinLines(colour, [.. loft.Joins.SelectMany(j => j.Line.Zip(j.Line.Skip(1), (a, b) => new MeasureLine(At(a), At(b))))], [.. loft.Joins.SelectMany(j => j.At).Select(At)]),

@@ -314,11 +314,46 @@ public sealed class LoftFoundTests
         var (found, _) = Made(Straight, Square(0, 60) - Blob(0, 0), Square(20, 60) - Blob(20, 30));
         Assert.Equal("about 30° between sections 1 and 2, round a hole", Said(found, "Twist"));
 
-        // A turned oval's joined points don't turn as one, so its twist is a mean, and the hole's is its twin's.
+        // A turned oval's joined points don't turn as one, so no one figure is said, and the hole's are its twin's.
         var outline = Made(Straight, Oval(0, 0), Oval(20, 40)).Found;
         var hole = Made(Straight, Square(0, 60) - Oval(0, 0), Square(20, 60) - Oval(20, 40)).Found;
-        Assert.Contains(" on average between", Said(outline, "Twist"), StringComparison.Ordinal);
+        Assert.StartsWith("uneven: its lines turn from ", Said(outline, "Twist"), StringComparison.Ordinal);
         Assert.Equal(Said(outline, "Twist") + ", round a hole", Said(hole, "Twist"));
+    }
+
+    [Fact]
+    public void One_figure_is_said_of_a_twist_only_where_its_lines_turn_within_half_a_degree_of_one_another()
+    {
+        Assert.Equal(0.5, LoftFound.Together);
+        // A square to one the same shape, moved and grown as well: every line turns by the one figure.
+        Assert.Equal("about 25° between sections 1 and 2", Said(Made(Straight, Square(0, 20), Square(20, 30, 25, 5, 3)).Found, "Twist"));
+
+        // An oval to one turned 40°: measured here from the solid's own lines, evenly up each side, about the middles of the outlines.
+        var (found, part) = Made(Straight, Oval(0, 0), Oval(20, 40));
+        var (least, most) = Turned(part, new(0, 0, 0), new(0, 0, 20));
+        Assert.True(least < -5 && most > 5, $"{least} to {most}");
+        var said = found.Figures.Single(f => f.Name == "Twist");
+        Assert.StartsWith("uneven: its lines turn from ", said.Said, StringComparison.Ordinal);
+        Assert.Contains(" one way to ", said.Said, StringComparison.Ordinal);
+        Assert.EndsWith(" the other, between sections 1 and 2", said.Said, StringComparison.Ordinal);
+        Assert.Equal(Math.Max(-least, most), said.Numbers[0].Number, 1.0);
+        Assert.Equal(Math.Min(-least, most), said.Numbers[1].Number, 1.0);
+
+        // A thin L's middle is outside it, so its lines turn every way about it, and no two figures say anything.
+        Assert.Equal("uneven: its lines turn every way, between sections 1 and 2",
+            Said(Made(Straight, Poly(0, (0, 0), (30, 0), (30, 5), (5, 5), (5, 30), (0, 30)), Square(20, 30, 0, 15, 15)).Found, "Twist"));
+
+        static (double, double) Turned(Part part, Point3D from, Point3D to)
+        {
+            var turns = part.Faces().Where(f => Math.Abs(f.NormalAt(f.Center()).Z) < 0.99).SelectMany(f => Enumerable.Range(1, 63).Select(k =>
+            {
+                Point3D[] ends = [f.PositionAt(k / 64.0, 0), f.PositionAt(k / 64.0, 1), f.PositionAt(0, k / 64.0), f.PositionAt(1, k / 64.0)];
+                var up = Math.Abs(ends[0].Z - ends[1].Z) > 19.9 ? ends[..2] : ends[2..];
+                var (a, b) = (up.MinBy(p => p.Z) - from, up.MaxBy(p => p.Z) - to);
+                return Math.IEEERemainder((Math.Atan2(b.Y, b.X) - Math.Atan2(a.Y, a.X)) * 180 / Math.PI, 360);
+            })).ToList();
+            return (turns.Min(), turns.Max());
+        }
     }
 
     [Fact]
@@ -423,11 +458,46 @@ public sealed class LoftFoundTests
     }
 
     [Fact]
+    public void A_fault_of_Swarfs_own_ends_as_not_measured_and_isnt_met_again()
+    {
+        var lofted = Kerf.Modeling.Operations.Loft([Square(0, 20), Square(20, 30)], Smooth).Value;
+        var broken = new Broken();
+        var found = new LoftFound(lofted.Part, lofted.Report, broken, Smooth);
+        Assert.Equal("not measured", Said(found, LoftFound.WhatItDid));
+        Assert.Empty(found.Joins);
+        var asked = broken.Asked;
+        Assert.True(asked > 0);
+        _ = found.Figures;
+        Assert.Equal(asked, broken.Asked);
+    }
+
+    // Sections that can't be read, by a fault no filter knows.
+    private sealed class Broken : IReadOnlyList<Shape>
+    {
+        public int Asked { get; private set; }
+
+        public int Count => throw Fault();
+
+        public Shape this[int index] => throw Fault();
+
+        public IEnumerator<Shape> GetEnumerator() => throw Fault();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw Fault();
+
+        private NullReferenceException Fault()
+        {
+            Asked++;
+            return new NullReferenceException();
+        }
+    }
+
+    [Fact]
     public async Task Asked_for_it_is_worked_out_on_another_thread_and_says_when()
     {
         var (found, _) = Made(Smooth, Square(0, 20), Square(20, 30));
         Assert.False(found.Ready);
         var landed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        static void Failing() => throw new InvalidOperationException("a listener's own fault");
         void Landed()
         {
             if (found.Ready)
@@ -436,6 +506,7 @@ public sealed class LoftFoundTests
             }
         }
 
+        LoftFound.Landed += Failing; // heard first, and must keep nobody else from hearing
         LoftFound.Landed += Landed;
         try
         {
@@ -446,6 +517,7 @@ public sealed class LoftFoundTests
         finally
         {
             LoftFound.Landed -= Landed;
+            LoftFound.Landed -= Failing;
         }
 
         Assert.Equal(4, found.Joins.Count);

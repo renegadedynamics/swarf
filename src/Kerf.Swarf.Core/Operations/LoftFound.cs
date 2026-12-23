@@ -27,38 +27,65 @@ public sealed record LoftJoin(IReadOnlyList<Point3D> Line, IReadOnlyList<Point3D
 public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<Shape> sections, ModelLoftOptions options)
 {
     // The constructor only keeps what it is given: nothing in this report, right or wrong, may fail a loft that built.
-    private readonly Lazy<LoftSides> _sides = new(() => new LoftSides(made, sections, options.Closed));
     private readonly object _gate = new();
     private (IReadOnlyList<LoftJoin> Joins, IReadOnlyList<Figure> Figures)? _found;
 
     /// <summary>The lines its sections are joined along: chains of the solid's own edges, each from a section to the next and on. A loft
     /// always has some, so none means they couldn't be found.</summary>
-    public IReadOnlyList<LoftJoin> Joins => Work().Joins;
+    public IReadOnlyList<LoftJoin> Joins => Work(null).Joins;
 
     /// <summary>What it did, a line each.</summary>
-    public IReadOnlyList<Figure> Figures => Work().Figures;
+    public IReadOnlyList<Figure> Figures => Work(null).Figures;
 
-    private (IReadOnlyList<LoftJoin> Joins, IReadOnlyList<Figure> Figures) Work()
+    // Once, whatever comes of it: a fault, or running out of time, is as final as an answer.
+    private (IReadOnlyList<LoftJoin> Joins, IReadOnlyList<Figure> Figures) Work(TimeSpan? within)
     {
         lock (_gate)
         {
             if (_found is not { } found)
             {
-                var joins = Kept(() => _sides.Value.Joins()) ?? [];
-                _found = found = (joins, Kept(FindFigures) ?? [new Figure("What it did", "couldn't be measured")]);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                void Check()
+                {
+                    if (within is { } most && clock.Elapsed >= most)
+                    {
+                        throw new RanOut();
+                    }
+                }
+
+                try
+                {
+                    var sides = new Lazy<LoftSides>(() => new LoftSides(made, sections, options.Closed, Check));
+                    var joins = Kept(() => sides.Value.Joins()) ?? [];
+                    found = (joins, Kept(() => FindFigures(sides.Value)) ?? [new Figure(WhatItDid, "not measured")]);
+                }
+                catch (RanOut)
+                {
+                    TooBig = true;
+                    found = ([], [new Figure(WhatItDid, "not measured: it is too big to work out here")]);
+                }
+
+                _found = found;
             }
 
             return found;
         }
     }
 
+    /// <summary>What the figures are of as a whole, where there is one thing to say of them all.</summary>
+    public const string WhatItDid = "What it did";
+
+    // The time given for it is up.
+    private sealed class RanOut : Exception;
+
+    // Every fault, Kerf's or Swarf's own: the loft is as good as it was, and what isn't measured is said not to be.
     private static List<T>? Kept<T>(Func<List<T>> find)
     {
         try
         {
             return find();
         }
-        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException))
+        catch (Exception e) when (e is not RanOut)
         {
             return null;
         }
@@ -72,15 +99,12 @@ public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<
     /// <summary>Raised, on the thread that did the work, when a loft asked for (<see cref="Ask"/>) is worked out.</summary>
     public static event Action? Landed;
 
-    /// <summary>How much there is to work out, near enough: its faces by its sections. Where there is one thread, and the app stands still
-    /// while it is done, the app does without past <see cref="MostOnOneThread"/>.</summary>
-    public int Size => made.Faces().Count * sections.Count;
-
-    /// <summary>The largest <see cref="Size"/> worked out where the app has only the one thread.</summary>
-    public const int MostOnOneThread = 250;
+    /// <summary>Whether it was given up, as it would have taken longer than it was given (<see cref="Ask"/>).</summary>
+    public bool TooBig { get; private set; }
 
     private const int Asked = 1, Done = 2;
     private int _asked;
+    private TimeSpan? _within;
 
     // Lofts asked for and not begun, the newest last, held weakly: one edited away meanwhile is passed over.
     private static readonly List<WeakReference<LoftFound>> Waiting = [];
@@ -90,13 +114,16 @@ public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<
     /// Asks for it to be worked out off the caller's thread, once; <see cref="Landed"/> says when it is. One loft at a time, the
     /// newest asked for first, so dragging a size through many lofts keeps the machine to one of them.
     /// </summary>
-    public void Ask()
+    /// <param name="within">The longest it may take, where the app has one thread and stands still while it is done: past it, it is given up
+    /// (<see cref="TooBig"/>). A time and not a size, as what a loft costs hangs on its curves more than on how many there are.</param>
+    public void Ask(TimeSpan? within = null)
     {
         if (Interlocked.CompareExchange(ref _asked, Asked, 0) != 0)
         {
             return;
         }
 
+        _within = within;
         lock (Waiting)
         {
             Waiting.Add(new WeakReference<LoftFound>(this));
@@ -141,27 +168,28 @@ public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<
 
             if (next.TryGetTarget(out var loft))
             {
-                try
-                {
-                    _ = loft.Work();
-                }
-                catch (Exception)
-                {
-                    // A fault of Swarf's own: said by whoever reads it next, on the app's thread, where every fault is caught and
-                    // told. It must not end the work of the lofts waiting behind it.
-                }
-
+                _ = loft.Work(loft._within); // which keeps every fault to itself
                 Volatile.Write(ref loft._asked, Done);
-                Landed?.Invoke();
+                foreach (var heard in Landed?.GetInvocationList() ?? [])
+                {
+                    try
+                    {
+                        ((Action)heard)();
+                    }
+                    catch (Exception)
+                    {
+                        // A listener's own fault: the rest must still hear, and the lofts waiting behind this one still be worked out,
+                        // or they would be said to be working for ever.
+                    }
+                }
             }
         }
     }
 
     // ----- The figures
 
-    private List<Figure> FindFigures()
+    private List<Figure> FindFigures(LoftSides sides)
     {
-        var sides = _sides.Value;
         var figures = new List<Figure>();
         if (Bulge(sides) is { } bulge)
         {
@@ -260,10 +288,14 @@ public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<
     // As near as nothing: a hundredth of what Swarf calls close enough anywhere, and well over Kerf's own rounding.
     private const double Nothing = 1e-5;
 
+    /// <summary>How near one another the turns of the lines between two sections are, in degrees, for the loft to be said to turn by one
+    /// figure. Further apart, as a turned oval's are, no one figure is true of them, and the least and the most are said.</summary>
+    internal const double Together = 0.5;
+
     private Figure Twist(LoftSides sides)
     {
         var turns = sides.Turns();
-        var known = turns.Where(t => t.Degrees is not null).ToList();
+        var known = turns.Where(t => t.Degrees is not null).Select(t => (t.Stretch, t.Hole, t.Degrees!.Value.Least, t.Degrees.Value.Most)).ToList();
         var missed = turns.Where(t => t.Degrees is null).Select(t => t.Hole).Distinct().ToList();
         if (known.Count == 0 || missed.Contains(false))
         {
@@ -271,11 +303,26 @@ public sealed class LoftFound(ModelShape made, LoftReport report, IReadOnlyList<
         }
 
         // The outline's first, and a hole's only where it turns further: one that turns with its outline is no news of the hole.
-        var most = known.OrderBy(t => t.Hole).Aggregate((most, next) => Math.Abs(next.Degrees!.Value) > Math.Abs(most.Degrees!.Value) + 0.05 ? next : most);
-        var but = missed.Count > 0 ? "; not measured round a hole" : "";
-        return Math.Abs(most.Degrees!.Value) < 0.05
-            ? new Figure("Twist", $"none{(known.Any(t => t.Uneven) ? " on average" : "")}{but}")
-            : new Figure("Twist", $"about {{0}}{(most.Uneven ? " on average" : "")} between {Pair(most.Stretch)}{(most.Hole ? ", round a hole" : "")}{but}", Degrees(Math.Abs(most.Degrees.Value)));
+        static double Furthest((int, bool, double Least, double Most) t) => Math.Max(Math.Abs(t.Least), Math.Abs(t.Most));
+        var (stretch, hole, least, most) = known.OrderBy(t => t.Hole).Aggregate((most, next) => Furthest(next) > Furthest(most) + 0.05 ? next : most);
+        var where = $"between {Pair(stretch)}{(hole ? ", round a hole" : "")}{(missed.Count > 0 ? "; not measured round a hole" : "")}";
+        if (most - least <= Together)
+        {
+            var turn = Math.Abs(least + most) / 2;
+            return turn < Together / 2 ? new Figure("Twist", missed.Count > 0 ? "none; not measured round a hole" : "none") : new Figure("Twist", $"about {{0}} {where}", Degrees(turn));
+        }
+
+        // Round a middle that is outside the outline, as a thin L's is, lines turn every way there is, and the least and the most say nothing.
+        if (most - least >= 180)
+        {
+            return new Figure("Twist", $"uneven: its lines turn every way, {where}");
+        }
+
+        // One way or both: which way is which isn't said, as it hangs on which end the loft is looked at from.
+        var (low, high) = (Math.Min(Math.Abs(least), Math.Abs(most)), Math.Max(Math.Abs(least), Math.Abs(most)));
+        return least < -0.05 && most > 0.05
+            ? new Figure("Twist", $"uneven: its lines turn from {{0}} one way to {{1}} the other, {where}", Degrees(high), Degrees(low))
+            : new Figure("Twist", $"uneven: its lines turn from {{0}} to {{1}}, {where}", Degrees(low), Degrees(high));
     }
 
     private string Pair(int section) => $"sections {section + 1} and {(section + 1) % sections.Count + 1}";

@@ -25,6 +25,7 @@ internal sealed class LoftSides
     private const int Between = 48;
 
     private readonly bool _closed;
+    private readonly Action _check;
     private readonly List<Line> _edges = [];
     private readonly List<int>[] _at; // the edges at each corner
     private readonly List<int>[] _on; // the sections each corner is on
@@ -35,14 +36,20 @@ internal sealed class LoftSides
     // Where along the sides' parameter each stop is, once found on one side.
     private double[]? _stops;
 
-    public LoftSides(ModelShape made, IReadOnlyList<Shape> sections, bool closed)
+    /// <param name="made">The loft.</param>
+    /// <param name="sections">Its sections.</param>
+    /// <param name="closed">Whether they are joined in a ring.</param>
+    /// <param name="check">Called between pieces of the work, each far shorter than anyone would notice; it ends the work by throwing.</param>
+    public LoftSides(ModelShape made, IReadOnlyList<Shape> sections, bool closed, Action check)
     {
         _closed = closed;
-        Sections = [.. sections.Select(s => new LoftSection(s))];
+        _check = check;
+        Sections = [.. sections.Select(s => new LoftSection(s, check))];
         var corners = new Corners();
         var known = new Dictionary<Edge, int>(ShapeComparer<Edge>.Same);
         foreach (var edge in made.Edges())
         {
+            check();
             var curve = edge.AsCurve();
             var (from, to) = (curve.Range.Minimum, curve.Range.Maximum);
             var (a, middle, b) = (curve.Evaluate(from), curve.Evaluate((from + to) / 2), curve.Evaluate(to));
@@ -68,12 +75,14 @@ internal sealed class LoftSides
         _on = [.. Enumerable.Range(0, corners.Count).Select(c => Enumerable.Range(0, Sections.Count).Where(s => Sections[s].Near(corners[c])).ToList())];
         foreach (var edge in _edges)
         {
+            check();
             edge.Own = _on[edge.A].Any(s => Sections[s].Point is null && _on[edge.B].Contains(s) && Sections[s].Near(edge.Middle) &&
                 Sections[s].Near(edge.At(edge.From + (edge.To - edge.From) * 0.21)));
         }
 
         foreach (var face in made.Faces())
         {
+            check();
             var side = new Side(face, [.. face.Edges().Select(e => known.GetValueOrDefault(e, -1)).Where(n => n >= 0).Distinct()]);
             // An end cap has only the section's own edges round it.
             if (side.Edges.Any(n => !_edges[n].Own))
@@ -100,6 +109,7 @@ internal sealed class LoftSides
     /// pass each between: a line that isn't the loft's would be worse than none.</summary>
     public List<LoftJoin> Joins() => [.. _chains.Value.Select(c =>
     {
+        _check();
         List<Point3D> at = [.. Passed(c).Select(p => p.At)]; // first, as it may turn the line round
         return new LoftJoin(c.Drawn(Sections.Count), at);
     })];
@@ -170,6 +180,7 @@ internal sealed class LoftSides
             return known;
         }
 
+        _check();
         if (Walked(chain) is not { } passed)
         {
             chain.Turn();
@@ -275,6 +286,7 @@ internal sealed class LoftSides
     // Finds where each stop is along a side: where it was on the last, or, for the first and for one that differs, by looking.
     private void Place(Strip strip)
     {
+        _check();
         var places = Enumerable.Repeat(double.NaN, Stops).ToArray();
         var (low, high) = (strip.From, strip.To);
         const double inside = 0.37; // along no line of a side's own
@@ -366,6 +378,7 @@ internal sealed class LoftSides
                 Vector3D Seen(Vector3D v) => way.Magnitude < 1e-9 ? v : v - way * (v.Dot(way) / way.Dot(way));
                 for (var c = 0; c <= columns; c++)
                 {
+                    _check();
                     var u = (double)c / columns;
                     var (from, to) = (strip.At(u, strip.Places[n]), strip.At(u, strip.Places[n + 1]));
                     var chord = Seen(to - from);
@@ -388,11 +401,11 @@ internal sealed class LoftSides
 
     /// <summary>
     /// How far the sides turn from each section to the next, about the middles of the places they run between, for the outline and for each
-    /// hole: null for one that couldn't be followed. Nothing for a stretch to or from a point, where there is no way round to be turned.
+    /// hole, as the least and the most any line of them turns (a line turned the other way is under nought): null for one that couldn't be followed. Nothing for a stretch to or from a point, where there is no way round to be turned.
     /// </summary>
-    public List<(int Stretch, bool Hole, double? Degrees, bool Uneven)> Turns()
+    public List<(int Stretch, bool Hole, (double Least, double Most)? Degrees)> Turns()
     {
-        var turns = new List<(int, bool, double?, bool)>();
+        var turns = new List<(int, bool, (double, double)?)>();
         foreach (var round in Rounds())
         {
             var curved = _strips.Value.Where(s => round.Contains(s.Pieces[0].Face)).ToList();
@@ -411,6 +424,7 @@ internal sealed class LoftSides
                 var runs = new List<Run>();
                 foreach (var strip in curved.Where(s => !double.IsNaN(s.Places[n]) && !double.IsNaN(s.Places[n + 1])))
                 {
+                    _check();
                     var (a, b) = (strip.Places[n], strip.Places[n + 1]);
                     Runs(runs, u => strip.At(u, a), u => strip.At(u, b), u => strip.At(u, a + (b - a) * 0.02), u => strip.At(u, b - (b - a) * 0.02));
                 }
@@ -418,14 +432,14 @@ internal sealed class LoftSides
                 // A flat side, or a corner's piece of a cone, between its two edges along the loft.
                 foreach (var side in others)
                 {
+                    _check();
                     if (_faces[side].Edges.Select(e => _edges[e]).Where(e => !e.Own).Select(e => Running(e, n)).ToList() is [{ } one, { } other])
                     {
                         Runs(runs, u => one.From + (other.From - one.From) * u, u => one.To + (other.To - one.To) * u);
                     }
                 }
 
-                var (turn, uneven) = circles ? (0, false) : Turn(runs, Stop(n).Facing, Stop(n + 1).Facing);
-                turns.Add((n, hole, turn, uneven));
+                turns.Add((n, hole, circles ? (0, 0) : Turn(runs, Stop(n).Facing, Stop(n + 1).Facing)));
             }
         }
 
@@ -439,8 +453,8 @@ internal sealed class LoftSides
             return _on[edge.A].Contains(n) && _on[edge.B].Contains(next) ? (a, b) : _on[edge.B].Contains(n) && _on[edge.A].Contains(next) ? (b, a) : null;
         }
 
-        // Lines up a side, each counted by how much of the two sections it stands for, so that a side made in more pieces, or whose places
-        // crowd together, counts no more than another.
+        // Lines up a side, each with how much of each section it stands for, so that a section's middle is its own outline's, however many pieces
+        // the sides are made in, or wherever their places crowd together.
         static void Runs(List<Run> runs, Func<double, Point3D> from, Func<double, Point3D> to, Func<double, Point3D>? leaving = null, Func<double, Point3D>? arriving = null)
         {
             const int lines = 32;
@@ -448,28 +462,27 @@ internal sealed class LoftSides
             {
                 var (low, u, high) = ((double)k / lines, (k + 0.5) / lines, (k + 1.0) / lines);
                 var (a, b) = (from(u), to(u));
-                runs.Add(new Run(a, leaving?.Invoke(u) ?? b, arriving?.Invoke(u) ?? a, b, from(low).DistanceTo(from(high)) + to(low).DistanceTo(to(high))));
+                runs.Add(new Run(a, leaving?.Invoke(u) ?? b, arriving?.Invoke(u) ?? a, b, from(low).DistanceTo(from(high)), to(low).DistanceTo(to(high))));
             }
         }
     }
 
-    // One line of a side between two sections, which way it leaves the one and arrives at the other, and how much it counts.
-    private readonly record struct Run(Point3D From, Point3D Leaving, Point3D Arriving, Point3D To, double Weight);
+    // One line of a side between two sections, which way it leaves the one and arrives at the other, and how much of each it stands for.
+    private readonly record struct Run(Point3D From, Point3D Leaving, Point3D Arriving, Point3D To, double Starts, double Ends);
 
-    // The mean turn about the sections' middles of the lines between them, as Kerf means an outline's twist, the second section stood square with
-    // the first by the least tilt that does it. Null with too few to say, or where the loft comes right back round on itself, which is no one tilt.
-    // Uneven where some lines turn a good deal more than others, as a turned ellipse's do, so that the mean is no one line's turn.
-    private static (double? Degrees, bool Uneven) Turn(List<Run> runs, Vector3D? facing, Vector3D? next)
+    // The least and the most the lines between two sections turn about the sections' middles, the second section stood square with the first by the
+    // least tilt that does it. Null with too few to say, or where the loft comes right back round on itself, which is no one tilt.
+    private static (double Least, double Most)? Turn(List<Run> runs, Vector3D? facing, Vector3D? next)
     {
-        var weight = runs.Sum(r => r.Weight);
-        if (weight < 1e-12)
+        var (starts, ends) = (runs.Sum(r => r.Starts), runs.Sum(r => r.Ends));
+        if (starts < 1e-12 || ends < 1e-12)
         {
-            return (null, false);
+            return null;
         }
 
         var origin = runs[0].From;
-        Point3D Middle(Func<Run, Point3D> place) => origin + runs.Aggregate(new Vector3D(0, 0, 0), (sum, r) => sum + (place(r) - origin) * (r.Weight / weight));
-        var (from, to) = (Middle(r => r.From), Middle(r => r.To));
+        Point3D Middle(Func<Run, Point3D> place, bool end) => origin + runs.Aggregate(new Vector3D(0, 0, 0), (sum, r) => sum + (place(r) - origin) * (end ? r.Ends / ends : r.Starts / starts));
+        var (from, to) = (Middle(r => r.From, false), Middle(r => r.To, true));
         var way = to - from;
         // Which way a section faces is by the way to the other, but where that runs along it, as round a half turn, by the way its sides go there:
         // they alone may set off backwards, where a weight swings them. One in no one plane, a surface's straight line, is turned about the way.
@@ -480,33 +493,29 @@ internal sealed class LoftSides
             return up.Dot(Math.Abs(up.Dot(way)) > 0.1 * way.Magnitude ? way : sides) < 0 ? up * -1 : up;
         }
 
-        var leaves = Up(facing, Middle(r => r.Leaving) - from);
-        var arrives = Up(next, to - Middle(r => r.Arriving));
+        var leaves = Up(facing, Middle(r => r.Leaving, false) - from);
+        var arrives = Up(next, to - Middle(r => r.Arriving, true));
         var (axis, cosine) = (arrives.Cross(leaves), arrives.Dot(leaves));
         if (cosine < -0.999)
         {
-            return (null, false);
+            return null;
         }
 
         Vector3D Stood(Vector3D v) => v * cosine + axis.Cross(v) + axis * (axis.Dot(v) / (1 + cosine));
-        var (turned, squared, counted) = (0.0, 0.0, 0.0);
-        foreach (var run in runs)
+        var turns = runs.Select(r => (A: r.From - from, B: Stood(r.To - to))).Where(r => r.A.Magnitude > 1e-9 && r.B.Magnitude > 1e-9) // the middle itself turns no way
+            .Select(r => Math.Atan2(r.A.Cross(r.B).Dot(leaves), r.A.Dot(r.B)) * 180 / Math.PI).ToList();
+        if (turns.Count == 0)
         {
-            var (a, b) = (run.From - from, Stood(run.To - to));
-            if (a.Magnitude > 1e-9 && b.Magnitude > 1e-9) // the middle itself turns no way
-            {
-                var turn = Math.Atan2(a.Cross(b).Dot(leaves), a.Dot(b)) * 180 / Math.PI;
-                (turned, squared, counted) = (turned + turn * run.Weight, squared + turn * turn * run.Weight, counted + run.Weight);
-            }
+            return null;
         }
 
-        if (counted <= 0)
+        // Turned half-way round, the lines are told one way or the other by a rounding: all one way.
+        if (turns.Max() > 179 && turns.Min() < -179)
         {
-            return (null, false);
+            turns = [.. turns.Select(t => t < -179 ? t + 360 : t)];
         }
 
-        var mean = turned / counted;
-        return (mean, squared / counted - mean * mean > 4); // more than 2 degrees either way of it, as a rule
+        return (turns.Min(), turns.Max());
     }
 
     // The sides that go round together: the outline's, and each hole's, which meet one another only at the ends' caps.

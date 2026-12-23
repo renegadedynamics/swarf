@@ -171,9 +171,9 @@ public sealed class LoftJoinsUiTests
 
     private static Node Lofted(Node list, params (string, Argument)[] more) => Of("op.loft", [("sections", Ref(list)), ("result", Choice("new")), .. more]);
 
-    private static async Task<(Window Window, MainView View)> Opened(Graph graph, Core.Evaluation.Evaluator? evaluator = null)
+    private static async Task<(Window Window, MainView View)> Opened(Graph graph, Core.Evaluation.Evaluator? evaluator = null, TimeSpan? wait = null)
     {
-        var view = new MainView(new AppStore(OnUi.Post(), evaluator: evaluator), new FakeFiles());
+        var view = new MainView((wait is { } within ? new AppStore(OnUi.Post(), evaluator: evaluator) { OneThreadsWait = within } : new AppStore(OnUi.Post(), evaluator: evaluator)), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         view.Store.Dispatch(s => s with { Graph = graph });
@@ -332,22 +332,21 @@ public sealed class LoftJoinsUiTests
         window.Close();
     }
 
-    [AvaloniaFact]
-    public async Task With_one_thread_a_loft_of_many_sides_is_said_not_to_be_worked_out_and_a_small_one_is()
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task With_one_thread_a_loft_is_given_up_once_its_time_is_up_and_said_to_be_too_big(bool time)
     {
         var evaluator = new Core.Evaluation.Evaluator(scheduler: Core.Evaluation.Evaluator.OneThread);
         var (a, b) = (Sketched(20), Sketched(30));
-        var (few, many) = (List(At(a, 0), At(b, 20)), List([.. Enumerable.Range(0, 45).Select(k => At(k % 2 == 0 ? a : b, 20 * k))]));
-        var (small, big) = (Lofted(few), Lofted(many));
-        var (window, view) = await Opened(new Graph([a, b, few, many, small, big]), evaluator);
-        Assert.NotNull(await Select(view, small.Id));
-        Assert.Contains("Bulge", Words(view));
-        var report = Assert.IsType<PartValue>(view.Store.State.ResultOf(big.Id)).Loft!;
-        Assert.True(report.Size > Core.Operations.LoftFound.MostOnOneThread);
-        Assert.Null(await Select(view, big.Id));
-        Assert.Contains(Words(view), w => w.StartsWith("not worked out in the browser", StringComparison.Ordinal));
-        Assert.Contains(view.Model.Session.Legend, l => l.Text == "The lines its sections are joined along are too many to draw here");
-        Assert.False(report.Ready);
+        var list = List(At(a, 0), At(b, 20));
+        var loft = Lofted(list);
+        // Four sides, given no time at all or plenty: it is the time that decides, never how many there are.
+        var (window, view) = await Opened(new Graph([a, b, list, loft]), evaluator, time ? TimeSpan.FromMinutes(1) : TimeSpan.Zero);
+        Assert.Equal(time, await Select(view, loft.Id) is not null);
+        Assert.Equal(time, Words(view).Contains("Bulge"));
+        Assert.Equal(!time, Words(view).Contains("this loft is too big to work out in the browser: the desktop app says it"));
+        Assert.Equal(!time, view.Model.Session.Legend.Any(l => l.Text.StartsWith("This loft is too big to work out here", StringComparison.Ordinal)));
         window.Close();
     }
 }

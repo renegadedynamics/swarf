@@ -12,9 +12,13 @@ internal sealed class LoftSection
 
     private readonly List<(Edge Edge, Point3D Middle, double Reach, bool Hole)> _edges = [];
     private readonly List<Point3D> _corners = [];
+    private readonly Action _check;
 
-    public LoftSection(Shape shape)
+    /// <param name="shape">The section.</param>
+    /// <param name="check">Called between pieces of the work (<see cref="LoftSides"/>).</param>
+    public LoftSection(Shape shape, Action check)
     {
+        _check = check;
         if (shape.Type == ShapeKind.Vertex)
         {
             Centre = shape.Center();
@@ -74,7 +78,14 @@ internal sealed class LoftSection
     /// <summary>Whether a place on it is on the outline of a hole.</summary>
     public bool InHole(Point3D p) => OnEdge(p, hole: true);
 
-    private bool OnEdge(Point3D p, bool hole) => _edges.Any(e => e.Hole == hole && p.DistanceTo(e.Middle) <= e.Reach + On && ((Shape)e.Edge).DistanceTo(p) <= On);
+    private bool OnEdge(Point3D p, bool hole) => _edges.Any(e => e.Hole == hole && p.DistanceTo(e.Middle) <= e.Reach + On && From(e.Edge, p) <= On);
+
+    // What costs the most by far, so what is asked before is whether there is time for it.
+    private double From(Edge edge, Point3D p)
+    {
+        _check();
+        return ((Shape)edge).DistanceTo(p);
+    }
 
     /// <summary>Whether a place on a side is in it, where the sides are known to pass it at that share of their way: by its plane, if
     /// it has one, which costs nothing to ask.</summary>
@@ -95,6 +106,11 @@ internal sealed class LoftSection
             var before = Off(line(from));
             for (var k = 1; k <= places; k++)
             {
+                if (k % 256 == 0)
+                {
+                    _check();
+                }
+
                 var here = Off(line(Share(k, places)));
                 if (before * here < 0 || here == 0)
                 {
@@ -118,7 +134,7 @@ internal sealed class LoftSection
         }
 
         // In no one plane: where the line comes nearest it, if that is on it. Coarsely, as each place asks how far an edge is.
-        double Away(double t) => Point is { } point ? line(t).DistanceTo(point) : _edges.Min(e => ((Shape)e.Edge).DistanceTo(line(t)));
+        double Away(double t) => Point is { } point ? line(t).DistanceTo(point) : _edges.Min(e => From(e.Edge, line(t)));
         const int looks = 256;
         var at = Enumerable.Range(0, looks + 1).Select(k => line(Share(k, looks))).ToList();
         var steps = Enumerable.Range(0, looks).Select(k => at[k].DistanceTo(at[k + 1])).ToList();
