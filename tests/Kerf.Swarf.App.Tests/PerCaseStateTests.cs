@@ -819,10 +819,17 @@ public sealed class PerCaseStateTests
         }
 
         await Edits(200); // warm
-        var two = new[] { await Edits(2000), await Edits(2000) }.Min();
-        var five = new[] { await Edits(5000), await Edits(5000) }.Min();
+        // The quickest of each, measured again while it looks slow: a busy machine slows some runs, a real cost slows every one.
+        var (two, five) = (TimeSpan.MaxValue, TimeSpan.MaxValue);
+        bool Same() => five < two * 1.5 + TimeSpan.FromMilliseconds(50);
+        for (var run = 0; run < 2 || (run < 8 && !Same()); run++)
+        {
+            (two, five) = (Min(two, await Edits(2000)), Min(five, await Edits(5000)));
+        }
+
+        static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
         TestContext.Current.TestOutputHelper?.WriteLine($"100 edits: {two.TotalMilliseconds:F0} ms at 2,000 cases, {five.TotalMilliseconds:F0} ms at 5,000");
-        Assert.True(five < two * 1.5 + TimeSpan.FromMilliseconds(50), $"{five} at 5,000 against {two} at 2,000");
+        Assert.True(Same(), $"{five} at 5,000 against {two} at 2,000");
     }
 
     [Fact]
