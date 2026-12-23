@@ -392,6 +392,28 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 break;
             }
 
+            case AssemblyValue a:
+            {
+                // Each part and where it is, as its file and the view have it: an assembly has no one volume or box that says it.
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: an {a.Summary}{(a.Grounded is { } still ? $"; {a.Parts.First(x => x.Node == still).Name} is grounded" : a.WhyNotGrounded is { } why ? $"; nothing is grounded, as {why}" : "")}.");
+                foreach (var part in a.Parts)
+                {
+                    text.AppendLine(CultureInfo.InvariantCulture, $"  {part.Name}: {part.ShapeName ?? "a shape"}, {Lies(part.Placed)}, {part.Colour}{(part.Placed.Colour is null ? " (its shape's)" : " (its own)")}.");
+                }
+
+                if (a.LeftOut.Count > 0)
+                {
+                    text.AppendLine(CultureInfo.InvariantCulture, $"  Left out, as suppressed: {string.Join(", ", a.LeftOut)}.");
+                }
+
+                text.AppendLine("  Whether its parts pass through each other isn't checked here: fit_check says. A STEP, a 3MF and a glTF export keep its parts; nothing that works on a solid takes it.");
+                break;
+            }
+
+            case PlacedValue placed:
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a part of an assembly, {(placed.From is { } from ? $"{from} " : "")}{Lies(placed)}. To change its shape, change {placed.From ?? "the shape it places"}: every part of that shape has it.");
+                break;
+
             case CurveValue o:
             {
                 var (start, end) = (o.Start, o.End);
@@ -417,6 +439,20 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         return text.ToString();
+    }
+
+    // Where a placed part is: how it is put there, and the box it fills.
+    private string Lies(PlacedValue placed)
+    {
+        var length = Graph.Settings.Length;
+        string L(double mm) => F(length.FromValue(mm));
+        var put = placed.AsDrawn ? "where it was drawn"
+            : (placed.Angle == 0 ? "" : $"turned {F(placed.Angle)}° about {Planes.Describe(placed.Axis.Axis, length)}, then ") + $"offset ({L(placed.Offset.X)}, {L(placed.Offset.Y)}, {L(placed.Offset.Z)}) {length.Key}";
+        return put + (placed.Placed is MeshValue mesh ? Between((mesh.Mesh.Box.Min, mesh.Mesh.Box.Max))
+            : Boxes.Of(placed.Shown) is var boxed && boxed.TryGet(out var b) ? Between((b.Minimum, b.Maximum)) : $", where it lies unknown ({boxed.Said})");
+
+        string Between((Kerf.Geometry.Point3D Min, Kerf.Geometry.Point3D Max) box) =>
+            $", from ({L(box.Min.X)}, {L(box.Min.Y)}, {L(box.Min.Z)}) to ({L(box.Max.X)}, {L(box.Max.Y)}, {L(box.Max.Z)}) {length.Key}";
     }
 
     // What Kerf warned in measuring a result outside its node (its volume's, kept with the figure; its box's or area's), as

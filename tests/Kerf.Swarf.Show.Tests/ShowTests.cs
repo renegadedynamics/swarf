@@ -80,6 +80,21 @@ public sealed class ShowTests
     }
 
     [Fact]
+    public async Task An_assembly_is_a_body_for_each_part_by_its_names()
+    {
+        using var listener = Listen(out var address);
+        var received = Respond(listener, HttpStatusCode.OK, "");
+        var (tray, pin) = (new Box(40, 30, 20), new Cylinder(1, 10));
+        var inner = new Assembly(new ModelShape[] { pin.WithLabel("pin"), pin.WithLabel("") }, "hinge");
+        var box = new Assembly(new ModelShape[] { tray.WithLabel("tray"), pin.WithLabel("pin"), pin.WithLabel("pin"), inner }, "box");
+        await Task.Run(() => new ShowClient((address, null), null, new StringWriter()).Show([("box", box), ("beside", pin), ("empty", new Assembly(Array.Empty<ModelShape>(), "none"))]),
+                       TestContext.Current.CancellationToken);
+        var bodies = SceneFile.Read((await received).Item1);
+        Assert.Equal(["box / tray", "box / pin", "box / pin 2", "box / hinge / pin", "box / hinge / part 2", "beside", "empty"], bodies.Select(b => b.Name));
+        Assert.Equal(6, bodies[0].Item!.FaceCount);
+    }
+
+    [Fact]
     public async Task A_viewer_that_refuses_the_scene_is_warned_of_with_its_reason()
     {
         using var listener = Listen(out var address);
