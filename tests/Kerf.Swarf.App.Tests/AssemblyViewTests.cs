@@ -233,6 +233,14 @@ public sealed class AssemblyViewTests
         await Settle();
         Assert.Equal(parts[3].Id, view.Store.State.Selected);
         Assert.Contains(session.Ghosts.Keys, k => k == parts[0].Id.Value + Shown.ContextSuffix);
+
+        // A bill of its parts, a line for each kind, and the assembly still what is in the view.
+        view.Store.Dispatch(s => Commands.AddOn(s, view.Store.Registry, BuiltIn.BillId));
+        await Settle();
+        Assert.IsType<BillValue>(view.Store.State.ResultOf(view.Store.State.Selected!.Value));
+        Assert.Contains("4, of ", Said());
+        Assert.Contains("2 × ", Said());
+        Assert.Contains("mm³", Said());
     }
 }
 
