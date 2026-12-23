@@ -6946,7 +6946,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   box, and is still the face. Where the face chosen doesn't touch the bed (a lower face, facing the same way, does), the
   words say so ("printed with the face chosen for the bed downwards, though it doesn't touch the bed: the part rests on
   what lies lower, N mm below it"), in the panel, the checks and the export's note, and the bed is drawn where the part
-  rests. In doubt, the checks say so
+  rests. *Changed* (*proposed*, 23 December 2026): what lies lower is measured on the bodies shown, as they are what is written and
+  checked; and where the face chosen is on a body hidden in the view, the words say that, an assembly's note too. In doubt, the checks say so
   (`swarf.print-way-up-in-doubt`) and take the part as drawn; the panel says so and offers **Keep the face found now**
   (the selectors' remedy) beside choosing again; an export is never turned by guesswork: it goes out as drawn, saying
   so (`swarf.export-not-turned`). Measured: a Rotate of 90° about Z added after is in doubt (said); the plate the face

@@ -442,7 +442,7 @@ public static class Exports
 
         if (turnWanted && !noSolid)
         {
-            var wayUp = PrintFace.Of(s, id, shape);
+            var wayUp = PrintFace.Of(s, id, shape, [.. bodies.Select(b => b.Solid)]);
             notes.AddRange(wayUp.Warnings); // none within an export's own taking, which says them with the rest
             if (wayUp.Doubt is { } doubt)
             {
@@ -489,18 +489,44 @@ public static class Exports
     private static ExportTarget OfAssembly(AppState s, ShapeFormat format, NodeId id, string what, AssemblyValue assembly, IReadOnlyList<Body> hidden)
     {
         var notes = Suppressed(s).ToList();
+        // The view's items for it are its parts in order (Shown.Items), whatever node or list they are shown under.
+        var at = assembly.Parts.Select((p, i) => (p.Node.Value, i)).ToDictionary(p => p.Value, p => p.i);
+        var off = hidden.Select(b => (at.GetValueOrDefault(b.Item[(b.Item.LastIndexOf('/') + 1)..], -1), b.Index)).ToHashSet();
         if (ShapeExport.IsForPrinting(format) && s.Graph.Settings.Print is { Face: not null, TurnExports: true })
         {
-            notes.Add(new Notice("swarf.export-not-turned", "Not turned for printing: an assembly is written as it stands, its Z up, and the face chosen for the bed is of one shape.")
+            notes.Add(new Notice("swarf.export-not-turned", "Not turned for printing: an assembly is written as it stands, its Z up, " +
+                                 (off.Count > 0 && BedFaceHidden(s, assembly, off) ? "and the face chosen for the bed is on a body hidden in the view, so it isn't in the file." : "and the face chosen for the bed is of one shape."))
             {
                 Try = "To print a part, select its shape and export that.",
             });
         }
 
-        // The view's items for it are its parts in order (Shown.Items), whatever node or list they are shown under.
-        var at = assembly.Parts.Select((p, i) => (p.Node.Value, i)).ToDictionary(p => p.Value, p => p.i);
-        var off = hidden.Select(b => (at.GetValueOrDefault(b.Item[(b.Item.LastIndexOf('/') + 1)..], -1), b.Index)).ToHashSet();
         return AssemblyExport.Target(id, what, Telling.Name(s.Graph, id), assembly, (part, solid) => off.Contains((part, solid)), format, notes);
+    }
+
+    // Whether the face chosen for the bed is on what is hidden and nowhere on what is written: found on each part's own shape.
+    private static bool BedFaceHidden(AppState s, AssemblyValue assembly, HashSet<(int Part, int Solid)> off)
+    {
+        var hidden = false;
+        for (var p = 0; p < assembly.Parts.Count; p++)
+        {
+            if (assembly.Parts[p] is not { Placed.Shape: PartValue { Part: var shape } } part)
+            {
+                continue;
+            }
+
+            var solids = shape.Solids();
+            var shown = Enumerable.Range(0, solids.Count).Where(i => !off.Contains((p, i))).Select(i => (Kerf.Topology.Shape)solids[i]).ToList();
+            var wayUp = PrintFace.Of(s, part.ShapeNode ?? part.Node, shape, shown);
+            if (wayUp.Turned && !wayUp.FaceHidden)
+            {
+                return false;
+            }
+
+            hidden |= wayUp.FaceHidden;
+        }
+
+        return hidden;
     }
 
     /// <summary>

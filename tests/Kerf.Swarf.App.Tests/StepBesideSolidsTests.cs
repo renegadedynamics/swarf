@@ -327,6 +327,37 @@ public sealed class StepBesideSolidsTests
         Assert.Contains("every solid in it is hidden", Assert.Single(file.Warnings, w => w.Code == "swarf.export-not-turned").Message, StringComparison.Ordinal);
     }
 
+    // "one" is 10 mm wide and "two" 20, both about the origin: the side of "one" facing -Y is 5 mm above the bed that "two" rests on.
+    // With "two" hidden nothing lies lower; with "one" hidden the face chosen isn't in the file at all.
+    [Theory]
+    [InlineData("", "the part rests on what lies lower, 5 mm below it", "body hidden")]
+    [InlineData("two", "the solid resting on the bed", "lies lower")]
+    [InlineData("one", "that face is on a body hidden in the view", "lies lower")]
+    public async Task What_a_turned_export_rests_on_is_what_is_shown(string hide, string said, string never)
+    {
+        var s = await Listed("one two");
+        var printed = PrintFace.Printed(s)!.Value.Shape;
+        var faces = printed.Faces();
+        var put = PrintFace.PutOnBed(s, printed, Enumerable.Range(0, faces.Count).Single(i => faces[i].NormalAt().Y < -0.99 && Math.Abs(faces[i].Center().Y + 5) < 1e-6));
+        Assert.Null(put.Refusal);
+        s = Hide(await Worked(put.Graph), hide);
+
+        foreach (var format in new[] { ShapeFormat.Stl, ShapeFormat.Step })
+        {
+            var file = Exports.Write(s, format, cancellationToken: Token);
+            Assert.True(file.Turned);
+            var note = Assert.Single(file.Warnings, w => w.Code == "swarf.export-turned-for-print").Message;
+            Assert.Contains(said, note, StringComparison.Ordinal);
+            Assert.DoesNotContain(never, note, StringComparison.Ordinal);
+        }
+
+        var checks = PrintChecks.Run(s, Printer.Default, cancellationToken: Token).Orientation;
+        Assert.True(checks.Turned);
+        Assert.Equal(hide.Length == 0, checks.Above > 1);
+        Assert.Equal(hide == "one", checks.FaceHidden);
+        Assert.Equal(5, PrintChecks.Run(s, Printer.Default, withHidden: true, cancellationToken: Token).Orientation.Above, 3);
+    }
+
     // A sketch hidden or not, an STL says it holds none, and never that exporting the hidden bodies would add it.
     [Fact]
     public async Task A_hidden_sketch_is_said_left_out_of_an_STL_as_a_sketch()
