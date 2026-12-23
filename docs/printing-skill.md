@@ -55,9 +55,11 @@ Sets 1 to 4 in PLA come first. Each later material repeats all six. Several mate
 1. The skill, recipes and coupons, every number marked as advice or as others' measurements.
 2. The PLA prints, and the numbers changed to what they show.
 3. Fins and snap fits as Swarf nodes, their starting values from those prints.
-4. PETG, ABS and TPU; then other printers, and several materials.
+4. PETG, ABS, TPU and PC; then the other printers and nozzle sizes, and several materials.
 
-## For the owner
+## Settled and still open
 
-- Which printer, nozzle and PLA to start with, and what there is to measure with (calipers, pin gauges).
-- Whether any of this comes before 1.0. *Recommended:* the skill and its PLA prints run beside the work to 1.0 and don't hold it up.
+- **Printers** (owner, 23 December 2026): the Prusa Mini first, with a 0.4 mm nozzle and PLA. The Prusa Mk3s and Bambu H2D come later, as may other nozzle sizes.
+- **Materials** (owner, 23 December 2026): PLA first; PETG, ABS, TPU and PC are there for later.
+- *Open:* what there is to measure with (calipers, pin gauges).
+- *Proposed:* the skill and its PLA prints run beside the work to 1.0 and don't hold it up.
