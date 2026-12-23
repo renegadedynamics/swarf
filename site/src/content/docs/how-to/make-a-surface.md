@@ -34,6 +34,9 @@ They must be all open or all closed. Closed ones, such as circles, make a tube w
 taper. To run on from a solid with no crease, make a section of its edges, set **Start** to **Carry on faces**, and pick the
 faces beside those edges.
 
+Selected, it shows which point of each curve is joined to which of the next, and its Result says how far it bulges, twists and leans, as a
+[loft's does](/swarf/how-to/loft-between-shapes/#see-what-it-did).
+
 **Join corners** also says which end of each open curve goes with which. **By shape** joins the nearer ends.
 If it says it can't tell, choose **In drawing order**, which starts each curve at the end you drew first, or name an end on every
 curve and choose **At named points**.

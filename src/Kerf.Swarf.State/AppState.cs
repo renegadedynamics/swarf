@@ -213,6 +213,10 @@ public sealed record AppState
     /// volume ("volume: working…" until it lands) is drawn again as this changes. Never part of the document.</summary>
     public long VolumesLanded { get; init; }
 
+    /// <summary>How many lofts' reports have landed (Core.Operations.LoftFound.Landed) since the app began, as
+    /// <see cref="VolumesLanded"/> counts volumes: what shows one draws it again. Never part of the document.</summary>
+    public long LoftsLanded { get; init; }
+
     /// <summary>The results of the last evaluation that finished, and the graph they are of: kept while the next is worked
     /// out, so that what a later edit leaves unchanged (a sketch's model edges, while nothing above the sketch has changed) is
     /// still known (<see cref="SketchCommands.Known"/>). Never shown as a node's result: <see cref="ResultOf"/> is only ever

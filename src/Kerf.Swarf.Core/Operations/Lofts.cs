@@ -986,4 +986,7 @@ public static class Lofts
         }
     }
     // </exported>
+
+    /// <summary>How near a rail so long the loft was proved to run all the way along it (<see cref="Followed"/>), in millimetres.</summary>
+    internal static double RailWithin(double length) => System.Math.Max(RailProved, RailProvedShare * length);
 }

@@ -31,6 +31,20 @@ public sealed record MeasureMark(string Label, Vector3 LabelAt, Vector3 Colour)
         };
 }
 
+/// <summary>
+/// The lines a loft's sections are joined along, drawn in the view (a host command): each beside the edge of the model it lies on, with
+/// a dot at each section it passes. Drawn through the model, as a hole's are inside it, but under whatever is hovered, picked or
+/// marked, which may be those same edges; cut away where a section cuts the model; never picked, fitted to or exported.
+/// </summary>
+/// <param name="Colour">Their colour, from the host.</param>
+/// <param name="Lines">Every stroke of them.</param>
+/// <param name="Points">Where each passes a section.</param>
+public sealed record JoinLines(Vector3 Colour, IReadOnlyList<MeasureLine> Lines, IReadOnlyList<Vector3> Points)
+{
+    /// <summary>How wide they are drawn, in device-independent pixels, for the legend's swatch too.</summary>
+    public const float Width = 2.5f;
+}
+
 /// <summary>Where measurements' labels go on screen: shared by the drawing and by tests.</summary>
 public static class MeasureLayout
 {

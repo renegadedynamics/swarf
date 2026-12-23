@@ -125,7 +125,7 @@ public static partial class BuiltIn
 
         try
         {
-            var made = SurfaceValue.From(Surfaces.Loft(sections, new ModelLoftOptions
+            var shell = Surfaces.Loft(sections, new ModelLoftOptions
             {
                 Interpolation = i.Choice("between") switch
                 {
@@ -143,8 +143,9 @@ public static partial class BuiltIn
                 Start = EndOf(i, "start"),
                 End = EndOf(i, "end"),
                 TimeLimit = TimeSpan.FromSeconds(TryForSeconds(i)),
-            }, i.Choice("joins") == NamedJoins));
-            return made with { Warnings = [.. made.Warnings, .. LoftSaid(i, "sections")] };
+            }, i.Choice("joins") == NamedJoins);
+            var made = SurfaceValue.From(shell);
+            return made with { Loft = Surfaces.FoundOf(sections), Warnings = [.. made.Warnings, .. LoftSaid(i, "sections")] };
         }
         catch (Refused refused)
         {

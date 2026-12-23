@@ -946,6 +946,51 @@ public sealed partial class ModelView : UserControl
         }
     }
 
+    // What the joins drawn now were made from.
+    private object? _joinsKey;
+
+    /// <summary>The most lines a loft's joins are drawn as: more are a cage round the model, which says nothing of any one.</summary>
+    public const int MostJoins = 100;
+
+    /// <summary>
+    /// Which point of each section a loft runs to which point of the next (step 12d of docs/kerf-features.md): the lines its sides
+    /// meet along, over the selected loft's own shape, with a dot at each section. Only where that shape is what's drawn, as a
+    /// measurement is: never on a later step's, whose own moves and cuts the lines don't have, nor over a sketch or a pick being
+    /// made, whose own lines they would hide.
+    /// </summary>
+    private void ShowJoins()
+    {
+        var s = _store.State;
+        var value = s.Selected is { } selected ? s.ResultOf(selected) : null;
+        var loft = value switch { Core.Values.PartValue p => p.Loft, Core.Values.SurfaceValue f => f.Loft, _ => null };
+        var drawn = loft is not null && s.Sketching is null && _shown is { IsWhole: false, Choosing: null, Inspecting: null } shown && ReferenceEquals(shown.Shape, State.Shown.ShapeOf(value)) &&
+                    _item is { } item && item.Id == shown.Node.Value && ReferenceEquals(_itemShape, shown.Shape) && Session.Scene.Find(item.Id) is not null &&
+                    !_bodies.Bodies.Any(b => b.Hidden);
+        var by = drawn ? Session.Scene.OffsetOf(_item!.Id) : default;
+        // Worked out off the app's thread; until it lands nothing is drawn, and nothing said, as it is soon there.
+        var reading = drawn ? _store.Read(loft!) : LoftReading.Working;
+        drawn &= reading != LoftReading.Working;
+        var key = drawn ? (loft, by, ActualThemeVariant) : ((Core.Operations.LoftFound?, System.Numerics.Vector3, ThemeVariant)?)null;
+        if (Equals(key, _joinsKey))
+        {
+            return;
+        }
+
+        _joinsKey = key;
+        // Violet, as a sketch's model edges are, which are never on screen with these: neither what is picked nor what is wrong.
+        var colour = ActualThemeVariant == ThemeVariant.Dark ? new System.Numerics.Vector3(0.78f, 0.52f, 1f) : new(0.52f, 0.22f, 0.78f);
+        (Session.Joins, _joinLegend) = !drawn ? (null, [])
+            : reading == LoftReading.TooMuch ? (null, [Said("This loft is too big to work out here which points are joined: the desktop app shows it")])
+            : loft!.Joins.Count > MostJoins ? (null, [Said($"The {loft.Joins.Count} lines its sections are joined along are too many to draw")])
+            : loft.Joins.Count == 0 ? (null, [Said("The lines its sections are joined along couldn't be found")])
+            : (new JoinLines(colour, [.. loft.Joins.SelectMany(j => j.Line.Zip(j.Line.Skip(1), (a, b) => new MeasureLine(At(a), At(b))))], [.. loft.Joins.SelectMany(j => j.At).Select(At)]),
+               (IReadOnlyList<LegendLine>)[new LegendLine("Which point of each section is joined to which of the next", colour, false) { Width = JoinLines.Width }]);
+        ShowLegend();
+
+        System.Numerics.Vector3 At(Kerf.Geometry.Point3D p) => new System.Numerics.Vector3((float)p.X, (float)p.Y, (float)p.Z) + by;
+        LegendLine Said(string words) => new(words, Tokens.ViewerColour(Tokens.Muted, ActualThemeVariant), false) { Swatch = false };
+    }
+
     /// <summary>What a pin followed by its number says on its label in the view, after its value.</summary>
     public const string FollowedMark = "(check)";
 
@@ -1811,7 +1856,9 @@ public sealed partial class ModelView : UserControl
             Session.Ghosts = ghosts; // the theme changed
         }
 
-        if (samePart || shown is null)
+        // Not while it is still being meshed, when anything else has changed (a volume or a loft's report landing): the load shows its bodies
+        // itself, once it has told them apart off this thread, and here that would be done on it, over a second for a loft of ninety sides.
+        if (samePart && Shown.IsCompleted || shown is null)
         {
             ShowBodies(shown); // a body hidden or shown, or the theme: what's drawn is the same (a new shape's are shown once it's meshed)
         }
@@ -1822,6 +1869,7 @@ public sealed partial class ModelView : UserControl
         ShowMarks();
         Measures.Update(_store.State, Explosion() > 0);
         ShowMeasures();
+        ShowJoins();
         UpdateSketchMode();
         UpdateToolbar();
         ShowSketch();
@@ -2345,6 +2393,7 @@ public sealed partial class ModelView : UserControl
             Highlight();
             ShowMarks();
             ShowMeasures();
+            ShowJoins();
             // To the console too, so a headless browser run (tools/browser-screenshots.mjs) knows what the view shows.
             Console.WriteLine($"Swarf view: showing {Tree.Label(_store.State.Graph, shown.Node)}, {item.FaceCount} faces");
             InScene = new Showing(shown.Node, Tree.Label(_store.State.Graph, shown.Node), item.FaceCount, 1);

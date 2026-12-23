@@ -34,25 +34,51 @@ public sealed class AppStore
         Landed(new WeakReference<AppStore>(this));
     }
 
-    // A fine volume landing (Volumes.Measured, on its worker's thread) is posted to the UI thread as results are, and counted
+    // A fine volume landing (Volumes.Measured, on its worker's thread), or a loft's report (LoftFound.Landed), is posted to the UI thread as results are, and counted
     // in the state, so what showed "volume: working…" is drawn again. Held weakly, so a store let go of (a test's, a window
     // closed) isn't kept alive by the static event, and takes its handler off at the next landing. After the app has shut
     // down, the post is the dispatcher's as every result's is.
     private static void Landed(WeakReference<AppStore> weak)
+    {
+        Landing(weak, s => s with { VolumesLanded = s.VolumesLanded + 1 }, h => Volumes.Measured += h, h => Volumes.Measured -= h);
+        Landing(weak, s => s with { LoftsLanded = s.LoftsLanded + 1 }, h => LoftFound.Landed += h, h => LoftFound.Landed -= h);
+    }
+
+    private static void Landing(WeakReference<AppStore> weak, Func<AppState, AppState> counted, Action<Action> hear, Action<Action> stop)
     {
         Action? landed = null;
         landed = () =>
         {
             if (!weak.TryGetTarget(out var store))
             {
-                Volumes.Measured -= landed;
+                stop(landed!);
                 return;
             }
 
-            store._post(() => store.Dispatch(s => s with { VolumesLanded = s.VolumesLanded + 1 }, results: true));
+            store._post(() => store.Dispatch(counted, results: true));
         };
-        Volumes.Measured += landed;
+        hear(landed);
     }
+
+    /// <summary>
+    /// Whether what a loft did can be read now, without waiting: asks for it where it can't, and <see cref="AppState.LoftsLanded"/> changes when it
+    /// can. <see cref="LoftReading.TooMuch"/> where the app has one thread (the browser's single-threaded build) and would stand still
+    /// too long over it.
+    /// </summary>
+    public LoftReading Read(LoftFound loft)
+    {
+        if (loft.Ready)
+        {
+            return loft.TooBig ? LoftReading.TooMuch : LoftReading.Ready;
+        }
+
+        loft.Ask(_evaluator.OneThreaded ? OneThreadsWait : null);
+        return LoftReading.Working;
+    }
+
+    /// <summary>The longest the app may stand still over what a loft did, where it has one thread: long enough for most, and not so long as to
+    /// be taken for a hang.</summary>
+    public TimeSpan OneThreadsWait { get; init; } = TimeSpan.FromSeconds(1);
 
     public Registry Registry { get; }
     public AppState State { get; private set; } = AppState.Empty;
@@ -1560,4 +1586,17 @@ public sealed class AppStore
         t.SetResult();
         return t;
     }
+}
+
+/// <summary>Whether what a loft did is there to be shown (<see cref="AppStore.Read"/>).</summary>
+public enum LoftReading
+{
+    /// <summary>Worked out.</summary>
+    Ready,
+
+    /// <summary>Being worked out: said so, and shown when it lands.</summary>
+    Working,
+
+    /// <summary>Given up, as the app would have stood still too long over it.</summary>
+    TooMuch,
 }

@@ -96,6 +96,9 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   leans from the centreline is a warning.
 - **A ring of sections:** set a loft's Ends, under More options, to **Joined in a ring** and the last section runs on to the first.
   Sections whose corners don't come back to where they started round the ring are refused by shape; name a corner to say how they go.
+- **See what a loft did.** Its Result, and a Surface loft's, says how far it bulges past its sections, how far it twists, how it leaves
+  the first section and arrives at the last, and how it kept to its rails or centreline. Select it, and violet lines in the view show which point of each section
+  is joined to which of the next, a hole's too.
 - **A loft says when a section or a rail in its List is off** and was left out, however the list reaches it: through a group, a
   function, a loop or a Push.
 - **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges
@@ -111,8 +114,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   web or wall.
 - **Turn a sweep to face a rail**, a second curve beside the path: a twisted bar, a handrail that stays level. A rail that
   isn't beside the whole path, or meets it, is refused or warned of.
-- **Such a sweep says what it did**, under Result: where its sections are, how far it turned and tilted, how the tightest bend
-  compares with the profile's reach, and how near the rail comes.
+- **Such a sweep says what it did**, under Result: where its sections are, how far it turned and tilted, how the bend it comes
+  nearest to folding at compares with the profile's reach, and how near the rail comes.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
   3MF's, each body with its name and a colour from the view's palette, sharp edges sharp and curved faces smooth, at its
   true size and the right way up. In the palette, `swarf export FILE gltf` and the assistants' `export`.

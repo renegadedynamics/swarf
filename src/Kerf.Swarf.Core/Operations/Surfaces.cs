@@ -74,6 +74,9 @@ public static class Surfaces
                 "Use Loft for a solid of it; or leave an end open, by a closed curve first or last in place of a point.");
         }
 
+        // <not-exported>
+        Finds.AddOrUpdate(items, new LoftFound(lofted.Surface, lofted.Report, sections, options));
+        // </not-exported>
         return shell;
     }
 
@@ -301,4 +304,10 @@ public static class Surfaces
             "Thicken the surface to make a solid of it, and use that; or Split a solid along it.")
         : (ModelShape)given;
     // </exported>
+
+    // What each surface's loft did, by the list it was given: the exported code has no use for it, so it isn't handed back beside the shell.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<object>, LoftFound> Finds = [];
+
+    /// <summary>What the loft through this list (the one given to <see cref="Loft"/>, not another like it) did; null where it made none.</summary>
+    internal static LoftFound? FoundOf(IReadOnlyList<object> items) => Finds.TryGetValue(items, out var found) ? found : null;
 }

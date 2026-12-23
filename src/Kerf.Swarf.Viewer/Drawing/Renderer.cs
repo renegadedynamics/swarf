@@ -222,6 +222,9 @@ public sealed record FrameState(
     /// <summary>Regions tinted over the model (the print checks'), and the print bed's plane under it.</summary>
     public IReadOnlyList<Tint> Tints { get; init; } = [];
 
+    /// <summary>The lines a loft's sections are joined along, or none.</summary>
+    public JoinLines? Joins { get; init; }
+
     /// <summary>Measurements drawn over the model, or none.</summary>
     public MeasureFrame? Measures { get; init; }
 
@@ -924,6 +927,7 @@ public sealed class Renderer
         // What is hovered and highlighted is drawn over both, the model behind included, so it can be picked on.
         solid = under.Count == 0 ? solid : [.. underSolid, .. solid];
 
+        DrawJoins(s, mvp, clip);
         UpdateOverlay(s, solid);
         if (_overlayLineCount > 0)
         {
@@ -2566,6 +2570,67 @@ public sealed class Renderer
             var cell = new PixelRect(panel.X + pad + swatch + gap, top, cellWidth, line);
             OverlayRect(s, cell, c.CubeFace, 0, texture, i, legend.Count, text: c.CubeText);
         }
+    }
+
+    // ----- A loft's joins
+
+    private int _joinLines, _joinPoints, _joinLineCount;
+    private JoinLines? _drawnJoins;
+
+    /// <summary>
+    /// The lines a loft's sections are joined along, with a halo as the measurements have, through the model but before what is
+    /// hovered or picked, so an edge pointed at is still seen to be. Their geometry is made again only when they change.
+    /// </summary>
+    private void DrawJoins(FrameState s, Matrix4x4 mvp, Vector4[] clip)
+    {
+        if (!ReferenceEquals(s.Joins, _drawnJoins))
+        {
+            foreach (var vao in new[] { _joinLines, _joinPoints }.Where(v => v != 0))
+            {
+                _gl.DeleteVertexArray(vao);
+            }
+
+            (_joinLines, _joinPoints, _joinLineCount, _drawnJoins) = (0, 0, 0, s.Joins);
+            if (s.Joins is { Lines.Count: > 0 } made)
+            {
+                var lines = new List<float>();
+                foreach (var line in made.Lines)
+                {
+                    AddThick(lines, line.From, line.To, Vector3.One);
+                }
+
+                (_joinLines, _joinLineCount) = (_gl.VertexArray(Bytes([.. lines]), [], ThickLayout), lines.Count / ThickStride);
+                var points = made.Points.SelectMany(p => new[] { p.X, p.Y, p.Z, made.Colour.X, made.Colour.Y, made.Colour.Z }).ToArray();
+                _joinPoints = points.Length == 0 ? 0 : _gl.VertexArray(Bytes(points), [], [3, 3]);
+            }
+        }
+
+        if (s.Joins is not { } joins || _joinLines == 0)
+        {
+            return;
+        }
+
+        _gl.Disable(Gl.DepthTest);
+        _gl.DepthMask(false);
+        _gl.BindVertexArray(_joinLines);
+        foreach (var (width, colour) in new[] { (MeasureHalo, s.Colours.Background), (JoinLines.Width, joins.Colour) })
+        {
+            ThickProgram(s, mvp, Matrix4x4.Identity, width, colour, clip);
+            _gl.DrawArrays(Gl.Triangles, 0, _joinLineCount);
+        }
+
+        if (_joinPoints != 0)
+        {
+            _gl.UseProgram(_point);
+            _gl.UniformMatrix4(_uPointMvp, Columns(mvp));
+            _gl.Uniform1f(_uPointSize, (float)(9 * s.Scale));
+            SetClips(_uPointClip, clip);
+            _gl.BindVertexArray(_joinPoints);
+            _gl.DrawArrays(Gl.Points, 0, joins.Points.Count);
+        }
+
+        _gl.DepthMask(true);
+        _gl.Enable(Gl.DepthTest);
     }
 
     // ----- Measurements

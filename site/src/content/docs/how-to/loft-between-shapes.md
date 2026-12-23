@@ -41,9 +41,27 @@ A solid rising from the square to the circle, its sides smooth.
 one most like it, so the loft is the same whichever corner each section was drawn from. **In drawing order** joins them
 from the corner each section was drawn from, round the way it was drawn. **At named points** joins the points you name, as below.
 
+## See what it did
+
+Select the loft, and violet lines in the view show which point of each section is joined to which of the next, with a dot at each section. They show
+through the solid, so a hole's can be seen too. Over 100 of them, the view says how many there are and draws none. A later step, such as a Move,
+doesn't show them: select the loft itself.
+
+Under **Result**, the loft says what it did. A big one takes a moment, and says "working…" until then; the web app gives up on
+one that is too big for it, and says so.
+
+- **Bulge:** how far its sides go past the two sections they are between, or dip inside them, and which two; and how far they go back past
+  a section's plane, if they do. It isn't measured round a ring, along a centreline that bends, or between sections that aren't
+  parallel, and says so. A Straight loft can't bulge, and has no such line.
+- **Twist:** the most it turns between one section and the next. If a hole turns further than the outline, it says so.
+  Where some of an outline turns further than the rest, as from a triangle to a square, it says "uneven", with the least and the most.
+- **At the start** and **At the end:** how far the sides lean from square to the section where they leave the first and arrive at the last.
+- **Rails** and **Bend nearest to folding**, if it follows rails or a centreline: how near its sides keep to the rails, and the radius of the
+  centreline's bend where the loft comes nearest to folding over itself, beside how far the loft reaches towards the inside of it.
+
 ## Say which points join
 
-If the loft twists, or a corner runs to the wrong one, name the points that belong together:
+If the loft twists, or a violet line runs to the wrong corner, name the points that belong together:
 
 1. Open the first section's sketch, select the corner with **Select**, and choose **Name** from the toolbar beside it. The
    first point you name in a sketch is called `a`.
