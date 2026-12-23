@@ -63,11 +63,19 @@ public sealed record WorksOn(AppState State, Chains.Candidate? On = null, ValueK
             return Chains.Lead(s.Graph, registry, op, spot)?.Node is { } nearest &&
                    (nearest == assembly.Node.Id || s.Graph.Find(nearest) is { } n && ReferenceEquals(n.Nodes, assembly.Nodes) && n.Index > assembly.Index)
                 ? new(s)
-                : new(s, Refusal: $"Nothing was added: {op.DisplayName} works on a shape, and {Telling.Name(s.Graph, assembly.Node.Id)} is an assembly. " +
-                                  "Select one of its parts, to work on that part's shape, or select the shape itself.");
+                : new(s, Refusal: $"Nothing was added: {op.DisplayName} works on a shape, and {Telling.Name(s.Graph, assembly.Node.Id)} is an assembly{Instead(assembly.Node)}");
         }
 
         return after ? new(s) : new(s, Above: assembly);
+    }
+
+    // What to do instead: a part here is worked on by selecting it; one a function makes, only in the function.
+    private static string Instead(Node assembly)
+    {
+        var inside = Tree.Flatten([assembly]).ToList();
+        return inside.Any(n => n.Operation == Flow.Assembly) ? ". Select one of its parts, to work on that part's shape, or select the shape itself."
+            : inside.Any(n => n.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)) ? " a function makes. Open the function, and select a part or its shape there."
+            : ". Select the shape itself.";
     }
 
     /// <summary>Whether an operation is given a shape, or edges or faces of one, by what it follows; not a source (a Box), nor what leads with a figure.</summary>

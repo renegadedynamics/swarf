@@ -2457,8 +2457,8 @@ public sealed class Evaluator
 
             // A reference to a node that isn't in the graph can't be opened or saved (C13), and no edit leaves one (D2);
             // a graph built in code may still hold one, and it is still an error, never a guess.
-            return graph.Contains(id)
-                ? (Fail("swarf.not-visible", $"{parameter.DisplayName} refers to a node inside another node's block, which can't be seen from here."), "")
+            return graph.Find(id) is not null
+                ? (Fail("swarf.not-visible", $"{parameter.DisplayName} refers to a node inside another node's block or a function, which can't be seen from here."), "")
                 : (Fail("swarf.missing-node", $"{parameter.DisplayName} refers to a node that isn't in the graph.",
                                  $"Choose another node for {parameter.DisplayName}."), "");
         }

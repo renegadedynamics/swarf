@@ -16,11 +16,11 @@ public static class AssemblyShapes
         switch (part.Arguments.GetValueOrDefault("shape"))
         {
             case NodeReference r:
-                return (graph.Find(r.Node)?.Node.Name, graph.Contains(r.Node) ? r.Node : null);
+                return graph.Find(r.Node) is { } made ? (made.Node.Name, r.Node) : (null, null);
             case PathReference p when HandingOn.Resolve(graph, p) is { } reached:
             {
                 var root = p.Root is NodeReference from ? graph.Find(from.Node)?.Node.Name : null;
-                return (root is null ? null : root + string.Concat(p.Steps.Select(s => s.ToString())), reached.Left.Count == 0 && graph.Contains(reached.Target) ? reached.Target : null);
+                return (root is null ? null : root + string.Concat(p.Steps.Select(s => s.ToString())), reached.Left.Count == 0 && graph.Find(reached.Target) is not null ? reached.Target : null);
             }
 
             case Input input:

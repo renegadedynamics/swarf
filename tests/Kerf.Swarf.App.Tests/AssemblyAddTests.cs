@@ -65,14 +65,17 @@ public sealed class AssemblyAddTests
         }
     }
 
-    public static TheoryData<string, string> Ways()
+    public static TheoryData<string, string, string> Ways()
     {
-        var data = new TheoryData<string, string>();
+        var data = new TheoryData<string, string, string>();
         foreach (var how in new[] { "a node", "a step switched off", "a shape switched off", "a failed step", "a group", "a path into a group", "an item of a list", "a loop", "a call" })
         {
             foreach (var by in new[] { "selected", "a face picked", "an edge picked" })
             {
-                data.Add(how, by);
+                foreach (var where in new[] { "the graph", "a group", "a function" })
+                {
+                    data.Add(how, by, where);
+                }
             }
         }
 
@@ -86,9 +89,16 @@ public sealed class AssemblyAddTests
     private static bool TakesShape(Graph graph, string id) =>
         Commands.OperationOf(graph, Registry, id) is { Lead: { } lead } && lead.Kind is not (ValueKind.Number or ValueKind.Vector or ValueKind.Plane or ValueKind.Axis or ValueKind.Text or ValueKind.Boolean or ValueKind.Choice);
 
+    // A function being edited, its body's nodes as its preview gives them.
+    private static async Task<AppState> Edited(Graph graph, string function, NodeId? select)
+    {
+        var results = await new Core.Evaluation.Evaluator().Preview(graph, graph.Function(function)!, TestContext.Current.CancellationToken);
+        return Commands.WithResults(AppState.Empty with { Graph = graph, Editing = function, Selected = select }, graph, results, evaluating: false);
+    }
+
     [Theory]
     [MemberData(nameof(Ways))]
-    public async Task Whatever_is_added_from_a_part_works_on_its_shape_or_is_refused_and_no_other_part_changes(string how, string by)
+    public async Task Whatever_is_added_from_a_part_works_on_its_shape_or_is_refused_and_no_other_part_changes(string how, string by, string where)
     {
         var made = MadeAs(how);
         var (pin, sketch) = (Assembled.Box("pin", 2, 2, 20), SketchNodes.Create(Starters.Rectangle(8, 8)).WithName("outline"));
@@ -96,9 +106,15 @@ public sealed class AssemblyAddTests
         var q = Assembled.Part("q", pin);
         var box = Assembled.Assembly("box", p, q);
         // The other part's shape is nearest the assembly, with a sketch of its own: what a new node would be given if nothing said better.
-        var graph = Graph.Of([.. made.Above, sketch, pin, box]) with { Functions = [Round, Peg] };
+        Node[] nodes = [.. made.Above, sketch, pin, box];
+        var graph = where switch
+        {
+            "a group" => Graph.Of(Assembled.N(Flow.Group).WithName("whole").WithBlocks(Block.Of("nodes", nodes))) with { Functions = [Round, Peg] },
+            "a function" => Graph.Of(Assembled.N("fn.whole")) with { Functions = [Round, Peg, new Function("fn.whole", "Whole", [], SchematiqList.Create(nodes))] },
+            _ => Graph.Of(nodes) with { Functions = [Round, Peg] },
+        };
         var picked = by != "selected";
-        var s = await Assembled.Evaluated(graph, picked ? box.Id : p.Id);
+        var s = where == "a function" ? await Edited(graph, "fn.whole", picked ? box.Id : p.Id) : await Assembled.Evaluated(graph, picked ? box.Id : p.Id);
         if (picked)
         {
             if (s.ResultOf(p.Id) is not PlacedValue)
@@ -125,6 +141,12 @@ public sealed class AssemblyAddTests
                 {
                     wrong.Add($"{id}: needs no shape, and was refused: {said}");
                 }
+                else if (id is "op.fillet" or "op.move" or "op.mirror" or "op.hole" or Flow.If or Flow.Repeat or "fn.round" &&
+                         how is not ("a shape switched off" or "a failed step" or "an item of a list"))
+                {
+                    // One step makes the shape and these work on any solid, so a refusal is as wrong as another part's shape.
+                    wrong.Add($"{id}: refused, though it can be added: {said}");
+                }
 
                 continue;
             }
@@ -143,7 +165,7 @@ public sealed class AssemblyAddTests
             if (!TakesShape(graph, id))
             {
                 var at = after.Graph.Find(new1.Id)!;
-                if (at.Owners.Count > 0 || at.Index + 1 >= at.Nodes.Count || at.Nodes[at.Index + 1].Id != box.Id || uses.Count > 0)
+                if (at.Owners.Count != graph.Find(box.Id)!.Owners.Count || at.Index + 1 >= at.Nodes.Count || at.Nodes[at.Index + 1].Id != box.Id || uses.Count > 0)
                 {
                     wrong.Add($"{id}: a shape of its own, not just above the assembly");
                 }
@@ -213,6 +235,51 @@ public sealed class AssemblyAddTests
         Assert.StartsWith("Nothing was added: p", after.Refusal);
         Assert.Contains(why, after.Refusal);
         Assert.DoesNotContain("loop", after.Refusal);
+    }
+
+    [Fact]
+    public async Task A_part_of_a_functions_own_input_is_refused_as_that()
+    {
+        var p = Assembled.N(Flow.Part, ("shape", new Input("size"))).WithName("p");
+        var function = new Function("fn.whole", "Whole", [new FunctionInput("size", ValueKind.Part)], SchematiqList.Create(Assembled.Box("spare", 1, 1, 1), Assembled.Assembly("box", p)));
+        var graph = Graph.Of(Assembled.Box("lid", 4, 3, 2)) with { Functions = [function] };
+        var lid = (await Assembled.Evaluated(graph)).ResultOf(graph.Nodes[0].Id)!;
+        var results = await new Core.Evaluation.Evaluator().Preview(graph, function, new Dictionary<string, Value> { ["size"] = lid }, TestContext.Current.CancellationToken);
+        var s = Commands.WithResults(AppState.Empty with { Graph = graph, Editing = function.Id, Selected = p.Id }, graph, results, evaluating: false);
+        Assert.IsType<PlacedValue>(s.ResultOf(p.Id));
+        Assert.Contains("p's shape is the function's own input, size", Commands.AddOn(s, Registry, "op.fillet").Refusal);
+    }
+
+    [Fact]
+    public async Task While_a_part_is_being_worked_out_it_is_said_so_and_not_that_it_isnt_made()
+    {
+        var lid = Assembled.Box("lid", 40, 30, 3);
+        var p = Assembled.Part("p", lid);
+        var graph = Graph.Of(lid, Assembled.Assembly("box", p));
+        var before = await Assembled.Evaluated(graph, p.Id);
+        // Nothing yet, and an edit whose graph has no results of its own yet.
+        foreach (var s in new[] { AppState.Empty with { Graph = graph, Selected = p.Id }, Commands.SetArgument(before, lid.Id, "length", Assembled.Mm(50)) with { Selected = p.Id } })
+        {
+            var after = Commands.AddOn(s, Registry, "op.fillet");
+            Assert.Same(s.Graph, after.Graph);
+            Assert.Contains("p is still being worked out", after.Refusal);
+        }
+    }
+
+    [Fact]
+    public async Task With_what_a_function_makes_selected_a_step_is_refused_without_sending_to_its_parts()
+    {
+        var lid = Assembled.Box("lid", 40, 30, 3);
+        var made = new Function("fn.made", "Made", [], SchematiqList.Create(lid, Assembled.Assembly("inner", Assembled.Part("p", lid))));
+        var call = Assembled.N("fn.made").WithName("whole");
+        var group = Assembled.N(Flow.Group).WithName("held").WithBlocks(Block.Of("nodes", call));
+        foreach (var node in new[] { call, group })
+        {
+            var s = await Assembled.Evaluated(Graph.Of(node) with { Functions = [made] }, node.Id);
+            var refusal = Commands.AddOn(s, Registry, "op.move").Refusal;
+            Assert.Contains($"{node.Name} is an assembly a function makes", refusal);
+            Assert.DoesNotContain("one of its parts", refusal);
+        }
     }
 
     [Fact]
@@ -302,6 +369,16 @@ public sealed class AssemblyAddTests
         var (after, why) = Commands.Paste(Commands.Select(s, box.Id), Registry, clip);
         Assert.Null(why);
         Assert.Equal(["p", "p2"], after.Graph[box.Id].Blocks[0].Nodes.Select(n => n.Name));
+        // With a number copied with it, both, as the assembly holds both, and the part still placed by the number that came with it.
+        var gap = Assembled.N("value.number", ("value", Assembled.Mm(7))).WithName("gap");
+        var placed = Assembled.Part("r", lid, ("offset", Literals.Vector(Assembled.Ref(gap), Assembled.Mm(0), Assembled.Mm(0))));
+        var full = await Assembled.Evaluated(Graph.Of(lid, Assembled.Assembly("box", gap, placed)));
+        full = full with { Selected = full.Graph.Nodes[1].Id };
+        (after, why) = Commands.Paste(full, Registry, Clip.Of(full.Graph, [gap.Id, placed.Id])!);
+        Assert.Null(why);
+        var block = after.Graph.Nodes[1].Blocks[0].Nodes;
+        Assert.Equal(["gap", "r", "gap2", "r2"], block.Select(n => n.Name));
+        Assert.Contains(block[2].Id, Core.Graphs.Apart.Uses(block[3].Arguments.Values));
         // Anything else pasted there stays out of it.
         clip = Clip.Of(s.Graph, lid.Id)!;
         (after, why) = Commands.Paste(Commands.Select(s, box.Id), Registry, clip);
@@ -317,6 +394,7 @@ public sealed class AssemblyAddTests
         var box = Assembled.Assembly("box", Assembled.Part("p", lid));
         var s = await Assembled.Evaluated(Graph.Of(lid, box));
         var refusal = PrintFace.PutOnBed(s, Shown.ShapeOf(s.ResultOf(lid.Id))!, 0).Refusal;
+        Assert.StartsWith("box is an assembly", refusal);
         Assert.Contains("assembly", refusal);
         Assert.Contains("Select a part's shape", refusal);
     }

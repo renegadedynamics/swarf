@@ -540,7 +540,7 @@ public static class PrintFace
             return s with
             {
                 Refusal = ModelTaken.For(s, ShapeFormat.ThreeMf)?.Id is { } end && Exports.Assembled(s, end) is not null
-                    ? $"{Tree.Label(s.Graph, end)} is an assembly, whose parts are printed apart, so it has no one way up. Select a part's shape, then put this face on the bed."
+                    ? $"{Telling.Name(s.Graph, end)} is an assembly, whose parts are printed apart, so it has no one way up. Select a part's shape, then put this face on the bed."
                     : "The model's result isn't a solid, so there's nothing to put on the bed.",
             };
         }

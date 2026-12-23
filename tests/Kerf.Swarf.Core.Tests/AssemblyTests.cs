@@ -324,6 +324,12 @@ public sealed class AssemblyTests
         results = await Run(Graph.Of(lid, worked, Assembly("box", again)));
         Assert.DoesNotContain(Assert.IsType<PlacedValue>(results[again.Id]).Warnings, w => w.Code == BuiltIn.LaterShape);
 
+        // In a function's body, as in the graph.
+        var function = new Function("fn.whole", "Whole", [], [lid, worked, Assembly("box", a)]);
+        var graph = Graph.Of(Node("fn.whole")) with { Functions = [function] };
+        var shown = await new Evaluation.Evaluator().Preview(graph, function, TestContext.Current.CancellationToken);
+        Assert.Contains(Assert.IsType<PlacedValue>(shown[a.Id]).Warnings, w => w.Code == BuiltIn.LaterShape);
+
         // The assembly made in the block, of the shape the block works on.
         var inside = Part("c", Ref(lid));
         Assert.Null(AssemblyShapes.Later(Graph.Of(lid, Working(Assembly("box", inside))), Kerf.Swarf.Core.Operations.Registry.Default, inside.Id));

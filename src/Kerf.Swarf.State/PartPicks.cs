@@ -35,7 +35,7 @@ public static class PartPicks
         // A group gives its last shape, which that node made; never another shape than the one placed, whatever the graph says. A node
         // switched off gives what it hands on, and a step after it works on that.
         var (made, shape) = Shown.WholeOf(s, from) is { IsWhole: false } group ? (group.Node, group.Shape) : (from, Shown.ShapeOf(OffValue.Shown(s.ResultOf(from))));
-        return ReferenceEquals(shape, drawn) && s.Graph.Contains(made) && ListOf(s, made) is null ? (made, drawn) : null;
+        return ReferenceEquals(shape, drawn) && s.Graph.Find(made) is not null && ListOf(s, made) is null ? (made, drawn) : null;
     }
 
     // The list a node is an item of: a step after it there would be one more item, not that one changed.
@@ -51,7 +51,10 @@ public static class PartPicks
             PlacedValue when AssemblyShapes.Of(s.Graph, s.Graph[part]).Node is { } made && ListOf(s, made) is { } list =>
                 $"{name}'s shape is an item of a list, {Telling.Name(s.Graph, list)}, and a step added there would be one more item. " +
                 "Make the shape above the list, with this step after it, and put the finished one in the list.",
+            PlacedValue when s.Graph[part].Arguments.GetValueOrDefault("shape") is Input input =>
+                $"{name}'s shape is the function's own input, {input.Name}, so there is no step here to add this to. Add one above the assembly that works on that input, and place what it gives.",
             PlacedValue => MadeElsewhere(s, part),
+            null => $"{name} is still being worked out, so its shape isn't known yet. Try again once it is.",
             _ => $"{name} isn't made, so nothing can be made from it.",
         };
     }

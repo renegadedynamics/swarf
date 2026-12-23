@@ -995,10 +995,11 @@ public static partial class Commands
         // the function being edited. Several copied land together, in their order.
         var nodes = Tree.Nodes(s);
         var after = Below(s);
-        // Beside an assembly, as anything added: parts go in the one selected, and shapes just above it, where its parts can place them.
+        // Beside an assembly, as anything added: parts go in the one selected, with the numbers copied with them, and shapes just above it, where its parts can place them.
         var assembly = WorksOn.Beside(s, registry);
         var held = assembly?.Node.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes;
-        var into = held is not null && assembly!.Node.Id == after?.Node.Id && clip.Nodes.All(n => n.Operation == Flow.Part);
+        var into = held is not null && assembly!.Node.Id == after?.Node.Id && clip.Nodes.Any(n => n.Operation == Flow.Part) &&
+                   clip.Nodes.All(n => OperationOf(clip.From, registry, n.Operation) is { } op && Flow.Misplaced(op, Flow.Assembly) is null);
         var neighbour = into ? held!.Count > 0 ? held[^1].Id : null : after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
         var taken = neighbour is { } at ? s.Graph.NameNeighbours(at).Select(x => x.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);

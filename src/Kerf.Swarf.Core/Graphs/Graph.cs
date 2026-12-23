@@ -564,7 +564,8 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
         return -1;
     }
 
-    /// <summary>Whether a node is anywhere in the graph's nodes (not functions' bodies).</summary>
+    /// <summary>Whether a node is anywhere in the graph's nodes, not in a function's body. <see cref="Find"/> is what to ask of a node a
+    /// maker may be working on, as a function may be open.</summary>
     public bool Contains(NodeId id) => Find(id) is { Function: null };
 
     /// <summary>Where a node is: in the graph's tree, or in a function's body; or null. Where an id is in the graph more
