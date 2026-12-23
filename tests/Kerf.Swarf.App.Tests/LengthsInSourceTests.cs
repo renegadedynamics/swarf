@@ -23,6 +23,7 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
         Sample = "a sample's or the guide's own arguments, as they are typed",
         Direction = "a direction, no length",
         Written = "written by whoever shows it: InWords.Of from the app",
+        Grid = "the ground grid's squares, a millimetre's in any document",
         Said = "taken from the state, a report or an exception said in the document's unit already (AppState.ResultOf, In)";
 
     /// <summary>What needn't carry its length: by rule, file and member (null for all of a file), and why.</summary>
@@ -32,6 +33,8 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
         (AFigure, "SketchNodes.Derived.cs", "DerivedWords", Drawing), (APlace, "SketchNodes.cs", "Point", Drawing), (AFigure, "SketchNodes.cs", "PointWithUnits", Drawing),
         (AFigure, "Starters.cs", null, Drawing), (APlace, "Starters.cs", "P", Drawing), (APlace, "Commands.HoleHere.cs", "HoleLines", Drawing),
         (APlace, "SketchCommands.cs", "P", Drawing), (APlace, "NodeText.cs", "InSketch", Drawing), (AFigure, "SketchCommands.Fillet.cs", "Fillet", Drawing), (AFigure, "SketchCommands.Patterns.cs", "Placed", Drawing),
+        (AFigure, "SketchCommands.Constraints.cs", "Dimension", Drawing), (AQuote, "Inspector.Planes.cs", "PlaneEditor", Said),
+        (ADetail, "Problems.cs", "Of", Said), (ADetail, "Problems.cs", "Warned", Said),
         (AFigure, "Editors.cs", "Shown", Typing), (ALength, "Editors.cs", "Shown", Typing), (ALength, "Expressions.cs", null, Typing), (AFigure, "Expressions.cs", null, Typing),
         (ALength, "ArgumentText.cs", null, Typing), (AFigure, "ArgumentText.cs", "BareLengthRefused", Typing), (ALength, "McpTools.cs", null, Typing), (ALength, "ChatTools.cs", "Specs", Typing),
         (ALength, "Program.cs", "Usage", Typing), (ALength, "Program.cs", "Pairs", Typing), (ALength, "AssistantTools.cs", "Input", Typing), (ALength, "AssistantTools.cs", "StarterDrawing", Typing),
@@ -44,14 +47,16 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
         (APlace, "JointFrames.cs", "Words", Direction), (APlace, "Selectors.cs", "Of", Direction), (APlace, "AssistantTools.cs", "D", Direction), (APlace, "Inspector.cs", "Along", Direction),
         (APlace, "BuiltIn.Imports.cs", "Picture", "a place on a picture, in its pixels"),
         (APlace, "Crossings.cs", "At", "each of its figures has its unit"), (APlace, "AssistantTools.Sketch.cs", "P", "the list's heading says the unit"),
-        (ALength, "ModelView.cs", null, "the ground grid's squares, a millimetre's in any document"),
+        (ALength, "ModelView.cs", "ModelView", Grid), (ALength, "ModelView.cs", "SurroundingsCommands", Grid),
         (AFigure, "Value.cs", "Summary", "a value in millimetres; Worded carries it"), (AQuote, "Value.cs", "Summary", "a value in millimetres; Worded carries it"),
         (AQuote, "AssemblyValue.cs", "Summary", "a value in millimetres; Worded carries it"), (AFigure, "NumberUnit.cs", "Show", "what is taken out of a summary, for the same in the unit"),
         (AQuote, "SketchMarks.cs", null, Said), (AQuote, "Problems.cs", null, Said), (AQuote, "PrintChecks.cs", "Text", Said), (AQuote, "FitChecks.cs", "Text", Said),
-        (AQuote, "AssistantTools.cs", null, Said), (AQuote, "MainView.Imports.cs", null, Said), (AQuote, "MainView.Files.cs", null, Said), (AQuote, "Announcements.cs", "Try", Said),
+        .. Of(AQuote, "AssistantTools.cs", Said, "Result", "Detail", "Measured", "Check", "PrintCheck", "FitCheck", "Summary", "Import", "Selecting", "Remember", "Export"), (AQuote, "MainView.Imports.cs", null, Said), .. Of(AQuote, "MainView.Files.cs", Said, "WriteExportAsync", "SayExported"), (AQuote, "Announcements.cs", "Try", Said),
         (AQuote, "ModelView.cs", "DragFaces", Said), (AQuote, "ProblemsPanel.cs", "CheckAsync", Said), (AQuote, "GraphPanel.cs", "RowWords", Said), (AQuote, "FitPanel.cs", "Show", Said),
-        (AQuote, "GraphPanel.Header.cs", "PreviewChoice", Said), (AQuote, "PrintPanel.cs", null, Said), (AQuote, "ChoosingBar.cs", "Show", Said),
+        (AQuote, "GraphPanel.Header.cs", "PreviewChoice", Said), .. Of(AQuote, "PrintPanel.cs", Said, "Show", "Finding"), (AQuote, "ChoosingBar.cs", "Show", Said),
     ];
+
+    private static IEnumerable<(string, string, string?, string)> Of(string rule, string file, string why, params string[] members) => members.Select(m => (rule, file, (string?)m, why));
 
     private static readonly string[] Projects = ["Core", "Scene", "State", "Assist", "Chat", "Cli", "Viewer", "Theme", "App", "Desktop"];
 
@@ -102,7 +107,7 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
             public static string Fixed(string words) => words;
             public static string AsTyped(string words) => words;
         }
-        public sealed record Error(string Code, string Message) { public (string Message, string? Try) Carrying => (Message, null); public string? Try => null; }
+        public sealed record Error(string Code, string Message) { public (string Message, string? Try) Carrying => (Message, null); public string? Try => null; public string? Detail { get; init; } public string? CarryingDetail => Detail; }
         public static class Elsewhere
         {
             static string F(double x) => InWords.Figure(x, x.ToString());
@@ -117,7 +122,7 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
             static (string A, string B) Two(double a, double b) => (C(a), C(b));
             static (string A, string B) Bare(double a, double b) => (F(a), F(b));
             static string Tried => InWords.Fixed(Kept);
-            static string Try(double x, double y, Error e, string name)
+            static string Try(double x, double y, Error e, string name, double[] ps)
             {
                 {{method}}
             }
@@ -154,6 +159,21 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
     [InlineData(APlace, "return $\"It is at ({x:0.##}, {y:0.##}, {x:0.##}), there.\";")]
     [InlineData(AQuote, "return $\"It failed: {e.Message}\";")]
     [InlineData(AQuote, "return $\"It failed: {(e.Try is { } t ? t : e.Message)}\";")]
+    [InlineData(AQuote, "return \"It failed: \" + e.Message;")]
+    [InlineData(AQuote, "return e.Message + \" Try again.\";")]
+    [InlineData(AQuote, "return string.Concat(\"It failed: \", e.Message);")]
+    [InlineData(AQuote, "return string.Format(\"It failed: {0}\", e.Message);")]
+    [InlineData(AQuote, "var m = e.Message; return $\"It failed: {m}\";")]
+    [InlineData(AQuote, "var m = e.Try ?? e.Message; return \"It failed: \" + m;")]
+    [InlineData(AFigure, "const string unit = \" mm\"; return \"It is \" + F(x) + unit;")]
+    [InlineData(AFigure, "const string unit = \"mm\"; return $\"It is {F(x)} {unit}.\";")]
+    [InlineData(AFigure, "return $\"It is {F(x)} {(x > 1 ? \"mm\" : \"mm²\")}.\";")]
+    [InlineData(AFigure, "return string.Concat(\"It is \", F(x), \" mm\");")]
+    [InlineData(APlace, "return \"It is at (\" + F(x) + \", \" + F(y) + \")\";")]
+    [InlineData(ALimit, "return $\"Give at least {F(x)}.\";")]
+    [InlineData(ALimit, "return $\"Give {name} no more than {x:0.##}, or less.\";")]
+    [InlineData(ADetail, "_ = new Error(\"a\", \"b\") { Detail = e.Detail }; return \"\";")]
+    [InlineData(ADetail, "_ = e with { Detail = e.Detail ?? name }; return \"\";")]
     public void TheGuardFindsAMessageWrittenWrong(string rule, string method) =>
         Assert.Contains(rule, Read(method).Where(f => f.Member is "Try" or "Say" or "Loose" or "Kept").Select(f => f.Rule));
 
@@ -174,6 +194,16 @@ public sealed class LengthsInSourceTests(ITestOutputHelper output)
     [InlineData("return InWords.Alone($\"({C(x)}, {C(y)})\");")]
     [InlineData("return $\"It failed: {e.Carrying.Message}\";")]
     [InlineData("return $\"It turns {F(x)}° and has {name}.\";")]
+    [InlineData("return $\"{ps.Length}, {name} mm\";")]
+    [InlineData("return $\"({ps.Length}, {name.Length}) of them\";")]
+    [InlineData("return \"(\" + ps.Length + \", \" + name.Length + \") of them\";")]
+    [InlineData("const string unit = \"mm\"; return $\"It is {C(x)} {unit}.\";")]
+    [InlineData("return string.Concat(\"It is \", C(x), \" mm\");")]
+    [InlineData("return \"It is at (\" + C(x) + \", \" + C(y) + \") mm\";")]
+    [InlineData("return \"It failed: \" + e.Carrying.Message;")]
+    [InlineData("var m = e.Message; return m.Length > 3 ? \"long\" : \"short\";")]
+    [InlineData("return $\"Give at least {ps.Length}, or at least {C(x)} mm, at least {F(x)}° or at least {InWords.Length(x, F(x))}.\";")]
+    [InlineData("_ = new Error(\"a\", \"b\") { Detail = e.CarryingDetail }; return \"\";")]
     public void TheGuardPassesAMessageWrittenRight(string method) =>
         Assert.DoesNotContain(Read(method), f => f.Member != "Loose");
 }

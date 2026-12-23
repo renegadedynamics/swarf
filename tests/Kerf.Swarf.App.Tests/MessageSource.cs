@@ -21,9 +21,9 @@ internal sealed partial class MessageSource
     }
 
     /// <summary>The rules: <c>{x} mm</c> of a plain number; <c>5 mm</c> in the words; <c>({x}, {y})</c> with no unit; another
-    /// message's words read in millimetres (<c>{e.Message}</c>) into this one.</summary>
+    /// message's words read in millimetres (<c>{e.Message}</c>) into this one; <c>at least {x}</c> with no unit; <c>Detail = e.Detail</c>.</summary>
     internal const string AFigure = "a figure before a unit", ALength = "a length typed into the words", APlace = "a place with no unit",
-        AQuote = "a message quoted as it reads in millimetres";
+        AQuote = "a message quoted as it reads in millimetres", ALimit = "a limit with no unit", ADetail = "a detail copied without whose words it is (CarryingDetail)";
 
     // How InWords writes a figure that carries its length, and what says a message in a unit already.
     private static readonly HashSet<string> Writes = [nameof(InWords.Figure), nameof(InWords.Of), nameof(InWords.Length), nameof(InWords.Alone), nameof(InWords.Whole),
@@ -148,6 +148,28 @@ internal sealed partial class MessageSource
                     case InterpolatedStringExpressionSyntax message:
                         Interpolated(message, Add);
                         break;
+                    case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression, Parent: not BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression } } whole when Place(whole):
+                        Add(APlace, whole, whole.ToString());
+                        break;
+                    case AssignmentExpressionSyntax { Left: IdentifierNameSyntax { Identifier.ValueText: "Detail" }, Right: var copied, Parent: InitializerExpressionSyntax }
+                        when copied.DescendantNodesAndSelf(n => n is not InvocationExpressionSyntax).OfType<MemberAccessExpressionSyntax>().Any(m => m.Name.Identifier.ValueText == "Detail" &&
+                            Symbol(m) is { ContainingType: { } of } && of.GetMembers("CarryingDetail").Length > 0):
+                        Add(ADetail, node, node.ToString());
+                        break;
+                    case InvocationExpressionSyntax { ArgumentList.Arguments: var pieces } concat when pieces.Count > 1 && IsConcat(concat):
+                        for (var i = 1; i < pieces.Count; i++)
+                        {
+                            if (StartsWithUnit(pieces[i].Expression))
+                            {
+                                Read++;
+                                if (!Carries(pieces[i - 1].Expression))
+                                {
+                                    Add(AFigure, concat, concat.ToString());
+                                }
+                            }
+                        }
+
+                        break;
                     case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression } sum when StartsWithUnit(sum.Right):
                         Read++;
                         if (!Carries(Last(sum.Left)))
@@ -169,11 +191,11 @@ internal sealed partial class MessageSource
                         Literal(literal, literal.Token.ValueText, Add);
                         break;
                     case MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Message" or "Try" or "Description" or "Said" or "Summary" } quoted
-                        when quoted.Ancestors().TakeWhile(a => a is not (StatementSyntax or MemberDeclarationSyntax or LambdaExpressionSyntax)).OfType<InterpolationSyntax>().Any():
+                        when JoinedAt(quoted, true) is { } joined:
                         if (Symbol(quoted) is IPropertySymbol { DeclaringSyntaxReferences.Length: > 0 } said &&
                             (said.ContainingType.GetMembers("Carrying").Length > 0 || said.ContainingType.BaseType?.GetMembers("Worded").Length > 0 || said.ContainingType.GetMembers("Worded").Length > 0))
                         {
-                            Add(AQuote, quoted, quoted.Ancestors().OfType<InterpolationSyntax>().First().ToString());
+                            Add(AQuote, quoted, joined.ToString());
                         }
 
                         break;
@@ -182,6 +204,69 @@ internal sealed partial class MessageSource
         }
 
         return found;
+    }
+
+    // Where words are joined into others: in an interpolated string, a sum or string.Concat or Format; or by a local that is.
+    private SyntaxNode? JoinedAt(ExpressionSyntax words, bool followed)
+    {
+        if (words.Ancestors().TakeWhile(a => a is not (StatementSyntax or MemberDeclarationSyntax or LambdaExpressionSyntax)).OfType<InterpolationSyntax>().FirstOrDefault() is { } hole)
+        {
+            return hole;
+        }
+
+        for (var (e, up) = ((SyntaxNode)words, words.Parent); up is not null; (e, up) = (up, up.Parent))
+        {
+            switch (up)
+            {
+                case ParenthesizedExpressionSyntax or PostfixUnaryExpressionSyntax or BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression }:
+                case ConditionalExpressionSyntax c when c.Condition != e:
+                    continue;
+                case BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression }:
+                    return up;
+                case ArgumentSyntax { Parent.Parent: InvocationExpressionSyntax i } when IsConcat(i):
+                    return i;
+                case EqualsValueClauseSyntax { Parent: VariableDeclaratorSyntax { Parent.Parent: LocalDeclarationStatementSyntax { Parent: { } block } } local } when followed:
+                    return block.DescendantNodes().OfType<IdentifierNameSyntax>().Where(n => n.Identifier.ValueText == local.Identifier.ValueText)
+                        .Select(n => JoinedAt(n, false)).FirstOrDefault(n => n is not null);
+                default:
+                    return null;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsConcat(InvocationExpressionSyntax i) => i.Expression is MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Concat" or "Format" } &&
+        Symbol(i) is IMethodSymbol { ContainingType.SpecialType: SpecialType.System_String };
+
+    // "(" + x + ", " + y + ")", with no unit after it.
+    private bool Place(BinaryExpressionSyntax sum)
+    {
+        var parts = new List<ExpressionSyntax>();
+        ExpressionSyntax left = sum;
+        for (; left is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression } b; left = b.Left)
+        {
+            parts.Insert(0, b.Right);
+        }
+
+        parts.Insert(0, left);
+        string Words(int i) => i < parts.Count && parts[i] is LiteralExpressionSyntax { Token.Value: string s } ? s : "";
+        for (var i = 0; i + 4 < parts.Count; i++)
+        {
+            var j = i + 1;
+            while (Words(j + 1) == ", ")
+            {
+                j += 2;
+            }
+
+            if (Words(i).EndsWith('(') && j > i + 1 && Words(j + 1) is [')', ..] after && !UnitAfter().IsMatch(after) && !Alone(sum) &&
+                Enumerable.Range(0, (j - i + 1) / 2).Select(k => parts[i + 1 + 2 * k]).ToList() is var figures && figures.All(IsFigure) && figures.Any(f => !IsCount(f) && !SaysAlone(f)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void Interpolated(InterpolatedStringExpressionSyntax message, Action<string, SyntaxNode, string> add)
@@ -207,7 +292,7 @@ internal sealed partial class MessageSource
                 j += 2;
             }
 
-            var after = j + 1 < parts.Count && parts[j + 1] is InterpolatedStringTextSyntax t ? t.TextToken.ValueText : "";
+            var after = After(parts, j);
             if (UnitAfter().IsMatch(after))
             {
                 if (Documents(message))
@@ -215,8 +300,8 @@ internal sealed partial class MessageSource
                     continue;
                 }
 
-                // One that shares the unit of a later one may be no figure at all: "{name}, {width} mm".
-                if (j > i && !IsFigure(hole.Expression) && parts[i + 1] is InterpolatedStringTextSyntax { TextToken.ValueText: ", " or " and " or " or " or " to " or " by " })
+                // One that shares the unit of a later one may be no figure at all, or a count: "{name}, {width} mm".
+                if (j > i && (!IsFigure(hole.Expression) || IsCount(hole.Expression)) && parts[i + 1] is InterpolatedStringTextSyntax { TextToken.ValueText: ", " or " and " or " or " or " to " or " by " })
                 {
                     continue;
                 }
@@ -228,12 +313,53 @@ internal sealed partial class MessageSource
                 }
             }
             else if (j > i && i > 0 && parts[i - 1] is InterpolatedStringTextSyntax open && open.TextToken.ValueText.EndsWith('(') && after.StartsWith(')') &&
-                     (j + 2 >= parts.Count || parts[j + 2] is not InterpolationSyntax || after != ") ") && IsFigure(hole.Expression) && !Alone(message) && !SaysAlone(hole.Expression) && !SaysUnit(parts))
+                     (j + 2 >= parts.Count || parts[j + 2] is not InterpolationSyntax || after != ") ") && IsFigure(hole.Expression) && Enumerable.Range(0, (j - i) / 2 + 1).Any(k => !IsCount(((InterpolationSyntax)parts[i + 2 * k]).Expression)) && !Alone(message) && !SaysAlone(hole.Expression) && !SaysUnit(parts))
             {
                 add(APlace, message, message.ToString());
             }
+            else if (i > 0 && parts[i - 1] is InterpolatedStringTextSyntax limit && Limit().IsMatch(limit.TextToken.ValueText) && Ends().IsMatch(after) && (i + 1 == parts.Count || after.Length > 0) &&
+                     IsFigure(hole.Expression) && !IsCount(hole.Expression) && !Carries(hole.Expression) && !Alone(message) && !SaysAlone(hole.Expression))
+            {
+                add(ALimit, hole, limit.TextToken.ValueText + hole + after);
+            }
         }
     }
+
+    // What is written after a hole, a unit held in a constant or a choice of them too: "{x} {unit}", "{x} {(flat ? "mm²" : "mm")}".
+    private string After(SyntaxList<InterpolatedStringContentSyntax> parts, int hole)
+    {
+        var after = "";
+        for (var i = hole + 1; i < parts.Count; i++)
+        {
+            if (parts[i] is InterpolatedStringTextSyntax t)
+            {
+                after += t.TextToken.ValueText;
+            }
+            else if (after.Trim() is "" or ")" && Constants(((InterpolationSyntax)parts[i]).Expression).FirstOrDefault(c => UnitAfter().IsMatch(after + c)) is { } unit)
+            {
+                after += unit;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return after;
+    }
+
+    // The constant words an expression may be.
+    private IEnumerable<string> Constants(ExpressionSyntax e) => e switch
+    {
+        ParenthesizedExpressionSyntax p => Constants(p.Expression),
+        ConditionalExpressionSyntax c => Constants(c.WhenTrue).Concat(Constants(c.WhenFalse)),
+        SwitchExpressionSyntax s => s.Arms.SelectMany(a => Constants(a.Expression)),
+        LiteralExpressionSyntax { Token.Value: string s } => [s],
+        IdentifierNameSyntax or MemberAccessExpressionSyntax => Model(e).GetConstantValue(e) is { HasValue: true, Value: string s } ? [s] : [],
+        _ => [],
+    };
+
+    private bool IsCount(ExpressionSyntax e) => Model(e).GetTypeInfo(e).Type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Int64;
 
     // A place's figures are marked lengths though no unit follows (InWords.Alone round it), or written so (InWords.Length).
     private bool Alone(SyntaxNode at) => at.Ancestors().TakeWhile(a => a is not (StatementSyntax or MemberDeclarationSyntax)).OfType<InvocationExpressionSyntax>()
@@ -297,11 +423,10 @@ internal sealed partial class MessageSource
         return false;
     }
 
-    private static bool StartsWithUnit(ExpressionSyntax e) => e switch
+    private bool StartsWithUnit(ExpressionSyntax e) => e switch
     {
-        LiteralExpressionSyntax { Token.Value: string s } => UnitAfter().IsMatch(s),
         InterpolatedStringExpressionSyntax { Contents: [InterpolatedStringTextSyntax first, ..] } => UnitAfter().IsMatch(first.TextToken.ValueText),
-        _ => false,
+        _ => Constants(e).Any(c => UnitAfter().IsMatch(c)),
     };
 
     private static ExpressionSyntax Last(ExpressionSyntax e) => e is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.AddExpression, Right: var right } ? right : e;
@@ -413,7 +538,7 @@ internal sealed partial class MessageSource
         if (named is IParameterSymbol parameter)
         {
             // What a record's own parameter is given is what its property is.
-            return _given.TryGetValue(Key(parameter), out var given) && given.All(g => Carries(g, asked));
+            return _given.TryGetValue(Key(parameter), out var given) ? given.All(g => Carries(g, asked)) : parameter.Type.SpecialType == SpecialType.System_String && Unnamed(parameter.ContainingSymbol);
         }
 
         var at = named.DeclaringSyntaxReferences.Select(r => r.GetSyntax()).ToList();
@@ -438,6 +563,12 @@ internal sealed partial class MessageSource
             _ => false,
         });
     }
+
+    // A method nothing in the source names, by a call or otherwise: what it is given can't be told, so isn't said to be wrong.
+    private bool Unnamed(ISymbol? method) => method is IMethodSymbol { MethodKind: MethodKind.Ordinary } && !(_named ??= [.. Trees.SelectMany(t => t.GetRoot().DescendantNodes())
+        .OfType<IdentifierNameSyntax>().Select(n => n.Identifier.ValueText)]).Contains(method.Name);
+
+    private HashSet<string>? _named;
 
     private bool Returns(ArrowExpressionClauseSyntax? arrow, BlockSyntax? body, HashSet<string> asked)
     {
@@ -522,6 +653,12 @@ internal sealed partial class MessageSource
 
     [GeneratedRegex(@"^(?:, | × | and | or | to | by )$")]
     private static partial Regex Joined();
+
+    [GeneratedRegex(@"\b(?:at least|at most|(?:no )?(?:more|less) than) $")]
+    private static partial Regex Limit();
+
+    [GeneratedRegex(@"^(?:[.,;:)]|$)")]
+    private static partial Regex Ends();
 
     [GeneratedRegex(@"\{\d[^{}]*\}\)?[ \u00A0\u202F]?(?:mm[²³]?|millimetres?)(?!\w)")]
     private static partial Regex FormatUnit();

@@ -2195,7 +2195,8 @@ units, and a vector is three expressions.**
     document's unit; a value is put in it all the way down (`InWords.In(Value)`: a list's items, a group's, an assembly's
     parts).
   - **A message a file keeps** (a Joint frame's doubt, C34) keeps each length beside its words (`InWords.Pieces`), never the
-    characters that carry it, so a change of unit later changes what it says.
+    characters that carry it, so a change of unit later changes what it says. A file whose figure isn't its length rounded is
+    refused: it would say one thing in millimetres and another in inches.
   - **It fails safe.** Every text the app shows passes one place (`ShownWords`: text, tips, headings, window titles, what a
     screen reader is told, the view's labels), and every answer of the command line and the tools `InWords.Shown`: a message
     whoever shows it forgot to convert reads in plain words, in millimetres and saying so, never with the characters that
@@ -2205,7 +2206,8 @@ units, and a vector is three expressions.**
   - **In a helper copied into exported C#**, the carrying is written between `/*<*/` and `/*>*/`, which the export leaves
     out, and what it writes instead of a figure with a format between `/*=` and `=*/` (`ExportedSource`).
   - **Held by** the source, read with its types for a figure before a unit, a length typed into words, a place, and
-    another message's words, that aren't carried (`LengthsInSourceTests`, in the app's tests; what needn't be is listed
+    another message's words, that aren't carried, a limit with no unit, and a detail copied without whose words it is
+    (`Detail = e.Detail` for `e.CarryingDetail`) (`LengthsInSourceTests`, in the app's tests; what needn't be is listed
     there by file and member, each with why, and an entry no longer needed fails), and by every test
     that makes a message: one with a raw length in it is refused as it is made (`tests/LengthsCarried.cs`).
 - A function input whose kind changes loses a default that no longer fits, and says so; a vector's default is split
