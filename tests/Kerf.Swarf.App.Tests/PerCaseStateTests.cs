@@ -701,6 +701,10 @@ public sealed class PerCaseStateTests
 
     // ----- Budgets that catch a quadratic (measured; asserted only against each other on the same machine)
 
+    // Room for one pause on a shared machine: GitHub's Linux measured 28 ms and then 288 ms (v0.12.0-rc.1), ten times rather than
+    // four. A cost that went as the square would be sixteen times, 448 ms, and still fail.
+    private static readonly TimeSpan Hiccup = TimeSpan.FromMilliseconds(150);
+
     // A Repeat of `count` passes, each its own box a hundredth of a millimetre longer than the pass before, its uprights
     // selected: every pass's selection its own (the code review: a budget of identical passes proves less).
     private static Graph Distinct(double count, out Node loop)
@@ -749,9 +753,9 @@ public sealed class PerCaseStateTests
         TestContext.Current.TestOutputHelper?.WriteLine(
             $"1,000 passes: fill {small.Fill.TotalMilliseconds:F0} ms, remember all {small.Remember.TotalMilliseconds:F0} ms, save and open {small.SaveOpen.TotalMilliseconds:F0} ms, {small.Bytes:N0} bytes\n" +
             $"4,000 passes: fill {large.Fill.TotalMilliseconds:F0} ms, remember all {large.Remember.TotalMilliseconds:F0} ms, save and open {large.SaveOpen.TotalMilliseconds:F0} ms, {large.Bytes:N0} bytes");
-        Assert.True(large.Fill < small.Fill * 8, $"fill: {large.Fill} for 4,000 against {small.Fill} for 1,000");
-        Assert.True(large.Remember < small.Remember * 8, $"remember all: {large.Remember} against {small.Remember}");
-        Assert.True(large.SaveOpen < small.SaveOpen * 8, $"save and open: {large.SaveOpen} against {small.SaveOpen}");
+        Assert.True(large.Fill < (small.Fill * 8) + Hiccup, $"fill: {large.Fill} for 4,000 against {small.Fill} for 1,000");
+        Assert.True(large.Remember < (small.Remember * 8) + Hiccup, $"remember all: {large.Remember} against {small.Remember}");
+        Assert.True(large.SaveOpen < (small.SaveOpen * 8) + Hiccup, $"save and open: {large.SaveOpen} against {small.SaveOpen}");
     }
 
     [Fact]
@@ -786,8 +790,8 @@ public sealed class PerCaseStateTests
         var large = await Measure(4000);
         TestContext.Current.TestOutputHelper?.WriteLine($"raised by 1,000: {small.Raise.TotalMilliseconds:F0} ms at 1,000, {large.Raise.TotalMilliseconds:F0} ms at 4,000; " +
                                                         $"100 edits: {small.Edits.TotalMilliseconds:F0} ms at 2,000, {large.Edits.TotalMilliseconds:F0} ms at 5,000");
-        Assert.True(large.Raise < small.Raise * 8, $"raise: {large.Raise} against {small.Raise}");
-        Assert.True(large.Edits < small.Edits * 8, $"edits: {large.Edits} against {small.Edits}");
+        Assert.True(large.Raise < (small.Raise * 8) + Hiccup, $"raise: {large.Raise} against {small.Raise}");
+        Assert.True(large.Edits < (small.Edits * 8) + Hiccup, $"edits: {large.Edits} against {small.Edits}");
     }
 
     [Fact]
