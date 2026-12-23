@@ -129,11 +129,14 @@ public sealed class VolumesQueueTests
         var skins = Skins([.. Enumerable.Range(0, Volumes.Workers).Select(i => 1.05 + (0.01 * i)), 1.33]);
         var busy = skins[..^1];
         var skin = skins[^1];
+        // Held until the asking solid is gone, however long a busy machine takes over it: never for a time.
+        using var gate = new ManualResetEventSlim();
+        using var released = new Release(gate);
         foreach (var b in busy)
         {
             Volumes.StandIns.Add(b, () =>
             {
-                Thread.Sleep(1500);
+                gate.Wait(TimeSpan.FromSeconds(60));
                 return 1;
             });
         }
@@ -157,9 +160,16 @@ public sealed class VolumesQueueTests
         }
 
         Assert.False(asking.TryGetTarget(out _), "the asking solid wasn't collected");
+        gate.Set();
         var figure = await second.WaitAsync(TimeSpan.FromSeconds(30), Token);
         Assert.Equal(55, figure.Value);
         await Task.WhenAll(occupied).WaitAsync(TimeSpan.FromSeconds(30), Token);
+    }
+
+    // Opens the gate however the test ends, so a failure leaves no worker held.
+    private sealed class Release(ManualResetEventSlim gate) : IDisposable
+    {
+        public void Dispose() => gate.Set();
     }
 
     // A wait through a part made for it alone, kept by nothing but the wait: its solid can be collected once the wait ends.
