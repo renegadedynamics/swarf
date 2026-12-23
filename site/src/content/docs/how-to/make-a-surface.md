@@ -66,11 +66,13 @@ Each takes one surface, not a list with a surface in it: choose the surface itse
 
 ## If it goes wrong
 
-- **"… can't take skin, a surface":** Thicken, Split, Move, Rotate and Mirror work on a surface, and nothing else does. Thicken it, and
+- **"… can't take skin, a surface":** Thicken, Split, Patch, Enclose, Move, Rotate and Mirror work on a surface, and nothing else does. Thicken it, and
   use the solid. To make it larger, change the curves it goes through.
 - **"The surface closes on itself all round, so it encloses a space":** use **Loft**, which makes a solid of it.
 - **"Section 1's curves are 2 separate runs":** join them end to end, or make a surface of each.
 - **The export refuses it:** STL, 3MF and glTF hold solids. Thicken it, or export STEP or BREP, which hold surfaces. Swarf can't
   import a surface yet, so keep the Swarf file.
+
+To cover an opening with a surface, or close surfaces into a solid, see [Fill an opening and close it into a solid](/swarf/how-to/fill-an-opening/).
 
 The [Surface loft reference](/swarf/reference/operations/features/op-surface-loft/) lists every parameter.

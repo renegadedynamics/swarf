@@ -1566,6 +1566,25 @@ public sealed class FileCompatibilityTests
             yield return ("surface-to-a-point-beside-a-solid", Graph.Of(through, N("value.list").WithBlocks(Block.Of("items", N("part.box"),
                 N("op.surface-loft", ("sections", Ref(through)), ("between", Choice("straight")))))));
 
+            // Patch and Enclose (step 14): a dome through a point on a can, enclosed with its other faces; the other half of half a ball; and a cone run on.
+            {
+                static Node Pick(Node of, string steps) => N("select.faces", ("select", Faces(of, steps)));
+                var can = N("part.cylinder", ("diameter", Mm(20)), ("height", Mm(20))).WithName("can");
+                Argument Top(Node of) => Sel.Edges(Ref(of), ".GroupBy(Axis.Z).Last()");
+                var points = new ArgumentList([Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 25)]);
+                var closing = Through(N("op.patch", ("edges", Top(can)), ("points", points)), Pick(can, ".Where(GeomType.Cylinder)"), Pick(can, ".GroupBy(Axis.Z).First()"));
+                yield return ("patch-through-a-point-enclosed", Graph.Of(can, closing, N("op.enclose", ("faces", Ref(closing)))));
+
+                var cone = N("part.cone", ("diameter", Mm(20)), ("tip", Mm(10)), ("height", Mm(10))).WithName("cone");
+                yield return ("patch-carrying-on-a-cone", Graph.Of(cone, N("op.patch", ("edges", Top(cone)), ("beside", Choice("tangent")), ("faces", Faces(cone, ".Where(GeomType.Cone)")), ("points",
+                    new ArgumentList([Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 12)])), ("try-for", Choice("2-minutes")))));
+
+                var cover = N("op.patch", ("edges", Top(can))).WithName("cover");
+                var shut = Through(cover, Pick(can, ".Where(GeomType.Cylinder)"), Pick(can, ".GroupBy(Axis.Z).First()"));
+                var post = N("part.box", ("length", Mm(4)), ("width", Mm(4)), ("height", Mm(30)));
+                yield return ("enclose-cut-from-a-solid", Graph.Of(can, post, shut, N("op.enclose", ("faces", Ref(shut)), ("result", Choice("cut")), ("target", Ref(post)))));
+            }
+
             // What a loft follows (step 12b): rails given as nodes in a written list, a bend in a sketch as its centreline, both
             // together, and a ring.
             static Node Curve(params (double X, double Y, double Z)[] points) => N("curve.spline", ("points", new ArgumentList([.. points.Select(p =>
@@ -2449,6 +2468,22 @@ public sealed class FileCompatibilityTests
                 through = Through(Bent(0, (0, 0), (10, 0), (10, 10)), Bent(20, (0, 0), (10, 0), (10, 10)));
                 skin = Skin(through, "straight");
                 yield return ("surface-thickened-outside-a-corner", Graph.Of(through, skin, N("op.thicken", ("faces", Ref(skin)), ("thickness", Mm(1)), ("direction", new Literal(new ChoiceValue("each-side"))))));
+            }
+
+            {
+                // Patch and Enclose (step 14): a loop with a corner turned in, which folds; one that isn't closed; and a lid 0.3 mm above its walls.
+                static Node Loop(string ends, params (double X, double Y, double Z)[] at) => N("curve.polyline",
+                    ("points", new ArgumentList([.. at.Select(a => (Argument)Kerf.Swarf.Core.Operations.Literals.Vector(a.X, a.Y, a.Z))])), ("ends", new Literal(new ChoiceValue(ends))));
+                var loop = Loop("closed", (0, 0, 0), (20, 0, 0), (5, 5, 1), (0, 20, 0));
+                yield return ("patch-that-folds", Graph.Of(loop, N("op.patch", ("edges", Ref(loop)))));
+                loop = Loop("open", (0, 0, 0), (20, 0, 0), (20, 20, 0));
+                yield return ("patch-of-an-open-loop", Graph.Of(loop, N("op.patch", ("edges", Ref(loop)))));
+
+                box = Box();
+                var lid = N("op.patch", ("edges", Sel.Edges(Ref(box), ".GroupBy(Axis.Z).Last()")));
+                var parts = N("value.list").WithBlocks(Block.Of("items", N("op.move", ("shape", Ref(lid)), ("by", Kerf.Swarf.Core.Operations.Literals.Vector(0, 0, 0.3))),
+                    N("select.faces", ("select", Sel.Faces(Ref(box), ".GroupBy(Axis.Z).First()"))), N("select.faces", ("select", Sel.Faces(Ref(box), ".GroupBy(Axis.Z)[1]")))));
+                yield return ("enclose-with-a-gap", Graph.Of(box, lid, parts, N("op.enclose", ("faces", Ref(parts)))));
             }
 
             // A sweep (step 15): sections out of order, one with no hole, a rail that meets the path, one that stops half-way and one that leans.

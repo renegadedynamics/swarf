@@ -617,16 +617,24 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
-*Requests 84 to 138 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, from 21 to
+*Requests 84 to 139 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, from 21 to
 23 December 2026. The figures are the ones measured then; where one wasn't recorded, the request says so. **85 to 88,
-102 to 105, 108 to 117, 119, 120, 131, 132, 134 and 137 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
+102 to 105, 108 to 117, 119, 120, 131, 132, 134, 137 and 139 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
 one, the request says how, so the way round can go when Kerf answers.*
 
 *They are issues in Kerf's own repository since 22 December 2026, for Kerf 0.14.0, each example run on 0.12.1 first. One each:
 request 85 is #103, 86 #109, 87 #105, 88 #110, 102 #104, 103 #106, 104 #108, 105 #107, 108 to 115 #111 to #118, 117 #119, 119
-#120, 120 #121, 131 #129, 132 #130, 133 #131, 134 #132, 136 #134 and 137 #135. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
+#120, 120 #121, 131 #129, 132 #130, 133 #131, 134 #132, 136 #134, 137 #135 and 139 #137. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
 curves #124 (89, 91 to 94, 101, 123, 125), surfaces and thickening #125 (83, 90, 121), STEP and glTF #126 (95, 96), tapers #127
 (124) and solids #128 (84, 97, 98, 100, 107), assemblies #133 (135) and patches #136 (138).*
+
+### 139. Patch's surface jumps under a tiny change of its loop
+
+- **What:** a patch that changes smoothly as its loop does, or a warning where it bulges far past its boundary.
+- **Why:** it is silent, and the way the patch faces can change with it, which decides the side Thicken builds on. Swarf has no true sign of it, so it
+  says nothing either.
+- **Example:** a slit squashed bowl, its upper arc 80° from the bottom and its lower one 60°: 296 mm² with a slit of 210°, 524 mm² with one of 210.001°. The whole
+  program is in the issue, #137.
 
 ### 138. Patch and Enclose: sharp corners, what a refusal says, and speed
 

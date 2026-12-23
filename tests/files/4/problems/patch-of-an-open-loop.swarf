@@ -1,0 +1,95 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "ifvmdiib3p",
+      "operation": "curve.polyline",
+      "arguments": {
+        "points": {
+          "list": [
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 0,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 20,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 0,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 20,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 20,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 0,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        },
+        "ends": {
+          "choice": "open"
+        }
+      }
+    },
+    {
+      "id": "rsnx2aphse",
+      "operation": "op.patch",
+      "arguments": {
+        "edges": {
+          "node": "ifvmdiib3p"
+        }
+      }
+    }
+  ]
+}

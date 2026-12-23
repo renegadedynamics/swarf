@@ -102,7 +102,14 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   the first section and arrives at the last, and how it kept to its rails or centreline. Select it, and violet lines in the view show which point of each section
   is joined to which of the next, a hole's too.
 - **A loft says when a section or a rail in its List is off** and was left out, however the list reaches it: through a group, a
-  function, a loop or a Push.
+  function, a loop or a Push. **Polyline** and **Curve through points** say the same of a point that is off.
+- **Patch: a surface across a loop of edges.** Pick the edges round an opening and Patch fills it, flat or curved. It can
+  carry on the faces beside it with no crease, and pass through points you give. The node says how close it came to its edges and
+  points, and how far it rises. One that folds back on itself, or swells far past its loop, warns; one that passes through itself,
+  however narrowly, or can't come near enough, is an error; and where Swarf can't tell, it warns. It warns too of one that reaches outside its own edges, and, on a ball, where either part the loop leaves
+  could be meant. **Try for** says how long it may take, 2 minutes unless you choose.
+- **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a
+  List, and Enclose makes a solid of them, or joins it to a target or cuts it from one. A gap is an error that says where it is and how wide.
 - **Surfaces.** A **Surface loft** goes through open curves, such as lines, arcs and splines in sketches or in space, or edges
   picked on a solid, and makes a surface: a sail, a wing's skin, a curved lid's underside. **Thicken** makes it a solid,
   and **Split** cuts a solid along it. **Move**, **Rotate** and **Mirror** place it, and the side it faces goes with it. It has

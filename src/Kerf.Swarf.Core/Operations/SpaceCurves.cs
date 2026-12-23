@@ -769,21 +769,26 @@ public static class SpaceCurves
 
     /// <summary>Straight lines through points, in order, one to each; closed, one more from the last back to the first. With a
     /// warning kept where the exported code runs, if it crosses itself.</summary>
-    public static System.Collections.Immutable.ImmutableList<Curve> Polyline(System.Collections.IEnumerable points, string ends)
+    public static System.Collections.Immutable.ImmutableList<Curve> Polyline(System.Collections.IEnumerable points, string ends, System.Collections.Generic.IReadOnlyList<int>? off = null)
     {
-        var (curve, doubt) = Lines(points, ends);
-        return Doubted(curve, doubt);
+        var (curve, doubt) = Lines(points, ends, off);
+        return Doubted(curve, doubt, off);
     }
 
     /// <summary>A smooth curve through points, in order (<see cref="Smooth"/>), its warning kept as a polyline's is.</summary>
-    public static System.Collections.Immutable.ImmutableList<Curve> Spline(System.Collections.IEnumerable points, string ends, Vector3D? leaves = null, Vector3D? arrives = null)
+    public static System.Collections.Immutable.ImmutableList<Curve> Spline(System.Collections.IEnumerable points, string ends, Vector3D? leaves = null, Vector3D? arrives = null, System.Collections.Generic.IReadOnlyList<int>? off = null)
     {
-        var (curve, doubt) = Smooth(points, ends, leaves, arrives);
-        return Doubted(curve, doubt);
+        var (curve, doubt) = Smooth(points, ends, leaves, arrives, off);
+        return Doubted(curve, doubt, off);
     }
 
-    private static System.Collections.Immutable.ImmutableList<Curve> Doubted(System.Collections.Immutable.ImmutableList<Curve> curve, string? doubt)
+    private static System.Collections.Immutable.ImmutableList<Curve> Doubted(System.Collections.Immutable.ImmutableList<Curve> curve, string? doubt, System.Collections.Generic.IReadOnlyList<int>? off)
     {
+        if (PointsOff(off) is { } without)
+        {
+            Warned.Add("swarf.curve-item-off", without);
+        }
+
         if (doubt is not null)
         {
             Warned.Add("swarf.curve-crosses-itself", doubt);
@@ -792,11 +797,16 @@ public static class SpaceCurves
         return curve;
     }
 
+    /// <summary>What to say of the points a list was made without, as they are off: their places in it, counted from 1. Null where there are none.</summary>
+    public static string? PointsOff(System.Collections.Generic.IReadOnlyList<int>? off) => off is not { Count: > 0 } ? null
+        : off.Count == 1 ? $"Item {off[0]} of the list of points is off, so the curve was made without it."
+        : $"Items {string.Join(", ", off.Take(off.Count - 1))} and {off[^1]} of the list of points are off, so the curve was made without them.";
+
     /// <summary>A polyline, and what to warn of: that it crosses or runs over itself, and where.</summary>
-    public static (System.Collections.Immutable.ImmutableList<Curve> Curve, string? Doubt) Lines(System.Collections.IEnumerable points, string ends)
+    public static (System.Collections.Immutable.ImmutableList<Curve> Curve, string? Doubt) Lines(System.Collections.IEnumerable points, string ends, System.Collections.Generic.IReadOnlyList<int>? off = null)
     {
         var closed = ends == "closed";
-        var at = Through(points, closed, "polyline");
+        var at = Through(points, closed, "polyline", off);
         if (!closed && at.Count > 2 && at[^1].DistanceTo(at[0]) < Join)
         {
             throw new Refused("swarf.points-together", $"The polyline's last point is its first, {P(at[0])}, though its ends are open.", "Leave the last point out and choose Closed for its Ends.");
@@ -812,10 +822,10 @@ public static class SpaceCurves
     /// smoothest; <c>leaves</c>, <c>arrives</c> or <c>both</c>, along the ways given; or <c>closed</c>, smooth through the
     /// first point.
     /// </summary>
-    public static (System.Collections.Immutable.ImmutableList<Curve> Curve, string? Doubt) Smooth(System.Collections.IEnumerable points, string ends, Vector3D? leaves, Vector3D? arrives)
+    public static (System.Collections.Immutable.ImmutableList<Curve> Curve, string? Doubt) Smooth(System.Collections.IEnumerable points, string ends, Vector3D? leaves, Vector3D? arrives, System.Collections.Generic.IReadOnlyList<int>? off = null)
     {
         var closed = ends == "closed";
-        var at = Through(points, closed, "spline");
+        var at = Through(points, closed, "spline", off);
         SplinePoint Along(Point3D point, Vector3D way, string name)
         {
             if (!(way.Magnitude > 0))
@@ -1204,27 +1214,29 @@ public static class SpaceCurves
 
     private static Point3D Point(Vector3D v) => new(v.X, v.Y, v.Z);
 
-    // The points a curve is asked to go through, enough of them and each apart from the next.
-    private static System.Collections.Generic.List<Point3D> Through(System.Collections.IEnumerable points, bool closed, string what)
+    // The points a curve is asked to go through, enough of them and each apart from the next; each named by its place in the list as the maker sees
+    // it, those that are off counted.
+    private static System.Collections.Generic.List<Point3D> Through(System.Collections.IEnumerable points, bool closed, string what, System.Collections.Generic.IReadOnlyList<int>? off)
     {
+        int Place(int n) => Enumerable.Range(1, n + 1 + (off?.Count ?? 0)).Except(off ?? []).ElementAt(n);
         var at = new System.Collections.Generic.List<Point3D>();
         foreach (var item in points)
         {
-            at.Add(item is Vector3D v ? Point(v) : throw new Refused("swarf.not-a-point", $"Item {at.Count + 1} of Points isn't a point.", "Give a list of points: each three lengths, or a node that gives a point."));
+            at.Add(item is Vector3D v ? Point(v) : throw new Refused("swarf.not-a-point", $"Item {Place(at.Count)} of Points isn't a point.", "Give a list of points: each three lengths, or a node that gives a point."));
         }
 
         var least = closed ? 3 : 2;
         if (at.Count < least)
         {
             throw new Refused("swarf.too-few-points", $"A {(closed ? "closed " : "")}{what} needs at least {(closed ? "three" : "two")} points; it was given {(at.Count == 0 ? "none" : at.Count == 1 ? "one" : "two")}.",
-                closed && at.Count == 2 ? "Add a point, or choose open Ends." : "Add a point.");
+                (closed && at.Count == 2 ? "Add a point, or choose open Ends." : "Add a point.") + (off is { Count: > 0 } ? " Or turn on those in the list that are off." : ""));
         }
 
         for (var k = 1; k < at.Count; k++)
         {
             if (at[k].DistanceTo(at[k - 1]) < Join)
             {
-                throw new Refused("swarf.points-together", $"Points {k} and {k + 1} are at one place, {P(at[k])}: a {what} can't go from a point to itself.", "Take one of them out, or move it.");
+                throw new Refused("swarf.points-together", $"Points {Place(k - 1)} and {Place(k)} are at one place, {P(at[k])}: a {what} can't go from a point to itself.", "Take one of them out, or move it.");
             }
         }
 
