@@ -1411,6 +1411,7 @@ public sealed class Evaluator
             }
 
             var meant = Clashes.Meant(named);
+            var once = kerfs.GroupBy(k => (k.Notice.Code, k.Notice.Message)).Select(g => (First: g.First(), Pairs: g.Count())).ToList();
             return assembly with
             {
                 Overlaps =
@@ -1423,8 +1424,8 @@ public sealed class Evaluator
                     .. assembly.Warnings,
                     .. Clashes.Say(named, pairs, together, [.. assembly.LeftOut]).Select(f => f.Fault is { } fault ? Notice.Unchecked(fault, f.Said) : new Notice(f.Code, f.Said) { Try = f.Try }),
                     // Kerf's own warnings of the comparing, each once, with the first pair it is about.
-                    .. kerfs.GroupBy(k => (k.Notice.Code, k.Notice.Message)).Select(g => g.First().Notice.After(
-                        $"{parts[g.First().A].Name} and {parts[g.First().B].Name}{(g.Count() == 1 ? "" : g.Count() == 2 ? ", and 1 more pair" : $", and {g.Count() - 1} more pairs")}")),
+                    .. once.Select(k => k.First.Notice.After(
+                        $"{parts[k.First.A].Name} and {parts[k.First.B].Name}{(k.Pairs == 1 ? "" : k.Pairs == 2 ? ", and 1 more pair" : $", and {k.Pairs - 1} more pairs")}")),
                 ],
             };
         }
