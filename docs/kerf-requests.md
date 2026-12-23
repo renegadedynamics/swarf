@@ -617,16 +617,44 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
-*Requests 84 to 130 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
+*Requests 84 to 133 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, on 21 and
 22 December 2026. The figures are the ones measured then; where one wasn't recorded, the request says so. **85 to 88,
-102 to 105, 108 to 117, 119 and 120 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
+102 to 105, 108 to 117, 119, 120, 131 and 132 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
 one, the request says how, so the way round can go when Kerf answers.*
 
 *They are issues in Kerf's own repository since 22 December 2026, for Kerf 0.14.0, each example run on 0.12.1 first. One each:
 request 85 is #103, 86 #109, 87 #105, 88 #110, 102 #104, 103 #106, 104 #108, 105 #107, 108 to 115 #111 to #118, 117 #119, 119
-#120 and 120 #121. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
+#120, 120 #121, 131 #129, 132 #130 and 133 #131. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
 curves #124 (89, 91 to 94, 101, 123, 125), surfaces and thickening #125 (83, 90, 121), STEP and glTF #126 (95, 96), tapers #127
 (124) and solids #128 (84, 97, 98, 100, 107).*
+
+### 133. Part of a cone is meshed with triangles of no width at its tip
+
+- **What:** no triangle with its three corners in a line.
+- **Why:** each straight edge that ends at the tip is given points along it, and the side joins them to the tip, on the same
+  line. The mesh is closed and its volume right, so nothing is wrong to print; but read back from a 3MF, Swarf takes those
+  triangles for crossing their neighbours and gives no volume, a false alarm.
+- **Example:** `new Cone(10, 0, 20, Angle.FromDegrees(90))` meshed at 0.01 mm: 358 triangles, 8 of them less than 0.000001 mm
+  across. A whole cone has none. A taper with rounded corners has them too. The whole program is in the issue, #131.
+
+### 132. Thicken can return a solid that passes through itself, and call it valid
+
+- **What:** a failure, as `Operations.Thicken` gives for other walls like this one ("Unorientable shape"), or the solid
+  with the overlap joined.
+- **Why:** it is silent: the solid is called valid, with no diagnostics. Swarf asks the solid's triangles whether they cross,
+  and warns (`swarf.thicken-walls-meet`); that check can go when Kerf answers.
+- **Example:** a curved wall, lofted 20 mm up from a spline through (0, 0), (30, 0), (42, 8), (40, 25), (25, 28), (18, 15)
+  and (16, 1), thickened by -3 mm: 6084.6 mm³, valid, and 17 edges of its mesh go through a triangle of it. By 2, 3 and
+  -2 mm none do. The whole program is in the issue, #130.
+
+### 131. STEP loses a point nested with a face or a curve
+
+- **What:** the point kept, as it is when it isn't nested; or a warning that it was left out.
+- **Why:** it is silent, and a sketch with a face and hole centres, one of a list, is ordinary. Swarf lays such a list's shapes
+  out side by side for a STEP (`ShapeExport.PointsLaidOut`), which keeps them; that can go when Kerf answers.
+- **Example:** a compound of a disc and a point, within another: 2 vertices, and 1 in the file. The same with a line for the
+  disc. Side by side, or with points alone in the inner compound, all are kept, as they are in a BREP. The whole program is
+  in the issue, #129.
 
 ### 130. A disc swept round a tilted loop fails, by where it starts
 
