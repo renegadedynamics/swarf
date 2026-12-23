@@ -102,7 +102,8 @@ public sealed class AssemblySweepTests(ITestOutputHelper output)
                     var box = Assembly("box", Part("a", Ref(pin)));
                     var (node, graph) = SurfaceSweepTests.Case(operation, parameter, "alone", pin, box,
                         of => Select(parameter.Kind is ValueKind.Faces or ValueKind.Plane ? "select.faces" : "select.edges", part ? Path(box, "a") : of));
-                    await Refused($"{operation.Id}.{parameter.Name}", graph, node, part ? Parameter.PlacedNotTaken : Parameter.AssemblyNotTaken, "assembly", wrong);
+                    // A joint's frame is of a part beside it in the assembly, and says so of anything else.
+                    await Refused($"{operation.Id}.{parameter.Name}", graph, node, operation.Id == Flow.JointFrame ? BuiltIn.FrameOfNoPart : part ? Parameter.PlacedNotTaken : Parameter.AssemblyNotTaken, "assembly", wrong);
                 }
             }
         }

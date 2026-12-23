@@ -7519,6 +7519,63 @@ translation of it.
 - **Its CSV** is UTF-8 with a mark at its start (Excel reads it wrongly without), a comma between cells and a full stop in numbers whatever the computer's language, with the
   document's units in the headings. A cell a spreadsheet would run as a formula (one that starts with =, +, - or @) has an apostrophe put before it.
 
+**C34. A joint holds a part by a frame, and nothing of how the part was made shows in it.** *Proposed* (23 December 2026,
+`feat/joint-frames`, the first half of step 17 of [kerf-features.md](kerf-features.md); [assemblies.md](assemblies.md) has the plan).
+
+- **A Joint frame** (`asm.frame`) is a node in an assembly's block, beside its parts: an origin, a Z it points along, and an X that a turn is
+  counted from. It is always right-handed. **No palette or list offers it until joints can use it** (`Operation.NotOffered`); a file, and an assistant that
+  names it, may have one.
+- **It is of the part's shape as that is drawn,** never as it is placed, so moving a part changes no frame on it. Its selectors are the only
+  ones that may be of a part (`Parameter.OfPart`), a part beside it in the same assembly, and both of them of the same one
+  (`swarf.frame-part`, `swarf.frame-other-part`). C33's rule that a part gives no selection stands for every other input.
+- **One rule says what each pick gives** (`JointFrames`, which the C# export writes with it). A flat face: the middle of the box round it on its own plane,
+  out of the solid; not its area's middle, which a hole in it moves. A circle or an arc: its centre, out of the one flat face it
+  borders. A cylinder or a cone: on its axis, half way along the face. A ball: its centre. A straight edge: its middle, or an end, which is how a corner is
+  held. Anything else is refused by what it is (`swarf.frame-pick`).
+- **Kept ways.** What has no way out of the solid is a line with two ways along it. Kerf runs one whichever way it was made: a hole's circle starts at
+  its cutter's seam, and its axis runs as the cutter's did. So the node says which, as the one nearer plus or minus X, Y or Z of the shape as it is drawn, and
+  within 5° of square to that it is an error saying what to choose instead (`swarf.frame-way`). C9's rule for an axis (`Planes.Pointed`) turns a level one round at a hair's tilt,
+  so a frame never uses it. A frame made from a pick has its ways written in, always the plus one.
+- **Zero from** is the part's own X, Y or Z laid flat across the way it points, or an edge or a flat face of the part. It turns smoothly as the shape does, where the rule for a
+  face's X jumps. Within 5° of the way it points it is an error naming the one to use (`swarf.frame-zero`).
+- *Written for any input that turns something about a line,* and used by none yet: whether they are all to keep their way is the owner's to say.
+- **It remembers** where it was and which way it pointed (C14), and up to 40 of the part's own **places** (`FrameMemory`): its corners, the centres of its round edges, its balls and
+  its cones' tips, each with its size, how it looks from outside, which way round it was made, and whether it is of what was picked.
+- **What it says comes of one question:** which motion puts those places where the part has them now? It says so when
+  - its Z or X has turned on the part by more than 5°;
+  - a turn or a mirroring puts more of them back than every way of leaving the part unturned: the part was turned under its frame, and it says how, as "as if", since places are
+    all it goes by. A motion that puts every place back is no change, and nothing is said;
+  - what is picked now is where another thing was, or the like of what was picked is still where that was: the frame has gone to another hole, face or edge;
+  - the part stayed and every thing like the one picked moved, and the frame isn't on the one it was on, each taken to have gone as little as may be, all together: a ring of holes
+    begun at another angle. A row or a ring put further apart, nearer, wider, or with one more is followed;
+  - the face or edge it is the middle or an end of was cut short (a rebate, a countersink, a chamfer).
+
+  A hole moved, resized or added, a step made thicker, or a part made longer, is followed and nothing is said.
+- **The places follow the part, edit by edit** (`Takings.Following`, done inside the next edit, so it is part of that edit's undo step and nothing waits for it). While nothing is said, an
+  edit takes the places as they were just before it, so each comparison is over one edit. The way Z and X pointed is still measured from when they were first chosen, so small turns add up:
+  1.5°, 3° and 4.5° are quiet, and 6° is said.
+- **What was said is written down** by the next edit (`"doubt"` in the file), beside the places as they were before it, and stands through every later edit until it is answered. Three things answer it:
+  remembering the frame, another pick, or the part put back as it was. Zero from, Points and Where don't, nor does renaming, hiding, moving the part, or saving and opening. Undo and redo
+  bring back what was remembered and doubted at that step. A copy has what its original remembers and doubts; pasted once its original is gone, onto a part that has changed since, it says it can't tell.
+  One copied together with its part, and all that is made from, keeps what it had when it was copied.
+- **What its pick was warned of is written down too,** as the frame's doubt, with the same three answers, since C14 measures that from when it was picked and a later change could quieten it unanswered.
+  Remembering the frame remembers its pick, and remembering the pick answers a doubt that was only of the pick.
+- **How a thing was made decides only where places can't.** A plate whose one hole goes from one side to the other looks just as one turned half round does. A circle starts, and an edge runs, the way
+  it was made, and a turn turns that as well while a move doesn't. So a moved hole is quiet and a turned plate is said. The frame itself never goes by how anything was made.
+- **What it can't tell.** A turn that leaves the part looking as it did needs no word. A turn under 0.1° isn't told from rounding. An edit that leaves the part looking turned is said
+  as one: length and width swapped (it says they look swapped, or that it was turned or mirrored), or a step taken to the other end and the part made wider at once. A part with more than
+  40 places is remembered by those of the pick, the nearest like it, the outline's and the rarest, so a change that shows only in the others isn't noticed. A ring of like holes turned by more than half
+  the way to its next is the same shape as one turned back by less: four holes turned 60° are as if turned back 30°. The frame is then on the nearest, and nothing is said.
+- **It is weaker over several edits at once,** where the places had no chance to follow between them, and a turn or a lost hole can then go unsaid, as when a hole is deleted and the part made thicker
+  together. That is: an edit made before the one before it was worked out; edits made while the part, or the frame, was suppressed or in error; one step that changes several things (an assistant's, or a
+  file changed by other means); and exported C# whose numbers are changed, which compares with what the file remembered. A doubt already written down stands through all of these. An old copy pasted inside a loop or a function
+  isn't told from its original.
+- *Said by its pick alone, at first:* an edge rounded off, or a post deleted, whose rule then finds the edge beside it. The next edit writes that down as the frame's.
+- *In a file,* its kind is a frame's own (`"part-frame"`), and a memory of another kind is refused by name.
+- **The view** marks a frame on its part, where that is: a ball at its place, a long arrow the way it points and a short one along its X.
+- *Known:* C14's own check tells a circle or a round face by a point at its seam, so turning the cutter of a hole warns that the selection has changed, though the frame
+  hasn't. It is a false alarm, and an old one.
+
 ## The viewer
 
 **C17. The viewer stands alone, behind a contract.** *Settled* in principle.

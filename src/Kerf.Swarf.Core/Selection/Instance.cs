@@ -167,6 +167,40 @@ public static class Instance
         }
     }
 
+    /// <summary>What a Joint frame remembers for each call and pass, by Swarf's way to it, as <see cref="Cases"/> holds a selector's.</summary>
+    public sealed class FrameCases(string what, string? fullAfter = null) : System.Collections.Generic.Dictionary<string, FrameMemory.Held>(System.StringComparer.Ordinal)
+    {
+        /// <summary>"places".</summary>
+        public string What => what;
+
+        /// <summary>The last way kept, where it holds the most that are kept.</summary>
+        public string? FullAfter => fullAfter;
+    }
+
+    /// <summary>A Joint frame in a function's or a loop's body checked against what its node remembers for the instance the code is in.</summary>
+    public static void CheckedFrame(FrameMemory.Held now, FrameCases cases)
+    {
+        if (Current.Value is not { } at)
+        {
+            Warned.Add(NotRemembered, $"Outside the model's own calls and passes, so Swarf remembers nothing for it: {NotRememberedWords(cases.What)}");
+        }
+        else if (cases.TryGetValue(at.Way, out var then))
+        {
+            if (FrameMemory.Differences(then, now) is { } difference)
+            {
+                Warned.Add(FrameMemory.Changed, $"{Capital(at.Named)}: {difference}");
+            }
+        }
+        else if (cases.FullAfter is { } last && Compare(at.Way, last) > 0)
+        {
+            Warned.Add(CasesFull, CasesFullWords(at.Named));
+        }
+        else
+        {
+            Warned.Add(NotRemembered, $"{Capital(at.Named)}: {NotRememberedWords(cases.What)}");
+        }
+    }
+
     /// <summary>What a node took, outside every function and loop, where it remembers nothing: Swarf's warning,
     /// unless there was nothing to choose.</summary>
     public static void NoPlacesRemembered(string kind)

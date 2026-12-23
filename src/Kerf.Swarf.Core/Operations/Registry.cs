@@ -21,6 +21,13 @@ public sealed class Registry
 
     public IEnumerable<Operation> All => _operations.Values;
 
+    /// <summary>
+    /// Every operation a maker or an assistant is offered as a node to add: not those that are only in expressions, and not those that
+    /// aren't offered yet (<see cref="Operation.NotOffered"/>). Whatever lists operations (the palette, the assistants' list, the guide)
+    /// lists these.
+    /// </summary>
+    public IEnumerable<Operation> Offered => All.Where(o => o.Category != BuiltIn.ExpressionCategory && !o.NotOffered);
+
     public void Register(Operation operation)
     {
         CheckChain(operation);

@@ -1657,6 +1657,12 @@ public sealed class Evaluator
                 return (cycle, false);
             }
 
+            // Which part a frame is taken from, likewise.
+            if (AssemblyShapes.FrameProblem(graph, operation, scope.Nodes[index]) is { } unheld)
+            {
+                return (unheld, false);
+            }
+
             var (value, fromCache) = await evaluator.Compute(operation, bare, new SelectorPlace(scope.Nodes[index].Id, within, scope.Way), Number, token).ConfigureAwait(false);
             value = Recorded(operation, values, value);
             value = MeshNodesNamed(operation, values, value);
@@ -1681,6 +1687,19 @@ public sealed class Evaluator
                         ],
                     };
                 }
+            }
+
+            // A frame's part, which the kept result doesn't know: another part of the same shape has the same one.
+            if (operation.Id == Flow.JointFrame && AssemblyShapes.FramePart(graph, scope.Nodes[index]) is { } held)
+            {
+                // It has run: what was picked on it was selected of its shape.
+                var place = Position(scope, held.Node) is { } partAt && await scope.Tasks[partAt].ConfigureAwait(false) is PlacedValue there ? there.Place : Kerf.Topology.Placement.Identity;
+                value = value switch
+                {
+                    ErrorValue unmade => BuiltIn.InPart(unmade, held.Name),
+                    JointFrameValue frame => frame with { Part = held.Node, PartName = held.Name, Place = place },
+                    _ => value,
+                };
             }
 
             // A Hole's sketch that comes before its target can't take the target's face as its Plane until it is moved
@@ -1812,6 +1831,12 @@ public sealed class Evaluator
             if (within.Length > 0 || node.Taken is not { } taken || operation.Takes.Count == 0)
             {
                 return value;
+            }
+
+            // Which rule a frame's zero is picked by, which its operation, given what was picked, isn't told.
+            if (took.Framed is { How: [var points, var at, var zero] } frame && zero.StartsWith(JointFrames.Picked, StringComparison.Ordinal))
+            {
+                took = took with { Framed = frame with { How = [points, at, zero + AssemblyShapes.FrameZero(node)] } };
             }
 
             var place = new SelectorPlace(node.Id, SelectorPlace.Taken, scope.Way);
@@ -2670,6 +2695,20 @@ public sealed class Evaluator
                 shape = group.Shape;
             }
 
+            // Of a part, where they are to be (a Joint frame's): of the shape it places, as that is drawn.
+            var taking = evaluator._registry.Find(scope.Nodes[index].Operation);
+            var ofPart = taking?.Parameter(path.Split('/')[0]) is { OfPart: true };
+            if (ofPart && shape is (AssemblyValue or PlacedValue) && AssemblyShapes.FrameProblem(graph, taking!, scope.Nodes[index]) is { } unheld)
+            {
+                return unheld; // of an assembly, or of a part that isn't beside it: the frame's own words, not a selector's
+            }
+
+            ofPart &= shape is PlacedValue;
+            if (ofPart)
+            {
+                shape = ((PlacedValue)shape).Shape;
+            }
+
             ModelShape? model = shape switch { PartValue p => p.Part, SketchValue s => s.Sketch, _ => null };
             if (shape is AssemblyValue or PlacedValue)
             {
@@ -2827,6 +2866,12 @@ public sealed class Evaluator
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token,
                                                          place: new SelectorPlace(scope.Nodes[index].Id, path, scope.Way)).ConfigureAwait(false);
             var remembered = Off(Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
+            // Of a part, by name: a frame's faces are of the one part, and which is what the maker looks for.
+            if (ofPart && remembered is ErrorValue { Code: Selection.NothingSelected.Code } none && AssemblyShapes.FramePart(graph, scope.Nodes[index], path.Split('/')[0]) is { } on)
+            {
+                remembered = none with { Message = $"No {what} of {on.Name} are picked: the selector selects nothing there." };
+            }
+
             if (remembered is SelectionValue picked && shape is SketchValue of && (of.Frame is not null || of.NamesGone.Count > 0))
             {
                 remembered = picked with { Frame = of.Frame, NamesGone = of.NamesGone };
@@ -2909,7 +2954,7 @@ public sealed class Evaluator
                         .. value.Warnings,
                         new Notice(BuiltIn.SelectionNotChecked,
                             selector.Selects == Selects.Places
-                                ? $"Not checked yet: this remembers {(entry.Expect.Types is ["meetings"] ? "which place it took" : "where it started")} when {Made(way)} was made. Check it, and remember it."
+                                ? $"Not checked yet: this remembers {(entry.Expect.Types is ["meetings"] ? "which place it took" : entry.Expect.Types is [Expectation.FrameKind] ? "where it was and which way it pointed" : "where it started")} when {Made(way)} was made. Check it, and remember it."
                                 : $"Not checked yet: this selector remembers what it selected when {Made(way)} was made ({entry.Expect.Count} " +
                                   $"{(selector.Selects == Selects.Edges ? entry.Expect.Count == 1 ? "edge" : "edges" : entry.Expect.Count == 1 ? "face" : "faces")}). " +
                                   "Check it, and choose Remember this selection.")

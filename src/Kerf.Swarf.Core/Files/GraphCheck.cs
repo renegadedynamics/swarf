@@ -298,6 +298,13 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: its \"taken\" is what its own rule took, not a selector of edges or faces.");
                     }
 
+                    // Of the node's own kind: a curve compared with a frame would only ever be told something untrue.
+                    if (taken.Cases.Entries.Select(c => c.Value.Expect).Append(taken.Expect).OfType<Selection.Expectation>().Any(e => (e.Framed is not null) != (operation.Id == Flow.JointFrame)))
+                    {
+                        throw new GraphFileException(operation.Id == Flow.JointFrame ? $"{where}: what it remembers isn't of a frame, and a {operation.DisplayName} remembers one."
+                            : $"{where}: what it remembers is of a joint's frame, which {operation.DisplayName} doesn't take.");
+                    }
+
                     if (taken.Expect is { } took)
                     {
                         Remembered(took, taken.Selects, $"{where}, what it took when made");
@@ -843,6 +850,17 @@ internal static class GraphCheck
         // What a selector selected (D6), "expect" or one of its cases, checked whole: nothing written that isn't read.
         static void Remembered(Selection.Expectation expect, Selection.Selects selects, string remembered)
         {
+            if (expect.Framed is not null)
+            {
+                if (selects != Selection.Selects.Places)
+                {
+                    throw new GraphFileException($"{remembered}: it is of a joint's frame, which only a Joint frame remembers, and not of what a selector selects.");
+                }
+
+                TookFrame(expect, remembered);
+                return;
+            }
+
             if ((selects == Selection.Selects.Places) != (expect.Places is not null))
             {
                 throw new GraphFileException($"{remembered}: {(expect.Places is null ? "it needs its \"places\"" : "\"places\" are a node's own (\"taken\"), not a selector's")}.");
@@ -926,6 +944,67 @@ internal static class GraphCheck
                 if (selects == Selection.Selects.Faces && element.Facing.Count != 1)
                 {
                     throw new GraphFileException($"{here}: a face faces one way: its facing is one direction, its outward normal, not {element.Facing.Count}.");
+                }
+            }
+        }
+
+        // What a Joint frame remembers, checked whole: itself, two directions square to each other among it, and places each of a kind
+        // that is known, with the ways one of that kind has.
+        static void TookFrame(Selection.Expectation expect, string remembered)
+        {
+            static bool Unit(double[] v) => Three(v) && Math.Abs(v.Sum(c => c * c) - 1) <= 1e-3;
+            static bool None(double[] v) => Three(v) && v.All(c => c == 0);
+            if (expect is not { Count: 1, Types: [Selection.Expectation.FrameKind], Shape: null, Mean: null, Elements: null, Box: null, Places: null, FrameX: null, FrameNormal: null, Framed: { } held })
+            {
+                throw new GraphFileException($"{remembered}: what a frame remembers is one \"part-frame\", and nothing else.");
+            }
+
+            if (!Three(held.Origin) || !Box(new Selection.Extent(held.Origin, held.Of)) || !Box(new Selection.Extent(held.Centre, held.Size)))
+            {
+                throw new GraphFileException($"{remembered}: its origin, the size of what that is the middle of, and the box round the shape it was on are each three finite numbers, a size from 0.");
+            }
+
+            if (!Unit(held.X) || !Unit(held.Z) || Math.Abs(held.X.Zip(held.Z, (a, b) => a * b).Sum()) > 1e-3)
+            {
+                throw new GraphFileException($"{remembered}: its x and its z are each a direction of length 1, square to each other.");
+            }
+
+            if ((held.FirstX is { } firstX && !Unit(firstX)) || (held.FirstZ is { } firstZ && !Unit(firstZ)))
+            {
+                throw new GraphFileException($"{remembered}: its first-x and its first-z are each a direction of length 1.");
+            }
+
+            if (held.Doubt is { } doubt && string.IsNullOrWhiteSpace(doubt))
+            {
+                throw new GraphFileException($"{remembered}: its \"doubt\" is what was said of it and isn't answered yet, or isn't there.");
+            }
+
+            if (held.How.Count != 3 || held.How.Any(string.IsNullOrEmpty))
+            {
+                throw new GraphFileException($"{remembered}: how it was set is three texts: which way it points, where it is, and where its zero is from.");
+            }
+
+            if (held.Marks.Count > Selection.FrameMemory.Most)
+            {
+                throw new GraphFileException($"{remembered}: it holds {held.Marks.Count} marks, more than the {Selection.FrameMemory.Most} a frame remembers.");
+            }
+
+            for (var i = 0; i < held.Marks.Count; i++)
+            {
+                var m = held.Marks[i];
+                // Every kind has a place; a ring has an axis, and where it starts and which way it runs from there, or neither of those.
+                var whole = Three(m.At) && Three(m.Look) && Three(m.Made) && double.IsFinite(m.Size) && m.Kind switch
+                {
+                    "corner" => m.Size == 0 && None(m.Run),
+                    "ring" => m.Size > 0 && Unit(m.Look) && (Unit(m.Made) && Unit(m.Run) || None(m.Made) && None(m.Run)),
+                    "arc" => m.Size > 0 && Unit(m.Look) && None(m.Made) && None(m.Run),
+                    "ball" => m.Size > 0 && None(m.Look) && None(m.Made) && None(m.Run),
+                    "tip" or "bulge" => m.Size == 0 && None(m.Look) && None(m.Made) && None(m.Run),
+                    _ => throw new GraphFileException($"{remembered}, mark {i + 1}: \"{m.Kind}\" is no kind of mark: a corner, a ring, an arc, a ball, a tip or a bulge."),
+                };
+                if (!whole)
+                {
+                    throw new GraphFileException($"{remembered}, mark {i + 1}: its place and its ways are each three finite numbers, and only what a {m.Kind} has.");
                 }
             }
         }

@@ -61,6 +61,20 @@ The field has settled on joints with set freedoms, which is what's agreed.
 - **A bill of materials** (`asm.bom`) counts parts by shape, name and colour, and exports as CSV.
 - **Exploding along joints** waits for joints.
 
+## Step 17, its first half as built: joint frames
+
+*Built 23 December 2026, for 0.13.0 (C34, proposed). No maker is offered one until the joints are merged. Where this plan said otherwise:*
+
+- **A frame is a node of its own,** beside the parts, so two joints can share one and it can be named, looked at and mended by itself.
+- **A corner is an edge's end.** Picking a vertex isn't kept: no selector is of one.
+- **It has no flip.** Which way it points is said outright, by a way of the part as drawn, so nothing depends on how the shape was made.
+- **It remembers some of the part's own places** (corners, the centres of round edges), not a summary of its shape: by a middle and a spread, a hole moved
+  to the other side read as a part turned round, and a frame that went to another hole when its own was deleted said nothing.
+- **What it remembers follows the part edit by edit,** and a warning is written down and stands until it is answered. It is weaker over several edits made before
+  one is worked out (C34 has the list).
+- **Only its place and its ways are checked yet.** Nothing in an assembly is held by a frame, so its warnings are its own and the
+  assembly doesn't repeat them. When joints come, they must.
+
 ## What Kerf has
 
 *Corrected 23 December 2026 for Kerf 0.12.1.* Kerf.Modeling has an immutable `Assembly`: a tree of children, each placed relative to its parent, with labels and

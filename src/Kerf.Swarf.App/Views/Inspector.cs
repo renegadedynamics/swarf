@@ -578,6 +578,12 @@ public sealed partial class Inspector : UserControl
         return panel;
     }
 
+    // A place, in the document's unit; and a direction, which has none.
+    private string At(Kerf.Geometry.Point3D p) => S.Graph.Settings.Show(new VectorValue(p.X, p.Y, p.Z));
+
+    private static string Along(Kerf.Geometry.Direction3D d) =>
+        $"({NumberValue.Format(Math.Round(d.X, 4) + 0.0)}, {NumberValue.Format(Math.Round(d.Y, 4) + 0.0)}, {NumberValue.Format(Math.Round(d.Z, 4) + 0.0)})";
+
     private static string Describe(ValueKind kind) => kind switch
     {
         ValueKind.Part => "a solid",
@@ -592,6 +598,7 @@ public sealed partial class Inspector : UserControl
         ValueKind.Group => "a group",
         ValueKind.Assembly => "an assembly",
         ValueKind.Placed => "a part of an assembly",
+        ValueKind.JointFrame => "a joint's frame",
         ValueKind.Any => "a value",
         _ => "a number",
     };
@@ -873,7 +880,6 @@ public sealed partial class Inspector : UserControl
 
             case CurveValue curve:
             {
-                string At(Kerf.Geometry.Point3D p) => S.Graph.Settings.Show(new VectorValue(p.X, p.Y, p.Z));
                 _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
                 _properties.Children.Add(Property("Length", S.Graph.Settings.Show(new NumberValue(curve.Length, Dimension.Length))));
                 _properties.Children.Add(Property("Starts at", At(curve.Start)));
@@ -899,6 +905,14 @@ public sealed partial class Inspector : UserControl
                 }
 
                 Warnings(node, placed);
+                break;
+            case JointFrameValue frame:
+                // Where the part is, as the view marks it.
+                _properties.Children.Add(Property("On", frame.PartName ?? "no part"));
+                _properties.Children.Add(Property("At", At(frame.Shown.Origin)));
+                _properties.Children.Add(Property("Points along", Along(frame.Shown.ZDirection)));
+                _properties.Children.Add(Property("Its X along", Along(frame.Shown.XDirection)));
+                Warnings(node, frame);
                 break;
             case GroupValue o:
                 // A group's shape (Flow.ShapeOf), then its named nodes (C8), one level: a nested one shows its summary.

@@ -89,6 +89,7 @@ public static partial class BuiltIn
             Evaluate = PlacedOf,
             Export = PlacedCode,
         };
+        yield return JointFrame();
         yield return Bill();
     }
 

@@ -9,6 +9,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using Xunit;
 using Kerf.Geometry;
@@ -550,6 +551,14 @@ public sealed class FileCompatibilityTests
             {
                 // It counts an assembly's parts, so there is one, of a box.
                 s = Commands.AddNode(Commands.AddNode(Commands.AddNode(s, registry, "part.box"), registry, Flow.Assembly), registry, Flow.Part);
+            }
+
+            if (op.Id == Flow.JointFrame)
+            {
+                // Of the first face of a part: a box, placed.
+                s = Commands.AddNode(Commands.AddNode(Commands.AddNode(s, registry, "part.box"), registry, Flow.Assembly), registry, Flow.Part);
+                s = Commands.WithResults(s, s.Graph, await new Evaluator().Evaluate(s.Graph, TestContext.Current.CancellationToken), evaluating: false);
+                s = s with { Picked = new HashSet<ElementRef> { new(s.Selected!.Value.Value, ElementKind.Face, 0) } };
             }
 
             s = Commands.AddNode(s, registry, op.Id);

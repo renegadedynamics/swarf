@@ -264,6 +264,19 @@ public static class NodeText
                 continue;
             }
 
+            // A joint's frame reads as what it is taken from, and only what of the rest isn't as a new one has it, each by its name:
+            // "round faces, points towards +Z, zero from the part's Y".
+            if (op.Id == Flow.JointFrame && p.Name != "pick")
+            {
+                if (!p.IsDefault(Plain(a)))
+                {
+                    var shown = Argument(graph, registry, node.Id, a, p, nameBefore);
+                    parts.Add($"{p.DisplayName.ToLowerInvariant()} {(a is Literal { Value: ChoiceValue } ? char.ToLowerInvariant(shown[0]) + shown[1..] : shown)}");
+                }
+
+                continue;
+            }
+
             // A curve's ends read only where they aren't left as they fall: "a closed loop", never "closed" alone, which a
             // screen reader's user would take for the row's own state.
             if (p.Name == "ends" && op.Id.StartsWith("curve.", StringComparison.Ordinal) && a is Literal { Value: ChoiceValue ends })
