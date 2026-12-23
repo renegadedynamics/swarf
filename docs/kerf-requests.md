@@ -617,20 +617,27 @@ S-19's). What changed in Swarf:*
 
 *Requests 70 to 82 were asked of Kerf 0.12.0 (owner, 15 December 2026), and Kerf 0.12.0 answers every one.*
 
-*Requests 84 to 139 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, from 21 to
+*Requests 84 to 140 were found on Kerf 0.12.1 while the features of [the plan](kerf-features.md) were built, from 21 to
 23 December 2026. The figures are the ones measured then; where one wasn't recorded, the request says so. **85 to 88,
-102 to 105, 108 to 117, 119, 120, 131, 132, 134, 137 and 139 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
+102 to 105, 108 to 117, 119, 120, 131, 132, 134, 137, 139 and 140 matter most: each gives a wrong answer without saying so.** Where Swarf already works round
 one, the request says how, so the way round can go when Kerf answers.*
 
 *They are issues in Kerf's own repository since 22 December 2026, for Kerf 0.14.0, each example run on 0.12.1 first. One each:
 request 85 is #103, 86 #109, 87 #105, 88 #110, 102 #104, 103 #106, 104 #108, 105 #107, 108 to 115 #111 to #118, 117 #119, 119
-#120, 120 #121, 131 #129, 132 #130, 133 #131, 134 #132, 136 #134, 137 #135 and 139 #137. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
+#120, 120 #121, 131 #129, 132 #130, 133 #131, 134 #132, 136 #134, 137 #135, 139 #137 and 140 #146. The rest are in checklists: lofts #122 (99, 106, 116, 126 to 128), sweeps #123 (122, 129, 130), sketches and
 curves #124 (89, 91 to 94, 101, 123, 125), surfaces and thickening #125 (83, 90, 121), STEP and glTF #126 (95, 96), tapers #127
 (124) and solids #128 (84, 97, 98, 100, 107), assemblies #133 (135) and patches #136 (138).*
 
 *Features asked for on 23 December 2026, at the owner's word, each written up in full in Kerf's own repository: names that survive operations #138 (84 in full), a joint
 solver #139 (13), removing, moving and offsetting faces #140, wall thickness and slopes #141 (46), fillets of varying radius and shells of several thicknesses #142, sheet metal
 #143 (after 1.0), text and sketches wrapped onto curved faces #144, and the space a moving solid sweeps through #145.*
+
+### 140. Distance misses that a shape is inside a compound
+
+**What:** `Shape.Distance` to an outer compound, which is what a `Part`'s `Shape` is, gives the distance to its surface with `IsInside` false and no diagnostics when the first shape is
+wholly inside it. Given the outer shape's solid, it is right: 0, and `IsInside` true. A 5 mm cube in the middle of a 20 mm one is given as 7.5 mm away.
+**Why:** a part buried in another reads as clear of it. Swarf passes the solids themselves, so its overlap check is not affected.
+**Example:** in Kerf's #146.
 
 ### 139. Patch's surface jumps under a tiny change of its loop
 
