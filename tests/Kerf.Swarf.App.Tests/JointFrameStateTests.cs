@@ -199,8 +199,8 @@ public sealed class JointFrameStateTests
         Assert.Contains(over, await Do(s => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(180))));
         Assert.Contains(over, await Do(s => Commands.SetArgument(s, hinge.Id, "zero", new Literal(new ChoiceValue("x")))));
         Assert.Contains(over, await Do(s => Commands.SetArgument(s, hinge.Id, "turn", Assembled.Deg(10))));
-        // Turned back, it still says that what it remembers is of how it was set before: it could no longer warn of everything.
-        Assert.Contains("set another way while this warned", await Do(s => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(0))));
+        // Turned back, the part is as it was, which answers it.
+        Assert.Equal("", await Do(s => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(0))));
         Assert.Contains(over, await Do(s => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(180))));
         // Remembered, it is answered.
         Assert.Equal("", await Do(s => Commands.Remember(s, hinge.Id, SelectorPlace.Taken)));

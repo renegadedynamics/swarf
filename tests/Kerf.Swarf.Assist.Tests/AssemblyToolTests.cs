@@ -59,6 +59,43 @@ public sealed class AssemblyToolTests
         Assert.NotNull(w.State.Graph);
     }
 
+    // Each call opens the file afresh, as the command line does: what was said at one is written down by the next, and stands.
+    [Fact]
+    public async Task A_part_turned_under_its_frame_is_said_at_every_call_after_until_it_is_answered()
+    {
+        foreach (var afresh in new[] { true, false })
+        {
+            var w = new FileWorkspace(Graph.Empty);
+            AssistantTools Tools() => new(w = afresh ? new FileWorkspace(Core.Files.GraphFile.Read(Core.Files.GraphFile.Write(w.State.Graph))) : w);
+            var t = Tools();
+            await t.Add("part.box", Args(("length", "60 mm"), ("width", "40 mm"), ("height", "10 mm")), name: "plate", cancellationToken: Token);
+            await t.Add("part.cylinder", Args(("diameter", "6 mm"), ("height", "50 mm"), ("align", "centre")), name: "pin", cancellationToken: Token);
+            await t.Add("op.move", Args(("shape", "@pin"), ("by", "(20 mm, 10 mm, 0 mm)")), name: "there", cancellationToken: Token);
+            await t.Add("op.cut", Args(("target", "@plate"), ("tool", "@there")), name: "drilled", cancellationToken: Token);
+            await t.Add("op.rotate", Args(("shape", "@drilled"), ("axis", "Y"), ("angle", "0°")), name: "turned", cancellationToken: Token);
+            await t.Add("asm.assembly", name: "box", cancellationToken: Token);
+            await t.Add("asm.part", Args(("shape", "@turned")), into: "box.nodes", name: "lid", cancellationToken: Token);
+            await t.Add("asm.frame", Args(("pick", "faces(@lid: .Where(GeomType.Plane).GroupBy(Axis.Z).Last())")), into: "box.nodes", name: "hinge", cancellationToken: Token);
+
+            async Task<string> After(Func<AssistantTools, Task> edit)
+            {
+                await edit(Tools());
+                return await Tools().Describe("box.hinge", Token);
+            }
+
+            const string over = "turned over, about Y", standing = "Said after an earlier change, and not answered yet";
+            Assert.DoesNotContain("WARNING", await After(t => t.Set("plate", Args(("length", "62 mm")), cancellationToken: Token)));
+            Assert.DoesNotContain("WARNING", await After(t => t.Set("plate", Args(("length", "64 mm")), cancellationToken: Token)));
+            Assert.Contains(over, await After(t => t.Set("turned", Args(("angle", "180°")), cancellationToken: Token)));
+            Assert.Contains(over, await After(t => t.Name("box.lid", "cover", Token)));
+            Assert.Contains(standing, await After(t => t.Set("plate", Args(("length", "66 mm")), cancellationToken: Token)));
+            Assert.Contains(standing, await After(t => t.Set("box.hinge", Args(("zero", "y")), cancellationToken: Token)));
+            Assert.Contains(standing, await After(t => t.Set("plate", Args(("width", "44 mm")), cancellationToken: Token)));
+            Assert.DoesNotContain("WARNING", await After(t => t.Remember("box.hinge", cancellationToken: Token)));
+            Assert.DoesNotContain("WARNING", await After(t => t.Set("plate", Args(("width", "46 mm")), cancellationToken: Token)));
+        }
+    }
+
     [Fact]
     public async Task A_shape_added_at_the_end_goes_above_the_assembly_and_a_step_says_which_shape()
     {

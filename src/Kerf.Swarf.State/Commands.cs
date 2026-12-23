@@ -139,7 +139,7 @@ public static partial class Commands
         // The instances the maker sees, as last worked out (while a choice is made the results are a click behind, but the
         // instance seen is the same; each way is checked against the graph as it now stands).
         // First, what each node remembers of its own rule (Takings): there, and afresh where its own inputs were chosen anew.
-        graph = Takings.Kept(s.Graph, graph, Registry.Default, node => s.Selections.Any(k => k.Key.Node == node && k.Key.Path == SelectorPlace.Taken && k.Value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged)));
+        graph = Takings.Kept(s.Graph, graph, Registry.Default, Takings.Gave(s));
         graph = Cases.Kept(graph, shown: s.ShownInstances);
         told = Accounted(told, graph);
 
@@ -2707,6 +2707,10 @@ public sealed record Clip(Node Node, Graph From)
 
     /// <summary>A node of a graph, copied; null if it isn't there.</summary>
     public static Clip? Of(Graph graph, NodeId id) => graph.Find(id) is { } place ? new Clip(place.Node, graph) : null;
+
+    /// <summary>Several nodes of the graph a state shows, copied together, their frames remembering what they do now
+    /// (<see cref="Takings.Followed"/>): the part may be changed before they are pasted.</summary>
+    public static Clip? Of(AppState s, IReadOnlyList<NodeId> ids) => Of(Takings.Followed(s, Registry.Default), ids);
 
     /// <summary>Several nodes of a graph, copied together, in the order given (their block's); one copied alone where one
     /// is given; null if any isn't there.</summary>
