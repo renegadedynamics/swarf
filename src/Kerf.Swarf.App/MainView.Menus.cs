@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Layout;
+using Avalonia.VisualTree;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Scene;
@@ -300,11 +301,15 @@ public sealed partial class MainView
         }
 
         var before = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        // Held by the view it is in, or the whole window's, at the target's place there, never by the target: Avalonia closes a menu as
+        // soon as what holds it leaves the window, and a row does whenever its list is drawn again, as when a volume lands a
+        // moment after the model is worked out. (The model's view, for what is in it, as its pointer stays out for its own menus.)
+        Control holder = ReferenceEquals(target, Model) || Model.IsVisualAncestorOf(target) ? Model : this;
         var menu = new ContextMenu
         {
             Name = "Menu",
             Placement = at is null ? PlacementMode.Bottom : PlacementMode.AnchorAndGravity,
-            PlacementRect = at is { } p ? new Rect(p, new Size(1, 1)) : null,
+            PlacementRect = target.TranslatePoint(at ?? default, holder) is { } corner ? new Rect(corner, at is null ? target.Bounds.Size : new Size(1, 1)) : null,
             PlacementAnchor = PopupAnchor.TopLeft, PlacementGravity = PopupGravity.BottomRight,
         };
         AutomationProperties.SetName(menu, name);
@@ -335,7 +340,7 @@ public sealed partial class MainView
             }
         };
         OpenMenu = menu;
-        menu.Open(target);
+        menu.Open(holder);
     }
 
     // Sketch mode's selection compared by what it holds (a list rebuilt with the same entries is the same selection).

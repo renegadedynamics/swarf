@@ -3764,7 +3764,8 @@ written inline in an argument.
     is a kind of its own in the table of whose keys are whose (its arrows, Enter, Space, Esc and letters are its own).
     **No holds at the store:** the menu is view state; any change to the graph, the selection, the picks, sketch mode's
     selection or choosing (an assistant's edit, a reload, an undo) closes it, so it never acts on something gone or other
-    than it showed. **In the browser**, where the view's canvas covers anything drawn over it (C17), the menu's entries are
+    than it showed. A volume or a result landing behind it doesn't: the menu is held by the view it is in, never by a row,
+    which is drawn again then (*proposed*, 23 December 2026). **In the browser**, where the view's canvas covers anything drawn over it (C17), the menu's entries are
     offered in the palette instead (`MainView.MenusInPalette`); the page's own context menu was already suppressed over the
     view's canvas, and Avalonia's canvas draws no page menu of its own.
   - **Sketch here and Hole here** (one flat face of a solid picked, or from its menu; Shift+S and Shift+H do the same, as
