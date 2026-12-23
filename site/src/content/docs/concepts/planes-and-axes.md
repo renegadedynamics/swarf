@@ -62,16 +62,23 @@ way it points counts there. Every one of them takes every kind of plane or axis 
 ### Which way an axis points
 
 A turn about an axis goes anticlockwise, seen from the axis's tip, for a positive angle. X, Y and Z point along +X, +Y
-and +Z. An axis taken from an edge or a face points by one rule, never by how the model happened to be built (a
-hole drilled down and one drilled up have the same axis):
+and +Z. An edge or a face has two ways along its line. When you pick one, the axis points:
 
 - **up**, the way along the line that climbs (+Z);
 - for a level line, **towards +X**;
 - for a line along Y, **towards +Y**.
 
-The inspector says which way: "the axis of the cylinder face of bore, pointing up (+Z)". To turn the other way, give a
-negative angle: Rotate, Revolve and Pattern round a circle all take one. For a row the other way, give Pattern in a
-line a negative Spacing.
+**It then keeps that way.** Swarf writes it down as the nearest of +X, −X, +Y, −Y, +Z and −Z. If a later change tilts the edge
+a little, the turn doesn't jump round. The inspector says which way it points: "the axis of the cylinder face of bore,
+pointing up (+Z)". Click **Turn it round** to point it the other way. Or give a negative angle, or for a row a negative
+Spacing. Picking again starts afresh.
+
+If a change turns the line to within 5° of square to the way it was given, there is no telling which way is meant, and
+the node is an error that says so. The button then offers the way it would point if you picked it now.
+
+A node that is an [Axis of an edge](/swarf/reference/operations/planes-and-axes/axis-of-edge/) or an
+[Axis of a face](/swarf/reference/operations/planes-and-axes/axis-of-face/) has the same choice, as its **Points**. If an edge
+comes from another node, such as an Edges node, the way is held where the axis is used.
 
 What can't stand for one is an error that says what it was given: a curved face where a plane goes, several faces, a
 circle's edge where an axis goes, a ball's face where an axis goes. A face or an edge that a change further up removed

@@ -9,6 +9,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 ### New
 
+- **An axis picked from an edge or a face keeps the way it ran.** A Rotate about a level edge used to turn the other way, without a word,
+  when a change tilted the edge by a hair. Now the way it pointed when you picked it is written down, for every input that takes an axis.
+  **Turn it round** in the inspector points it the other way. Where the line comes within 5° of square to that way, it can't be told, and
+  the node is an error that says so. Axis of an edge and Axis of a face have it as **Points**. A file written by hand has to say it.
+  Place against's **Axes in line** keeps the way of both its faces the same, so a peg in a level hole no longer turns over.
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
