@@ -3171,7 +3171,7 @@ public static class FeatureDepth
         if (outline is { Check: Check.ChangesShape, Uncertain: false } && fits > 0 && Before() is { Count: > 0 } before)
         {
             var shortest = before.OrderBy(e => e.Length).First().Center();
-            place = $" near ({F(shortest.X)}, {F(shortest.Y)}, {F(shortest.Z)}) mm";
+            place = $" near ({F(shortest.X)}, {F(shortest.Y)}, {F(shortest.Z)}) mm,";
         }
 
         // The advised figures, rounded down, each confirmed by one build; one not confirmed is left out.

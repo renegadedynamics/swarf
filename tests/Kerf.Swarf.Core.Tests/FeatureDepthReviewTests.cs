@@ -441,7 +441,7 @@ public sealed class FeatureDepthReviewTests
         Assert.IsType<PartValue>(await Last(whole, bit, bitten, bite, Distance(bite, 3, 45)));
 
         // With the first rule on, the curved one is refused by it, where the stub's end goes.
-        Assert.Contains("the profile's outline changes shape near (0, -13, 0) 1 mm along", ErrorOf(await Last(disc, bar, stub, keyhole, Distance(keyhole, 1.5, 45))).Message, StringComparison.Ordinal);
+        Assert.Contains("the profile's outline changes shape near (0, -13, 0) mm, 1 mm along", ErrorOf(await Last(disc, bar, stub, keyhole, Distance(keyhole, 1.5, 45))).Message, StringComparison.Ordinal);
     }
 
     [Fact]

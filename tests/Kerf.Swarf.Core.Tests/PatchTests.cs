@@ -803,7 +803,7 @@ public sealed class PatchTests
     [InlineData(0.000002, "a gap between two of them up to 0.000002 mm wide, near (")]
     [InlineData(0.0001, "a gap between two of them up to 0.0001 mm wide, near (")]
     [InlineData(0.3, "a gap between two of them up to 0.3 mm wide, near (")]
-    [InlineData(12, "an opening 28.2843 mm across, round (0, 0, 20). The face round (0, 0, 32) (item 2 of the list) joins no other.")]
+    [InlineData(12, "an opening 28.2843 mm across, round (0, 0, 20) mm. The face round (0, 0, 32) mm (item 2 of the list) joins no other.")]
     public async Task A_gap_is_an_error_saying_where_and_how_wide(double up, string words)
     {
         var box = Block20();
@@ -814,7 +814,7 @@ public sealed class PatchTests
         if (up < 1)
         {
             // Hardly apart, it can only be a gap; further, it could be a face left out.
-            Assert.Matches(@"near \(-?[\d.]+, -?[\d.]+, 20(\.\d+)?\)" + (up < 0.01 ? "" : ", or a narrow face is missing there") + @"\.$", error.Message);
+            Assert.Matches(@"near \(-?[\d.]+, -?[\d.]+, 20(\.\d+)?\) mm" + (up < 0.01 ? "" : ", or a narrow face is missing there") + @"\.$", error.Message);
         }
     }
 
@@ -909,8 +909,8 @@ public sealed class PatchTests
             Assert.True(error.Code == code && $"{error.Message} {error.Try}".Contains(words, StringComparison.Ordinal), Words(error));
         }
 
-        await Refuses("swarf.enclose-open", "There is an opening 28.2843 mm across, round (0, 0, 20).", box, Listed(PickFaces(box, Lowest), PickFaces(box, Middle)), Enclose());
-        await Refuses("swarf.enclose-open", "There are 2 openings, the widest 20 mm across, round (0, 0, 20).", can, Node("op.enclose", ("faces", Faces(can, Round))));
+        await Refuses("swarf.enclose-open", "There is an opening 28.2843 mm across, round (0, 0, 20) mm.", box, Listed(PickFaces(box, Lowest), PickFaces(box, Middle)), Enclose());
+        await Refuses("swarf.enclose-open", "There are 2 openings, the widest 20 mm across, round (0, 0, 20) mm.", can, Node("op.enclose", ("faces", Faces(can, Round))));
         await Refuses("swarf.enclose-open", "up to 0.02 mm wide", box, lid, Listed(PickFaces(box, Lowest), Moved(lid, 0.02, 0, 0), PickFaces(box, Middle)), Enclose());
         await Refuses("swarf.enclose-open", "(item 2 of the list) joins no other", box, lid, Listed(PickFaces(box, ""), Moved(lid, 50, 0, 0)), Enclose());
         await Refuses("swarf.enclose-twice", "(items 1 and 2 of the list)", box, Listed(PickFaces(box, ""), lid), Enclose());
