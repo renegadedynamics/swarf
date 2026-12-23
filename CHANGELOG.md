@@ -176,6 +176,12 @@ Swarf 0.12.x is a fix on the same Kerf. 0.1.0, 0.2.0 and 0.11.0 were never relea
 to: what Kerf 0.12 changed first, then 0.11.0's and 0.2.0's work, then what the 0.1.0 candidates had. "Before" below
 means a development build or one of those candidates.
 
+### Known fault
+
+- **Check fit can miss an overlap where a part is a mesh.** With an imported mesh (an STL or a 3MF), it can say two parts are
+  apart, or only touch, when they overlap: two thin plates that overlap at a corner, for example. Don't rely on its
+  answer for a mesh; look at the parts together as well. Solids aren't affected. To be fixed in 0.13.0.
+
 ### Kerf 0.12: changed since development builds on Kerf 0.11
 
 - **Sweep: Turn with the path is gone.** Kerf 0.12 has no Frenet frame for a sweep. For a thread's or a spring's
