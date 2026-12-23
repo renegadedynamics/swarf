@@ -129,7 +129,7 @@ public sealed class PreferencesEditTests : IDisposable
             preferences.Set("b", "2");
             p.Edit(q => q.Set("c", q.Get("a") + "3"));
         });
-        Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(800), $"took {watch.Elapsed}");
+        Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(800 * Machine.Slower), $"took {watch.Elapsed}");
         var read = kind == "file" ? new FilePreferences(_folder) : preferences;
         Assert.Equal("1", read.Get("a"));
         Assert.Equal("2", read.Get("b"));

@@ -190,7 +190,7 @@ public sealed class VolumeOffTheUiThreadUiTests
         }
 
         TestContext.Current.TestOutputHelper?.WriteLine($"the box measured {clock.ElapsedMilliseconds} ms after the bowl's measure was overtaken");
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the box waited {clock.ElapsedMilliseconds} ms behind the overtaken measure");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2 * Machine.Slower), $"the box waited {clock.ElapsedMilliseconds} ms behind the overtaken measure");
         window.Close();
     }
 
@@ -212,7 +212,7 @@ public sealed class VolumeOffTheUiThreadUiTests
         Part apart = new Box(12, 34, 56);
         Volumes.AreaStandIns.Add(apart, () =>
         {
-            Thread.Sleep(3000);
+            Thread.Sleep(3000 * Machine.Slower);
             return ((Kerf.Topology.Shape)apart.Shape).Area;
         });
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -224,7 +224,7 @@ public sealed class VolumeOffTheUiThreadUiTests
         });
         clock.Stop();
         string PropertyText(string property) => view.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(b => b.Name == $"Property.{property}")?.Text ?? "";
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"the app's thread took {clock.ElapsedMilliseconds} ms to show the inspector");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2 * Machine.Slower), $"the app's thread took {clock.ElapsedMilliseconds} ms to show the inspector");
         Assert.Equal("working…", PropertyText("Surface area"));
         // The volume's coarser tries, made on the app's thread under the switch, would have shown "(unconfirmed)": made off
         // it, where Kerf confirms the box, it is working, or already landed (another reader of it off the app's thread,

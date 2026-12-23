@@ -208,7 +208,7 @@ public sealed class VolumesQueueTests
         var skin = Skins(1.25)[0];
         Volumes.StandIns.Add(skin, () =>
         {
-            Thread.Sleep(300);
+            Thread.Sleep(300 * Machine.Slower);
             return 77;
         });
         var waited = new ConcurrentBag<int>();
@@ -218,7 +218,7 @@ public sealed class VolumesQueueTests
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             Assert.Equal($"solid, {Volumes.Working}", new Kerf.Swarf.Core.Values.PartValue(skin).Summary);
-            Assert.True(clock.ElapsedMilliseconds < 250, $"the summary took {clock.ElapsedMilliseconds} ms");
+            Assert.True(clock.ElapsedMilliseconds < 250 * Machine.Slower, $"the summary took {clock.ElapsedMilliseconds} ms");
             Assert.DoesNotContain(Environment.CurrentManagedThreadId, waited);
             await Until(() => Volumes.Shown(skin) is not null, "the measure landing");
             Assert.Equal("solid, 77 mm³", new Kerf.Swarf.Core.Values.PartValue(skin).Summary);

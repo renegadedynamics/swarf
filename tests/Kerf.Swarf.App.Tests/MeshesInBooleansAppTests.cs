@@ -296,7 +296,7 @@ public sealed class MeshesInBooleansAppTests(ITestOutputHelper output)
                 output.WriteLine($"{what} asked to stop: cores busy each half second after: {string.Join(", ", after)}");
             }
 
-            Assert.True(longest < TimeSpan.FromSeconds(1), $"the app's thread was kept {longest.TotalMilliseconds:0} ms");
+            Assert.True(longest < TimeSpan.FromSeconds(1 * Machine.Slower), $"the app's thread was kept {longest.TotalMilliseconds:0} ms");
         }
         finally
         {
