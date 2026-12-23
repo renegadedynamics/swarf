@@ -1181,6 +1181,14 @@ browser builds are published and the trim probe run (`tools/trim-check/check.sh 
 warning, or whose fault an exception is answered wrongly in the trimmed build, stops the release
 ([release-0.2.0.md](release-0.2.0.md), "Before the tag").
 
+### Ribs, snap fits and a printing skill (owner, 23 December 2026)
+
+Asked for by the owner; when is not settled. *Proposed:* ribs follow assemblies; snap fits follow the first PLA test prints, so that their starting sizes are measured.
+
+- **Rib:** a wall from an open sketch line, filled out to the solid's faces, with a thickness, a draft and rounded feet. From what Kerf already has.
+- **Snap fits:** an arm with a hook and its catch, the clearance between them, and a warning where bending strains the material further than it should.
+- **A 3D printing skill** for assistants, its numbers from test prints: [printing-skill.md](printing-skill.md).
+
 ### Soon after 1.0
 
 A printer's fit profile; parameters as a customiser, then a page to share one; deeper selectors and their repair;
