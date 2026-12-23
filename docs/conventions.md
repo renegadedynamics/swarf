@@ -2183,12 +2183,28 @@ units, and a vector is three expressions.**
     millimetres are told apart in inches. A least figure to give is rounded up in the unit it is said in and a most is cut
     down, so the figure advised is one that is taken.
   - **Kerf's own words** are quoted as Kerf says them and never converted, as only Kerf knows which of its figures is a
-    length: in a document not in millimetres they begin "(in millimetres)".
+    length: in a document not in millimetres they begin "(Kerf's own words, its lengths in millimetres)", which stays true
+    where a figure is a count, an angle or a line number. A detail that is Swarf's own, or in an imported file's unit, says
+    it isn't Kerf's (`InWords.NotKerfs`) and is never said to be; Kerf's words inside a sentence of Swarf's go through
+    `InWords.Quoted`.
+  - **A place says its unit,** after the brackets, in millimetres too: "at (20, 0, 5) mm", "at (0.7874, 0, 0.1969) in". A
+    row of a sketch in a document in millimetres shows its places bare, as its drawing has them.
+  - **A limit in fixed words** (`InWords.Fixed`: "at least 0.01 mm", "5 mm or less") is read as one from the words beside
+    it, and rounded as any least or most is.
+  - **Compared in millimetres, shown in the unit.** Messages are compared, and said once, before they are put in the
+    document's unit; a value is put in it all the way down (`InWords.In(Value)`: a list's items, a group's, an assembly's
+    parts).
+  - **It fails safe.** Every text the app shows passes one place (`ShownWords`: text, tips, headings, window titles, what a
+    screen reader is told, the view's labels), and every answer of the command line and the tools `InWords.Shown`: a message
+    whoever shows it forgot to convert reads in plain words, in millimetres and saying so, never with the characters that
+    carry it. A test fails on one all the same.
   - **What to type is shown as it would be typed** (`InWords.AsTyped`): "such as 5 mm" is right in any document. So are the
     unit a file says it is in and a figure typed into a box labelled in millimetres (the printer's), and a sketch's text.
   - **In a helper copied into exported C#**, the carrying is written between `/*<*/` and `/*>*/`, which the export leaves
     out, and what it writes instead of a figure with a format between `/*=` and `=*/` (`ExportedSource`).
-  - **Held by** the source, read for a figure before " mm" that isn't carried (`LengthsInSourceTests`), and by every test
+  - **Held by** the source, read with its types for a figure before a unit, a length typed into words, a place, and
+    another message's words, that aren't carried (`LengthsInSourceTests`, in the app's tests; what needn't be is listed
+    there by file and member, each with why, and an entry no longer needed fails), and by every test
     that makes a message: one with a raw length in it is refused as it is made (`tests/LengthsCarried.cs`).
 - A function input whose kind changes loses a default that no longer fits, and says so; a vector's default is split
   where the expression reader finds its commas.

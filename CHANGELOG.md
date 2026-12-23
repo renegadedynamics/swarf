@@ -11,7 +11,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 
 - **Messages speak your unit.** In a document in inches, every length and place in an error, a warning or a report is in
   inches, in the app, at the command line and to Claude; until now they were in millimetres. Change the unit and they change
-  at once. Kerf's own words, quoted after Swarf's, stay in millimetres and say so, as does exported C#.
+  at once. A place says its unit too, "at (20, 0, 5) mm", in every document and in exported C#. Kerf's own words, quoted
+  after Swarf's, stay in millimetres and say so; exported C# is in millimetres throughout.
 - **Assemblies.** An **Assembly** puts parts together: each **Part** names a shape made above it, a solid or a mesh, and says where it
   goes, by an Offset and a turn. A shape can be placed many times, and a change to it changes every part of it; a feature made from a
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a

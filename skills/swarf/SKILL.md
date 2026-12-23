@@ -119,7 +119,9 @@ with no name by its place, `node 3`), so check each node works on what you meant
 
 **Always write the unit** of a length or an angle (`40 mm`, `1.5 in`, `30°`): a number keeps the unit it is written in,
 in the file and wherever it's shown. **The tools report every length in the document's unit, with it**, in errors,
-warnings and reports too (words quoted from Kerf stay in millimetres, and say so), and `describe` says the unit first. In a document in millimetres a bare length is millimetres; **in any other document a bare length
+warnings and reports too, a place with it after the brackets (`at (1, 0, 0.5) in`); words quoted from Kerf stay in
+millimetres, and say so ("Kerf's own words, its lengths in millimetres"). `describe` says the unit first. In a document
+in millimetres a bare length is millimetres; **in any other document a bare length
 is refused** (arguments, starters' sizes, sketch text and points alike: write `(10 mm, 0 mm)`), so a length read as
 `1 in` is never written back as a bare 25.4. Beside a length in `+`, `-`, a comparison, `min` or `max`, a bare number
 is of its kind (`wall + 2` is stored as `wall + 2 mm`); beside `*` or `/`, none (`3 * wall`); where the other side's
