@@ -967,6 +967,9 @@ public sealed partial class ModelView : UserControl
                     _item is { } item && item.Id == shown.Node.Value && ReferenceEquals(_itemShape, shown.Shape) && Session.Scene.Find(item.Id) is not null &&
                     !_bodies.Bodies.Any(b => b.Hidden);
         var by = drawn ? Session.Scene.OffsetOf(_item!.Id) : default;
+        // Worked out off the app's thread; until it lands nothing is drawn, and nothing said, as it is soon there.
+        var reading = drawn ? _store.Read(loft!) : LoftReading.Working;
+        drawn &= reading != LoftReading.Working;
         var key = drawn ? (loft, by, ActualThemeVariant) : ((Core.Operations.LoftFound?, System.Numerics.Vector3, ThemeVariant)?)null;
         if (Equals(key, _joinsKey))
         {
@@ -977,7 +980,8 @@ public sealed partial class ModelView : UserControl
         // Violet, as a sketch's model edges are, which are never on screen with these: neither what is picked nor what is wrong.
         var colour = ActualThemeVariant == ThemeVariant.Dark ? new System.Numerics.Vector3(0.78f, 0.52f, 1f) : new(0.52f, 0.22f, 0.78f);
         (Session.Joins, _joinLegend) = !drawn ? (null, [])
-            : loft!.JoinCount > MostJoins ? (null, [Said($"The {loft.JoinCount} lines its sections are joined along are too many to draw")])
+            : reading == LoftReading.TooMuch ? (null, [Said("The lines its sections are joined along are too many to draw here")])
+            : loft!.Joins.Count > MostJoins ? (null, [Said($"The {loft.Joins.Count} lines its sections are joined along are too many to draw")])
             : loft.Joins.Count == 0 ? (null, [Said("The lines its sections are joined along couldn't be found")])
             : (new JoinLines(colour, [.. loft.Joins.SelectMany(j => j.Line.Zip(j.Line.Skip(1), (a, b) => new MeasureLine(At(a), At(b))))], [.. loft.Joins.SelectMany(j => j.At).Select(At)]),
                (IReadOnlyList<LegendLine>)[new LegendLine("Which point of each section is joined to which of the next", colour, false) { Width = JoinLines.Width }]);
@@ -1851,7 +1855,9 @@ public sealed partial class ModelView : UserControl
             Session.Ghosts = ghosts; // the theme changed
         }
 
-        if (samePart || shown is null)
+        // Not while it is still being meshed, when anything else has changed (a volume or a loft's report landing): the load shows its bodies
+        // itself, once it has told them apart off this thread, and here that would be done on it, over a second for a loft of ninety sides.
+        if (samePart && Shown.IsCompleted || shown is null)
         {
             ShowBodies(shown); // a body hidden or shown, or the theme: what's drawn is the same (a new shape's are shown once it's meshed)
         }

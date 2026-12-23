@@ -355,7 +355,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             foreach (var figure in figures)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {figure.Name}: {figure.Text(settings.Show)}.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {figure.Name}: {figure.Text(settings)}.");
             }
         }
 

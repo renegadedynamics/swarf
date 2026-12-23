@@ -989,7 +989,4 @@ public static class Lofts
 
     /// <summary>How near a rail so long the loft was proved to run all the way along it (<see cref="Followed"/>), in millimetres.</summary>
     internal static double RailWithin(double length) => System.Math.Max(RailProved, RailProvedShare * length);
-
-    /// <summary><see cref="Turn"/>, for what the node says of a hole (<see cref="LoftFound"/>).</summary>
-    internal static double TurnOf(IEnumerable<(Point3D From, Point3D To)> joins, Point3D from, Point3D to, Vector3D facing, Vector3D next, Vector3D way) => Turn(joins, from, to, facing, next, way);
 }

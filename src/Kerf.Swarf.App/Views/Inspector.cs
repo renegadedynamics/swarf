@@ -150,9 +150,9 @@ public sealed partial class Inspector : UserControl
                 BuildParameters();
             }
 
-            // And when a fine volume lands (Volumes), so a figure shown as working is shown.
+            // And when a fine volume lands (Volumes), or a loft's report, so a figure shown as working is shown.
             if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Graph, after.Graph) ||
-                before.VolumesLanded != after.VolumesLanded)
+                before.VolumesLanded != after.VolumesLanded || before.LoftsLanded != after.LoftsLanded)
             {
                 BuildProperties();
             }
@@ -838,7 +838,7 @@ public sealed partial class Inspector : UserControl
 
             case PartValue part:
                 PartProperties(part.Part);
-                FiguresOf(part.Figures);
+                FiguresOf(part.Loft, () => part.Figures);
                 Warnings(node, part);
                 break;
             case SketchValue sketch:
@@ -864,7 +864,7 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Faces, edges", $"{all.Faces().Count}, {all.Edges().Count}"));
                 _properties.Children.Add(Property("Open boundary", S.Graph.Settings.Show(new NumberValue(surface.Boundary.Sum(e => e.Length), Dimension.Length))));
                 _properties.Children.Add(Property("Volume", "none: a surface encloses nothing"));
-                FiguresOf(surface.Figures);
+                FiguresOf(surface.Loft, () => surface.Figures);
                 Warnings(node, surface);
                 break;
             }
@@ -1141,11 +1141,19 @@ public sealed partial class Inspector : UserControl
     }
 
     // What the node found of what it made (a sweep's turn, a loft's bulge), a line each.
-    private void FiguresOf(IReadOnlyList<Core.Values.Figure> figures)
+    // A loft's are never worked out here, on the app's thread: "working…" until they land.
+    private void FiguresOf(LoftFound? loft, Func<IReadOnlyList<Core.Values.Figure>> figures)
     {
-        foreach (var figure in figures)
+        if (loft is not null && _store.Read(loft) is not LoftReading.Ready and var reading)
         {
-            _properties.Children.Add(Property(figure.Name, figure.Text(S.Graph.Settings.Show)));
+            _properties.Children.Add(Property("What it did", reading == LoftReading.Working ? "working…"
+                : "not worked out in the browser for a loft of this many sides: the desktop app says it"));
+            return;
+        }
+
+        foreach (var figure in figures())
+        {
+            _properties.Children.Add(Property(figure.Name, figure.Text(S.Graph.Settings)));
         }
     }
 

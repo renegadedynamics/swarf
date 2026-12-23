@@ -104,7 +104,7 @@ public sealed class SweepSectionsTests
     {
         var (first, path, list) = (Disc(5), Straight(), Listed(Disc(4), Disc(3), Disc(2)));
         var made = await Made(Cone(30, 5, 2), first, path, list, Swept(path, first, ("sections", Ref(list))));
-        Assert.Equal("4, at 0 mm, 10 mm, 20 mm, 30 mm along the path", made.Figures.Single(f => f.Name == "Sections").Text(v => v.Summary));
+        Assert.Equal("4, at 0 mm, 10 mm, 20 mm, 30 mm along the path", made.Figures.Single(f => f.Name == "Sections").Text(Settings.Default));
         var ends = made.Part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).OrderBy(f => f.Center().Z).ToList();
         Assert.Equal(2, ends.Count);
         Assert.Equal((Math.PI * 25, Math.PI * 4), (ends[0].Area, ends[1].Area), Near);
@@ -180,7 +180,7 @@ public sealed class SweepSectionsTests
 
         // Not evenly spaced: a cone still, as each is on it.
         var made = await Made(Cone(30, 5, 2), With((5, 0), (4.5, 5), (2, 30)));
-        Assert.Equal("3, at 0 mm, 5 mm, 30 mm along the path", made.Figures.Single(f => f.Name == "Sections").Text(v => v.Summary));
+        Assert.Equal("3, at 0 mm, 5 mm, 30 mm along the path", made.Figures.Single(f => f.Name == "Sections").Text(Settings.Default));
 
         var order = await Refused("swarf.sweep-sections-order", With((5, 0), (2, 30), (4, 10)));
         Assert.Contains("section 2 is 30 mm along it, and section 3 is 10 mm along it", order.Message, StringComparison.Ordinal);
@@ -695,8 +695,8 @@ public sealed class SweepSectionsTests
             Assert.Equal((x, y), (points.Max(p => p.X) - points.Min(p => p.X), points.Max(p => p.Y) - points.Min(p => p.Y)), Near);
         }
 
-        Assert.Equal("as much as 90° about the path", made.Figures.Single(f => f.Name == "Turn").Text(v => v.Summary));
-        Assert.Equal("10 mm from the path all the way", made.Figures.Single(f => f.Name == "Rail").Text(v => v.Summary));
+        Assert.Equal("as much as 90° about the path", made.Figures.Single(f => f.Name == "Turn").Text(Settings.Default));
+        Assert.Equal("10 mm from the path all the way", made.Figures.Single(f => f.Name == "Rail").Text(Settings.Default));
     }
 
     [Theory]
@@ -847,7 +847,7 @@ public sealed class SweepSectionsTests
         // A section suppressed in its list is left out of it.
         var two = Listed(Disc(1) with { Suppressed = true }, Disc(2));
         var made = await Made(Cone(30, 5, 2), path, disc, two, Swept(path, disc, ("sections", Ref(two))));
-        Assert.StartsWith("2, at", made.Figures.Single(f => f.Name == "Sections").Text(v => v.Summary), StringComparison.Ordinal);
+        Assert.StartsWith("2, at", made.Figures.Single(f => f.Name == "Sections").Text(Settings.Default), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -869,7 +869,7 @@ public sealed class SweepSectionsTests
         var rail = Node("curve.helix", ("pitch", Mm(240)), ("height", Mm(60)), ("diameter", Mm(30)));
         var twisted = await Made(72 * 60, bar, path, rail, Swept(path, bar, ("rail", Ref(rail))));
         Assert.Empty(twisted.Warnings);
-        Assert.Equal("as much as 90° about the path", twisted.Figures.Single(f => f.Name == "Turn").Text(v => v.Summary));
+        Assert.Equal("as much as 90° about the path", twisted.Figures.Single(f => f.Name == "Turn").Text(Settings.Default));
     }
 
     [Fact]

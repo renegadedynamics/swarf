@@ -13,7 +13,7 @@ internal static class SweepFigures
     {
         var report = swept.Report;
         var figures = new List<Figure>();
-        static NumberValue Length(double mm) => new(Math.Round(mm, 2), Dimension.Length);
+        static NumberValue Length(double mm) => new(mm, Dimension.Length);
         static NumberValue Degrees(double degrees) => new(Math.Round(degrees, 1), Dimension.Angle);
 
         if (swept.Places.Count > 1)
@@ -39,7 +39,7 @@ internal static class SweepFigures
         // Past where its reach is the bend's radius the profile folds, which Kerf refuses: how near it is, is the news.
         if (double.IsFinite(report.TightestRadius) && report.TightestRadius < 1e6 && report.TightestExtent > 0)
         {
-            figures.Add(new Figure("Tightest bend", "radius {0}, and the profile reaches {1} towards its inside", Length(report.TightestRadius), Length(report.TightestExtent)));
+            figures.Add(new Figure(LoftFound.NearestToFolding, "where the path's radius is {0}, and the profile reaches {1} towards its inside", Length(report.TightestRadius), Length(report.TightestExtent)));
         }
 
         if (swept.Rail is { } rail)
