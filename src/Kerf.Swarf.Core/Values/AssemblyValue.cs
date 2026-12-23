@@ -59,6 +59,37 @@ public sealed record PlacedValue(Value Shape, Placement Place, Value Placed, boo
     public override int GetHashCode() => HashCode.Combine(Shape, Placed, Grounded, Colour);
 }
 
+/// <summary>
+/// A frame taken from a face or an edge of a part (C34; step 17 of docs/kerf-features.md): an origin, a Z and an X, in the part's shape
+/// as it is drawn, so it goes wherever the part is put. No plane, though it has the same figures: a plane is somewhere in the model,
+/// and this is somewhere on a part, so it goes in its assembly and nowhere else.
+/// </summary>
+/// <param name="Frame">The frame, in the part's shape as it is drawn. Always right-handed.</param>
+public sealed record JointFrameValue(Frame3D Frame) : Value
+{
+    public override ValueKind Kind => ValueKind.JointFrame;
+
+    public override string Summary => PartName is null ? "frame" : $"frame on {PartName}";
+
+    /// <summary>The part it is taken from, and what that is called.</summary>
+    public NodeId? Part { get; init; }
+
+    public string? PartName { get; init; }
+
+    /// <summary>Where that part is.</summary>
+    public Placement Place { get; init; } = Placement.Identity;
+
+    /// <summary>The frame where the part is, as the view marks it.</summary>
+    public Frame3D Shown
+    {
+        get
+        {
+            var at = Place * Placement.FromFrame(Frame);
+            return at.Frame;
+        }
+    }
+}
+
 /// <summary>One part of an assembly: the Part node, what it is called, and what it places.</summary>
 /// <param name="Node">The Part node.</param>
 /// <param name="Name">Its name, or what it is called where it has none ("part 2").</param>
@@ -180,10 +211,10 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
         _ => false,
     };
 
-    /// <summary>Whether a value is a placed part, or holds one, by the same rule.</summary>
+    /// <summary>Whether a value is a placed part or a frame of one, or holds one, by the same rule.</summary>
     public static bool HoldsPlaced(Value? value) => value switch
     {
-        PlacedValue => true,
+        PlacedValue or JointFrameValue => true,
         OffValue { Passed: { } passed } => HoldsPlaced(passed),
         ListValue list => list.Items.Any(HoldsPlaced),
         GroupValue group => HoldsPlaced(group.Shape),

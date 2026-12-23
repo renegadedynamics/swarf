@@ -36,8 +36,11 @@ public sealed partial class Inspector
         // group or a list, what the if or the loop it is in works on, a function's input. For a Fillet, a Chamfer, a
         // Shell and a Draft, which reshape the solid their selection is of, solids only: a sketch there would be the
         // node's error, so it isn't offered, and the list says why it is shorter.
-        var solidsOnly = !Selectors.Takes(S.Graph, Registry, node, parameter is null ? null : Commands.OperationOf(S.Graph, Registry, node.Operation)?.Parameter(parameter), ValueKind.Sketch);
-        var options = Sources(node, ValueKind.Part, solidsOnly ? [] : [ValueKind.Sketch]);
+        var input = parameter is null ? null : Commands.OperationOf(S.Graph, Registry, node.Operation)?.Parameter(parameter);
+        var solidsOnly = !Selectors.Takes(S.Graph, Registry, node, input, ValueKind.Sketch);
+        // A Joint frame's are of one of its assembly's parts, and only those are offered.
+        var parts = input is { OfPart: true };
+        var options = Sources(node, parts ? ValueKind.Placed : ValueKind.Part, solidsOnly ? [] : [ValueKind.Sketch]);
         var selected = selector.Of switch
         {
             NodeReference r => options.FirstOrDefault(o => o.Node == r.Node && o.Path is null),
@@ -48,9 +51,9 @@ public sealed partial class Inspector
         var combo = new ComboBox
         {
             ItemsSource = options, SelectedItem = selected, HorizontalAlignment = HorizontalAlignment.Stretch, Name = $"Source.{holder}.shape",
-            PlaceholderText = solidsOnly ? "Choose a solid…" : "Choose a solid or a sketch…",
+            PlaceholderText = parts ? "Choose a part…" : solidsOnly ? "Choose a solid…" : "Choose a solid or a sketch…",
         };
-        Named(combo, $"{Label(node, parameter)}: the {(solidsOnly ? "solid" : "solid or sketch")} it selects {what} of");
+        Named(combo, $"{Label(node, parameter)}: the {(parts ? "part" : solidsOnly ? "solid" : "solid or sketch")} it selects {what} of");
         combo.SelectionChanged += (_, _) =>
         {
             if (combo.SelectedItem is not Source chosen || chosen == selected)
@@ -77,7 +80,7 @@ public sealed partial class Inspector
                     : s);
             }
         };
-        panel.Children.Add(Field("Of", combo, solidsOnly
+        panel.Children.Add(Field("Of", combo, parts ? $"The part of this assembly whose {what} it selects, as that part is drawn." : solidsOnly
             ? $"The solid whose {what} it selects, which is the solid this node works on. To work on another solid, choose it here."
             : $"The solid or sketch whose {what} it selects. An operation that works on the selection works on this shape."));
 
@@ -219,7 +222,8 @@ public sealed partial class Inspector
 
         // A step above suppressed (D2, "Suppress"): still offered, as a maker may mean it, but said for what it is.
         var above = HandingOn.SuppressedAbove(S.Graph, node.Id) is { } root ? Telling.Name(S.Graph, root) : null;
-        var took = selector.Selects != Selects.Places ? null : selected.Now?.Types is ["meetings"] ? "Remember this place" : "Remember where it starts";
+        var took = selector.Selects != Selects.Places ? null : selected.Now?.Types is ["meetings"] ? "Remember this place"
+            : selected.Now?.Types is [Expectation.FrameKind] ? "Remember this frame" : "Remember where it starts";
         var words = (took ?? "Remember this selection") + (above is null ? "" : $", of the model without {above}");
         var remember = Ui.Button(words, () => _store.Dispatch(s => Commands.Remember(s, node.Id, parameter)));
         remember.Name = $"Remember.{name}";

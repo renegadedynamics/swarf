@@ -1276,11 +1276,11 @@ public static class Moves
             return sketch;
         }
 
-        foreach (var node in Tree.AllNodes(graph).Where(n => n.Operation is Flow.Part or Flow.Assembly))
+        foreach (var node in Tree.AllNodes(graph).Where(n => n.Operation is Flow.Part or Flow.JointFrame or Flow.Assembly))
         {
-            if (node.Operation == Flow.Part && (graph.Find(node.Id)!.Owners is not [.., var (owner, _)] || owner.Operation != Flow.Assembly))
+            if (node.Operation != Flow.Assembly && (graph.Find(node.Id)!.Owners is not [.., var (owner, _)] || owner.Operation != Flow.Assembly))
             {
-                return $"{Called(names ?? graph, node.Id)} is a part of an assembly, and can't be anywhere else";
+                return $"{Called(names ?? graph, node.Id)} is {(node.Operation == Flow.Part ? "a part of an assembly" : "a joint's frame on a part of an assembly")}, and can't be anywhere else";
             }
 
             foreach (var inner in node.Operation == Flow.Assembly ? node.Blocks.SelectMany(b => b.Nodes) : [])

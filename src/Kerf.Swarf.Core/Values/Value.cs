@@ -105,6 +105,10 @@ public enum ValueKind
 
     /// <summary>One part of an assembly (<see cref="PlacedValue"/>), as its Part node gives it: it goes in its assembly only.</summary>
     Placed,
+
+    /// <summary>A frame taken from a part of an assembly (<see cref="JointFrameValue"/>), for a joint to hold it by: it goes in its
+    /// assembly only.</summary>
+    JointFrame,
 }
 
 public sealed record NumberValue(double Number, Dimension Dimension) : Value
@@ -584,7 +588,7 @@ public sealed record PlacesValue() : SelectionValue(NoShape)
 
     public override ValueKind Kind => ValueKind.Any;
     public override int Count => Now?.Count ?? 0;
-    public override string Summary => Now?.Types is ["meetings"] ? Count == 1 ? "1 meeting" : $"{Count} meetings" : "a start and a way";
+    public override string Summary => Now?.Types is ["meetings"] ? Count == 1 ? "1 meeting" : $"{Count} meetings" : Now?.Types is [Selection.Expectation.FrameKind] ? "a place and two ways" : "a start and a way";
 }
 
 /// <summary>

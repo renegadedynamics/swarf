@@ -83,6 +83,7 @@ public static partial class BuiltIn
             Evaluate = PlacedOf,
             Export = PlacedCode,
         };
+        yield return JointFrame();
     }
 
     // What to do with what isn't one solid, in a part's own terms.

@@ -118,6 +118,10 @@ public static class OperationPictures
         _ => null,
     };
 
+    /// <summary>The operations that have a page, by category. What expressions are made of isn't a node of its own: the guide
+    /// explains expressions in a page of their own.</summary>
+    public static List<IGrouping<string, Operation>> Listed(Registry registry) => registry.Offered.GroupBy(op => op.Category).ToList();
+
     /// <summary>The operations that have a recipe.</summary>
     public static IReadOnlyCollection<string> RecipeIds => Recipes.Keys;
 
@@ -125,7 +129,7 @@ public static class OperationPictures
     public static async Task<IReadOnlyDictionary<string, byte[]>> Draw(Registry registry)
     {
         var pictures = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var op in registry.All)
+        foreach (var op in registry.Offered)
         {
             if (await Draw(registry, op).ConfigureAwait(false) is { } picture)
             {

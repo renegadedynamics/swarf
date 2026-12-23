@@ -118,6 +118,7 @@ public static class Exports
         AxisValue => "an axis",
         AssemblyValue => "an assembly",
         PlacedValue => "a part of an assembly",
+        JointFrameValue => "a joint's frame",
         ListValue => "a list with nothing in it to export",
         GroupValue => "a group with nothing in it to export",
         _ => settings.Show(value),

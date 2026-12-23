@@ -76,6 +76,18 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// <summary>The frame's normal, beside <see cref="FrameX"/>.</summary>
     public double[]? FrameNormal { get; init; }
 
+    // <not-exported>
+    /// <summary>What a frame taken from a part is remembered as: <see cref="Types"/> says so, and <see cref="Framed"/> holds it.</summary>
+    public const string FrameKind = "frame";
+
+    /// <summary>What a Joint frame remembers (C34), with none of the rest of this. An exported program holds one by itself, and
+    /// nothing of it otherwise.</summary>
+    public FrameMemory.Held? Framed { get; init; }
+
+    /// <summary>A Joint frame's memory, held as every node's is.</summary>
+    public static Expectation OfFrame(FrameMemory.Held frame) => new(1, [FrameKind]) { Framed = frame };
+
+    // </not-exported>
     /// <summary>
     /// For a node that remembers what its rule took and not a selection (C9, step 11 of docs/kerf-features.md): the places,
     /// in millimetres. <see cref="Types"/> says of what: <c>open</c> or <c>closed</c>, places along a run from its start;
@@ -828,6 +840,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     /// <summary>In short, for a test's message or a debugger: never stored.</summary>
     public override string ToString() =>
+        // <not-exported>
+        (Framed is { } frame ? $"frame={frame};" : "") +
+        // </not-exported>
         $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
         (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") +
         (Elements is { } elements ? $";e={elements.Count}" : "") + (Places is { } places ? $";p={string.Join("|", places.Select(Join))}@{Chosen};r={string.Join(",", Run)};on={string.Join("|", On.Select(o => Join([o.Edge, o.Part])))};c={string.Join("|", Corners.Select(Join))}" : "");
@@ -840,6 +855,14 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// </summary>
     public string? Differences(Expectation now, string what)
     {
+        // <not-exported>
+        if (Framed is not null || now.Framed is not null)
+        {
+            return Framed is { } was && now.Framed is { } isNow ? FrameMemory.Differences(was, isNow)
+                : "What it remembers is of another kind of thing, so it can't be compared with what it takes now.";
+        }
+
+        // </not-exported>
         if (Places is not null || now.Places is not null)
         {
             return PlacesDiffer(now);
@@ -1045,6 +1068,9 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
 
     public bool Equals(Expectation? other) =>
         other is not null && Count == other.Count && Types.SequenceEqual(other.Types) && Equals(Shape, other.Shape) && Equals(Box, other.Box) &&
+        // <not-exported>
+        Equals(Framed, other.Framed) &&
+        // </not-exported>
         (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) &&
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []) &&
         (Elements is null) == (other.Elements is null) && (Elements ?? []).SequenceEqual(other.Elements ?? []) &&

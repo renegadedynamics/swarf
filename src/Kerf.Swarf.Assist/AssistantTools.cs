@@ -165,7 +165,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                                                        op.Category.Contains(w, StringComparison.OrdinalIgnoreCase) ||
                                                        BuiltIn.OldNamesOf(op.Id).Any(n => n.Contains(w, StringComparison.OrdinalIgnoreCase));
         bool MatchesAll(Operation op) => words.All(w => Matches(op, w));
-        var all = Registry.All.Where(o => (!Core.Sketching.SketchNodes.InSketchOnly(o.Id) || words.Length > 0) && o.Category != BuiltIn.ExpressionCategory)
+        var all = Registry.Offered.Where(o => !Core.Sketching.SketchNodes.InSketchOnly(o.Id) || words.Length > 0)
             .Concat(StarterOperations).Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
         var ops = all.Where(MatchesAll).ToList();
         if (ops.Count == 0 && words.Length > 1)
@@ -421,6 +421,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             case PlacedValue placed:
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: a part of an assembly, {(placed.From is { } from ? $"{from} " : "")}{Lies(placed)}. To change its shape, change {placed.From ?? "the shape it places"}: every part of that shape has it.");
                 break;
+
+            case JointFrameValue frame:
+            {
+                var (part, there) = (frame.Frame, frame.Shown);
+                string P(Kerf.Geometry.Point3D p) => $"({L(p.X)}, {L(p.Y)}, {L(p.Z)}) {settings.Length.Key}";
+                static string D(Kerf.Geometry.Direction3D d) => $"({F(Math.Round(d.X, 6) + 0.0)}, {F(Math.Round(d.Y, 6) + 0.0)}, {F(Math.Round(d.Z, 6) + 0.0)})";
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a joint's frame on {frame.PartName}. In {frame.PartName} as that is drawn: at {P(part.Origin)}, pointing along {D(part.ZDirection)}, its X along {D(part.XDirection)}. " +
+                                $"Where {frame.PartName} is: at {P(there.Origin)}, pointing along {D(there.ZDirection)}, its X along {D(there.XDirection)}.");
+                break;
+            }
 
             case CurveValue o:
             {

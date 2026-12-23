@@ -139,7 +139,7 @@ public static partial class Commands
         // The instances the maker sees, as last worked out (while a choice is made the results are a click behind, but the
         // instance seen is the same; each way is checked against the graph as it now stands).
         // First, what each node remembers of its own rule (Takings): there, and afresh where its own inputs were chosen anew.
-        graph = Takings.Kept(s.Graph, graph, Registry.Default);
+        graph = Takings.Kept(s.Graph, graph, Registry.Default, Takings.Gave(s));
         graph = Cases.Kept(graph, shown: s.ShownInstances);
         told = Accounted(told, graph);
 
@@ -436,6 +436,11 @@ public static partial class Commands
             {
                 return AddInto(s, registry, operation, assembly.Node.Id, Flow.BlocksOf(Flow.Assembly)[0], settle, stem);
             }
+        }
+
+        if (op.Id == Flow.JointFrame)
+        {
+            return AddFrame(s, registry, op, settle, stem);
         }
 
         // What it works on, where a part or an assembly has a say in it.
@@ -998,7 +1003,7 @@ public static partial class Commands
         // Beside an assembly, as anything added: parts go in the one selected, with the numbers copied with them, and shapes just above it, where its parts can place them.
         var assembly = WorksOn.Beside(s, registry);
         var held = assembly?.Node.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes;
-        var into = held is not null && assembly!.Node.Id == after?.Node.Id && clip.Nodes.Any(n => n.Operation == Flow.Part) &&
+        var into = held is not null && assembly!.Node.Id == after?.Node.Id && clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.JointFrame) &&
                    clip.Nodes.All(n => OperationOf(clip.From, registry, n.Operation) is { } op && Flow.Misplaced(op, Flow.Assembly) is null);
         var neighbour = into ? held!.Count > 0 ? held[^1].Id : null : after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
         var taken = neighbour is { } at ? s.Graph.NameNeighbours(at).Select(x => x.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)
@@ -1014,7 +1019,7 @@ public static partial class Commands
         }
 
         graph = into ? copies.Aggregate(graph, (g, c) => g.InsertInto(assembly!.Node.Id, Flow.BlocksOf(Flow.Assembly)[0], g[assembly!.Node.Id].Blocks[0].Nodes.Count, c))
-            : assembly is not null && (after is null || after.Node.Id == assembly.Node.Id) && !clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.Assembly)
+            : assembly is not null && (after is null || after.Node.Id == assembly.Node.Id) && !clip.Nodes.Any(n => n.Operation is Flow.Part or Flow.JointFrame or Flow.Assembly)
                 ? copies.Aggregate(graph, (g, c) => g.InsertBefore(assembly.Node.Id, c))
             : after is not null ? graph.InsertAllAfter(after.Node.Id, copies)
             : s.Editing is { } f ? copies.Aggregate(graph, (g, c) => g.InsertIntoFunction(f, g.Function(f)!.Body.Count, c)) : copies.Aggregate(graph, (g, c) => g.Append(c));
@@ -2399,6 +2404,9 @@ public static partial class Commands
     {
         var graph = s.Graph;
         var done = new List<Remembering>();
+        places = WithFrames(s, places);
+        // Nothing is known of what is there now while the last change is being worked out: said, and never passed over.
+        var pending = !ReferenceEquals(s.ResultsOf, s.Graph);
         // Inside a loop or a function, each instance's case, by node and way, set in one map per selector (C14): a
         // thousand passes remembered at once build one map, not a thousand.
         var cases = new Dictionary<SelectorPlace, List<KeyValuePair<string, CaseEntry>>>();
@@ -2407,6 +2415,11 @@ public static partial class Commands
             var selector = s.Graph.Find(at.Node) is { } place ? SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == at.Path).Selector : null;
             var (selection, way, why) = selector is null ? (null, null, null) : Remembered(s, at);
             var from = way is null ? null : Ways.Named(s.Graph, way);
+            if (pending && selection is null)
+            {
+                why ??= StillWorking;
+            }
+
             if (selector is not null && why is not null)
             {
                 done.Add(new Remembering(at, selector, null, null) { Why = why, From = from });
@@ -2439,7 +2452,37 @@ public static partial class Commands
             graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Cases = remembered.Cases.WithMany(entries) }));
         }
 
-        return (ReferenceEquals(graph, s.Graph) ? s : Edit(s, graph), done);
+        return (!ReferenceEquals(graph, s.Graph) ? Edit(s, graph) : pending && done.Any(d => d.Why == StillWorking) ? s with { Refusal = $"Nothing was remembered: {StillWorking}" } : s, done);
+    }
+
+    private const string StillWorking = "the model is still being worked out after the last change. Try again once it is.";
+
+    // A joint's frame and what it is picked by are remembered as one: a warning of the pick is written down as the frame's (Takings), so the
+    // frame remembered alone would be warned of again at the next edit. The pick remembered alone answers the frame only where the frame has
+    // nothing more to say, since looking at the pick doesn't say the part wasn't turned.
+    private static IReadOnlyList<SelectorPlace> WithFrames(AppState s, IReadOnlyList<SelectorPlace> places)
+    {
+        const string pick = "pick";
+        var more = new List<SelectorPlace>();
+        foreach (var at in places)
+        {
+            if (s.Graph.Find(at.Node) is not { Node: { Operation: Flow.JointFrame, Taken: { } taken } node })
+            {
+                continue;
+            }
+
+            if (at.Path == SelectorPlace.Taken)
+            {
+                more.AddRange(SelectorPlace.In(node).Select(found => at with { Path = found.Path }).Where(p => p.IsIn(at with { Path = pick })));
+            }
+            else if (Remembered(s, at).Way is var way && at.IsIn(at with { Path = pick }) &&
+                     (way is null ? taken.Expect : taken.Cases[way]?.Expect)?.Framed?.Doubt?.StartsWith(Core.Selection.FrameMemory.PickDoubted, StringComparison.Ordinal) == true)
+            {
+                more.Add(at with { Path = SelectorPlace.Taken });
+            }
+        }
+
+        return more.Count == 0 ? places : [.. places.Concat(more).Distinct()];
     }
 
     /// <summary>
@@ -2702,6 +2745,10 @@ public sealed record Clip(Node Node, Graph From)
 
     /// <summary>A node of a graph, copied; null if it isn't there.</summary>
     public static Clip? Of(Graph graph, NodeId id) => graph.Find(id) is { } place ? new Clip(place.Node, graph) : null;
+
+    /// <summary>Several nodes of the graph a state shows, copied together, their frames remembering what they do now
+    /// (<see cref="Takings.Followed"/>): the part may be changed before they are pasted.</summary>
+    public static Clip? Of(AppState s, IReadOnlyList<NodeId> ids) => Of(Takings.Followed(s, Registry.Default), ids);
 
     /// <summary>Several nodes of a graph, copied together, in the order given (their block's); one copied alone where one
     /// is given; null if any isn't there.</summary>

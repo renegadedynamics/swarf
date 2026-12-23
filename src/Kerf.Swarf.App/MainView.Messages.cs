@@ -961,7 +961,7 @@ public sealed partial class MainView
     /// <summary>Copies several nodes together (siblings, in their order), to paste together.</summary>
     public void Copy(IReadOnlyList<NodeId> ids)
     {
-        if (State.Clip.Of(Store.State.Graph, ids) is { } clip)
+        if (State.Clip.Of(Store.State, ids) is { } clip)
         {
             _clip = clip;
             ShowMessage(ids.Count == 1 ? $"Copied {Telling.Name(clip.From, ids[0])}." : $"Copied {ids.Count} nodes: {string.Join(", ", ids.Take(5).Select(i => Telling.Name(clip.From, i)))}{(ids.Count > 5 ? ", …" : "")}.", error: false);
@@ -974,7 +974,7 @@ public sealed partial class MainView
     /// <summary>Copies several nodes, then deletes them all as Delete does, in one step, asking first where others use them.</summary>
     public Task CutAsync(IReadOnlyList<NodeId> ids)
     {
-        if (State.Clip.Of(Store.State.Graph, ids) is not { } clip)
+        if (State.Clip.Of(Store.State, ids) is not { } clip)
         {
             return Task.CompletedTask;
         }

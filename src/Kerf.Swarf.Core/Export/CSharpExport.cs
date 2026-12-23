@@ -139,6 +139,14 @@ public static class CSharpExport
         static string N(double x) => x.ToString("R", CultureInfo.InvariantCulture);
         static string A(IEnumerable<double> xs) => $"[{string.Join(", ", xs.Select(N))}]";
         static string X(Extent x) => $"new({A(x.Centre)}, {A(x.Size)})";
+        if (e.Framed is { } frame)
+        {
+            return $"new({A(frame.Origin)}, {A(frame.X)}, {A(frame.Z)}, {A(frame.Of)}, {A(frame.Centre)}, {A(frame.Size)}, [{string.Join(", ", frame.How.Select(StringLiteral))}],\n{indent}[\n" +
+                   string.Concat(frame.Marks.Select(m => $"{indent}    new({StringLiteral(m.Kind)}, {(m.Outline ? "true" : "false")}, {(m.Picked ? "true" : "false")}, {A(m.At)}, {N(m.Size)}, {A(m.Look)}, {A(m.Made)}, {A(m.Run)}),\n")) + $"{indent}])" +
+                   (new[] { frame.FirstX is { } fx ? $"FirstX = {A(fx)}" : "", frame.FirstZ is { } fz ? $"FirstZ = {A(fz)}" : "", frame.Doubt is { } doubt ? $"Doubt = {StringLiteral(doubt)}" : "" }
+                       .Where(p => p.Length > 0).ToArray() is { Length: > 0 } more ? $" {{ {string.Join(", ", more)} }}" : "");
+        }
+
         var parts = new List<string>();
         if (e.Shape is { } shape)
         {
@@ -275,6 +283,12 @@ public static class CSharpExport
         if (Calls("Assemblies."))
         {
             Nested("Kerf.Swarf.Core.Operations.Assemblies.cs", "Assemblies", "Swarf's checks of an assembly: where one goes, and which part of it stays still (C9).");
+        }
+
+        // Where a joint holds a part, by Swarf's own rules, only where the program has one.
+        if (Calls("JointFrames."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.JointFrames.cs", "JointFrames", "Swarf's rules for a frame taken from a face or an edge of a part (C9): where it is, and which way it points.");
         }
 
         // The plane each sketch is on, where the code must ask as it runs.
@@ -485,18 +499,19 @@ public static class CSharpExport
                 var (where, expect, body) = writer.Remembered[i];
                 if (body is null)
                 {
-                    remembered.Append($"        // {Said(where)}\n        public static readonly Selections.Expectation Selection{i + 1} = {Remembering(expect!)};\n");
+                    remembered.Append($"        // {Said(where)}\n        public static readonly {(expect!.Framed is null ? "Selections.Expectation" : "FrameMemory.Held")} Selection{i + 1} = {Remembering(expect)};\n");
                     continue;
                 }
 
                 // A selector in a function's or a loop's body: what it selected for each call and pass (C14), by Swarf's way to
                 // it, each named as Swarf names it; where it holds the most a selector keeps, the last way it holds.
                 var cases = Writer.Ran(body.Cases);
+                var frames = writer.Frames.Contains(body);
                 // Full as the evaluator judges it, by every case it keeps (a function's defaults' among them). Its other test,
                 // that the selector has a rule, always holds here: one with none isn't exported.
                 var full = body.Cases.Count >= CaseMap.Most ? $", {StringLiteral(body.Cases.Last!)}" : "";
                 remembered.Append($"        // {Said(where)}: what it selected for each call and pass, by Swarf's way to it\n");
-                remembered.Append($"        public static readonly Instance.Cases Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full})");
+                remembered.Append($"        public static readonly Instance.{(frames ? "FrameCases" : "Cases")} Selection{i + 1} = new(\"{(body.Selects switch { Selects.Edges => "edges", Selects.Faces => "faces", _ => "places" })}\"{full})");
                 if (cases.Count == 0)
                 {
                     remembered.Append(";\n");
@@ -518,10 +533,16 @@ public static class CSharpExport
 
         // Which call and pass the code is in, as Swarf keys its cases (C14), and the checks that read it: Swarf's own code.
         // By its entry points: "Instance." alone is also a word of Swarf's own source written above (a comparer's Instance).
-        if (Calls("Instance.Call(", "Instance.Entered(", "Instance.Pass(", "Instance.Checked(", "Instance.NothingRemembered(", "Instance.Cases ", "Instance.CheckedPlaces(", "Instance.NoPlacesRemembered("))
+        if (Calls("Instance.Call(", "Instance.Entered(", "Instance.Pass(", "Instance.Checked(", "Instance.NothingRemembered(", "Instance.Cases ", "Instance.FrameCases ", "Instance.CheckedFrame(", "Instance.CheckedPlaces(", "Instance.NoPlacesRemembered("))
         {
             Nested("Kerf.Swarf.Core.Selection.Instance.cs", "Instance",
                 "Which call of a function and which pass of a loop the code is in, by the node ids Swarf keys a selector's cases by (C14), so each is checked against its own.");
+        }
+
+        // What a Joint frame remembers, and what it says of a change: only where the program has one.
+        if (Calls("FrameMemory."))
+        {
+            Nested("Kerf.Swarf.Core.Selection.FrameMemory.cs", "FrameMemory", "Swarf's comparison of a joint's frame, and the part it is on, with what they were when it was made (C9, C34).");
         }
 
         if (Calls("Selections."))
@@ -596,7 +617,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "FrameMemory", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -2236,6 +2257,12 @@ public static class CSharpExport
                 }
             }
 
+            // A frame of no part, or of two: refused as the node is.
+            if (AssemblyShapes.FrameProblem(_graph, operation, nodes[index]) is { } unheld)
+            {
+                throw new ExportException(unheld.Code, $"{where}: {unheld.Message}");
+            }
+
             // A placement against a part made from the part placed: refused as the node is (Parameter.Apart).
             if (Graphs.Apart.Refusal(_graph, operation, arguments) is { } apart)
             {
@@ -2248,8 +2275,8 @@ public static class CSharpExport
                 return $"SketchPlanes.Of({expressions[name]})";
             }
 
-            var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
+            var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, operation.Id == Flow.JointFrame, context, where) : null;
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, InPart = operation.Id == Flow.JointFrame ? AssemblyShapes.FramePart(_graph, nodes[index])?.Name : null, ZeroPicked = operation.Id == Flow.JointFrame ? AssemblyShapes.FrameZero(nodes[index]) : null, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
 
             // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
             // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.
@@ -2265,24 +2292,32 @@ public static class CSharpExport
 
         // The check of what a node's rule takes against what the node remembers (Node.Taken), as a selection's is written: given
         // what it took, as C#. One record of it, however many times the node is written (once for each case of a driven choice).
-        private Func<string, string> Taking(Selector taken, Context context, string where)
+        private Func<string, string> Taking(Selector taken, bool frame, Context context, string where)
         {
             var inBlock = context.Inputs is not null || context.Loops.Count > 0;
             if (!inBlock && taken.Expect is null)
             {
-                return took => $"Instance.NoPlacesRemembered({took[..took.IndexOf(',', StringComparison.Ordinal)]})";
+                return took => frame ? $"Instance.NoPlacesRemembered({StringLiteral(Expectation.FrameKind)})" : $"Instance.NoPlacesRemembered({took[..took.IndexOf(',', StringComparison.Ordinal)]})";
             }
 
             if (!_takings.TryGetValue(taken, out var number))
             {
                 Remembered.Add(inBlock ? ($"{where}: what it took", null, taken) : ($"{where}: what it took", taken.Expect, null));
                 _takings[taken] = number = Remembered.Count;
+                if (frame)
+                {
+                    Frames.Add(taken);
+                }
             }
 
-            return took => $"{(inBlock ? "Instance" : "Selections.Expectation")}.CheckedPlaces({took}, Remembered.Selection{number})";
+            return took => frame ? $"{(inBlock ? "Instance.CheckedFrame" : "FrameMemory.Checked")}({took}, Remembered.Selection{number})"
+                : $"{(inBlock ? "Instance" : "Selections.Expectation")}.CheckedPlaces({took}, Remembered.Selection{number})";
         }
 
         private readonly Dictionary<Selector, int> _takings = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>Which of what is remembered are Joint frames', written as those are.</summary>
+        public HashSet<Selector> Frames { get; } = new(ReferenceEqualityComparer.Instance);
 
         /// <summary>
         /// A number an operation takes that the code works out as it runs (a parameter of Build, an expression, a function's
@@ -2590,6 +2625,7 @@ public static class CSharpExport
         private static (string Code, string Said)? NoAssembly(Shape given, Parameter parameter) => given switch
         {
             { Kind: ValueKind.Placed } when !parameter.TakesPlaced => (Parameter.PlacedNotTaken, parameter.NoPlaced("a part of an assembly")),
+            { Kind: ValueKind.JointFrame } when !parameter.TakesPlaced => (Parameter.FrameNotTaken, parameter.NoFrame("a joint's frame")),
             { Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("an assembly")),
             { Kind: ValueKind.Group, Made.Shape.Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("a group with an assembly in it")),
             _ => null,
@@ -2746,6 +2782,7 @@ public static class CSharpExport
                             {
                                 null => ($"Refused.Throw<object>(\"swarf.no-property\", {StringLiteral($"There is nothing named \"{(step as NameStep)?.Name ?? step.ToString()}\" in the assembly.")})", Shape.Unknown),
                                 { Kind: ValueKind.Placed } => ($"Refused.Throw<ModelShape>(\"{Parameter.PlacedNotTaken}\", \"A part goes only in its assembly.\")", inside),
+                                { Kind: ValueKind.JointFrame } => ($"Refused.Throw<Frame3D>(\"{Parameter.FrameNotTaken}\", \"A joint's frame goes only in its part's assembly.\")", inside),
                                 _ => throw new ExportException(ExportException.Unwritten, $"{where}: it takes a number written inside an assembly that a function gives ({step.ToString()!.TrimStart('.')}), which the exported code can't reach. Put the number before the assembly."),
                             };
                         }
@@ -2790,7 +2827,15 @@ public static class CSharpExport
                     // Kerf's own call after the shape's C# (C9; D4): plate.Edges().ParallelTo(Axis.Z). The shape is kept
                     // beside it, so an operation that takes the selection can write the solid Kerf's call needs.
                     var what = selector.Selects == Selects.Edges ? "edges" : "faces";
-                    var of = Shaped(Value(selector.Of, false, context, nodes, index, where), where);
+                    // Of a part, in a Joint frame: of the shape it places, as that is drawn (Parameter.OfPart).
+                    var (drawn, drawnAt) = (selector.Of, index);
+                    if (nodes[index].Operation == Flow.JointFrame && selector.Of is NodeReference { Node: var held } && nodes.ToList().FindIndex(n => n.Id == held && n.Operation == Flow.Part) is >= 0 and var partAt &&
+                        nodes[partAt].Arguments.GetValueOrDefault("shape") is { } places)
+                    {
+                        (drawn, drawnAt) = (places, partAt);
+                    }
+
+                    var of = Shaped(Value(drawn, false, context, nodes, drawnAt, where), where);
                     if (selector.Steps is not { } steps)
                     {
                         throw new ExportException("swarf.missing-argument", $"{where}: no {what} are chosen yet: pick them, or choose a rule, before exporting.");
@@ -2802,7 +2847,7 @@ public static class CSharpExport
                     foreach (var made in steps.Steps.OfType<MadeByStep>())
                     {
                         if (!Literals.Same(made.Node, selector.Of) &&
-                            !(Reached(made.Node) is { } maker && Reached(selector.Of) is { } of2 && ShapeNode(maker) == ShapeNode(of2)))
+                            !(Reached(made.Node) is { } maker && Reached(drawn) is { } of2 && ShapeNode(maker) == ShapeNode(of2)))
                         {
                             throw new ExportException("swarf.made-by-elsewhere", $"{where}: it selects what one node made of another, later shape, and Swarf can't yet follow " +
                                                       $"what a node made through the steps after it, in the graph or in C#.");
@@ -3006,6 +3051,7 @@ public static class CSharpExport
         // Kerf's own too, of its parts; and one of those, which is a solid or a mesh where it stands (docs/assemblies.md).
         ValueKind.Assembly => "Assembly",
         ValueKind.Placed => "ModelShape",
+        ValueKind.JointFrame => "Frame3D",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
         _ => "object",
     };

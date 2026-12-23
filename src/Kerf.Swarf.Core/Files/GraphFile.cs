@@ -733,6 +733,56 @@ public static partial class GraphFile
             w.WriteRawValue(() => expect.Mean is { } mean ? $"{Compact(shape)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape), 2);
         }
 
+        // What a Joint frame remembers (C34): itself, and its part's places, each on a line of its own.
+        if (expect.Framed is { } held)
+        {
+            w.WriteStartObject("part-frame");
+            void Line(string name, double[] figures)
+            {
+                w.WritePropertyName(name);
+                w.WriteRawValue(() => Numbers(figures), 1);
+            }
+
+            Line("origin", held.Origin);
+            Line("x", held.X);
+            Line("z", held.Z);
+            Line("of", held.Of);
+            // Its first ways, where it has followed its part since; and what was said of it and isn't answered yet.
+            if (held.FirstX is { } firstX)
+            {
+                Line("first-x", firstX);
+            }
+
+            if (held.FirstZ is { } firstZ)
+            {
+                Line("first-z", firstZ);
+            }
+
+            if (held.Doubt is { } doubt)
+            {
+                w.WriteString("doubt", doubt);
+            }
+
+            w.WritePropertyName("shape");
+            w.WriteRawValue(() => Compact(new Selection.Extent(held.Centre, held.Size)), 2);
+            w.WriteStartArray("how");
+            foreach (var how in held.How)
+            {
+                w.WriteStringValue(how);
+            }
+
+            w.WriteEndArray();
+            w.WriteStartArray("marks");
+            foreach (var m in held.Marks)
+            {
+                w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{{\"kind\": \"{JsonEncodedText.Encode(m.Kind)}\", \"outline\": {(m.Outline ? "true" : "false")}, \"picked\": {(m.Picked ? "true" : "false")}, " +
+                                      $"\"at\": {Numbers(m.At)}, \"size\": {Number(m.Size)}, \"look\": {Numbers(m.Look)}, \"made\": {Numbers(m.Made)}, \"run\": {Numbers(m.Run)}}}", 2);
+            }
+
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+
         // What a node's own rule took (Node.Taken): its places, and which of them, each on a line of its own.
         if (expect.Places is { } places)
         {
@@ -1806,15 +1856,20 @@ public static partial class GraphFile
     {
         if (aCase)
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on", "as-made");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on", "part-frame", "as-made");
         }
         else
         {
-            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on");
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "places", "chosen", "run", "corners", "on", "part-frame");
         }
 
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
             .Select(t => t.ValueKind == JsonValueKind.String ? t.GetString()! : throw new GraphFileException($"{where}: a type is a geometry type's name.")).ToArray();
+        if (types is [Selection.Expectation.FrameKind] || e.TryGetProperty("part-frame", out _))
+        {
+            return types is [Selection.Expectation.FrameKind] ? Frame(e, where) : throw new GraphFileException($"{where}: \"part-frame\" is what a Joint frame remembers, whose type is \"frame\".");
+        }
+
         // Each element, or (for more than the most kept one by one) the box round them all: one or the other, never both
         // and never neither (D6).
         if (e.TryGetProperty("places", out _))
@@ -1877,6 +1932,35 @@ public static partial class GraphFile
 
         Fields(frame, $"{where}, its frame", "x", "normal");
         return expect with { FrameX = Three(frame, "x", $"{where}, its frame"), FrameNormal = Three(frame, "normal", $"{where}, its frame") };
+    }
+
+    // What a Joint frame remembers (C34), whole: where it was and which way it pointed, how it was set, and its part's own places.
+    private static Selection.Expectation Frame(JsonElement e, string where)
+    {
+        if (e.EnumerateObject().Select(p => p.Name).FirstOrDefault(name => name is not ("count" or "types" or "part-frame" or "as-made")) is { } other)
+        {
+            throw new GraphFileException($"{where}: \"{other}\" is of a selection or a curve, and this is a frame.");
+        }
+
+        var (held, here) = (Property(e, "part-frame", where, JsonValueKind.Object), $"{where}, its frame");
+        Fields(held, here, "origin", "x", "z", "of", "first-x", "first-z", "doubt", "shape", "how", "marks");
+        var box = Extent(Property(held, "shape", here, JsonValueKind.Object), $"{here}, its shape");
+        string Text(JsonElement of, string at) => of.ValueKind == JsonValueKind.String ? of.GetString()! : throw new GraphFileException($"{at}: it must be text.");
+        bool Yes(JsonElement of, string name, string at) => of.TryGetProperty(name, out var said) && said.ValueKind is JsonValueKind.True or JsonValueKind.False ? said.GetBoolean()
+            : throw new GraphFileException($"{at}: \"{name}\" is true or false.");
+        return Selection.Expectation.OfFrame(new Selection.FrameMemory.Held(Three(held, "origin", here), Three(held, "x", here), Three(held, "z", here), Three(held, "of", here), box.Centre, box.Size,
+            [.. Property(held, "how", here, JsonValueKind.Array).EnumerateArray().Select(h => Text(h, $"{here}, how it was set"))],
+            [.. Property(held, "marks", here, JsonValueKind.Array).EnumerateArray().Select((m, i) =>
+            {
+                var at = $"{here}, mark {i + 1}";
+                Fields(m, at, "kind", "outline", "picked", "at", "size", "look", "made", "run");
+                return new Selection.FrameMemory.Mark(Text(Property(m, "kind", at, JsonValueKind.String), at), Yes(m, "outline", at), Yes(m, "picked", at), Three(m, "at", at),
+                    Number(Property(m, "size", at, JsonValueKind.Number), at), Three(m, "look", at), Three(m, "made", at), Three(m, "run", at));
+            })])
+        {
+            FirstX = held.TryGetProperty("first-x", out _) ? Three(held, "first-x", here) : null, FirstZ = held.TryGetProperty("first-z", out _) ? Three(held, "first-z", here) : null,
+            Doubt = held.TryGetProperty("doubt", out var doubt) ? Text(doubt, $"{here}, its \"doubt\"") : null,
+        }) with { Count = Int(e, "count", where) };
     }
 
     // What a selector selected, element by element (D6): each element whole, its type, a point on it, its size, its length
