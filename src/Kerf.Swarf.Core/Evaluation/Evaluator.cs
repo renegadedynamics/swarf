@@ -3517,7 +3517,7 @@ public sealed class Evaluator
     {
         private readonly Lock _making = new();
         private IReadOnlyList<Kerf.Topology.Shape>? _solids;
-        private IReadOnlyList<MeshMeeting.FitMesh>? _meshes;
+        private MeshMeeting.FitMesh? _mesh;
 
         public Boxed Box { get; } = placed.Placed is MeshValue mesh ? new Boxed(new Kerf.Geometry.BoundingBox(mesh.Mesh.Box.Min, mesh.Mesh.Box.Max)) : Boxes.Loose(placed.Shown);
 
@@ -3534,22 +3534,21 @@ public sealed class Evaluator
             }
         }
 
-        private IReadOnlyList<MeshMeeting.FitMesh> Meshes
+        // The part's triangles as one mesh, a 3MF's bodies together, as its exported C# reads them.
+        private MeshMeeting.FitMesh Mesh
         {
             get
             {
                 // Kept only once made: a pair's work that is stopped leaves the next to make them.
                 lock (_making)
                 {
-                    return _meshes ??= placed.Placed is not MeshValue mesh ? [.. Solids.Select(Clashes.Meshed)]
-                        : mesh.Bodies.Count > 1 ? [.. mesh.Bodies.Select(b => Of(b.Mesh, b.Health))] : [Of(mesh.Mesh, mesh.Health)];
+                    return _mesh ??= placed.Placed is MeshValue mesh ? MeshMeeting.FitMesh.Of(mesh.Mesh.Positions, mesh.Mesh.Corners, mesh.Health.OpenEdges == 0)
+                        : MeshMeeting.FitMesh.Joined([.. Solids.Select(Clashes.Meshed)]);
                 }
-
-                static MeshMeeting.FitMesh Of(Imports.Triangles triangles, Imports.MeshHealth health) => MeshMeeting.FitMesh.Of(triangles.Positions, triangles.Corners, health.OpenEdges == 0);
             }
         }
 
-        public static Clashes.Shared Judge(ClashBodies a, ClashBodies b) => a.IsMesh || b.IsMesh ? Clashes.OfMeshes(a.Meshes, b.Meshes) : Clashes.OfSolids(a.Solids, b.Solids);
+        public static Clashes.Shared Judge(ClashBodies a, ClashBodies b) => a.IsMesh || b.IsMesh ? Clashes.OfMeshes(a.Mesh, b.Mesh) : Clashes.OfSolids(a.Solids, b.Solids);
     }
 
     /// <summary>A sketch's solve as the cache keeps it (<see cref="Run"/>'s Solve): its result, its nodes' and the snapshot

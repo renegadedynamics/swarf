@@ -123,7 +123,7 @@ public sealed record AssemblyValue(ISchematiqList<AssemblyPart> Parts) : Value
     public string Said(PartOverlap pair) =>
         $"{Parts[pair.A].Name} and {Parts[pair.B].Name} " +
         (pair.Shared.Is == Clashes.Verdict.Unknown ? "couldn't be compared"
-            : pair.Shared.Volume is { } volume ? $"share {(pair.Shared.AtLeast ? "at least " : "")}{Clashes.Amount(volume)}{(pair.Shared.Confirmed ? "" : " (not confirmed)")}" : "overlap") +
+            : pair.Shared.Much is { } volume ? $"share {volume}" : "overlap") +
         (pair.Meant ? ", as meant" : "");
 
     /// <summary>What else in its block has a name (a Number), reached from outside with a dot: <c>box.gap</c>.</summary>

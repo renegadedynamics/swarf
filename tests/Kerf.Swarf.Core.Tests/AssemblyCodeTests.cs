@@ -21,8 +21,8 @@ public sealed class AssemblyCodeTests
     {
         var results = await Run(graph);
         var code = CSharpExport.Export(graph, results: withResults ? results : null);
-        var warned = new List<IReadOnlyList<string>>();
-        var built = ExportSweep.Build([code], warned)[0];
+        var (warned, words) = (new List<IReadOnlyList<string>>(), new List<IReadOnlyList<string>>());
+        var built = ExportSweep.Build([code], warned, words: words)[0];
         Assert.True(ExportSweep.Same(ExportSweep.Expected(graph, results), built, out var why, ExportSweep.Warned(results)), why + "\n" + code);
         // What an assembly and its bill warn of, by code and as often; but where an If or a loop gives on what the assembly in it says, whether it is said.
         var once = graph.EveryNode().Any(n => n.Operation is Flow.If or Flow.Repeat);
@@ -30,6 +30,9 @@ public sealed class AssemblyCodeTests
         if (withResults && ExportSweep.Expected(graph, results) is not ErrorValue)
         {
             Assert.Equal(Told(results.Values.Where(v => v is AssemblyValue or BillValue).SelectMany(v => v.Warnings).Select(w => w.Code)), Told(warned[0].Select(w => w.Split(':')[0].Trim())));
+            // And of what overlaps, in the same words, with the same volumes.
+            List<string> Overlaps(IEnumerable<string> said) => [.. said.Where(w => !once && (w.Contains(" overlap: ", StringComparison.Ordinal) || w.Contains(" overlap isn't known", StringComparison.Ordinal))).Order(StringComparer.Ordinal)];
+            Assert.Equal(Overlaps(results.Values.OfType<AssemblyValue>().SelectMany(v => v.Warnings).Select(w => $"{w.Code}: {w.Message}")), Overlaps(words[0]));
         }
     }
 
@@ -60,6 +63,22 @@ public sealed class AssemblyCodeTests
         var tetra = Clashes.Meshed((Kerf.Topology.Shape)new Kerf.Modeling.Box(6, 6, 6).Solids()[0]);
         var mesh = Node(BuiltIn.ImportMeshId, ("file", new Literal(Imports.ImportFiles.Embedded("lump.stl", Imports.MeshImport.Stl(new Imports.Triangles(tetra.P, tetra.T)))))).Named("lump");
         await Same(Linked(Tray, mesh, Assembly("box", Part("base", Ref(Tray)), Part("in", Ref(mesh), At(0, 0, 10)), Part("across", Ref(mesh), At(20, 0, 10), Turn(30)), Part("clear", Ref(mesh), At(50, 0, 0)))));
+    }
+
+    /// <summary>A 3MF of several bodies is one part in both, so what it shares is the same, where two of its bodies overlap too.</summary>
+    [Fact]
+    public async Task A_3MF_of_two_bodies_overlaps_as_the_graph_says_it()
+    {
+        // Two boxes of 20 mm, 8 mm apart, and two that touch.
+        foreach (var apart in new[] { 8, 20 })
+        {
+            var file = ThreeMfImportTests.ThreeMf(ThreeMfImportTests.Model(ThreeMfImportTests.BoxObject(1, 20, 20, 20) + ThreeMfImportTests.BoxObject(2, 20, 20, 20),
+                $"<item objectid=\"1\"/><item objectid=\"2\" transform=\"1 0 0 0 1 0 0 0 1 {apart} 0 0\"/>"));
+            var mesh = Node(BuiltIn.ImportMeshId, ("file", new Literal(Imports.ImportFiles.Embedded("two.3mf", file)))).Named("two");
+            var pip = Node("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2))).Named("pip");
+            var parts = new[] { 1.0, 2, 9, 12, 20, 27.5, 28, 40 }.Select((x, i) => Part($"pip {i}", Ref(pip), At(x, 1 + 2.5 * i, 9))).ToArray();
+            await Same(Linked(mesh, pip, Assembly("all", [Part("two", Ref(mesh)), .. parts])));
+        }
     }
 
     /// <summary>A bill gives the very text the node's CSV is, with what it warns of: kinds by shape, name and colour, a mirrored one, one that is off, one

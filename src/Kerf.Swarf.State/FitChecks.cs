@@ -1523,55 +1523,44 @@ public static class FitChecks
         diagnostics.Any(d => d.IsError && d.Code == Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown)
             ? " (it couldn't tell whether some points lie inside them: they are too near a curved face)" : "";
 
-    // One pair where a body is a mesh: on triangles (a solid meshed for it), within the mesh's tolerance; overlap said
-    // without a volume, since a mesh is no solid.
+    // One pair where a body is a mesh: on triangles (a solid meshed for it), its overlap with the volume those share.
     private static FitPair OnMeshes(int a, int b, string nameA, string nameB, FitMesh ma, FitMesh mb, string mesh, double gap, CancellationToken cancellationToken)
     {
         var on = $" (on their meshes: {mesh} is an imported mesh, so this is measured on triangles, not exact surfaces)";
-        // The judgement is the one an assembly's clashes use, so the two never differ; the words are Check fit's.
+        // The judgement is the one an assembly's overlaps use, so the two never differ; the words are Check fit's.
         var met = Of(ma, mb, gap, Meeting, cancellationToken);
         var found = met.Found;
-        if (met.How == Meets.Stopped)
-        {
-            return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-unchecked",
-                               $"{Cap(nameA)} and {nameB} weren't checked to the end: their meshes are fine enough near each other that the check stopped after " +
-                               $"{MostMeshWork.ToString("N0", CultureInfo.InvariantCulture)} pairs of triangles.")
-            {
-                OnMeshes = true,
-            };
-        }
-
-        if (met.How == Meets.Crossing)
-        {
-            var box = found!.Crossed is { } c ? new Bounds(F(c.Min), F(c.Max)) : (Bounds?)null;
-            return new FitPair(a, b, FitKind.Overlap, "swarf.fit-overlap",
-                               $"{Cap(nameA)} and {nameB} overlap: their surfaces cross{on}, so the volume shared isn't measured. As separate parts they can't both be where they are.")
-            {
-                Distance = 0, Box = box, OnMeshes = true,
-            };
-        }
-
-        // An open mesh has no inside: whether the other is in it can't be told, and that is said, never taken as "not inside".
         var (ofName, otherName) = ReferenceEquals(met.Of, ma) ? (nameA, nameB) : (nameB, nameA);
-        if (met.How == Meets.Open)
+        FitPair Unchecked(string code, string said) => new(a, b, FitKind.Unchecked, code, said) { OnMeshes = true };
+        switch (met.How)
         {
-            return new FitPair(a, b, FitKind.Unchecked, "swarf.fit-mesh-open",
-                               $"{Cap(nameA)} and {nameB} couldn't be checked: {ofName} isn't closed (its mesh has holes), " +
-                               "so whether the other lies inside it can't be told. Mend the mesh (or make it a solid), and check again.")
-            {
-                OnMeshes = true,
-            };
-        }
-
-        if (met is { How: Meets.Inside, Of: { } inner })
-        {
-            return new FitPair(a, b, FitKind.Overlap, "swarf.fit-overlap",
-                               inner.Pieces.Count == 1
-                                   ? $"{Cap(ofName)} is wholly inside {otherName}{on}: all of it, about {Volume(inner.Volume)} by its mesh, is shared."
-                                   : $"{Cap(ofName)} and {otherName} overlap: a separate piece of {ofName} lies wholly inside {otherName}{on}, so the volume shared isn't measured.")
-            {
-                Distance = 0, Box = new Bounds(F(inner.Min), F(inner.Max)), OnMeshes = true,
-            };
+            case Meets.Stopped:
+                return Unchecked("swarf.fit-unchecked", $"{Cap(nameA)} and {nameB} weren't checked to the end: their meshes are too fine where they come near each other, and the check stopped.");
+            case Meets.Apart when !met.Gap:
+                return Unchecked("swarf.fit-unchecked", $"{Cap(nameA)} and {nameB} don't overlap{on}, but how near they come wasn't worked out: their meshes are fine enough near each other that " +
+                                                        $"the check stopped after {MostMeshWork.ToString("N0", CultureInfo.InvariantCulture)} pairs of triangles.");
+            case Meets.TooNear:
+                return Unchecked("swarf.fit-unchecked", $"Whether {nameA} and {nameB} overlap can't be told: a curved face of {ofName} comes within {Mm(PrintGeometry.MeshTolerance)} mm of {otherName}, " +
+                                                        "which is as near as its triangles follow it. Move one a little, so they are clearly apart or clearly overlap.");
+            case Meets.Tangled:
+                return Unchecked("swarf.fit-unchecked", $"Whether {nameA} and {nameB} overlap can't be told: pieces of {ofName}'s mesh overlap one another or are inside out where {otherName} is. " +
+                                                        "Join them into one, and check again.");
+            // An open mesh has no inside: whether the other is in it can't be told, and that is said, never taken as "not inside".
+            case Meets.Open:
+                return Unchecked("swarf.fit-mesh-open", $"{Cap(nameA)} and {nameB} couldn't be checked: {ofName} isn't closed (its mesh has holes), " +
+                                                        "so whether the other lies inside it can't be told. Mend the mesh (or make it a solid), and check again.");
+            case Meets.Inside or Meets.Overlap:
+                // Where it is: the one inside; else where their surfaces cross; else, as with faces all in shared planes, the room their boxes share.
+                var crossed = met is { How: Meets.Inside, Of: { } inner } ? (inner.Min, inner.Max) : (found ?? FitGeometry.Of(ma, mb, 0, MostWork, cancellationToken))?.Crossed ??
+                    (new D3(Math.Max(ma.Min.X, mb.Min.X), Math.Max(ma.Min.Y, mb.Min.Y), Math.Max(ma.Min.Z, mb.Min.Z)), new D3(Math.Min(ma.Max.X, mb.Max.X), Math.Min(ma.Max.Y, mb.Max.Y), Math.Min(ma.Max.Z, mb.Max.Z)));
+                var much = met.Volume is { } volume ? $"{(met.AtLeast ? "at least " : "")}{(met.About ? "about " : "")}{Volume(volume)}" : null;
+                return new FitPair(a, b, FitKind.Overlap, "swarf.fit-overlap",
+                                   met.How == Meets.Inside ? $"{Cap(ofName)} is wholly inside {otherName}{on}: all of it, {much}, is shared."
+                                   : much is not null ? $"{Cap(nameA)} and {nameB} overlap: they share {much}{on}. As separate parts they can't both be where they are."
+                                   : $"{Cap(nameA)} and {nameB} overlap{on}. The volume shared isn't measured, as a mesh isn't closed or has pieces that overlap one another. As separate parts they can't both be where they are.")
+                {
+                    Volume = met.Volume, Distance = 0, Box = new Bounds(F(crossed.Item1), F(crossed.Item2)), OnMeshes = true,
+                };
         }
 
         if (found is null)
@@ -1580,16 +1569,6 @@ public static class FitChecks
         }
 
         var near = (F(found.A), F(found.B));
-        if (met.How == Meets.PartInside)
-        {
-            return new FitPair(a, b, FitKind.Overlap, "swarf.fit-overlap",
-                               $"{Cap(ofName)} and {otherName} overlap: part of {ofName} lies inside {otherName}{on}, so the volume shared isn't measured. " +
-                               "As separate parts they can't both be where they are.")
-            {
-                Distance = 0, Box = new Bounds(F(met.At), F(met.At)), OnMeshes = true,
-            };
-        }
-
         if (met.How == Meets.Touching)
         {
             return new FitPair(a, b, FitKind.Touching, "swarf.fit-touching",
@@ -1624,7 +1603,7 @@ public static class FitChecks
             Note(missed, n.Code == "swarf.mesh-off-tolerance" ? "swarf.fit-mesh-off-tolerance" : n.Code, said);
         }
 
-        return FitMesh.Of(mesh.Positions, mesh.Triangles, closed: true);
+        return Clashes.Meshed(solid, mesh.Source!, PrintGeometry.MeshTolerance);
     }
 
     // A shape's edges as lines to draw, two points a line: each edge in up to twelve pieces, at most 400 edges.

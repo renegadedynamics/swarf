@@ -51,7 +51,7 @@ public sealed class ClashTests(ITestOutputHelper output)
         var cube = Box("cube", 10, 10, 10);
         var made = await Made(cube, Assembly("both", N(Flow.Part, ("shape", Ref(cube))), N(Flow.Part, ("shape", Ref(cube)), At(8, 0, 0))));
         Assert.StartsWith("part 1 and part 2 overlap", made.Warnings[0].Message, StringComparison.Ordinal);
-        Assert.Contains("name part 2, then", made.Warnings[0].Try, StringComparison.Ordinal);
+        Assert.Contains("give part 2 a name no other part has, then", made.Warnings[0].Try, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -87,6 +87,24 @@ public sealed class ClashTests(ITestOutputHelper output)
         var said = Assert.Single(made.Warnings);
         Assert.Equal((Clashes.Excuse, words), (said.Code, said.Message));
         Assert.NotNull(said.Try);
+    }
+
+    /// <summary>A name two parts have means neither: the pair is still warned of, and the excuse says it can't tell which.</summary>
+    [Theory]
+    [InlineData("pin", "pin")]
+    [InlineData("Pin", "pin")]
+    public async Task An_excuse_by_a_name_two_parts_have_goes_to_neither(string first, string second)
+    {
+        var cube = Box("cube", 10, 10, 10);
+        var made = await Made(cube, Assembly("all", Part("hub", cube, Meant("pin")), Part(first, cube, At(8, 0, 0)), Part(second, cube, At(-9, 0, 0))));
+        Assert.Equal(["hub and " + first + " overlap: they share 200 mm³. Two parts can't be in one place.", "hub and " + second + " overlap: they share 100 mm³. Two parts can't be in one place.",
+                      "hub's Meant to overlap names pin, and 2 parts here are called that, so which is meant can't be told."], Said(made));
+        Assert.Contains("write hub in " + first + "'s Meant to overlap", made.Warnings[0].Try, StringComparison.Ordinal);
+        Assert.All(made.Overlaps, o => Assert.False(o.Meant));
+
+        // Written by them, it is plain.
+        made = await Made(cube, Assembly("all", Part("hub", cube), Part(first, cube, At(8, 0, 0), Meant("hub")), Part(second, cube, At(-9, 0, 0), Meant("hub"))));
+        Assert.Empty(made.Warnings);
     }
 
     [Fact]

@@ -45,13 +45,19 @@ public static class Clashes
         Unknown,
     }
 
-    /// <summary>What two parts share. <c>Volume</c> is null where they overlap and it can't be measured (a mesh is no solid); <c>Confirmed</c>, whether
+    /// <summary>What two parts share. <c>Volume</c> is null where they overlap and it can't be measured (a mesh whose own pieces overlap); <c>Confirmed</c>, whether
     /// Kerf confirmed it; <c>AtLeast</c>, whether there may be more, as some of their bodies couldn't be judged; <c>Why</c>, why it isn't
     /// known, with {0} and {1} where the parts' names go, as a pair is judged once however often it is placed so, and whatever it is called.</summary>
     public sealed record Shared(Verdict Is, double? Volume = null, bool Confirmed = true, bool AtLeast = false, string Why = "")
     {
         /// <summary>The bug in Kerf the judging met, where it met one.</summary>
         public KerfFaulted? Fault { get; init; }
+
+        /// <summary>Whether the volume is only as true as a solid's curved faces are meshed.</summary>
+        public bool About { get; init; }
+
+        /// <summary>The volume in words, with how far it is to be trusted; null where there is none.</summary>
+        public string? Much => Volume is not { } volume ? null : $"{(AtLeast ? "at least " : "")}{(About ? "about " : "")}{Amount(volume)}{(Confirmed ? "" : " (not confirmed)")}";
     }
 
     /// <summary>Two parts that don't clear each other, by their places in the list of parts.</summary>
@@ -69,7 +75,10 @@ public static class Clashes
 
     /// <summary>Whether a volume two bodies share is an overlap, and not what arithmetic leaves of a touch: more than a millionth of a cubic
     /// millimetre, and than a thousand-millionth of the smaller body.</summary>
-    public static bool Counts(double shared, double a, double b) => shared > Math.Max(1e-6, 1e-9 * Math.Min(a, b));
+    public static bool Counts(double shared, double a, double b) => shared > Least(a, b);
+
+    /// <summary>The least volume that counts, of bodies of these.</summary>
+    public static double Least(double a, double b) => Math.Max(1e-6, 1e-9 * Math.Min(a, b));
 
     /// <summary>A volume as a clash and a bill of materials say it, with its unit.</summary>
     public static string Amount(double mm3)
@@ -82,11 +91,6 @@ public static class Clashes
     /// <summary>What two parts of solids share, a body of one with a body of the other at a time; bodies whose boxes don't meet aren't asked about.</summary>
     public static Shared OfSolids(System.Collections.Generic.IReadOnlyList<Shape> a, System.Collections.Generic.IReadOnlyList<Shape> b) =>
         Together(a.SelectMany(x => b.Where(y => MayMeet(Boxes.Loose(x), Boxes.Loose(y))).Select(y => OfTwo(x, y))));
-
-    /// <summary>What two parts share where either is a mesh, on their triangles, as Check fit judges them; no volume but of one body wholly inside
-    /// another, and that by its mesh.</summary>
-    public static Shared OfMeshes(System.Collections.Generic.IReadOnlyList<MeshMeeting.FitMesh> a, System.Collections.Generic.IReadOnlyList<MeshMeeting.FitMesh> b) =>
-        Together(a.SelectMany(x => b.Select(y => OfTwo(x, y))));
 
     /// <summary>Whether two boxes share any room, so what is in them may overlap. A box that isn't known may reach anywhere.</summary>
     public static bool MayMeet(Boxed a, Boxed b)
@@ -176,17 +180,19 @@ public static class Clashes
         return (new Part(solid).Volume, true);
     }
 
-    // Two bodies on their triangles.
-    private static Shared OfTwo(MeshMeeting.FitMesh a, MeshMeeting.FitMesh b)
+    /// <summary>What two parts share where either is a mesh: by their triangles, each part's as one, as Check fit judges two bodies.</summary>
+    public static Shared OfMeshes(MeshMeeting.FitMesh a, MeshMeeting.FitMesh b)
     {
-        var met = MeshMeeting.Of(a, b, 0, Checks.AtTheLine, Kerf.Cancellation.Current);
+        var met = MeshMeeting.Of(a, b, -1, Checks.AtTheLine, Kerf.Cancellation.Current);
+        string Of() => ReferenceEquals(met.Of, a) ? "{0}" : "{1}";
         return met.How switch
         {
             MeshMeeting.Meets.Apart or MeshMeeting.Meets.Touching => new Shared(Verdict.Clear),
-            MeshMeeting.Meets.Inside when met.Of is { Pieces.Count: 1 } inner => new Shared(Verdict.Overlap, inner.Volume, false),
-            MeshMeeting.Meets.Open => new Shared(Verdict.Unknown, Why: (ReferenceEquals(met.Of, a) ? "{0}" : "{1}") + " is a mesh with holes in it, so what is inside it can't be told"),
+            MeshMeeting.Meets.Open => new Shared(Verdict.Unknown, Why: Of() + " isn't closed (its mesh has holes) near the other, so what is inside it can't be told"),
             MeshMeeting.Meets.Stopped => new Shared(Verdict.Unknown, Why: "their meshes are too fine where they come near each other to compare"),
-            _ => new Shared(Verdict.Overlap),
+            MeshMeeting.Meets.TooNear => new Shared(Verdict.Unknown, Why: "a curved face of " + Of() + " comes within 0.01 mm of " + (ReferenceEquals(met.Of, a) ? "{1}" : "{0}") + ", which is as near as its triangles follow it"),
+            MeshMeeting.Meets.Tangled => new Shared(Verdict.Unknown, Why: "pieces of the mesh in " + Of() + " overlap one another or are inside out where the other is, so what is inside it can't be told"),
+            _ => new Shared(Verdict.Overlap, met.Volume, true, met.AtLeast) { About = met.About },
         };
     }
 
@@ -194,10 +200,20 @@ public static class Clashes
     public static MeshMeeting.FitMesh Meshed(Shape solid)
     {
         var options = new Kerf.Meshing.MeshOptions { LinearDeflection = 0.01, AngularDeflection = Kerf.Geometry.Angle.FromDegrees(15), IsRelative = false, Parallel = true, MaxTriangles = 4_000_000 };
-        var mesh = Warned.Value(Kerf.Meshing.Mesher.Mesh(solid, options));
-        var (points, corners) = (mesh.NodePointIndices.ToArray(), new System.Collections.Generic.List<int>());
-        foreach (var face in mesh.Faces)
+        return Meshed(solid, Warned.Value(Kerf.Meshing.Mesher.Mesh(solid, options)), 0.01);
+    }
+
+    /// <summary>A solid's triangles as Kerf meshed it to a tolerance, with how far each may be from the solid: a flat face's are on it.</summary>
+    public static MeshMeeting.FitMesh Meshed(Shape solid, Kerf.Meshing.ShapeMesh mesh, double tolerance)
+    {
+        var (points, corners, off) = (mesh.NodePointIndices.ToArray(), new System.Collections.Generic.List<int>(), new System.Collections.Generic.List<double>());
+        var faces = solid.Faces();
+        var alike = faces.Count == mesh.Faces.Count; // Kerf's mesh has the solid's faces in the solid's order
+        for (var f = 0; f < mesh.Faces.Count; f++)
         {
+            var face = mesh.Faces[f];
+            // A little over the tolerance, as the nodes are moved a little less than asked (Moved).
+            var by = alike && faces[f].GeometryKind == GeometryKind.Plane ? 0 : 1.1 * tolerance;
             var own = face.Triangles.ToArray();
             for (var i = 0; i + 2 < own.Length; i += 3)
             {
@@ -205,11 +221,12 @@ public static class Clashes
                 if (p != q && q != r && p != r)
                 {
                     corners.AddRange([p, q, r]);
+                    off.Add(by);
                 }
             }
         }
 
-        return MeshMeeting.FitMesh.Of(mesh.PointPositions.ToArray(), [.. corners], closed: true);
+        return MeshMeeting.FitMesh.Of([.. mesh.PointPositions.ToArray()], [.. corners], closed: true, [.. off]);
     }
 
     /// <summary>
@@ -237,11 +254,11 @@ public static class Clashes
         foreach (var (a, b, shared) in clashes.Take(Most))
         {
             var (one, other) = (parts[a].Name, parts[b].Name);
-            var much = shared.Volume is not { } volume ? "how much they share can't be measured, as one is a mesh"
-                : $"they share {(shared.AtLeast ? "at least " : "")}{Amount(volume)}{(shared.Confirmed ? "" : " (not confirmed)")}";
+            var much = shared.Much is { } volume ? $"they share {volume}"
+                : "how much they share can't be measured, as a mesh here isn't closed or has pieces that overlap one another";
             said.Add(new Finding(Clash, $"{one} and {other} overlap: {much}. Two parts can't be in one place.",
                 $"Move one of them, or cut room for it in the other. If they are meant to (a press fit, or a plain rod standing in for a thread), " +
-                (parts[b].Own ? $"write {other} in {one}'s Meant to overlap." : parts[a].Own ? $"write {one} in {other}'s Meant to overlap." : $"name {other}, then write its name in {one}'s Meant to overlap.")));
+                (Sole(parts, b) ? $"write {other} in {one}'s Meant to overlap." : Sole(parts, a) ? $"write {one} in {other}'s Meant to overlap." : $"give {other} a name no other part has, then write it in {one}'s Meant to overlap.")));
         }
 
         if (clashes.Count > Most)
@@ -255,7 +272,7 @@ public static class Clashes
         {
             var why = shared.Why.Replace("{0}", parts[a].Name, StringComparison.Ordinal).Replace("{1}", parts[b].Name, StringComparison.Ordinal);
             said.Add(new Finding(Unchecked, $"Whether {parts[a].Name} and {parts[b].Name} overlap isn't known: {why}.",
-                shared.Fault is null ? "Look at where they meet in a section view, or move one a little (0.01 mm will do), so they are clearly apart or clearly overlap." : KerfFaulted.UnknownTry) { Fault = shared.Fault });
+                shared.Fault is null ? "Look at where they meet in a section view, or move one a little (0.03 mm will do), so they are clearly apart or clearly overlap." : KerfFaulted.UnknownTry) { Fault = shared.Fault });
         }
 
         if (unknown.Count > Most)
@@ -269,7 +286,8 @@ public static class Clashes
             foreach (var other in NamesIn(written, [.. parts.Select(p => p.Name), .. off]))
             {
                 var at = Find(parts, other);
-                var (words, attempt) = at == i ? ("names itself", "Name the other part there.")
+                var (words, attempt) = at >= 0 && Called(parts, other) is > 1 and var many ? ($"names {other}, and {many} parts here are called that, so which is meant can't be told", "Give each a name of its own (capitals alone don't tell two apart), and write the one that is meant.")
+                    : at == i ? ("names itself", "Name the other part there.")
                     : at < 0 && off.Contains(other, StringComparer.OrdinalIgnoreCase) ? ("", "")
                     : at < 0 ? ($"names \"{other}\", and no part here is called that", "Write the part's name as it is now, or take it out.")
                     : !parts[at].Own ? ($"names {other}, which has no name of its own: \"{other}\" is only its place in the list", "Name that part, and write its name there.")
@@ -293,7 +311,7 @@ public static class Clashes
         {
             foreach (var other in NamesIn(parts[i].Meant, [.. parts.Select(p => p.Name)]))
             {
-                if (Find(parts, other) is var at && at >= 0 && at != i && parts[at].Own)
+                if (Find(parts, other) is var at && at >= 0 && at != i && Sole(parts, at))
                 {
                     meant.Add((Math.Min(i, at), Math.Max(i, at)));
                 }
@@ -303,18 +321,18 @@ public static class Clashes
         return meant;
     }
 
+    // The part a name means: one with a name of its own before one that is only called that by its place.
     private static int Find(System.Collections.Generic.IReadOnlyList<Named> parts, string name)
     {
-        for (var i = 0; i < parts.Count; i++)
-        {
-            if (string.Equals(parts[i].Name, name, StringComparison.OrdinalIgnoreCase))
-            {
-                return i;
-            }
-        }
-
-        return -1;
+        var called = Enumerable.Range(0, parts.Count).Where(i => string.Equals(parts[i].Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return called.Where(i => parts[i].Own).Concat(called).FirstOrDefault(-1);
     }
+
+    // Whether a part has a name of its own that no other here has, so that name means it.
+    private static bool Sole(System.Collections.Generic.IReadOnlyList<Named> parts, int at) => parts[at].Own && Called(parts, parts[at].Name) == 1;
+
+    private static int Called(System.Collections.Generic.IReadOnlyList<Named> parts, string name) =>
+        parts.Count(p => p.Own && string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
 
     // The names written in a Meant to overlap, a comma, a semicolon or a line between them. A name may have a comma in it, so the longest run that
     // is a part's name is taken as one.
@@ -384,7 +402,7 @@ public static class Clashes
             return alike && b.Shape.Solids().Count > 0 && Standing(a.Shape).Zip(Standing(b.Shape)).All(n => Math.Abs(n.First - n.Second) < near);
         }
 
-        return b.Shape.Solids().Count == 0 && Triangles(a)[0].P is var one && Triangles(b)[0].P is var other && one.Length == other.Length &&
+        return b.Shape.Solids().Count == 0 && Triangles(a).P is var one && Triangles(b).P is var other && one.Length == other.Length &&
                Enumerable.Range(0, one.Length).All(i => Math.Abs(one[i] - other[i]) < near);
     }
 
@@ -401,14 +419,14 @@ public static class Clashes
         MayMeet(Boxes.Loose(a), Boxes.Loose(b)) ? OfSolids([.. a.Shape.Solids().Select(s => (Shape)s)], [.. b.Shape.Solids().Select(s => (Shape)s)]) : new Shared(Verdict.Clear);
 
     private static Shared OfEither(ModelShape a, ModelShape b) =>
-        a.Shape.Solids().Count > 0 && b.Shape.Solids().Count > 0 ? OfSolidsOnly(a, b) : OfMeshes(Triangles(a), Triangles(b));
+        a.Shape.Solids().Count > 0 && b.Shape.Solids().Count > 0 ? OfSolidsOnly(a, b) : MayMeet(Boxes.Loose(a), Boxes.Loose(b)) ? OfMeshes(Triangles(a), Triangles(b)) : new Shared(Verdict.Clear);
 
     /// <summary>A part's triangles: its solids', or a mesh's own, its points at one place made one.</summary>
-    public static System.Collections.Generic.IReadOnlyList<MeshMeeting.FitMesh> Triangles(ModelShape part)
+    public static MeshMeeting.FitMesh Triangles(ModelShape part)
     {
         if (part.Shape.Solids().Count > 0)
         {
-            return [.. part.Shape.Solids().Select(s => Meshed((Shape)s))];
+            return MeshMeeting.FitMesh.Joined([.. part.Shape.Solids().Select(s => Meshed((Shape)s))]);
         }
 
         var mesh = part.Shape.Triangulate(0.1);
@@ -429,7 +447,7 @@ public static class Clashes
         }
 
         var (points, welded) = MeshCheck.Weld([.. positions], [.. corners]);
-        return [MeshMeeting.FitMesh.Of(points, welded, MeshCheck.Count(points, welded, default).OpenEdges == 0)];
+        return MeshMeeting.FitMesh.Of(points, welded, MeshCheck.Count(points, welded, default).OpenEdges == 0);
     }
     // </exported>
 }

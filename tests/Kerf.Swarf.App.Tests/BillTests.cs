@@ -38,11 +38,23 @@ public sealed class BillTests
         var bill = await Made(plate, bolt, twin, Assembly("all", Part("base", plate), Part("bolt 1", bolt, At(50, 0, 0)), Part("bolt 2", bolt, At(70, 0, 0), ("angle", Deg(90))),
             Part("bolt 3", twin, At(90, 0, 0)), Part("bolt 4", bolt, [At(110, 0, 0), .. Coloured("#D94A4A")])));
         Assert.Equal(["plate 1", "bolt 2", "other bolt 1", "bolt 1"], Rows(bill));
-        Assert.Empty(bill.Warnings); // drawn alike and called differently: the names say it
+        // One drawing twice, called differently, is counted apart, and that is said though the two share one result.
+        var said = Assert.Single(bill.Warnings);
+        Assert.Equal((Bills.Alike, true), (said.Code, said.Note));
+        Assert.StartsWith("bolt and other bolt have the same volume and size, and are counted apart, as each is drawn or named on its own.", said.Message, StringComparison.Ordinal);
         Assert.Equal("#d94a4a", bill.Rows[3].Colour);
         // As drawn, not as turned.
         Assert.Equal((4.0, 6.0, 20.0), (Math.Round(bill.Rows[1].Measured.Size!.Value.X, 6), Math.Round(bill.Rows[1].Measured.Size!.Value.Y, 6), Math.Round(bill.Rows[1].Measured.Size!.Value.Z, 6)));
         Assert.Equal("bill of materials, 4 kinds, 5 parts", bill.Summary);
+    }
+
+    [Fact]
+    public async Task One_shape_in_two_colours_is_counted_apart_without_a_word()
+    {
+        var bolt = Box("bolt", 4, 6, 20);
+        var bill = await Made(bolt, Assembly("all", Part("a", bolt), Part("b", bolt, [At(50, 0, 0), .. Coloured("#D94A4A")])));
+        Assert.Equal(["bolt 1", "bolt 1"], Rows(bill));
+        Assert.Empty(bill.Warnings);
     }
 
     [Fact]

@@ -80,10 +80,11 @@ public static class Bills
             }
         }
 
-        // Of different shapes only: rows of one shape differ in what they show, a name or a colour.
-        foreach (var alike in rows.Where(r => r.Measured is { Volume: not null, Size: not null }).GroupBy(Look).Where(g => g.Select(r => r.Kind).Distinct().Count() > 1))
+        // But rows of one shape that differ in colour, which the bill shows. One shape drawn or named twice is counted apart by its name, and is said.
+        foreach (var alike in rows.Where(r => r.Measured is { Volume: not null, Size: not null }).GroupBy(Look).Where(g => g.Select(r => r.Kind).Distinct().Count() > 1 || g.Select(r => r.Colour).Distinct().Count() < g.Count()))
         {
-            said.Add((Alike, $"{Some([.. alike.Select(r => r.Name)])} have the same volume and size, and are counted apart, as each is a shape of its own. " +
+            var names = alike.Select(r => r.Name).Distinct().ToList();
+            said.Add((Alike, $"{Some(names.Count > 1 ? names : [.. alike.Select(r => r.Name)])} have the same volume and size, and are counted apart, as each is drawn or named on its own. " +
                              "If they are one part (and not mirror images of each other), have each part place the same shape."));
         }
 
@@ -178,7 +179,7 @@ public static class Bills
             return OfSolid(drawn);
         }
 
-        var mesh = Clashes.Triangles(drawn)[0];
+        var mesh = Clashes.Triangles(drawn);
         var size = mesh.Max - mesh.Min;
         return new(mesh.Closed ? mesh.Volume : null, true, (size.X, size.Y, size.Z));
     }

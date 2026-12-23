@@ -1,0 +1,370 @@
+using System.Diagnostics;
+using Kerf.Geometry;
+using Kerf.Modeling;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Topology;
+using Xunit;
+using static Kerf.Swarf.Core.Operations.MeshMeeting;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>How two meshes, or a mesh and a solid, are judged to overlap (C33), against answers worked out another way: blocks counted a cell at a time,
+/// boxes cut by each other's faces, and Kerf's own intersection of the solids.</summary>
+public sealed class MeshMeetingTests(ITestOutputHelper output)
+{
+    private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // As a file holds a mesh: in single precision.
+    private static FitMesh Mesh(IEnumerable<(double X, double Y, double Z)> points, IEnumerable<int> corners) =>
+        FitMesh.Of([.. points.SelectMany(p => new[] { (double)(float)p.X, (float)p.Y, (float)p.Z })], [.. corners], closed: true);
+
+    private static Placement At(double x, double y, double z, double a, double b, double c) =>
+        Placement.Translation(x, y, z) * Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(c)) * Placement.Rotation(Axis3D.YAxis, Angle.FromDegrees(b)) * Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(a));
+
+    private static Func<(double X, double Y, double Z), (double X, double Y, double Z)> Turn(Random random, bool plain)
+    {
+        if (plain)
+        {
+            return p => p;
+        }
+
+        // About Z alone half the time, as parts on a bed are; else any way.
+        var place = random.Next(2) == 0 ? At(random.Next(-40, 40), random.Next(-40, 40), 0, 0, 0, random.Next(1, 90))
+            : At(random.Next(-40, 40), random.Next(-40, 40), random.Next(-9, 9), 360 * random.NextDouble(), 360 * random.NextDouble(), 360 * random.NextDouble());
+        var f = place.Frame;
+        var (x, y, z) = (f.XDirection, f.YDirection, f.ZDirection);
+        return p => (f.Origin.X + p.X * x.X + p.Y * y.X + p.Z * z.X, f.Origin.Y + p.X * x.Y + p.Y * y.Y + p.Z * z.Y, f.Origin.Z + p.X * x.Z + p.Y * y.Z + p.Z * z.Z);
+    }
+
+    private static readonly int[][] BoxFaces = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+
+    private static (double X, double Y, double Z)[] BoxCorners(double x0, double y0, double z0, double x1, double y1, double z1) =>
+        [.. Enumerable.Range(0, 8).Select(i => ((i & 1) == 0 ? x0 : x1, (i & 2) == 0 ? y0 : y1, (i & 4) == 0 ? z0 : z1))];
+
+    // The skin of a set of cells, each cell's bare faces as two triangles, on shared points.
+    private static FitMesh Skin(HashSet<(int X, int Y, int Z)> cells, double size, Func<(double, double, double), (double, double, double)> turn)
+    {
+        var (points, corners) = (new List<(double, double, double)>(), new List<int>());
+        var at = new Dictionary<(int, int, int), int>();
+        int Point(int x, int y, int z)
+        {
+            if (!at.TryGetValue((x, y, z), out var i))
+            {
+                at[(x, y, z)] = i = points.Count;
+                points.Add(turn((x * size, y * size, z * size)));
+            }
+
+            return i;
+        }
+
+        (int X, int Y, int Z)[] beside = [(0, 0, -1), (0, 0, 1), (0, -1, 0), (0, 1, 0), (-1, 0, 0), (1, 0, 0)];
+        foreach (var (x, y, z) in cells)
+        {
+            for (var f = 0; f < 6; f++)
+            {
+                if (!cells.Contains((x + beside[f].X, y + beside[f].Y, z + beside[f].Z)))
+                {
+                    var q = BoxFaces[f].Select(c => Point(x + (c & 1), y + (c >> 1 & 1), z + (c >> 2))).ToArray();
+                    corners.AddRange([q[0], q[1], q[2], q[0], q[2], q[3]]);
+                }
+            }
+        }
+
+        return Mesh(points, corners);
+    }
+
+    private static HashSet<(int X, int Y, int Z)> Block(Random random, int from, int to)
+    {
+        int[] a = [random.Next(from, to), random.Next(from, to), random.Next(from, to)], b = [.. a.Select(x => random.Next(x, to))];
+        return [.. from x in Enumerable.Range(a[0], b[0] - a[0] + 1) from y in Enumerable.Range(a[1], b[1] - a[1] + 1) from z in Enumerable.Range(a[2], b[2] - a[2] + 1) select (x, y, z)];
+    }
+
+    /// <summary>Blocks, channels, hollows and loose pieces of cells, turned together, against the cells they share. Half only touch or share planes; a third
+    /// are written as several shells that overlap.</summary>
+    [Fact]
+    public void Blocks_of_cells_are_judged_as_their_cells_are_counted()
+    {
+        var random = new Random(20261223);
+        var (wrong, overlaps, clear, unmeasured, worst) = (new List<string>(), 0, 0, 0, 0.0);
+        const int count = 6000;
+        for (var n = 0; n < count; n++)
+        {
+            var size = 0.5 + 5 * random.NextDouble();
+            var turn = Turn(random, n % 6 == 0);
+            // One of several blocks with blocks cut from it: channels, pockets, closed hollows.
+            var a = Block(random, 0, 6);
+            a.UnionWith(Block(random, 0, 6));
+            var whole = new HashSet<(int, int, int)>(a);
+            a.ExceptWith(Block(random, 1, 5));
+            var b = n % 2 == 0 ? Block(random, -1, 7) : Block(random, 0, 6);
+            b.UnionWith(Block(random, 0, 6));
+            if (a.Count == 0)
+            {
+                a = whole;
+            }
+
+            if (n % 2 == 0)
+            {
+                b.ExceptWith(a); // fits round it, or in it, touching all over
+                if (b.Count == 0)
+                {
+                    continue;
+                }
+            }
+
+            var shells = n % 3 == 0;
+            FitMesh ma, mb = Skin(b, size, turn);
+            if (shells)
+            {
+                // The same cells as shells of two halves that overlap by a layer.
+                var middle = a.Average(c => c.X);
+                var halves = new[] { a.Where(c => c.X <= middle + 1).ToHashSet(), a.Where(c => c.X >= middle - 1).ToHashSet() };
+                ma = FitMesh.Joined([.. halves.Where(h => h.Count > 0).Select(h => Skin(h, size, turn))]);
+            }
+            else
+            {
+                ma = Skin(a, size, turn);
+            }
+
+            var truth = a.Count(b.Contains) * size * size * size;
+            var said = random.Next(2) == 0 ? Clashes.OfMeshes(ma, mb) : Clashes.OfMeshes(mb, ma);
+            var right = truth > 0 ? said.Is == Clashes.Verdict.Overlap && (said.Volume is not { } v || Math.Abs(v - truth) < 1e-4 * truth) && (shells || said.Volume is not null) : said.Is == Clashes.Verdict.Clear;
+            if (!right)
+            {
+                wrong.Add($"{n}{(shells ? " (shells)" : "")}: shares {truth:0.######}, said {said}");
+            }
+
+            worst = said.Volume is { } volume && truth > 0 ? Math.Max(worst, Math.Abs(volume - truth) / truth) : worst;
+            (overlaps, clear, unmeasured) = (overlaps + (truth > 0 ? 1 : 0), clear + (truth > 0 ? 0 : 1), unmeasured + (said.Is == Clashes.Verdict.Overlap && said.Volume is null ? 1 : 0));
+        }
+
+        output.WriteLine($"{overlaps} overlap ({unmeasured} without a volume), {clear} only touch or are apart; {wrong.Count} wrong; volumes within {worst:0.0e0}");
+        Assert.True(wrong.Count == 0, $"{wrong.Count} wrong:\n{string.Join("\n", wrong.Take(20))}");
+    }
+
+    /// <summary>Two boxes, one turned to the other, against one cut by the other's six faces. Half lie on one plane, or face to face.</summary>
+    [Fact]
+    public void Turned_boxes_are_judged_as_one_cut_by_the_other()
+    {
+        var random = new Random(23122026);
+        var (wrong, overlaps, clear, slight, worst) = (new List<string>(), 0, 0, 0, 0.0);
+        const int count = 6000;
+        double Size() => 1 + 19 * random.NextDouble();
+        for (var n = 0; n < count; n++)
+        {
+            var (ax, ay, az, bx, by, bz) = (Size(), Size(), Size(), Size(), Size(), Size());
+            var a = BoxCorners(-ax / 2, -ay / 2, 0, ax / 2, ay / 2, az);
+            var b = BoxCorners(-bx / 2, -by / 2, 0, bx / 2, by / 2, bz);
+            var spin = At((random.NextDouble() - 0.5) * (ax + bx), (random.NextDouble() - 0.5) * (ay + by), 0, 0, 0, random.Next(4) == 0 ? 0 : 360 * random.NextDouble()).Frame;
+            // On one plane; one on top of the other; or any way.
+            var way = n % 6;
+            var bb = b.Select(p => Placed(spin, p)).Select(p => (p.X, p.Y, p.Z + (way == 2 ? az : 0))).ToArray();
+            if (way > 2)
+            {
+                var any = At((random.NextDouble() - 0.5) * (ax + bx), (random.NextDouble() - 0.5) * (ay + by), (random.NextDouble() - 0.5) * (az + bz),
+                                        360 * random.NextDouble(), 360 * random.NextDouble(), 360 * random.NextDouble()).Frame;
+                bb = [.. b.Select(p => Placed(any, p))];
+            }
+
+            var truth = way == 2 ? 0 : Common(a, bb);
+            var turn = Turn(random, n % 5 == 0);
+            int[] corners = [.. BoxFaces.SelectMany(f => new[] { f[0], f[1], f[2], f[0], f[2], f[3] })];
+            var said = Clashes.OfMeshes(Mesh(a.Select(turn), corners), Mesh(bb.Select(turn), corners));
+            // Between nothing and a sliver a few hundred-thousandths of a millimetre thick, either answer is within what counts.
+            if (truth is > 1e-9 and < 2e-2)
+            {
+                slight++;
+                continue;
+            }
+
+            var right = truth > 1e-9 ? said.Is == Clashes.Verdict.Overlap && Math.Abs(said.Volume!.Value - truth) < 1e-4 * truth + 1e-3 : said.Is == Clashes.Verdict.Clear;
+            if (!right)
+            {
+                wrong.Add($"{n}: shares {truth:0.######}, said {said}");
+            }
+            else if (truth > 1)
+            {
+                worst = Math.Max(worst, Math.Abs(said.Volume!.Value - truth) / truth);
+            }
+
+            (overlaps, clear) = truth > 1e-9 ? (overlaps + 1, clear) : (overlaps, clear + 1);
+        }
+
+        output.WriteLine($"{overlaps} overlap, {clear} only touch or are apart, {slight} too slight to compare; {wrong.Count} wrong; volumes within {worst:0.0e0}");
+        Assert.True(wrong.Count == 0, $"{wrong.Count} wrong:\n{string.Join("\n", wrong.Take(20))}");
+    }
+
+    private static (double X, double Y, double Z) Placed(Frame3D f, (double X, double Y, double Z) p) =>
+        (f.Origin.X + p.X * f.XDirection.X + p.Y * f.YDirection.X + p.Z * f.ZDirection.X, f.Origin.Y + p.X * f.XDirection.Y + p.Y * f.YDirection.Y + p.Z * f.ZDirection.Y,
+         f.Origin.Z + p.X * f.XDirection.Z + p.Y * f.YDirection.Z + p.Z * f.ZDirection.Z);
+
+    // The volume two boxes share: the faces of each, cut by the other's six planes, are its skin; summed as cones from a place in it.
+    private static double Common((double X, double Y, double Z)[] a, (double X, double Y, double Z)[] b)
+    {
+        static D3 V((double X, double Y, double Z) p) => new(p.X, p.Y, p.Z);
+        static (D3 At, D3 N)[] Planes((double X, double Y, double Z)[] box) =>
+            [.. BoxFaces.Select(f => (V(box[f[0]]), D3.Cross(V(box[f[1]]) - V(box[f[0]]), V(box[f[3]]) - V(box[f[0]])) is var n ? n * (1 / n.Length) : default))];
+        var volume = 0.0;
+        var middle = V(a[0]);
+        foreach (var (skin, other, own) in new[] { (a, b, true), (b, a, false) })
+        {
+            foreach (var face in BoxFaces)
+            {
+                var outline = face.Select(i => V(skin[i])).ToList();
+                var normal = D3.Cross(outline[1] - outline[0], outline[3] - outline[0]);
+                foreach (var (at, n) in Planes(other))
+                {
+                    // A face in the other's plane, both facing one way, is the skin once: the first box's.
+                    if (D3.Dot(n, normal) / normal.Length > 1 - 1e-9 && Math.Abs(D3.Dot(outline.Count > 0 ? outline[0] - at : default, n)) < 1e-9)
+                    {
+                        outline = own ? outline : [];
+                        continue;
+                    }
+
+                    var kept = new List<D3>();
+                    for (var i = 0; i < outline.Count; i++)
+                    {
+                        var (p, q) = (outline[i], outline[(i + 1) % outline.Count]);
+                        var (dp, dq) = (D3.Dot(p - at, n), D3.Dot(q - at, n));
+                        if (dp <= 0)
+                        {
+                            kept.Add(p);
+                        }
+
+                        if (dp < 0 != dq < 0 && dp != dq)
+                        {
+                            kept.Add(p + (q - p) * (dp / (dp - dq)));
+                        }
+                    }
+
+                    outline = kept;
+                }
+
+                for (var i = 1; i + 1 < outline.Count; i++)
+                {
+                    volume += D3.Dot(outline[0] - middle, D3.Cross(outline[i] - middle, outline[i + 1] - middle)) / 6;
+                }
+            }
+        }
+
+        return Math.Abs(volume);
+    }
+
+    /// <summary>Round solids against a box as a mesh, by Kerf's intersection of the two as solids: never said clear where they share space, nor to overlap where
+    /// they don't; and where a curved face is too near to tell, said so.</summary>
+    [Fact]
+    public void A_solid_and_a_mesh_are_judged_as_Kerf_intersects_the_solids()
+    {
+        var random = new Random(1223);
+        var (wrong, overlaps, clear, unknown, unsaid, worst) = (new List<string>(), 0, 0, 0, 0, 0.0);
+        ModelShape[] solids = [new Cylinder(5, 12), new Sphere(6), new Cone(6, 2, 10), (ModelShape)(new Box(20, 20, 8) - new Cylinder(5, 20)), new Torus(8, 2)];
+        const int count = 400;
+        for (var n = 0; n < count; n++)
+        {
+            Token.ThrowIfCancellationRequested();
+            var solid = solids[n % solids.Length];
+            var box = new Box(2 + random.Next(12), 2 + random.Next(12), 2 + random.Next(12));
+            var place = At(random.Next(-12, 13), random.Next(-12, 13), random.Next(-10, 11), 0, 0, n % 2 == 0 ? 0 : random.Next(90));
+            if (n % 4 == 3)
+            {
+                place = At(random.Next(-12, 13), random.Next(-12, 13), random.Next(-10, 11), random.Next(360), random.Next(360), random.Next(360));
+            }
+
+            // The pair turned together too, so its planes lie along no axis.
+            var turned = At(random.Next(50), 0, 0, n % 3 == 0 ? 0 : random.Next(90), 0, n % 3 == 0 ? 0 : random.Next(90));
+            var (one, other) = (((Shape)solid.Shape.Solids()[0]).Located(turned), ((Shape)box.Shape.Solids()[0]).Located(turned * place));
+            var truth = Clashes.OfSolids([one], [other]);
+            if (truth.Is == Clashes.Verdict.Unknown)
+            {
+                unsaid++; // Kerf can't tell either
+                continue;
+            }
+
+            var (ma, solidB) = (Clashes.Meshed(one), Clashes.Meshed(other));
+            var said = Clashes.OfMeshes(ma, FitMesh.Of(solidB.P, solidB.T, closed: true));
+            var bad = said.Is == Clashes.Verdict.Unknown ? truth.Volume > 2 // the meshing leaves no more than a sliver in doubt
+                : said.Is != truth.Is || (truth.Volume is { } v && Math.Abs(said.Volume!.Value - v) > 0.02 * v + 0.02);
+            if (bad)
+            {
+                wrong.Add($"{n}: Kerf says {truth}, the meshes {said}");
+            }
+
+            worst = truth.Volume is > 1 && said.Volume is { } volume ? Math.Max(worst, Math.Abs(volume - truth.Volume.Value) / truth.Volume.Value) : worst;
+            (overlaps, clear, unknown) = said.Is switch
+            {
+                Clashes.Verdict.Overlap => (overlaps + 1, clear, unknown), Clashes.Verdict.Clear => (overlaps, clear + 1, unknown), _ => (overlaps, clear, unknown + 1),
+            };
+        }
+
+        output.WriteLine($"{overlaps} overlap, {clear} clear, {unknown} too near to tell, {unsaid} Kerf couldn't tell; {wrong.Count} wrong; volumes within {worst:0.0e0}");
+        Assert.True(wrong.Count == 0, $"{wrong.Count} wrong:\n{string.Join("\n", wrong.Take(20))}");
+    }
+
+    private static FitMesh Ball(double radius, int around, double x)
+    {
+        var points = new List<(double, double, double)> { (x, 0, -radius), (x, 0, radius) };
+        var corners = new List<int>();
+        var up = around / 2;
+        int At(int j, int i) => j == 0 ? 0 : j == up ? 1 : 2 + (j - 1) * around + i % around;
+        for (var j = 1; j < up; j++)
+        {
+            for (var i = 0; i < around; i++)
+            {
+                var (t, f) = (Math.PI * j / up, 2 * Math.PI * i / around);
+                points.Add((x + radius * Math.Sin(t) * Math.Cos(f), radius * Math.Sin(t) * Math.Sin(f), -radius * Math.Cos(t)));
+            }
+        }
+
+        for (var j = 0; j < up; j++)
+        {
+            for (var i = 0; i < around; i++)
+            {
+                if (j > 0)
+                {
+                    corners.AddRange([At(j, i), At(j, i + 1), At(j + 1, i)]);
+                }
+
+                if (j < up - 1)
+                {
+                    corners.AddRange([At(j, i + 1), At(j + 1, i + 1), At(j + 1, i)]);
+                }
+            }
+        }
+
+        return Mesh(points, corners);
+    }
+
+    [Fact]
+    public void Two_fine_meshes_are_judged_quickly_and_can_be_stopped()
+    {
+        var (a, b) = (Ball(10, 1000, 0), Ball(10, 1000, 15));
+        var clock = Stopwatch.StartNew();
+        var said = Clashes.OfMeshes(a, b);
+        output.WriteLine($"two of {a.Count:N0} triangles: {clock.Elapsed.TotalSeconds:0.00} s, {said}");
+        // The lens two balls share.
+        var lens = Math.PI * 25 * (15 * 15 + 4 * 15 * 10) / (12 * 15);
+        Assert.InRange(said.Volume!.Value, 0.999 * lens, lens);
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 60 * Machine.Slower);
+
+        (a, b) = (Ball(10, 1500, 0), Ball(10, 1500, 1e-3));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        stop.CancelAfter(50);
+        clock.Restart();
+        Assert.ThrowsAny<OperationCanceledException>(() => MeshMeeting.Of(a, b, -1, 1e-6, stop.Token));
+        output.WriteLine($"stopped after {clock.ElapsedMilliseconds} ms");
+        Assert.InRange(clock.Elapsed.TotalSeconds, 0, 5 * Machine.Slower);
+    }
+
+    [Fact]
+    public void A_mesh_that_is_not_closed_is_judged_only_where_it_is_shown()
+    {
+        var turn = Turn(new Random(1), plain: true);
+        var cube = Skin(Block(new Random(5), 0, 1), 10, turn);
+        FitMesh Open(FitMesh m) => FitMesh.Of(m.P, m.T[..^3], closed: false);
+        FitMesh Moved(FitMesh m, double x, double by = 1) => FitMesh.Of([.. m.P.Select((v, i) => by * v + (i % 3 == 0 ? x : 0))], m.T, m.Closed);
+        Assert.Equal(Clashes.Verdict.Overlap, Clashes.OfMeshes(Open(cube), Moved(cube, 5, 0.9)).Is); // through its walls
+        Assert.Equal(Clashes.Verdict.Unknown, Clashes.OfMeshes(Open(cube), FitMesh.Of([.. cube.P.Select(v => 3 + 0.4 * v)], cube.T, true)).Is); // where its inside would be
+        Assert.Equal(Clashes.Verdict.Overlap, Clashes.OfMeshes(Open(FitMesh.Of([.. cube.P.Select(v => 3 + 0.4 * v)], cube.T, true)), cube).Is); // itself inside a closed one
+        Assert.Equal(Clashes.Verdict.Clear, Clashes.OfMeshes(Open(cube), Moved(cube, 10.5)).Is);
+    }
+}
