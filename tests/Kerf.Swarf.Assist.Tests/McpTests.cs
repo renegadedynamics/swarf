@@ -4,6 +4,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using Xunit;
 
 namespace Kerf.Swarf.Assist.Tests;
@@ -193,7 +194,9 @@ public sealed class McpTests : IDisposable
         Assert.Contains("Swarf isn't open", TextOf(before), StringComparison.Ordinal);
         await client.CallToolAsync("new_graph", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token);
 
-        var live = new FileWorkspace(Graph.Empty);
+        // The open graph as the app has it: a store changed on one UI thread alone, so that calls at once are safe.
+        using var ui = new UiThread();
+        var live = new StoreWorkspace(new State.AppStore(ui.Post), ui.Invoke);
         await using var host = new AssistHost(() => live, _pipe);
         host.Start();
         // Several at once, as an assistant may send them: each lands once, over one connection.
@@ -212,6 +215,54 @@ public sealed class McpTests : IDisposable
         Assert.Contains("Added 1", TextOf(filed), StringComparison.Ordinal);
         Assert.Equal(3, live.State.Graph.Nodes.Count);
         Assert.Single((await GraphFiles.Load(file, Token)).Nodes);
+    }
+
+    [Fact]
+    public async Task Calls_waiting_at_once_share_one_look()
+    {
+        // A Swarf that lets an assistant in and never says hello. Each call looked in turn, so the fourth waited four times as long.
+        var let = 0;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var held = new List<NamedPipeServerStream>();
+        var silent = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                var pipe = new NamedPipeServerStream(_pipe, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
+                                                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                held.Add(pipe);
+                await pipe.WaitForConnectionAsync(stop.Token);
+                Interlocked.Increment(ref let);
+            }
+        }, Token);
+        await using var later = new LaterSwarf(_pipe, look: TimeSpan.FromSeconds(30) * Machine.Slower, answer: TimeSpan.FromSeconds(3) * Machine.Slower);
+        var (there, back) = (new System.IO.Pipelines.Pipe(), new System.IO.Pipelines.Pipe());
+        await using var server = McpServer.Create(new StreamServerTransport(there.Reader.AsStream(), back.Writer.AsStream(), "swarf"), later.Join(McpTools.Options(() => null, _folder)));
+        var running = server.RunAsync(stop.Token);
+        await using (var client = await McpClient.CreateAsync(new StreamClientTransport(there.Writer.AsStream(), back.Reader.AsStream()), cancellationToken: Token))
+        {
+            Task<CallToolResult> Show(CancellationToken token) => client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: token).AsTask();
+            using var given = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            var first = Show(given.Token); // the one that began the look, given up on: the rest still have its answer
+            while (Volatile.Read(ref let) == 0)
+            {
+                await Task.Delay(10, Token);
+            }
+
+            var rest = Enumerable.Range(0, 4).Select(_ => Show(Token)).ToList();
+            await given.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+            Assert.All(await Task.WhenAll(rest), r => Assert.Contains("didn't answer, so nothing was done", TextOf(r), StringComparison.Ordinal));
+            Assert.Equal(1, let);
+
+            // And a call after it looks afresh.
+            Assert.Contains("didn't answer, so nothing was done", TextOf(await Show(Token)), StringComparison.Ordinal);
+            Assert.Equal(2, let);
+        }
+
+        await stop.CancelAsync();
+        await ((Task)Task.WhenAll(silent, running)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        held.ForEach(p => p.Dispose());
     }
 
     [Fact]
@@ -266,6 +317,53 @@ public sealed class McpTests : IDisposable
             hold.Set();
         }
     }
+}
+
+/// <summary>A thread that does what it's given in turn, as the app's UI thread does.</summary>
+internal sealed class UiThread : IDisposable
+{
+    private readonly System.Collections.Concurrent.BlockingCollection<Action> _work = [];
+
+    public UiThread() => new Thread(() =>
+    {
+        foreach (var action in _work.GetConsumingEnumerable())
+        {
+            action();
+        }
+    }) { IsBackground = true }.Start();
+
+    /// <summary>Has it done later. Nothing is, once the thread is finished with.</summary>
+    public void Post(Action action)
+    {
+        try
+        {
+            _work.Add(action);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    /// <summary>Has it done, and waits: what it throws is thrown here.</summary>
+    public void Invoke(Action action)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _work.Add(() =>
+        {
+            try
+            {
+                action();
+                done.SetResult();
+            }
+            catch (Exception e)
+            {
+                done.SetException(e);
+            }
+        });
+        done.Task.GetAwaiter().GetResult();
+    }
+
+    public void Dispose() => _work.CompleteAdding();
 }
 
 /// <summary>Setting up Claude's apps (C21): Swarf added to Claude Desktop's settings, everything else kept.</summary>

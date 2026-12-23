@@ -10,7 +10,7 @@ namespace Kerf.Swarf.Assist;
 /// Finds a Swarf that <c>swarf mcp</c> missed when it started (C21): one opened since, or one the machine was too busy
 /// to answer from. Each call that needs the open graph looks again, and once Swarf is found is passed to it, as the
 /// relay would have; calls that name a file are still done here. Only a call that would otherwise fail waits for the
-/// look. A call is sent to Swarf once at most: one that might have been carried out is never sent again, but said.
+/// look, and calls waiting at once share one. A call is sent to Swarf once at most: one that might have been carried out is never sent again, but said.
 /// </summary>
 public sealed class LaterSwarf : IAsyncDisposable
 {
@@ -22,8 +22,9 @@ public sealed class LaterSwarf : IAsyncDisposable
     private readonly string _pipe;
     private readonly TimeSpan _look;
     private readonly TimeSpan _answer;
-    private readonly SemaphoreSlim _finding = new(1, 1);
-    private McpClient? _swarf;
+    private readonly Lock _gate = new();
+    private readonly CancellationTokenSource _closing = new();
+    private Task<McpClient?>? _looking;
 
     /// <param name="pipe">The pipe Swarf listens on (<see cref="AssistHost.PipeName"/>).</param>
     /// <param name="look">How long a call looks for Swarf; null for 2 seconds.</param>
@@ -85,43 +86,45 @@ public sealed class LaterSwarf : IAsyncDisposable
         }
     }
 
-    private async Task<McpClient?> Find(CancellationToken cancellationToken)
+    // Swarf once found; else the answer of the look under way, which every call waiting shares, or of a new one. A look is no one call's:
+    // one that is cancelled leaves it to the rest.
+    private Task<McpClient?> Find(CancellationToken cancellationToken)
     {
-        await _finding.WaitAsync(cancellationToken).ConfigureAwait(false);
+        lock (_gate)
+        {
+            if (_looking is null || _looking.IsCompleted && !(_looking.IsCompletedSuccessfully && _looking.Result is not null))
+            {
+                _looking = Task.Run(Look, CancellationToken.None);
+            }
+
+            return _looking.WaitAsync(cancellationToken);
+        }
+    }
+
+    private async Task<McpClient?> Look()
+    {
+        var pipe = new NamedPipeClientStream(".", _pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         try
         {
-            if (_swarf is not null)
-            {
-                return _swarf;
-            }
-
-            var pipe = new NamedPipeClientStream(".", _pipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-            try
-            {
-                await pipe.ConnectAsync(_look, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
-            {
-                await pipe.DisposeAsync().ConfigureAwait(false);
-                return null;
-            }
-
-            try
-            {
-                using var slow = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                slow.CancelAfter(_answer);
-                return _swarf = await McpClient.CreateAsync(new StreamClientTransport(pipe, pipe), new McpClientOptions { InitializationTimeout = _answer },
-                                                            cancellationToken: slow.Token).ConfigureAwait(false);
-            }
-            catch
-            {
-                await pipe.DisposeAsync().ConfigureAwait(false);
-                throw;
-            }
+            await pipe.ConnectAsync(_look, _closing.Token).ConfigureAwait(false);
         }
-        finally
+        catch (Exception e) when (e is TimeoutException or IOException or UnauthorizedAccessException)
         {
-            _finding.Release();
+            await pipe.DisposeAsync().ConfigureAwait(false);
+            return null;
+        }
+
+        try
+        {
+            using var slow = CancellationTokenSource.CreateLinkedTokenSource(_closing.Token);
+            slow.CancelAfter(_answer);
+            return await McpClient.CreateAsync(new StreamClientTransport(pipe, pipe), new McpClientOptions { InitializationTimeout = _answer },
+                                               cancellationToken: slow.Token).ConfigureAwait(false);
+        }
+        catch
+        {
+            await pipe.DisposeAsync().ConfigureAwait(false);
+            throw;
         }
     }
 
@@ -129,11 +132,22 @@ public sealed class LaterSwarf : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        if (_swarf is not null)
+        await _closing.CancelAsync().ConfigureAwait(false);
+        Task<McpClient?>? looking;
+        lock (_gate)
         {
-            await _swarf.DisposeAsync().ConfigureAwait(false);
+            looking = _looking;
         }
 
-        _finding.Dispose();
+        if (looking is not null)
+        {
+            await ((Task)looking).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (looking.IsCompletedSuccessfully && await looking.ConfigureAwait(false) is { } swarf)
+            {
+                await swarf.DisposeAsync().ConfigureAwait(false);
+            }
+        }
+
+        _closing.Dispose();
     }
 }
