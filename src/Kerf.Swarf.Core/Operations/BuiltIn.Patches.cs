@@ -52,7 +52,7 @@ public static partial class BuiltIn
                 Documentation = "Points inside the loop that it passes through, to raise it or hold it in: each three lengths, or a node that gives a point; or a list of " +
                                 "points a loop makes. A loop with sharp corners can often take only a slight rise: round its corners first.",
             },
-            TryForInput(null, "Kerf may take over the surface", "a patch"),
+            TryForInput(null, "it may take, for Kerf to make the surface and Swarf to look it over for folds and crossings", "a patch", TryForLonger),
         ],
         Output = ValueKind.Surface,
         Chain = Chain.Leads("edges", carriesOn: null),
@@ -60,10 +60,10 @@ public static partial class BuiltIn
         {
             try
             {
-                var made = Patches.Filled(Plain(i["edges"]), i.Given("faces") ? Plain(i["faces"]) : null, i.Given("points") ? PointsGiven(i["points"]) : null, TryForSeconds(i));
+                var made = Patches.Filled(Plain(i["edges"]), i.Given("faces") ? Plain(i["faces"]) : null, i.Given("points") ? Lists.Without(PointsGiven(i["points"]), [.. ((ListValue)i["points"]).LeftOut]) : null, TryForSeconds(i, TryForLonger));
                 var said = made.Said.Select(s => new Notice(s.Code, s.Said) { Try = s.Try });
                 var surface = SurfaceValue.From(made.Shell);
-                return surface with { Figures = PatchFigures(made), Warnings = [.. surface.Warnings, .. said, .. OffIn(i, "edges", "edges", "patch"), .. OffIn(i, "faces", "faces to carry on", "patch")] };
+                return surface with { Figures = PatchFigures(made), Warnings = [.. surface.Warnings, .. said] };
             }
             catch (Refused refused)
             {
@@ -78,17 +78,9 @@ public static partial class BuiltIn
                 more.Add($"{name}: {e[name]}");
             }
 
-            if (TryForSeconds(e) is { } seconds)
+            if (TryForSeconds(e, TryForLonger) is { } seconds)
             {
                 more.Add($"seconds: {seconds}");
-            }
-
-            foreach (var name in new[] { "edges", "faces" }.Where(e.Given))
-            {
-                if (e.Kind(name) is ValueKind.List or ValueKind.Any && e.LeftOut(name) is { } off)
-                {
-                    more.Add($"{name}Off: {off}");
-                }
             }
 
             return $"Patches.Patching({e["edges"]}{string.Concat(more.Select(m => $", {m}"))})";
@@ -103,8 +95,9 @@ public static partial class BuiltIn
         var figures = new List<Figure>
         {
             report.Construction == PatchConstruction.Plane ? new Figure("Shape", "flat")
-                : made.Rise < 1e-6 ? new Figure("Shape", "curved, not rising past its edges")
-                : new Figure("Shape", "curved, rising about {0} past its edges", Length(Math.Round(made.Rise, 2) is > 0 and var rise ? rise : made.Rise)),
+                : made.Rise is not { } up ? new Figure("Shape", "curved")
+                : up == 0 ? new Figure("Shape", made.Wraps ? "curved, going more than half way round" : "curved, not rising past its edges")
+                : new Figure("Shape", "curved, rising about {0} past its edges", Length(Math.Round(up, 2) is > 0 and var rise ? rise : up)),
             report.Deviation < 1e-7 ? new Figure("Off its edges", "nothing: it lies on them") : report.Deviation < 1e-4 ? new Figure("Off its edges", "less than {0}", new NumberValue(1e-4, Dimension.Length))
                 : new Figure("Off its edges", "as much as {0}", Length(Math.Ceiling(report.Deviation * 1e4) / 1e4)),
         };
@@ -124,7 +117,7 @@ public static partial class BuiltIn
         return figures;
     }
 
-    // A value as the shared rules take one: Kerf's shapes, and a list of them.
+    // A value as the shared rules take one: Kerf's shapes, and a list of them, which knows which of its items are off as the exported code's does.
     private static object Plain(Value value) => value switch
     {
         EdgesValue e => e.Edges,
@@ -133,13 +126,9 @@ public static partial class BuiltIn
         CurveValue c => c.Segments,
         SurfaceValue s => s.Shown,
         PartValue p => p.Part,
-        ListValue l => l.Items.Select(Plain).ToList(),
+        ListValue l => Lists.Without([.. l.Items.Select(Plain)], [.. l.LeftOut]),
         _ => value,
     };
-
-    private static IEnumerable<Notice> OffIn(Inputs i, string input, string said, string made) =>
-        i.Given(input) && i[input] is ListValue list && Patches.ItemsOff(said, list.LeftOut, made) is { } words
-            ? [new Notice(made == "patch" ? "swarf.patch-item-off" : "swarf.enclose-item-off", words) { Try = "If that isn't meant, turn it on again; if it is, take it out of the list." }] : [];
 
     /// <summary>
     /// The solid that faces close round: Kerf's Enclose, which sews faces of any surface, each edge on two of them. What
@@ -169,14 +158,15 @@ public static partial class BuiltIn
         {
             try
             {
-                var made = Combined(i, "solid", Patches.Enclosed(Plain(i["faces"])));
-                return made is ErrorValue ? made : made with { Warnings = [.. made.Warnings, .. OffIn(i, "faces", "faces", "solid")] };
+                var faces = Plain(i["faces"]);
+                var made = Combined(i, "solid", Patches.Enclosed(faces));
+                return made is ErrorValue ? made : made with { Warnings = [.. made.Warnings, .. Patches.EnclosedWithout(faces).Select(s => new Notice(s.Code, s.Said) { Try = s.Try })] };
             }
             catch (Refused refused)
             {
                 return Refusal(refused);
             }
         },
-        Export = e => Combined(e, "solid", $"Patches.Enclosing({e["faces"]}{(e.Kind("faces") is ValueKind.List or ValueKind.Any && e.LeftOut("faces") is { } off ? $", facesOff: {off}" : "")})"),
+        Export = e => Combined(e, "solid", $"Patches.Enclosing({e["faces"]})"),
     };
 }

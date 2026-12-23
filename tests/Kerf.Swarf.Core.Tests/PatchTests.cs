@@ -6,6 +6,7 @@ using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
 using Schematiq.Collections;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
@@ -212,6 +213,10 @@ public sealed class PatchTests
     public async Task A_patch_that_folds_back_is_said_to_and_a_flat_one_of_the_same_outline_isnt()
     {
         Assert.Equal(["swarf.patch-folds"], Said(await Last(Loop((0, 0, 0), (20, 0, 0), (5, 5, 1), (0, 20, 0)), Patch(Up))));
+        // Further off flat it turns back with no crease, and still over a loop that has no need of it.
+        Assert.Equal(["swarf.patch-folds"], Said(await Last(Loop((0, 0, 0), (20, 0, 0), (5, 5, 6), (0, 20, 0)), Patch(Up))));
+        // A long strip leaning over is no fold, however thin.
+        Assert.Empty(Said(await Last(Loop((0, 0, 0), (100, 0, 0), (150, 2, 3), (50, 2, 0)), Patch(Up))));
         var flat = await Last(Loop((0, 0, 0), (20, 0, 0), (5, 5, 0), (0, 20, 0)), Patch(Up));
         Assert.Empty(Said(flat));
         Assert.Equal(100, SurfaceOf(flat).Area, 6);
@@ -260,6 +265,38 @@ public sealed class PatchTests
         var solid = await Last(box, Listed(PickFaces(box, ""), PickFaces(box, Highest) with { Suppressed = true }), Enclose());
         Assert.Equal(8000, PartOf(solid).Volume, 6);
         Assert.Equal(["swarf.enclose-item-off"], Said(solid));
+    }
+
+    // Wherever a list is taken: the points, and a list inside a list; each item by the place it has in its own list.
+    [Fact]
+    public async Task An_item_that_is_off_is_said_of_the_points_and_of_a_list_in_a_list()
+    {
+        var (box, can) = (Block20(), Can());
+        static Node Point(double x, double z, bool on = true) => Node("value.vector", ("x", Mm(x)), ("y", Mm(0)), ("z", Mm(z))) with { Suppressed = !on };
+        Node Over(params Node[] points) => Listed(points).Named("over");
+        async Task Says(string code, string words, params Node[] nodes)
+        {
+            var made = await Last(nodes);
+            Assert.True(Said(made).SequenceEqual([code]), $"{Words(made)}: {string.Join(", ", Said(made))}");
+            Assert.Contains(words, made.Warnings.Single(w => w.Code == code).Message, StringComparison.Ordinal);
+        }
+
+        var one = Over(Point(3, 25, on: false), Point(0, 22));
+        await Says("swarf.patch-item-off", "Item 1 of the list of points is off, so the patch was made without it.", can, one, Patch(Edges(can, Highest), ("points", Ref(one))));
+        // An empty list can't say what it was made without, so the patch says it goes through none.
+        var none = Over(Point(0, 25, on: false));
+        await Says("swarf.patch-no-points", "goes through none", can, none, Patch(Edges(can, Highest), ("points", Ref(none))));
+        await Says("swarf.patch-item-off", "Item 2 of the list of edges (the list that is its item 1) is off", box,
+            Listed(Listed(PickEdges(box, Highest), PickEdges(box, Lowest) with { Suppressed = true })), Patch(Up));
+        await Says("swarf.enclose-item-off", "Item 1 of the list of faces (the list that is its item 2) is off", box,
+            Listed(PickFaces(box, Lowest), Listed(PickFaces(box, Highest) with { Suppressed = true }, PickFaces(box, Highest), PickFaces(box, Middle))), Enclose());
+        await Says("swarf.enclose-item-off", "Item 2 of the list of faces is a list with nothing in it", box,
+            Listed(PickFaces(box, ""), Listed(PickFaces(box, Highest) with { Suppressed = true })), Enclose());
+        // What is wrong with an item is said by the place it has with those that are off counted.
+        var wrong = ErrorOf(await Last(box, Listed(PickEdges(box, Highest) with { Suppressed = true }, PickFaces(box, Highest)), Patch(Up)));
+        Assert.Contains("item 2 of the list", wrong.Message, StringComparison.Ordinal);
+        var outside = Over(Point(3, 25, on: false), Point(40, 20));
+        Assert.StartsWith("Point 2 is outside the loop", ErrorOf(await Last(can, outside, Patch(Edges(can, Highest), ("points", Ref(outside))))).Message, StringComparison.Ordinal);
     }
 
     // An edit that changes which faces a patch carries on, or which edges it fills, reaches the node as a warning.
@@ -318,9 +355,141 @@ public sealed class PatchTests
     public void Out_of_time_is_said_to_be_that_so_it_can_be_tried_again()
     {
         var box = new Kerf.Modeling.Box(20, 20, 20);
-        var refused = Assert.Throws<KerfRefused>(() => Patches.Filled(box.Edges().Where(e => e.Center().Z > 9.99).ToList(), null, new[] { new Point3D(0, 0, 11) }, 1e-6));
-        Assert.Equal("modeling.patch-timed-out", refused.Diagnostics[0].Code.Value);
-        Assert.True(ErrorValue.From(refused.Diagnostics).RanOutOfTime);
+        var refused = Assert.Throws<Refused>(() => Patches.Filled(box.Edges().Where(e => e.Center().Z > 9.99).ToList(), null, new[] { new Point3D(0, 0, 11) }, 1e-6));
+        Assert.Equal(Patches.OutOfTime, refused.Code);
+        Assert.True(refused.RanOutOfTime);
+    }
+
+    // ----- What a patch is looked over for. These loops are of Kerf's own edges, as no node draws them in one.
+
+    private static Edge Through(Func<double, Point3D> at, double from, double to, int places = 65) =>
+        Spline.Make([.. Enumerable.Range(0, places).Select(k => new SplinePoint(at(from + ((to - from) * k / (places - 1)))))], false).Value.Edges()[0];
+
+    private static Edge Straight(Point3D a, Point3D b) => new Line(a, b).Edges()[0];
+
+    // A wall standing round the Z axis for so many degrees, its radius growing or shrinking, its rims rippled; drawn either way round.
+    private static List<Edge> Wall(double degrees, double grows = 0, double shrinks = 0, double ripple = 0, int ripples = 0, bool back = false)
+    {
+        var all = degrees * Math.PI / 180;
+        Point3D At(double t, double radius, double z) => new(radius * Math.Cos(t), radius * Math.Sin(t), z + (ripple * Math.Sin(ripples * t / all * 2 * Math.PI)));
+        Point3D Low(double t) => At(t, 20 + (grows * t / all), 0);
+        Point3D High(double t) => At(t, 20 + shrinks - (shrinks * t / all), 20);
+        var places = Math.Max(65, (ripples * 16) + 1);
+        List<Edge> loop = back ? [Through(t => High(all - t), 0, all, places), Straight(Low(0), High(0)), Through(t => Low(all - t), 0, all, places), Straight(High(all), Low(all))]
+            : [Through(Low, 0, all, places), Straight(Low(all), High(all)), Through(High, 0, all, places), Straight(High(0), Low(0))];
+        return loop;
+    }
+
+    private static Patches.Patched Fill(IEnumerable<Edge> loop, double seconds = 600) => Patches.Filled(loop.ToList(), null, null, seconds * Machine.Slower);
+
+    // Wound past a full turn, its rims leaning across each other, so that it passes through itself; rippled so finely that a mesh near enough
+    // to print has 461,351 triangles, more than are looked over.
+    [Theory]
+    [InlineData(2, 40)]
+    [InlineData(3, 60)]
+    public void A_patch_that_passes_through_itself_is_refused_however_fine_its_shape(double ripple, int ripples) =>
+        Assert.Equal("swarf.patch-crosses", Assert.Throws<Refused>(() => Fill(Wall(390, 4, 4, ripple, ripples))).Code);
+
+    [Fact]
+    public void A_rippled_wall_that_passes_through_nothing_is_said_nothing_of() => Assert.Empty(Fill(Wall(330, ripple: 2, ripples: 40)).Said);
+
+    // A wall that wraps has some of it facing against any one way: that is no fold; and its outside is the side away from its middle.
+    [Theory]
+    [InlineData(90)]
+    [InlineData(170)]
+    [InlineData(190)]
+    [InlineData(270)]
+    [InlineData(330)]
+    [InlineData(344)]
+    [InlineData(350)]
+    [InlineData(358)]
+    public void A_wall_that_bends_round_doesnt_fold_and_faces_out_whichever_way_it_was_drawn(double degrees)
+    {
+        foreach (var back in new[] { false, true })
+        {
+            var made = Fill(Wall(degrees, back: back));
+            Assert.Empty(made.Said);
+            Assert.Equal(degrees > 180, made.Wraps);
+            var t = degrees * Math.PI / 360;
+            // The wall's middle, and where it faces: out where it wraps; else up, or towards +X or +Y.
+            var (x, y) = (Math.Cos(t), Math.Sin(t));
+            var faces = made.Shell.Faces()[0].NormalAt(new Point3D(20 * x, 20 * y, 10));
+            Assert.True((faces.X * x) + (faces.Y * y) > 0.99, $"{degrees} {back}: {faces}");
+        }
+    }
+
+    // A saddle and a rippled ribbon lie between their edges: a crest of an edge is the edge's, not a rise.
+    [Fact]
+    public async Task What_it_rises_is_the_surfaces_never_a_wave_of_its_edges()
+    {
+        Assert.Equal("curved, not rising past its edges", Figure(await Last(Loop((0, 0, 0), (20, 0, 5), (20, 20, 0), (0, 20, 5)), Patch(Up)), "Shape"));
+        foreach (var by in new[] { 0.1, 1, 100 })
+        {
+            // One side a row of waves 5 mm high.
+            Point3D At(double x, double y, double z = 0) => new(x * by, y * by, z * by);
+            Assert.Equal(0, Fill([Through(x => At(x, 0, 5 * Math.Pow(Math.Sin(x * Math.PI * 16 / 40), 2)), 0, 40, 257), Straight(At(40, 0), At(40, 20)), Straight(At(40, 20), At(0, 20)), Straight(At(0, 20), At(0, 0))]).Rise);
+            // A ring that rises and falls as it goes round.
+            Assert.Equal(0, Fill([Through(t => At(10 * Math.Cos(t), 10 * Math.Sin(t), 4 * Math.Cos(2 * t)), 0, 2 * Math.PI)]).Rise);
+        }
+
+        // And a rise there is, however slight, is as high as the point it goes through.
+        var can = Can();
+        Assert.Equal("curved, rising about 0.01 mm past its edges", Figure(await Last(can, Patch(Edges(can, Highest), Through((0, 0, 20.01)))), "Shape"));
+    }
+
+    // The time is for the whole of it: making, looking over, all.
+    [Fact]
+    public void The_time_given_bounds_the_whole_of_it()
+    {
+        var loop = Wall(390, 4, 4, 3, 60);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(Assert.Throws<Refused>(() => Patches.Filled(loop, null, null, 1)).RanOutOfTime);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6 * Machine.Slower), $"{clock.Elapsed}");
+        // Stopped by whoever asked for it, it is stopped, not out of time.
+        using var stop = new CancellationTokenSource(200);
+        using (global::Kerf.Cancellation.Use(stop.Token))
+        {
+            Assert.ThrowsAny<OperationCanceledException>(() => Patches.Filled(loop, null, null, 600));
+        }
+    }
+
+    // ----- Loops across several solids
+
+    // Between two blocks, over a step from one to the other, and round a corner of three.
+    [Fact]
+    public async Task A_loop_across_several_solids_is_filled_in_a_list_a_function_and_a_repeat()
+    {
+        const string top = Highest, last = ".GroupBy(Axis.X).Last()", first = ".GroupBy(Axis.X).First()";
+        var (left, based) = (Block20("left"), Block20("base"));
+        var right = Moved(based, 30, 0, 5).Named("right");
+        Node Join(double y) => Node("curve.line", ("start", Vector(10, y, 20)), ("end", Vector(20, y, 25)));
+        Node Bridge(Argument from, Argument to) => Listed(Node("select.edges", ("select", Select("select.edges", from, top + last))), Node("select.edges", ("select", Select("select.edges", to, top + first))), Join(-10), Join(10));
+        var area = 20 * Math.Sqrt(125);
+        Assert.Equal(area, SurfaceOf(await Last(left, based, right, Bridge(Ref(left), Ref(right)), Patch(Up))).Area, 6);
+
+        // In a function, the solids its inputs.
+        var bridge = Bridge(new Input("from"), new Input("to")).Named("round");
+        var function = new Function("fn.bridge", "Bridge", SchematiqList.Create(new FunctionInput("from", ValueKind.Part), new FunctionInput("to", ValueKind.Part)), [bridge, Patch(Ref(bridge))]);
+        var call = Graphs.Node.Create("fn.bridge", 1, ("from", Ref(left)), ("to", Ref(right)));
+        Assert.Equal(area, SurfaceOf(await Of(Graph.Of(left, based, right, call) with { Functions = SchematiqList.Create(function) })).Area, 6);
+
+        // Three times over, each turn's the same.
+        var kept = Listed().Named("kept");
+        var repeat = Node("flow.repeat", ("count", Plain(3)), ("from", Ref(kept)));
+        var again = Bridge(Ref(left), Ref(right)).Named("round");
+        var fill = Patch(Ref(again));
+        repeat = repeat.WithBlocks(Block.Of("body", again, fill, Node("list.push", ("list", Ref(repeat)), ("item", Ref(fill)))));
+        var list = Assert.IsType<ListValue>(await Of(Graph.Of(left, based, right, kept, repeat)));
+        Assert.All(list.Items, x => Assert.Equal(area, SurfaceOf(x).Area, 6));
+        Assert.Equal(3, list.Items.Count);
+
+        // Three blocks round a corner, their tops a flat L with six sides.
+        var side = Moved(based, 20, 0, 0).Named("side");
+        var back = Moved(based, 0, 20, 0).Named("back");
+        string Side(string axis, string end) => $"{top}.GroupBy(Axis.{axis}).{end}()";
+        var l = SurfaceOf(await Last(based, side, back, Listed(PickEdges(based, Side("Y", "First")), PickEdges(based, Side("X", "First")), PickEdges(side, Side("Y", "First")), PickEdges(side, Side("X", "Last")),
+            PickEdges(side, Side("Y", "Last")), PickEdges(back, Side("X", "Last")), PickEdges(back, Side("Y", "Last")), PickEdges(back, Side("X", "First"))), Patch(Up)));
+        Assert.Equal(1200, l.Area, 6);
     }
 
     // ----- Enclose
@@ -388,8 +557,72 @@ public sealed class PatchTests
         Assert.Contains(words, error.Message, StringComparison.Ordinal);
         if (up < 1)
         {
-            Assert.Matches(@"near \(-?[\d.]+, -?[\d.]+, 20(\.\d+)?\)\.$", error.Message);
+            // Hardly apart, it can only be a gap; further, it could be a face left out.
+            Assert.Matches(@"near \(-?[\d.]+, -?[\d.]+, 20(\.\d+)?\)" + (up < 0.01 ? "" : ", or a narrow face is missing there") + @"\.$", error.Message);
         }
+    }
+
+    // A step round a pin, its ring face left out: the edges either side of it run beside each other as those of a gap do, so both are said; and
+    // the true opening, though narrower than three of the ring, is still said.
+    [Fact]
+    public void A_missing_narrow_face_isnt_said_to_be_a_gap_alone_and_hides_no_opening()
+    {
+        var stepped = (Part)new Cylinder(14, 10) + ((Part)new Cylinder(10, 10)).Moved(Placement.Translation(new Vector3D(0, 0, 10))) - ((Part)new Cylinder(4, 40));
+        var faces = stepped.Faces().ToList();
+        Face Ring() => faces.Single(f => Math.Abs(f.Area - (96 * Math.PI)) < 1e-6);
+        string Without(params Face[] gone)
+        {
+            var refused = Assert.Throws<Refused>(() => Patches.Enclosed(faces.Where(f => !gone.Any(g => g.IsSame(f))).ToList()));
+            Assert.Equal("swarf.enclose-open", refused.Code);
+            return $"{refused.Message} {refused.Try}";
+        }
+
+        var step = Without(Ring());
+        Assert.Contains("a gap between two of them up to 4 mm wide, near (", step, StringComparison.Ordinal);
+        Assert.Contains("or a narrow face is missing there", step, StringComparison.Ordinal);
+        Assert.Contains("If a face is missing between them, add it", step, StringComparison.Ordinal);
+        Assert.DoesNotContain("opening", step, StringComparison.Ordinal);
+        // With a slot's side out too, 8 mm across.
+        var pocket = stepped - ((Part)new Box(3, 40, 3)).Moved(Placement.Translation(new Vector3D(0, 0, 0)));
+        faces = [.. pocket.Faces()];
+        var side = faces.Where(f => Math.Abs(f.Center().Z - 1.5) < 1e-6).ToList();
+        Assert.NotEmpty(side);
+        var both = Without(Ring(), side[0]);
+        Assert.True(both.Contains("or a narrow face is missing there", StringComparison.Ordinal), both);
+        Assert.Contains("There is an opening", both, StringComparison.Ordinal);
+    }
+
+    // Swarf's own checks of many faces take no longer than Kerf's joining them, whether they close or not.
+    [Fact]
+    public void Many_faces_are_checked_in_about_the_time_Kerf_takes_to_join_them()
+    {
+        var plate = Holed(16, 16);
+        var faces = plate.Faces().ToList();
+        Assert.Equal(262, faces.Count);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(Kerf.Modeling.Operations.Enclose(faces.Select(f => (IShape)f)).IsSuccess);
+        var kerf = clock.Elapsed;
+        clock.Restart();
+        Assert.Equal(plate.Volume, Patches.Enclosed(faces).Value.Volume, 4);
+        var closed = clock.Elapsed;
+        clock.Restart();
+        Assert.Contains("opening", Assert.Throws<Refused>(() => Patches.Enclosed(faces.Take(faces.Count - 1).ToList())).Message, StringComparison.Ordinal);
+        var refused = clock.Elapsed;
+        // Its lid out, which has a row of holes along each edge: the holes run beside no edge, so there is no gap.
+        var lid = faces.MaxBy(f => f.Center().Z)!;
+        var open = Assert.Throws<Refused>(() => Patches.Enclosed(faces.Where(f => !f.IsSame(lid)).ToList())).Message;
+        Assert.DoesNotContain("gap", open, StringComparison.Ordinal);
+        Assert.Contains("113.1371 mm across", open, StringComparison.Ordinal);
+        var most = (2 * kerf) + TimeSpan.FromSeconds(3 * Machine.Slower);
+        Assert.True(closed < most && refused < most, $"Kerf {kerf}, closed {closed}, refused {refused}");
+        TestContext.Current.TestOutputHelper?.WriteLine($"Kerf {kerf}, closed {closed}, refused {refused}");
+    }
+
+    // A plate with rows of round holes through it.
+    private static Part Holed(int across, int up)
+    {
+        var plate = (Part)new Box(5 * across, 5 * up, 4);
+        return plate - (from x in Enumerable.Range(0, across) from y in Enumerable.Range(0, up) select ((Part)new Cylinder(1, 10)).Moved(Placement.Translation(new Vector3D((5 * x) - (2.5 * (across - 1)), (5 * y) - (2.5 * (up - 1)), 0)))).ToArray();
     }
 
     [Fact]

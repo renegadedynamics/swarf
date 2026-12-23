@@ -1394,7 +1394,17 @@ public static class Explain
     }
 
     // Which of a patch's points Kerf means, counted from 1 as it counts them.
-    private static string PatchPoint(Case c, string code) => c.Value(code, "point") is { } n ? $"Point {NumberValue.Format(Math.Round(n))}" : "A point";
+    // By its place in the list as the maker sees it: Kerf counts only those that are on.
+    private static string PatchPoint(Case c, string code)
+    {
+        if (c.Value(code, "point") is not { } n)
+        {
+            return "A point";
+        }
+
+        var off = TryInput(c, "points") is ListValue list ? list.LeftOut.ToList() : [];
+        return $"Point {Enumerable.Range(1, (int)Math.Round(n) + off.Count).Except(off).ElementAt((int)Math.Round(n) - 1)}";
+    }
 
     // How far off a patch was, and how near it has to be, where Kerf says.
     private static string Missed(Case c) => c.Value("modeling.patch-inexact", "deviation") is { } off && c.Value("modeling.patch-inexact", "tolerance") is { } most

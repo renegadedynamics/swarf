@@ -256,12 +256,6 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Sketching.SketchFaces.cs", "SketchFaces", "Which regions of a sketch are its faces by Every closed path (C9, C20): Swarf's own code, as Swarf runs it.");
         }
 
-        // What a list was made without, for a loft of it to say.
-        if (Calls("Lists."))
-        {
-            Nested("Kerf.Swarf.Core.Operations.Lists.cs", "Lists", "What a list was made without, its items that are off (C9): Swarf's own code.");
-        }
-
         // Names on a sketch's points (step 12c of docs/kerf-features.md), put where Swarf puts them, by its own code. The loft
         // that joins by them finds them itself.
         if (Calls("PointNames."))
@@ -368,6 +362,12 @@ public static class CSharpExport
         if (Calls("Patches."))
         {
             Nested("Kerf.Swarf.Core.Operations.Patches.cs", "Patches", "Swarf's rules for a patch and for faces that enclose a solid (C9): how close, which way it faces, and where a gap is.");
+        }
+
+        // What a list was made without, for what is made of it to say. A Patch and an Enclose ask it themselves, so it is written after them.
+        if (Calls("Lists."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.Lists.cs", "Lists", "What a list was made without, its items that are off (C9): Swarf's own code.");
         }
 
         // A Thicken's corners, which the node judges by the same code; it runs the solids' checks and the faces' rules, so it is written first.

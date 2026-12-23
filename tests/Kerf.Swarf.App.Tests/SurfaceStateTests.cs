@@ -87,6 +87,25 @@ public sealed class SurfaceStateTests
         Assert.Contains("6872.2", await tools.Describe("solid", Token), StringComparison.Ordinal);
     }
 
+    // Hiding is the view's: a patch of a hidden can's rim is the same, and follows the can when it is changed while hidden.
+    [Fact]
+    public async Task A_patch_of_a_hidden_body_is_made_and_follows_it()
+    {
+        var work = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(work);
+        await tools.Add("Cylinder", Args(("diameter", "20 mm"), ("height", "20 mm")), name: "can", cancellationToken: Token);
+        await work.Settle(Token);
+        var body = Bodies.Of(work.State, Shown.For(work.State)).Bodies.Single();
+        work.Apply(s => Bodies.Show(s, body, shown: false));
+        await tools.Add("op.patch", Args(("edges", "edges(@can: .GroupBy(Axis.Z).Last())")), name: "lid", cancellationToken: Token);
+        await work.Settle(Token);
+        double Top() => ((SurfaceValue)work.State.ResultOf(work.State.Graph.Nodes[^1].Id)!).Shown.Bounds().Value.Maximum.Z;
+        Assert.Equal(20, Top(), 6);
+        await tools.Set("can", Args(("height", "30 mm")), Token);
+        await work.Settle(Token);
+        Assert.Equal(30, Top(), 6);
+    }
+
     [Theory]
     [InlineData(ShapeFormat.Step)]
     [InlineData(ShapeFormat.Brep)]
