@@ -40,6 +40,7 @@ public sealed class StepBesideSolidsTests
         "disc" => Drawn("disc", "circle c (0, 0) 5"),
         "blank" => Make(Flow.Sketch).WithName("blank"), // nothing drawn in it yet
         "holes" => Drawn("holes", "point p (3, 3)\npoint q (30, 3)"), // points alone, as hole centres are: no edges
+        "more" => Drawn("more", "point r (9, 9)\npoint s (12, 9)"),
         "mixed" => Drawn("mixed", "circle c (0, 0) 5\npoint p (30, 3)\npoint q (3, 3)"), // a face, and points off it and on it
         "lump" => Make(BuiltIn.ImportMeshId, ("file", new Literal(ImportFiles.Embedded("lump.stl", Tetrahedron())))).WithName("lump"),
         "skin" => Make("op.surface-loft", ("sections", new NodeReference(Through.Id))).WithName("skin"), // 10 by 20 mm, standing on XZ
@@ -289,6 +290,31 @@ public sealed class StepBesideSolidsTests
 
         var mesh = Assert.Throws<ShapeExportException>(() => Exports.Write(state, ShapeFormat.Stl, cancellationToken: Token));
         Assert.Equal(said != "empty", mesh.Message.Contains(said, StringComparison.Ordinal));
+    }
+
+    // What is shown is what is counted: a sketch hidden, of points or of lines, is no part of it.
+    [Theory]
+    [InlineData("holes more", "", "4 points and nothing else", "4 points and nothing else")]
+    [InlineData("holes more", "more", "2 points and nothing else", "2 points and nothing else")]
+    [InlineData("holes plate", "plate", "2 points and nothing else", null)] // a STEP of the points, as where a solid is hidden
+    [InlineData("holes more", "holes more", "sketches or curves", "Every body")]
+    public async Task Only_the_points_shown_are_counted(string items, string hide, string mesh, string? exact)
+    {
+        var state = Hide(await Listed(items), hide);
+        foreach (var format in new[] { ShapeFormat.Stl, ShapeFormat.ThreeMf, ShapeFormat.Gltf }.Concat(exact is null ? [] : Exact))
+        {
+            var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(state, format, cancellationToken: Token));
+            Assert.Contains(ShapeExport.IsExact(format) ? exact! : mesh, refused.Message, StringComparison.Ordinal);
+        }
+
+        if (exact is null)
+        {
+            Assert.Equal(2, Read(Exports.Write(state, ShapeFormat.Step, cancellationToken: Token), ShapeFormat.Step).Vertices().Count);
+        }
+
+        // With the hidden ones asked for too, all of them.
+        var all = Assert.Throws<ShapeExportException>(() => Exports.Write(state, ShapeFormat.Stl, withHidden: true, cancellationToken: Token));
+        Assert.Contains(items == "holes more" ? "4 points" : "sketches or curves", all.Message, StringComparison.Ordinal);
     }
 
     // One mesh shown by its import and again by a step after it that is off: a solid shown so is written twice, and a mesh as many.

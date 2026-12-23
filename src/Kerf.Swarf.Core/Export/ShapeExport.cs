@@ -422,7 +422,7 @@ public static class ShapeExport
                 throw NeedsHidden(target, format);
             }
 
-            if (target.Surfaces.Count == 0 && PointsAlone(shape, what, format) is { } points)
+            if (target.Surfaces.Count == 0 && PointsAlone(target, format) is { } points)
             {
                 throw points;
             }
@@ -479,7 +479,7 @@ public static class ShapeExport
         if (IsExact(format) && target.Surfaces.Count == 0 && (shape.IsEmpty || shape.Edges().Count == 0))
         {
             // Points alone are something drawn, so never called empty.
-            if (PointsAlone(shape, what, format) is { } points)
+            if (PointsAlone(target, format) is { } points)
             {
                 throw points;
             }
@@ -591,15 +591,19 @@ public static class ShapeExport
         return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
     }
 
-    // The refusal of a shape that is points and nothing else, as a sketch of hole centres is; null for any other.
-    private static ShapeExportException? PointsAlone(ModelShape shape, string what, ShapeFormat format) =>
-        shape.IsEmpty || shape.Edges().Count > 0 || shape.Vertices().Count is not (> 0 and var points) ? null
-        : new ShapeExportException(
-            $"{what} is {(points == 1 ? "a point" : $"{points} points")} and nothing else, with no line, face or solid; {TypeName(format)} needs {(IsExact(format) ? "a solid, or a sketch with a line or a shape in it" : "a solid")}.",
+    // The refusal of what is shown where that is points and nothing else, as a sketch of hole centres is; null for any other. Where the
+    // shapes are apart, those shown are counted: the whole has the hidden ones in it.
+    private static ShapeExportException? PointsAlone(ExportTarget target, ShapeFormat format)
+    {
+        var shown = target.Partial || target.Flat.Count > 0 ? target.Flat.Select(f => f.Shape).ToList() : [target.Shape];
+        var points = shown.Sum(s => s.IsEmpty ? 0 : s.Vertices().Count);
+        return points == 0 || shown.Any(s => !s.IsEmpty && s.Edges().Count > 0) ? null : new ShapeExportException(
+            $"{target.What} is {(points == 1 ? "a point" : $"{points} points")} and nothing else, with no line, face or solid; {TypeName(format)} needs {(IsExact(format) ? "a solid, or a sketch with a line or a shape in it" : "a solid")}.",
             IsExact(format) ? "swarf.export-nothing" : "swarf.export-not-a-solid")
         {
             Try = "Points say where holes and copies go: export the solid they are used on" + (IsExact(format) ? ", or put them in a list with one, and the file holds both." : "."),
         };
+    }
 
     // A STEP of a shape, by Kerf's writer.
     private static ShapeFile Stepped(ExportTarget target, ModelShape written, List<Notice> notes, CancellationToken cancellationToken)

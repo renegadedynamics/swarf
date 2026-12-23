@@ -252,8 +252,8 @@ public static class Exports
         var exact = ShapeExport.IsExact(format);
         var alone = shape is not Part && meshItems.Count == 0 && !items.Any(i => SurfaceValue.IsSurface(i.Shape));
         // The bodies hidden in the view, by the shapes themselves: the view's own list, for the same results, where a sketch
-        // and a curve have an eye as a solid has. Sketches alone need it only for an exact file, as no mesh is made of them.
-        var hidden = withHidden || (alone && (!exact || s.View.HiddenBodies.Count == 0))
+        // and a curve have an eye as a solid has. No mesh is made of sketches alone, but the refusal says what is shown.
+        var hidden = withHidden || (alone && s.View.HiddenBodies.Count == 0)
             ? [] : Hidden(s, format, node).ToList();
         if (alone && hidden.Count == 0)
         {
@@ -466,7 +466,7 @@ public static class Exports
             return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = true, Turned = true, Turn = turning, Meshes = meshes, Surfaces = thin, Flat = flat, HiddenHeld = hiddenHeld };
         }
 
-        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0, Meshes = meshes, Surfaces = thin, Flat = flat, HiddenHeld = hiddenHeld };
+        return new ExportTarget(id, what, shape, bodies) { Notes = notes, Partial = left.Count > 0 || alone && !exact, Meshes = meshes, Surfaces = thin, Flat = flat, HiddenHeld = hiddenHeld };
     }
 
     /// <summary>The assembly a node gives, itself or as the shape of a group; null for anything else.</summary>
