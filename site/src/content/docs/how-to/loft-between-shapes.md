@@ -47,14 +47,17 @@ Select the loft, and violet lines in the view show which point of each section i
 through the solid, so a hole's can be seen too. Over 100 of them, the view says how many there are and draws none. A later step, such as a Move,
 doesn't show them: select the loft itself.
 
-Under **Result**, the loft says:
+Under **Result**, the loft says what it did. A big one takes a moment, and says "working…" until then; the web app may leave out one with
+very many sides, and says so.
 
-- **Bulge:** how far its sides go past the two sections they are between, or dip inside them, and which two. A Straight loft can't
-  bulge, and has no such line. Nor has a ring, or a loft whose sections aren't parallel.
+- **Bulge:** how far its sides go past the two sections they are between, or dip inside them, and which two; and how far they go back past
+  a section's plane, if they do. It isn't measured round a ring, along a centreline that bends, or between sections that aren't
+  parallel, and says so. A Straight loft can't bulge, and has no such line.
 - **Twist:** the most it turns between one section and the next. If a hole turns further than the outline, it says so.
+  Where some of an outline turns further than the rest, as a turned oval's does, it is the average.
 - **At the start** and **At the end:** how far the sides lean from square to the section where they leave the first and arrive at the last.
-- **Rails** and **Tightest bend**, if it follows rails or a centreline: how near its sides keep to the rails, and the radius of the centreline's tightest
-  bend beside how far the loft reaches towards the inside of it.
+- **Rails** and **Bend nearest to folding**, if it follows rails or a centreline: how near its sides keep to the rails, and the radius of the
+  centreline's bend where the loft comes nearest to folding over itself, beside how far the loft reaches towards the inside of it.
 
 ## Say which points join
 

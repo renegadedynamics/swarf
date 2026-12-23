@@ -107,8 +107,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   web or wall.
 - **Turn a sweep to face a rail**, a second curve beside the path: a twisted bar, a handrail that stays level. A rail that
   isn't beside the whole path, or meets it, is refused or warned of.
-- **Such a sweep says what it did**, under Result: where its sections are, how far it turned and tilted, how the tightest bend
-  compares with the profile's reach, and how near the rail comes.
+- **Such a sweep says what it did**, under Result: where its sections are, how far it turned and tilted, how the bend it comes
+  nearest to folding at compares with the profile's reach, and how near the rail comes.
 - **Export as glTF** (`.glb`), to show a model on a web page, in a presentation or in Blender: the same triangles as a
   3MF's, each body with its name and a colour from the view's palette, sharp edges sharp and curved faces smooth, at its
   true size and the right way up. In the palette, `swarf export FILE gltf` and the assistants' `export`.
