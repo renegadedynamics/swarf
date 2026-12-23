@@ -67,6 +67,26 @@ public sealed class SurfaceStateTests
         Assert.Contains("of the solids alone", together.Readings.Single(r => r.Label == "Volume").Note, StringComparison.Ordinal);
     }
 
+    // Step 14, as the skill tells an assistant to write it.
+    [Fact]
+    public async Task An_assistant_patches_a_can_encloses_it_and_is_told_how_close_it_came()
+    {
+        var work = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(work);
+        await tools.Add("Cylinder", Args(("diameter", "20 mm"), ("height", "20 mm")), name: "can", cancellationToken: Token);
+        await tools.Add("value.list", name: "round", cancellationToken: Token);
+        await tools.Add("op.patch", Args(("edges", "edges(@can: .GroupBy(Axis.Z).Last())"), ("points", "[(0 mm, 0 mm, 25 mm)]")), name: "dome", into: "round.items", cancellationToken: Token);
+        await tools.Add("select.faces", Args(("select", "faces(@can: .GroupBy(Axis.Z)[1])")), into: "round.items", cancellationToken: Token);
+        await tools.Add("select.faces", Args(("select", "faces(@can: .GroupBy(Axis.Z).First())")), into: "round.items", cancellationToken: Token);
+        var added = await tools.Add("op.enclose", Args(("faces", "@round")), name: "solid", cancellationToken: Token);
+        Assert.Contains("No errors or warnings", added, StringComparison.Ordinal);
+        await work.Settle(Token);
+        var said = await tools.Describe("dome", Token);
+        Assert.Contains("Shape: curved, rising about 5 mm past its edges.", said, StringComparison.Ordinal);
+        Assert.Contains("Off its points: less than 0.0001 mm.", said, StringComparison.Ordinal);
+        Assert.Contains("6872.2", await tools.Describe("solid", Token), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData(ShapeFormat.Step)]
     [InlineData(ShapeFormat.Brep)]

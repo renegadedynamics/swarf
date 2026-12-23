@@ -4,6 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Measurement;
+using Kerf.Modeling;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -97,6 +98,48 @@ public sealed class SurfaceUiTests
         await Settle(view);
         var made = view.Store.State.ResultOf(view.Store.State.Selected!.Value);
         Assert.True(made is PartValue, made?.Summary + (made as ErrorValue)?.Message);
+        window.Close();
+    }
+
+    // Step 14: the edges round a box's top picked in the view, and one press.
+    [AvaloniaFact]
+    public async Task Edges_picked_in_the_view_are_patched_in_one_press_and_the_node_says_how_close_it_came()
+    {
+        var box = N("part.box").WithName("box");
+        var (window, view) = Open();
+        view.Store.Dispatch(_ => Commands.Opened(Graph.Of(box), "lid.swarf") with { Selected = box.Id });
+        await Settle(view);
+        var part = ((PartValue)view.Store.State.ResultOf(box.Id)!).Part;
+        var edges = part.Edges();
+        var top = Enumerable.Range(0, edges.Count).Where(i => edges[i].PositionAt(0.5).Z > 9.99).Select(i => new ElementRef(box.Id.Value.ToString(), ElementKind.Edge, i)).ToHashSet();
+        Assert.Equal(4, top.Count);
+        view.Store.Dispatch(s => s with { Picked = top });
+        await Settle(view);
+        var (picks, problem) = PicksPanel.Read(view.Store.State);
+        Assert.True(picks is not null, problem);
+        PickActions.For(view.Store, picks, () => PicksPanel.Simplest(view.Store, picks)).Single(a => a.Id == "patch").Run();
+        await Settle(view);
+        var patch = view.Store.State.Graph[view.Store.State.Selected!.Value];
+        Assert.Equal("op.patch", patch.Operation);
+        var made = view.Store.State.ResultOf(patch.Id);
+        Assert.True(made is SurfaceValue { Area: > 99.99 and < 100.01, Warnings.Count: 0 }, $"{made?.Summary} {(made as ErrorValue)?.Message} {string.Join(", ", made?.Warnings.Select(w => w.Message) ?? [])}");
+
+        string Shown() => string.Join("\n", view.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Concat(view.GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Text)));
+        Assert.Contains("it lies on them", Shown(), StringComparison.Ordinal);
+        // Faces is asked for only once it is to carry on some.
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<ComboBox>(), c => c.Name == "Source.faces");
+        view.Store.Dispatch(s => Commands.SetArgument(s, patch.Id, "beside", new Literal(new ChoiceValue("tangent")), view.Store.Registry));
+        await Settle(view);
+        Assert.Contains(view.GetVisualDescendants().OfType<ComboBox>(), c => c.Name == "Source.faces");
+        Assert.Contains("outside it, which the patch is to carry on", (view.Store.State.ResultOf(patch.Id) as ErrorValue)?.Try ?? "", StringComparison.Ordinal);
+        view.Store.Dispatch(Commands.Undo);
+        await Settle(view);
+
+        // An Enclose after it takes it, and says what is missing.
+        view.Store.Dispatch(s => Commands.AddNode(s with { Selected = patch.Id }, view.Store.Registry, "op.enclose"));
+        await Settle(view);
+        var open = Assert.IsType<ErrorValue>(view.Store.State.ResultOf(view.Store.State.Selected!.Value));
+        Assert.Equal("swarf.enclose-open", open.Code);
         window.Close();
     }
 }

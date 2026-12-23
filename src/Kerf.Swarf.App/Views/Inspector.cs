@@ -868,6 +868,11 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Faces, edges", $"{all.Faces().Count}, {all.Edges().Count}"));
                 _properties.Children.Add(Property("Open boundary", S.Graph.Settings.Show(new NumberValue(surface.Boundary.Sum(e => e.Length), Dimension.Length))));
                 _properties.Children.Add(Property("Volume", "none: a surface encloses nothing"));
+                foreach (var figure in surface.Figures)
+                {
+                    _properties.Children.Add(Property(figure.Name, figure.Text(S.Graph.Settings.Show)));
+                }
+
                 Warnings(node, surface);
                 break;
             }

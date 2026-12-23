@@ -54,6 +54,8 @@ public static class PaletteSynonyms
         ["op.revolve"] = ["lathe", "spin", "rotate extrude", "rotate_extrude", "groove", "turned"],
         ["op.loft"] = ["blend", "transition", "morph", "ruled", "nose cone", "tangent loft", "curvature continuous", "loft to a point", "seam", "connectors", "loft vertices", "twist", "rail", "guide curve", "guide rail", "centreline", "centerline", "spine", "closed loft", "ring"],
         ["op.surface-loft"] = ["surface", "sheet", "surface body", "sheet body", "loft curves", "skin", "sail", "wing", "loft open curves", "ruled surface"],
+        ["op.patch"] = ["fill", "fill a hole", "filled surface", "boundary surface", "cap", "cover an opening", "surface patch", "n-sided", "surface through points", "dome"],
+        ["op.enclose"] = ["sew", "stitch", "knit", "surfaces to solid", "faces to solid", "close surfaces", "boundary fill", "make solid", "solidify"],
         ["sketch.name-point"] = ["tag", "label a corner", "loft connector", "seam", "loft point", "vertex name", "match points"],
         ["op.sweep"] = ["pipe", "tube", "follow path", "handle", "rail", "guide curve", "multisection", "sections along a path", "changing profile", "tapered pipe", "duct", "twist along path"],
 
