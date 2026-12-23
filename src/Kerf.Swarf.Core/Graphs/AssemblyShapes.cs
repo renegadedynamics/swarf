@@ -141,6 +141,51 @@ public static class AssemblyShapes
         return !off(block[at].Id) ? (Called(block, at), null) : (null, Off(block, at));
     }
 
+    /// <summary>The part a Joint frame is taken from, beside it in its assembly, and what it is called; null where it is taken from none.</summary>
+    public static (NodeId Node, string Name)? FramePart(Graph graph, Node frame, string input = "pick")
+    {
+        if (frame.Arguments.GetValueOrDefault(input) is not Selector { Of: NodeReference { Node: var part } } || graph.Find(frame.Id) is not { Owners: [.., var (assembly, _)] } ||
+            assembly.Operation != Flow.Assembly)
+        {
+            return null;
+        }
+
+        var block = assembly.Block(Flow.BlocksOf(Flow.Assembly)[0])?.Nodes ?? [];
+        var at = Enumerable.Range(0, block.Count).Where(i => block[i].Id == part && block[i].Operation == Flow.Part).Take(1).ToList();
+        return at.Count == 0 ? null : (part, Called(block, at[0]));
+    }
+
+    /// <summary>
+    /// Why a Joint frame can't be taken from what it is given, which only the graph can tell: a face or an edge of something that is no
+    /// part beside it, so there is nothing for a joint to hold; or its zero from another part than its own. Null where it can, and for
+    /// any other operation. The evaluator's and the exporter's one rule.
+    /// </summary>
+    public static Values.ErrorValue? FrameProblem(Graph graph, Operation operation, Node node)
+    {
+        if (operation.Id != Flow.JointFrame)
+        {
+            return null;
+        }
+
+        if (FramePart(graph, node) is not { } part)
+        {
+            return new(BuiltIn.FrameOfNoPart, "Its face or edge isn't picked on a part of this assembly, so there is no part for a joint to hold.")
+            {
+                Try = "Pick a face or an edge on one of the assembly's parts.", Input = "pick",
+            };
+        }
+
+        return !operation.Uses(operation.Parameter("zero-pick")!, node.Arguments) ? null
+            : FramePart(graph, node, "zero-pick") is not { } zero ? new(BuiltIn.FrameOfNoPart, $"What its zero is from isn't picked on {part.Name}, the part it is on.")
+            {
+                Try = $"Pick a straight edge or a flat face on {part.Name}.", Input = "zero-pick",
+            }
+            : zero.Node == part.Node ? null : new(BuiltIn.FrameOfTwoParts, $"Its zero is from {zero.Name}, and it is on {part.Name}: the two would turn against each other.")
+            {
+                Try = $"Pick a straight edge or a flat face on {part.Name}.", Input = "zero-pick",
+            };
+    }
+
     /// <summary>Why a part of an assembly is off, as a reason: "base is suppressed".</summary>
     public static string Off(IReadOnlyList<Node> block, int at) => block[at].Suppressed ? $"{Called(block, at)} is suppressed" : $"{Called(block, at)}'s shape is suppressed";
 

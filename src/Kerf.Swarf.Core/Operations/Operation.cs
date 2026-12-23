@@ -215,6 +215,13 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     /// </summary>
     public bool OfSolid { get; init; }
 
+    /// <summary>
+    /// For edges or faces: they are of a part of the assembly the node is in (<c>faces(@lid: …)</c>), and worked out on the part's
+    /// shape as it is drawn. The part says which of several of one shape is meant, and a step later given to its Shape is followed.
+    /// Everywhere else edges and faces of a part are refused, as what was made from them would be made on a copy.
+    /// </summary>
+    public bool OfPart { get; init; }
+
     /// <summary>For edges or faces: the operation needs the shape they are of as well, a solid or a sketch, so the export
     /// gives it (<see cref="ExportInputs.Of"/>): a Thicken judges a corner by the faces beside those picked.</summary>
     public bool WithShape { get; init; }
@@ -305,7 +312,10 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     public bool TakesPlaced => Kind == ValueKind.Any && AcceptsErrors && Name != Flow.From;
 
     /// <summary>The errors of an assembly, and of one of its placed parts, given to an input that doesn't take one.</summary>
-    public const string AssemblyNotTaken = "swarf.assembly-not-taken", PlacedNotTaken = "swarf.placed-not-taken";
+    public const string AssemblyNotTaken = "swarf.assembly-not-taken", PlacedNotTaken = "swarf.placed-not-taken", FrameNotTaken = "swarf.frame-not-taken";
+
+    /// <summary>What to do with a joint's frame that an input refuses.</summary>
+    public const string InsteadOfFrame = "Use a plane, a point or an axis made on the shape the part places.";
 
     /// <summary>What to do with an assembly that an input refuses.</summary>
     public const string InsteadOfAssembly = "Use the shape one of its parts places, or do this to the shapes before the assembly.";
@@ -322,6 +332,11 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
             GroupValue => $"a group with {what} in it",
             _ => what,
         };
+
+        if (!TakesPlaced && value is JointFrameValue)
+        {
+            return new ErrorValue(FrameNotTaken, NoFrame(source == "" ? "a joint's frame" : $"{source}, a joint's frame")) { Try = InsteadOfFrame };
+        }
 
         if (!TakesPlaced && AssemblyValue.HoldsPlaced(value))
         {
@@ -342,6 +357,8 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
     internal string NoAssembly(string given) => $"{DisplayName} can't take {given}: an assembly is several parts, each in its place, not one solid.";
 
     internal string NoPlaced(string given) => $"{DisplayName} can't take {given}: a part is a shape in its place there, and goes only in its assembly.";
+
+    internal string NoFrame(string given) => $"{DisplayName} can't take {given}: it is a place on a part, wherever the part is put, and goes only in that part's assembly.";
 
     private static string InsteadOfPlaced(Value value) => value is PlacedValue { From: { } from } ? $"Use the shape it places, {from}." : "Use the shape it places.";
 
@@ -424,6 +441,7 @@ public sealed record Parameter(string Name, string DisplayName, ValueKind Kind)
         ValueKind.File => "a file",
         ValueKind.Assembly => "an assembly",
         ValueKind.Placed => "a part of an assembly",
+        ValueKind.JointFrame => "a joint's frame",
         _ => "a " + kind.ToString().ToLowerInvariant(),
     };
 
@@ -654,6 +672,12 @@ public sealed class Operation
     public bool Copies { get; init; }
 
     /// <summary>
+    /// Whether it is left out of what a maker or an assistant is offered (the palette, the assistants' list), as it is no use yet by
+    /// itself: a Joint frame, until there are joints. A file may hold one, and it runs, as any does.
+    /// </summary>
+    public bool NotOffered { get; init; }
+
+    /// <summary>
     /// The inputs its rule takes something of that the maker sees but doesn't write (which end a curve of picked edges starts
     /// at, which of several meetings is the first): its nodes remember what was taken (<see cref="Graphs.Node.Taken"/>), and
     /// warn when an edit elsewhere changes it. An edit to one of these inputs themselves is a new choice, remembered afresh.
@@ -780,6 +804,9 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
     /// <summary>For a list given for an input, the C# that says the places from 1 of the items it was made without, as they are
     /// off (<see cref="ListValue.LeftOut"/>); null where no list of the program's is made without one.</summary>
     public Func<string, string?> LeftOut { get; init; } = _ => null;
+
+    /// <summary>For a Joint frame, what the part it is taken from is called.</summary>
+    public string? InPart { get; init; }
 
     /// <summary>For a Part of an assembly, what it is called there, and the colour the assembly gives it (<c>#rrggbb</c>) where it has none of its own.</summary>
     public (string Name, string Colour)? InAssembly { get; init; }

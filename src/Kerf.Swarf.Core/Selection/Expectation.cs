@@ -79,7 +79,8 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// <summary>
     /// For a node that remembers what its rule took and not a selection (C9, step 11 of docs/kerf-features.md): the places,
     /// in millimetres. <see cref="Types"/> says of what: <c>open</c> or <c>closed</c>, places along a run from its start;
-    /// <c>meetings</c>, the places a curve meets a face, in order; or <c>made</c>, with none, where there was nothing to choose.
+    /// <c>meetings</c>, the places a curve meets a face, in order; <c>made</c>, with none, where there was nothing to choose; or
+    /// <c>frame</c>, a frame taken from a part (<see cref="OfFrame"/>).
     /// </summary>
     public System.Collections.Generic.IReadOnlyList<double[]>? Places { get; init; }
 
@@ -109,6 +110,253 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// 0, and what part of its length along it, the way the curve goes. Round one closed edge it is counted from the edge's own
     /// end, or on a circle, whose own end is no place on it a maker could tell, from where the curve starts.</summary>
     public System.Collections.Generic.IReadOnlyList<(int Edge, double Part)> On { get; init; } = [];
+
+    /// <summary>What a frame taken from a part is remembered as (<see cref="OfFrame"/>).</summary>
+    public const string FrameKind = "frame";
+
+    /// <summary>How far a remembered frame's Z or X may turn, in degrees, before it is said: far less than a selection's
+    /// (<see cref="TurnAllowed"/>), as what is held to the frame swings with it.</summary>
+    public const double FrameTurnAllowed = 5;
+
+    /// <summary>
+    /// A frame taken from a face or an edge of a part (<c>JointFrames</c>), to be remembered or compared: <see cref="Places"/>
+    /// holds its origin, then the size along its own X, Y and Z of what its origin is the middle or an end of (nothing for a circle's
+    /// centre, which no size moves), then how the shape's edges lie about it (<see cref="LieOf"/>): how far they spread along its
+    /// X, Y and Z, then between each two of those, then the length of them all; <see cref="FrameX"/> and
+    /// <see cref="FrameNormal"/> which way it points; and <see cref="Mean"/> the middle of the shape's edges. The last two and the
+    /// spread say which way round the shape is.
+    /// </summary>
+    public static Expectation OfFrame(Kerf.Geometry.Frame3D frame, double[] size, ModelShape shape)
+    {
+        var (o, x, z) = (frame.Origin, frame.XDirection, frame.ZDirection);
+        var box = Extent.Of(shape.IsEmpty ? null : Boxes.Of(shape).Known);
+        var (mean, along, across, length) = LieOf(shape, frame) ?? (box.Centre, new double[3], new double[3], 0);
+        return new Expectation(1, [FrameKind])
+        {
+            Shape = box.Rounded(),
+            Mean = [.. mean.Select(Round)],
+            Places = [[Round(o.X), Round(o.Y), Round(o.Z)], [.. size.Select(Round)], [.. along.Select(Round)], [.. across.Select(Round)], [Round(length), 0, 0]],
+            FrameX = [Direction(x.X), Direction(x.Y), Direction(x.Z)],
+            FrameNormal = [Direction(z.X), Direction(z.Y), Direction(z.Z)],
+        };
+
+        // Finer than a place, as a direction is of length 1.
+        static double Direction(double d) => Math.Round(d, 6) is var r && r == 0 ? 0 : r;
+    }
+
+    /// <summary>A frame checked in the exported code against what its node remembers, as <see cref="Checked"/> does a selection.</summary>
+    public static void CheckedPlaces(string kind, Kerf.Geometry.Frame3D frame, double[] size, ModelShape shape, Expectation then)
+    {
+        if (then.Differences(OfFrame(frame, size, shape), kind) is { } difference)
+        {
+            Warned.Add(SelectionChanged, difference);
+        }
+    }
+
+    /// <summary>
+    /// How a shape's edges lie: the mean of each one's own middle, a circle's being its centre; how far those middles spread about
+    /// it, in millimetres, along a frame's own X, Y and Z and between each two of them; and the length of them all. The length and
+    /// the spread added up are the same however the shape is turned or mirrored, and nothing else is.
+    /// <para>Not the mean of its vertices (<see cref="Mean"/> of a selection), as a hole's one vertex is wherever its cutter's seam
+    /// was, so turning the cutter would move it; and without the seams themselves, for the same reason. Null for a shape with no
+    /// other edge.</para>
+    /// </summary>
+    public static (double[] Mean, double[] Along, double[] Across, double Length)? LieOf(ModelShape shape, Kerf.Geometry.Frame3D frame)
+    {
+        if (shape.IsEmpty)
+        {
+            return null;
+        }
+
+        var graph = ShapeGraph.Of(shape.Shape);
+        var (middles, length) = (new System.Collections.Generic.List<Kerf.Geometry.Point3D>(), 0.0);
+        foreach (var edge in shape.Edges())
+        {
+            if ((graph?.Ancestors(edge.AsShape(), ShapeKind.Face) ?? []).Distinct(ShapeComparer.Same).Count() < 2)
+            {
+                continue; // a seam, which one face has on both its sides
+            }
+
+            middles.Add(edge.GeometryKind == GeometryKind.Circle && edge.ArcCenter is { } centre ? centre : edge.PositionAt(0.5));
+            length += edge.Length;
+        }
+
+        if (middles.Count == 0)
+        {
+            return null;
+        }
+
+        double[] mean = [middles.Average(p => p.X), middles.Average(p => p.Y), middles.Average(p => p.Z)];
+        var ways = new[] { frame.XDirection, frame.YDirection, frame.ZDirection };
+        var from = middles.Select(p => ways.Select(w => (p.X - mean[0]) * w.X + (p.Y - mean[1]) * w.Y + (p.Z - mean[2]) * w.Z).ToArray()).ToList();
+        double Both(int i, int j) => from.Average(p => p[i] * p[j]);
+        double[] along = [Both(0, 0), Both(1, 1), Both(2, 2)];
+        // Divided by how far they spread in all, so these are lengths, as everything else remembered is.
+        var all = Math.Sqrt(along.Sum());
+        return all <= Frames.Fine ? (mean, new double[3], new double[3], length)
+            : (mean, [.. along.Select(a => a / all)], [Both(1, 2) / all, Both(0, 2) / all, Both(0, 1) / all], length);
+    }
+
+    /// <summary>
+    /// How a frame now differs from the one remembered, in the part it was taken from, or null where nothing need be said. Three
+    /// things pass every check of the selection itself, and each would move what is held to the frame:
+    /// <list type="bullet">
+    /// <item>its Z or its X has turned (<see cref="FrameTurnAllowed"/>), as the axis it is along did;</item>
+    /// <item>its origin has moved on the part, as the face or the edge it is the middle or the end of was cut short
+    /// (<see cref="Slid"/>): not where the part itself was made longer, and the origin went with it;</item>
+    /// <item>it is where it was, and the part has been turned round it (<see cref="TurnedRound"/>).</item>
+    /// </list>
+    /// </summary>
+    private string? FrameDiffers(Expectation now)
+    {
+        if (FrameX is not { } x || FrameNormal is not { } z || now.FrameX is not { } nowX || now.FrameNormal is not { } nowZ)
+        {
+            return null;
+        }
+
+        var said = new System.Collections.Generic.List<string>();
+        if (Faced(z, nowZ) is var tipped && tipped > FrameTurnAllowed)
+        {
+            said.Add($"The way it points has turned by {Degrees(tipped)} in its part, as that is drawn: it now points along {Way(nowZ)}, where it pointed along {Way(z)} when this was made.");
+        }
+        else if (Turned(x, z, nowX, nowZ) is var spun && spun > FrameTurnAllowed)
+        {
+            said.Add($"Its X, where a turn is counted from, has turned by {Degrees(spun)} in its part, as that is drawn: it is now along {Way(nowX)}, where it was along {Way(x)} when this was made.");
+        }
+
+        if (Slid(now) is { } slid)
+        {
+            said.Add(slid);
+        }
+
+        if (said.Count == 0 && TurnedRound(now) is { } round)
+        {
+            said.Add(round);
+        }
+
+        return said.Count == 0 ? null : string.Join(" ", said);
+    }
+
+    private static string Degrees(double angle) => $"{(angle < 10 ? Math.Round(angle, 1) : Math.Round(angle)).ToString(System.Globalization.CultureInfo.InvariantCulture)}°";
+
+    // A direction as a maker reads it: a shape's own X, Y or Z where it is one.
+    private static string Way(double[] d) =>
+        Enumerable.Range(0, 3).Where(i => Math.Abs(d[i]) > 1 - 1e-6).Select(i => (d[i] > 0 ? "+" : "−") + "XYZ"[i]).FirstOrDefault() ?? Point(d);
+
+    // Whether the origin has moved on the part because what it is the middle or an end of was made longer or shorter. Along an axis
+    // where that size is what it was, the origin went where the whole face or edge went, which is what a frame is for. Where the
+    // part was resized, the origin is where it was from one of the part's sides, from its middle, or at the same part of the way.
+    private string? Slid(Expectation now)
+    {
+        if (Places is not [var at, var size, ..] || now.Places is not [var atNow, var sizeNow, ..] || Shape is not { } was || now.Shape is not { } after)
+        {
+            return null;
+        }
+
+        // Measured along the frame's own ways, so tilting the part changes no size; then which of the part's X, Y and Z a change is along.
+        double[][] ways = [now.FrameX!, Cross(now.FrameNormal!, now.FrameX!), now.FrameNormal!];
+        var by = new double[3];
+        for (var i = 0; i < 3; i++)
+        {
+            if (Enumerable.Range(0, 3).Sum(k => Math.Abs((sizeNow[k] - size[k]) * ways[k][i])) <= Frames.Fine)
+            {
+                continue;
+            }
+
+            var (from, fromNow, grew) = (at[i] - was.Centre[i], atNow[i] - after.Centre[i], (after.Size[i] - was.Size[i]) / 2);
+            double[] kept = [atNow[i] - at[i], fromNow - from, fromNow - from + grew, fromNow - from - grew, was.Size[i] > Frames.Fine ? fromNow - from * after.Size[i] / was.Size[i] : double.MaxValue];
+            by[i] = kept.Min(Math.Abs);
+        }
+
+        var moved = Math.Sqrt(by.Sum(b => b * b));
+        return moved <= 2 * Frames.Fine ? null
+            : $"Its origin has moved {Point([moved], "")} mm on its part, as what it is the middle or the end of is now {Long(sizeNow)}, where it was {Long(size)} when this was made.";
+
+        static string Long(double[] size) => size.Where(s => s > Frames.Fine).ToArray() is { Length: > 0 } some ? $"{Point(some, " × ")} mm{(some.Length == 1 ? " long" : "")}" : "a point";
+    }
+
+    // Whether the shape lies about its frame another way round than it did, the frame itself having kept its ways: a lid turned over
+    // where it is drawn, whose top is now the face that was its bottom. A shape that is the same either way up can't say. Told by
+    // where the middle of its edges is in its box, and by the box's own sizes, read in each of the ways a box can be turned or
+    // mirrored: said where one of those fits what is there now plainly better than the shape as it was does.
+    private string? TurnedRound(Expectation now)
+    {
+        if (Shape is not { } was || now.Shape is not { } after || Mean is not { } mean || now.Mean is not { } meanNow)
+        {
+            return null;
+        }
+
+        // The same shape to every measure that turning it leaves alone, lying another way about the frame: turned by whatever angle, or
+        // mirrored, and the frame not with it. This is told exactly.
+        var turned = Rigid(now) && !LiesAsItDid(now);
+        if (Rigid(now) && !turned)
+        {
+            return null;
+        }
+
+        static double[] Lean(double[] mean, Extent box) => [.. Enumerable.Range(0, 3).Select(i => box.Size[i] > Frames.Fine ? (mean[i] - box.Centre[i]) / box.Size[i] : 0)];
+        static double Stretch(double a, double b) => Math.Abs(Math.Log(Math.Max(a, Frames.Fine) / Math.Max(b, Frames.Fine)));
+        var (lean, leanNow) = (Lean(mean, was), Lean(meanNow, after));
+        // How far the shape now is from the shape as it was, read with its axes in this order and these of them the other way.
+        double Off(int[] order, int back) => Enumerable.Range(0, 3).Sum(i => Math.Abs(leanNow[i] - ((back >> i & 1) == 0 ? 1 : -1) * lean[order[i]]) + Stretch(after.Size[i], was.Size[order[i]]) / 4);
+        int[] asItWas = [0, 1, 2];
+        var still = Off(asItWas, 0);
+        if (still < 5e-4 && !turned)
+        {
+            return null; // to rounding, as it was
+        }
+
+        int[][] orders = [asItWas, [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        var (fits, best, flips) = orders.SelectMany(o => Enumerable.Range(0, 8).Select(b => (Off(o, b), o, b))).MinBy(t => t.Item1);
+        // Turned over and made longer as well: the part it was made longer by says nothing of which way round it is.
+        var longer = ReferenceEquals(best, asItWas) ? Enumerable.Range(0, 3).Sum(i => Stretch(after.Size[i], was.Size[i])) / 4 : 0;
+        if (!turned && (still - longer < 5e-4 || fits - longer >= (still - longer) / 2))
+        {
+            return null;
+        }
+
+        // Said by what a maker can see: the side most of it was towards, or else its sizes.
+        var quarter = fits - longer < 5e-4 || !turned; // else by some angle between, whose sizes alone are told
+        var most = Enumerable.Range(0, 3).MaxBy(i => Math.Abs(lean[i]));
+        var to = Array.IndexOf(best, most);
+        var side = lean[most] > 0;
+        var sideNow = (flips >> to & 1) == 0 ? side : !side;
+        var seen = quarter && Math.Abs(lean[most]) > 5e-4 && (to != most || side != sideNow)
+            ? $"more of it was towards its {Side(side, most)} side, and more is now towards its {Side(sideNow, to)} side"
+            : $"it was {Point(was.Size, " × ")} mm, and is now {Point(after.Size, " × ")} mm";
+        return $"Its part may have been turned round, turned over or mirrored where it is drawn: {seen}. This points as it did, so it may be on another side of the part, or the other way round on it.";
+
+        static string Side(bool plus, int axis) => (plus ? "+" : "−") + "XYZ"[axis];
+    }
+
+    // To rounding of what is remembered, over a shape of this many millimetres of edges.
+    private static bool Near(double a, double b, double length) => Math.Abs(a - b) <= 5 * Frames.Fine + 1e-6 * length;
+
+    // Whether the shape is the one remembered however it is turned: its edges as long in all, and as far spread.
+    private bool Rigid(Expectation now) =>
+        Places is [_, _, var along, _, [var length, ..]] && now.Places is [_, _, var alongNow, _, [var lengthNow, ..]] && length > Frames.Fine &&
+        Near(length, lengthNow, length) && Near(along.Sum(), alongNow.Sum(), length);
+
+    // Whether the shape lies about its frame as it did: its edges spread as far along each of the frame's own ways, and their middle is
+    // where it was from the frame's origin along each.
+    private bool LiesAsItDid(Expectation now)
+    {
+        if (Places is not [var at, _, var along, var across, [var length, ..]] || now.Places is not [var atNow, _, var alongNow, var acrossNow, _])
+        {
+            return true;
+        }
+
+        var (from, fromNow) = (From(this, at), From(now, atNow));
+        return Enumerable.Range(0, 3).All(i => Near(along[i], alongNow[i], length) && Near(across[i], acrossNow[i], length) && Near(from[i], fromNow[i], length));
+
+        static double[] From(Expectation e, double[] origin)
+        {
+            var (x, z, m) = (e.FrameX!, e.FrameNormal!, e.Mean!);
+            double[] d = [m[0] - origin[0], m[1] - origin[1], m[2] - origin[2]];
+            double Along(double[] way) => d[0] * way[0] + d[1] * way[1] + d[2] * way[2];
+            return [Along(x), Along(Cross(z, x)), Along(z)];
+        }
+    }
 
     // For a run worked out now: its places as they would be, had it started elsewhere or run the other way. Never stored.
     private System.Collections.Generic.IReadOnlyList<double[][]> _others = [];
@@ -839,6 +1087,11 @@ public sealed record Expectation(int Count, System.Collections.Generic.IReadOnly
     /// </summary>
     public string? Differences(Expectation now, string what)
     {
+        if (Types is [FrameKind] && now.Types is [FrameKind])
+        {
+            return FrameDiffers(now);
+        }
+
         if (Places is not null || now.Places is not null)
         {
             return PlacesDiffer(now);

@@ -274,6 +274,12 @@ public static class CSharpExport
             Nested("Kerf.Swarf.Core.Operations.Assemblies.cs", "Assemblies", "Swarf's checks of an assembly: where one goes, and which part of it stays still (C9).");
         }
 
+        // Where a joint holds a part, by Swarf's own rules, only where the program has one.
+        if (Calls("JointFrames."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.JointFrames.cs", "JointFrames", "Swarf's rules for a frame taken from a face or an edge of a part (C9): where it is, and which way it points.");
+        }
+
         // The plane each sketch is on, where the code must ask as it runs.
         if (Calls("SketchPlanes."))
         {
@@ -581,7 +587,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "Lists", "SketchPlanes", "Lofts", "Surfaces", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "Lists", "SketchPlanes", "Lofts", "Surfaces", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -2221,6 +2227,12 @@ public static class CSharpExport
                 }
             }
 
+            // A frame of no part, or of two: refused as the node is.
+            if (AssemblyShapes.FrameProblem(_graph, operation, nodes[index]) is { } unheld)
+            {
+                throw new ExportException(unheld.Code, $"{where}: {unheld.Message}");
+            }
+
             // A placement against a part made from the part placed: refused as the node is (Parameter.Apart).
             if (Graphs.Apart.Refusal(_graph, operation, arguments) is { } apart)
             {
@@ -2234,7 +2246,7 @@ public static class CSharpExport
             }
 
             var checks = operation.Takes.Count > 0 && nodes[index] is { Taken: { } taken } own && own.Operation == operation.Id ? Taking(taken, context, where) : null;
-            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
+            var export = operation.Export(new ExportInputs(expressions, literals, shapes, kinds) { InAssembly = _inAssembly.TryGetValue(nodes[index].Id, out var called) ? called : null, InPart = operation.Id == Flow.JointFrame ? AssemblyShapes.FramePart(_graph, nodes[index])?.Name : null, Remembers = checks, PlaneKept = Asked, LeftOut = name => Leaves && arguments.GetValueOrDefault(name) is not (null or Graphs.ArgumentList or Graphs.Literal) ? $"Lists.LeftOut({expressions[name]})" : null }.WithFrames(frames));
 
             // A sketch made of one whose points are named takes with it which names were dropped on the way, as the node's value
             // does, for a loft to say. Only in a graph with names and a loft: the rest read as they did.
@@ -2575,6 +2587,7 @@ public static class CSharpExport
         private static (string Code, string Said)? NoAssembly(Shape given, Parameter parameter) => given switch
         {
             { Kind: ValueKind.Placed } when !parameter.TakesPlaced => (Parameter.PlacedNotTaken, parameter.NoPlaced("a part of an assembly")),
+            { Kind: ValueKind.JointFrame } when !parameter.TakesPlaced => (Parameter.FrameNotTaken, parameter.NoFrame("a joint's frame")),
             { Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("an assembly")),
             { Kind: ValueKind.Group, Made.Shape.Kind: ValueKind.Assembly } when !parameter.TakesAssembly => (Parameter.AssemblyNotTaken, parameter.NoAssembly("a group with an assembly in it")),
             _ => null,
@@ -2731,6 +2744,7 @@ public static class CSharpExport
                             {
                                 null => ($"Refused.Throw<object>(\"swarf.no-property\", {StringLiteral($"There is nothing named \"{(step as NameStep)?.Name ?? step.ToString()}\" in the assembly.")})", Shape.Unknown),
                                 { Kind: ValueKind.Placed } => ($"Refused.Throw<ModelShape>(\"{Parameter.PlacedNotTaken}\", \"A part goes only in its assembly.\")", inside),
+                                { Kind: ValueKind.JointFrame } => ($"Refused.Throw<Frame3D>(\"{Parameter.FrameNotTaken}\", \"A joint's frame goes only in its part's assembly.\")", inside),
                                 _ => throw new ExportException(ExportException.Unwritten, $"{where}: it takes a number written inside an assembly that a function gives ({step.ToString()!.TrimStart('.')}), which the exported code can't reach. Put the number before the assembly."),
                             };
                         }
@@ -2775,7 +2789,15 @@ public static class CSharpExport
                     // Kerf's own call after the shape's C# (C9; D4): plate.Edges().ParallelTo(Axis.Z). The shape is kept
                     // beside it, so an operation that takes the selection can write the solid Kerf's call needs.
                     var what = selector.Selects == Selects.Edges ? "edges" : "faces";
-                    var of = Shaped(Value(selector.Of, false, context, nodes, index, where), where);
+                    // Of a part, in a Joint frame: of the shape it places, as that is drawn (Parameter.OfPart).
+                    var (drawn, drawnAt) = (selector.Of, index);
+                    if (nodes[index].Operation == Flow.JointFrame && selector.Of is NodeReference { Node: var held } && nodes.ToList().FindIndex(n => n.Id == held && n.Operation == Flow.Part) is >= 0 and var partAt &&
+                        nodes[partAt].Arguments.GetValueOrDefault("shape") is { } places)
+                    {
+                        (drawn, drawnAt) = (places, partAt);
+                    }
+
+                    var of = Shaped(Value(drawn, false, context, nodes, drawnAt, where), where);
                     if (selector.Steps is not { } steps)
                     {
                         throw new ExportException("swarf.missing-argument", $"{where}: no {what} are chosen yet: pick them, or choose a rule, before exporting.");
@@ -2787,7 +2809,7 @@ public static class CSharpExport
                     foreach (var made in steps.Steps.OfType<MadeByStep>())
                     {
                         if (!Literals.Same(made.Node, selector.Of) &&
-                            !(Reached(made.Node) is { } maker && Reached(selector.Of) is { } of2 && ShapeNode(maker) == ShapeNode(of2)))
+                            !(Reached(made.Node) is { } maker && Reached(drawn) is { } of2 && ShapeNode(maker) == ShapeNode(of2)))
                         {
                             throw new ExportException("swarf.made-by-elsewhere", $"{where}: it selects what one node made of another, later shape, and Swarf can't yet follow " +
                                                       $"what a node made through the steps after it, in the graph or in C#.");
@@ -2991,6 +3013,7 @@ public static class CSharpExport
         // Kerf's own too, of its parts; and one of those, which is a solid or a mesh where it stands (docs/assemblies.md).
         ValueKind.Assembly => "Assembly",
         ValueKind.Placed => "ModelShape",
+        ValueKind.JointFrame => "Frame3D",
         // A value the exporter can't type before it runs: an object, cast to what takes it (Given), never dynamic.
         _ => "object",
     };

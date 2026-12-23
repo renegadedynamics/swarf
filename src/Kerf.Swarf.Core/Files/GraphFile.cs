@@ -743,6 +743,10 @@ public static partial class GraphFile
             }
 
             w.WriteEndArray();
+        }
+
+        if (expect.Places is not null && expect.Types is not [Selection.Expectation.FrameKind])
+        {
             w.WriteNumber("chosen", expect.Chosen);
             // The curve's edges by number, where each begins, and where on them each place is: [which of them, what part of its length].
             w.WritePropertyName("run");
@@ -1819,19 +1823,37 @@ public static partial class GraphFile
         // and never neither (D6).
         if (e.TryGetProperty("places", out _))
         {
-            if (new[] { "elements", "box", "frame" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
+            if (new[] { "elements", "box", "frame" }.Where(name => name != "frame" || types is not [Selection.Expectation.FrameKind]).FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } also)
             {
                 throw new GraphFileException($"{where}: it holds \"places\" and \"{also}\" both: places are what a node's own rule took, the rest what a selector selected.");
             }
 
             var box = Property(e, "shape", where, JsonValueKind.Object);
+            if (types is [Selection.Expectation.FrameKind])
+            {
+                // A Joint frame's: where it was, and which way it pointed; no curve, so nothing of one.
+                if (new[] { "chosen", "run", "corners", "on" }.FirstOrDefault(name => e.TryGetProperty(name, out _)) is { } curve)
+                {
+                    throw new GraphFileException($"{where}: \"{curve}\" is of a curve, and this is a frame.");
+                }
+
+                var held = Property(e, "frame", where, JsonValueKind.Object);
+                Fields(held, $"{where}, its frame", "x", "normal");
+                return new Selection.Expectation(Int(e, "count", where), types)
+                {
+                    Shape = Extent(box, $"{where}, its shape", "mean"),
+                    Mean = Three(box, "mean", $"{where}, its shape"),
+                    Places = PlacesOf(e, where),
+                    FrameX = Three(held, "x", $"{where}, its frame"),
+                    FrameNormal = Three(held, "normal", $"{where}, its frame"),
+                };
+            }
+
             return new Selection.Expectation(Int(e, "count", where), types)
             {
                 Shape = Extent(box, $"{where}, its shape", "mean"),
                 Mean = Three(box, "mean", $"{where}, its shape"),
-                Places = [.. Property(e, "places", where, JsonValueKind.Array).EnumerateArray().Select(p => p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 3
-                    ? p.EnumerateArray().Select(c => Number(c, where)).ToArray()
-                    : throw new GraphFileException($"{where}: \"places\" is a list of places, each three numbers: [[x, y, z], …]."))],
+                Places = PlacesOf(e, where),
                 Chosen = Int(e, "chosen", where),
                 Run = [.. Property(e, "run", where, JsonValueKind.Array).EnumerateArray().Select(n => n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out var whole)
                     ? whole : throw new GraphFileException($"{where}: \"run\" is a list of whole numbers: the curve's edges by number, in order."))],
@@ -1878,6 +1900,11 @@ public static partial class GraphFile
         Fields(frame, $"{where}, its frame", "x", "normal");
         return expect with { FrameX = Three(frame, "x", $"{where}, its frame"), FrameNormal = Three(frame, "normal", $"{where}, its frame") };
     }
+
+    private static double[][] PlacesOf(JsonElement e, string where) =>
+        [.. Property(e, "places", where, JsonValueKind.Array).EnumerateArray().Select(p => p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 3
+            ? p.EnumerateArray().Select(c => Number(c, where)).ToArray()
+            : throw new GraphFileException($"{where}: \"places\" is a list of places, each three numbers: [[x, y, z], …]."))];
 
     // What a selector selected, element by element (D6): each element whole, its type, a point on it, its size, its length
     // or area, and which ways it faces.

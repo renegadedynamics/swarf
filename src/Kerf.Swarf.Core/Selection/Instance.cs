@@ -137,6 +137,10 @@ public static class Instance
                                      ModelShape? shape, ModelShape? of, Cases cases) =>
         Check(() => Selections.Expectation.OfPlaces(kind, places, chosen, others, course, shape, of), cases, kind is "made" or "made-start");
 
+    /// <summary>A frame taken from a part, checked so.</summary>
+    public static void CheckedPlaces(string kind, Kerf.Geometry.Frame3D frame, double[] size, ModelShape shape, Cases cases) =>
+        Check(() => Selections.Expectation.OfFrame(frame, size, shape), cases);
+
     // Something worked out now against what is remembered of it for the instance the code is in; where there was nothing to
     // choose there, it isn't missed that nothing is remembered.
     private static void Check(System.Func<Selections.Expectation> now, Cases cases, bool nothingChosen = false)

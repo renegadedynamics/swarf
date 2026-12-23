@@ -930,12 +930,41 @@ internal static class GraphCheck
             }
         }
 
+        // What a Joint frame was, checked whole: its origin and what that was the middle of, two directions of length 1 square to
+        // each other, and the shape it was on.
+        static void TookFrame(Selection.Expectation expect, string remembered)
+        {
+            if (expect.Count != 1 || expect.Elements is not null || expect.Box is not null || expect.Places is not [var at, var size, var along, var across, var length] ||
+                !Three(at) || !Three(size) || !Three(along) || !Three(across) || !Three(length) || size.Concat(along).Concat(length).Any(x => x < 0))
+            {
+                throw new GraphFileException($"{remembered}: a frame's count is 1, and its \"places\" are five, each three finite numbers: its origin, the size of what that is the middle of, how far the shape's edges spread along each way, and between each two, and their length. A size, a spread along a way and a length are from 0.");
+            }
+
+            if (expect.FrameX is not { } x || expect.FrameNormal is not { } z || !Three(x) || !Three(z) ||
+                Math.Abs(x.Sum(c => c * c) - 1) > 1e-3 || Math.Abs(z.Sum(c => c * c) - 1) > 1e-3 || Math.Abs(x.Zip(z, (a, b) => a * b).Sum()) > 1e-3)
+            {
+                throw new GraphFileException($"{remembered}: its frame is an x and a normal, each a direction of length 1, square to each other.");
+            }
+
+            if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))
+            {
+                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was on (centre, three finite numbers, and size, three from 0) " +
+                                             "and the middle of the shape's edges (mean, three finite numbers).");
+            }
+        }
+
         // What a node's own rule took, checked whole: its kind, its places, and which of them was chosen.
         static void TookPlaces(Selection.Expectation expect, string remembered)
         {
-            if (expect.Types is not [("made" or "open" or "closed" or "meetings") and var kind])
+            if (expect.Types is not [("made" or "open" or "closed" or "meetings" or Selection.Expectation.FrameKind) and var kind])
             {
-                throw new GraphFileException($"{remembered}: its one type is \"made\", \"open\", \"closed\" or \"meetings\".");
+                throw new GraphFileException($"{remembered}: its one type is \"made\", \"open\", \"closed\", \"meetings\" or \"frame\".");
+            }
+
+            if (kind == Selection.Expectation.FrameKind)
+            {
+                TookFrame(expect, remembered);
+                return;
             }
 
             if (expect.Elements is not null || expect.Box is not null || expect.FrameX is not null || expect.FrameNormal is not null)
