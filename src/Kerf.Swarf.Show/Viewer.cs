@@ -138,7 +138,7 @@ internal sealed class ShowClient
     // the viewer keeps those by name, so two of one name are told apart by a number. Anything else is one body.
     private static void Parts(string name, IShape shape, List<(string Name, IShape Shape)> into)
     {
-        if (shape is not Assembly { Children: { Count: > 0 } children })
+        if (shape is not Assembly { Children: { Count: > 0 } children } assembly)
         {
             into.Add((name, shape));
             return;
@@ -154,7 +154,8 @@ internal sealed class ShowClient
                 called = $"{own} {n}";
             }
 
-            Parts($"{name} / {called}", children[i], into);
+            // A child's own place is in the assembly's axes, so the assembly's moves it too, and so on down.
+            Parts($"{name} / {called}", assembly.Shape.Placement * children[i], into);
         }
     }
 
