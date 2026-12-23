@@ -668,7 +668,7 @@ public static class MeshMeeting
 
     private static Met Judged(double low, double drawn, double most, double least, FitMesh? inner, FitMesh curved) =>
         drawn <= least ? new Met(curved.Off is null ? Meets.Apart : Meets.TooNear, Of: curved)
-        : low <= least ? new Met(Meets.TooNear, Of: curved) : new Met(inner is null ? Meets.Overlap : Meets.Inside, Of: inner, Volume: drawn, About: most - low > 1e-3 * drawn);
+        : low <= least ? new Met(Meets.TooNear, Of: curved) : new Met(inner is null ? Meets.Overlap : Meets.Inside, Of: inner, Volume: drawn, About: most - low > 1e-6 * drawn);
 
     private static bool Curved(FitMesh mesh) => mesh.Off is { } off && off.Any(o => o > 0);
 
