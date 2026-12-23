@@ -228,7 +228,8 @@ public static class McpTools
           @lid.body), and offset, axis and angle for where it goes: turned first, about an axis through the origin, then
           offset. One shape in several places is several parts of it, never copies made with Move. Name each part: the
           name is what a STEP, a 3MF and a glTF carry. The assembly is several parts, not a solid: change the shapes
-          before it, never the assembly or a part; run `fit_check` to see whether the parts clash.
+          before it, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a step
+          added there must say its shape. Run `fit_check` to see whether the parts clash.
         - Names belong to their group: each part can have its own body, and the finished lid is @lid.body. Inside a
           group, @body is that group's own; outside, a name inside a group is reached only through the group
           (@lid.body), and a node to change is addressed the same way (lid.body). A node uses only nodes before it, in its

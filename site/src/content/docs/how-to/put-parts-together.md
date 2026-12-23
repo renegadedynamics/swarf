@@ -21,7 +21,10 @@ so when the shape changes, every part of it does.
    about its **Axis** through the assembly's origin, and then offset. With neither, it is where it was drawn, so parts
    designed in place need nothing.
 
-Both take [expressions](/swarf/tutorials/make-it-parametric/), so a lid whose Angle is `-inputs.lid_angle` opens as you change that number.
+Another shape later? With the assembly selected, or nothing, add it as usual: it goes just above the assembly, ready for
+a part to place.
+
+Both the Offset and the Angle take [expressions](/swarf/tutorials/make-it-parametric/), so a lid whose Angle is `-inputs.lid_angle` opens as you change that number.
 
 To see one, open **Example: a hinged box, put together as an assembly** from the palette and change **lid_angle** in its
 inputs.
@@ -34,8 +37,9 @@ inputs.
   the others out from it. It is the first, unless another's **Grounded** is on. Suppress the grounded part and the row
   says nothing is grounded, and why.
 - **Work on a part's face or edge and the shape itself changes.** Pick an edge of `pin 1` and add a Fillet: it goes on
-  `hinge pin`, so `pin 2` has it too. The panel says so before you do it. Where a shape comes from a loop, a list or a
-  function there is no one step to add to, and Swarf says that instead of guessing.
+  `hinge pin`, so `pin 2` has it too. The panel says so before you do it. The same goes for anything you add
+  with a part selected. Where a shape comes from a loop, a list or a function there is no one step to add to, and Swarf
+  says that instead of guessing.
 - **Volume** is the parts' volumes added up. Parts that pass through each other are counted twice, and the inspector says
   clashes aren't checked: run [**Check fit**](/swarf/how-to/check-that-parts-fit/) to find them. It names each part.
 
@@ -54,11 +58,13 @@ inputs.
 ## If it goes wrong
 
 - **"It places base as it was before a later step, … , changed it":** a step after the one the part names has changed the
-  shape. Give the part's Shape the later step. If you mean both, place both, each in a part, and nothing is said.
+  shape. After an If or a loop it says "which may change it". Give the part's Shape the later step. If you mean both, place both, each in a part, and nothing is said.
 - **"… are both hinge pin in the same place, so they look like one part":** one was added and not yet moved.
 - **"Its parts … each say they are the grounded one":** only one can stay still. Turn Grounded off on the others.
 - **"… isn't a colour":** a custom colour is `#` and six figures, as `#d94a4a`.
-- **An Assembly isn't a solid,** so a Fillet, a Cut or a Move of one is refused. Work on the shapes, and move the parts. An
+- **"Nothing was added: Fillet works on a shape, and box is an assembly":** an Assembly isn't a solid, so a Fillet, a Cut
+  or a Move of one is refused. Select one of its parts, or the shape itself, and add it there; to move a part, set its
+  Offset. An
   assembly can't go inside another yet, nor a sketch or a surface be a part.
 
 There are no joints yet: a part stays where its Offset and Angle put it, and doesn't follow another part unless they
