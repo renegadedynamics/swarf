@@ -272,6 +272,25 @@ public sealed class StepBesideSolidsTests
         }
     }
 
+    // With nothing else in the list they are refused, for what they are: "empty" was untrue.
+    [Theory]
+    [InlineData("holes", "2 points and nothing else")]
+    [InlineData("holes blank", "2 points and nothing else")]
+    [InlineData("blank", "empty")]
+    public async Task A_list_of_points_alone_is_refused_as_points(string items, string said)
+    {
+        var state = await Listed(items);
+        foreach (var format in Exact)
+        {
+            var refused = Assert.Throws<ShapeExportException>(() => Exports.Write(state, format, cancellationToken: Token));
+            Assert.Contains(said, refused.Message, StringComparison.Ordinal);
+            Assert.Equal(said == "empty", refused.Message.Contains("empty", StringComparison.Ordinal));
+        }
+
+        var mesh = Assert.Throws<ShapeExportException>(() => Exports.Write(state, ShapeFormat.Stl, cancellationToken: Token));
+        Assert.Equal(said != "empty", mesh.Message.Contains(said, StringComparison.Ordinal));
+    }
+
     // Points in a sketch that has a face too: Kerf's STEP loses one that is in a compound within another beside a solid, and says
     // nothing (Kerf request 131), so each is looked for by its place.
     [Theory]

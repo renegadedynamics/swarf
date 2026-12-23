@@ -419,6 +419,11 @@ public static class ShapeExport
                 throw NeedsHidden(target, format);
             }
 
+            if (target.Surfaces.Count == 0 && PointsAlone(shape, what, format) is { } points)
+            {
+                throw points;
+            }
+
             if (target.Surfaces.Count > 0 && target.Flat.Count > 0)
             {
                 throw NoSolid(target, format);
@@ -470,6 +475,12 @@ public static class ShapeExport
         var notes = new List<Notice>(target.Notes);
         if (IsExact(format) && target.Surfaces.Count == 0 && (shape.IsEmpty || shape.Edges().Count == 0))
         {
+            // Points alone are something drawn, so never called empty.
+            if (PointsAlone(shape, what, format) is { } points)
+            {
+                throw points;
+            }
+
             throw new ShapeExportException($"{what} is empty: there is nothing in it to write.", "swarf.export-nothing")
             {
                 Try = "Draw something in the sketch first, or export another node.",
@@ -576,6 +587,16 @@ public static class ShapeExport
         var data = Written(format, meshes, target.Assembly, settings, notes, cancellationToken);
         return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
     }
+
+    // The refusal of a shape that is points and nothing else, as a sketch of hole centres is; null for any other.
+    private static ShapeExportException? PointsAlone(ModelShape shape, string what, ShapeFormat format) =>
+        shape.IsEmpty || shape.Edges().Count > 0 || shape.Vertices().Count is not (> 0 and var points) ? null
+        : new ShapeExportException(
+            $"{what} is {(points == 1 ? "a point" : $"{points} points")} and nothing else, with no line, face or solid; {TypeName(format)} needs {(IsExact(format) ? "a solid, or a sketch with a line or a shape in it" : "a solid")}.",
+            IsExact(format) ? "swarf.export-nothing" : "swarf.export-not-a-solid")
+        {
+            Try = "Points say where holes and copies go: export the solid they are used on" + (IsExact(format) ? ", or put them in a list with one, and the file holds both." : "."),
+        };
 
     // A STEP of a shape, by Kerf's writer.
     private static ShapeFile Stepped(ExportTarget target, ModelShape written, List<Notice> notes, CancellationToken cancellationToken)

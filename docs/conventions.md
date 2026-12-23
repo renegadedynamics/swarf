@@ -5866,7 +5866,8 @@ the choices are there for those who want them.
   body written, and, on the graph open in Swarf, says that the bodies the maker has hidden are written too. Every
   refusal there has a code: a node that isn't there (`swarf.export-no-such-node`), no `--out` (`swarf.export-no-out`), a
   format that isn't one (`swarf.export-unknown-format`), a face that isn't a number from 0 (`swarf.export-no-such-face`),
-  an empty sketch as STEP (`swarf.export-nothing`). A name of nothing but spaces is no name. No coordinate in a 3MF is
+  an empty sketch as STEP (`swarf.export-nothing`). *Changed* (*proposed*, 23 December 2026): a list of points alone is
+  refused by the same code, as points and not as empty. A name of nothing but spaces is no name. No coordinate in a 3MF is
   written with an exponent (Kerf's writer, from 0.10.0-offline.3: its numbers the shortest that read back the same).
   *Changed* (24 November 2026): one within a millionth of a millimetre of nothing was written 0 by Swarf's own writer; Kerf
   writes the number it is, in full, which reads back as itself, and no kept file depends on it;
