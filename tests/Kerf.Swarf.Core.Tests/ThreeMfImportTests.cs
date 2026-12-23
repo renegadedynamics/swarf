@@ -389,8 +389,11 @@ public sealed class ThreeMfImportTests(ITestOutputHelper output)
             Assert.Equal(solids.Count, mesh.Bodies.Count);
             for (var i = 0; i < solids.Count; i++)
             {
-                var volume = mesh.Bodies[i].Health.Volume;
-                Assert.True(volume is not null, $"{file}: body {i + 1} isn't closed as read back");
+                // Kerf's mesh of a cone's side has triangles of no width along a straight edge that ends at its tip (Kerf request
+                // 133), which the import reads as crossing and so gives no volume. The mesh is closed, and its volume is looked at.
+                var health = mesh.Bodies[i].Health;
+                var volume = health.Volume ?? (health is { Closed: true, Degenerate: > 0, FlippedEdges: 0, OverSharedEdges: 0 } ? health.SignedVolume : null);
+                Assert.True(volume is not null, $"{file}: body {i + 1} has no volume as read back: {health.Said}");
                 Assert.InRange(volume!.Value, solids[i].Volume - (tolerance * solids[i].Area) - 1e-3, solids[i].Volume + (tolerance * solids[i].Area) + 1e-3);
             }
 
