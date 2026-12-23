@@ -9,7 +9,7 @@
 // The site is assembled in the multithreaded wwwroot. The policy allows scripts from the site only, so the inline
 // import map the .NET SDK writes into each index.html is allowed by its hash; a build without one is an error, as the
 // app wouldn't start under the policy.
-import { readFile, writeFile, copyFile, cp, mkdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, copyFile, cp, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,4 +59,18 @@ const config = (await readFile(join(web, 'staticwebapp.config.json'), 'utf8')).r
 if (config.includes('%')) throw new Error('staticwebapp.config.json has a placeholder left over.');
 JSON.parse(config); // still valid JSON
 await writeFile(join(root, 'staticwebapp.config.json'), config);
-console.log(`site assembled in ${root}${basic ? ', with /basic/' : ''}; ${hashes.length} import map hash(es) in the policy`);
+
+// What the site doesn't need, and its size. Static Web Apps' Free plan refuses a site over 250 MB, and says so only as it
+// deploys (v0.12.0-rc.1: 413 MB). The build's gzip copies go, as every browser that can run Swarf takes the Brotli
+// ones, and so do the source maps. A site still too big fails here, by name, before anything is sent.
+const limit = 250 * 1024 * 1024;
+let total = 0;
+for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+  if (!entry.isFile()) continue;
+  const file = join(entry.parentPath, entry.name);
+  if (/\.gz$|\.map(\.br)?$/.test(entry.name)) await rm(file);
+  else total += (await stat(file)).size;
+}
+const mb = bytes => (bytes / 1024 / 1024).toFixed(0);
+if (total > limit) throw new Error(`The site is ${mb(total)} MB, over the ${mb(limit)} MB that Static Web Apps' Free plan takes (docs/web-app.md).`);
+console.log(`site assembled in ${root}${basic ? ', with /basic/' : ''}; ${hashes.length} import map hash(es) in the policy; ${mb(total)} MB of the ${mb(limit)} MB allowed`);

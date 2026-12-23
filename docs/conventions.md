@@ -148,7 +148,9 @@ proved** (CI's "Rebuilt with a changed Kerf" follows the README: Kerf packed at 
 the web app's build published AOT against it, checked and started). The desktop keeps Kerf's assemblies as separate
 files. Local builds and pull requests stay interpreted (quicker to build); CI builds AOT on `main` and the release
 branches, and every deploy. It was: the browser ships only as the interpreted build, in which Kerf's assemblies stay
-separate files, until the owner decides on AOT (if and when it runs). The text as first proposed follows. This matches
+separate files, until the owner decides on AOT (if and when it runs). *Changed* (owner, 23 December 2026): `/basic/` ships interpreted again, as two
+builds compiled ahead of time are over the web host's 250 MB ([web-app.md](web-app.md), "Risks"); it works out models four to
+five times more slowly, for the few browsers that can't run the full one. The text as first proposed follows. This matches
 Kerf.Modeling. Note that Kerf.Kernel is LGPL 2.1 with Open
 CASCADE's exception, which allows linking provided users can replace the library. On the desktop, Kerf's assemblies are
 separate files, so that holds. In the browser, ahead-of-time (AOT) compilation merges everything into one WebAssembly
