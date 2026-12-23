@@ -219,6 +219,6 @@ public static partial class BuiltIn
     {
         VectorValue v => v.ToVector(),
         EdgesValue e => e.Edges,
-        var other => throw new ArgumentException($"A curve starts at a point or where edges meet, not {other.Summary}."),
+        var other => throw new ArgumentException($"A curve starts at a point or where edges meet, not {other.Worded}."),
     };
 }

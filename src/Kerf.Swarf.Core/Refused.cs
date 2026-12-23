@@ -7,13 +7,18 @@ namespace Kerf.Swarf.Core;
 // <exported>
 /// <summary>What Swarf refuses, thrown where its node would fail (C9): the code Swarf shows, what is wrong, and what to
 /// try, as the node says them.</summary>
-public sealed class Refused(string code, string said, string tryThis = "") : System.Exception(code + ": " + said)
+public sealed class Refused(string code, string said, string tryThis = "") : System.Exception(code + ": " + /*<*/Values.InWords.Plain(/*>*/said/*<*/)/*>*/)
 {
     public string Code { get; } = code;
 
-    public string Said { get; } = said;
+    public string Said { get; } = /*<*/Values.InWords.Plain(/*>*/said/*<*/)/*>*/;
 
-    public string Try { get; } = tryThis;
+    public string Try { get; } = /*<*/Values.InWords.Plain(/*>*/tryThis/*<*/)/*>*/;
+    // <not-exported>
+
+    /// <summary>What it says and what to try as given, each length in them carried as a value (InWords): for its node's error.</summary>
+    public (string Said, string Try) Carrying { get; } = (Values.InWords.Checked(said), Values.InWords.Checked(tryThis));
+    // </not-exported>
 
     /// <summary>Kerf's own words, where Kerf refused it: shown under Swarf's, never in their place.</summary>
     public string? Detail { get; init; }
@@ -522,7 +527,7 @@ public sealed class KerfFaulted(string tried, System.Collections.Generic.IReadOn
     /// <summary>The figure asked's own failure as Swarf refuses it, with the notice and the fault after it, where a step
     /// after it met the fault; where the figure asked did, the fault itself, as nothing shows the figure was at fault.</summary>
     public System.Exception After(Refused own) => Asked ? this
-        : new Refused(own.Code, own.Said, own.Try) { Detail = own.Detail, Diagnostics = [.. own.Diagnostics, Notice, .. Faults] };
+        : new Refused(own.Code, own./*<*/Carrying./*>*/Said, own./*<*/Carrying./*>*/Try) { Detail = own.Detail, Diagnostics = [.. own.Diagnostics, Notice, .. Faults] };
 }
 
 /// <summary>Something Swarf would warn of: its code and its words, as Swarf shows them. The code goes on, as Swarf does.</summary>
@@ -575,7 +580,7 @@ public static class Warned
         {
             lock (kept)
             {
-                kept.Add(new Warning(code, said));
+                kept.Add(new Warning(code, /*<*/Values.InWords.Plain(/*>*/said/*<*/)/*>*/));
             }
         }
     }

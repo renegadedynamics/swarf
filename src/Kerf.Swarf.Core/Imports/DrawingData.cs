@@ -886,7 +886,7 @@ public static partial class DrawingSketch
         if (gaps.Count > 0)
         {
             warnings.Add(new Notice("swarf.import-drawing-nearly-closed",
-                Invariant($"{(gaps.Count == 1 ? "A path" : $"{gaps.Count} paths")} of {name} almost close{(gaps.Count == 1 ? "s" : "")}, with a gap of {gaps.Max():0.######} mm{(gaps.Count == 1 ? "" : " at most")}, and {(gaps.Count == 1 ? "is" : "are")} left open, so {(gaps.Count == 1 ? "it makes" : "they make")} no face."))
+                Invariant($"{(gaps.Count == 1 ? "A path" : $"{gaps.Count} paths")} of {name} almost close{(gaps.Count == 1 ? "s" : "")}, with a gap of {InWords.Figure(gaps.Max(), Invariant($"{gaps.Max():0.######}"))} mm{(gaps.Count == 1 ? "" : " at most")}, and {(gaps.Count == 1 ? "is" : "are")} left open, so {(gaps.Count == 1 ? "it makes" : "they make")} no face."))
             {
                 Try = "Close the path in the program that made it, or join its ends in a sketch.",
             });
@@ -1534,7 +1534,7 @@ public static partial class DrawingSketch
         if (overlapping > 0)
         {
             warnings.Add(new Notice("swarf.import-drawing-faces-overlap",
-                $"{overlapping} faces of {name} overlap one another: {N(overlap)} mm² is inside two faces at once, so an extrusion of them gives solids that overlap.")
+                $"{overlapping} faces of {name} overlap one another: {InWords.Figure(overlap, N(overlap))} mm² is inside two faces at once, so an extrusion of them gives solids that overlap.")
             {
                 Try = "Check the drawing in the program that made it: shapes drawn over each other are better united there.",
             });
@@ -1694,7 +1694,7 @@ public static partial class DrawingSketch
         var (_, plan, made) = Built(drawing, "the drawing", default, facesFrom);
         if (plan.Problem is { } problem)
         {
-            throw new Export.ExportException(problem.Code, problem.Message);
+            throw new Export.ExportException(problem.Code, problem.Carrying.Message);
         }
 
         var code = new System.Text.StringBuilder("new Sketch(new Shape[] {");

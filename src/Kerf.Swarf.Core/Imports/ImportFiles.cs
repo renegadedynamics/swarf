@@ -551,11 +551,18 @@ public static class ImportFiles
 }
 
 /// <summary>Why a file couldn't be brought in, in Swarf's words, with a code and what to try (D17).</summary>
-public sealed class ImportException(string code, string message, string? tryThis) : Exception(message)
+public sealed class ImportException(string code, string message, string? tryThis) : Exception(Values.InWords.Plain(message))
 {
     public string Code { get; } = code;
 
-    public string? Try { get; } = tryThis;
+    public string? Try { get; } = Values.InWords.Plain(tryThis);
+
+    /// <summary>The message and what to try as given, each length in them carried as a value (<see cref="Values.InWords"/>).</summary>
+    public (string Words, string? Try) Carrying => (message, tryThis);
+
+    /// <summary>The same with its words in a document's unit.</summary>
+    public ImportException In(Values.NumberUnit unit) => unit == Values.NumberUnit.Millimetre ? this :
+        new(Code, Values.InWords.In(message, unit), Values.InWords.In(tryThis, unit)) { Detail = Values.InWords.Kerfs(Detail, unit) };
 
     /// <summary>Swarf's own words for why (the message: never a parser's, which no import passes on).</summary>
     public string Words => Message;

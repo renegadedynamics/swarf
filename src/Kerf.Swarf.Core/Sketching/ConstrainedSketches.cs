@@ -74,10 +74,10 @@ public static class ConstrainedSketches
             // had them, and what was met on the way before it stopped. What the failure carries is only for the view.
             var shown = solved.TryGetInvalid(out var carried) ? carried : null;
             // Following's own words (SketchFollow), Swarf's; Kerf's are its detail.
-            var words = unfinished.Message;
+            var words = unfinished.Carrying.Message;
             return new(new ErrorValue(unfinished.Code, words)
             {
-                Try = unfinished.Try, Detail = unfinished.Detail, Where = unfinished.Where, Warnings = [.. said],
+                Try = unfinished.Carrying.Try, Detail = unfinished.Detail, Where = unfinished.Where, Warnings = [.. said],
             }, shown, Failed: true);
         }
 
@@ -144,7 +144,7 @@ public static class ConstrainedSketches
                 }
                 catch (Refused nested)
                 {
-                    return new(new ErrorValue(nested.Code, nested.Said) { Try = nested.Try }, solution);
+                    return new(new ErrorValue(nested.Code, nested.Carrying.Said) { Try = nested.Carrying.Try }, solution);
                 }
             }
 
@@ -220,8 +220,8 @@ public static class ConstrainedSketches
             }
             catch (Refused refused)
             {
-                return new(new ErrorValue(refused.Code, refused.Said) { Try = refused.Try, Warnings = made.Warnings }, solution,
-                    Refused: new SketchInput.Refusal(item.Node, refused.Said) { Code = refused.Code });
+                return new(new ErrorValue(refused.Code, refused.Carrying.Said) { Try = refused.Carrying.Try, Warnings = made.Warnings }, solution,
+                    Refused: new SketchInput.Refusal(item.Node, refused.Carrying.Said) { Code = refused.Code });
             }
         }
 
@@ -352,7 +352,7 @@ public static class ConstrainedSketches
     /// </summary>
     public static Notice Nearness(Kerf.Diagnostic issue)
     {
-        static string Mm(double x) => $"{x.ToString(x < 0.01 ? "0.######" : "0.###", System.Globalization.CultureInfo.InvariantCulture)} mm";
+        static string Mm(double x) => $"{InWords.Figure(x, x.ToString(x < 0.01 ? "0.######" : "0.###", System.Globalization.CultureInfo.InvariantCulture), 3)} mm";
         var within = issue.TryGetValue(SketchValues.Within, out var w) ? w : SketchFollow.Distinct;
         var apart = issue.TryGetValue(SketchValues.Apart, out var a) ? a : (double?)null;
         var found = issue.TryGetValue(SketchValues.Found, out var f) && f == 1;

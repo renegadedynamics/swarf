@@ -227,6 +227,12 @@ readonly partial struct Boxed
     /// <summary>Where the box was measured, that in Swarf's words, saying how closely (<see cref="Boxes.MeasuredWords"/>);
     /// empty otherwise.</summary>
     public string Noted => IsMeasured ? $"{Boxes.MeasuredWords} {Tolerance.ToString("G3", System.Globalization.CultureInfo.InvariantCulture)} mm on each side" : "";
+    // <not-exported>
+
+    /// <summary>The same with its length written by <paramref name="length"/>, from its millimetres and how it reads in them.</summary>
+    public string NotedAs(System.Func<double, string, string> length) =>
+        IsMeasured ? $"{Boxes.MeasuredWords} {length(Tolerance, Tolerance.ToString("G3", System.Globalization.CultureInfo.InvariantCulture))} mm on each side" : "";
+    // </not-exported>
 
     // The box as a figure: a measured one's note carried to whatever node or surface reads it, through the same keeping as
     // Kerf's warnings on a result (Warned.KeepOnce: the node's value, or the surface's taking, says it once in Swarf's

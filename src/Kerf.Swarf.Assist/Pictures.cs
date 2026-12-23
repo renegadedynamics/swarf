@@ -24,8 +24,9 @@ public static class Pictures
     /// should know of it: where Kerf can't bound the shape (C32), that it was drawn by its edges' extent and why. A shape
     /// that can't be drawn at all is an <see cref="AssistException"/> with the reason.
     /// </summary>
-    public static Drawing Draw(ModelShape shape, string view = "iso", int width = 800, int height = 600, IReadOnlyCollection<int>? marked = null)
+    public static Drawing Draw(ModelShape shape, string view = "iso", int width = 800, int height = 600, IReadOnlyCollection<int>? marked = null, NumberUnit? length = null)
     {
+        var unit = length ?? NumberUnit.Millimetre;
         var camera = view.ToLowerInvariant() switch
         {
             "iso" or "isometric" => Camera.Isometric,
@@ -49,14 +50,14 @@ public static class Pictures
             // Kerf's refusal of the box (an approximation it wouldn't keep, say) in its words; a bug in Kerf said as Kerf's
             // (C10), with a report asked for.
             throw new AssistException(threw == Core.KerfThrew.Bug
-                ? $"Swarf can't draw the result: Kerf met a fault of its own, a bug in Kerf, not a problem with the model. Please report it. ({Core.KerfFaults.Fault}: {e.Message})"
-                : $"Swarf can't draw the result: {e.Message}");
+                ? $"Swarf can't draw the result: Kerf met a fault of its own, a bug in Kerf, not a problem with the model. Please report it. ({Core.KerfFaults.Fault}: {InWords.Kerfs(e.Message, unit)})"
+                : $"Swarf can't draw the result: {InWords.Kerfs(e.Message, unit)}");
         }
 
         var mesh = s.Mesh(options);
         if (!mesh.TryGetValue(out var m))
         {
-            throw new AssistException($"Kerf couldn't mesh the result to draw it. Kerf: {mesh.Error!.Message}");
+            throw new AssistException($"Kerf couldn't mesh the result to draw it. Kerf: {InWords.Kerfs(mesh.Error!.Message, unit)}");
         }
 
         var item = new SceneItem(m, Face);
@@ -74,14 +75,14 @@ public static class Pictures
         var image = Renderer.Render(new Kerf.Drawing.Scene(item), camera, new RenderOptions { Width = width, Height = height });
         if (!image.TryGetValue(out var picture))
         {
-            throw new AssistException($"Kerf couldn't draw the result. Kerf: {image.Error!.Message}");
+            throw new AssistException($"Kerf couldn't draw the result. Kerf: {InWords.Kerfs(image.Error!.Message, unit)}");
         }
 
         using var stream = new MemoryStream();
         var written = Kerf.Drawing.Png.Write(picture, stream);
         if (written.IsFailure)
         {
-            throw new AssistException($"Kerf couldn't write the picture. Kerf: {written.Error!.Message}");
+            throw new AssistException($"Kerf couldn't write the picture. Kerf: {InWords.Kerfs(written.Error!.Message, unit)}");
         }
 
         return new Drawing(stream.ToArray(), (known ? null : Unbounded, Sided(shape)) switch

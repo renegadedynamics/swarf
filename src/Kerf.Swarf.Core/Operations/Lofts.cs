@@ -209,7 +209,7 @@ public static class Lofts
         }
         catch (Refused refused)
         {
-            throw new Refused(refused.Code, $"{what} isn't one curve to follow. {refused.Said}", refused.Try);
+            throw new Refused(refused.Code, $"{what} isn't one curve to follow. {refused./*<*/Carrying./*>*/Said}", refused./*<*/Carrying./*>*/Try);
         }
     }
 
@@ -802,7 +802,7 @@ public static class Lofts
         static string One(double x)
         {
             var r = System.Math.Round(x, 4);
-            return (r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+            return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 4)/*>*/;
         }
 
         return $"({One(p.X)}, {One(p.Y)}, {One(p.Z)}) mm";

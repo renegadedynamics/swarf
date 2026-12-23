@@ -331,11 +331,11 @@ public static partial class BuiltIn
             [
                 .. result.Warnings,
                 new Notice(ThroughOneSide,
-                    $"The target has material on both sides of the sketch: Through went the way the sketch faces, {NumberValue.Format(Math.Round(deep, 3))} mm, " +
-                    $"and left the other side, {NumberValue.Format(Math.Round(behind, 3))} mm deep, as it was.")
+                    $"The target has material on both sides of the sketch: Through went the way the sketch faces, {InWords.Figure(deep, NumberValue.Format(Math.Round(deep, 3)), 3)} mm, " +
+                    $"and left the other side, {InWords.Figure(behind, NumberValue.Format(Math.Round(behind, 3)), 3)} mm deep, as it was.")
                 {
-                    Try = $"To go the other way instead, choose One way with a Distance of {NumberValue.Format(Math.Ceiling(behind + 1))} mm (a cut goes into the material); " +
-                          $"to go both ways, choose Symmetric with a Distance of {NumberValue.Format(2 * Math.Ceiling(Math.Max(deep, behind) + 1))} mm.",
+                    Try = $"To go the other way instead, choose One way with a Distance of {InWords.Figure(Math.Ceiling(behind + 1), NumberValue.Format(Math.Ceiling(behind + 1)))} mm (a cut goes into the material); " +
+                          $"to go both ways, choose Symmetric with a Distance of {InWords.Figure(2 * Math.Ceiling(Math.Max(deep, behind) + 1), NumberValue.Format(2 * Math.Ceiling(Math.Max(deep, behind) + 1)))} mm.",
                 },
             ],
         };

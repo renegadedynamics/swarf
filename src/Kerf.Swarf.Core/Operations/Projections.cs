@@ -641,6 +641,6 @@ public static class Projections
     private static Edge? Straight(Point3D a, Point3D b) =>
         Apart(a, b) <= Near ? null : Warned.Value(global::Kerf.Construction.ShapeFactory.Line(Down(a), Down(b)));
 
-    private static string Figure(double x) => (System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+    private static string Figure(double x) => /*<*/Values.InWords.Figure(x, /*>*/(System.Math.Round(x, 3) + 0.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 3)/*>*/;
     // </exported>
 }

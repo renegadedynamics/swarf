@@ -319,7 +319,17 @@ public static class Program
         {
             await workspace.Settle().ConfigureAwait(false);
             var stem = Path.GetFileNameWithoutExtension(output);
-            await File.WriteAllTextAsync(output, Suppressing.CSharp(workspace.State, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
+            string code;
+            try
+            {
+                code = Suppressing.CSharp(workspace.State, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry);
+            }
+            catch (ExportException e)
+            {
+                throw new ExportException(e.Code, e.In(workspace.State.Graph.Settings.Length)); // its lengths in the document's unit
+            }
+
+            await File.WriteAllTextAsync(output, code).ConfigureAwait(false);
             return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "") +
                    (Core.Operations.BuiltIn.FilesNamed(workspace.State.Graph) is { } files ? $"\nWARNING {files} (swarf.export-reads-files)" : "");
         }

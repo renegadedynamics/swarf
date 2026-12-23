@@ -320,12 +320,13 @@ public static class Problems
             return;
         }
 
-        var unshown = s.Selections.Where(k => k.Key.Way is { } way && s.ShownWay(k.Key.Node) != way)
+        var selections = s.Selections.Select(k => KeyValuePair.Create(k.Key, InWords.In(k.Value, s.Graph.Settings.Length))).ToList();
+        var unshown = selections.Where(k => k.Key.Way is { } way && s.ShownWay(k.Key.Node) != way)
             .SelectMany(k => k.Value.Warnings.Where(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.CasesFull && !w.IsCarried).Select(w => (k.Key, Warning: w)))
             .GroupBy(x => (x.Key.Node, x.Warning.Code, Rule: x.Key.Path == SelectorPlace.Taken)).ToList();
         // What a node's own rule took and what its selectors selected are two things to say, in one code: a line of the one says
         // nothing of the other, so each has its own.
-        bool OfRule(Problem p) => s.Selections.Any(k => k.Key.Node == (p.From ?? p.Node) && k.Key.Path == SelectorPlace.Taken &&
+        bool OfRule(Problem p) => selections.Any(k => k.Key.Node == (p.From ?? p.Node) && k.Key.Path == SelectorPlace.Taken &&
                                                         k.Value.Warnings.Any(w => w.Code == (p.OwnCode ?? p.Code) && (p.Own ?? p.Message).StartsWith(w.Message, StringComparison.Ordinal)));
         foreach (var group in unshown)
         {

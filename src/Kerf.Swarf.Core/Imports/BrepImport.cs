@@ -52,5 +52,7 @@ public static class BrepImport
     }
 
     private static string? Size(Boxed box) =>
-        box.TryGet(out var b) ? Invariant($"{b.Maximum.X - b.Minimum.X:0.###} × {b.Maximum.Y - b.Minimum.Y:0.###} × {b.Maximum.Z - b.Minimum.Z:0.###} mm") : null;
+        box.TryGet(out var b) ? $"{L(b.Maximum.X - b.Minimum.X)} × {L(b.Maximum.Y - b.Minimum.Y)} × {L(b.Maximum.Z - b.Minimum.Z)} mm" : null;
+
+    private static string L(double mm) => InWords.Figure(mm, Invariant($"{mm:0.###}"));
 }

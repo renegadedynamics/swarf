@@ -763,7 +763,7 @@ public static partial class SketchNodes
         "edges a sketch has, by name, but can't make one.";
 
     private static string Refused(string where) =>
-        $"{where}: this document isn't in millimetres, so a length needs its unit: write it, as (40 mm, 0 mm) or 1.5 in.";
+        $"{where}: this document isn't in millimetres, so a length needs its unit: write it, as {Core.Values.InWords.AsTyped("(40 mm, 0 mm)")} or 1.5 in.";
 
     private static (Node? Node, string? Problem) Convert(Drawing.Line line, Reading read)
     {
@@ -993,7 +993,7 @@ public static partial class SketchNodes
             }
             else
             {
-                return (null, Where($"there's no number called {value} that the sketch can see: give a value (40 mm), a dimension named before it, " +
+                return (null, Where($"there's no number called {value} that the sketch can see: give a value ({Core.Values.InWords.AsTyped("40 mm")}), a dimension named before it, " +
                                     "a Number in the sketch, or one above it."));
             }
         }
@@ -1400,7 +1400,7 @@ public static partial class SketchNodes
                 parts[node.Id] = node.Id == at ? error with { Cause = error.Cause ?? at } : ErrorValue.NotRun("the sketch's " + code, error, at);
             }
 
-            return new Solved(error with { Message = $"{Opening(sketch, at)}: {error.Message}{more}", Cause = error.IsNotRun ? error.Cause : null }, parts);
+            return new Solved(error with { Message = $"{Opening(sketch, at)}: {error.Carrying.Message}{more}", Cause = error.IsNotRun ? error.Cause : null }, parts);
         }
 
         // Every dimension whose value failed is named, in the sketch's order, not only the first (a delete that took a
@@ -1412,7 +1412,7 @@ public static partial class SketchNodes
         if (bad.Count > 0)
         {
             var others = bad.Skip(1).Where(b => !b.Failure.IsNotRun).ToList();
-            var more = string.Concat(others.Take(MoreNamed).Select(o => $" {Opening(sketch, o.Id)}: {o.Failure.Message}")) +
+            var more = string.Concat(others.Take(MoreNamed).Select(o => $" {Opening(sketch, o.Id)}: {o.Failure.Carrying.Message}")) +
                        (others.Count > MoreNamed ? $" And {others.Count - MoreNamed} more of its dimensions can't be worked out." : "");
             return Failed(bad[0].Id, bad[0].Failure, "dimensions", more.Length == 0 ? null : more);
         }
@@ -1459,18 +1459,18 @@ public static partial class SketchNodes
 
             // The model edge's own error (Swarf's words, ModelEdges.Project's or the selector's; Kerf's are its detail),
             // said as a warning, with why it stops nothing.
-            var told = error with { Message = $"{error.Message} Nothing in the sketch is held to it, so the sketch is worked out without it." };
-            var words = told.Message;
+            var told = error with { Message = $"{error.Carrying.Message} Nothing in the sketch is held to it, so the sketch is worked out without it." };
+            var (words, tryThis) = told.Carrying;
             parts[edge.Id] = new GroupValue(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal))
             {
-                Warnings = Raised(edge, [new Notice(told.Code, words) { Try = told.Try, Where = told.Where, Detail = told.Detail }]),
+                Warnings = Raised(edge, [new Notice(told.Code, words) { Try = tryThis, Where = told.Where, Detail = told.Detail }]),
             };
         }
 
         // A pattern's or an offset's size that couldn't be worked out is its error, and the sketch's, as a dimension's value's is.
         if (sizes?.Where(v => v.Value is ErrorValue).OrderBy(v => order.GetValueOrDefault(v.Key.Node, int.MaxValue)).FirstOrDefault() is { Value: ErrorValue failedSize } size)
         {
-            return Failed(size.Key.Node, failedSize with { Message = $"Its {size.Key.Parameter} can't be worked out: {failedSize.Message}" }, "sizes");
+            return Failed(size.Key.Node, failedSize with { Message = $"Its {size.Key.Parameter} can't be worked out: {failedSize.Carrying.Message}" }, "sizes");
         }
 
         var (key, dimensions) = Keys(nodes, values, nameOf, sizes);
@@ -1514,7 +1514,7 @@ public static partial class SketchNodes
             }
 
             return new Solved(Carrying(outcome.Result is ErrorValue failure && refused is not null
-                ? failure with { Message = refused.Words is null ? $"{Opening(sketch, refused.At)}: {failure.Message}" : $"{Opening(sketch, refused.At)} ({refused.Words}): {failure.Message}" }
+                ? failure with { Message = refused.Words is null ? $"{Opening(sketch, refused.At)}: {failure.Carrying.Message}" : $"{Opening(sketch, refused.At)} ({refused.Words}): {failure.Carrying.Message}" }
                 : outcome.Result), parts);
         }
 
@@ -1578,7 +1578,7 @@ public static partial class SketchNodes
         if (outcome.Refused is { } nowhere && outcome.Result is ErrorValue unplaced)
         {
             parts[nowhere.At] = unplaced with { Cause = nowhere.At, Warnings = [] };
-            return new Solved(Carrying(unplaced with { Message = $"{Opening(sketch, nowhere.At)}: {unplaced.Message}" }), parts);
+            return new Solved(Carrying(unplaced with { Message = $"{Opening(sketch, nowhere.At)}: {unplaced.Carrying.Message}" }), parts);
         }
 
         var result = Carrying(outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result);

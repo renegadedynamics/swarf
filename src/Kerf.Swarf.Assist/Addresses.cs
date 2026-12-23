@@ -1,5 +1,6 @@
 using System.Globalization;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 
 namespace Kerf.Swarf.Assist;
@@ -156,4 +157,4 @@ public static class Addresses
 }
 
 /// <summary>A tool couldn't do what was asked; the message says why, and what would work.</summary>
-public sealed class AssistException(string message) : Exception(message);
+public sealed class AssistException(string message) : Exception(InWords.Shown(message));

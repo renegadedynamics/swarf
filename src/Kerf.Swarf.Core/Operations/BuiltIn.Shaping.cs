@@ -224,10 +224,10 @@ public static partial class BuiltIn
                     {
                         Warnings =
                         [
-                            new Notice(SplitNothing, $"The plane, {Planes.Describe(plane, NumberUnit.Millimetre)}, doesn't cross the solid, so nothing was split off: " +
+                            new Notice(SplitNothing, $"The plane, {Planes.Describe(plane)}, doesn't cross the solid, so nothing was split off: " +
                                                      (keep == Keep.Both ? "it is still one piece, not two." : "the whole solid is kept."))
                             {
-                                Try = FaceRules.MoveThePlane,
+                                Try = InWords.Fixed(FaceRules.MoveThePlane),
                             },
                         ],
                     }

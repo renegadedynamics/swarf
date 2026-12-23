@@ -274,7 +274,7 @@ public sealed partial class ModelView
 
                 if (own.Task.IsCompleted && own.Task.Result is ErrorValue refused)
                 {
-                    drag.Refused = refused.Message;
+                    drag.Refused = refused.In(_store.State.Graph.Settings.Length).Message;
                     ShowHandles();
                     ShowStatus();
                 }

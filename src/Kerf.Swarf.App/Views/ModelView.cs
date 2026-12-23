@@ -188,6 +188,7 @@ public sealed partial class ModelView : UserControl
                 var frame = _frame;
                 // Its Faces from, as the node keeps its faces (C20): every region, or by its closed paths, even-odd.
                 var everyClosedPath = grab.Node is { } dragged && _store.State.Graph.Find(dragged)?.Node is { } sketchNode && Core.Sketching.SketchNodes.EveryClosedPath(sketchNode);
+                var unit = _store.State.Graph.Settings.Length;
                 var (item, problem) = await Task.Run(() =>
                 {
                     Kerf.Result<Kerf.Modeling.Sketch> faces;
@@ -198,12 +199,12 @@ public sealed partial class ModelView : UserControl
                     catch (Core.Refused refused)
                     {
                         // Every closed path can't be said here (its paths branch): said, as the node will say it.
-                        return ((SceneItem?)null, (string?)refused.Said);
+                        return ((SceneItem?)null, (string?)Core.Values.InWords.In(refused.Carrying.Said, unit));
                     }
 
                     if (!faces.TryGetValue(out var sketch))
                     {
-                        return ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
+                        return ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)).In(unit) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
                     }
 
                     // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11). Faces none of which
@@ -696,7 +697,8 @@ public sealed partial class ModelView : UserControl
         {
             KeepHandleDragTrue();
             // Turned for printing or back as drawn: which bed is drawn follows (C29: one bed at a time).
-            if (before.Graph.Settings.Print.IsAsDrawn != after.Graph.Settings.Print.IsAsDrawn)
+            // And what is said of the bed is said in the document's unit, so it follows that too.
+            if (before.Graph.Settings.Print.IsAsDrawn != after.Graph.Settings.Print.IsAsDrawn || before.Graph.Settings.Length != after.Graph.Settings.Length)
             {
                 ShowSurroundings();
             }
@@ -1308,6 +1310,10 @@ public sealed partial class ModelView : UserControl
         }
     }
 
+    // Words whose lengths are carried, in the document's unit.
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(words))]
+    private string? LengthsSaid(string? words) => Core.Values.InWords.In(words, _store.State.Graph.Settings.Length);
+
     /// <summary>The surroundings in the viewer and in the bar's controls.</summary>
     private void ShowSurroundings()
     {
@@ -1316,6 +1322,8 @@ public sealed partial class ModelView : UserControl
         Session.ShowOrigin = v.Origin;
         // One bed: on Z = 0 under the model as drawn; while the part is turned for printing, the bed it prints on is the one
         // Print checks draws against the face chosen, so this one isn't drawn (two beds at once would say two things).
+        // Whether the model fits it, said in the document's unit.
+        Session.JudgeBed = (bed, model) => bed.Check(model, Core.Values.InWords.Of) is var fit ? new BedFit(LengthsSaid(fit.Problem), LengthsSaid(fit.Note)) : default;
         Session.Bed = v.Bed && _store.State.Graph.Settings.Print.IsAsDrawn ? v.Printer : null;
         _showingSurroundings = true;
         _grid.IsChecked = v.Grid;
@@ -1336,7 +1344,7 @@ public sealed partial class ModelView : UserControl
             box.ClearValue(TextBox.BorderBrushProperty);
         }
 
-        ToolTip.SetTip(_bed, $"Your printer's bed and build height ({v.Printer.Describe()}), with a warning in the view when the model doesn't fit");
+        ToolTip.SetTip(_bed, $"Your printer's bed and build height ({LengthsSaid(v.Printer.Describe(Core.Values.InWords.Of))}), with a warning in the view when the model doesn't fit");
         _showingSurroundings = false;
         ShowStatus();
     }
@@ -1410,7 +1418,7 @@ public sealed partial class ModelView : UserControl
             new("Origin and axes, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Origin = !_surroundings.Origin },
                 Description: "The origin, with the X, Y and Z axes in red, green and blue, each labelled with its letter; faintly through the model where it's hidden.", Command: "view.origin"),
             new("Printer bed, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Bed = !_surroundings.Bed },
-                Description: $"Your printer's bed and build height ({_surroundings.Printer.Describe()}); the view warns when the model doesn't fit.", Command: "view.bed"),
+                Description: $"Your printer's bed and build height ({LengthsSaid(_surroundings.Printer.Describe(Core.Values.InWords.Of))}); the view warns when the model doesn't fit.", Command: "view.bed"),
             new("Printer bed centred on the origin", "View", Icons.Search,
                 () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Centre } }, Command: "view.bed-centred"),
             new("Printer bed with its front-left corner at the origin", "View", Icons.Search,
@@ -1428,7 +1436,7 @@ public sealed partial class ModelView : UserControl
             var index = i;
             var bed = PrinterBed.Common[i];
             items.Add(new PaletteItem($"Printer bed: {bed.Name}", "View", Icons.Search, () => ChoosePrinter(index),
-                                      Description: $"{bed.Describe()}."));
+                                      Description: $"{LengthsSaid(bed.Describe(Core.Values.InWords.Of))}."));
         }
 
         return items;
@@ -1936,7 +1944,7 @@ public sealed partial class ModelView : UserControl
         ShowToolOptions(mode);
         // What sketch mode has said, until the next thing done there; else what to do next.
         // A key the state names by a placeholder is named as the maker's keys are now (KeyText).
-        _sketchHint.Text = Keys.Fill(frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hint);
+        _sketchHint.Text = Keys.Fill(frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.HintIn(_store.State.Graph.Settings.Length));
         _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
         // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
@@ -2339,20 +2347,20 @@ public sealed partial class ModelView : UserControl
             var item = await Task.Run(() => SceneItem.FromMesh(shown.Node.Value, mesh));
             var ghosted = new List<SceneItem>();
             var besideFailed = new List<string>();
-            if (tool is { } t && await Beside(t.Id, t.Part, besideFailed) is { } toolItem)
+            if (tool is { } t && await Beside(t.Id, t.Part, besideFailed, _store.State.Graph.Settings.Length) is { } toolItem)
             {
                 ghosted.Add(toolItem);
             }
 
             foreach (var other in shown.Others)
             {
-                if (await Beside(other.Id, other.Shape, besideFailed) is { } otherItem)
+                if (await Beside(other.Id, other.Shape, besideFailed, _store.State.Graph.Settings.Length) is { } otherItem)
                 {
                     ghosted.Add(otherItem);
                 }
             }
 
-            var (context, contextProblem) = await ContextScene(shown);
+            var (context, contextProblem) = await ContextScene(shown, _store.State.Graph.Settings.Length);
             ghosted.AddRange(context);
             await MapBodies(shown);
             if (version != _version)
@@ -2410,10 +2418,10 @@ public sealed partial class ModelView : UserControl
                 Session.Scene = SceneModel.Empty;
                 // Swarf's words on the status line; Kerf's, never a message of their own, in its tip and the error log, and
                 // in LoadFailure for the start-up check's report.
-                _meshFailure = (MeshFailed, $"Kerf: {e.Message}");
+                _meshFailure = (MeshFailed, $"Kerf: {Core.Values.InWords.Kerfs(e.Message, _store.State.Graph.Settings.Length)}");
                 Console.Error.WriteLine($"Swarf view: the solid couldn't be meshed. {e}");
                 InScene = null;
-                LoadFailure = $"{MeshFailed} Kerf: {e.Message}";
+                LoadFailure = $"{MeshFailed} Kerf: {Core.Values.InWords.Kerfs(e.Message, _store.State.Graph.Settings.Length)}";
                 _loadedVersion = version;
             }
         }
@@ -2448,7 +2456,7 @@ public sealed partial class ModelView : UserControl
         [.. shown.Items.Concat(shown.Others).Concat(shown.Context).Where(i => Core.Values.SurfaceValue.IsSurface(i.Shape)).Select(i => i.Id),
          .. alone is not null && Core.Values.SurfaceValue.IsSurface(shown.Shape) ? [alone] : Array.Empty<string>()];
 
-    private static async Task<SceneItem?> Beside(string id, ModelShape shape, List<string> failed)
+    private static async Task<SceneItem?> Beside(string id, ModelShape shape, List<string> failed, Core.Values.NumberUnit unit)
     {
         try
         {
@@ -2463,8 +2471,8 @@ public sealed partial class ModelView : UserControl
             Console.Error.WriteLine($"Swarf view: a shape beside the one shown couldn't be meshed. {e}");
             failed.Add(Core.KerfFaults.Threw(e) switch
             {
-                Core.KerfThrew.Refusal => $"Kerf: {e.Message}",
-                Core.KerfThrew.Bug => $"Kerf met a fault of its own meshing it, a bug in Kerf, not a problem with the model; please report it ({Core.KerfFaults.Fault}). Kerf: {e.Message}",
+                Core.KerfThrew.Refusal => $"Kerf: {Core.Values.InWords.Kerfs(e.Message, unit)}",
+                Core.KerfThrew.Bug => $"Kerf met a fault of its own meshing it, a bug in Kerf, not a problem with the model; please report it ({Core.KerfFaults.Fault}). Kerf: {Core.Values.InWords.Kerfs(e.Message, unit)}",
                 // Not Kerf's by its marks, and where this build can't read the frames that would say (the web app compiled
                 // ahead of time, where every bug in Kerf it doesn't mark lands here), Swarf's or Kerf's: said so (as
                 // Choose.FaultSaid says it), never put on Swarf alone.
@@ -2489,7 +2497,7 @@ public sealed partial class ModelView : UserControl
         var failed = new List<string>();
         foreach (var shownItem in shown.Items)
         {
-            if (await Beside(shownItem.Id, shownItem.Shape, failed) is { } made)
+            if (await Beside(shownItem.Id, shownItem.Shape, failed, _store.State.Graph.Settings.Length) is { } made)
             {
                 items.Add(made);
             }
@@ -2501,7 +2509,7 @@ public sealed partial class ModelView : UserControl
             throw new InvalidOperationException(string.Join(" ", failed.Select(f => f.StartsWith("Kerf: ", StringComparison.Ordinal) ? f[6..] : f)));
         }
 
-        var (context, contextProblem) = await ContextScene(shown);
+        var (context, contextProblem) = await ContextScene(shown, _store.State.Graph.Settings.Length);
         await MapBodies(shown);
         if (version != _version)
         {
@@ -2684,7 +2692,7 @@ public sealed partial class ModelView : UserControl
         }
 
         PointerStatus(parts);
-        if (_surroundings.Problem is { } kept)
+        if (_surroundings.ProblemIn(s.Graph.Settings.Length) is { } kept)
         {
             parts.Insert(0, kept);
         }

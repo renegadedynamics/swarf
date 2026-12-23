@@ -66,13 +66,22 @@ public sealed record ShapeFile(byte[] Data, NodeId Node, IReadOnlyList<Notice> W
 /// Why a result couldn't be written: Swarf's words, with a code (<c>swarf.…</c>), what to try where Swarf knows, and Kerf's
 /// own words where Kerf refused, shown after the message, never in its place (D17).
 /// </summary>
-public sealed class ShapeExportException(string message, string code) : Exception(message)
+public sealed class ShapeExportException(string message, string code) : Exception(Values.InWords.Plain(message))
 {
+    private readonly string? _try;
+
     /// <summary>The refusal's code: <c>swarf.export-not-a-solid</c>, say.</summary>
     public string Code { get; } = code;
 
     /// <summary>What to do about it, where Swarf knows.</summary>
-    public string? Try { get; init; }
+    public string? Try { get => InWords.Plain(_try); init => _try = value; }
+
+    /// <summary>The message as given, each length in it carried as a value (<see cref="InWords"/>).</summary>
+    public string Carrying => message;
+
+    /// <summary>The same with its words in a document's unit.</summary>
+    public ShapeExportException In(NumberUnit unit) => unit == NumberUnit.Millimetre ? this :
+        new(InWords.In(message, unit), Code) { Try = InWords.In(_try, unit), Detail = InWords.Kerfs(Detail, unit) };
 
     /// <summary>Kerf's own words, where Kerf couldn't write the file.</summary>
     public string? Detail { get; init; }
@@ -335,7 +344,7 @@ public static class ShapeExport
         ModelShape shape = value switch
         {
             null => throw new ShapeExportException($"{what} is still being worked out; try again when it's done.", "swarf.export-not-ready"),
-            ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Message}", "swarf.export-node-failed"),
+            ErrorValue e => throw new ShapeExportException($"{what} failed: {e.Carrying.Message}", "swarf.export-node-failed"),
             PartValue p => p.Part,
             SketchValue s when IsExact(format) => s.Sketch,
             SurfaceValue f when IsExact(format) => f.Shown,
@@ -345,7 +354,7 @@ public static class ShapeExport
             // STEP and BREP write it as the solid it bounds (C28), made where it is written (Write, MeshesAsSolids).
             MeshValue m when IsExact(format) => m.Shown,
             var v => throw new ShapeExportException(
-                $"{what} is {v.Summary}; {TypeName(format)} needs a solid{(IsExact(format) ? " or a sketch" : "")}.", "swarf.export-not-a-solid"),
+                $"{what} is {v.Worded}; {TypeName(format)} needs a solid{(IsExact(format) ? " or a sketch" : "")}.", "swarf.export-not-a-solid"),
         };
         return (what, shape);
     }
@@ -568,7 +577,7 @@ public static class ShapeExport
             throw new ShapeExportException($"{what} would take {triangles:N0} triangles at a tolerance of {BodyMeshes.Tolerance(settings)}, more than {BodyMeshes.MaxTriangles:N0}.",
                                            "swarf.export-too-fine")
             {
-                Try = "Choose a coarser export tolerance in the document's settings (select nothing, then Export tolerance): 0.05 mm is fine for a large print.",
+                Try = InWords.Fixed("Choose a coarser export tolerance in the document's settings (select nothing, then Export tolerance): 0.05 mm is fine for a large print."),
             };
         }
 
@@ -639,9 +648,9 @@ public static class ShapeExport
             {
                 case ErrorValue error:
                     // A fault (Kerf's solid not valid) carries its code in brackets, as every fault said as words does.
-                    throw new ShapeExportException($"{target.What} can't be written as {(format == ShapeFormat.Brep ? "BREP" : "STEP")}. {error.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
+                    throw new ShapeExportException($"{target.What} can't be written as {(format == ShapeFormat.Brep ? "BREP" : "STEP")}. {error.Carrying.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
                     {
-                        Try = $"Leave that node out of the export, or mend the mesh. {error.Try}".Trim(),
+                        Try = $"Leave that node out of the export, or mend the mesh. {error.Carrying.Try}".Trim(),
                         Detail = error.Detail,
                     };
                 case PartValue made:
@@ -723,7 +732,7 @@ public static class ShapeExport
             var h = mesh.Health;
             if (!(h.Closed && h.FlippedEdges == 0 && !h.InsideOut && h.Degenerate == 0 && h.Crossings == 0))
             {
-                notes.Add(new Notice("swarf.export-mesh-unsound", $"{Capital(Called(mesh))}, an imported mesh, is written as it was imported, and it isn't sound: {h.Said}.")
+                notes.Add(new Notice("swarf.export-mesh-unsound", $"{Capital(Called(mesh))}, an imported mesh, is written as it was imported, and it isn't sound: {h.Carrying}.")
                 {
                     Try = "Mend it in the program it came from, or look at it in the slicer before printing.",
                 });
@@ -794,7 +803,7 @@ public static class ShapeExport
                 if (below > PrintBelow)
                 {
                     notes.Add(new Notice("swarf.export-mesh-below-bed",
-                                         $"{Capital(Called(target.Meshes[m]))}, an imported mesh, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
+                                         $"{Capital(Called(target.Meshes[m]))}, an imported mesh, reaches {InWords.Figure(below, NumberValue.Format(Math.Round(below, 3)), 3)} mm below the bed once turned for printing: " +
                                          "the solids rest on the face chosen for the bed, and the mesh is moved with them, so it stays where it is beside them. " +
                                          (format == ShapeFormat.Stl
                                              ? "An STL is one list of triangles, so a slicer lifts the whole onto the bed: the solids then stand in the air above their face."
@@ -835,7 +844,7 @@ public static class ShapeExport
             throw new ShapeExportException($"{what} would take {triangles:N0} triangles at a tolerance of {BodyMeshes.Tolerance(settings)} ({imported:N0} of them the imported {(many ? "meshes'" : "mesh's")}), more than {BodyMeshes.MaxTriangles:N0}.",
                                            "swarf.export-too-fine")
             {
-                Try = "Choose a coarser export tolerance in the document's settings (select nothing, then Export tolerance): 0.05 mm is fine for a large print.",
+                Try = InWords.Fixed("Choose a coarser export tolerance in the document's settings (select nothing, then Export tolerance): 0.05 mm is fine for a large print."),
             };
         }
 
@@ -919,7 +928,7 @@ public static class ShapeExport
             }
 
             yield return new Notice("swarf.export-mesh-below-bed",
-                                    $"{Capital(mesh.Key ?? "the imported mesh")}, an imported mesh, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
+                                    $"{Capital(mesh.Key ?? "the imported mesh")}, an imported mesh, reaches {InWords.Figure(below, NumberValue.Format(Math.Round(below, 3)), 3)} mm below the bed once turned for printing: " +
                                     "the solids are set down on the bed, and the mesh is turned and moved with them, so it stays where it is beside them.")
             {
                 Try = "Move the mesh up in the model, the way up it prints; or export as drawn; or export the mesh in a list of its own.",
@@ -936,7 +945,7 @@ public static class ShapeExport
             if (box.IsKnown && !box.Box.IsEmpty && -box.Box.Minimum.Z is var below && below > PrintBelow)
             {
                 yield return new Notice("swarf.export-beside-below-bed",
-                                        $"{Capital(those[i].Name)}, a {(those[i].Shape is Sketch ? "sketch" : those[i].Shape is Curve ? "curve" : "surface")}, reaches {NumberValue.Format(Math.Round(below, 3))} mm below the bed once turned for printing: " +
+                                        $"{Capital(those[i].Name)}, a {(those[i].Shape is Sketch ? "sketch" : those[i].Shape is Curve ? "curve" : "surface")}, reaches {InWords.Figure(below, NumberValue.Format(Math.Round(below, 3)), 3)} mm below the bed once turned for printing: " +
                                         "it is turned and set down with the solids, so it stays where it is beside them.")
                 {
                     // No file is of a curve alone.

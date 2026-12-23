@@ -25,8 +25,8 @@ public static class Checks
     /// excluded, its most), or null where it does: the node's own words.</summary>
     public static string? Problem(double number, string name, string unit, double? least, bool exclusive, double? most) =>
         least is { } min && (exclusive ? number <= min : number < min)
-            ? $"{name} must be {(exclusive ? "more than" : "at least")} {Figure(min)}; it is {Figure(number)}{unit}."
-            : most is { } max && number > max ? $"{name} must be at most {Figure(max)}; it is {Figure(number)}{unit}."
+            ? $"{name} must be {(exclusive ? "more than" : "at least")} {/*<*/Values.InWords.Limit(unit, min, up: true, /*>*/Figure(min)/*<*/)/*>*/}; it is {/*<*/Values.InWords.Limit(unit, number, null, /*>*/Figure(number)/*<*/)/*>*/}{unit}."
+            : most is { } max && number > max ? $"{name} must be at most {/*<*/Values.InWords.Limit(unit, max, up: false, /*>*/Figure(max)/*<*/)/*>*/}; it is {/*<*/Values.InWords.Limit(unit, number, null, /*>*/Figure(number)/*<*/)/*>*/}{unit}."
             : !double.IsFinite(number) ? $"{name} must be a finite number."
             : null;
 
@@ -253,7 +253,7 @@ public static class Checks
                 }
                 catch (KerfFaulted fault)
                 {
-                    throw new KerfFaulted($"whether copies {Checks.Figure(key)}{Unit} apart overlap, to find a step that stands them apart", fault.Diagnostics, false, fault);
+                    throw new KerfFaulted($"whether copies {/*<*/Values.InWords.Limit(Unit, key, null, /*>*/Checks.Figure(key)/*<*/)/*>*/}{Unit} apart overlap, to find a step that stands them apart", fault.Diagnostics, false, fault);
                 }
 
                 Doubted |= asked.Sure is null;
@@ -503,7 +503,7 @@ public static class Checks
         }
 
         var groups = said.GroupBy(p => Depth(p) is { } d && d > hair ? System.Math.Round(d, 4) : (double?)null).OrderByDescending(g => g.Key ?? double.MaxValue).ToList();
-        var parts = groups.Take(2).Select(g => $"numbers {Named([.. g])}" + (g.Key is { } d ? $" by {Figure(d)}{spread.Unit}" : "")).ToList();
+        var parts = groups.Take(2).Select(g => $"numbers {Named([.. g])}" + (g.Key is { } d ? $" by {/*<*/Values.InWords.Limit(spread.Unit, d, null, /*>*/Figure(d)/*<*/)/*>*/}{spread.Unit}" : "")).ToList();
         var more = groups.Skip(2).Sum(g => g.Count());
         if (more > 0)
         {
@@ -548,8 +548,8 @@ public static class Checks
         catch (ModelingException e) when (e.Error.Code == Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown)
         {
             throw new Refused(Undecided,
-                $"Kerf couldn't tell whether the point ({Figure(point.X)}, {Figure(point.Y)}, {Figure(point.Z)}) is inside the shape: it lies too near a curved face to be sure, so it isn't taken as outside.",
-                "Move the feature a little (0.01 mm will do), so it doesn't graze the curved face; or check the solid is valid.")
+                $"Kerf couldn't tell whether the point ({/*<*/Values.InWords.Length(point.X, /*>*/Figure(point.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Length(point.Y, /*>*/Figure(point.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Length(point.Z, /*>*/Figure(point.Z)/*<*/)/*>*/}) is inside the shape: it lies too near a curved face to be sure, so it isn't taken as outside.",
+                /*<*/Values.InWords.Fixed(/*>*/"Move the feature a little (0.01 mm will do), so it doesn't graze the curved face; or check the solid is valid."/*<*/)/*>*/)
             {
                 Detail = e.Error.Message,
             };
@@ -572,7 +572,7 @@ public static class Checks
         {
             throw new Refused(Undecided,
                 "Kerf couldn't measure how far apart two shapes are and be sure it is right: it couldn't tell whether a point lies inside one, as it is too near a curved face.",
-                "Move the feature a little (0.01 mm will do), so it doesn't graze the curved face; or check the solid is valid.")
+                /*<*/Values.InWords.Fixed(/*>*/"Move the feature a little (0.01 mm will do), so it doesn't graze the curved face; or check the solid is valid."/*<*/)/*>*/)
             {
                 Detail = e.Error.Message,
             };
@@ -690,7 +690,7 @@ public static class Checks
         return apart.Within(within, () => throw new Refused(DistanceUndecided,
             $"Kerf couldn't measure a distance closely enough to tell {what}: " +
             $"{(apart.Proved ? $"it is {Fine(apart.Found)} mm, within {AtMost(apart.Allowance)} mm (as closely as Kerf proves it) of the {Fine(within)} mm that decides it" : $"{apart.Said}, and {Fine(within)} mm decides it")}.",
-            "Move the feature a little (0.01 mm will do), so it is clearly clear of the other shape or clearly on it."));
+            /*<*/Values.InWords.Fixed(/*>*/"Move the feature a little (0.01 mm will do), so it is clearly clear of the other shape or clearly on it."/*<*/)/*>*/));
     }
 
     /// <summary>
@@ -849,8 +849,8 @@ public static class Checks
     /// through <see cref="AtMost"/>; a least, or anything said as "at least" or "as little as", through <see cref="AtLeast"/>.
     /// </summary>
     public static string Fine(double mm) =>
-        mm == 0 ? "0" : System.Math.Round(mm, System.Math.Clamp(System.Math.Max(4, 2 - (int)System.Math.Floor(System.Math.Log10(System.Math.Abs(mm)))), 0, 15))
-                               .ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture);
+        mm == 0 ? /*<*/Values.InWords.Figure(0, /*>*/"0"/*<*/)/*>*/ : /*<*/Values.InWords.Figure(mm, /*>*/System.Math.Round(mm, System.Math.Clamp(System.Math.Max(4, 2 - (int)System.Math.Floor(System.Math.Log10(System.Math.Abs(mm)))), 0, 15))
+                               .ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 4)/*>*/;
 
     /// <summary>A bound said as a most ("at most", "within", an allowance), at the places <see cref="Fine"/> gives it but
     /// rounded up, so it is never said under what it bounds: 0.0998427 is "0.0999", and an allowance of 1.00004e-7 is
@@ -870,7 +870,7 @@ public static class Checks
 
         // Fine's places: four, or more for a figure under a hundredth, so the two say a figure alike but for its last place.
         var places = System.Math.Clamp(System.Math.Max(4, 2 - (int)System.Math.Floor(System.Math.Log10(System.Math.Abs(mm)))), 0, 15);
-        return Rounded(mm, places, up).ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(mm, /*>*/Rounded(mm, places, up).ToString("0.###############", System.Globalization.CultureInfo.InvariantCulture)/*<*/, places, up)/*>*/;
     }
 
     /// <summary>

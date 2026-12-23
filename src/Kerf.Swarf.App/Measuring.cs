@@ -276,14 +276,14 @@ public static partial class Measuring
     /// so the readout says which shape it measured.
     /// </summary>
     public static Measurement Picks(ModelShape shape, IReadOnlyList<ElementRef> picks, Settings settings, string of) =>
-        WithKerfs(KerfWarnings.Taken(() => Picking(shape, picks, settings, of)));
+        WithKerfs(KerfWarnings.Taken(() => Picking(shape, picks, settings, of)), settings);
 
     // A measurement with what Kerf warned in making it (a box, an area, a volume read) said among its warnings, each once
     // with Kerf's code; a distance's own are said already, with the figures. Measure is no node's work, so it is taken.
-    private static Measurement WithKerfs(Taken<Measurement> taken)
+    private static Measurement WithKerfs(Taken<Measurement> taken, Settings settings)
     {
         var more = KerfWarnings.Said(taken.Warnings, "measure");
-        return more.Count == 0 ? taken.Value : taken.Value with { Warnings = [.. taken.Value.Warnings, .. more.Select(n => n.Line)] };
+        return more.Count == 0 ? taken.Value : taken.Value with { Warnings = [.. taken.Value.Warnings, .. more.Select(n => n.In(settings.Length).Line)] };
     }
 
     private static Measurement Picking(ModelShape shape, IReadOnlyList<ElementRef> picks, Settings settings, string of)
@@ -326,7 +326,7 @@ public static partial class Measuring
         catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException))
         {
             // Kerf couldn't measure it: said, rather than a number that might be wrong.
-            return Measurement.Cannot(Title(picks, of), CouldntMeasure(e, "this"));
+            return Measurement.Cannot(Title(picks, of), CouldntMeasure(e, "this", settings.Length));
         }
     }
 
@@ -513,7 +513,7 @@ public static partial class Measuring
         var warned = new List<string>();
         foreach (var said in taken.Said)
         {
-            warned.Add(said.Message);
+            warned.Add(said.In(settings.Length).Message);
         }
 
         return (warned.Count == 0 ? two : two with { Warnings = warned }, least, apart.Approximated);
@@ -964,7 +964,7 @@ public static partial class Measuring
     /// A shape's overall size, with nothing picked: the box that holds it, length × width × height (along X, Y and Z, as
     /// a Box's sizes are named), and its volume and area, of the shape as modelled.
     /// </summary>
-    public static Measurement Overall(ModelShape shape, Settings settings, string of) => WithKerfs(KerfWarnings.Taken(() => Sizing(shape, settings, of)));
+    public static Measurement Overall(ModelShape shape, Settings settings, string of) => WithKerfs(KerfWarnings.Taken(() => Sizing(shape, settings, of)), settings);
 
     private static Measurement Sizing(ModelShape shape, Settings settings, string of)
     {
@@ -1035,7 +1035,7 @@ public static partial class Measuring
         }
         catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException))
         {
-            return Measurement.Cannot($"Size of {of}", CouldntMeasure(e, of));
+            return Measurement.Cannot($"Size of {of}", CouldntMeasure(e, of, settings.Length));
         }
     }
 
@@ -1045,12 +1045,12 @@ public static partial class Measuring
     /// (C23), and never put on the other; where this build can't tell which of the three, said so, with what was thrown,
     /// and its code, as it may be a fault.
     /// </summary>
-    internal static string CouldntMeasure(Exception e, string what) => Core.KerfFaults.Whose(e) switch
+    internal static string CouldntMeasure(Exception e, string what, NumberUnit unit) => Core.KerfFaults.Whose(e) switch
     {
         Core.FaultOf.KerfBug => $"Kerf couldn't measure {what}: it met a fault of its own, a bug in Kerf, not a problem with your model. ({Core.KerfFaults.Fault})",
         Core.FaultOf.Swarf => $"Swarf couldn't measure {what}: a fault in Swarf's own code, not in Kerf or your model. ({Core.Operations.Volumes.SwarfFault})",
-        Core.FaultOf.Unknown => $"Swarf couldn't measure {what}. Swarf can't tell whether this is a fault in Swarf or Kerf, or Kerf refusing it: {e.Message} ({Core.Operations.Volumes.UnknownFault})",
-        Core.FaultOf.KerfRefused => $"Kerf couldn't measure {what}: {e.Message}",
+        Core.FaultOf.Unknown => $"Swarf couldn't measure {what}. Swarf can't tell whether this is a fault in Swarf or Kerf, or Kerf refusing it: {InWords.Kerfs(e.Message, unit)} ({Core.Operations.Volumes.UnknownFault})",
+        Core.FaultOf.KerfRefused => $"Kerf couldn't measure {what}: {InWords.Kerfs(e.Message, unit)}",
         var other => throw new ArgumentOutOfRangeException(nameof(e), other, "An answer to whose fault it is that Measure doesn't know."),
     };
 }

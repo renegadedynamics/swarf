@@ -28,6 +28,14 @@ public enum PrintCheck
 /// </summary>
 public sealed record PrintFinding(PrintCheck Check, string Code, string Message)
 {
+    // Its words, their lengths carried (InWords).
+    internal string Carrying { get; private init; } = Message;
+
+    public string Message { get => InWords.Plain(Carrying); init => Carrying = value; }
+
+    /// <summary>The finding with its words in a document's unit.</summary>
+    public PrintFinding In(NumberUnit unit) => this with { Carrying = InWords.In(Carrying, unit) };
+
     /// <summary>A note, said quietly: nothing to do about it.</summary>
     public bool Note { get; init; }
 
@@ -52,6 +60,21 @@ public sealed record PrintFinding(PrintCheck Check, string Code, string Message)
 /// </summary>
 public sealed record PrintReport(NodeId Node, string What, PrintWayUp Orientation, Printer Printer, IReadOnlyList<PrintFinding> Findings)
 {
+    /// <summary>The unit its words are in: millimetres, until it is shown (<see cref="In"/>).</summary>
+    public NumberUnit Unit { get; private init; } = NumberUnit.Millimetre;
+
+    /// <summary>The report with its words in a document's unit: what is checked and found is the same.</summary>
+    public PrintReport In(NumberUnit unit) => unit == Unit ? this : this with
+    {
+        Unit = unit, Orientation = Orientation.In(unit), Findings = [.. Findings.Select(f => f.In(unit))], Taken = Taken?.In(unit),
+        KerfWarned = [.. KerfWarned.Select(n => n.In(unit))], UncheckedCarrying = [.. UncheckedCarrying.Select(l => InWords.In(l, unit))], LeftOutCarrying = [.. LeftOutCarrying.Select(l => InWords.In(l, unit))],
+    };
+
+    // Lines whose lengths are carried (InWords).
+    internal IReadOnlyList<string> UncheckedCarrying { get; init; } = [];
+
+    private IReadOnlyList<string> LeftOutCarrying { get; init; } = [];
+
     /// <summary>The graph checked, so a report of another graph (one edited since) is known to be out of date.</summary>
     public Graph? Graph { get; init; }
 
@@ -71,14 +94,14 @@ public sealed record PrintReport(NodeId Node, string What, PrintWayUp Orientatio
 
     /// <summary>What the checks didn't cover and couldn't, said beside the findings: a mesh, a body not closed, points
     /// that couldn't be read, a spacing coarser than asked.</summary>
-    public IReadOnlyList<string> Unchecked { get; init; } = [];
+    public IReadOnlyList<string> Unchecked { get => [.. UncheckedCarrying.Select(l => InWords.Plain(l))]; init => UncheckedCarrying = value; }
 
     /// <summary>What Kerf warned in the checks that no mesh carried (the way up's boxes and turn, a body's box), each once,
     /// counted: said apart, as "Kerf warned in the checks", never among what they couldn't cover.</summary>
     public IReadOnlyList<Notice> KerfWarned { get; init; } = [];
 
     /// <summary>What was left out of the overhangs by rule (small round holes, the faces on the bed), said.</summary>
-    public IReadOnlyList<string> LeftOut { get; init; } = [];
+    public IReadOnlyList<string> LeftOut { get => [.. LeftOutCarrying.Select(l => InWords.Plain(l))]; init => LeftOutCarrying = value; }
 
     /// <summary>Where the bed is under the part: the middle of its footprint, in the model's coordinates.</summary>
     public Vector3 BedCentre { get; init; }
@@ -494,16 +517,16 @@ public static class PrintChecks
         var limits = printer.Limits;
         var findings = new List<PrintFinding>();
         var size = found.Size;
-        if (report.Orientation.Doubt is { } doubt)
+        if (report.Orientation.DoubtCarrying is { } doubt)
         {
             findings.Add(new PrintFinding(PrintCheck.Bed, "swarf.print-way-up-in-doubt",
                                           $"Which way up is in doubt: {doubt} The checks below take the part as drawn, its Z up, and an export isn't turned."));
         }
 
-        var fit = printer.Bed.Check(new Bounds(Vector3.Zero, size));
+        var fit = printer.Bed.Check(new Bounds(Vector3.Zero, size), InWords.Of);
         if (fit.Problem is { } tooBig)
         {
-            findings.Add(new PrintFinding(PrintCheck.Bed, "swarf.print-too-big", $"{tooBig}, the way up it prints ({report.Orientation.Said})."));
+            findings.Add(new PrintFinding(PrintCheck.Bed, "swarf.print-too-big", $"{tooBig}, the way up it prints ({report.Orientation.SaidCarrying})."));
         }
         else if (fit.Note is { } turned)
         {
@@ -530,7 +553,7 @@ public static class PrintChecks
                 PrintRegionKind.Bridge or PrintRegionKind.LongBridge when r.Pierced is { } piece => ("swarf.print-bridge-hole",
                     $"A flat ceiling {Mm(r.Figure)} mm across, held at both sides, with a hole through it: " +
                     (r.Kind == PrintRegionKind.Bridge ? $"short enough to bridge (up to {Mm(limits.Bridge)} mm), but " : $"longer than a {Mm(limits.Bridge)} mm bridge, so likely to sag, and ") +
-                    $"the hole cuts the lines laid across it into pieces up to {NumberValue.Format(Math.Round(piece, 1))} mm long, held at one end only, which may droop into it; " +
+                    $"the hole cuts the lines laid across it into pieces up to {InWords.Figure(piece, NumberValue.Format(Math.Round(piece, 1)), 1)} mm long, held at one end only, which may droop into it; " +
                     (trap is not null && InLayers(trap, r) && trap.Place.Bridging == Kerf.Swarf.Core.Operations.NutTraps.Stepped
                         ? $"these are the stepped bridging layers of {trap.Name}, for an {trap.Place.Nut}: for a nut this large the corners of their square, " +
                           "beyond the round hole, aren't all held at both ends, so print them where your printer bridges well, or support the pocket, or print it " +
@@ -623,7 +646,7 @@ public static class PrintChecks
             });
         }
 
-        var missed = new List<string>(report.Unchecked);
+        var missed = new List<string>(report.UncheckedCarrying);
         foreach (var (item, body) in found.NotClosed)
         {
             missed.Add($"The walls of {names[item][body]} weren't measured: its surface isn't closed, so its inside can't be told from its outside.");
@@ -637,8 +660,8 @@ public static class PrintChecks
             foreach (var said in taken.Said(called, $"{Mm(PrintGeometry.MeshTolerance)} mm"))
             {
                 missed.Add(said.Code == "swarf.mesh-off-tolerance"
-                    ? $"{said.Message} The checks measure that mesh, so overhangs and walls there are no closer than it."
-                    : $"{said.Message} The checks measure that mesh.");
+                    ? $"{said.Carrying.Message} The checks measure that mesh, so overhangs and walls there are no closer than it."
+                    : $"{said.Carrying.Message} The checks measure that mesh.");
             }
         }
 
@@ -687,7 +710,7 @@ public static class PrintChecks
         }
 
         var said = report.Finished
-            ? $"The print checks found {report.Counted}: {string.Join(" ", warnings.Take(3).Select(w => w.Said))}{(warnings.Count > 3 ? $" And {warnings.Count - 3} more." : "")}"
+            ? $"The print checks found {report.Counted}: {string.Join(" ", warnings.Take(3).Select(w => w.Carrying))}{(warnings.Count > 3 ? $" And {warnings.Count - 3} more." : "")}"
             : "The print checks didn't finish, so what this file holds hasn't been checked for printing.";
         return new Notice("swarf.export-print-findings", said)
         {
@@ -703,8 +726,8 @@ public static class PrintChecks
     {
         var text = new System.Text.StringBuilder();
         text.AppendLine(CultureInfo.InvariantCulture, $"Print checks of {named(report.Node)}, {report.Orientation.Said}, {Mm(report.Size.X)} × {Mm(report.Size.Y)} × {Mm(report.Size.Z)} mm.");
-        text.AppendLine(CultureInfo.InvariantCulture, $"Against {report.Printer.Describe()}{(report.Printer.Chosen ? "" : " (Swarf's figures: none chosen)")}.");
-        if (report.Printer.Problem is { } problem)
+        text.AppendLine(CultureInfo.InvariantCulture, $"Against {report.Printer.Describe(report.Unit)}{(report.Printer.Chosen ? "" : " (Swarf's figures: none chosen)")}.");
+        if (report.Printer.ProblemIn(report.Unit) is { } problem)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {problem} (swarf.print-preferences)");
         }
@@ -737,14 +760,14 @@ public static class PrintChecks
 
         text.AppendLine(NotCovered);
         text.Append(report.Finished ? $"Found {report.Counted}." : "Not finished: what it didn't reach isn't known.");
-        return text.ToString();
+        return InWords.In(text.ToString(), report.Unit);
     }
 
     /// <summary>A length as the checks say it: 0.5, 12.3.</summary>
-    public static string Mm(double value) => NumberValue.Format(Math.Round(value, Math.Abs(value) >= 10 ? 1 : 2));
+    public static string Mm(double value) => InWords.Figure(value, NumberValue.Format(Math.Round(value, Math.Abs(value) >= 10 ? 1 : 2)), Math.Abs(value) >= 10 ? 1 : 2);
 
     /// <summary>An area: "184 mm²".</summary>
-    public static string Area(double value) => $"{NumberValue.Format(Math.Round(value, value >= 10 ? 0 : 1))} mm²";
+    public static string Area(double value) => $"{InWords.Figure(value, NumberValue.Format(Math.Round(value, value >= 10 ? 0 : 1)), value >= 10 ? 0 : 1)} mm²";
 
     /// <summary>An angle from vertical: "62°".</summary>
     public static string Degrees(double value) => $"{NumberValue.Format(Math.Round(value))}°";

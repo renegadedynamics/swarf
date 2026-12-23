@@ -63,6 +63,12 @@ public sealed class FitPanel : UserControl
 
         store.Changed += (before, after) =>
         {
+            // The document's unit changed: the words said again in it, whether or not they are out of date.
+            if (before.Graph.Settings.Length != after.Graph.Settings.Length && (Report is not null || Said is not null))
+            {
+                Show();
+            }
+
             // An edit, or a body hidden or shown (what is checked is what is shown), may make the pairs untrue: said, and
             // taken off the model. Once out of date, a report stays so until the check runs again.
             if (Report is { } r && !Stale && (!ReferenceEquals(r.Graph, after.Graph) || !Equals(before.View.HiddenBodies, after.View.HiddenBodies)))
@@ -83,7 +89,10 @@ public sealed class FitPanel : UserControl
     public bool Running => _running is not null;
 
     /// <summary>Why the last run gave no report, said: cancelled, nothing to check.</summary>
-    public string? Said { get; private set; }
+    public string? Said { get => InWords.In(_said, _store.State.Graph.Settings.Length); private set => _said = value; }
+
+    // Its words, their lengths carried (InWords).
+    private string? _said;
 
     /// <summary>Report a problem… (MainView.ReportAProblem), offered under a fault the check met (C23).</summary>
     public Action? ReportProblem { get; set; }
@@ -93,7 +102,7 @@ public sealed class FitPanel : UserControl
     internal void Failed(string said)
     {
         (Said, Report) = (said, null);
-        Heard?.Invoke(Said);
+        Heard?.Invoke(Said!);
         Show();
     }
 
@@ -180,7 +189,7 @@ public sealed class FitPanel : UserControl
             }
 
             (Report, Stale, _chosen) = (report, !ReferenceEquals(report.Graph, _store.State.Graph), null);
-            Heard?.Invoke(report.Finished ? $"Check fit: {report.Counted}." : "Check fit was cancelled: not finished, so nothing is known of what it didn't reach.");
+            Heard?.Invoke(report.Finished ? $"Check fit: {report.In(_store.State.Graph.Settings.Length).Counted}." : "Check fit was cancelled: not finished, so nothing is known of what it didn't reach.");
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
@@ -193,7 +202,7 @@ public sealed class FitPanel : UserControl
         }
         catch (ShapeExportException e)
         {
-            Failed($"{e.Said} ({e.Code})");
+            Failed($"{e.Carrying} ({e.Code})");
         }
         catch (FitCheckException e)
         {
@@ -216,7 +225,8 @@ public sealed class FitPanel : UserControl
         _cancel.IsVisible = Running;
         _check.IsVisible = !Running;
         _body.Children.Clear();
-        var report = Report;
+        var unit = _store.State.Graph.Settings.Length;
+        var report = Report?.In(unit);
         _summary.Text = _progress ?? (report is null ? Said is null ? "" : "Not finished" : !report.Finished ? "Not finished" : Stale ? $"{report.Counted}: out of date" : report.Counted);
         if (Said is { } said)
         {
@@ -272,13 +282,13 @@ public sealed class FitPanel : UserControl
         if (report.Pairs.Count == 0 && report.Finished)
         {
             list.Children.Add(Wrapped(report.Bodies.Count < 2 ? "One body, so there's nothing to check its fit against: Check fit compares a list's items, or a part's several solids."
-                                                               : $"Nothing overlaps, touches, or comes closer than {FitChecks.Mm(report.Gap)} mm.", Tokens.Text));
+                                                               : InWords.In($"Nothing overlaps, touches, or comes closer than {FitChecks.Line(report.Gap)} mm.", unit), Tokens.Text));
         }
 
         _body.Children.Add(list);
         if (report.Clear > 0)
         {
-            _body.Children.Add(Wrapped($"Clear: {(report.Clear == 1 ? "1 other pair is" : $"{report.Clear} other pairs are")} farther apart than {FitChecks.Mm(report.Gap)} mm (by their boxes), so not measured exactly.", Tokens.Muted));
+            _body.Children.Add(Wrapped(InWords.In($"Clear: {(report.Clear == 1 ? "1 other pair is" : $"{report.Clear} other pairs are")} farther apart than {InWords.CutDown(FitChecks.Mm(report.Gap))} mm (by their boxes), so not measured exactly.", unit), Tokens.Muted));
         }
 
         foreach (var line in report.Unchecked)
@@ -312,9 +322,10 @@ public sealed class FitPanel : UserControl
         Ui.OnCommit(box, () =>
         {
             var typed = (box.Text ?? "").Trim().Replace("mm", "", StringComparison.OrdinalIgnoreCase).Trim();
+            // The box is in millimetres, as its label says, so why a figure typed in it can't be taken is said in them too.
             if (!double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || Printer.GapProblem(v) is { } why)
             {
-                Ui.Refuse(box, double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var given) ? Printer.GapProblem(given) : "the least gap is a number");
+                Ui.Refuse(box, double.TryParse(typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var given) ? InWords.Plain(Printer.GapProblem(given)) : "the least gap is a number");
                 return;
             }
 
@@ -398,13 +409,13 @@ public sealed class FitPanel : UserControl
         {
             var pair = report.Pairs[i];
             var colour = Tokens.ViewerColour(pair.Note ? Tokens.Muted : Tokens.Warning, variant);
-            var label = pair.Kind switch
+            var label = InWords.In(pair.Kind switch
             {
                 FitKind.Overlap => pair.Volume is { } v ? $"overlap {new Core.Operations.Volumes.Figure(v, pair.VolumeConfirmed).Said(FitChecks.Volume(v))}" : "overlap",
                 FitKind.Touching => "touching",
                 FitKind.Unchecked => "not checked",
                 _ => pair.Distance is { } d ? $"{FitChecks.Mm(d)} mm" : "",
-            };
+            }, _store.State.Graph.Settings.Length);
             var lines = new List<MeasureLine>();
             for (var k = 0; k + 1 < pair.Lines.Count; k += 2)
             {

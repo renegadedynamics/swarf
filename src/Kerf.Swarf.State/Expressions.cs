@@ -902,7 +902,7 @@ public static partial class Expressions
                 case "math.negate" or "math.abs":
                     return ma;
                 case "math.round" or "math.floor" or "math.ceil":
-                    return ma is { Is: Told.Known, Dimension: Dimension.Length } ? Measure.Wrong(BuiltIn.RoundingALength(c.Operation[5..])) : ma;
+                    return ma is { Is: Told.Known, Dimension: Dimension.Length } ? Measure.Wrong(InWords.Plain(BuiltIn.RoundingALength(c.Operation[5..]))) : ma;
                 case "math.sqrt" or "math.asin" or "math.acos" or "math.atan" or "math.sin" or "math.cos" or "math.tan":
                 {
                     var takes = c.Operation is "math.sin" or "math.cos" or "math.tan" ? Dimension.Angle : Dimension.None;

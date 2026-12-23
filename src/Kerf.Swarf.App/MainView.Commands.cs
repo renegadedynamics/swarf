@@ -920,7 +920,7 @@ public sealed partial class MainView
     {
         Store.Dispatch(s => Commands.SetExport(s, choice));
         var now = Store.State.Graph.Settings.Export;
-        ShowMessage($"Exports of this document are made to a tolerance of {BodyMeshes.Tolerance(now)} and an angle of {Core.Values.NumberValue.Format(now.Degrees)}° now (undo with Ctrl+Z).", error: false);
+        ShowMessage($"Exports of this document are made to a tolerance of {Core.Values.InWords.In(BodyMeshes.Tolerance(now), Store.State.Graph.Settings)} and an angle of {Core.Values.NumberValue.Format(now.Degrees)}° now (undo with Ctrl+Z).", error: false);
     }
 
     /// <summary>What an export of the model would come to, worked out as an export is (off the UI thread, cancellable),
@@ -934,7 +934,7 @@ public sealed partial class MainView
 
         var stl = 84 + 50L * file.Triangles;
         var label = Tree.Label(s.Graph, file.Node);
-        ShowMessage($"Exported now, {label}'s result would be {Size(file, ShapeFormat.ThreeMf, s.Graph.Settings.Export)} as 3MF, " +
+        ShowMessage($"Exported now, {label}'s result would be {Size(file, ShapeFormat.ThreeMf, s.Graph.Settings.Export, s.Graph.Settings.Length)} as 3MF, " +
                     $"{(stl >= 1_000_000 ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{stl / 1e6:0.0} MB") : string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{stl / 1e3:0} KB"))} as STL. " +
                     "A coarser tolerance makes fewer triangles (\"Export tolerance: coarse\").", error: false,
                     warning: file.Warnings.Count > 0);

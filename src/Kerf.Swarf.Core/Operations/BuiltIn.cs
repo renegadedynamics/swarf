@@ -61,7 +61,7 @@ public static partial class BuiltIn
             var kind = KindOfNumber(i.Choice("kind"));
             return value.Dimension == kind
                 ? value
-                : new ErrorValue("swarf.units", $"This Number holds {Parameter.Describe(kind)}, and its value is {Parameter.Describe(value.Dimension)} ({value.Summary}): " +
+                : new ErrorValue("swarf.units", $"This Number holds {Parameter.Describe(kind)}, and its value is {Parameter.Describe(value.Dimension)} ({value.Worded}): " +
                                                 $"change its kind, or give {Parameter.Describe(kind)}.");
         },
         Export = e => e["value"],
@@ -353,7 +353,7 @@ public static partial class BuiltIn
             {
                 Message = $"The {made} worked; {doing} failed.",
                 Try = "Booleans fail most where faces only just touch or lie exactly on each other: move the " + made +
-                      " a little (0.01 mm will do), so the faces clearly cross or clearly part.",
+                      InWords.Fixed(" a little (0.01 mm will do), so the faces clearly cross or clearly part."),
                 Unexplained = false,
             };
         }
@@ -532,7 +532,7 @@ public static partial class BuiltIn
             {
                 // In the words the exported code refuses it in (one copy).
                 var nothing = NothingSelected.Of(what);
-                return new ErrorValue(nothing.Code, nothing.Said) { Try = nothing.Try };
+                return new ErrorValue(nothing.Code, nothing.Carrying.Said) { Try = nothing.Carrying.Try };
             }
 
             if (steps.Numbers is not { } numbers)
@@ -558,7 +558,7 @@ public static partial class BuiltIn
     }
 
     // A rule that can't be applied, in Swarf's own words (a SelectorException's), with Kerf's kept as the detail.
-    public static ErrorValue Refused(SelectorException e) => new(e.Code, e.Message) { Try = e.Try, Detail = e.Detail };
+    public static ErrorValue Refused(SelectorException e) => new(e.Code, e.Carrying.Message) { Try = e.Carrying.Try, Detail = e.Detail };
 
     /// <summary>
     /// A selection checked against what its selector selected when made (D6 of docs/format-4.md): a large difference is

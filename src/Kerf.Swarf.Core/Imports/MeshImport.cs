@@ -68,14 +68,17 @@ public static class MeshImport
             }
         }
 
-        return new UnitGuess(first, "No unit offered makes it a usual size (3 mm to a metre): check it.");
+        return new UnitGuess(first, $"No unit offered makes it a usual size ({InWords.Figure(LikelySmallest, "3")} mm to {InWords.Whole(LikelyLargest, "a metre")}): check it.");
     }
 
     /// <summary>The part's largest side in each unit asked, so the maker sees every reading and not only the guess's:
-    /// "30 mm in millimetres, 762 mm in inches or 300 mm in centimetres".</summary>
-    public static string SizesSaid(double across)
+    /// "30 mm in millimetres, 762 mm in inches or 300 mm in centimetres". In a document in another unit, each in that:
+    /// "1.1811 in read as millimetres".</summary>
+    public static string SizesSaid(double across, NumberUnit unit)
     {
-        var each = Asked.Select(k => $"{Across(across * Units.First(u => u.Key == k).Millimetres)} in {NameOf(k)}").ToList();
+        // "in" twice running, the unit and the word, would read as a slip.
+        var by = unit == NumberUnit.Inch ? "read as" : "in";
+        var each = Asked.Select(k => $"{InWords.In(Across(across * Units.First(u => u.Key == k).Millimetres), unit)} {by} {NameOf(k)}").ToList();
         return $"{string.Join(", ", each.Take(each.Count - 1))} or {each[^1]}";
     }
 
@@ -95,9 +98,9 @@ public static class MeshImport
     /// <summary>A size across, rounded as a maker says it (<see cref="Shown"/>): "2 mm", "51 mm", "7.6 m".</summary>
     private static string Across(double mm) => Shown(mm) switch
     {
-        >= 1000 and var m => Invariant($"{m / 1000:0.#} m"),
-        >= 0.0005 and var m => Invariant($"{m:0.###} mm"),
-        _ => "less than 0.001 mm",
+        >= 1000 and var m => InWords.Whole(mm, Invariant($"{m / 1000:0.#} m")),
+        >= 0.0005 and var m => InWords.Figure(mm, Invariant($"{m:0.###}")) + " mm",
+        _ => InWords.Fixed("less than 0.001 mm"),
     };
 
     /// <summary>
@@ -222,7 +225,7 @@ public static class MeshImport
         }
         catch (ImportException e)
         {
-            return new ErrorValue(e.Code, e.Words) { Try = e.Try };
+            return new ErrorValue(e.Code, e.Carrying.Words) { Try = e.Carrying.Try };
         }
 
         return OfBodies(file, model, unit, "swarf.import-3mf", "A 3MF says its own unit", cancellationToken);
@@ -248,7 +251,7 @@ public static class MeshImport
         }
         catch (ImportException e)
         {
-            return new ErrorValue(e.Code, e.Words) { Try = e.Try, Detail = e.Detail };
+            return new ErrorValue(e.Code, e.Carrying.Words) { Try = e.Carrying.Try, Detail = e.Detail };
         }
 
         return OfBodies(file, model, unit, "swarf.import-gltf", "A glTF is always in metres", cancellationToken);
@@ -509,7 +512,7 @@ public static class MeshImport
         {
             // The owner's words (C28, 2 December 2026), with the size, so a part 25.4 or 10 times wrong is plain to see.
             warnings.Add(new Notice(UnitAssumed,
-                Invariant($"STL has no unit; {name} is read as millimetres ({health.Size.X:0.###} × {health.Size.Y:0.###} × {health.Size.Z:0.###} mm). Give `units` to be sure."))
+                Invariant($"STL has no unit; {name} is read as millimetres ({InWords.Figure(health.Size.X, Invariant($"{health.Size.X:0.###}"))} × {InWords.Figure(health.Size.Y, Invariant($"{health.Size.Y:0.###}"))} × {InWords.Figure(health.Size.Z, Invariant($"{health.Size.Z:0.###}"))} mm). Give `units` to be sure."))
             {
                 Try = "Choose its Unit in the inspector (Millimetres too, if that is right, to say so); or give units (mm, cm, m or in) where it is " +
                       "imported: swarf import … --units in, or the assistants' import tool's units.",

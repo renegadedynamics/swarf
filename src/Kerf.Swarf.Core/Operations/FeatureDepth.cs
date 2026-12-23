@@ -28,7 +28,7 @@ public static class FeatureDepth
     {
         // Never "-0": a figure that rounds to nothing is 0.
         var r = System.Math.Round(x, 4);
-        return (r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)/*<*/, 4)/*>*/;
     }
 
     // A figure that fits, rounded down to a hundredth, so the figure said is accepted when typed.
@@ -38,7 +38,7 @@ public static class FeatureDepth
     // its bound less a millionth, Kerf's tolerance, so "past there its sides would cross" is true of the figure said but
     // for that millionth (said so in the words): to the nearest, a bound of 2.344 read "past 2.34", and a Distance of
     // 2.342 builds past that; and a bound of 1.0000000002, Kerf's noise on 1, is "1", not 1.01.
-    internal static string Past(double bound) => F(Checks.Rounded(bound - Tolerance, 2, up: true));
+    internal static string Past(double bound) => /*<*/Values.InWords.Figure(bound - Tolerance, /*>*/F(Checks.Rounded(bound - Tolerance, 2, up: true))/*<*/, up: true)/*>*/;
 
     // Where Swarf's search found a taper fails, said as a hundredth at or past the true point, which lies somewhere in
     // (fits, fails]: the first hundredth at or over the last place that held, where that is proved failing (one probe),
@@ -1012,7 +1012,7 @@ public static class FeatureDepth
     private static string Place(Face face)
     {
         var c = face.Center();
-        return $"({F(c.X)}, {F(c.Y)}, {F(c.Z)})";
+        return $"({/*<*/Values.InWords.Alone(/*>*/F(c.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(c.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(c.Z)/*<*/)/*>*/})";
     }
 
     // The planes a round face's outline lies in, seen along a way: where its normal is square to the way. A sphere's, a
@@ -1123,7 +1123,7 @@ public static class FeatureDepth
     {
         var c = face.Center();
         var nth = faces.Count > 1 ? $"the {Nth(faces.OrderBy(f => f.Center().X).ToList().IndexOf(face) + 1)} face from the left, " : "the face ";
-        return $"{nth}of {Area(face.Area)} mm² at ({F(c.X)}, {F(c.Y)}, {F(c.Z)})";
+        return $"{nth}of {Area(face.Area)} mm² at ({/*<*/Values.InWords.Alone(/*>*/F(c.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(c.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(c.Z)/*<*/)/*>*/})";
     }
 
     // Two faces that meet; where they share a centre, the smaller as the one inside the other.
@@ -1885,7 +1885,7 @@ public static class FeatureDepth
 
     /// <summary>A refusal with the doubt beside its reason, where an offset the judge asked of was one Kerf warned of.</summary>
     private static Refused Unsure(Refused refused) => !s_unsure ? refused
-        : new Refused(refused.Code, refused.Said + " Kerf gave a warning with an offset of the profile this was judged by (Kerf's warning is shown with this node's), so this may be wrong.", refused.Try)
+        : new Refused(refused.Code, refused./*<*/Carrying./*>*/Said + " Kerf gave a warning with an offset of the profile this was judged by (Kerf's warning is shown with this node's), so this may be wrong.", refused./*<*/Carrying./*>*/Try)
         {
             Detail = refused.Detail, Diagnostics = refused.Diagnostics,
         };
@@ -2774,7 +2774,7 @@ public static class FeatureDepth
         return off <= 15 * error + tolerance + allowance
             ? (null, null)
             : (null, $"Swarf couldn't check this taper's volume closely enough: Kerf's solid holds {built} mm³, and the " +
-                     $"profile's sides carried straight on {described} mm³, give or take {F(System.Math.Round(15 * error, 3))}.");
+                     $"profile's sides carried straight on {described} mm³, give or take {/*<*/Values.InWords.Alone(/*>*/F(System.Math.Round(15 * error, 3))/*<*/, 3)/*>*/}.");
     }
 
     // Why the guard had nothing to check against where Kerf's offset of the outline is only near its distance.
@@ -2806,7 +2806,7 @@ public static class FeatureDepth
         string Said(double x)
         {
             var r = System.Math.Round(x, places);
-            return (r == 0 ? 0 : r).ToString("0." + new string('#', places), System.Globalization.CultureInfo.InvariantCulture);
+            return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0." + new string('#', places), System.Globalization.CultureInfo.InvariantCulture)/*<*/, places)/*>*/;
         }
 
         return (Said(a), Said(b));
@@ -2832,7 +2832,7 @@ public static class FeatureDepth
     {
         // Kerf's own words, where Kerf refused it, under Swarf's.
         var said = Worded(faces, distance, both, taper, manner, fault, inLine);
-        return fault.KerfWords is null || said.Detail is not null ? said : new Refused(said.Code, said.Said, said.Try) { Detail = fault.KerfWords };
+        return fault.KerfWords is null || said.Detail is not null ? said : new Refused(said.Code, said./*<*/Carrying./*>*/Said, said./*<*/Carrying./*>*/Try) { Detail = fault.KerfWords };
     }
 
     // How far a taper goes, as its refusal says it.
@@ -3014,7 +3014,7 @@ public static class FeatureDepth
                 return new Refused("swarf.taper-closes",
                     $"A taper of {F(taper)}° {over} can't be made: {fault.Said} {Past(fault.Bound)} mm along{(both ? " each side" : "")} (as Kerf finds it, to a millionth), " +
                     "and past there its sides, carried straight on, would cross each other.",
-                    most > 0 && !through ? $"Make the Distance at most {F(most)} mm, or the taper smaller." : "Make the taper smaller or the extrusion shorter.");
+                    most > 0 && !through ? $"Make the Distance at most {/*<*/Values.InWords.CutDown(/*>*/F(most)/*<*/)/*>*/} mm, or the taper smaller." : "Make the taper smaller or the extrusion shorter.");
             }
 
             if (fault.Check == Check.KerfCornerUnmet)
@@ -3058,7 +3058,7 @@ public static class FeatureDepth
                     "a free-form curve round the circle it bends by there), and these curve away from each other, so past there the taper has no sharp corner. " +
                     (parts <= Soon ? "Beside a side curved as tightly as this, a sharp corner parts almost at once. " : "") + "Kerf's words below give the corner's place.",
                     (shortest > 0 && !through
-                        ? $"Make the Distance at most {F(shortest)} mm{(soonest is { } other ? $" (another corner parts sooner, {Checks.AtLeast(other)} mm along{(both ? " each side" : "")})" : "")}, or the taper smaller; or "
+                        ? $"Make the Distance at most {/*<*/Values.InWords.CutDown(/*>*/F(shortest)/*<*/)/*>*/} mm{(soonest is { } other ? $" (another corner parts sooner, {Checks.AtLeast(other)} mm along{(both ? " each side" : "")})" : "")}, or the taper smaller; or "
                         : "Make the taper smaller; or ") +
                     "round that corner in the sketch (a fillet there), so no sharp corner meets the curve; or " +
                     (rounds ? "choose Rounded for the Corners (under More options), which rounds it as it opens; or " : "") +
@@ -3171,7 +3171,7 @@ public static class FeatureDepth
         if (outline is { Check: Check.ChangesShape, Uncertain: false } && fits > 0 && Before() is { Count: > 0 } before)
         {
             var shortest = before.OrderBy(e => e.Length).First().Center();
-            place = $" near ({F(shortest.X)}, {F(shortest.Y)}, {F(shortest.Z)})";
+            place = $" near ({/*<*/Values.InWords.Alone(/*>*/F(shortest.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(shortest.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(shortest.Z)/*<*/)/*>*/})";
         }
 
         // The advised figures, rounded down, each confirmed by one build; one not confirmed is left out.
@@ -3201,7 +3201,7 @@ public static class FeatureDepth
 
             if (mostDistance > 0)
             {
-                advice.Add($"the Distance at most {F(mostDistance)} mm");
+                advice.Add($"the Distance at most {/*<*/Values.InWords.CutDown(/*>*/F(mostDistance)/*<*/)/*>*/} mm");
             }
         }
 
@@ -3319,11 +3319,11 @@ public static class FeatureDepth
     {
         if (x <= 0 || !double.IsFinite(x))
         {
-            return "0 mm";
+            return /*<*/Values.InWords.Fixed(/*>*/"0 mm"/*<*/)/*>*/;
         }
 
         var places = System.Math.Clamp(2 - (int)System.Math.Floor(System.Math.Log10(x)), 0, 15);
-        return System.Math.Round(x, places).ToString("0." + new string('#', System.Math.Max(1, places)), System.Globalization.CultureInfo.InvariantCulture) + " mm";
+        return /*<*/Values.InWords.Figure(x, /*>*/System.Math.Round(x, places).ToString("0." + new string('#', System.Math.Max(1, places)), System.Globalization.CultureInfo.InvariantCulture)/*<*/, places)/*>*/ + " mm";
     }
 
     /// <summary>
@@ -3339,7 +3339,7 @@ public static class FeatureDepth
         }
 
         var places = System.Math.Clamp(2 - (int)System.Math.Floor(System.Math.Log10(x)), 0, 15);
-        return Checks.Rounded(x, places, up: true).ToString("0." + new string('#', System.Math.Max(1, places)), System.Globalization.CultureInfo.InvariantCulture) + " mm";
+        return /*<*/Values.InWords.Figure(x, /*>*/Checks.Rounded(x, places, up: true).ToString("0." + new string('#', System.Math.Max(1, places)), System.Globalization.CultureInfo.InvariantCulture)/*<*/, places, up: true)/*>*/ + " mm";
     }
 
     /// <summary>A relative error as a maker reads it: "0.0462% more than", "1.04% less than", to three significant figures.</summary>
@@ -3576,8 +3576,8 @@ public static class FeatureDepth
             }
 
             throw new Refused(ModelingDiagnostics.ChamferFailed.Value,
-                $"The Second length, {F(second)} mm, is too long for the other face beside the edges: with a Length of {F(length)} mm, the most that fits is {F(fits)} mm.",
-                $"Make the Second length at most {F(fits)} mm, or the Length smaller.");
+                $"The Second length, {F(second)} mm, is too long for the other face beside the edges: with a Length of {F(length)} mm, the most that fits is {/*<*/Values.InWords.CutDown(/*>*/F(fits)/*<*/)/*>*/} mm.",
+                $"Make the Second length at most {/*<*/Values.InWords.CutDown(/*>*/F(fits)/*<*/)/*>*/} mm, or the Length smaller.");
         }
 
         if (angle is not null || Pair(sliver, second))
@@ -3586,8 +3586,8 @@ public static class FeatureDepth
             var longest = Most(l => Works(l, second), sliver, length);
             throw new Refused(ModelingDiagnostics.ChamferFailed.Value,
                 $"The Length, {F(length)} mm, is too long for the first face beside the edges: with the {(angle is null ? $"Second length of {F(second)} mm" : $"Angle of {F(angle.Value)}°")}, " +
-                $"the most that fits is {F(longest)} mm.",
-                $"Make the Length at most {F(longest)} mm.");
+                $"the most that fits is {/*<*/Values.InWords.CutDown(/*>*/F(longest)/*<*/)/*>*/} mm.",
+                $"Make the Length at most {/*<*/Values.InWords.CutDown(/*>*/F(longest)/*<*/)/*>*/} mm.");
         }
 
         // Both too long: the longest Length alone, then the longest Second length with it.
@@ -3595,7 +3595,7 @@ public static class FeatureDepth
         var s0 = Most(s => Pair(l0, s), sliver, second);
         throw new Refused(ModelingDiagnostics.ChamferFailed.Value,
             $"Both lengths are too long for the faces beside the edges: the Length, {F(length)} mm, and the Second length, {F(second)} mm.",
-            $"Make the Length at most {F(l0)} mm and the Second length at most {F(s0)} mm.");
+            $"Make the Length at most {/*<*/Values.InWords.CutDown(/*>*/F(l0)/*<*/)/*>*/} mm and the Second length at most {/*<*/Values.InWords.CutDown(/*>*/F(s0)/*<*/)/*>*/} mm.");
     }
 
     /// <summary>A Chamfer's first face: one face, every edge one of its edges.</summary>

@@ -210,9 +210,9 @@ public static class AssemblyExport
                         notes.AddRange(made.Warnings.Where(w => !w.Note));
                         return made.Part;
                     case ErrorValue error:
-                        throw new ShapeExportException($"{target.What} can't be written as {(format == ShapeFormat.Brep ? "BREP" : "STEP")}. {error.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
+                        throw new ShapeExportException($"{target.What} can't be written as {(format == ShapeFormat.Brep ? "BREP" : "STEP")}. {error.Carrying.Message}" + (FaultCodes.IsFault(error.Code) ? $" ({error.Code})" : ""), error.Code)
                         {
-                            Try = $"Suppress that part, or mend the mesh. {error.Try}".Trim(), Detail = error.Detail,
+                            Try = $"Suppress that part, or mend the mesh. {error.Carrying.Try}".Trim(), Detail = error.Detail,
                         };
                     default:
                         throw new InvalidOperationException("A mesh is taken as a solid or refused.");

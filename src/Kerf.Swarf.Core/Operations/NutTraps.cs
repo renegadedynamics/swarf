@@ -98,14 +98,14 @@ public static class NutTraps
     private static string F(double x)
     {
         var r = System.Math.Round(x, 2);
-        return (r == 0 ? 0 : r).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)/*<*/)/*>*/;
     }
 
     // A least figure, rounded up to the hundredth, so that typed it is enough.
     private static string Least(double x)
     {
         var r = System.Math.Ceiling(System.Math.Round(x * 100, 6)) / 100;
-        return r.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(x, /*>*/r.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)/*<*/, up: true)/*>*/;
     }
 
     // "hole 2", "holes 1, 2 and 4", as the maker counts them.
@@ -300,7 +300,7 @@ public static class NutTraps
         if (bridging != NoBridging && !(layer > 0))
         {
             throw new Refused("swarf.wrong-argument", $"Layer height must be more than 0; it is {F(layer)} mm.",
-                "Give a Layer height more than 0: the printer's layer height, 0.2 mm for most.");
+                /*<*/Values.InWords.Fixed(/*>*/"Give a Layer height more than 0: the printer's layer height, 0.2 mm for most."/*<*/)/*>*/);
         }
 
         var across = flats + allowance;
@@ -311,7 +311,7 @@ public static class NutTraps
         if (allowance < 0)
         {
             throw new Refused("swarf.nut-size", $"The Allowance is {F(allowance)} mm: a pocket smaller than the nut can't take it.",
-                "Make the Allowance 0 or more: 0.2 mm suits most printers.");
+                /*<*/Values.InWords.Fixed(/*>*/"Make the Allowance 0 or more: 0.2 mm suits most printers."/*<*/)/*>*/);
         }
 
         if (across <= clearance + 2 * Hair)
@@ -990,7 +990,7 @@ public static class NutTraps
             said.Add(new Finding("swarf.nut-floor",
                 $"The {nut}'s pocket at {Holes(shallow)} leaves less than {F(LeastWall)} mm of part {(entry == FromSide ? "over or under it" : "beside it along the hole")}: " +
                 "it may break when the bolt is tightened.",
-                entry == FromSide ? "Make the part thicker there, or change the Depth to nut so there is at least 1 mm over and under the pocket."
+                entry == FromSide ? /*<*/Values.InWords.Fixed(/*>*/"Make the part thicker there, or change the Depth to nut so there is at least 1 mm over and under the pocket."/*<*/)/*>*/
                     : "Make the part thicker there, or choose Thin for Nut kind."));
         }
 
@@ -1080,7 +1080,7 @@ public static class NutTraps
         {
             throw new Refused("swarf.nut-wrong",
                 $"The {nut}'s pocket at hole {hole} came out the wrong shape: measured on the result, {string.Join(" and ", wrong)} aren't where the pocket puts them, " +
-                $"to within {SurfaceTolerance.ToString(System.Globalization.CultureInfo.InvariantCulture)} mm.",
+                $"to within {/*<*/Values.InWords.Figure(SurfaceTolerance, /*>*/SurfaceTolerance.ToString(System.Globalization.CultureInfo.InvariantCulture)/*<*/)/*>*/} mm.",
                 $"Try another Allowance or {other}; if it persists, the pocket can't be made here.");
         }
     }

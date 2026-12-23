@@ -1066,11 +1066,11 @@ public static class Sweeping
                         var middle = ((x[i] + x[j] + (x[m] - x[j]) * on) / 2, (y[i] + y[j] + (y[m] - y[j]) * on) / 2);
                         if (wide > most && wide / System.Math.Max(most, Join) is var grown && grown > far.By)
                         {
-                            far = (grown, $"two places on its sides are {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at most {Figure(most)}");
+                            far = (grown, $"two places on its sides are {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at most {/*<*/Values.InWords.Alone(/*>*/Figure(most)/*<*/)/*>*/}");
                         }
                         else if (wide < least && least / System.Math.Max(wide, Join) is var shrunk && shrunk > near.By)
                         {
-                            near = (shrunk, $"two places on its sides come to {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at least {Figure(least)}");
+                            near = (shrunk, $"two places on its sides come to {Figure(wide)} mm apart near {Where(middle.Item1, middle.Item2)}, where the sections give at least {/*<*/Values.InWords.Alone(/*>*/Figure(least)/*<*/)/*>*/}");
                         }
                     });
                     if (Aside(x, y, k) is var off && off > aside.By)
@@ -2049,7 +2049,7 @@ public static class Sweeping
     private static string F(double x, int places = 3)
     {
         var r = System.Math.Round(x, places);
-        return (r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        return /*<*/Values.InWords.Figure(x, /*>*/(r == 0 ? 0 : r).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)/*<*/, places)/*>*/;
     }
 
     // A measured size: to three figures, as near as places along a curve measure it, or to two below a millimetre.

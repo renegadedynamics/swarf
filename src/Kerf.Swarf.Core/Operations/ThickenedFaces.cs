@@ -225,7 +225,7 @@ public static class ThickenedFaces
         (string, string, string?)? meet = null;
         if (of is not Part && given is Assembly && Meeting(faces, eachSide ? thickness : Way(faces[0]), eachSide) is var (met, sure))
         {
-            var (what, where) = met is { } p ? ("two walls of the surface run into each other", $" near ({F(p.X)}, {F(p.Y)}, {F(p.Z)})") : ("a curved wall of the surface bends too tightly for it, or comes round to itself, so its thickness runs into itself", "");
+            var (what, where) = met is { } p ? ("two walls of the surface run into each other", $" near ({/*<*/Values.InWords.Alone(/*>*/F(p.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(p.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(p.Z)/*<*/)/*>*/})") : ("a curved wall of the surface bends too tightly for it, or comes round to itself, so its thickness runs into itself", "");
             meet = ("swarf.thicken-walls-meet", sure ? $"The thickness is more than there is room for: {what}{where}{(met is null ? "" : ", and are joined there")}."
                     : $"The thickness may be more than there is room for: whether {what}{where} isn't known, as Kerf couldn't work it out.",
                 met is null ? "Give a smaller Thickness, or make the wall's bends wider and its ends farther apart." : "Give a smaller Thickness, or move the walls of the surface apart, if they were meant to be separate.");
@@ -527,7 +527,7 @@ public static class ThickenedFaces
             _ => "a groove is left along the outside of the corner",
         };
         return ("swarf.thicken-corner-open",
-            $"The faces turn by {F(turn)}° at ({F(at.X)}, {F(at.Y)}, {F(at.Z)}). Each is thickened square to itself, so {left}{(turn < 1 ? $", {F(2 * System.Math.Abs(way) * System.Math.Sin(turn * System.Math.PI / 360))} mm wide at the most" : "")}" +
+            $"The faces turn by {F(turn)}° at ({/*<*/Values.InWords.Alone(/*>*/F(at.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(at.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(at.Z)/*<*/)/*>*/}). Each is thickened square to itself, so {left}{(turn < 1 ? $", {F(2 * System.Math.Abs(way) * System.Math.Sin(turn * System.Math.PI / 360))} mm wide at the most" : "")}" +
             (pieces > (target?.Solids().Count ?? 1) ? $", and the result is {pieces} separate solids." : "."),
             turn < 1 ? "If you drew these faces, draw them so that one runs on into the other with no corner (tangent), or as one face." + (ofSolid ? " The sides of text can't be redrawn: to grow them, Offset the text and extrude that." : "")
                 : !ofSolid ? $"{(eachSide ? "Choose Out or In for the Direction, whichever is the inside of the corner" : "Thicken it the other way, to the inside of the corner")}, if every corner turns that way; or round the corners in the curves the surface goes through."
@@ -536,7 +536,7 @@ public static class ThickenedFaces
 
     private static (string, string, string?) Past(Point3D at, double? far, double way, string how, bool eachSide, bool ofSolid, bool flat) =>
         ("swarf.thicken-corner-past",
-            $"The {(ofSolid ? "solid" : "surface")} has a corner sharper than a right angle at ({F(at.X)}, {F(at.Y)}, {F(at.Z)}). A face is thickened square to itself, so the end of its thickness comes out through the face beside it{(far is { } mm ? $", by {F(mm)} mm there" : "")}.",
+            $"The {(ofSolid ? "solid" : "surface")} has a corner sharper than a right angle at ({/*<*/Values.InWords.Alone(/*>*/F(at.X)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(at.Y)/*<*/)/*>*/}, {/*<*/Values.InWords.Alone(/*>*/F(at.Z)/*<*/)/*>*/}). A face is thickened square to itself, so the end of its thickness comes out through the face beside it{(far is { } mm ? $", by {F(mm)} mm there" : "")}.",
             // To both sides, either way out would lose or bury the other half; a surface has no solid to keep it to.
             (eachSide || !ofSolid ? "" : how, way < 0) switch
             {
@@ -546,7 +546,7 @@ public static class ThickenedFaces
             });
 
     // A figure as a maker reads it: four places, and one too small for them in full enough to be told from nothing.
-    private static string F(double x) => (System.Math.Abs(x) < 5e-5 ? System.Math.Abs(x) < 1e-6 ? "0" : x.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)
-        : x.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture));
+    private static string F(double x) => /*<*/Values.InWords.Figure(x, /*>*/(System.Math.Abs(x) < 5e-5 ? System.Math.Abs(x) < 1e-6 ? "0" : x.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture)
+        : x.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))/*<*/, 4)/*>*/;
     // </exported>
 }
