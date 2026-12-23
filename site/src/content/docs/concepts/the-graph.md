@@ -46,8 +46,9 @@ expression: `2 in + 3 mm`. A plain number, such as a count or a factor, has no u
 
 **The document has a length unit,** millimetres or inches: choose **Lengths in millimetres** or **Lengths in inches** in
 the palette. The status line under the view always says which. It does two things: it's the unit a number typed without
-one is given in a length, and the unit results and a sketch's dimensions are shown in. Changing it never changes the
-model: every number already typed keeps its own unit.
+one is given in a length, and the unit results, a sketch's dimensions and every message are shown in. An error or a
+warning in an inch document gives its lengths and places in inches; only words quoted from Kerf after "Kerf:" stay in
+millimetres, and say so. Changing the unit never changes the model: every number already typed keeps its own unit.
 
 **A number typed without a unit is given one as you type it, and kept with it:**
 
