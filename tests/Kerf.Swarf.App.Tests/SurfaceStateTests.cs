@@ -153,6 +153,14 @@ public sealed class SurfaceStateTests
         var hidden = Assert.Throws<ShapeExportException>(() => PrintChecks.Run(Hide("block"), Printer.Default, both, cancellationToken: Token));
         Assert.StartsWith("Every solid of", hidden.Message, StringComparison.Ordinal);
 
+        // With a sketch and a curve in the list too, the box is still checked, and each of them is named.
+        var (more, held) = await Made(list: true);
+        await more.Add("curve.helix", name: "coil", into: "both.items", cancellationToken: Token);
+        await held.Settle(Token);
+        var mixed = PrintChecks.Run(held.State, Printer.Default, held.State.Graph.Nodes.Single(n => n.Name == "both").Id, cancellationToken: Token);
+        Assert.Equal(own.Findings.Select(f => f.ToString()), mixed.Findings.Select(f => f.ToString()));
+        Assert.Contains(mixed.Unchecked, u => u.Contains("coil, a curve, isn't checked", StringComparison.OrdinalIgnoreCase));
+
         // Two boxes and a surface through the gap between them.
         var (tools, work) = await Made(list: true);
         await tools.Add("Box", Args(("length", "10 mm"), ("width", "10 mm"), ("height", "10 mm")), name: "another", into: "both.items", cancellationToken: Token);

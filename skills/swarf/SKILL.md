@@ -528,7 +528,8 @@ radius left = 8 mm                            # or a value written here
   `sketch.text` and the points along it then start there. Best is one edge that ends at the corner and nowhere else on the curve
   (`start=edges(@box: .ParallelTo(Axis.Z).GroupBy(Axis.X)[0].GroupBy(Axis.Y)[0])` for a rim's corner); or a point on the
   curve (`@point`, from `point.along`, or typed), which may be part-way round a closed one. An open one takes only an end, and then not
-  `reverse`. Anything else is an error (`swarf.start-off-curve`, `swarf.start-not-a-corner`, `swarf.start-not-an-end`,
+  `reverse`. A point up to a hundredth of the curve's size off it is moved to the nearest place (an open one's nearer end), with the
+  warning `swarf.start-moved` saying how far: check it is the place you meant. Anything else is an error (`swarf.start-off-curve`, `swarf.start-not-a-corner`, `swarf.start-not-an-end`,
   `swarf.start-unclear`, `swarf.start-and-reverse`), never the usual start.
 - **Join, cut or intersect in the same node:** `op.extrude` and `op.revolve` take `result` (`New
   solid`, `Join`, `Cut`, `Intersect`) and `target` (the solid). Use them instead of a separate `op.join` or `op.cut`:

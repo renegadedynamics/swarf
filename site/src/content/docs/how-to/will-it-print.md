@@ -79,6 +79,8 @@ Which way up is saved in the document, and undone as any edit is.
 - Text or a rib standing proud isn't a thin wall by its height: only across it.
 - A body hidden in the view isn't checked, as it isn't exported. Several bodies are checked together, as placed.
 - An imported mesh isn't checked: **Mesh to solid** makes a closed one a solid first.
+- A surface, a sketch or a curve in the same list as a solid isn't checked, and the panel names it: only solids are printed, so an STL or 3MF
+  leaves it out too. **Thicken** makes a surface a solid.
 - The checks don't cover warping, how well the first layer sticks, stringing, the fit between parts
   ([Check fit](/swarf/how-to/check-that-parts-fit/) does that), or anything the slicer decides.
 
