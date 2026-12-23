@@ -51,8 +51,8 @@ they share 12.3 mm³". Move one, or cut room for it in the other. Next to nothin
 seem to share that much by rounding:
 
 - **Any two parts** must share more than a millionth of a cubic millimetre, and more than a thousand-millionth of the
-  smaller one.
-- **Where one is a mesh,** what they share must also be thicker than the rounding in a mesh file: about a hundred-thousandth of a
+  smaller one. A layer thinner than a millionth of a millimetre may count as a touch, however wide it is.
+- **Where one is a mesh,** what they share must be thicker still: more than the rounding in a mesh file: about a hundred-thousandth of a
   millimetre for parts 100 mm across.
 
 Some parts are meant to: a pin pressed into a hole a little too small for it, or a plain rod standing in for a threaded

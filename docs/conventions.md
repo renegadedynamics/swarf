@@ -7501,7 +7501,7 @@ translation of it.
 - **Parts that overlap are a warning on the assembly** (`swarf.parts-overlap`; *proposed*, 23 December 2026, step 18), naming both and the volume they share. Touching isn't
   overlapping. Whether two overlap is Check fit's answer, from the same code, the least volume that counts included; a sweep of cases holds the two
   together (`ClashTests`). A pair it can't judge is said (`swarf.overlap-unchecked`), and never taken as clear, even one that is excused. One shape twice in one
-  place is still said once, as that. **The least that counts** is 10⁻⁶ mm³, and 10⁻⁹ of the smaller body. **Against a mesh** the space shared is worked out from both bodies'
+  place is still said once, as that. **The least that counts** is 10⁻⁶ mm³, and 10⁻⁹ of the smaller body; and Kerf takes faces 10⁻⁷ mm into each other for faces that touch. **Against a mesh** the space shared is worked out from both bodies'
   triangles as a sum (`MeshMeeting`), by how often each goes round a place, and never from which triangles cross, so shared planes, turns and pieces that overlap are no special
   case. A mesh is first drawn in by its file's rounding (10⁻⁷ of its size), and a solid's curved faces are moved in and out by the 0.01 mm they are meshed to: an overlap
   is said only where they share space at the least, and clear only where they share none at the most; between the two it is `swarf.overlap-unchecked`. A volume that hangs on the
