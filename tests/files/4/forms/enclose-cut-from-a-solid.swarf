@@ -1,0 +1,189 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "bhgca9i39x",
+      "name": "can",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "gkdh2g9chk",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "mizugz87k7",
+      "operation": "value.list",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "items",
+          "nodes": [
+            {
+              "id": "qm8qktdxij",
+              "name": "cover",
+              "operation": "op.patch",
+              "arguments": {
+                "edges": {
+                  "select": "edges",
+                  "of": {
+                    "node": "bhgca9i39x"
+                  },
+                  "steps": [
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": -1
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "circle"
+                    ],
+                    "shape": {"centre": [0, 0, 10], "size": [20, 20, 20], "mean": [10, 0, 10]},
+                    "elements": [
+                      {"type": "circle", "at": [-10, 0, 20], "size": [20, 20, 0], "measure": 62.8319, "facing": [[-1, 0, 0], [0, 0, 1]]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "rgmhk4ahas",
+              "operation": "select.faces",
+              "arguments": {
+                "select": {
+                  "select": "faces",
+                  "of": {
+                    "node": "bhgca9i39x"
+                  },
+                  "steps": [
+                    {
+                      "step": "type",
+                      "is": "cylinder"
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "cylinder"
+                    ],
+                    "shape": {"centre": [0, 0, 10], "size": [20, 20, 20], "mean": [10, 0, 10]},
+                    "elements": [
+                      {"type": "cylinder", "at": [10, 0, 10], "size": [20, 20, 20], "measure": 1256.6371, "facing": [[1, 0, 0]]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "id": "3267v5ufg9",
+              "operation": "select.faces",
+              "arguments": {
+                "select": {
+                  "select": "faces",
+                  "of": {
+                    "node": "bhgca9i39x"
+                  },
+                  "steps": [
+                    {
+                      "step": "group",
+                      "along": {
+                        "axis": "Z"
+                      },
+                      "take": {
+                        "number": 0
+                      }
+                    }
+                  ],
+                  "expect": {
+                    "count": 1,
+                    "types": [
+                      "plane"
+                    ],
+                    "shape": {"centre": [0, 0, 10], "size": [20, 20, 20], "mean": [10, 0, 10]},
+                    "elements": [
+                      {"type": "plane", "at": [0, 0, 0], "size": [20, 20, 0], "measure": 314.1593, "facing": [[0, 0, -1]]}
+                    ],
+                    "frame": {
+                      "x": [
+                        1,
+                        0,
+                        0
+                      ],
+                      "normal": [
+                        0,
+                        0,
+                        -1
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gmbnrmn8ek",
+      "operation": "op.enclose",
+      "arguments": {
+        "faces": {
+          "node": "mizugz87k7"
+        },
+        "result": {
+          "choice": "cut"
+        },
+        "target": {
+          "node": "gkdh2g9chk"
+        }
+      }
+    }
+  ]
+}

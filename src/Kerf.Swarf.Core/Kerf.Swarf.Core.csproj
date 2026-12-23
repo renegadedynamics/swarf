@@ -32,12 +32,14 @@
     <EmbeddedResource Include="Operations/Sections.cs" LogicalName="Kerf.Swarf.Core.Operations.Sections.cs" />
     <EmbeddedResource Include="Operations/Projections.cs" LogicalName="Kerf.Swarf.Core.Operations.Projections.cs" />
     <EmbeddedResource Include="Operations/Overhangs.cs" LogicalName="Kerf.Swarf.Core.Operations.Overhangs.cs" />
+    <EmbeddedResource Include="Operations/SelfCrossing.cs" LogicalName="Kerf.Swarf.Core.Operations.SelfCrossing.cs" />
     <EmbeddedResource Include="Operations/FaceRules.cs" LogicalName="Kerf.Swarf.Core.Operations.FaceRules.cs" />
     <EmbeddedResource Include="Operations/PartTurns.cs" LogicalName="Kerf.Swarf.Core.Operations.PartTurns.cs" />
     <EmbeddedResource Include="Operations/ThickenedFaces.cs" LogicalName="Kerf.Swarf.Core.Operations.ThickenedFaces.cs" />
     <EmbeddedResource Include="Operations/AlongAPath.cs" LogicalName="Kerf.Swarf.Core.Operations.AlongAPath.cs" />
     <EmbeddedResource Include="Operations/SpaceCurves.cs" LogicalName="Kerf.Swarf.Core.Operations.SpaceCurves.cs" />
     <EmbeddedResource Include="Operations/Surfaces.cs" LogicalName="Kerf.Swarf.Core.Operations.Surfaces.cs" />
+    <EmbeddedResource Include="Operations/Patches.cs" LogicalName="Kerf.Swarf.Core.Operations.Patches.cs" />
     <EmbeddedResource Include="Operations/Assemblies.cs" LogicalName="Kerf.Swarf.Core.Operations.Assemblies.cs" />
     <EmbeddedResource Include="Operations/Lists.cs" LogicalName="Kerf.Swarf.Core.Operations.Lists.cs" />
     <EmbeddedResource Include="Operations/SketchPlanes.cs" LogicalName="Kerf.Swarf.Core.Operations.SketchPlanes.cs" />

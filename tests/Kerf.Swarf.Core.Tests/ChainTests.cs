@@ -33,9 +33,9 @@ public sealed class ChainTests
         [BuiltIn.PlaceAgainst] = ("face", "face", "-"),
         // Join, Cut, Intersect, of solids or sketches (D12): the tool leads, the target is carried on.
         ["op.join"] = ("tool", "target", "-"), ["op.cut"] = ("tool", "target", "-"), ["op.intersect"] = ("tool", "target", "-"),
-        // Extrude, Revolve, Loft, Sweep, Thicken: the target when Result isn't a new solid; else none.
+        // Extrude, Revolve, Loft, Sweep, Thicken, Enclose: the target when Result isn't a new solid; else none.
         ["op.extrude"] = ("profile", "-", "target"), ["op.revolve"] = ("sketch", "-", "target"),
-        ["op.loft"] = ("sections", "-", "target"), ["op.surface-loft"] = ("sections", "-", "-"), ["op.sweep"] = ("path", "-", "target"), ["op.thicken"] = ("faces", "-", "target"),
+        ["op.loft"] = ("sections", "-", "target"), ["op.surface-loft"] = ("sections", "-", "-"), ["op.patch"] = ("edges", "-", "-"), ["op.enclose"] = ("faces", "-", "target"), ["op.sweep"] = ("path", "-", "target"), ["op.thicken"] = ("faces", "-", "target"),
         // Hole: where it goes leads, the target is carried on (D1's table).
         ["op.hole"] = ("at", "target", "-"), ["op.thread"] = ("face", "face", "-"),
         // If, Switch, the loops: From.

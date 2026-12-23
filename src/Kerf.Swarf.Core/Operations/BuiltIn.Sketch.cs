@@ -25,7 +25,7 @@ public static partial class BuiltIn
         Text(), Helix(), Regions(),
         // Join, Cut and Intersect of sketches, Move sketch, Offset sketch and Extrude sketch are one operation each with the
         // solids' own (D12 of docs/format-4.md: BuiltIn.Merged).
-        Offset(), RoundCorners(), NamePoint(), Place(), Revolve(), Loft(), SurfaceLoft(), Sweep(),
+        Offset(), RoundCorners(), NamePoint(), Place(), Revolve(), Loft(), SurfaceLoft(), Patch(), Enclose(), Sweep(),
         .. ShapesOfSketches(), .. SketchesOfSolids(),
         DrawnSketch(), .. Sketching.SketchNodes.Operations(),
     ];

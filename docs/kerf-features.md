@@ -80,7 +80,7 @@ before them.
 | 12c | *Built* (22 December 2026; [conventions.md](conventions.md)). **What joins to what:** points joined by picking, seams, and **names on a sketch's points** that match across sections. A name lost before it reaches the loft is an error, never a guess | `Connectors`, `Seams`, `Tags` | L |
 | 12d | *Built* (23 December 2026; [conventions.md](conventions.md)). **What a loft did:** its report in the inspector (bulge, twist, distance from each rail, angle at each end) and its joins drawn in the view | `LoftReport` | M |
 | 13 | *Built* (22 December 2026; [conventions.md](conventions.md)), but for rails, a centreline and a closed ring, which come with 12b. **Surfaces**, the new kind: a loft through open or closed curves gives one. Shown, measured, thickened, split with, exported as STEP | `SurfaceLoft` | L |
-| 14 | **Patch** fills a loop of edges, tangent to the faces beside it and through points if asked, saying how close it came. **Enclose** closes faces into a solid; a gap is an error | `Patch`, `Enclose` | L |
+| 14 | *Built* (23 December 2026; [conventions.md](conventions.md)). **Patch** fills a loop of edges, tangent to the faces beside it and through points if asked, saying how close it came. **Enclose** closes faces into a solid; a gap is an error | `Patch`, `Enclose` | L |
 | 15 | *Built* (22 December 2026; [conventions.md](conventions.md)). **Sweep** through several sections, turned to face a rail, with its report | `Multisection`, `Rail`, `SweepReport` | M |
 
 ### F. Assemblies

@@ -1,0 +1,123 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 40,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "tr3b5yfgyu",
+      "name": "cone",
+      "operation": "part.cone",
+      "arguments": {
+        "diameter": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "tip": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "zw749i88uf",
+      "operation": "op.patch",
+      "arguments": {
+        "edges": {
+          "select": "edges",
+          "of": {
+            "node": "tr3b5yfgyu"
+          },
+          "steps": [
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "circle"
+            ],
+            "shape": {"centre": [0, 0, 5], "size": [20, 20, 10], "mean": [7.5, 0, 5]},
+            "elements": [
+              {"type": "circle", "at": [-5, 0, 10], "size": [10, 10, 0], "measure": 31.4159, "facing": [[-0.8944, 0, 0.4472], [0, 0, 1]]}
+            ]
+          }
+        },
+        "beside": {
+          "choice": "tangent"
+        },
+        "faces": {
+          "select": "faces",
+          "of": {
+            "node": "tr3b5yfgyu"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cone"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cone"
+            ],
+            "shape": {"centre": [0, 0, 5], "size": [20, 20, 10], "mean": [7.5, 0, 5]},
+            "elements": [
+              {"type": "cone", "at": [6, 0, 8], "size": [20, 20, 10], "measure": 526.8611, "facing": [[0.8944, 0, 0.4472]]}
+            ]
+          }
+        },
+        "points": {
+          "list": [
+            {
+              "call": "value.vector",
+              "arguments": {
+                "x": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "y": {
+                  "number": 0,
+                  "unit": "mm"
+                },
+                "z": {
+                  "number": 12,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        },
+        "try-for": {
+          "choice": "2-minutes"
+        }
+      }
+    }
+  ]
+}

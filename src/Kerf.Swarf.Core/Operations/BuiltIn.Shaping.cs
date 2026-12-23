@@ -101,7 +101,7 @@ public static partial class BuiltIn
             new Parameter("faces", "Faces", ValueKind.Faces)
             {
                 AlsoAccepts = [ValueKind.Sketch, ValueKind.Surface], NothingChosen = "nothing is thickened", Picking = "to thicken", WithShape = true,
-                Documentation = "A sketch, a surface (a Surface loft's), or faces picked on a solid.",
+                Documentation = "A sketch, a surface (a Surface loft's or a Patch's), or faces picked on a solid.",
             },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the new solid is; with Each side, this much on each side." },
             ChoiceOf("direction", "Direction", Thickenings, "out") with
@@ -195,7 +195,7 @@ public static partial class BuiltIn
             {
                 Documentation = "The plane that cuts it: XY moved up (XY + 18 mm cuts the top 2 mm off a 20 mm tall box standing on the bed); " +
                                 "a plane node, or a flat face, cuts there, right across. A curved face, or several faces joined edge to edge, cut " +
-                                "along themselves, and must reach right through the solid, as a surface (a Surface loft's) must. A new node's starts through the middle of the solid.",
+                                "along themselves, and must reach right through the solid, as a surface (a Surface loft's or a Patch's) must. A new node's starts through the middle of the solid.",
                 StartsThroughMiddle = true, TakesFaces = true, AlsoAccepts = [ValueKind.Surface],
             },
             ChoiceOf("keep", "Keep", Keeps, "top") with { Documentation = "The side the plane or the faces point to, the other, or both as two solids." },
