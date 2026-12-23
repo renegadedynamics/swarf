@@ -123,6 +123,8 @@ under its dates; read them through this glossary. New text uses the new words.*
 | (new) | **Check fit** (**Check fit: do the parts overlap or touch?**; `fit-check`, `fit_check`): whether the **bodies** of a design **overlap** (share volume, said with the **volume shared**), **touch** (meet with nothing shared, **face to face** with the area **in contact**, or along an edge or at a point), or come closer than the **least gap** (`fit.gap`, 0.2 mm, a preference beside the printer's figures): the **gap** between two bodies is the least distance between them, as Place against's Gap is the distance between its faces. A thread in a tapped hole and a nut in its trap are their own **fit**, from their **allowance**. **Clear**: farther apart than the least gap by their boxes. Not "interference", "clearance" (a screw table's size class), "collision" or "clash" where a maker reads it; the palette finds those words (*settled*, owner, 1 December 2026; *proposed* 23 November 2026) | C15, C30 |
 | Step (Pattern in a line's vector) | A line pattern's **Direction** (an axis, only its way counting) and **Spacing**, Between copies or First to last (`spacing-is`: `between`, `whole`, a sketch pattern's words); a pattern's or a sweep's **Path** is the curve it follows, the parameter's name, where a **path** in text is a reference with steps (above): the two are told apart by where they are (22 November 2026) | C22 |
 | (new) | A pattern's **Meant to overlap** (`overlap`, off by default, under More options): its copies are meant to **overlap** each other, so `swarf.copies-overlap` says nothing; the warning's button, **They're meant to overlap**, switches it on. "Overlap", the fit check's word for bodies that share volume; not "intersect" or "cross" (the owner's ruling, 24 November 2026, draft 33) | C22 |
+| (new) | A part's **Meant to overlap** (`overlaps`): the names of the parts it is meant to overlap, as a pattern's copies are. An assembly's **Overlaps**, in the inspector. "Overlap" again, never "clash" or "interference" where a maker reads it; the palette finds those words (*proposed*, 23 December 2026) | C33 |
+| (new) | A **Bill of materials** (`asm.bom`): an assembly's parts counted by **kind** (one shape, called the same, in one colour). Not "parts list" or "BOM", which the palette finds (*proposed*, 23 December 2026) | C33 |
 
 *The merged operations (D12, F10, 20 November 2026): Union all and Sketch union are **Join**; Cut all and Sketch cut,
 **Cut**; Sketch intersection, **Intersect**; Move sketch, **Move**; Extrude sketch, **Extrude**; Offset sketch,
@@ -7489,14 +7491,29 @@ translation of it.
   (`swarf.part-shape-changed`), which offers the later one. The second is silent where a later version is itself a part of
   the assembly, and for a step that only used the shape to make something else. An If, a Switch or a loop that works on the shape counts as a
   step that may have changed it. Parts that coincide only because their shape is symmetrical (a pin turned end for end where another
-  stands) aren't warned of: Check fit finds them, and step 18 will.
+  stands) are warned of as parts that overlap (below).
 - **Files:** a STEP keeps the tree, names, colours and places; a 3MF and a glTF an object for each part; an STL and a BREP the shapes in place, saying the
   names are lost (`swarf.export-parts-lost`). **A STEP names a shape, not each placing,** so parts of one shape and colour take the shape's name, and no two things
   in the file share one, the bodies of a part of several among them; the export names the parts (`swarf.export-step-names`). An assembly is never turned for the bed. A list
   holding one isn't exported (`swarf.export-assembly-in-list`). The C# builds Kerf's `Assembly`.
 - **The print checks refuse an assembly** (`swarf.print-assembly`): its parts are printed apart. **Check fit** takes its parts as bodies, by name.
-- **What isn't known is said:** its Volume is its parts' added up, so an overlap counts twice, and the inspector says clashes
-  aren't checked.
+- **What isn't known is said:** its Volume is its parts' added up, so an overlap counts twice.
+- **Parts that overlap are a warning on the assembly** (`swarf.parts-overlap`; *proposed*, 23 December 2026, step 18), naming both and the volume they share. Touching isn't
+  overlapping. Whether two overlap is Check fit's answer, from the same code, the least volume that counts included; a sweep of cases holds the two
+  together (`ClashTests`). A pair it can't judge is said (`swarf.overlap-unchecked`), and never taken as clear, even one that is excused. One shape twice in one
+  place is still said once, as that. Eight pairs are said one by one, and the rest in one line.
+- **An overlap is excused by name** (*proposed*, 23 December 2026): a Part's **Meant to overlap** (`overlaps`) is the names of the parts it is meant to overlap, and either of the
+  two may name the other. It excuses that pair alone. Names, as the owner agreed ("excused by name"), and not references, so a rename isn't followed: an
+  excuse naming no part, a part with no name of its own, itself, or a part it doesn't overlap is a warning (`swarf.overlap-excuse`), and one naming a part that is
+  suppressed waits for it.
+- **Only what changed is worked out again:** boxes first, then each pair that is left, kept by its two shapes and where one stands from the other, so moving
+  the whole assembly, or a part elsewhere in it, asks nothing again.
+- **A bill of materials** (`asm.bom`; *proposed*, 23 December 2026) counts **as one kind the parts that place the same shape, called the same, in the same colour**, however each is
+  turned. A mirrored copy is a shape of its own, so another kind; so is a second drawing of the same thing. What it can't be sure of it says: kinds of one volume and
+  size with different names (`swarf.bom-alike`, a note), parts left out as suppressed (`swarf.bom-left-out`, a note), one shape twice in one place (`swarf.bom-twice`), a volume or size not known
+  (`swarf.bom-unknown`), and nothing to count (`swarf.bom-empty`). It gives no shape, so the assembly before it is still the model.
+- **Its CSV** is UTF-8 with a mark at its start (Excel reads it wrongly without), a comma between cells and a full stop in numbers whatever the computer's language, with the
+  document's units in the headings. A cell a spreadsheet would run as a formula (one that starts with =, +, - or @) has an apostrophe put before it.
 
 ## The viewer
 

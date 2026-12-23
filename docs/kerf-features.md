@@ -91,7 +91,7 @@ As [assemblies.md](assemblies.md) plans them, in its order:
 |---|---|---|
 | 16 | *Built* (23 December 2026; [conventions.md](conventions.md), C33). **The Assembly node and its parts**, placed by an offset and a turn; one item in the view for each part; STEP, 3MF, glTF and C# with the structure kept | L |
 | 17 | **Joints:** frames from picks, kept as selectors; rigid, revolute, slider, cylindrical, planar and ball; values, limits, and what's still free. Loops refused by name. Likely two pull requests, the frames first | L |
-| 18 | **Clashes**, the **bill of materials**, exploding along joints | M |
+| 18 | *Built, but for exploding along joints, which follows them* (23 December 2026; [conventions.md](conventions.md), C33). **Clashes**, the **bill of materials**, exploding along joints | M |
 | 19 | **Sub-assemblies**, rigid | M |
 | 20 | **Loops**, and dragging parts in the view: when Kerf's solver arrives, before 1.0 or after | L |
 

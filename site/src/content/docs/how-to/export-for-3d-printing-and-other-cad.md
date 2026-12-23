@@ -143,6 +143,12 @@ shapes in their places without saying which is which, and that is said (`swarf.e
 An assembly is written as it stands, never turned for the bed. A list with an assembly in it isn't exported
 (`swarf.export-assembly-in-list`): export the assembly.
 
+### A bill of materials as CSV
+
+Select a [Bill of materials](/swarf/how-to/put-parts-together/#a-bill-of-materials) and run **Export as CSV…**: a line for each
+kind of part, for a spreadsheet. Numbers have a full stop whatever your computer's language, and names with commas or
+quotes in them stay in one cell. `swarf export FILE csv --node bill --out bill.csv` writes the same.
+
 ### BREP, for programs built on Open CASCADE
 
 **Export as BREP… (for FreeCAD and Open CASCADE)** writes the same exact shape in Open CASCADE's own text format

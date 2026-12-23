@@ -14,6 +14,11 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
   part, or a face or edge picked on one, goes on its shape, never on another. A new shape goes above the assembly, for a part to place. Each part has its own name, colour and place in the view. A STEP, a 3MF, a
   glTF and the C# keep the parts apart. Check fit names them. The print checks ask for one part at a time. There are no
   joints yet, nor an assembly inside another.
+- **An assembly warns of parts that overlap,** naming both and the volume they share. For a press fit, or a plain rod standing in for a
+  thread, write the other part's name in **Meant to overlap**. If that name stops excusing anything, it says so. Where it can't tell whether two parts
+  overlap, it says that too.
+- **Bill of materials.** Lists an assembly's parts: each kind, how many, its volume, its size and its colour. Export it as CSV for a spreadsheet, from
+  the app, `swarf export` or an assistant.
 - **What you pick on a suppressed step's shape is kept.** With the last step suppressed, the view shows the shape it hands on. An edge or a
   face picked on that is now a new Fillet's or Shell's first pick, where before it was dropped.
 - **An assembly says what looks wrong:** two parts of one shape in the same place, and a part whose shape a later step has changed.

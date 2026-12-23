@@ -49,7 +49,17 @@ The field has settled on joints with set freedoms, which is what's agreed.
 - **Grounded is a part's own input,** and the first part's where none says so. Only an exploded view reads it until joints come.
 - **An assembly in an assembly is refused** until step 19, by name.
 - **A STEP names a shape, not each placing of it,** so ten bolts alike are written as one name, and the export says so.
-- **Clashes aren't checked** by the node until step 18, and its inspector says so; Check fit finds them by the parts' names.
+- **Clashes weren't checked** by the node until step 18, below.
+
+## Step 18 as built, but for exploding
+
+*Built 23 December 2026, for 0.13.0 (C33, proposed):*
+
+- **Parts that overlap** are a warning on the assembly, naming both and the volume they share. The answer to whether two overlap is the one Check
+  fit gives, from the same code (`Clashes`, `MeshMeeting`).
+- **Meant to overlap** is a part's own input, the other parts' names. An excuse that no longer excuses anything is said.
+- **A bill of materials** (`asm.bom`) counts parts by shape, name and colour, and exports as CSV.
+- **Exploding along joints** waits for joints.
 
 ## What Kerf has
 

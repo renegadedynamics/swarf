@@ -246,7 +246,9 @@ The graph's dependencies should be easy to follow, so don't scatter numbers and 
   places is several parts of it, never copies made with a move. Name each part: a STEP, a 3MF and a glTF carry the
   names. `colour=custom` with `custom=#d94a4a` for a colour of its own; `grounded=true` on the one that stays still, the first unless said.
   Change the shapes, never the assembly or a part. A shape added at the end goes above an assembly that ends the design, and a
-  step added there must say its shape. Then run `swarf fit-check FILE` to see whether they clash. There are no joints.
+  step added there must say its shape. The assembly warns of parts that overlap (`swarf.parts-overlap`): move one or cut room for it. Only where they are
+  meant to (a press fit, a plain rod for a thread) name the other part in one's `overlaps="base, lid"`, and tell the maker. `swarf fit-check FILE` says
+  how near the others come. `asm.bom assembly=@box` counts the parts, and `swarf export FILE csv --node bill --out bill.csv` writes them. There are no joints.
 - **A group is its shape:** its last node that makes a solid, a sketch or a list of them (numbers and selections don't
   count). So `@lid` is the finished lid (`op.join target=@base tool=@lid`), and a node added right after a group works
   on its shape. A group with no shape (`inputs`) can't be used as one, and says so.

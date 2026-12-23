@@ -40,8 +40,47 @@ inputs.
   `hinge pin`, so `pin 2` has it too. The panel says so before you do it. The same goes for anything you add
   with a part selected. Where a shape comes from a loop, a list or a function there is no one step to add to, and Swarf
   says that instead of guessing.
-- **Volume** is the parts' volumes added up. Parts that pass through each other are counted twice, and the inspector says
-  clashes aren't checked: run [**Check fit**](/swarf/how-to/check-that-parts-fit/) to find them. It names each part.
+- **Parts that overlap are warned of,** by name, with the volume they share. Parts that only touch aren't. The inspector's
+  **Overlaps** line sums it up. See [parts that overlap](#parts-that-overlap) below.
+- **Volume** is the parts' volumes added up, so what two parts share is counted twice.
+
+## Parts that overlap
+
+Two real parts can't be in one place, so where two of them share any space the assembly says so: "pin 1 and base overlap:
+they share 12.3 mm³". Move one, or cut room for it in the other.
+
+Some parts are meant to: a pin pressed into a hole a little too small for it, or a plain rod standing in for a threaded
+one. Write the other part's name in either part's **Meant to overlap**, with commas between several. That pair is no
+longer warned of, though the inspector still shows what the two share. Any other pair still is.
+
+The names are kept to. If the part is renamed or deleted, or the two no longer overlap, the assembly says that the name
+excuses nothing, so an old excuse can't hide a new mistake.
+
+If Swarf can't work out whether two parts overlap, it says so and why, and never takes them as clear. A mesh that isn't
+closed is one such: what is inside it can't be told. Where one of the two is a mesh, it may say that they overlap and not by how
+much.
+
+To see where two parts overlap, or how close the others come, run [**Check fit**](/swarf/how-to/check-that-parts-fit/).
+Of a pair both have checked, they always say the same.
+
+## A bill of materials
+
+Select the assembly, and add a **Bill of materials**. It lists each kind of part, how many there are, the volume of one, its
+size as it was drawn, its colour and the parts that use it. To have it as a spreadsheet, select it and choose **Export as
+CSV…** from the palette. The volumes and sizes are in the document's units, which the headings give.
+
+Parts are one kind where they place **the same shape, called the same, in the same colour**, however each is turned:
+
+- **A mirrored part is another kind,** as a left hand and a right hand are.
+- **A part with a colour of its own is another kind,** so red bolts and blue bolts are counted apart.
+- **Two shapes drawn apart are two kinds,** even if they come out alike. Where their volume and size are the same and
+  their names differ, the bill points it out: place one shape in all of those parts to have them counted together.
+
+It also says which parts it left out because they are suppressed, and which are one shape twice in one place and so perhaps
+counted once too often. A volume or a size it can't work out is left empty, and it says that too.
+
+In the CSV, a name that begins with =, +, - or @ has an apostrophe put before it, so that a spreadsheet reads it as a name
+and not as a sum to work out.
 
 ## What comes out
 
@@ -50,7 +89,9 @@ inputs.
   own to have it written by its own name.
 - **3MF** and **glTF** have an object for each part, by its name; a glTF has the colours too.
 - **STL** and **BREP** have the shapes in their places, but not which is which, and the banner says so.
-- **C#** builds the same assembly with Kerf.
+- **C#** builds the same assembly with Kerf, gives the same warnings of parts that overlap, and writes the same bill of
+  materials.
+- **CSV** is the [bill of materials](#a-bill-of-materials).
 
 **To print, select a part's shape**, not the assembly. Parts put together have no one way up, so the
 [print checks](/swarf/how-to/will-it-print/) refuse an assembly, and an export of one isn't turned for the bed.

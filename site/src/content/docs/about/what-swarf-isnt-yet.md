@@ -36,8 +36,8 @@ for those joints from Kerf, the kernel Swarf is built on.
 
 **What there is instead:** an **Assembly** [puts parts together](/swarf/how-to/put-parts-together/), each in its place by
 an offset and a turn, which can be expressions, so one number can open a lid. **Place against** puts one shape on a face
-of another, flush with it or with their axes in line, and keeps it there when the other changes; **Check fit** finds
-where parts overlap or are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view
+of another, flush with it or with their axes in line, and keeps it there when the other changes; an assembly warns of parts that overlap, and
+**Check fit** shows where, and which are too close ([check that parts fit](/swarf/how-to/check-that-parts-fit/)); and an exploded view
 pulls the parts away from the grounded one to look at.
 
 **When:** before 1.0.

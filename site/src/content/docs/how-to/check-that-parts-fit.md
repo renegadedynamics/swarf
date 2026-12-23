@@ -72,4 +72,6 @@ it. A tighter printer may want 0.1 mm; a looser one 0.3 mm or more.
   whether another part lies within it is said as not checked. A mesh in a List beside solids isn't checked yet (nor shown
   among them), and that is said: check the mesh's own node, or make it a solid in the List.
 
-Check fit never runs on its own, and an export never waits on it.
+Check fit never runs on its own, and an export never waits on it. An
+[Assembly](/swarf/how-to/put-parts-together/#parts-that-overlap) does check its own parts as you work, for overlaps alone, and
+gives the same answer. Check fit lists a pair that is **Meant to overlap** as well: it says what is there.
