@@ -301,7 +301,7 @@ public sealed class EditSweepTests
         var raised = N("op.extrude", ("profile", Ref(onTop)), ("distance", Mm(4)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(bored)));
         var mirrored = N("op.mirror", ("shape", Ref(raised)), ("plane", Faces(Ref(raised), ".GroupBy(Axis.X).First()")),
             ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(raised))).WithName("doubled");
-        var axis = N("axis.of-face", ("face", Faces(Ref(bored), ".Where(GeomType.Cylinder)"))).WithName("bore");
+        var axis = N("axis.of-face", ("face", Faces(Ref(bored), ".Where(GeomType.Cylinder)")), ("points", AxisWays.Way("plus-z"))).WithName("bore");
         var turned = N("op.rotate", ("shape", Ref(mirrored)), ("axis", Ref(axis)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
         return Graph.Of(plate, drill, placed, bored, work, boss, onTop, raised, mirrored, axis, turned);
     }

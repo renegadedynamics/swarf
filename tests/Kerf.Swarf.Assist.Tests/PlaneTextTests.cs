@@ -89,13 +89,14 @@ public sealed class PlaneTextTests
     [InlineData("Y", "Y")]
     [InlineData("Z", "Z")]
     [InlineData("@pivot", "pivot")]
-    [InlineData("edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last())", "edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last())")]
-    [InlineData("faces(@bore: .Where(GeomType.Cylinder))", "faces(@bore: .Where(GeomType.Cylinder))")]
+    [InlineData("edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last())", "edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()) towards +Y")]
+    [InlineData("edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()) towards -Y", "edges(@block: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()) towards −Y")]
+    [InlineData("faces(@bore: .Where(GeomType.Cylinder))", "faces(@bore: .Where(GeomType.Cylinder)) towards +Z")]
     [InlineData("Z through (10 mm, 0 mm, 0 mm)", "Z through (10 mm, 0 mm, 0 mm)")]
     [InlineData("Z through (5, 0, 0) mm", "Z through (5 mm, 0 mm, 0 mm)")] // as an axis's result reads
     [InlineData("X through (0 mm, 5 mm, 1 in)", "X through (0 mm, 5 mm, 1 in)")]
     [InlineData("@pivot through (0 mm, wall, 0 mm)", null)]
-    [InlineData("faces(@bore: .Where(GeomType.Cylinder)) through (3 mm, 4 mm, 0 mm)", null)]
+    [InlineData("faces(@bore: .Where(GeomType.Cylinder)) towards −Z through (3 mm, 4 mm, 0 mm)", null)]
     public async Task An_axis_the_tools_print_reads_back_as_the_same_axis(string typed, string? printed)
     {
         var (w, tools) = await Scene(NumberUnit.Millimetre);

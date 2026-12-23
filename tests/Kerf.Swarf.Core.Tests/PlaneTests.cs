@@ -195,7 +195,7 @@ public sealed class PlaneTests
         var drill = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("align", Choice("centre")));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(10, 0, 0)));
         var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up));
-        var bore = Select("select.faces", Up, ".Where(GeomType.Cylinder)");
+        var bore = Pointing(Select("select.faces", Up, ".Where(GeomType.Cylinder)"), "plus-z");
         var turned = PartOf(await Last(plate, drill, placed, bored, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(180)))));
         Assert.Equal(5, turned.Bounds().Value.Minimum.X, 6);
         Assert.Equal(35, turned.Bounds().Value.Maximum.X, 6);
@@ -256,11 +256,11 @@ public sealed class PlaneTests
     [Fact]
     public async Task A_straight_edge_is_an_axis()
     {
-        // Turned 90° about the box's edge along Y at x = 5, z = 5 (the top right one). A level edge's axis points towards
-        // +X, else +Y (D10): this one +Y, so the turn is anticlockwise seen from +Y, Z towards X: the box swings up over
+        // Turned 90° about the box's edge along Y at x = 5, z = 5 (the top right one), its axis kept
+        // towards +Y, so the turn is anticlockwise seen from +Y, Z towards X: the box swings up over
         // the edge, x from −5 to 5 and z from 5 to 15, whichever way the edge's curve runs.
         var box = Box(10, 10, 10);
-        var edge = Select("select.edges", Up, ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()");
+        var edge = Pointing(Select("select.edges", Up, ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).Last()"), "plus-y");
         var turned = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", edge), ("angle", Deg(90)))));
         Assert.Equal(1000, turned.Volume, 6);
         var b = turned.Bounds().Value;
@@ -270,7 +270,7 @@ public sealed class PlaneTests
         Assert.Equal(15, b.Maximum.Z, 6);
     }
 
-    // ----- An axis from geometry points one stated way (D10): up, else towards +X, else +Y, whatever the history
+    // ----- An axis from geometry points, when picked, up, else towards +X, else +Y, whatever the history (D10)
 
     private static Axis3D Given(Value v) => Assert.IsType<AxisValue>(v).Axis;
 
@@ -284,8 +284,8 @@ public sealed class PlaneTests
     public void An_edge_and_the_same_edge_reversed_give_the_same_axis(double ax, double ay, double az, double bx, double by, double bz, double dx, double dy, double dz)
     {
         var (a, b) = (new Point3D(ax, ay, az), new Point3D(bx, by, bz));
-        var forward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([global::Kerf.Construction.ShapeFactory.Line(a, b).Value]), "Axis"));
-        var backward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([global::Kerf.Construction.ShapeFactory.Line(b, a).Value]), "Axis"));
+        var forward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([global::Kerf.Construction.ShapeFactory.Line(a, b).Value]), "Axis", KeptWays.Picked(b - a)));
+        var backward = Given(Planes.AxisOfEdges(new ShapeList<Edge>([global::Kerf.Construction.ShapeFactory.Line(b, a).Value]), "Axis", KeptWays.Picked(a - b)));
         Near([dx, dy, dz], forward.Direction, "forward");
         Near([dx, dy, dz], backward.Direction, "backward");
         Assert.True(forward.IsCoaxial(backward, Constants.AngularTolerance, 1e-5), "the same line");
@@ -297,20 +297,20 @@ public sealed class PlaneTests
         // A level edge whose ends differ in z by rounding alone: towards +X either way, not up or down by the noise.
         foreach (var noise in new[] { 1e-13, -1e-13 })
         {
-            var axis = Given(Planes.AxisOfEdges(new ShapeList<Edge>([global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, 0, 5), new Point3D(0, 0, 5 + noise)).Value]), "Axis"));
+            var axis = Given(Planes.AxisOfEdges(new ShapeList<Edge>([global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, 0, 5), new Point3D(0, 0, 5 + noise)).Value]), "Axis", KeptWays.Picked(new Vector3D(-10, 0, noise))));
             Assert.True(axis.Direction.X > 0.999, $"noise {noise}: ({axis.Direction.X}, {axis.Direction.Y}, {axis.Direction.Z})");
         }
     }
 
     // A plate with a hole at x = 8, drilled by a cylinder pointing up, or one turned over to point down.
-    private static (Node[] Nodes, Selector Bore) Drilled(bool down)
+    private static (Node[] Nodes, Call Bore) Drilled(bool down)
     {
         var plate = Box(30, 20, 4);
         var drill = Node("part.cylinder", ("diameter", Mm(4)), ("height", Mm(10)), ("align", Choice("centre")));
         var turned = Node("op.rotate", ("shape", Up), ("axis", AxisOf("X")), ("angle", Deg(down ? 180 : 0)));
         var placed = Node("op.move", ("shape", Up), ("by", Vector(8, 0, 0)));
         var bored = Node("op.cut", ("target", Ref(plate)), ("tool", Up));
-        return ([plate, drill, turned, placed, bored], Select("select.faces", Up, ".Where(GeomType.Cylinder)"));
+        return ([plate, drill, turned, placed, bored], Pointing(Select("select.faces", Up, ".Where(GeomType.Cylinder)"), "plus-z"));
     }
 
     [Fact]
@@ -324,7 +324,7 @@ public sealed class PlaneTests
             var bored = PartOf(await Last(nodes));
             var face = bored.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
             raw.Add(face.AxisOfRotation!.Value.Direction.Z);
-            Near([0, 0, 1], Given(Planes.AxisOfFaces(new ShapeList<Face>([face]), "Axis")).Direction, down ? "drilled down" : "drilled up");
+            Near([0, 0, 1], Given(Planes.AxisOfFaces(new ShapeList<Face>([face]), "Axis", "plus-z")).Direction, down ? "drilled down" : "drilled up");
             parts.Add(PartOf(await Last([.. nodes, Node("op.rotate", ("shape", Up), ("axis", bore), ("angle", Deg(90)))])));
         }
 
@@ -349,8 +349,8 @@ public sealed class PlaneTests
         var mirrored = cylinder.Mirrored(Frame3D.XY);
         Face Side(Part p) => p.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
         Assert.True(Side(cylinder).AxisOfRotation!.Value.Direction.Z * Side(mirrored).AxisOfRotation!.Value.Direction.Z < 0, "the surfaces' own axes are opposite");
-        var a = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(cylinder)]), "Axis"));
-        var b = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(mirrored)]), "Axis"));
+        var a = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(cylinder)]), "Axis", "plus-z"));
+        var b = Given(Planes.AxisOfFaces(new ShapeList<Face>([Side(mirrored)]), "Axis", "plus-z"));
         Near([0, 0, 1], a.Direction, "the cylinder");
         Near([0, 0, 1], b.Direction, "its mirror image");
         Assert.True(a.IsCoaxial(b, Constants.AngularTolerance, 1e-5));
@@ -363,9 +363,9 @@ public sealed class PlaneTests
     [InlineData(-0.6, 0, -0.8, 0.6, 0, 0.8)]
     [InlineData(0.6, 0, -0.8, -0.6, 0, 0.8)]
     [InlineData(1e-12, -1, 0, 0, 1, 0)] // across Z and X only by rounding: by +Y
-    public void Pointed_turns_an_axis_to_the_stated_way(double x, double y, double z, double px, double py, double pz)
+    public void A_pick_points_an_axis_up_else_towards_X_else_Y(double x, double y, double z, double px, double py, double pz)
     {
-        var axis = Planes.Pointed(Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(x, y, z)));
+        var axis = KeptWays.Of(Axis3D.Through(new Point3D(1, 2, 3), new Vector3D(x, y, z)), KeptWays.Picked(new Vector3D(x, y, z)), "The edge");
         Assert.True(Math.Abs(axis.Direction.X - px) < 1e-9 && Math.Abs(axis.Direction.Y - py) < 1e-9 && Math.Abs(axis.Direction.Z - pz) < 1e-9,
             $"({axis.Direction.X}, {axis.Direction.Y}, {axis.Direction.Z})");
         Assert.Equal(new Point3D(1, 2, 3), axis.Origin);

@@ -297,7 +297,7 @@ public sealed class AboutAnythingReviewTests
             var sketch = Sketch(drawn + "\nfix a");
             var pin = Box(1, 1, 1);
             var row = PartOf(await Last(sketch, pin, Node("op.pattern-line", ("shape", Ref(pin)), ("count", Plain(2)),
-                ("direction", Select("select.edges", Ref(sketch), "")), ("spacing", Mm(10)))));
+                ("direction", Pointing(Select("select.edges", Ref(sketch), ""), "plus-x")), ("spacing", Mm(10)))));
             Assert.Equal([(0, 0, 0), (10, 0, 0)], Centres(row));
         }
 
@@ -313,7 +313,7 @@ public sealed class AboutAnythingReviewTests
     {
         // A 40 × 20 × 4 box, and the same box turned a half turn about the vertical line through (0, −10): its top front
         // edge is the same line, rebuilt running the other way. Three pins over 90° about it, and a row along it, land in
-        // the same places from either, as an axis from geometry points by D10's rule, not by how the edge was built.
+        // the same places from either, as an axis from geometry points the way kept for it, not by how the edge was built.
         var pin = Node("op.move", ("shape", Box(1, 1, 1) is var b ? Ref(b) : Up), ("by", Vector(0, -10, 8)));
         List<(double, double, double)>? first = null;
         List<(double, double, double)>? row = null;
@@ -323,7 +323,7 @@ public sealed class AboutAnythingReviewTests
             var base_ = turned
                 ? Node("op.rotate", ("shape", Ref(box)), ("axis", Call("axis.through", ("axis", AxisOf("Z")), ("point", Vector(0, -10, 0)))), ("angle", Deg(180)))
                 : Node("op.move", ("shape", Ref(box)), ("by", Vector(0, 0, 0)));
-            var edge = Select("select.edges", Ref(base_), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y)." + (turned ? "Last()" : "First()"));
+            var edge = Pointing(Select("select.edges", Ref(base_), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y)." + (turned ? "Last()" : "First()")), "plus-x");
             var ring = PartOf(await Last(box, base_, b, pin, Node("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(3)), ("axis", edge), ("angle", Deg(90)))));
             var line = PartOf(await Last(box, base_, b, pin, Node("op.pattern-line", ("shape", Ref(pin)), ("count", Plain(2)), ("direction", edge), ("spacing", Mm(5)))));
             Assert.Equal(first ??= Centres(ring), Centres(ring));

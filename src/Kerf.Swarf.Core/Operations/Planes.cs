@@ -71,7 +71,8 @@ public static class Planes
     /// <summary>
     /// A value given for a parameter as the parameter takes it: a selection of one flat face as its plane (its frame), of
     /// one straight edge or one face (round or flat) as its axis. Anything else is an error saying what was given and what is
-    /// wanted. A value that needs no conversion is given back. The selection's warnings go with it, so a changed
+    /// wanted. An axis so given is refused as well, once it is known to be one: nothing says which way along it is meant, which
+    /// Axis of an edge and Axis of a face say (<see cref="KeptWays"/>). A value that needs no conversion is given back. The selection's warnings go with it, so a changed
     /// selection still warns where it is used.
     /// </summary>
     public static Value Convert(Value value, Parameter parameter)
@@ -81,8 +82,8 @@ public static class Planes
             // Faces to cut along (Parameter.TakesFaces) stay faces, but for one flat face, which is its plane everywhere.
             (ValueKind.Plane, FacesValue f) when parameter.TakesFaces && f.Count > 0 && !(f.Count == 1 && FrameOf(f.Faces[0]) is not null) => null,
             (ValueKind.Plane, FacesValue f) => PlaneOf(f.Faces, parameter.DisplayName),
-            (ValueKind.Axis, EdgesValue e) => AxisOfEdges(e.Edges, parameter.DisplayName),
-            (ValueKind.Axis, FacesValue f) => AxisOfFaces(f.Faces, parameter.DisplayName),
+            (ValueKind.Axis, EdgesValue e) => AxisOfEdges(e.Edges, parameter.DisplayName, null),
+            (ValueKind.Axis, FacesValue f) => AxisOfFaces(f.Faces, parameter.DisplayName, null),
             _ => null,
         };
         return converted is null ? value : converted is ErrorValue error ? error with { Input = parameter.Name } : converted with { Warnings = value.Warnings };
@@ -107,8 +108,8 @@ public static class Planes
             };
     }
 
-    /// <summary>One straight edge's axis, or an error naming what was given.</summary>
-    public static Value AxisOfEdges(ShapeList<Edge> edges, string input)
+    /// <summary>One straight edge's axis, pointing the way kept for it (<see cref="KeptWays"/>), or an error naming what was given.</summary>
+    public static Value AxisOfEdges(ShapeList<Edge> edges, string input, string? points)
     {
         if (edges.Count != 1)
         {
@@ -116,16 +117,16 @@ public static class Planes
         }
 
         return edges[0].GeometryKind == GeometryKind.Line
-            ? new AxisValue(Pointed(Axis3D.Of(edges[0])))
+            ? Kept(Axis3D.Of(edges[0]), points, "The edge")
             : NotAnAxis(input, $"{Type(edges[0])} edge, which isn't straight");
     }
 
     /// <summary>
     /// One cylinder's or cone's axis, or one flat face's normal (the line square to it through its centre: a face's
-    /// normal is a direction, and the axis a disc's top turns about), or an error naming what was given. Pointed by
-    /// D10's rule as every axis from geometry is, so the faces either side of a plate give the same line the same way.
+    /// normal is a direction, and the axis a disc's top turns about), or an error naming what was given. Pointing the way kept
+    /// for it as every axis from geometry does, so the faces either side of a plate give the same line the same way.
     /// </summary>
-    public static Value AxisOfFaces(ShapeList<Face> faces, string input)
+    public static Value AxisOfFaces(ShapeList<Face> faces, string input, string? points)
     {
         if (faces.Count != 1)
         {
@@ -134,12 +135,38 @@ public static class Planes
 
         if (faces[0].GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone && faces[0].AxisOfRotation is { } axis)
         {
-            return new AxisValue(Pointed(axis));
+            return Kept(axis, points, "The round face's axis");
         }
 
         return faces[0].TryGetPlane(out _)
-            ? new AxisValue(Pointed(Axis3D.Through(faces[0].Center(), faces[0].NormalAt())))
+            ? Kept(Axis3D.Through(faces[0].Center(), faces[0].NormalAt()), points, "The line square to the flat face")
             : NotAnAxis(input, $"{Type(faces[0])} face, which has no one axis");
+    }
+
+    private static Value Kept(Axis3D line, string? points, string what)
+    {
+        try
+        {
+            return new AxisValue(KeptWays.Of(line, points, what));
+        }
+        catch (Refused refused)
+        {
+            return new ErrorValue(refused.Code, refused.Said) { Try = refused.Try };
+        }
+    }
+
+    /// <summary>The way an axis from a selection is given when it is picked (<see cref="KeptWays.Picked"/>); null where the
+    /// selection is no one axis, which is refused by what it is.</summary>
+    public static string? PickedWay(Value? selection)
+    {
+        var line = selection switch
+        {
+            EdgesValue { Edges: [{ GeometryKind: GeometryKind.Line } edge] } => Axis3D.Of(edge),
+            FacesValue { Faces: [{ GeometryKind: GeometryKind.Cylinder or GeometryKind.Cone, AxisOfRotation: { } axis }] } => axis,
+            FacesValue { Faces: [var flat] } when flat.TryGetPlane(out _) => Axis3D.Through(flat.Center(), flat.NormalAt()),
+            _ => (Axis3D?)null,
+        };
+        return line is { Direction: var d } ? KeptWays.Picked(new Vector3D(d.X, d.Y, d.Z)) : null;
     }
 
     /// <summary>
@@ -190,21 +217,7 @@ public static class Planes
     /// maker draws, far above rounding.</summary>
     public const double ParallelWithin = 1e-6;
 
-    /// <summary>
-    /// An axis taken from geometry, pointed the way Swarf states (D10), never the way the model's history happened to
-    /// build it: of the two ways along the line, the one going up (+Z); for a level line, the one going towards +X; for a
-    /// line along Y, +Y. An edge's curve runs whichever way it was made, and a hole drilled down has its axis down, so
-    /// without this a turn about either would go whichever way the history chose, silently. A positive angle turns
-    /// anticlockwise seen from the axis's tip, as about X, Y and Z.
-    /// </summary>
-    public static Axis3D Pointed(Axis3D axis)
-    {
-        var d = axis.Direction;
-        var reversed = Math.Abs(d.Z) > Hair ? d.Z < 0 : Math.Abs(d.X) > Hair ? d.X < 0 : d.Y < 0;
-        return reversed ? axis.Reversed() : axis;
-    }
-
-    /// <summary>Which way a derived axis points, in words, by <see cref="Pointed"/>'s rule: "pointing up (+Z)",
+    /// <summary>Which way a derived axis points, in words: "pointing up (+Z)",
     /// "pointing along +X", or "pointing upward, along (0.6, 0, 0.8)".</summary>
     public static string Pointing(Axis3D axis)
     {
@@ -420,7 +433,7 @@ public static class Planes
 
     /// <summary>An axis as a maker reads it: <c>Z</c>, <c>Z through (5, 0, 0) mm</c>, or through where along which way.
     /// Only a standard axis's own way is written by its key, so what is printed reads back as the same axis: one along a
-    /// standard axis the other way (which no axis Swarf makes is: <see cref="Pointed"/>) is said in words.</summary>
+    /// standard axis the other way is said in words.</summary>
     public static string Describe(Axis3D axis, NumberUnit unit)
     {
         var (p, d) = (axis.Origin, axis.Direction);
@@ -505,18 +518,18 @@ public static class Planes
             /// <summary>One flat face's frame, its origin moved to the face's centre.</summary>
             private static Frame3D FaceCentre(ShapeList<Face> faces) => FaceFrame(faces).WithOrigin(faces[0].Center());
 
-            /// <summary>One straight edge's axis, pointed by Swarf's rule.</summary>
-            private static Axis3D EdgeAxis(ShapeList<Edge> edges) =>
+            /// <summary>One straight edge's axis, pointing the way kept for it.</summary>
+            private static Axis3D EdgeAxis(ShapeList<Edge> edges, string? points) =>
                 Some(edges.Count, "edges") && edges.Count == 1 && edges[0].GeometryKind == GeometryKind.Line
-                    ? Pointed(Axis3D.Of(edges[0]))
+                    ? KeptWays.Of(Axis3D.Of(edges[0]), points, "The edge")
                     : throw new Refused("swarf.not-an-axis", "An axis is one straight edge.");
 
-            /// <summary>One cylinder's or cone's axis, or one flat face's normal through its centre, pointed by Swarf's rule.</summary>
-            private static Axis3D FaceAxis(ShapeList<Face> faces) =>
+            /// <summary>One cylinder's or cone's axis, or one flat face's normal through its centre, pointing the way kept for it.</summary>
+            private static Axis3D FaceAxis(ShapeList<Face> faces, string? points) =>
                 Some(faces.Count, "faces") && faces.Count == 1 && faces[0].GeometryKind is GeometryKind.Cylinder or GeometryKind.Cone && faces[0].AxisOfRotation is { } axis
-                    ? Pointed(axis)
+                    ? KeptWays.Of(axis, points, "The round face's axis")
                     : faces.Count == 1 && faces[0].TryGetPlane(out _)
-                    ? Pointed(Axis3D.Through(faces[0].Center(), faces[0].NormalAt()))
+                    ? KeptWays.Of(Axis3D.Through(faces[0].Center(), faces[0].NormalAt()), points, "The line square to the flat face")
                     : throw new Refused("swarf.not-an-axis", "An axis is one cylinder's or cone's face, or one flat face.");
 
             /// <summary>The plane midway between two parallel flat faces, facing as the first does (Swarf's frame rule).</summary>
@@ -555,15 +568,6 @@ public static class Planes
                 System.Math.Sqrt(direction.X * direction.X + direction.Y * direction.Y + direction.Z * direction.Z) < 1e-9
                     ? throw new Refused("swarf.no-direction", "The Direction is (0, 0, 0), which points no way.")
                     : Axis3D.Through(new Point3D(point.X, point.Y, point.Z), direction);
-
-            /// <summary>An axis from geometry pointed one stated way, not the way its history built it: up (+Z); for a
-            /// level one, towards +X; else +Y. A positive angle turns anticlockwise seen from its tip.</summary>
-            private static Axis3D Pointed(Axis3D axis)
-            {
-                var d = axis.Direction;
-                var reversed = Math.Abs(d.Z) > 1e-9 ? d.Z < 0 : Math.Abs(d.X) > 1e-9 ? d.X < 0 : d.Y < 0;
-                return reversed ? axis.Reversed() : axis;
-            }
 
             /// <summary>An axis moved to pass through a point.</summary>
             private static Axis3D AxisThrough(Axis3D axis, Vector3D point) => axis.WithOrigin(new Point3D(point.X, point.Y, point.Z));

@@ -562,6 +562,12 @@ public static class CSharpExport
             Group("Frames", "A face as a plane, an edge or a round face as an axis, and a sketch's own plane carried (D10).", ExportedSource.Only(Planes.ExportedCode, Uses()));
         }
 
+        // Which way along a line an axis or a frame points, as it was given (C34): after both, which use it.
+        if (Calls("KeptWays."))
+        {
+            Nested("Kerf.Swarf.Core.Operations.KeptWays.cs", "KeptWays", "Swarf's rule for which of the two ways along a line is meant, kept as it was picked (C9, C34).");
+        }
+
         // Swarf's box seam (C32), where anything above reads a shape's box: the box, or a refusal where Kerf can't bound it,
         // as Swarf reads it. Before the refusal, which it uses.
         if (Calls("Boxes."))
@@ -614,7 +620,7 @@ public static class CSharpExport
     public static readonly IReadOnlyList<string> HelperClasses =
     [
         "Attempts", "HolePlaces", "Places", "ModelEdges", "SketchFollow", "SketchDerived", "FeatureDepth", "Overhangs", "FaceRules", "PartTurns", "Threads", "NutTraps", "Imported", "SketchBooleans", "Booleans",
-        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "FrameMemory", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
+        "Checks", "Steps", "Frames", "Refused", "Warning", "Warned", "AlongAPath", "SpaceCurves", "Assemblies", "JointFrames", "FrameMemory", "KeptWays", "Lists", "SketchPlanes", "Lofts", "Surfaces", "Patches", "SelfCrossing", "ThickenedFaces", "Sweeping", "Lettering", "Cornering", "SketchShapes", "Covering", "Sections", "Projections", "Placing", "SwarfMesh", "BrepFile", "ExactSolids", "MeshCheck", "MeshSolids", "SketchFaces", "PointNames", "Instance",
     ];
 
     /// <summary>What the model calls of each helper class written as text: its entry points, qualified by the class's name
@@ -2535,15 +2541,16 @@ public static class CSharpExport
             }
 
             // A face where a plane goes is its frame, an edge or a round face where an axis goes its axis (D10), by the
-            // same rule as the graph's, written into the class (Planes.ExportedCode).
+            // same rule as the graph's, written into the class (Planes.ExportedCode). With no way said an axis is refused, as the
+            // graph refuses it: Axis of an edge and Axis of a face say one (KeptWays).
             var items = Items(value);
             return (value, (parameter.Kind, value.Shape.Kind) switch
             {
                 // Where the faces may be cut along as they are, the operation's own C# tells one flat face from the rest.
                 (ValueKind.Plane, ValueKind.Faces) when parameter.TakesFaces => (items, value.Shape),
                 (ValueKind.Plane, ValueKind.Faces) => ($"FaceFrame({items})", new Shape(ValueKind.Plane)),
-                (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items})", new Shape(ValueKind.Axis)),
-                (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items})", new Shape(ValueKind.Axis)),
+                (ValueKind.Axis, ValueKind.Edges) => ($"EdgeAxis({items}, null)", new Shape(ValueKind.Axis)),
+                (ValueKind.Axis, ValueKind.Faces) => ($"FaceAxis({items}, null)", new Shape(ValueKind.Axis)),
                 _ => (items, value.Shape),
             });
         }

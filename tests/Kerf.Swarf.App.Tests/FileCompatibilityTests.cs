@@ -1315,7 +1315,7 @@ public sealed class FileCompatibilityTests
             var leant = N("op.rotate", ("shape", Ref(leaning)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", new Literal(new NumberValue(30, Dimension.Angle))));
             var sketch = Circle();
             yield return ("extrude-slanted", Graph.Of(leaning, leant, sketch, N("op.extrude", ("profile", Ref(sketch)), ("distance", Mm(10)), ("direction", Choice("slanted")),
-                ("along", Sel.Edges(Ref(leant), ".Near(5.866, 1, 8.16)")))));
+                ("along", Sel.Pointing(Sel.Edges(Ref(leant), ".Near(5.866, 1, 8.16)"), "plus-z")))));
         }
 
         foreach (var op in new[] { "part.box", "part.cylinder", "part.sphere", "part.cone", "part.torus", "part.wedge" })
@@ -1427,7 +1427,7 @@ public sealed class FileCompatibilityTests
             var drilled = N("op.cut", ("target", Ref(plate)), ("tool", Ref(at)));
             var pin = Pin(25, 0, 4, out var box);
             yield return ("pattern-round-a-bores-axis", Graph.Of(plate, bore, at, drilled, box, pin,
-                N("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(4)), ("axis", Faces(drilled, ".Where(GeomType.Cylinder)")),
+                N("op.pattern-circle", ("shape", Ref(pin)), ("count", Plain(4)), ("axis", Sel.Pointing(Faces(drilled, ".Where(GeomType.Cylinder)"), "plus-z")),
                     ("result", Choice("join")), ("target", Ref(drilled)))));
         }
 
@@ -1635,7 +1635,7 @@ public sealed class FileCompatibilityTests
             // A row up a face's normal, first to last 20 mm; and one along a slanted direction, an Axis along a direction.
             var block = N("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
             yield return ("pattern-along-a-faces-normal-first-to-last", Graph.Of(block, N("op.pattern-line", ("shape", Ref(block)), ("count", Plain(3)),
-                ("direction", Faces(block, ".GroupBy(Axis.Z).Last()")), ("spacing", Mm(20)), ("spacing-is", Choice("whole")))));
+                ("direction", Sel.Pointing(Faces(block, ".GroupBy(Axis.Z).Last()"), "plus-z")), ("spacing", Mm(20)), ("spacing-is", Choice("whole")))));
             var pin = N("part.box", ("length", Mm(2)), ("width", Mm(2)), ("height", Mm(2)));
             var along = N("axis.along", ("point", By(0, 0, 0)), ("direction", By(3, 4, 0)));
             yield return ("pattern-along-an-axis-along-a-direction", Graph.Of(pin, along, N("op.pattern-line", ("shape", Ref(pin)), ("count", Plain(4)),
@@ -1705,7 +1705,7 @@ public sealed class FileCompatibilityTests
             var peg = N("part.cylinder", ("diameter", Mm(6)), ("height", Mm(30)));
             var far = N("op.move", ("shape", Ref(peg)), ("by", By(100, 0, 0)));
             yield return ("place-a-peg-in-a-hole", Graph.Of(plate, drill, at, holed, peg, far, Place(PlacedFaces(far, ".Where(GeomType.Cylinder)"), PlacedFaces(holed, ".Where(GeomType.Cylinder)"),
-                ("how", Choice("axes")), ("along", Mm(-10)))));
+                ("how", Choice("axes")), ("along", Mm(-10)), (BuiltIn.PlaceFacePoints, Choice("plus-z")), (BuiltIn.PlaceAgainstPoints, Choice("plus-z")))));
 
             // A lid placed in its List's place, as Put lid on box leaves it: the lid as drawn before the List.
             var listed = N("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");

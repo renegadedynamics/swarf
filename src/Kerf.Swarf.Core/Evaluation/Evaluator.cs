@@ -1998,7 +1998,9 @@ public sealed class Evaluator
                 {
                     // A failed input: an inline call's own error says what failed; another node's says not run (C10),
                     // naming the failure's root as its cause (D17).
-                    return ([], sources[p] == "" ? error : ErrorValue.NotRun(sources[p], error));
+                    // An axis written in from an edge or a face is refused by its own Points, or its edge: here that is this input.
+                    return ([], sources[p] != "" ? ErrorValue.NotRun(sources[p], error)
+                        : error.Input is not null && error.Code is KeptWays.BadAxis or "swarf.not-an-axis" ? error with { Input = operation.Parameters[p].Name } : error);
                 }
 
                 // A group goes where a shape goes as its shape (Flow.ShapeOf); one with none says so.

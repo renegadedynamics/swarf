@@ -138,6 +138,9 @@ public static partial class Commands
         // with what it took away, in this undo step (Cases.Kept: one pass, for every edit, present and to come).
         // The instances the maker sees, as last worked out (while a choice is made the results are a click behind, but the
         // instance seen is the same; each way is checked against the graph as it now stands).
+        // Before any of that, an edge or a face the edit gives where an axis goes is written in with the way it runs (AxisWays), so
+        // its selector is where it will stay.
+        graph = AxisWays.Filled(s, graph, Registry.Default);
         // First, what each node remembers of its own rule (Takings): there, and afresh where its own inputs were chosen anew.
         graph = Takings.Kept(s.Graph, graph, Registry.Default, Takings.Gave(s));
         graph = Cases.Kept(graph, shown: s.ShownInstances);
@@ -1113,8 +1116,11 @@ public static partial class Commands
                     return Seen(item) ? item : new Missing(NodeText.Argument(clip.From, registry, original.Id, before), What(before), Missing.NotWherePasted);
                 }).ToSchematiqList());
 
+                // The edge or the face an axis is taken from is kept as one written straight in is, with its way.
                 Argument? now = argument is Selector selector
                     ? Keep(selector, was)
+                    : AxisWays.Taken(argument) is (Selector picked, _) && argument is Call axis
+                    ? axis with { Arguments = axis.Arguments.SetItem(BuiltIn.AxisFrom(axis.Operation)!, Keep(picked, AxisWays.Taken(was)?.From)) }
                     : argument is ArgumentList written
                     ? Items(written)
                     : Deleting.Keeps(node, parameter)
@@ -1862,7 +1868,7 @@ public static partial class Commands
                     // which no file can hold where a selector goes.
                     now = Kept(selector);
                 }
-                else if (a is Call call && Literals.IsVector(call))
+                else if (a is Call call && HandingOn.HandsInto(call))
                 {
                     now = call with { Arguments = Without(node, Registry.Default.Find(call.Operation), call.Arguments, top: false) };
                 }
@@ -2276,9 +2282,11 @@ public static partial class Commands
         }
 
 
-        // A plane moved along its normal keeps its distance when its face is picked again (D10).
+        // A plane moved along its normal keeps its distance when its face is picked again (D10). An axis doesn't keep its way: it is
+        // said anew of what is picked now.
         var selector = Selectors.Make(of, steps.Bound(shape), shape, expect);
-        var changed = graph[node].WithArgument(parameter, PlaneArguments.WithSelector(graph[node].Arguments.GetValueOrDefault(parameter), selector));
+        var picking = AxisWays.PickedAnew(graph[node], parameter);
+        var changed = picking.WithArgument(parameter, PlaneArguments.WithSelector(picking.Arguments.GetValueOrDefault(parameter), selector));
         return Edit(s, Names.OnDemand(graph.Replace(changed), registry));
     }
 

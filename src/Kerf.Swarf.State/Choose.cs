@@ -38,6 +38,9 @@ public sealed record Choosing(NodeId Node, string? Parameter, Selects Selects)
     /// keep (Enter with the picks it began with changes nothing).</summary>
     public Selector? Was { get; init; }
 
+    /// <summary>For an axis taken from an edge or a face: which way it pointed as choosing found it, put back with it.</summary>
+    public Argument? Points { get; init; }
+
     /// <summary>The picks choosing began with: what <see cref="Was"/>'s rule selected, where it had one; else none.</summary>
     public IReadOnlySet<ElementRef> Began { get; init; } = new HashSet<ElementRef>();
 
@@ -180,7 +183,7 @@ public static class Choose
         }
 
         // Choosing for another selector ends this choice, keeping the rule shown, as any way out does.
-        var choosing = new Choosing(node, chosen.Parameter, chosen.Selector.Selects) { Was = chosen.Selector, On = Answered(s, node, chosen.Selector) ? Part(s, node, chosen.Selector) : on };
+        var choosing = new Choosing(node, chosen.Parameter, chosen.Selector.Selects) { Was = chosen.Selector, Points = AxisWays.PointsOf(s.Graph[node], chosen.Parameter), On = Answered(s, node, chosen.Selector) ? Part(s, node, chosen.Selector) : on };
         var ended = s with { Choosing = null };
         var selected = Commands.Select(ended, node);
         if (chosen.Selector.Steps is { } rule)
@@ -633,8 +636,9 @@ public static class Choose
 
     // The selector written as an edit, made out of choosing (an edit made while choosing would otherwise be taken for
     // one of the node's other inputs, Commands.Edit's AfterEdit); Rule puts choosing back.
+    // An axis's way is said anew of what is chosen (AxisWays), as any pick of one says it.
     private static AppState Edited(AppState s, NodeId node, string? parameter, Selector selector) =>
-        Commands.Edit(s with { Choosing = null }, s.Graph.Replace(Selectors.With(s.Graph[node], parameter, selector)!));
+        Commands.Edit(s with { Choosing = null }, s.Graph.Replace(AxisWays.PickedAnew(Selectors.With(s.Graph[node], parameter, selector)!, parameter)));
 
     /// <summary>
     /// Finding the rule for the picks failed, unexpectedly (a fault in Swarf): the picks are kept by number, which warns,
@@ -758,7 +762,8 @@ public static class Choose
             };
         }
 
-        return Commands.Edit(left, s.Graph.Replace(Selectors.With(place.Node, c.Parameter, was)!));
+        var back = Selectors.With(place.Node, c.Parameter, was)!;
+        return Commands.Edit(left, s.Graph.Replace(c.Points is { } points ? AxisWays.Pointing(back, c.Parameter, points) : AxisWays.PickedAnew(back, c.Parameter)));
     }
 
     /// <summary>Inside a loop or a function, the words that say which instance a choice's rule is remembered for, as the

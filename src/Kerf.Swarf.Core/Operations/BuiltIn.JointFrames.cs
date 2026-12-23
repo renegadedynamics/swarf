@@ -24,7 +24,8 @@ public static partial class BuiltIn
         Message = error.Message.Replace(ThisPart, part, StringComparison.Ordinal), Try = error.Try?.Replace(ThisPart, part, StringComparison.Ordinal),
     };
 
-    private static ChoiceOption[] KeptWays =>
+    // Which way along a line is meant (KeptWays): a frame's, and an axis's taken from an edge or a face.
+    private static ChoiceOption[] WayChoices =>
     [
         new("plus-x", "Towards +X"), new("minus-x", "Towards −X"), new("plus-y", "Towards +Y"), new("minus-y", "Towards −Y"), new("plus-z", "Towards +Z"), new("minus-z", "Towards −Z"),
     ];
@@ -49,7 +50,7 @@ public static partial class BuiltIn
                 Documentation = "What it is taken from. A flat face: the middle of the box round it. A circle's edge: its centre. A round face: half way along its axis. " +
                                 "A ball: its centre. A straight edge: its middle, or an end.",
             },
-            ChoiceOf("points", "Points", [new(JointFrames.Out, "Out of the solid"), .. KeptWays], JointFrames.Out) with
+            ChoiceOf("points", "Points", [new(JointFrames.Out, "Out of the solid"), .. WayChoices], JointFrames.Out) with
             {
                 Documentation = "Which way it points. A flat face, and a circle on the edge of one, has a way out of the solid. Anything else is a line with two ways " +
                                 "along it, and this says which: the one nearer the part's own X, Y or Z, as the part is drawn.",
@@ -68,7 +69,7 @@ public static partial class BuiltIn
                 WhenMissing = "Pick a straight edge or a flat face on the part, or set Zero from to X, Y or Z.",
                 Documentation = "The straight edge a turn is counted from the way of, or the flat face it is counted from the way it looks.",
             },
-            ChoiceOf("zero-points", "Zero points", [new(JointFrames.Out, "Out of the solid"), .. KeptWays], JointFrames.Out) with
+            ChoiceOf("zero-points", "Zero points", [new(JointFrames.Out, "Out of the solid"), .. WayChoices], JointFrames.Out) with
             {
                 OnlyWhen = new UsedWhen("zero", [JointFrames.Picked]),
                 Documentation = "Which way that points: a flat face has a way out of the solid; an edge runs two ways, and this says which.",

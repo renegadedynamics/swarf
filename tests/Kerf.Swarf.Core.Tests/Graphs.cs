@@ -22,6 +22,12 @@ internal static class S
     public static Call Vector(double x, double y, double z) => Operations.Literals.Vector(x, y, z);
     public static NodeReference Ref(Node node) => new(node.Id);
 
+    // An axis taken from an edge or a face written in, and which way along it it points (KeptWays), as a pick is held.
+    public static Call Pointing(Selector from, string points) => PointingOf(from, from.Selects == Kerf.Swarf.Core.Selection.Selects.Edges, points);
+
+    public static Call PointingOf(Argument from, bool edge, string points) =>
+        new(edge ? "axis.of-edge" : "axis.of-face", 1, Graphs.Node.Args((edge ? "edge" : "face", from), ("points", Choice(points))));
+
     // A line pattern's step as a maker gives it (the pattern's Direction and Spacing): along X, Y or Z by its key, the
     // spacing signed; any other way by an Axis along a direction, the spacing the step's length.
     public static (string, Argument) Dir(double x, double y, double z) => Along(x, y, z) is { } key

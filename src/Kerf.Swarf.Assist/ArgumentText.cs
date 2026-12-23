@@ -450,6 +450,11 @@ public static partial class ArgumentText
             return new Given(ThroughPoint(graph, p, through.Groups["axis"].Value, through.Groups["point"].Value, through.Groups["unit"].Value, from));
         }
 
+        if (!plane && Towards().Match(text) is { Success: true } towards)
+        {
+            return new Given(PointedTowards(graph, p, towards.Groups["from"].Value, towards.Groups["way"].Value, from));
+        }
+
         var (start, sign, distance) = Moved(text);
         if (distance is not null)
         {
@@ -518,7 +523,7 @@ public static partial class ArgumentText
             ? $"{p.DisplayName} takes a plane: XY, XZ or YZ, moved along its normal if need be (XY + 5 mm), a plane node (@plane1), or {(p.TakesFaces ? "faces to cut along" : "one flat face")} " +
               $"(faces(@plate: .GroupBy(Axis.Z).Last())); not \"{text}\"."
             : $"{p.DisplayName} takes an axis: {(p.SketchAxesOf is null ? "" : "sketch vertical or sketch horizontal (the sketch's own, which follow it), ")}" +
-              $"X, Y or Z, an axis node (@axis1), one straight edge (edges(@plate: …)), one round face (faces(@bore: .Where(GeomType.Cylinder))), or one flat face, its normal; not \"{text}\".");
+              $"X, Y or Z, an axis node (@axis1), one straight edge (edges(@plate: …) towards +X), one round face (faces(@bore: .Where(GeomType.Cylinder)) towards +Z), or one flat face, its normal; not \"{text}\".");
     }
 
     // "sketch vertical" or "sketch horizontal", as the tools write them, or as the inspector says them ("the sketch's
@@ -560,6 +565,36 @@ public static partial class ArgumentText
         var point = Vector(graph, pointText, new Parameter("point", $"{p.DisplayName}'s point", ValueKind.Vector), from);
         return new Call(PlaneArguments.AxisThrough, 1, Node.Args(("axis", start), ("point", point)));
     }
+
+    // "edges(@plate: …) towards +X", or a node that gives an edge or a face: an axis along it, and which of its two ways it points
+    // (KeptWays). With no way said it is the way it runs now, filled in by the edit (AxisWays), as a pick's is.
+    private static Call PointedTowards(Graph graph, Parameter p, string fromText, string wayText, NodeId? from)
+    {
+        var given = PlaneOrAxis(graph, p, fromText.Trim(), from);
+        var argument = given.Argument ?? (given.Target is not { } target ? null
+            : given.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target));
+        var edge = argument switch
+        {
+            Selector selector => selector.Selects == Selects.Edges,
+            NodeReference or PathReference when from is { } at => Chains.Gives(graph, Registry.Default, at, argument) switch { ValueKind.Edges => true, ValueKind.Faces => false, _ => (bool?)null },
+            _ => null,
+        };
+        if (edge is not { } isEdge)
+        {
+            throw new AssistException($"{p.DisplayName}: only an axis taken from an edge or a face is pointed towards a way (edges(@plate: …) towards +X), and {fromText.Trim()} isn't one: " +
+                                      "it has its own. For the other way, give a negative angle or distance.");
+        }
+
+        var word = wayText.Trim().Replace('−', '-').ToUpperInvariant();
+        Argument points = word is ['+' or '-', 'X' or 'Y' or 'Z']
+            ? AxisWays.Way((word[0] == '-' ? "minus-" : "plus-") + char.ToLowerInvariant(word[1]))
+            : word.StartsWith('@') ? new NodeReference(Reference(graph, wayText.Trim()[1..], from).Target!.Value)
+            : throw new AssistException($"{p.DisplayName}: the way after towards is +X, -X, +Y, -Y, +Z or -Z; not \"{wayText}\".");
+        return AxisWays.Written(isEdge, argument!, points);
+    }
+
+    [GeneratedRegex(@"^(?<from>.+)\s+towards\s+(?<way>[^\s()]+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex Towards();
 
     [GeneratedRegex(@"^(?<axis>.+?)\s+through\s+(?<point>\(.*\))\s*(?<unit>[^\s()]+)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Through();
