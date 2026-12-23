@@ -103,7 +103,7 @@ meeting it. A copy of the path moved square to it always does: straight up, for 
 handrail level.
 
 Under **Result**, the Sweep then says how far the profile turned and tilted, the radius of the bend where it comes nearest to folding
-over itself beside how far the profile reaches towards its inside, and how near the rail comes.
+over itself beside how far the profile reaches towards its inside (with several sections, how far the largest would reach there), and how near the rail comes.
 
 ## If it goes wrong
 
