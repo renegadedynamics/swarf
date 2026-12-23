@@ -539,6 +539,16 @@ public sealed class PatchTests
     }
 
     // A channel whose foot turns a little more than half way round and whose rim a little less: it folds nowhere.
+    // The points are off the middle, where Kerf's control points swing millions of millimetres off so plain a dome: it is proved sound all the same.
+    [Theory]
+    [InlineData(5, 5)]
+    [InlineData(7, 1)]
+    public void A_dome_through_a_point_off_its_middle_is_proved_sound(double x, double up)
+    {
+        Edge Half(int way) => new ThreePointArc(new Point3D(10 * way, 0, 0), new Point3D(0, 10 * way, 0), new Point3D(-10 * way, 0, 0)).Edges()[0];
+        Assert.Empty(Patches.Filled(new List<Edge> { Half(1), Half(-1) }, null, new[] { new Point3D(x, 0, up) }, 600 * Machine.Slower).Said);
+    }
+
     [Theory]
     [InlineData(188, 172)]
     [InlineData(172, 188)]

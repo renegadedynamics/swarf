@@ -57,8 +57,8 @@ Most patches take a few seconds. If one is refused because the time ran out, cho
   **Fillet** first, or move the points nearer the level of the edges.
 - **"The patch folds back over itself"** (a warning): the loop has a corner that turns inwards. Fill it in two parts, with an edge drawn across
   from that corner.
-- **"The patch is too finely shaped, or parts of it come too near one another"** (a warning): Swarf couldn't tell whether it folds or passes
-  through itself. Look it over in the view, or fill the loop in parts.
+- **"The patch is not fully checked"** (a warning): Swarf couldn't tell whether it folds or passes through itself. It found nothing wrong, so
+  look it over in the view, or fill the loop in parts.
 - **"The patch would pass through itself":** the loop is too twisted for one surface. Fill it in parts, with an edge drawn across it between them.
 - **"The patch swells … past its loop"** (a warning): the faces it carries on send it far out. Add a point to hold it in.
 - **"The faces don't close, so they enclose nothing":** the message says whether there's a gap, where it is and how wide, or an

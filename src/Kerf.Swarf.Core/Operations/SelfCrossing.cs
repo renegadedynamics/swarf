@@ -39,7 +39,10 @@ public static class SelfCrossing
         }
 
         var whole = Piece.Of(made.Points, made.DegreeU, made.DegreeV, made.U, made.V);
-        var least = Least * whole.Across;
+        // By the surface's own size, not its control points': those of a dome held to a point in it swing millions of millimetres off it and back,
+        // and nothing would be small beside them.
+        var places = (from i in Enumerable.Range(0, 9) from j in Enumerable.Range(0, 9) select face.PositionAt(i / 8.0, j / 8.0)).ToList();
+        var least = Least * System.Math.Min(whole.Across, places.Max(p => p.DistanceTo(places[0])));
         var (points, unsure) = (0, 0);
         var pairs = new System.Collections.Generic.Stack<(Piece A, Piece B)>();
         void Halve(Piece piece)
@@ -125,11 +128,13 @@ public static class SelfCrossing
         private readonly Vector3D[] _axes;
         private readonly double[] _half;
         private readonly double _bowU, _bowV, _longU, _longV;
+        private readonly double _rounding; // no control point is further than this from where exact sums would have it
         private (bool Known, Cone? U, Cone? V) _cones;
         private (bool Known, bool? Within) _within;
 
-        private Piece(double[][][] at, (int From, int To) u, (int From, int To) v, int degreeU, int degreeV, double[] us, double[] vs)
+        private Piece(double[][][] at, (int From, int To) u, (int From, int To) v, int degreeU, int degreeV, double[] us, double[] vs, double rounding)
         {
+            _rounding = rounding;
             (_at, _u0, _u1, _v0, _v1, _degreeU, _degreeV, _us, _vs) = (at, u.From, u.To, v.From, v.To, degreeU, degreeV, us, vs);
             // A box round its control points, set along it: as thin as it is flat.
             var (p, q, r, s) = (P(_u0, _v0), P(_u1, _v0), P(_u0, _v1), P(_u1, _v1));
@@ -176,7 +181,14 @@ public static class SelfCrossing
             }
         }
 
-        public static Piece Of(double[][][] at, int degreeU, int degreeV, double[] us, double[] vs) => new(at, (0, at.Length - 1), (0, at[0].Length - 1), degreeU, degreeV, us, vs);
+        public static Piece Of(double[][][] at, int degreeU, int degreeV, double[] us, double[] vs, double rounding = 0)
+        {
+            // Each sum is off by its last digit at most, so what a halving adds is no more than that of the largest, once for each step of it; and as
+            // much for getting the control points in the first place. A weight is off so too, and what it divides by that share.
+            var all = at.SelectMany(row => row).ToList();
+            var (most, light, heavy) = (all.Max(p => System.Math.Max(System.Math.Abs(p[0]), System.Math.Max(System.Math.Abs(p[1]), System.Math.Abs(p[2])))), all.Min(p => p[3]), all.Max(p => p[3]));
+            return new(at, (0, at.Length - 1), (0, at[0].Length - 1), degreeU, degreeV, us, vs, rounding + (System.Math.Max(degreeU, degreeV) * 2.3e-16 * most / light * (1 + (heavy / light))));
+        }
 
         /// <summary>No two places of it are further apart than this.</summary>
         public double Across { get; }
@@ -195,14 +207,14 @@ public static class SelfCrossing
             if (alongU && spansU > 1)
             {
                 var m = spansU / 2;
-                Halves = (new Piece(_at, (_u0, _u0 + (m * _degreeU)), (_v0, _v1), _degreeU, _degreeV, _us[..(m + 1)], _vs), new Piece(_at, (_u0 + (m * _degreeU), _u1), (_v0, _v1), _degreeU, _degreeV, _us[m..], _vs));
+                Halves = (new Piece(_at, (_u0, _u0 + (m * _degreeU)), (_v0, _v1), _degreeU, _degreeV, _us[..(m + 1)], _vs, _rounding), new Piece(_at, (_u0 + (m * _degreeU), _u1), (_v0, _v1), _degreeU, _degreeV, _us[m..], _vs, _rounding));
                 return 0;
             }
 
             if (!alongU && spansV > 1)
             {
                 var m = spansV / 2;
-                Halves = (new Piece(_at, (_u0, _u1), (_v0, _v0 + (m * _degreeV)), _degreeU, _degreeV, _us, _vs[..(m + 1)]), new Piece(_at, (_u0, _u1), (_v0 + (m * _degreeV), _v1), _degreeU, _degreeV, _us, _vs[m..]));
+                Halves = (new Piece(_at, (_u0, _u1), (_v0, _v0 + (m * _degreeV)), _degreeU, _degreeV, _us, _vs[..(m + 1)], _rounding), new Piece(_at, (_u0, _u1), (_v0 + (m * _degreeV), _v1), _degreeU, _degreeV, _us, _vs[m..], _rounding));
                 return 0;
             }
 
@@ -217,13 +229,13 @@ public static class SelfCrossing
                 }
 
                 var middle = (_us[0] + _us[^1]) / 2;
-                Halves = (Of(first, _degreeU, _degreeV, [_us[0], middle], _vs), Of(second, _degreeU, _degreeV, [middle, _us[^1]], _vs));
+                Halves = (Of(first, _degreeU, _degreeV, [_us[0], middle], _vs, _rounding), Of(second, _degreeU, _degreeV, [middle, _us[^1]], _vs, _rounding));
             }
             else
             {
                 var lines = Enumerable.Range(0, rows).Select(i => Halved(_at[_u0 + i][_v0..(_v1 + 1)])).ToArray();
                 var middle = (_vs[0] + _vs[^1]) / 2;
-                Halves = (Of([.. lines.Select(l => l.First)], _degreeU, _degreeV, _us, [_vs[0], middle]), Of([.. lines.Select(l => l.Second)], _degreeU, _degreeV, _us, [middle, _vs[^1]]));
+                Halves = (Of([.. lines.Select(l => l.First)], _degreeU, _degreeV, _us, [_vs[0], middle], _rounding), Of([.. lines.Select(l => l.Second)], _degreeU, _degreeV, _us, [middle, _vs[^1]], _rounding));
             }
 
             return rows * columns;
@@ -254,7 +266,7 @@ public static class SelfCrossing
         public bool Clear(Piece other)
         {
             var between = other._centre - _centre;
-            if (between.Magnitude > (Across + other.Across) / 2)
+            if (between.Magnitude > ((Across + other.Across) / 2) + (2 * (_rounding + other._rounding)))
             {
                 return true;
             }
@@ -263,7 +275,7 @@ public static class SelfCrossing
             {
                 double Reach(Piece of) => (of._half[0] * System.Math.Abs(of._axes[0].Dot(way))) + (of._half[1] * System.Math.Abs(of._axes[1].Dot(way))) + (of._half[2] * System.Math.Abs(of._axes[2].Dot(way)));
                 // A millionth of a millionth past them, for the rounding.
-                return System.Math.Abs(between.Dot(way)) > (Reach(this) + Reach(other)) * (1 + 1e-12);
+                return System.Math.Abs(between.Dot(way)) > ((Reach(this) + Reach(other)) * (1 + 1e-12)) + (2 * (_rounding + other._rounding));
             }
 
             return _axes.Any(Along) || other._axes.Any(Along) || _axes.Any(x => other._axes.Any(y => Unit(x.Cross(y)) is { } way && Along(way)));
@@ -316,6 +328,7 @@ public static class SelfCrossing
                     var length = step.Magnitude;
                     var (w, x) = (_at[i][j][3], _at[i + du][j + dv][3]);
                     var off = w == x ? 0 : System.Math.Abs(x - w) * Across / System.Math.Min(w, x);
+                    off += length > 1e-9 * Across ? 4 * _rounding : 0;
                     if (length <= 1e-9 * Across && off <= 1e-9 * Across)
                     {
                         continue;
@@ -416,7 +429,7 @@ public static class SelfCrossing
                 }
 
                 var bow = Bow(alongU, end);
-                var hair = 1e-12 * (Across + other.Across);
+                var hair = (1e-12 * (Across + other.Across)) + (4 * (_rounding + other._rounding));
                 if (System.Math.Min(System.Math.Abs(from), System.Math.Abs(to)) <= flat + bow + hair)
                 {
                     continue;

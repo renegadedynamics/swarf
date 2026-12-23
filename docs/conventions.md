@@ -10183,7 +10183,8 @@ close enclose a solid.**
   its control points' hull, and is halved until every two are proved to be apart, or to lie in one stretch that bends too little to come back to itself; or one is proved to go
   through another, which is refused (`swarf.patch-crosses`), however small the crossing. Turns of a scroll 0.02 mm apart are proved sound. What isn't settled in so many
   halvings (a count, never a time, so every computer says the same), or by the time the pieces are a hundred-thousandth of the patch's size, is warned of by name
-  (`swarf.patch-not-checked`): one that only touches itself, for example.
+  (`swarf.patch-not-checked`): one that only touches itself, for example. That size is the surface's own, not its control points', which for a dome through a point off its middle
+  swing millions of millimetres off it. A bound on what rounding can have moved each control point is counted against every proof. The warning says it isn't known, never that anything is wrong.
 - **Swarf looks for a fold itself,** as Kerf checks only some of its ways of making a patch, in steps of about 10° of its bending, its edges' included, up to 60,000 of them; one
   bent too finely for those is said not to have been checked, by the same warning. One that folds back over itself is warned of (`swarf.patch-folds`). A fold is judged where it is, by
   a crease: the surface comes nearly to one and faces the other way past it. One that only bends round, however far, is none. One that swells past its loop, and past its points, by more than

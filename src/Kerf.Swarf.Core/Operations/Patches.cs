@@ -210,7 +210,7 @@ public static class Patches
         }
         else if (unsure || (!exact && seen is not { Fine: true }))
         {
-            said.Add(("swarf.patch-not-checked", $"The patch is too finely shaped, or parts of it come too near one another, for Swarf to tell whether it {(!unsure ? "folds" : seen is { Fine: true } ? "passes through itself" : "passes through itself or folds")}.",
+            said.Add(("swarf.patch-not-checked", $"The patch is not fully checked: it is too finely shaped, or parts of it come too near one another, for Swarf to tell whether it {(!unsure ? "folds" : seen is { Fine: true } ? "passes through itself" : "passes through itself or folds")}. Nothing was found wrong with it.",
                 "Look it over in the view before using it; or fill the loop in parts."));
         }
 
