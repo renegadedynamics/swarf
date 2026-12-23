@@ -298,6 +298,13 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: its \"taken\" is what its own rule took, not a selector of edges or faces.");
                     }
 
+                    // Of the node's own kind: a curve compared with a frame would only ever be told something untrue.
+                    if (taken.Cases.Entries.Select(c => c.Value.Expect).Append(taken.Expect).OfType<Selection.Expectation>().Any(e => (e.Framed is not null) != (operation.Id == Flow.JointFrame)))
+                    {
+                        throw new GraphFileException(operation.Id == Flow.JointFrame ? $"{where}: what it remembers isn't of a frame, and a {operation.DisplayName} remembers one."
+                            : $"{where}: what it remembers is of a joint's frame, which {operation.DisplayName} doesn't take.");
+                    }
+
                     if (taken.Expect is { } took)
                     {
                         Remembered(took, taken.Selects, $"{where}, what it took when made");
@@ -843,6 +850,17 @@ internal static class GraphCheck
         // What a selector selected (D6), "expect" or one of its cases, checked whole: nothing written that isn't read.
         static void Remembered(Selection.Expectation expect, Selection.Selects selects, string remembered)
         {
+            if (expect.Framed is not null)
+            {
+                if (selects != Selection.Selects.Places)
+                {
+                    throw new GraphFileException($"{remembered}: it is of a joint's frame, which only a Joint frame remembers, and not of what a selector selects.");
+                }
+
+                TookFrame(expect, remembered);
+                return;
+            }
+
             if ((selects == Selection.Selects.Places) != (expect.Places is not null))
             {
                 throw new GraphFileException($"{remembered}: {(expect.Places is null ? "it needs its \"places\"" : "\"places\" are a node's own (\"taken\"), not a selector's")}.");
@@ -930,41 +948,63 @@ internal static class GraphCheck
             }
         }
 
-        // What a Joint frame was, checked whole: its origin and what that was the middle of, two directions of length 1 square to
-        // each other, and the shape it was on.
+        // What a Joint frame remembers, checked whole: itself, two directions square to each other among it, and places each of a kind
+        // that is known, with the ways one of that kind has.
         static void TookFrame(Selection.Expectation expect, string remembered)
         {
-            if (expect.Count != 1 || expect.Elements is not null || expect.Box is not null || expect.Places is not [var at, var size, var along, var across, var length] ||
-                !Three(at) || !Three(size) || !Three(along) || !Three(across) || !Three(length) || size.Concat(along).Concat(length).Any(x => x < 0))
+            static bool Unit(double[] v) => Three(v) && Math.Abs(v.Sum(c => c * c) - 1) <= 1e-3;
+            static bool None(double[] v) => Three(v) && v.All(c => c == 0);
+            if (expect is not { Count: 1, Types: [Selection.Expectation.FrameKind], Shape: null, Mean: null, Elements: null, Box: null, Places: null, FrameX: null, FrameNormal: null, Framed: { } held })
             {
-                throw new GraphFileException($"{remembered}: a frame's count is 1, and its \"places\" are five, each three finite numbers: its origin, the size of what that is the middle of, how far the shape's edges spread along each way, and between each two, and their length. A size, a spread along a way and a length are from 0.");
+                throw new GraphFileException($"{remembered}: what a frame remembers is one \"part-frame\", and nothing else.");
             }
 
-            if (expect.FrameX is not { } x || expect.FrameNormal is not { } z || !Three(x) || !Three(z) ||
-                Math.Abs(x.Sum(c => c * c) - 1) > 1e-3 || Math.Abs(z.Sum(c => c * c) - 1) > 1e-3 || Math.Abs(x.Zip(z, (a, b) => a * b).Sum()) > 1e-3)
+            if (!Three(held.Origin) || !Box(new Selection.Extent(held.Origin, held.Of)) || !Box(new Selection.Extent(held.Centre, held.Size)))
             {
-                throw new GraphFileException($"{remembered}: its frame is an x and a normal, each a direction of length 1, square to each other.");
+                throw new GraphFileException($"{remembered}: its origin, the size of what that is the middle of, and the box round the shape it was on are each three finite numbers, a size from 0.");
             }
 
-            if (expect.Shape is not { } shape || !Box(shape) || expect.Mean is not { } mean || !Three(mean))
+            if (!Unit(held.X) || !Unit(held.Z) || Math.Abs(held.X.Zip(held.Z, (a, b) => a * b).Sum()) > 1e-3)
             {
-                throw new GraphFileException($"{remembered}: its shape is the box round the shape it was on (centre, three finite numbers, and size, three from 0) " +
-                                             "and the middle of the shape's edges (mean, three finite numbers).");
+                throw new GraphFileException($"{remembered}: its x and its z are each a direction of length 1, square to each other.");
+            }
+
+            if (held.How.Count != 3 || held.How.Any(string.IsNullOrEmpty))
+            {
+                throw new GraphFileException($"{remembered}: how it was set is three texts: which way it points, where it is, and where its zero is from.");
+            }
+
+            if (held.Marks.Count > Selection.FrameMemory.Most)
+            {
+                throw new GraphFileException($"{remembered}: it holds {held.Marks.Count} marks, more than the {Selection.FrameMemory.Most} a frame remembers.");
+            }
+
+            for (var i = 0; i < held.Marks.Count; i++)
+            {
+                var m = held.Marks[i];
+                // Every kind has a place; a ring has an axis, and where it starts and which way it runs from there, or neither of those.
+                var whole = Three(m.At) && Three(m.Look) && Three(m.Made) && double.IsFinite(m.Size) && m.Kind switch
+                {
+                    "corner" => m.Size == 0 && None(m.Run),
+                    "ring" => m.Size > 0 && Unit(m.Look) && (Unit(m.Made) && Unit(m.Run) || None(m.Made) && None(m.Run)),
+                    "arc" => m.Size > 0 && Unit(m.Look) && None(m.Made) && None(m.Run),
+                    "ball" => m.Size > 0 && None(m.Look) && None(m.Made) && None(m.Run),
+                    "tip" or "bulge" => m.Size == 0 && None(m.Look) && None(m.Made) && None(m.Run),
+                    _ => throw new GraphFileException($"{remembered}, mark {i + 1}: \"{m.Kind}\" is no kind of mark: a corner, a ring, an arc, a ball, a tip or a bulge."),
+                };
+                if (!whole)
+                {
+                    throw new GraphFileException($"{remembered}, mark {i + 1}: its place and its ways are each three finite numbers, and only what a {m.Kind} has.");
+                }
             }
         }
 
         // What a node's own rule took, checked whole: its kind, its places, and which of them was chosen.
         static void TookPlaces(Selection.Expectation expect, string remembered)
         {
-            if (expect.Types is not [("made" or "open" or "closed" or "meetings" or Selection.Expectation.FrameKind) and var kind])
+            if (expect.Types is not [("made" or "open" or "closed" or "meetings") and var kind])
             {
-                throw new GraphFileException($"{remembered}: its one type is \"made\", \"open\", \"closed\", \"meetings\" or \"frame\".");
-            }
-
-            if (kind == Selection.Expectation.FrameKind)
-            {
-                TookFrame(expect, remembered);
-                return;
+                throw new GraphFileException($"{remembered}: its one type is \"made\", \"open\", \"closed\" or \"meetings\".");
             }
 
             if (expect.Elements is not null || expect.Box is not null || expect.FrameX is not null || expect.FrameNormal is not null)

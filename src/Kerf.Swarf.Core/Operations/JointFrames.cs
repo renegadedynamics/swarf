@@ -50,9 +50,9 @@ public static class JointFrames
     /// <param name="offset">How far it is moved along its own X, Y and Z.</param>
     /// <param name="turn">How far it is then turned about its Z, in degrees.</param>
     /// <param name="part">What the part is called.</param>
-    /// <param name="took">Told the frame before it was moved or turned, and the size, along its own X, Y and Z, of what its origin is the middle or an end of.</param>
+    /// <param name="took">Told the frame before it was moved or turned; the size, along its own X, Y and Z, of what its origin is the middle or an end of; and the face or edge.</param>
     public static Frame3D Of(object pick, ModelShape shape, string points, string at, string zero, object? zeroPick, string zeroPoints, Vector3D offset, double turn, string part,
-                             System.Action<Frame3D, double[]>? took = null)
+                             System.Action<Frame3D, double[], object>? took = null)
     {
         var item = One(pick, part, BadPick, "The frame is taken from");
         if (at != Middle && !(item is Edge { GeometryKind: GeometryKind.Line }))
@@ -68,7 +68,7 @@ public static class JointFrames
         }
 
         var frame = Frame3D.At(origin, x, z);
-        took?.Invoke(frame, size ?? [0, 0, 0]);
+        took?.Invoke(frame, size ?? [0, 0, 0], item);
         var (u, v) = (frame.XDirection, frame.YDirection);
         var (c, s) = (System.Math.Cos(turn * System.Math.PI / 180), System.Math.Sin(turn * System.Math.PI / 180));
         var o = frame.Origin + (V(u) * offset.X + V(v) * offset.Y + z * offset.Z);

@@ -142,24 +142,26 @@
                   "types": [
                     "frame"
                   ],
-                  "shape": {"centre": [0, 0, 5], "size": [10, 10, 10], "mean": [0, 0, 5]},
-                  "places": [
-                    [-5, 0, 5],
-                    [10, 10, 0],
-                    [2.357, 2.357, 2.357],
-                    [0, 0, 0],
-                    [120, 0, 0]
-                  ],
-                  "frame": {
-                    "x": [
-                      0,
-                      1,
-                      0
+                  "part-frame": {
+                    "origin": [-5, 0, 5],
+                    "x": [0, 1, 0],
+                    "z": [-1, 0, 0],
+                    "of": [10, 10, 0],
+                    "shape": {"centre": [0, 0, 5], "size": [10, 10, 10]},
+                    "how": [
+                      "out",
+                      "middle",
+                      "y"
                     ],
-                    "normal": [
-                      -1,
-                      0,
-                      0
+                    "marks": [
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, -5, 0], "size": 0, "look": [1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, -5, 10], "size": 0, "look": [1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, 5, 10], "size": 0, "look": [1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": true, "at": [-5, 5, 0], "size": 0, "look": [1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, -5, 0], "size": 0, "look": [-1, 1, 1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, -5, 10], "size": 0, "look": [-1, 1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, 5, 10], "size": 0, "look": [-1, -1, -1], "made": [1, 1, 1], "run": [0, 0, 0]},
+                      {"kind": "corner", "outline": true, "picked": false, "at": [5, 5, 0], "size": 0, "look": [-1, -1, 1], "made": [1, 1, 1], "run": [0, 0, 0]}
                     ]
                   }
                 }

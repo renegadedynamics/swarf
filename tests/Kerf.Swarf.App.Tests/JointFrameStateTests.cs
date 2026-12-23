@@ -159,16 +159,86 @@ public sealed class JointFrameStateTests
     [Fact]
     public void Its_memory_reads_as_a_frame()
     {
-        var took = Expectation.OfFrame(Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), [0, 0, 0], new Part(new Kerf.Modeling.Box(1, 1, 1)));
+        var box = new Part(new Kerf.Modeling.Box(1, 1, 1));
+        var took = Expectation.OfFrame(FrameMemory.Take(Frame3D.At(new Point3D(1, 2, 3), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), [0, 0, 0], box.Faces()[0], box, "out", "middle", "x"));
         Assert.Equal("a frame at (1, 2, 3) mm, pointing along (0, 0, 1), its X along (1, 0, 0), in its part as that is drawn", Selectors.Took(took));
     }
 
+    // Which face is meant isn't answered by where a turn is counted from: the maker would be told nothing, and the frame still be on the
+    // wrong side.
+    [Fact]
+    public async Task What_it_warns_of_stays_until_it_is_answered()
+    {
+        var store = new AppStore(a => a());
+        async Task<string> Do(Func<AppState, AppState> f)
+        {
+            store.Dispatch(f);
+            for (var i = 0; i < 3; i++)
+            {
+                await store.Idle.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+                await Task.Delay(20, TestContext.Current.CancellationToken); // what was owed is filled in after the results
+            }
+
+            var frame = store.State.Graph.EveryNode().Single(n => n.Operation == Flow.JointFrame);
+            return string.Join(" | ", Assert.IsType<JointFrameValue>(store.State.ResultOf(frame.Id)).Warnings.Select(w => w.Message));
+        }
+
+        var bore = Assembled.N("op.move", ("shape", Assembled.Ref(Drill)), ("by", Literals.Vector(-10, 0, 0))).WithName("bore");
+        var cut = Lid.WithArgument("tool", Assembled.Ref(bore));
+        var turned = Assembled.N("op.rotate", ("shape", Assembled.Ref(cut)), ("axis", new Literal(AxisValue.Named("Y")!)), ("angle", Assembled.Deg(0))).WithName("turned");
+        var lid = Assembled.Part("lid", turned);
+        var hinge = Assembled.N(Flow.JointFrame, ("pick", new Selector(Selects.Faces, Assembled.Ref(lid), SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), null))).WithName("hinge");
+        Assert.Equal("", await Do(s => s with { Graph = Graph.Of(Plate, Drill, bore, cut, turned, Assembled.Assembly("box", lid, hinge)) }));
+        Node Hinge() => store.State.Graph.EveryNode().Single(n => n.Id == hinge.Id);
+
+        // Quiet, a choice made anew is remembered as it is now.
+        Assert.Equal("", await Do(s => Commands.SetArgument(s, hinge.Id, "zero", new Literal(new ChoiceValue("y")))));
+        Assert.Equal("y", Hinge().Taken!.Expect!.Framed!.How[2]);
+
+        const string over = "turned over, about Y";
+        Assert.Contains(over, await Do(s => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(180))));
+        Assert.Contains(over, await Do(s => Commands.SetArgument(s, hinge.Id, "zero", new Literal(new ChoiceValue("x")))));
+        Assert.Contains(over, await Do(s => Commands.SetArgument(s, hinge.Id, "turn", Assembled.Deg(10))));
+        // Turned back, it still says that what it remembers is of how it was set before: it could no longer warn of everything.
+        Assert.Contains("set another way while this warned", await Do(s => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(0))));
+        Assert.Contains(over, await Do(s => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(180))));
+        // Remembered, it is answered.
+        Assert.Equal("", await Do(s => Commands.Remember(s, hinge.Id, SelectorPlace.Taken)));
+        Assert.Contains(over, await Do(s => Commands.SetArgument(s, turned.Id, "angle", Assembled.Deg(0))));
+        // And so it is by another pick.
+        Assert.Equal("", await Do(s => Commands.SetArgument(s, hinge.Id, "pick", new Selector(Selects.Faces, Assembled.Ref(lid), SelectorSteps.Parse(".GroupBy(Axis.Z).First()"), null))));
+    }
+
+    // Everywhere operations are listed for a maker: the palette, the guide's pages and their pictures. (The assistants' list: AssemblyToolTests.)
     [AvaloniaFact]
-    public void Nothing_offers_it_until_a_joint_can_use_it()
+    public async Task Nothing_offers_it_until_a_joint_can_use_it()
     {
         var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         Assert.True(Registry.Default.Find(Flow.JointFrame)!.NotOffered);
+        Assert.DoesNotContain(Flow.JointFrame, Registry.Default.Offered.Select(o => o.Id));
         Assert.DoesNotContain(view.PaletteCommands(), i => i.Id == Flow.JointFrame);
         Assert.Contains(view.PaletteCommands(), i => i.Id == Flow.Assembly);
+        var guide = Docs.OperationPictures.Listed(Registry.Default).SelectMany(c => c).Select(o => o.Id).ToList();
+        Assert.DoesNotContain(Flow.JointFrame, guide);
+        Assert.Contains(Flow.Assembly, guide);
+        var one = new Registry([Registry.Default[Flow.JointFrame], Registry.Default["part.box"]]);
+        Assert.Equal(["part.box"], (await Docs.OperationPictures.Draw(one)).Keys);
+    }
+
+    // A new place that lists operations goes by what is offered: whatever goes through every operation there is has its reason here.
+    [Fact]
+    public void Whatever_goes_through_every_operation_has_a_reason_to()
+    {
+        string[] reasons =
+        [
+            "src/Kerf.Swarf.State/Rows.cs", // a choice's words, for reading a row that is typed
+            "src/Kerf.Swarf.Assist/AssistantTools.cs", // the operation an assistant named, which may be one a file holds
+            "src/Kerf.Swarf.App/MainView.Keys.cs", // whether a key's command is one
+        ];
+        var found = new[] { "src", "tools" }.SelectMany(top => Directory.EnumerateFiles(Path.Combine(GuidePage.Root, top), "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Split(Path.DirectorySeparatorChar).Any(p => p is "obj" or "bin"))
+            .SelectMany(f => File.ReadLines(f).Where(l => System.Text.RegularExpressions.Regex.IsMatch(l, @"\b([Rr]egistry|Registry\.Default)\.All\b|BuiltIn\.All\b")).Select(_ => Path.GetRelativePath(GuidePage.Root, f).Replace('\\', '/')))
+            .Where(f => f != "src/Kerf.Swarf.Core/Operations/Registry.cs").Order().ToList();
+        Assert.Equal(reasons.Order(), found);
     }
 }

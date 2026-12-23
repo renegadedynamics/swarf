@@ -9,13 +9,18 @@ namespace Kerf.Swarf.State;
 /// memory lives. A node whose rule takes something is given a memory, which is then owed and paid as any selector's is. One
 /// whose own inputs the maker chose anew (<see cref="Operation.Takes"/>: another edge, the switch that runs it the other way) is
 /// given a new one, as a selector with another rule is another selector: what it takes now is what was just chosen. Any other
-/// edit leaves it as it is, and it is then that it warns.
+/// edit leaves it as it is, and it is then that it warns. Where only some of its inputs answer that warning
+/// (<see cref="Operation.Answers"/>), choosing another anew while it warns leaves it as it is too.
 /// </summary>
 public static class Takings
 {
     /// <summary>The graph an edit made of <paramref name="before"/>, with what each node remembers of its rule there and
     /// true. The same graph where nothing needs it.</summary>
-    public static Graph Kept(Graph? before, Graph after, Registry registry)
+    /// <param name="before">The graph before the edit; null for one opened or built.</param>
+    /// <param name="after">The graph after it.</param>
+    /// <param name="registry">The operations.</param>
+    /// <param name="warns">Whether what a node remembers of its rule warned of a change before the edit.</param>
+    public static Graph Kept(Graph? before, Graph after, Registry registry, Func<NodeId, bool>? warns = null)
     {
         var changed = new List<Node>();
         foreach (var node in after.EveryNode())
@@ -30,7 +35,7 @@ public static class Takings
                 changed.Add(node with { Taken = Selector.OfPlaces() });
             }
             else if (before?.Find(node.Id) is { Node: var was } && !ReferenceEquals(was.Arguments, node.Arguments) &&
-                     takes.Any(name => Chosen(before, after, node.Id, was.Arguments.GetValueOrDefault(name), node.Arguments.GetValueOrDefault(name), operation.Parameter(name) is { Default: not null } or { Optional: true })))
+                     (operation.Answers is { } answers && warns?.Invoke(node.Id) == true ? answers : takes).Any(name => Chosen(before, after, node.Id, was.Arguments.GetValueOrDefault(name), node.Arguments.GetValueOrDefault(name), operation.Parameter(name) is { Default: not null } or { Optional: true })))
             {
                 changed.Add(node with { Taken = Selector.OfPlaces() });
             }

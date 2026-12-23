@@ -186,6 +186,10 @@ public static class AssemblyShapes
             };
     }
 
+    /// <summary>By which rule a Joint frame's zero is picked, as its memory holds it after "pick": told from another rule, so that
+    /// choosing another edge isn't taken for the edge having turned.</summary>
+    public static string FrameZero(Node node) => node.Arguments.GetValueOrDefault("zero-pick") is Selector { Steps: { } steps } zero ? $" {(zero.Selects == Selection.Selects.Edges ? "edges" : "faces")}{steps}" : "";
+
     /// <summary>Why a part of an assembly is off, as a reason: "base is suppressed".</summary>
     public static string Off(IReadOnlyList<Node> block, int at) => block[at].Suppressed ? $"{Called(block, at)} is suppressed" : $"{Called(block, at)}'s shape is suppressed";
 

@@ -672,7 +672,7 @@ public sealed class Operation
     public bool Copies { get; init; }
 
     /// <summary>
-    /// Whether it is left out of what a maker or an assistant is offered (the palette, the assistants' list), as it is no use yet by
+    /// Whether it is left out of what a maker or an assistant is offered (<see cref="Registry.Offered"/>: the palette, the assistants' list, the guide), as it is no use yet by
     /// itself: a Joint frame, until there are joints. A file may hold one, and it runs, as any does.
     /// </summary>
     public bool NotOffered { get; init; }
@@ -684,6 +684,13 @@ public sealed class Operation
     /// Empty for an operation that takes nothing so.
     /// </summary>
     public IReadOnlyList<string> Takes { get; init; } = [];
+
+    /// <summary>
+    /// Of <see cref="Takes"/>, those whose choosing anew answers a warning that what was taken has changed; null for all of them. While a
+    /// Joint frame warns that its part was turned under it, picking a face again answers that, and setting where its zero is from doesn't:
+    /// it says nothing of the face.
+    /// </summary>
+    public IReadOnlyList<string>? Answers { get; init; }
 
     /// <summary>
     /// Works out the result from checked inputs. Pure: the same inputs give the same result (C12). Kerf's failures
@@ -807,6 +814,9 @@ public sealed class ExportInputs(IReadOnlyDictionary<string, string> expressions
 
     /// <summary>For a Joint frame, what the part it is taken from is called.</summary>
     public string? InPart { get; init; }
+
+    /// <summary>For a Joint frame whose zero is from an edge or a face, by which rule that is picked (<see cref="Graphs.AssemblyShapes.FrameZero"/>).</summary>
+    public string? ZeroPicked { get; init; }
 
     /// <summary>For a Part of an assembly, what it is called there, and the colour the assembly gives it (<c>#rrggbb</c>) where it has none of its own.</summary>
     public (string Name, string Colour)? InAssembly { get; init; }

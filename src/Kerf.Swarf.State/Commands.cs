@@ -139,7 +139,7 @@ public static partial class Commands
         // The instances the maker sees, as last worked out (while a choice is made the results are a click behind, but the
         // instance seen is the same; each way is checked against the graph as it now stands).
         // First, what each node remembers of its own rule (Takings): there, and afresh where its own inputs were chosen anew.
-        graph = Takings.Kept(s.Graph, graph, Registry.Default);
+        graph = Takings.Kept(s.Graph, graph, Registry.Default, node => s.Selections.Any(k => k.Key.Node == node && k.Key.Path == SelectorPlace.Taken && k.Value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged)));
         graph = Cases.Kept(graph, shown: s.ShownInstances);
         told = Accounted(told, graph);
 

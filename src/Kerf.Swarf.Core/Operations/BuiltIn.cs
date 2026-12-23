@@ -593,7 +593,7 @@ public static partial class BuiltIn
             warning = new Notice(SelectionChanged, difference)
             {
                 Try = of != Selects.Places ? "Check the selection; if it's right, remember it, so the node warns only if it changes again."
-                    : now.Types is [Expectation.FrameKind] ? "Look at it on the part. If it's where you mean, remember it, so the node warns only if that changes again. If not, pick the face or edge you mean, or change Points or Zero from."
+                    : now.Types is [Expectation.FrameKind] ? "Look at it on the part. If it's where you mean, remember it, so the node warns only if that changes again. If not, pick the face or edge you mean, or change Points or Zero from and then remember it."
                     : now.Types is ["meetings"] ? "If it's the place you mean, remember it, so the node warns only if that changes again. If not, choose another with Which."
                     : "If it's right as it is, remember it, so the node warns only if that changes again. If not, turn on the switch that runs it the other way, or pick other edges.",
                 Where = expect.Where(now, value switch

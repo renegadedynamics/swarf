@@ -137,10 +137,6 @@ public static class Instance
                                      ModelShape? shape, ModelShape? of, Cases cases) =>
         Check(() => Selections.Expectation.OfPlaces(kind, places, chosen, others, course, shape, of), cases, kind is "made" or "made-start");
 
-    /// <summary>A frame taken from a part, checked so.</summary>
-    public static void CheckedPlaces(string kind, Kerf.Geometry.Frame3D frame, double[] size, ModelShape shape, Cases cases) =>
-        Check(() => Selections.Expectation.OfFrame(frame, size, shape), cases);
-
     // Something worked out now against what is remembered of it for the instance the code is in; where there was nothing to
     // choose there, it isn't missed that nothing is remembered.
     private static void Check(System.Func<Selections.Expectation> now, Cases cases, bool nothingChosen = false)
@@ -159,6 +155,40 @@ public static class Instance
             if (then.Differences(now(), cases.What) is { } difference)
             {
                 Warned.Add(Selections.Expectation.SelectionChanged, $"{Capital(at.Named)}: {difference}");
+            }
+        }
+        else if (cases.FullAfter is { } last && Compare(at.Way, last) > 0)
+        {
+            Warned.Add(CasesFull, CasesFullWords(at.Named));
+        }
+        else
+        {
+            Warned.Add(NotRemembered, $"{Capital(at.Named)}: {NotRememberedWords(cases.What)}");
+        }
+    }
+
+    /// <summary>What a Joint frame remembers for each call and pass, by Swarf's way to it, as <see cref="Cases"/> holds a selector's.</summary>
+    public sealed class FrameCases(string what, string? fullAfter = null) : System.Collections.Generic.Dictionary<string, FrameMemory.Held>(System.StringComparer.Ordinal)
+    {
+        /// <summary>"places".</summary>
+        public string What => what;
+
+        /// <summary>The last way kept, where it holds the most that are kept.</summary>
+        public string? FullAfter => fullAfter;
+    }
+
+    /// <summary>A Joint frame in a function's or a loop's body checked against what its node remembers for the instance the code is in.</summary>
+    public static void CheckedFrame(FrameMemory.Held now, FrameCases cases)
+    {
+        if (Current.Value is not { } at)
+        {
+            Warned.Add(NotRemembered, $"Outside the model's own calls and passes, so Swarf remembers nothing for it: {NotRememberedWords(cases.What)}");
+        }
+        else if (cases.TryGetValue(at.Way, out var then))
+        {
+            if (FrameMemory.Differences(then, now) is { } difference)
+            {
+                Warned.Add(FrameMemory.Changed, $"{Capital(at.Named)}: {difference}");
             }
         }
         else if (cases.FullAfter is { } last && Compare(at.Way, last) > 0)

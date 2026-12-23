@@ -481,13 +481,13 @@ public sealed class JointFrameTests
     {
         // "The top" is now the face that was the bottom, at the same place and facing the same way: nothing of the face itself says so.
         var top = Frame(Of(Top));
-        Assert.Contains("towards its −X side, and more is now towards its +X side", await Said(new Plate(), new Plate(Turn: 180, Axis: "Y"), top));
-        Assert.Contains("turned round, turned over or mirrored", await Said(new Plate(), new Plate(Turn: 180), top));
-        Assert.Contains("turned round, turned over or mirrored", await Said(new Plate(), new Plate(Mirrored: true), top));
+        Assert.Contains("as if it had been turned over, about Y, where it is drawn", await Said(new Plate(), new Plate(Turn: 180, Axis: "Y"), top));
+        Assert.Contains("turned by 180° about Z", await Said(new Plate(), new Plate(Turn: 180), top));
+        Assert.Contains("lies as if it had been", await Said(new Plate(), new Plate(Mirrored: true), top));
         Assert.NotNull(await Said(new Plate(), new Plate(Turn: 90), top));
-        // A countersink on the side that was up: only its Z changes ways.
+        // A countersink on the side that was up: all that changes sides is that.
         var sunk = new Plate(HoleX: 0, Sink: 1);
-        Assert.Contains("Z side", await Said(sunk, sunk with { Turn = 180, Axis = "X" }, Frame(Of(".Where(GeomType.Plane).GroupBy(Axis.Z).Last()"))));
+        Assert.Contains("turned over", await Said(sunk, sunk with { Turn = 180, Axis = "X" }, Frame(Of(".Where(GeomType.Plane).GroupBy(Axis.Z).Last()"))));
         // It is still said once the part has been resized as well.
         Assert.Contains("turned over", await Said(new Plate(), new Plate(Turn: 180, Axis: "Y", Length: 75), top));
         // The same all ways round, no shape can say, and nothing is: the frame is where it was on a part that looks as it did.
@@ -595,9 +595,9 @@ public sealed class JointFrameTests
         var text = GraphFile.Write(await Filled(graph));
         Assert.DoesNotContain("\"corners\"", text);
         Assert.Equal(text, GraphFile.Write(GraphFile.Read(text)));
-        var at = text.IndexOf("\"frame\"", text.IndexOf("\"taken\"", StringComparison.Ordinal), StringComparison.Ordinal);
+        var at = text.IndexOf("\"part-frame\"", text.IndexOf("\"taken\"", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.True(at > 0, text);
-        Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(text[..at] + text[at..].Replace("\"normal\"", "\"up\"", StringComparison.Ordinal)));
+        Assert.ThrowsAny<GraphFileException>(() => GraphFile.Read(text[..at] + text[at..].Replace("\"marks\"", "\"places\"", StringComparison.Ordinal)));
     }
 }
 

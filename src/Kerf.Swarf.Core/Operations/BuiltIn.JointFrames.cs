@@ -33,7 +33,11 @@ public static partial class BuiltIn
     {
         Id = Flow.JointFrame, DisplayName = "Joint frame", Category = AssembliesCategory, Icon = "axis-3d", NameStem = "frame", NotOffered = true,
         Documentation = "Where on a part a joint holds it: a place, the way it points (its Z), and where a turn about that is counted from (its X). " +
-                        "It is taken from a face or an edge of the part as that is drawn, so it goes wherever the part is put.",
+                        "It is taken from a face or an edge of the part as that is drawn, so it goes wherever the part is put. " +
+                        "It remembers some of the part's corners and round edges, and says when the part seems to have been turned where it is drawn, or when it has gone to another hole or edge. " +
+                        "It goes by where those are, so a change that leaves the part looking turned is said too, such as its length and width swapped. " +
+                        "It can't tell a turn that leaves the part looking as it did, or one of less than 0.1°. On a part with more than 40 corners and round edges, " +
+                        "it can't tell a change that shows only in those it doesn't remember.",
         Parameters =
         [
             new Parameter("pick", "Face or edge", ValueKind.Faces)
@@ -82,6 +86,7 @@ public static partial class BuiltIn
         Chain = Chain.None,
         // Its offset and its turn are figures the maker wrote; what these take from the part is what may change unseen.
         Takes = ["pick", "points", "at", "zero", "zero-pick", "zero-points"],
+        Answers = ["pick"],
         Evaluate = i =>
         {
             try
@@ -91,7 +96,7 @@ public static partial class BuiltIn
                 var picked = (SelectionValue)i["pick"];
                 var frame = JointFrames.Of(Items(picked), picked.Of, i.Choice("points"), i.Choice("at"), zero, zero == JointFrames.Picked ? Items(i["zero-pick"]) : null,
                     zero == JointFrames.Picked ? i.Choice("zero-points") : JointFrames.Out, i.Vector("offset").ToVector(), i.Number("turn"), ThisPart,
-                    (f, size) => took = Expectation.OfFrame(f, size, picked.Of));
+                    (f, size, item) => took = Expectation.OfFrame(FrameMemory.Take(f, size, item, picked.Of, i.Choice("points"), i.Choice("at"), zero == JointFrames.Picked ? $"{zero} {i.Choice("zero-points")}" : zero)));
                 return new JointFrameValue(frame) { Took = took };
             }
             catch (Refused refused)
@@ -107,7 +112,7 @@ public static partial class BuiltIn
         {
             var pick = e.Literal("zero") is ChoiceValue { Choice: JointFrames.Picked };
             string Choice(string name) => Results.String(((ChoiceValue)e.Literal(name)!).Choice);
-            var took = e.Remembers is { } check ? $", (frame, size) => {check($"{Results.String(Expectation.FrameKind)}, frame, size, {e.Of("pick")}")}" : "";
+            var took = e.Remembers is { } check ? $", (frame, size, item) => {check($"FrameMemory.Take(frame, size, item, {e.Of("pick")}, {Choice("points")}, {Choice("at")}, {Results.String(pick ? $"{JointFrames.Picked} {((ChoiceValue)e.Literal("zero-points")!).Choice}{e.ZeroPicked}" : ((ChoiceValue)e.Literal("zero")!).Choice)})")}" : "";
             return $"JointFrames.Of({e["pick"]}, {e.Of("pick")}, {Choice("points")}, {Choice("at")}, {Choice("zero")}, {(pick ? e["zero-pick"] : "null")}, {(pick ? Choice("zero-points") : Results.String(JointFrames.Out))}, " +
                    $"{e["offset"]}, {e["turn"]}, {Results.String(e.InPart ?? "the part")}{took})";
         },

@@ -334,7 +334,7 @@ public static class Selectors
     /// at (0, 0, 10) mm"; "nothing chosen" for a curve that starts where it was made from.</summary>
     public static string Took(Expectation took)
     {
-        if (took.Types is [Expectation.FrameKind] && took is { Places: [var o, ..], FrameNormal: { } z, FrameX: { } x })
+        if (took.Framed is { Origin: var o, Z: var z, X: var x })
         {
             string Of(double[] d) => string.Create(CultureInfo.InvariantCulture, $"({d[0]:0.####}, {d[1]:0.####}, {d[2]:0.####})");
             return $"a frame at {Of(o)} mm, pointing along {Of(z)}, its X along {Of(x)}, in its part as that is drawn";

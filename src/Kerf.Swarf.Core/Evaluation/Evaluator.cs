@@ -1758,6 +1758,12 @@ public sealed class Evaluator
                 return value;
             }
 
+            // Which rule a frame's zero is picked by, which its operation, given what was picked, isn't told.
+            if (took.Framed is { How: [var points, var at, var zero] } frame && zero.StartsWith(JointFrames.Picked, StringComparison.Ordinal))
+            {
+                took = took with { Framed = frame with { How = [points, at, zero + AssemblyShapes.FrameZero(node)] } };
+            }
+
             var place = new SelectorPlace(node.Id, SelectorPlace.Taken, scope.Way);
             var told = Off(Checked(new PlacesValue { Now = took }, taken, scope, place.Written), node.Id);
             OnSelection?.Invoke(new SelectorResult(place, told) { Shown = scope.Shows });
