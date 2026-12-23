@@ -7501,16 +7501,20 @@ translation of it.
 - **Parts that overlap are a warning on the assembly** (`swarf.parts-overlap`; *proposed*, 23 December 2026, step 18), naming both and the volume they share. Touching isn't
   overlapping. Whether two overlap is Check fit's answer, from the same code, the least volume that counts included; a sweep of cases holds the two
   together (`ClashTests`). A pair it can't judge is said (`swarf.overlap-unchecked`), and never taken as clear, even one that is excused. One shape twice in one
-  place is still said once, as that. Eight pairs are said one by one, and the rest in one line.
+  place is still said once, as that. **The least that counts** is 10⁻⁶ mm³, and 10⁻⁹ of the smaller body. **Against a mesh** the space shared is worked out from both bodies'
+  triangles as a sum (`MeshMeeting`), by how often each goes round a place, and never from which triangles cross, so shared planes, turns and pieces that overlap are no special
+  case. A mesh is first drawn in by its file's rounding (10⁻⁷ of its size), and a solid's curved faces are moved in and out by the 0.01 mm they are meshed to: an overlap
+  is said only where they share space at the least, and clear only where they share none at the most; between the two it is `swarf.overlap-unchecked`. A volume that hangs on the
+  meshing is "about", and one that can't be told isn't given. A 3MF's bodies are one part. Random sweeps hold it to answers worked out another way (`MeshMeetingTests`). Eight pairs are said one by one, and the rest in one line.
 - **An overlap is excused by name** (*proposed*, 23 December 2026): a Part's **Meant to overlap** (`overlaps`) is the names of the parts it is meant to overlap, and either of the
   two may name the other. It excuses that pair alone. Names, as the owner agreed ("excused by name"), and not references, so a rename isn't followed: an
-  excuse naming no part, a part with no name of its own, itself, or a part it doesn't overlap is a warning (`swarf.overlap-excuse`), and one naming a part that is
+  excuse naming no part, a part with no name of its own, a name two parts have (capitals aside), itself, or a part it doesn't overlap is a warning (`swarf.overlap-excuse`), and one naming a part that is
   suppressed waits for it.
 - **Only what changed is worked out again:** boxes first, then each pair that is left, kept by its two shapes and where one stands from the other, so moving
   the whole assembly, or a part elsewhere in it, asks nothing again.
 - **A bill of materials** (`asm.bom`; *proposed*, 23 December 2026) counts **as one kind the parts that place the same shape, called the same, in the same colour**, however each is
   turned. A mirrored copy is a shape of its own, so another kind; so is a second drawing of the same thing. What it can't be sure of it says: kinds of one volume and
-  size with different names (`swarf.bom-alike`, a note), parts left out as suppressed (`swarf.bom-left-out`, a note), one shape twice in one place (`swarf.bom-twice`), a volume or size not known
+  size that differ in more than colour, even where they share one result (`swarf.bom-alike`, a note), parts left out as suppressed (`swarf.bom-left-out`, a note), one shape twice in one place (`swarf.bom-twice`), a volume or size not known
   (`swarf.bom-unknown`), and nothing to count (`swarf.bom-empty`). It gives no shape, so the assembly before it is still the model.
 - **Its CSV** is UTF-8 with a mark at its start (Excel reads it wrongly without), a comma between cells and a full stop in numbers whatever the computer's language, with the
   document's units in the headings. A cell a spreadsheet would run as a formula (one that starts with =, +, - or @) has an apostrophe put before it.

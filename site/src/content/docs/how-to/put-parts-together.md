@@ -46,19 +46,31 @@ inputs.
 
 ## Parts that overlap
 
-Two real parts can't be in one place, so where two of them share any space the assembly says so: "pin 1 and base overlap:
-they share 12.3 mm³". Move one, or cut room for it in the other.
+Two real parts can't be in one place, so where two of them share space the assembly says so: "pin 1 and base overlap:
+they share 12.3 mm³". Move one, or cut room for it in the other. Next to nothing doesn't count, as parts that only touch may
+seem to share that much by rounding:
+
+- **Any two parts** must share more than a millionth of a cubic millimetre, and more than a thousand-millionth of the
+  smaller one.
+- **Where one is a mesh,** what they share must also be thicker than the rounding in a mesh file: about a hundred-thousandth of a
+  millimetre for parts 100 mm across.
 
 Some parts are meant to: a pin pressed into a hole a little too small for it, or a plain rod standing in for a threaded
 one. Write the other part's name in either part's **Meant to overlap**, with commas between several. That pair is no
 longer warned of, though the inspector still shows what the two share. Any other pair still is.
 
 The names are kept to. If the part is renamed or deleted, or the two no longer overlap, the assembly says that the name
-excuses nothing, so an old excuse can't hide a new mistake.
+excuses nothing, so an old excuse can't hide a new mistake. A name that two parts have excuses neither, and capitals alone don't tell
+two apart: give each a name of its own.
 
-If Swarf can't work out whether two parts overlap, it says so and why, and never takes them as clear. A mesh that isn't
-closed is one such: what is inside it can't be told. Where one of the two is a mesh, it may say that they overlap and not by how
-much.
+If Swarf can't work out whether two parts overlap, it says so and why, and never takes them as clear:
+
+- **A mesh that isn't closed** has no inside, so whether another part is in it can't be told.
+- **A solid's curved face within 0.01 mm of a mesh** is too near to tell, as the solid is turned into triangles to compare the two. A
+  mesh of a rod in a hole of its own size is one such. **Mesh to solid** makes the mesh a solid, for an exact answer.
+
+A volume shared with a mesh is "about" so much where a curved face makes it less than exact. It isn't given where the mesh isn't closed, or has pieces
+that overlap one another just there.
 
 To see where two parts overlap, or how close the others come, run [**Check fit**](/swarf/how-to/check-that-parts-fit/).
 Of a pair both have checked, they always say the same.
@@ -73,8 +85,8 @@ Parts are one kind where they place **the same shape, called the same, in the sa
 
 - **A mirrored part is another kind,** as a left hand and a right hand are.
 - **A part with a colour of its own is another kind,** so red bolts and blue bolts are counted apart.
-- **Two shapes drawn apart are two kinds,** even if they come out alike. Where their volume and size are the same and
-  their names differ, the bill points it out: place one shape in all of those parts to have them counted together.
+- **Two shapes drawn apart are two kinds,** even if they come out alike. Where their volume and size are the same, the
+  bill points it out: place one shape in all of those parts to have them counted together.
 
 It also says which parts it left out because they are suppressed, and which are one shape twice in one place and so perhaps
 counted once too often. A volume or a size it can't work out is left empty, and it says that too.
