@@ -33,7 +33,7 @@ inspector is 2,400 mm², not the box's 1,600, because each piece has its own cut
 
 ## Printing the pieces
 
-[Exporting](/swarf/how-to/export-for-3d-printing-and-other-cad/) writes the last node's result, so with Keep on Both
+[Exporting](/swarf/how-to/export-for-3d-printing-and-other-cad/) writes the model, the last node that makes a part, so with Keep on Both
 the file holds both pieces, in place, one on the other. Most slicers can separate a file's solids into objects to lay
 out on the bed.
 

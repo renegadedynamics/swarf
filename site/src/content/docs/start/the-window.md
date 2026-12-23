@@ -34,6 +34,41 @@ A new node goes after the selected node. Every change can be undone: **Ctrl+Z** 
 (**Cmd+Z** and **Cmd+Shift+Z** on a Mac). [Keyboard shortcuts](/swarf/reference/shortcuts/) lists every key, by
 where it works.
 
+## Menus where you point
+
+A right-click (**Ctrl**+click on a Mac) opens a menu of what can be done to what's under the pointer: a node's row in
+the graph (selected first, or kept with the others if it's one of several selected), a face or an edge in the view
+(picked first), empty space in the view, what's selected in a sketch, a problem in the problems list, or a body in the
+bodies list. Every entry is one of the palette's commands, with its key beside it; one that can't be done now is still
+there, greyed, and says why when you point at it. The **Menu** key, or **Shift+F10**, opens the same menu for what you're
+on. In the browser the entries are offered in the palette instead.
+
+## Your own keys, and moving as in another program
+
+**Keys and navigation…** in the palette changes any command's key: find it, press **Change**, then the new key. A key
+another command has is asked about first; a key with a settled meaning everywhere (**Esc**, **Tab**, **Enter**, the
+arrows, **Delete**, a text box's editing keys, the system's) can't be given. **Put back** returns one to the keys it had
+before yours, and **Reset to Swarf's own** (or **Reset to the set**) all of them, after asking. Its **Keys as in…**
+lays another program's keys over Swarf's own where they differ: [Fusion](/swarf/reference/key-sets/fusion/),
+[Onshape](/swarf/reference/key-sets/onshape/), [SOLIDWORKS](/swarf/reference/key-sets/solidworks/) or
+[FreeCAD](/swarf/reference/key-sets/freecad/). The same page's **Navigation as in…** chooses how the mouse moves the
+view, as in the program you know: [the presets](/swarf/reference/navigation/) lists what each one's buttons do. The
+first time Swarf starts it asks which CAD program you're used to and chooses both from the answer, and on a Mac whether
+you use a trackpad or a mouse; **Ask me later** asks again next time.
+
+Used to another program? Its **Coming from…** page says what is the same and what differs, in ideas as well as keys:
+[Fusion](/swarf/coming-from/fusion/), [Onshape](/swarf/coming-from/onshape/),
+[SOLIDWORKS](/swarf/coming-from/solidworks/), [FreeCAD](/swarf/coming-from/freecad/), and
+[Tinkercad or Shapr3D](/swarf/coming-from/tinkercad-and-shapr3d/).
+
+In every one a left drag draws a box to pick, a still right click opens the menu, and a drag decides what it does as it
+starts, by the buttons and the keys held then, and keeps doing it until you let go. Dragging up zooms in. A preset with
+no right drag does nothing with one. Over the preset you choose whether the wheel zooms the other way, towards the
+pointer or the middle, whether a left drag orbits (**Shift** or **Ctrl** with it still draws a box), and whether you
+have a **trackpad**: then two fingers orbit, with **Shift** they pan, and a pinch zooms. Swarf can't tell a trackpad
+from a mouse's wheel, so it never guesses: with it on, a wheel orbits too. These are kept on this computer, never in a
+document.
+
 ## Finding things in the palette
 
 Type the word you know, from another program or plain English; you don't need Swarf's.
@@ -44,9 +79,8 @@ Type the word you know, from another program or plain English; you don't need Sw
 - **Anywhere, in any order:** "rude" finds Extrude, and so does "extrude sketch", the name it once had.
 - **Typing errors** are forgiven: "filet", "chamfre", "extude".
 - **Descriptions** are searched last: "funnel" finds Loft, whose description mentions one.
-- **What Swarf hasn't got,** it says it hasn't, rather than offering something near: "thread" says Swarf has no
-  thread operation yet and offers Helix and Sweep, which make one; "import", "spline", "scale" and
-  "assembly" do the same. If nothing matches, the palette says what to try.
+- **What Swarf hasn't got,** it says it hasn't, rather than offering something near: "obj", "hull", "stretch" and
+  "assembly" say so, and what to use instead. If nothing matches, the palette says what to try.
 
 The order is always the same: a title that is exactly what you typed, then titles that start with it, then an
 operation whose other word is exactly what you typed ("round" lists Fillet straight after Round corners and Rounded
@@ -55,23 +89,55 @@ and descriptions last.
 
 ## Moving round the view
 
-- **Orbit:** drag with the left button. Swarf turns about the point under the pointer.
-- **Pan:** drag with the right button, or the middle one.
-- **Zoom:** the wheel, towards the pointer.
-- **Fit:** **F** fits the whole model in the view.
+- **Orbit:** drag with the right button. Swarf turns about the point under the pointer. A still right click opens the
+  menu instead.
+- **Pan:** drag with the middle button, or with the right one holding **Shift** or **Ctrl**.
+- **Zoom:** the wheel, rolled forward to zoom in, towards the pointer; or pinch on a trackpad or a touch screen.
+- **A trackpad:** turn it on in **Keys and navigation…**, and two fingers orbit, with **Shift** they pan.
+- **Your own way:** **Keys and navigation…** in the palette chooses the buttons as in another program you know (see
+  above), or a left drag that orbits.
+- **Fit:** **F** fits the whole model in the view, and so does a double click of the middle button; **/** fits what's
+  picked, or the selected node.
 - **The view cube,** top right: click a face, edge or corner of it to look from there.
+- **Standard views:** **Shift+1** to **Shift+7** look from the front, back, left, right, top and bottom and from the
+  isometric corner (**Home** too). Swarf is Z up, so the front is the side facing −Y: Front looks along +Y, with X to
+  the right and Z up, as the view cube's FRONT; Top looks down with Y up the screen. A program that is Y up, such as
+  SOLIDWORKS, has its front facing +Z instead. **Choose a view…** in the palette lists them all.
+- **By the keys,** with the view itself clicked: the arrows turn it 15° (**Shift** for 90°), as a drag that way would;
+  **Shift+Z** and **Z** (or **Page Up** and **Page Down**) zoom in and out a wheel's step; **Ctrl+Shift** with the
+  arrows pans (**Cmd+Shift** on a Mac), and so does **Ctrl** with them on Windows and Linux. In the graph the arrows
+  still select, and **Ctrl+Shift** with them still moves the node alone.
+- **Look square at a face:** pick it and press **N**, and the view looks straight at it, upright. Press **N** again to
+  turn it a quarter at a time, and after three quarters to look at it from the other side.
+- **Roll:** **Alt+Left** and **Alt+Right** turn the view about your line of sight by 15° (**Alt+Shift** for 90°), and so
+  does a Mac's two-finger rotate on the trackpad; in the SOLIDWORKS preset, so does **Alt** with a middle drag. The view
+  cube tilts with it, the line under the view says **Rolled 30°**, and a **Level the view** button shows under the cube:
+  it, **Alt+Up** or the view's menu take the roll away and nothing else. Orbiting while rolled follows the screen as you
+  see it. The standard views and the cube's faces are always upright. With the view itself clicked, **Alt** with the
+  arrows is the view's: **Alt+Down**, and **Alt+Shift** with **Up** or **Down**, do nothing to the model there and say
+  so; in the graph, **Alt** with the arrows still moves the node. In a browser on Windows or Linux, whose Back and Forward are
+  **Alt+Left** and **Alt+Right**, **Ctrl+Alt+Left** and **Ctrl+Alt+Right** roll as well.
 - **Face a surface:** double-click it. The view turns to look straight at it, with that point in the middle and the
-  zoom as it was; on a curved surface, square to it where you clicked.
+  zoom as it was; on a curved surface, square to it where you clicked. Double-click a sketch's lines instead, and you
+  [draw in the sketch](/swarf/concepts/sketches/), what you double-clicked selected.
 - **Back and forward:** **[** goes back to the view before your last orbit, pan, zoom or fit, and **]** forward again,
-  as a browser does with pages; so does a mouse's back and forward buttons, on the desktop.
+  as a browser does with pages; so do a mouse's back and forward buttons, on the desktop and in the browser.
 - **Orthographic:** **5** changes between perspective and an orthographic view, where parallel lines stay parallel, as
   in a drawing. The view keeps what you're looking at the same size as it changes.
 
 ## Picking
 
-Click a face or an edge to pick it; **Shift**+click adds or removes one, and **Shift**+drag picks everything in a
-box. What you've picked shows in the sidebar with what you can do with it: round or bevel edges, extrude, thicken or
-shell faces, and more. A long press shows a list of everything under the pointer, to pick one that's hidden. The
+Click a face or an edge to pick it; **Shift**+click adds or removes one. Drag with the left button, from empty space or
+from the model, to pick everything in a box: dragged left to right, what is wholly inside it; right to left, what it
+crosses. A box picks afresh; with **Shift** held as it starts it adds to what's picked, and with **Ctrl** (**Cmd** on a
+Mac) it picks what it catches that wasn't picked and unpicks what was; the same while you choose the edges or faces of
+a step. In a sketch, with nothing to draw chosen, a box selects the sketch's lines and points the same way; with a tool
+chosen (Model edge too), a drag is the tool's, its preview following you, and a click where you let go. Sketch mode
+decides this whatever **Left drag orbits** says. What you've picked shows in the sidebar with what you can do with it: round or bevel edges, extrude, thicken or
+shell faces, and more. With one flat face picked, **Sketch here** draws a new sketch on it, and **Hole here** puts a
+hole where you clicked it: snapped to the face's centre, or a round edge's centre on the face, when you clicked within
+a few pixels of one (the entry says which before you choose it), and held there as the model changes; otherwise fixed
+where you clicked, and its size chooser opens. **Shift+S** and **Shift+H** do the same. A long press shows a list of everything under the pointer, to pick one that's hidden. The
 first list under the view chooses what picking finds: faces, edges and vertices, or one of them.
 
 **Focus on one shape among several.** A list shows all its shapes together, and a click on one selects it, shown on
@@ -81,8 +147,99 @@ are drawn see-through in grey round it, with their edges, and can't be picked. W
 shows them all again, with the list selected. A shape shown on its own has nothing round it to focus among, so Swarf
 says so.
 
+**The rest of the model, behind the step you've selected.** Select a step in the middle of your model, and the view
+shows what that step makes, solid, as always, and behind it the rest of the model as it finally is (what the last
+node that makes a solid makes), see-through in grey. So you can see where the step is: the pin a cut
+drills with stands solid inside the part, with its hole round it. The grey can't be picked or measured; what you pick
+and measure is the step, and pointing at the grey says so: "part of the rest of the model: select it in the graph".
+The rest of the model is **Ghosted** or **Hidden**: **G** or **Shift+G**, or **Model** under the view, switches between
+them, and both the button and the line under the view say which it is. Select the last node and the view is the model
+alone, as before: there's no rest of the model then, so **Model** is greyed out and says why (as it does while you're
+focused on one shape or choosing). With nothing selected the view shows the last node, so a sketch you've started at the
+end still has the model behind it. With several steps selected, the rest is everything not among them.
+
+**How ghosts look** (in the palette, or the view's menu) opens a panel in the sidebar: **Ghost opacity** (5 to 90%),
+**Keep colours** (each body's own colour, faded, rather than grey) and a **Ghost tint**. They're this computer's
+preferences, kept for next time, never saved in your file. While the rest is still being worked out, or if it failed, it isn't shown, and the
+line under the view says why, rather than show the model as it was. A sketch you've started after the last solid
+doesn't count: the model behind it is still the solid.
+
+![The bracket with its boss selected: the boss solid, and the finished bracket, with its rounded plate and its slot, see-through in grey round it.](../../../assets/generated/screens/view-model-behind.png)
+
+**Bodies.** When what's shown is more than one solid (two parts joined that don't touch, or a list's shapes), each
+is drawn in a colour of its own, and the sidebar lists them, each with an eye: click one to hide that body, and again
+to show it. Hiding is only the view's: a hidden body is still part of the model, so it's counted in the size and
+checked against your printer's bed, but it can't be picked, and a measurement pinned on it hides with it. What is shown
+is what is exported: an export leaves a hidden body out, and says so, with a button to export it too.
+A body stays hidden while it's still shown in the view: select a step that doesn't show it, or change it so Swarf
+can't know it again (it moves or changes shape), and it's shown again, which the line under the view says. **Show all** (**A**) shows them all again.
+
 [Picking and selectors](/swarf/concepts/picking-and-selectors/) explains why Swarf remembers your picks as a rule
 ("the top edges") rather than a list of numbers.
+
+## Dragging a size in the view
+
+Select an Extrude and an arrow stands on its sketch, pointing the way it goes; drag the arrow and the solid follows.
+A Fillet's radius and a Chamfer's length have a short arrow across their first edge, an Offset's distance one across
+its outline, and a Rotate's, a Revolve's or a circular pattern's angle a ring round its axis, with a knob at the angle.
+A Move has three arrows, along X, Y and Z, each moving it along its own axis. A Box's length, width and height have an
+arrow each, out to its faces. A Hole's depth would lie inside the part wherever you looked, so it is shown only when
+you ask: **Change Depth in the view** in the palette, in the node's menu, or beside Depth in the inspector; **Esc** puts
+it away. Hover a handle and its label says what dragging it does before you drag.
+
+- **Handles are drawn over everything,** so one behind the part (a Box's width arrow, looking from the front) is seen
+  through it, and taken where it is seen.
+- **Seen end on,** an arrow isn't drawn (looking straight down at an Extrude, say): turn the view a little, or use
+  the keys and the palette below. Over your model, a handle you didn't ask for is taken only where you click on
+  the handle itself, never just beside it, so a click on a face beside it is the face's.
+- **The figure snaps** to round numbers: 1 mm, or 0.5 or 0.1 as you zoom in, in the unit the value is written in.
+  Hold **Alt** while dragging for no snap.
+- **Let go** to keep it: that's one change, and **Ctrl+Z** takes it back. **Esc** while dragging leaves it as it was.
+- **Type it** instead: click a handle, then press **Tab** (or just type a figure), and a box opens at the handle; it
+  reads what the inspector reads, so `25`, `1 in` or `width / 2` all work; **Enter** keeps it. The palette's
+  **Change Distance in the view** (and the like for each handle) does the same without the mouse.
+- **Nudge it:** with a handle clicked, the arrow keys change it by one snap step, **Shift** by ten. **Esc** lets it go,
+  and the arrow keys are the graph's again.
+- **A figure the step can't take** (an extrusion of 0 mm, a fillet too big for its edge) turns the handle red, says
+  why under the view, and keeps showing the last shape that worked. Let go there and the figure is written with its
+  error, as typing it would be.
+- A value that comes from a **Number** node is changed there, so everything using it follows. A value worked out from
+  others (`width * 2`) has no handle: change it in the inspector.
+
+### Moving and turning a part: the triad
+
+![A box selected with the triad up: three arrows from its middle along X, Y and Z, three small hatched squares between them, and three rings round the box about X, Y and Z.](../../../assets/generated/screens/view-triad.png)
+
+Select a solid (a box, a join, an import) and choose **Move in the view** in the palette, or in the node's menu. The
+**triad** appears at the part's middle:
+
+- **Three arrows**, along X, Y and Z: drag one to move the part along it.
+- **Three small squares** between them, in XY, YZ and ZX: drag one to move the part anywhere in that plane, two
+  figures at once.
+- **Three rings**, about X, Y and Z, through the middle of the part's bounding box: drag one to turn the part about it.
+
+The first drag adds a step after the part, a **Move** for an arrow or a square and a **Rotate** for a ring, and selects
+it; the triad stays up, and the next drag changes that step rather than adding another. Each drag is one change, undone
+with **Ctrl+Z**. Drag a ring after a Move and a Rotate is added after the Move; drag an arrow after a Rotate and a Move
+is added after the Rotate. A Rotate shows only its own ring: to turn about a second axis, drag an arrow or a square
+first, or add a Rotate from the palette. If the part is an item of a list, the step takes its place in the list, as
+**Put on that face** does.
+
+- **Seen edge on,** a square or a ring isn't drawn, and a click there is the model's. A ring too small to stand clear of
+  the arrows is put away too: zoom in to see it, or type the angle.
+- **The axes are the world's.** The triad doesn't line up with a part you've already turned: its arrows still move along
+  X, Y and Z.
+- **The ring turns the part about its middle as it is now.** The Rotate is written with that point (`Z through (30 mm,
+  0 mm, 5 mm)`), so if you later change the part before it, it still turns about that point. Change the Rotate's Axis
+  in the inspector if you want another.
+- **Type it** instead: click a square, press **Tab**, type the first figure, **Tab** again for the second (**Tab** or
+  **Shift+Tab** go back and forth between the two, keeping what you've typed), and **Enter** keeps both; **Esc** leaves
+  both as they were. Leave the box any other way and nothing is written, which the line under the view says. The arrow keys nudge a square: **Left** and **Right** its first figure, **Up** and **Down** its second.
+  With the triad up, the palette has **Move along X in the view**, **Move in XY in the view**, **Turn about Z in the
+  view** and the rest, each opening the box at its handle.
+- **The keys stay with it.** Click a handle of the triad and nudge it: the first press adds the Move or the Rotate,
+  and the next presses change that one (each press is one change).
+- **Esc** puts the triad away.
 
 ## Measuring
 
@@ -113,7 +270,7 @@ picked, never fitted to and never exported.
 On a large part a measurement can take a moment to work out. Until it's done the sidebar says it's being measured,
 with no number, and nothing is drawn; pick something else meanwhile and only the newest picks are measured.
 
-**Pin a measurement** with **M**, or **Pin** in the sidebar, to keep it while you pick other things: up to five, each
+**Pin a measurement** with **I**, or **Pin** in the sidebar, to keep it while you pick other things: up to five, each
 numbered in the view and in the sidebar, each with a **×** to remove it, and **Shift+M** clears them all. With nothing
 picked, pinning keeps the selected node's size. A pinned measurement is measured again whenever the model changes,
 and when its number changes it says what it was before (a change of unit alone changes nothing). If what it measured
@@ -149,6 +306,8 @@ each shape whole, so nothing within one changes.
 - **Orthographic** is the same as **5**: parallel lines stay parallel.
 - **Hidden edges** draws edges behind faces, dashed.
 - **Tool** shows a cut's or a join's tool, see-through, so you can see what was taken away.
+- **Model** shows the rest of the model behind the step you've selected, see-through, or hides it: it says
+  **Model: Ghosted** or **Model: Hidden** (**G** or **Shift+G**).
 - **Grid**, **Origin** and **Bed** show or hide what the view draws round your model (below).
 
 ## The grid, the origin and your printer's bed
@@ -179,3 +338,24 @@ as the system's**), how wide the sidebar is and how it's shared between the grap
 between them), which nodes you had open in each graph, and the questions you chose not to be asked again. On the
 desktop it also keeps the window's size and place, and whether it was maximised; if that place is on a screen that's
 no longer connected, the window opens where the system puts it instead.
+
+## With a screen reader
+
+Swarf's desktop app gives every control a name for a screen reader, voice control or a switch, in the words the
+window shows: a button shown only as an icon is called what its tooltip says ("Undo"), with its shortcut given as its
+key, and a box is called by the label above it ("Length", "By: x"). Each node of the graph is a list item, read as its
+number, its name, its operation and its result, and says whether it has an error or a warning; whether it is selected
+or folded is its state, as in any list. The view is one thing, "The view", described by what the status line says.
+**Tab** goes through the window top to bottom: the sidebar, then in sketch mode the tools, then the view and the line
+under it.
+
+What hasn't been heard yet: Swarf's names and what it says are checked by its tests, through the toolkit it is built
+on, but nobody has yet tried it with VoiceOver, Narrator or Orca on a real window. It is meant to say, once each, what
+you pick and what it measures, an edit's result when it is in, a box that refuses what you typed, a question as it is
+asked, with its answers (the first **Tab** after it goes to them; **Esc** answers Cancel), and Claude's replies; whether your screen reader
+says them, and says the node you come to as you move with **Up** and **Down** in the graph, is not known yet. On Linux
+it is unlikely to say them, as the toolkit doesn't pass them on there.
+
+What doesn't work: the model's own faces and edges can't be reached one by one, so picking them, and drawing a sketch,
+still need a mouse or a trackpad. The web app draws everything on a canvas, so a screen reader can reach nothing in it;
+use the desktop app. If something is read wrongly, or not at all, [report it](/swarf/help/reporting-a-problem/).

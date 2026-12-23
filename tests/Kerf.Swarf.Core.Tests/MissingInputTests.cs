@@ -21,7 +21,7 @@ public sealed class MissingInputTests
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
 
     private static string File(string nodes, string more = "") =>
-        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{more}} "nodes": [ {{nodes}} ] }""";
+        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Or(more)}} "nodes": [ {{nodes}} ] }""";
 
     [Fact]
     public async Task A_missing_input_is_its_nodes_error_and_never_the_default()
@@ -39,7 +39,7 @@ public sealed class MissingInputTests
     [Theory]
     [InlineData("flow.repeat", "count", "Count needs a plain number: holes was deleted.")]
     [InlineData("flow.if", "condition", "Condition needs a yes or no: holes was deleted.")]
-    [InlineData("op.move", "shape", "Shape needs a solid or a sketch: holes was deleted.")]
+    [InlineData("op.move", "shape", "Shape needs a solid or a sketch or a mesh: holes was deleted.")]
     [InlineData("list.count", "list", "List needs a list: holes was deleted.")]
     public async Task It_says_what_the_input_needs(string operation, string parameter, string expected)
     {

@@ -129,15 +129,19 @@ public static class Tree
     /// The nodes a node can see (C7), each with how it is named: nodes above it in its block, then nodes above each block
     /// around it, and the blocks' owners themselves (meaning what their block works on). Nearest first.
     /// </summary>
-    public static IReadOnlyList<(Node Node, bool Owner)> Visible(Graph graph, NodeId id)
+    public static IReadOnlyList<(Node Node, bool Owner)> Visible(Graph graph, NodeId id) => [.. Seen(graph, id)];
+
+    /// <summary><see cref="Visible"/>'s nodes, nearest first, one at a time: for a question the nearest few answer (the
+    /// nearest of a name), which then costs what it looks at, not the whole of what can be seen.</summary>
+    public static IEnumerable<(Node Node, bool Owner)> Seen(Graph graph, NodeId id)
     {
-        var result = new List<(Node, bool)>();
         var place = graph.Find(id);
         while (place is not null)
         {
             for (var i = place.Index - 1; i >= 0; i--)
             {
-                result.Add((place.Nodes[i], false));
+                Work.Add(WorkKind.Listed);
+                yield return (place.Nodes[i], false);
             }
 
             if (place.Owners.Count == 0)
@@ -146,11 +150,71 @@ public static class Tree
             }
 
             var owner = place.Owners[^1].Owner;
-            result.Add((owner, true));
+            Work.Add(WorkKind.Listed);
+            yield return (owner, true);
             place = graph.Find(owner.Id);
         }
+    }
 
-        return result;
+    /// <summary>
+    /// Whether one node can see another (C7): whether <paramref name="target"/> is among <see cref="Visible"/>'s nodes
+    /// for <paramref name="from"/>, or among those that aren't owners, as asked, without making the list. For a check of
+    /// many nodes against one graph (a move's, a delete's), a <see cref="Sight"/> made once answers each in time that
+    /// doesn't grow with the size of the blocks.
+    /// </summary>
+    public sealed class Sight(Graph graph)
+    {
+        // Where each id first stands in a list of nodes (a block), by the list itself.
+        private readonly Dictionary<IReadOnlyList<Node>, Dictionary<NodeId, int>> _first = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>The graph it sees in.</summary>
+        public Graph Graph => graph;
+
+        /// <summary>Whether <paramref name="target"/> is one of the nodes <see cref="Visible"/> gives for
+        /// <paramref name="from"/>: with the blocks' owners, or only those that aren't.</summary>
+        public bool Sees(NodeId from, NodeId target, bool owners)
+        {
+            // The walk Visible makes: the nodes above it in its block, then its block's owner, then the nodes above that
+            // in its block, and so on out.
+            var place = graph.Find(from);
+            while (place is not null)
+            {
+                Work.Add(WorkKind.Listed);
+                if (First(place.Nodes).TryGetValue(target, out var at) && at < place.Index)
+                {
+                    return true;
+                }
+
+                if (place.Owners.Count == 0)
+                {
+                    break;
+                }
+
+                var owner = place.Owners[^1].Owner;
+                if (owners && owner.Id == target)
+                {
+                    return true;
+                }
+
+                place = graph.Find(owner.Id);
+            }
+
+            return false;
+        }
+
+        private Dictionary<NodeId, int> First(IReadOnlyList<Node> nodes)
+        {
+            if (!_first.TryGetValue(nodes, out var first))
+            {
+                _first[nodes] = first = [];
+                for (var i = 0; i < nodes.Count; i++)
+                {
+                    first.TryAdd(nodes[i].Id, i);
+                }
+            }
+
+            return first;
+        }
     }
 
     /// <summary>The sketch a node is part of (its geometry, a constraint, a number in it), if any; for showing the sketch
@@ -229,6 +293,13 @@ public static class Tree
             return "a deleted node";
         }
 
+        // A sketch's own node is called as the sketch shows it, never by its place among the sketch's nodes.
+        if (place.Owners is [.., (var holder, _)] && holder.Operation == Flow.Sketch && place.Node.Name is null &&
+            Core.Sketching.SketchNodes.InSketchOnly(place.Node.Operation))
+        {
+            return Core.Sketching.SketchNodes.Called(holder, place.Node);
+        }
+
         var parts = new List<string>();
         if (place.Owners.Count > 0)
         {
@@ -258,8 +329,15 @@ public static class Tree
     /// <summary>The graph's calls of a function, in reading order (not those inside other functions).</summary>
     public static IReadOnlyList<Node> CallsOf(Graph graph, string function) => [.. Flatten(graph.Nodes).Where(r => r.Operation == function)];
 
-    /// <summary>The call a function is previewed with: the one chosen if it still exists, else the first; null for the
-    /// defaults (chosen, or no calls).</summary>
+    /// <summary>The call a function is previewed with, as the maker last saw it (<see cref="AppState.ShownInstances"/>: what
+    /// <see cref="PreviewWay"/> chose), else the one chosen if it still exists, else the first; null for the defaults.</summary>
+    public static NodeId? PreviewCall(AppState s, string function) =>
+        s.ShownInstances.TryGetValue(function, out var way) && way.Length > 0
+            ? way == Ways.Defaults(function) ? null : new NodeId(Ways.Segments(way)[^1])
+            : PreviewCall(s.Graph, function, s.Editing == function ? s.PreviewWith : null);
+
+    /// <summary>The call a function is previewed with, before any run has said: the one chosen if it still exists, else
+    /// the first; null for the defaults (chosen, or no calls).</summary>
     public static NodeId? PreviewCall(Graph graph, string function, NodeId? choice)
     {
         if (choice == Defaults)
@@ -272,27 +350,99 @@ public static class Tree
     }
 
     /// <summary>
-    /// A function's reference case (D6 of docs/format-4.md): what a selector in its body is remembered from, whichever
-    /// call is being previewed. Its inputs' defaults where every input has one (null here, as the defaults are for
-    /// <see cref="PreviewCall"/>); otherwise its first call in reading order; and where it has neither, the defaults it
-    /// has, which can't be worked out (the body's selectors stay owed until a call exists). Note that this is the
-    /// reverse of <see cref="PreviewCall"/>'s choice when nothing is chosen, the first call and else the defaults: what
-    /// the preview shows is unchanged, and only what is remembered goes by this.
+    /// The instance a function's body is previewed with (C14): with the defaults (chosen, or nothing else to show), or a
+    /// call's way. A call chosen is shown as the run reached it, its last pass where it is in a loop; one the run didn't
+    /// reach is said so (<see cref="PreviewChoice.Unreached"/>), never shown with the defaults under its name. With nothing
+    /// chosen: the first of the graph's calls the run reached, else the first way it reached the function by at all (a
+    /// call inside another function's body), else the defaults.
     /// </summary>
-    public static NodeId? ReferenceCall(Graph graph, string function)
+    /// <param name="reached">Every call the graph's run reached, by way.</param>
+    /// <param name="showing">The instance the maker chose to see (<see cref="AppState.Showing"/>): where it is a call of this
+    /// function the run reached (a call in a pass, say), that is the way previewed.</param>
+    public static PreviewChoice PreviewWay(Graph graph, string function, NodeId? choice, IEnumerable<Core.Evaluation.CallInputs> reached, string? showing = null)
     {
-        if (graph.Function(function) is not { } f || f.Inputs.All(i => i.DefaultValue is { } d && d is not ErrorValue))
+        if (choice == Defaults)
+        {
+            return new(null, null);
+        }
+
+        var ways = reached.Where(c => c.Function == function).ToList();
+        if (showing is not null && ways.FirstOrDefault(c => c.Way == showing) is { } shown && (choice is null || choice == shown.Node))
+        {
+            return new(shown.Way, null);
+        }
+
+        string? Last(NodeId call) => ways.Where(c => c.Node == call).Select(c => c.Way).Max(Core.Selection.CaseMap.WayOrder.Instance);
+        var calls = CallsOf(graph, function);
+        if (choice is { } chosen && graph.Find(chosen) is { Node.Operation: var op } && op == function)
+        {
+            return Last(chosen) is { } way ? new(way, null) : new(null, chosen);
+        }
+
+        foreach (var call in calls)
+        {
+            if (Last(call.Id) is { } way)
+            {
+                return new(way, null);
+            }
+        }
+
+        if (RootWay(graph, graph.Function(function), ways) is { } root && !root.StartsWith(Function.Prefix, StringComparison.Ordinal))
+        {
+            return new(root, null);
+        }
+
+        // Nothing reached: the defaults where every input has one (they are a case of their own), else the first call,
+        // which has nothing to show, and says so.
+        var f = graph.Function(function);
+        return f is not null && f.Inputs.All(i => i.DefaultValue is { } d && d is not ErrorValue) || calls.Count == 0 ? new(null, null) : new(null, calls[0].Id);
+    }
+
+    /// <summary>What a function's body is previewed with: a call's way, or null for the defaults; or a call the run didn't
+    /// reach, which has nothing to show.</summary>
+    public sealed record PreviewChoice(string? Way, NodeId? Unreached);
+
+    /// <summary>
+    /// A function's root case (C14): what a sketch's snapshot in its body is paid from, one drawing for every call, the
+    /// same whichever call is previewed. Its defaults' way where every input has a default; else the first way the run
+    /// reached it by, in reading order (the call that comes first, then its passes by number); null where neither is.
+    /// </summary>
+    public static string? RootWay(Graph graph, Function? function, IEnumerable<Core.Evaluation.CallInputs> reached)
+    {
+        if (function is null)
         {
             return null;
         }
 
-        return CallsOf(graph, function) is [var first, ..] ? first.Id : null;
-    }
+        if (function.Inputs.All(i => i.DefaultValue is { } d && d is not ErrorValue))
+        {
+            return Ways.Defaults(function.Id);
+        }
 
-    /// <summary>Whether a function is previewed with its reference case: in the app, the call chosen for the function
-    /// being edited, or the preview's own choice for any other (<see cref="PreviewCall"/>).</summary>
-    public static bool PreviewsReference(Graph graph, string function, string? editing, NodeId? previewWith) =>
-        PreviewCall(graph, function, function == editing ? previewWith : null) == ReferenceCall(graph, function);
+        var order = new Dictionary<NodeId, int>();
+        var i = 0;
+        foreach (var node in AllNodes(graph))
+        {
+            order.TryAdd(node.Id, i++);
+        }
+
+        int At(string segment) => order.GetValueOrDefault(Ways.AsPass(segment)?.Loop ?? new NodeId(segment), int.MaxValue);
+        return reached.Where(c => c.Function == function.Id).Select(c => c.Way)
+            .OrderBy(w => Ways.Segments(w).Select(At).ToArray(), Comparer<int[]>.Create((x, y) =>
+            {
+                for (var k = 0; k < Math.Min(x.Length, y.Length); k++)
+                {
+                    if (x[k] != y[k])
+                    {
+                        return x[k].CompareTo(y[k]);
+                    }
+                }
+
+                return x.Length.CompareTo(y.Length);
+            }))
+            .ThenBy(w => w, Core.Selection.CaseMap.WayOrder.Instance)
+            .FirstOrDefault();
+    }
 
     /// <summary>Every node being edited, in reading order (each before its blocks' nodes), for moving up and down.</summary>
     public static IReadOnlyList<Node> Flat(AppState s) => [.. Flatten(Nodes(s))];
@@ -303,7 +453,7 @@ public static class Tree
     /// <summary>The nodes the graph shows, in reading order: a collapsed node's blocks left out (C8, folding).</summary>
     public static IReadOnlyList<Node> Showing(AppState s) => [.. Flatten(Nodes(s), r => s.Expanded.Contains(r.Id))];
 
-    private static IEnumerable<Node> Flatten(IEnumerable<Node> nodes, Func<Node, bool>? open = null)
+    internal static IEnumerable<Node> Flatten(IEnumerable<Node> nodes, Func<Node, bool>? open = null)
     {
         foreach (var node in nodes)
         {

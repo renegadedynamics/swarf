@@ -24,6 +24,8 @@ public sealed partial class MainView
             return Task.FromResult(true);
         }
 
+        // Another question about the document still waiting is withdrawn first, said, before anything is touched.
+        WithdrawQuestions("another was asked in its place.");
         var answer = new TaskCompletionSource<bool>();
         BannerMessage? asked = null;
         void Answer(bool discard)
@@ -44,7 +46,9 @@ public sealed partial class MainView
                 text,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { Ui.Button("Discard", () => Answer(true), accent: true), Ui.Button("Cancel", () => Answer(false)) } },
             },
-        }, unprompted: false); // New, Open, a file opened from the system: the maker's choice
+        }, unprompted: false, () => Answer(false), Replaced(Store.State.Document),
+            // Saved while it waited: nothing would be discarded, so the flow goes ahead, as it does for a saved document.
+            settled: s => !s.Dirty, proceed: () => Answer(true)); // New, Open, a file opened from the system: the maker's choice
         return answer.Task;
     }
 
@@ -75,7 +79,9 @@ public sealed partial class MainView
             NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName,
             EnableRaisingEvents = true,
         };
-        void Changed(object? sender, FileSystemEventArgs e) => Dispatcher.UIThread.Post(() => _ = CheckDiskAsync());
+        // Raised on the watcher's own thread: posted to the view's dispatcher (never Dispatcher.UIThread looked up from there;
+        // see PostingHere).
+        void Changed(object? sender, FileSystemEventArgs e) => Dispatcher.Post(() => Ui.Observe(CheckDiskAsync()));
         _watcher.Changed += Changed;
         _watcher.Renamed += (s, e) => Changed(s, e); // the command line writes beside the file and moves it over
         _watcher.Created += Changed;
@@ -126,7 +132,7 @@ public sealed partial class MainView
             {
                 var graph = ReadGraph(text);
                 _onDisk = text;
-                Store.Dispatch(s => Commands.Reloaded(s, graph));
+                Ui.Observe(ReloadedAsync(graph));
             }
             catch (GraphFileException e)
             {
@@ -150,7 +156,18 @@ public sealed partial class MainView
         {
             Spacing = Tokens.SpaceS,
             Children = { message, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { reload, keep } } },
-        }, unprompted: true); // the file changed outside Swarf
+        }, unprompted: true, () =>
+        {
+            Dealt(asked);
+            _onDisk = text; // Esc keeps the maker's, the safe answer
+        }); // the file changed outside Swarf
+    }
+
+    // A graph read again from its file, with its files kept by path read from beside it (D19), off the UI thread.
+    private async Task ReloadedAsync(Core.Graphs.Graph graph)
+    {
+        var loaded = await WithFilesAsync(graph, DocumentFolder);
+        Store.Dispatch(s => Commands.Reloaded(s, loaded));
     }
 
     public async Task NewAsync()
@@ -159,7 +176,7 @@ public sealed partial class MainView
         {
             Files.Forget();
             Watch(null);
-            Store.Dispatch(_ => Commands.New());
+            Store.Dispatch(s => Commands.New(s.Library));
         }
     }
 
@@ -174,8 +191,9 @@ public sealed partial class MainView
         {
             if (await Files.OpenAsync() is { } file)
             {
-                var graph = ReadGraph(file.Data);
-                Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
+                // Its files kept by path read from beside it, off the UI thread (D19).
+                var graph = await WithFilesAsync(ReadGraph(file.Data), DocumentFolder);
+                Store.Dispatch(s => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph), s.Library));
                 Watch(file.Data);
                 RememberRecent();
                 Model.FitWhenShown();
@@ -195,8 +213,8 @@ public sealed partial class MainView
         {
             if (await Files.OpenPathAsync(path) is { } file)
             {
-                var graph = ReadGraph(file.Data);
-                Store.Dispatch(_ => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph)));
+                var graph = await WithFilesAsync(ReadGraph(file.Data), DocumentFolder);
+                Store.Dispatch(s => Commands.Opened(graph, file.Name, Folding.Remembered(Preferences?.Get(Folding.Key), graph), s.Library));
                 Watch(file.Data);
                 RememberRecent();
                 Model.FitWhenShown();
@@ -231,7 +249,7 @@ public sealed partial class MainView
             Files.Forget();
             Watch(null);
             // A new document that starts as the example: saving asks where, and it counts as unsaved until then.
-            Store.Dispatch(_ => Commands.Opened(graph, name) with { FileName = null, Saved = Core.Graphs.Graph.Empty });
+            Store.Dispatch(s => Commands.Opened(graph, name, library: s.Library) with { FileName = null, Saved = Core.Graphs.Graph.Empty });
             Model.FitWhenShown();
         }
     }
@@ -242,11 +260,34 @@ public sealed partial class MainView
         {
             var s = Store.State;
             var data = Encoding.UTF8.GetBytes(GraphFile.Write(s.Graph, Store.Registry));
+            var folder = DocumentFolder;
             if (await Files.SaveAsync(data, s.FileName ?? "Untitled.swarf", ask) is { } name)
             {
+                // Saved into another folder: its files kept by a relative path are kept relative to the new one (D19), and
+                // the file written again with them, so it still finds them.
+                if (DocumentFolder is { } now && now != folder && Importing.Rebased(s.Graph, folder, now) is var rebased && !ReferenceEquals(rebased, s.Graph))
+                {
+                    Store.Dispatch(state => state.Edits == s.Edits ? state with { Graph = rebased } : state);
+                    s = Store.State;
+                    data = Encoding.UTF8.GetBytes(GraphFile.Write(rebased, Store.Registry));
+                    await Files.SaveAsync(data, name, ask: false);
+                }
+
                 // The graph saved is the one written, even if it was edited while the dialog was open. A selector filled
                 // meanwhile is no edit: the document is as saved, and the next save writes what it now remembers.
                 Store.Dispatch(now => now.Edits == s.Edits ? Commands.Saved(now, name) : now with { FileName = name });
+                // Files kept by path outside the folder it is now in were chosen by the maker in this session, or read under
+                // an earlier choice: remembered for it where it now is, so opening it again reads them (C28).
+                if (DocumentFolder is { } savedIn && Core.Imports.ImportFiles.RealPath(savedIn) is { } realSaved)
+                {
+                    foreach (var (_, _, file) in Core.Imports.ImportFiles.Files(Store.State.Graph))
+                    {
+                        if (file.Read is { Real: { } real, Bytes: not null } && !Core.Imports.ImportFiles.IsInside(real, realSaved))
+                        {
+                            Importing.Choose(Preferences, Files.CurrentPath, real);
+                        }
+                    }
+                }
                 Watch(data);
                 _autosave?.Saved(); // changed while the dialog was open: the copy follows the file
                 RememberRecent();
@@ -258,52 +299,169 @@ public sealed partial class MainView
         }
     }
 
-    /// <summary>Writes the graph's result (its last node's, as the C# export's) as STL, 3MF or STEP, once the evaluation
-    /// has finished. Kerf's warnings show in the banner with the file's name; a result that can't be written says why.</summary>
-    public async Task ExportShapeAsync(ShapeFormat format)
+    /// <summary>
+    /// Exports the model as STL, 3MF, STEP, SVG or DXF, to a file the maker chooses: the selected node's result where the
+    /// format takes it, else the model's end, as the view shows it, said where it isn't the last node (<see cref="Exports"/>,
+    /// as the command line and the assistants do). One
+    /// action, no questions: the document's own export settings, every body shown, each named as the list of bodies names
+    /// it. What was left out or approximated is said with the file; a body hidden in the view is left out, with a button to
+    /// export again with it.
+    /// </summary>
+    public async Task ExportShapeAsync(ShapeFormat format, bool withHidden = false, bool asDrawn = false)
     {
+        if (await WriteExportAsync(format, withHidden, asDrawn) is not var (file, s))
+        {
+            return;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
+        var extension = ShapeExport.Extension(format);
+        string? name;
         try
         {
-            await Store.Idle;
-            var s = Store.State;
-            // The selected node's shape when it has one the format takes (release-0.1.0.md, B7), else the graph's result;
-            // the message says which node was written either way. A list or a group writes what the view shows for it
-            // (C8, 0.2.0): its shapes together, or a group's last.
-            var chosen = s.SelectedNode is { } selected && s.Results.GetValueOrDefault(selected.Id) switch
-            {
-                PartValue => true,
-                SketchValue => format == ShapeFormat.Step,
-                ListValue or GroupValue => State.Shown.WholeOf(s, selected.Id) is not null,
-                _ => false,
-            }
-                ? selected.Id
-                : (NodeId?)null;
+            name = await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ShowMessage("The file couldn't be written there: the system refused it. Choose another folder and export again. (swarf.export-not-written)", now: true);
+            return;
+        }
 
-            var target = chosen ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : (NodeId?)null);
-            var whole = target is { } t ? State.Shown.WholeOf(s, t) : null;
-            var file = await Task.Run(() =>
-                whole is not null ? ShapeExport.Write(whole.Shape, whole.Node, $"What {Tree.Label(s.Graph, target!.Value)} shows", format)
-                : chosen is { } node ? ShapeExport.Write(s.Graph, s.Results, format, node)
-                : ShapeExport.Write(s.Graph, s.Results, format));
-            var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
-            var extension = ShapeExport.Extension(format);
-            if (await Files.ExportAsync(file.Data, $"{stem}.{extension}", ShapeExport.TypeName(format), extension) is { } name)
+        if (name is not null)
+        {
+            SayExported(file, s, format, $"as {name}", () => Ui.Observe(ExportShapeAsync(format, withHidden: true, asDrawn)),
+                        () => Ui.Observe(ExportShapeAsync(format, withHidden, asDrawn: true)));
+        }
+    }
+
+    /// <summary>
+    /// Exports the model as 3MF and opens it in the maker's slicer (desktop only: <see cref="SlicerService"/>), the file
+    /// written where the slicer can load it again when it is exported again. Said as any export is, with the slicer's name.
+    /// </summary>
+    public async Task OpenInSlicerAsync(bool withHidden = false, bool asDrawn = false)
+    {
+        if (Slicer is not { } slicer)
+        {
+            ShowMessage("Opening a file in a slicer needs Swarf on the desktop: a browser can't start a program. Export as 3MF and open the download in your slicer. (swarf.slicer-not-here)");
+            return;
+        }
+
+        if (await WriteExportAsync(ShapeFormat.ThreeMf, withHidden, asDrawn) is not var (file, s))
+        {
+            return;
+        }
+
+        try
+        {
+            var (path, used, notes) = slicer.Open(file.Data, Path.GetFileNameWithoutExtension(s.FileName ?? "Model"), "3mf");
+            var where = used is null ? $"and opened {Path.GetFileName(path)} with the system's program for 3MF" : $"and opened it in {used}";
+            SayExported(file, s, ShapeFormat.ThreeMf, where, () => Ui.Observe(OpenInSlicerAsync(withHidden: true, asDrawn)),
+                        () => Ui.Observe(OpenInSlicerAsync(withHidden, asDrawn: true)), notes);
+        }
+        catch (SlicerException e)
+        {
+            ShowMessage($"{e.Message} ({e.Code})", now: true);
+        }
+    }
+
+    /// <summary>The desktop's slicers, where Swarf can start one; null in the browser, which can't.</summary>
+    public SlicerService? Slicer { get; set; }
+
+    /// <summary>
+    /// Works out an export off the UI thread, from the state as it is once its results are in, with Cancel in the banner
+    /// and each body said as it is meshed. The store is never held: the maker goes on editing, and the export is of the
+    /// graph as it was. Null where it was refused or cancelled, which is said. Its Cancel, and what it says, are shown at
+    /// once, never behind a message waiting to be dismissed (see BannerMessage): a warning about what was just written
+    /// mustn't wait behind something else. Cancel is shown before the export waits for the results it is of, and cancels
+    /// that wait too: while a long evaluation ran, the export was begun but showed nothing, and couldn't be cancelled.
+    /// </summary>
+    private async Task<(ShapeFile File, AppState State)?> WriteExportAsync(ShapeFormat format, bool withHidden, bool asDrawn = false)
+    {
+        using var cancel = new CancellationTokenSource();
+        var shown = $"Exporting as {ShapeExport.TypeName(format)}…";
+        ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel), now: true);
+        var done = false;
+        var progress = new Progress<ExportProgress>(p =>
+        {
+            // A report posted before the end but run after it is let go of: its message would never be taken away.
+            if (done || cancel.IsCancellationRequested || p.Of < 2)
             {
-                var label = Tree.Label(s.Graph, file.Node);
-                var message = $"Exported {label}'s result as {name}.";
-                // Kerf's warnings in Swarf's words, Kerf's own after them (D17).
-                ShowMessage(file.Warnings.Count == 0 ? message : $"{message} {string.Join(" ", file.Warnings.Select(w => w.Detail is { } d ? $"{w.Message} Kerf: {d}" : w.Message))}",
-                            error: false, warning: file.Warnings.Count > 0);
+                return;
             }
+
+            var was = shown;
+            shown = $"Exporting as {ShapeExport.TypeName(format)}: body {p.Body} of {p.Of}{(p.Name is { } n ? $" ({n})" : "")}…";
+            ShowMessage(shown, error: false, action: ("Cancel", "ExportCancel", cancel.Cancel), now: true, replacing: was);
+        });
+        try
+        {
+            await Store.Idle.WaitAsync(cancel.Token);
+            var s = Store.State;
+            // The print checks' findings where the panel has them for this very state; an export never runs them itself.
+            var report = Model.Print.Stale ? null : Model.Print.Report;
+            var file = await Task.Run(() => Exports.Write(s, format, withHidden: withHidden, progress: progress, cancellationToken: cancel.Token,
+                                                          checkedReport: report, asDrawn: asDrawn), cancel.Token);
+            return (file, s);
         }
         catch (ShapeExportException e)
         {
-            ShowMessage(e.Detail is { } detail ? $"{e.Message} Kerf: {detail}" : e.Message);
+            ShowMessage($"{e.Said} ({e.Code})", now: true);
+            return null;
         }
-        catch (Exception e)
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
         {
-            ShowMessage($"The graph's result couldn't be exported: {e.Message}");
+            ShowMessage("The export was cancelled; nothing was written.", error: false, now: true);
+            return null;
         }
+        finally
+        {
+            done = true;
+            WithdrawMessage(shown);
+        }
+    }
+
+    /// <summary>
+    /// What an export wrote, said once in the banner: what it was of, where it went, its size (bodies, triangles, bytes and
+    /// the tolerance for a mesh), then every note with its code, Kerf's words after Swarf's (D17). A body left out as
+    /// hidden gives the button to do it again with it.
+    /// </summary>
+    private void SayExported(ShapeFile file, AppState s, ShapeFormat format, string where, Action again, Action? asDrawn = null, IReadOnlyList<string>? more = null)
+    {
+        var label = Tree.Label(s.Graph, file.Node);
+        var message = $"Exported {label}'s result {where}: {Size(file, format, s.Graph.Settings.Export)}.";
+        // Which node was taken as the model, where it isn't the last node: a note, said first, never a warning.
+        var noted = string.Concat(file.Noted.Select(n => $" {n.Message} ({n.Code})"));
+        var said = string.Concat(file.Warnings.Select(w => $" {(w.Grave ? NodeText.GraveLabel + ". " : "")}{w.Message}{(w.Detail is { } d ? $" Kerf: {d}" : "")} ({w.Code})"));
+        var beside = more is { Count: > 0 } ? string.Concat(more.Select(m => $" {m}.")) : "";
+        // What is neither a warning nor a refusal (the print checks not run on it): said, quietly, after.
+        var remarks = string.Concat(file.Remarks.Select(r => $" {r}"));
+        var hidden = file.Warnings.Any(w => w.Code == "swarf.export-hidden-left-out");
+        // The choice where the maker is: a part turned for printing can go out again as drawn, from the message itself.
+        (string, string, Action)? action = hidden ? ("Export again with the hidden bodies", "ExportWithHidden", again)
+            : file.Turned && asDrawn is not null ? ("Export again as drawn", "ExportAsDrawn", asDrawn) : null;
+        // A grave warning on what was exported (a check that met a bug in Kerf, on it or on what it was made from) is said as
+        // seriously as an error.
+        ShowMessage(message + noted + said + beside + remarks, error: file.Warnings.Any(w => w.Grave), warning: file.Warnings.Count > 0, waits: file.Warnings.Count > 0 ? true : null,
+                    action: action, now: true);
+    }
+
+    /// <summary>An export's size as a maker reads it: "2 bodies, 24,812 triangles, 1.2 MB, to 0.01 mm". With a point and
+    /// commas between thousands, as Swarf writes every number, whatever the machine's language.</summary>
+    public static string Size(ShapeFile file, ShapeFormat format, Core.Values.ExportSettings settings)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        var bytes = file.Data.Length;
+        var size = bytes >= 1_000_000 ? string.Create(culture, $"{bytes / 1e6:0.0} MB")
+            : bytes >= 1_000 ? string.Create(culture, $"{bytes / 1e3:0} KB")
+            : $"{bytes} bytes";
+        if (!ShapeExport.IsMesh(format))
+        {
+            return format == ShapeFormat.Step && file.Bodies > 1 ? $"{file.Bodies} bodies, {size}" : size;
+        }
+
+        var triangles = file.Triangles.ToString("N0", culture);
+        var bodies = file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ";
+        return $"{bodies}{triangles} triangles, {size}, to {BodyMeshes.Tolerance(settings)}";
     }
 
     public async Task ExportAsync()
@@ -313,15 +471,19 @@ public sealed partial class MainView
             var s = Store.State;
             var stem = Path.GetFileNameWithoutExtension(s.FileName ?? "Model");
             var className = CSharpExport.Identifier(stem, "Model", pascal: true);
-            var code = CSharpExport.Export(s.Graph, className, Store.Registry);
+            // The model as Swarf shows it: a suppressed step left out, and said, in the code and here (D2, "Suppress").
+            var code = Suppressing.CSharp(s, className, Store.Registry);
             if (await Files.ExportAsync(Encoding.UTF8.GetBytes(code), $"{className}.cs", "C# code", "cs") is { } name)
             {
-                ShowMessage($"Exported as {name}.", error: false);
+                var off = Suppressing.Said(s.Graph);
+                var files = Core.Operations.BuiltIn.FilesNamed(s.Graph);
+                var also = string.Join(" ", new[] { off, files }.OfType<string>());
+                ShowMessage(also.Length == 0 ? $"Exported as {name}." : $"Exported as {name}. {also}", error: false, warning: also.Length > 0, now: true);
             }
         }
         catch (Exception e)
         {
-            ShowMessage($"The graph couldn't be exported as C#: {e.Message}");
+            ShowMessage($"The graph couldn't be exported as C#: {e.Message}", now: true);
         }
     }
 }

@@ -48,9 +48,21 @@ globalThis.swarfShowProblem = message => {
   vscode?.postMessage({ type: 'problem', message });
 };
 
+// How the mouse moves the view (VS Code's swarf.viewer.navigation and swarf.viewer.trackpad): the latest kept until
+// the view exists.
+let steering = null;
+function steer(m) {
+  steering = m;
+  if (exports) exports.Kerf.Swarf.Show.Web.Program.Navigation(String(m.preset ?? ''), !!m.trackpad);
+}
+
 addEventListener('message', e => {
   const m = e.data;
   if (m?.type === 'scene' && m.bytes) scene(m.bytes);
+  else if (m?.type === 'navigation') steer(m);
+  // A view command a VS Code key sent (the extension's keybindings): the page handles no key itself, as VS Code is sent
+  // every key the viewer gets.
+  else if (m?.type === 'view' && exports) exports.Kerf.Swarf.Show.Web.Program.View(String(m.command ?? ''));
   else if (m?.type === 'theme' && exports) exports.Kerf.Swarf.Show.Web.Program.Theme(!!m.dark);
 });
 addEventListener('dragover', e => e.preventDefault());
@@ -67,6 +79,7 @@ out.addEventListener('pointerdown', () => out.focus({ preventScroll: true }), tr
 exports.Kerf.Swarf.Show.Web.Program.Theme(dark());
 new MutationObserver(() => exports.Kerf.Swarf.Show.Web.Program.Theme(dark())).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 for (const data of waiting.splice(0)) exports.Kerf.Swarf.Show.Web.Program.Scene(data);
+if (steering) steer(steering);
 
 const address = new URLSearchParams(location.search).get('scene');
 if (address) {

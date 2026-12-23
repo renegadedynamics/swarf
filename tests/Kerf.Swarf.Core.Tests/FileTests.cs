@@ -30,7 +30,7 @@ public sealed class FileTests
 
     /// <summary>A file of format 4 at this build's draft, holding these nodes (and anything else given).</summary>
     private static string File(string nodes, string more = "") =>
-        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{more}} "nodes": [ {{nodes}} ] }""";
+        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Or(more)}} "nodes": [ {{nodes}} ] }""";
 
     private const string Box = """{ "id": "a", "operation": "part.box", "arguments": {} }""";
 
@@ -59,7 +59,7 @@ public sealed class FileTests
         Assert.Contains("\"format\": \"swarf\"", json);
         Assert.Contains("\"version\": 4", json);
         Assert.Contains($"\"draft\": {GraphFile.Draft}", json);
-        Assert.Matches("\"settings\": \\{\\s*\"units\": \\{\\s*\"length\": \"mm\"\\s*\\}\\s*\\}", json);
+        Assert.Matches("\"settings\": \\{\\s*\"units\": \\{\\s*\"length\": \"mm\"\\s*\\},\\s*\"export\": \\{\\s*\"tolerance\": \\{\\s*\"number\": 0.01,\\s*\"unit\": \"mm\"\\s*\\},\\s*\"angle\": \\{\\s*\"number\": 15,\\s*\"unit\": \"deg\"\\s*\\}\\s*\\}\\s*\\}", json);
         Assert.Contains("\"parameter\": {}", json);
         Assert.Contains("\"unit\": \"mm\"", json);
         Assert.Contains("\"unit\": \"deg\"", json);
@@ -93,14 +93,14 @@ public sealed class FileTests
     public void A_choice_is_stored_by_its_key_and_read_back_by_it()
     {
         // The words shown can change; the key can't (D15). "To a depth" is written to-depth, and comes back as it went.
-        var hole = Node("op.hole", ("ends", Choice("to-depth")), ("depth", Mm(3)), ("kind", Choice("countersunk")));
+        var hole = Node("op.hole", ("extent", Choice("to-depth")), ("depth", Mm(3)), ("kind", Choice("countersunk")));
         var json = GraphFile.Write(Linked(hole));
         Assert.Contains("\"choice\": \"to-depth\"", json);
         Assert.Contains("\"choice\": \"countersunk\"", json);
         Assert.DoesNotContain("To a depth", json);
 
         var read = GraphFile.Read(json).Nodes[0];
-        Assert.Equal(new ChoiceValue("to-depth"), Assert.IsType<Literal>(read.Arguments["ends"]).Value);
+        Assert.Equal(new ChoiceValue("to-depth"), Assert.IsType<Literal>(read.Arguments["extent"]).Value);
         Assert.Equal(new ChoiceValue("countersunk"), Assert.IsType<Literal>(read.Arguments["kind"]).Value);
     }
 
@@ -143,14 +143,16 @@ public sealed class FileTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    [InlineData(17)]
-    public void Another_draft_is_refused_as_a_development_builds(int draft)
+    [InlineData(34)]
+    [InlineData(35)]
+    [InlineData(99)]
+    public void Another_draft_is_refused_as_another_versions(int draft)
     {
-        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{draft}}, "nodes": [] }""";
+        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{draft}}, {{FileSettings.Json}} "nodes": [] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
         Assert.Equal(
-            $"This file was made by a development build of Swarf (format 4, draft {draft}); this build reads draft {GraphFile.Draft} only. " +
-            "Open it in the build that made it.",
+            $"This file was saved by another version of Swarf (format 4, draft {draft}); this one reads draft {GraphFile.Draft} only. " +
+            "Open it in the version that saved it.",
             e.Message);
     }
 
@@ -158,7 +160,7 @@ public sealed class FileTests
     public void Format_4_with_no_draft_is_refused_as_newer()
     {
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read("""{ "format": "swarf", "version": 4, "nodes": [] }"""));
-        Assert.Contains("format 4 as released, newer than this development build", e.Message);
+        Assert.Contains("format 4 as released, newer than this Swarf reads", e.Message);
     }
 
     [Theory]
@@ -268,10 +270,10 @@ public sealed class FileTests
             File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "number": 5, "unit": "mm" }, "length": { "number": 6, "unit": "mm" } } }"""),
             "node 1, argument \"length\": given twice."
         },
-        { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [], "nodes": [] }""", "the file: the field \"nodes\" is given twice." },
-        { $$"""{ "format": "swarf", "version": 4, "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [] }""", "the file: the field \"version\" is given twice." },
+        { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [], "nodes": [] }""", "the file: the field \"nodes\" is given twice." },
+        { $$"""{ "format": "swarf", "version": 4, "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [] }""", "the file: the field \"version\" is given twice." },
         // Something other than an object where a list holds objects.
-        { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ 5 ] }""", "the file: node 1 in \"nodes\" must be an object." },
+        { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ 5 ] }""", "the file: node 1 in \"nodes\" must be an object." },
         { File(Box, """ "functions": [ 5 ], """), "the file: function 1 in \"functions\" must be an object." },
         { File(Box, """ "functions": [ { "id": "fn.f", "name": "F", "inputs": [ 5 ], "nodes": [] } ], """), "function \"F\": input 1 in \"inputs\" must be an object." },
         { File("""{ "id": "a", "operation": "value.group", "arguments": {}, "blocks": [ 5 ] }"""), "node 1: block 1 in \"blocks\" must be an object." },
@@ -319,7 +321,7 @@ public sealed class FileTests
             File("""{ "id": "a", "operation": "op.move", "arguments": { "by": { "call": "value.vector", "version": 2, "arguments": {} } } }"""),
             "node 1, argument \"by\": Vector (value.vector) is at version 2 here, but this Swarf has only version 1."
         },
-        { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": 5 }""", "the file: \"nodes\" must be a list (an array)." },
+        { $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": 5 }""", "the file: \"nodes\" must be a list (an array)." },
         {
             File("""{ "id": "a", "operation": "part.box", "arguments": { "length": 5 } }"""),
             "node 1, argument \"length\": not an argument Swarf knows (5): an argument is an object, such as {\"node\": \"…\"} for another node's result."
@@ -343,7 +345,7 @@ public sealed class FileTests
             File("""{ "id": "a", "operation": "part.box", "arguments": { "length": { "number": 1e999, "unit": "mm" } } }"""),
             "node 1, argument \"length\": the number 1e999 is too large to hold."
         },
-        { File("""{ "id": "a", "parameter": {}, "operation": "part.box", "arguments": {} }"""), "node 1: only a Number node can be a parameter, not Box." },
+        { File("""{ "id": "a", "parameter": {}, "operation": "part.box", "arguments": {} }"""), "node 1: only a Number or a Choice node can be a parameter, not Box." },
         {
             File("""{ "id": "a", "operation": "geometry.line", "arguments": {} }"""),
             $"node 1: {Operations.Registry.Default["geometry.line"].DisplayName} (geometry.line) goes only in a sketch."
@@ -386,7 +388,7 @@ public sealed class FileTests
                       "node 1, argument \"x\": it takes the variable of a loop, \"nowhere\", that isn't in the file."),
                  })
         {
-            Assert.Equal(expected, Assert.Throws<GraphFileException>(() => GraphFile.Read(File(node, "\"settings\": {},"))).Message);
+            Assert.Equal(expected, Assert.Throws<GraphFileException>(() => GraphFile.Read(File(node, FileSettings.Json))).Message);
         }
 
         var box = Node("part.box", ("length", new NodeReference(new NodeId("gone"))));
@@ -492,7 +494,7 @@ public sealed class FileTests
     [Fact]
     public void A_file_with_no_nodes_says_so()
     {
-        var e = Assert.Throws<GraphFileException>(() => GraphFile.Read($$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}} }"""));
+        var e = Assert.Throws<GraphFileException>(() => GraphFile.Read($$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json.TrimEnd().TrimEnd(',')}} }"""));
         Assert.Contains("\"nodes\" is missing", e.Message);
     }
 

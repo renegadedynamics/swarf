@@ -47,7 +47,7 @@ public sealed class SaidAndAskedUiTests
 
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -118,7 +118,7 @@ public sealed class SaidAndAskedUiTests
     }
 
     [AvaloniaFact]
-    public async Task A_delete_question_gone_stale_while_open_is_asked_again()
+    public async Task A_delete_question_whose_words_go_stale_while_open_is_shown_anew_at_once()
     {
         var (window, view) = await HoleInAChain();
         var cut = Id(view, "cut1");
@@ -133,11 +133,10 @@ public sealed class SaidAndAskedUiTests
         view.Store.Dispatch(s => Commands.Rename(Commands.Select(s, cut), s.Selected!.Value, "moved"));
         await Settle(view);
 
-        // The answer is to the question asked: what the delete would do is worked out again, and asked again.
-        Click(Find<Button>(view, "BannerYes"));
-        await Settle(view);
-        Assert.NotNull(view.Store.State.Graph.Find(cut));
+        // The question is kept true while it waits: worked out again as the graph changed, and shown anew with the new
+        // words at once, before any answer. A Yes on the words taken down counts for nothing.
         Assert.Equal("Delete cut1? fillet1 will round plate instead; moved will move plate instead.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.NotNull(view.Store.State.Graph.Find(cut));
         Click(Find<Button>(view, "BannerYes"));
         await Settle(view);
         Assert.Null(view.Store.State.Graph.Find(cut));
@@ -170,7 +169,7 @@ public sealed class SaidAndAskedUiTests
     [AvaloniaFact]
     public async Task An_edit_that_would_leave_a_graph_that_cant_be_saved_is_refused_and_said()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)) { Strict = false }, new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()) { Strict = false }, new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();

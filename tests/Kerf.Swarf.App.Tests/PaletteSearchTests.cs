@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Kerf.Swarf.App.Views;
@@ -16,7 +15,7 @@ public sealed class PaletteSearchTests
 {
     /// <summary>Everything the palette offers outside a sketch, as the main view lists it.</summary>
     private static IReadOnlyList<PaletteItem> Catalogue() =>
-        new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()).PaletteCommands();
+        new MainView(new AppStore(OnUi.Post()), new FakeFiles()).PaletteCommands();
 
     /// <summary>Every operation, those offered only in a sketch too, and every command.</summary>
     private static List<PaletteItem> Everything() =>
@@ -44,6 +43,10 @@ public sealed class PaletteSearchTests
     [InlineData("merge", "Join", "merge")]
     [InlineData("add", "Join", "add")]
     [InlineData("bevel", "Chamfer", "bevel")]
+    [InlineData("scale", "Scale", null)]
+    [InlineData("resize", "Scale", "resize")]
+    [InlineData("enlarge", "Scale", "enlarge")]
+    [InlineData("shrink", "Scale", "shrink")]
     [InlineData("hollow", "Shell", "hollow")]
     [InlineData("thicken", "Thicken", null)]
     [InlineData("revolve", "Revolve", null)]
@@ -83,7 +86,7 @@ public sealed class PaletteSearchTests
     [InlineData("taper", "Draft", "taper")]
     [InlineData("spiral", "Helix", "spiral")]
     [InlineData("help", "Open the guide", "help")]
-    [InlineData("zoom", "Fit the model in the view", "zoom to fit")]
+    [InlineData("zoom extents", "Fit the model in the view", "zoom extents")] // "zoom" alone finds Zoom in (keys step 2)
     [InlineData("measure", "Pin the measurement", "measure")] // measuring is no longer absent: picking measures
     [InlineData("ruler", "Pin the measurement", "ruler")]
     // Typing errors.
@@ -120,7 +123,7 @@ public sealed class PaletteSearchTests
         var found = Find("round").Found;
         Assert.Equal(
             [("Round corners", PaletteTier.TitleStart), ("Rounded rectangle", PaletteTier.TitleStart), ("Fillet", PaletteTier.ExactSynonym),
-             ("Pattern round a circle", PaletteTier.Title), ("Axis of a round face", PaletteTier.Title)],
+             ("Pattern round a circle", PaletteTier.Title), ("Sketch: Rounded rectangle", PaletteTier.Title)],
             found.Take(5).Select(f => (f.Item.Title, f.Tier)));
         Assert.Equal("matches ‘round’", found[2].Hint);
     }
@@ -142,8 +145,10 @@ public sealed class PaletteSearchTests
     {
         // "repeat" is Repeat's title and the patterns' synonym; "group" is Group's title and Join's (Tinkercad's)
         // synonym: the title stays first, the synonym's operation next, before titles that only contain it.
-        Assert.Equal(["Repeat", "Pattern in a line", "Pattern round a circle"], Find("repeat").Found.Take(3).Select(f => f.Item.Title));
-        Assert.Equal(["Group", "Join"], Find("group").Found.Take(2).Select(f => f.Item.Title));
+        // (Repeat the last command, keys step 2, is a title starting with the word, so it comes before the synonym.)
+        Assert.Equal(["Repeat", "Repeat the last command", "Pattern in a line", "Pattern round a circle"], Find("repeat").Found.Take(4).Select(f => f.Item.Title));
+        // (Group these, 23 November 2026, is a title starting with the word, which comes before a synonym, as the tiers say.)
+        Assert.Equal(["Group", "Group these", "Join"], Find("group").Found.Take(3).Select(f => f.Item.Title));
 
         // "sketch" is a title and one word of several synonyms ("sketch fillet", "translate sketch"): a word of a longer
         // synonym lifts nothing, so the title stays first.
@@ -166,7 +171,7 @@ public sealed class PaletteSearchTests
 
         // Equal matches keep the catalogue's order: a line before a circle. "merge" finds Join alone, Union all and Sketch union
         // having gone into it (D12), by its own word and by theirs.
-        Assert.Equal(["Pattern in a line", "Pattern round a circle"], Find("array").Found.Select(f => f.Item.Title));
+        Assert.Equal(["Pattern in a line", "Pattern round a circle", "Pattern along a path"], Find("array").Found.Select(f => f.Item.Title));
         Assert.Equal(["Join"], Find("merge").Found.Select(f => f.Item.Title));
 
         // A whole synonym before the start of one ("merge sketches"), as above, and before a description: Rotate
@@ -208,16 +213,11 @@ public sealed class PaletteSearchTests
     // ----- What Swarf hasn't got
 
     [AvaloniaTheory]
-    [InlineData("thread", new[] { "Helix", "Sweep", "Hole" })]
-    [InlineData("threads", new[] { "Helix", "Sweep", "Hole" })]
-    [InlineData("import", new[] { "Open…", "Open the guide" })]
-    [InlineData("step import", new[] { "Open…", "Open the guide" })]
-    [InlineData("spline", new[] { "Loft" })]
-    [InlineData("ellipse", new[] { "Slot" })]
+    [InlineData("wavefront", new[] { MainView.ImportTitle })]
+    [InlineData("trace a picture", new[] { MainView.PictureTitle })]
     [InlineData("assembly", new[] { "List", "Group" })]
     [InlineData("joint", new[] { "List", "Group" })]
-    [InlineData("scale", new[] { "Number" })]
-    [InlineData("resize", new[] { "Number" })]
+    [InlineData("stretch", new[] { "Scale", "Number" })]
     [InlineData("hull", new[] { "Loft", "Offset" })]
     [InlineData("gear", new[] { "New function", "Pattern round a circle" })]
     public void A_word_for_something_Swarf_hasnt_got_says_so_and_offers_only_the_ways_round_it(string query, string[] ways)
@@ -226,6 +226,19 @@ public sealed class PaletteSearchTests
         Assert.NotNull(result.Absent);
         Assert.StartsWith("Swarf", result.Absent.Message, StringComparison.Ordinal);
         Assert.Equal(ways, result.Found.Select(f => f.Item.Title));
+    }
+
+    /// <summary>Splines and ellipses, which sketches have now, are found as the sketch tools, by other programs' words too.</summary>
+    [AvaloniaTheory]
+    [InlineData("spline", "Sketch: Spline")]
+    [InlineData("bezier", "Sketch: Spline")]
+    [InlineData("ellipse", "Sketch: Ellipse")]
+    [InlineData("oval", "Sketch: Ellipse")]
+    public void A_spline_and_an_ellipse_are_found_as_the_sketch_tools(string query, string tool)
+    {
+        var result = Find(query);
+        Assert.Null(result.Absent);
+        Assert.Equal(tool, result.Found[0].Item.Title);
     }
 
     /// <summary>What Swarf hasn't got is said as it is today, with no promise ("yet", "soon") that no plan keeps.</summary>
@@ -239,13 +252,27 @@ public sealed class PaletteSearchTests
     }
 
     [AvaloniaFact]
-    public void Thread_says_Swarf_has_none_and_that_a_helix_and_a_sweep_make_one()
+    public void Thread_finds_the_Thread_and_the_Hole_that_cut_real_threads()
     {
+        // Swarf has threads now (22 November 2026): "thread" is no longer something it hasn't got.
         var thread = Find("thread");
-        Assert.StartsWith("Swarf has no thread operation.", thread.Absent!.Message, StringComparison.Ordinal);
-        Assert.Contains("Helix", thread.Absent.Message, StringComparison.Ordinal);
-        // True today: the helix is a path to sweep a thread's profile along.
-        Assert.Contains("thread", Registry.Default["curve.helix"].Documentation, StringComparison.Ordinal);
+        Assert.Null(thread.Absent);
+        Assert.Equal("Thread", thread.Found[0].Item.Title);
+        Assert.Contains(Find("tapped hole").Found, f => f.Item.Title == "Hole");
+        Assert.Contains(Find("heat-set insert").Found, f => f.Item.Title == "Hole");
+        Assert.Contains(Find("nut trap").Found, f => f.Item.Title == "Hole");
+        Assert.Contains(Find("captive nut").Found, f => f.Item.Title == "Hole");
+    }
+
+    [AvaloniaFact]
+    public void Taper_finds_the_draft_and_the_extrude_each_said_by_its_own_words()
+    {
+        // Draft tilts faces a solid has; an Extrude's Taper leans the sides it makes. Both are found, each with its own
+        // description, so a maker can tell the two apart.
+        var found = Find("taper").Found.Select(f => f.Item).ToList();
+        Assert.Contains(found, i => i.Title == "Draft");
+        var extrude = Assert.Single(found, i => i.Title == "Extrude");
+        Assert.Contains("taper leans the sides", extrude.Description, StringComparison.Ordinal);
     }
 
     [AvaloniaFact]
@@ -297,23 +324,40 @@ public sealed class PaletteSearchTests
     [AvaloniaFact]
     public void Searching_the_whole_catalogue_is_quick()
     {
+        // A key press must feel instant. What keeps it so is how much a search does, counted (PaletteSearch.Work: each
+        // character split into words, each cell of a typing error's distance), not how long this machine took this
+        // minute, which a loaded machine made fail with nothing wrong. A search does the same for each item, whatever
+        // else the catalogue holds (twice the catalogue is twice the work), and little for each.
         var everything = Everything();
-        string[] queries = ["pocket", "round", "filet", "sketch extrude", "wall thickness", "thread", "x", "chamfre", "export as step", "zzzz"];
-        PaletteSearch.Find(everything, "warm up");
-        var watch = Stopwatch.StartNew();
-        const int rounds = 50;
-        for (var i = 0; i < rounds; i++)
+        string[] queries = ["pocket", "round", "filet", "sketch extrude", "wall thickness", "thread", "x", "chamfre", "export as step", "zzzz", "substract", "counterbore"];
+        static long WorkOf(IReadOnlyList<PaletteItem> items, string query)
         {
-            foreach (var q in queries)
-            {
-                PaletteSearch.Find(everything, q);
-            }
+            PaletteSearch.Work = 0;
+            PaletteSearch.Find(items, query);
+            return PaletteSearch.Work;
         }
 
-        var each = watch.Elapsed.TotalMilliseconds / (rounds * queries.Length);
-        TestContext.Current.TestOutputHelper?.WriteLine($"{everything.Count} items: {each:F3} ms a search");
-        // A key press must feel instant; a search of the whole catalogue takes well under a millisecond on a laptop.
-        Assert.True(each < 5, $"A search of {everything.Count} items took {each:F2} ms.");
+        // Tables made once, on the first search, aren't a search's work.
+        PaletteSearch.Find(everything, "warm up");
+        var most = 0.0;
+        foreach (var query in queries)
+        {
+            // The catalogue once, twice and three times: each more is the same work, the catalogue's own, as the rest of a
+            // search (the words typed, what Swarf hasn't got) is the same for all three.
+            var (once, twice, thrice) = (WorkOf(everything, query), WorkOf([.. everything, .. everything], query), WorkOf([.. everything, .. everything, .. everything], query));
+            var catalogue = twice - once;
+            Assert.True(catalogue > 0, $"\"{query}\" counted no work: the count isn't reached.");
+            Assert.Equal(catalogue, thrice - twice);
+            var each = catalogue / (double)everything.Count;
+            most = Math.Max(most, each);
+            TestContext.Current.TestOutputHelper?.WriteLine($"\"{query}\": {catalogue} for {everything.Count} items, {each:F0} an item");
+        }
+
+        // About 260 an item at most (2 December 2026, 273 items; well under a millisecond for the whole catalogue on a
+        // laptop), nearly all of it splitting titles, categories and synonyms into words. Twice that is a search that has
+        // started doing much more for every item: a typing error's distance worked out in full, without giving up once it
+        // is too far (576, with "counterbore"). Look at what, rather than raising the bound.
+        Assert.True(most <= 500, $"A search did {most:F0} steps of work an item, where about 260 was usual.");
     }
 
     // ----- Recently used

@@ -4,6 +4,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -33,7 +34,7 @@ internal static class Sel
     /// D13), as a selector remembers it, element by element (D6): what a test expects a selector of such a box to
     /// remember.</summary>
     public static Expectation Remembered(double length, double width, double height, string steps, Selects of = Selects.Edges) =>
-        Selectors.Picked(new Kerf.Modeling.Location(new Kerf.Geometry.Point3D(0, 0, height / 2)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(length, width, height), of, SelectorSteps.Parse(steps))
+        Selectors.Picked(Placement.At(new Kerf.Geometry.Point3D(0, 0, height / 2)) * (Kerf.Modeling.Part)new Kerf.Modeling.Box(length, width, height), of, SelectorSteps.Parse(steps))
         ?? throw new InvalidOperationException($"{steps} selects nothing of the box.");
 
     /// <summary>A node just added (the selected one) given a rule at once, in the same edit, as a maker choosing one of

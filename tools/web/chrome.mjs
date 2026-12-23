@@ -192,9 +192,10 @@ export async function startChrome(options = {}) {
 
 /**
  * A connection over Chrome's debugging protocol, to the browser or to one page. onEvent gets every message that isn't
- * an answer. send(method, params, seconds) rejects if Chrome doesn't answer in that many seconds (60 unless the
+ * an answer. send(method, params, seconds, sessionId) rejects if Chrome doesn't answer in that many seconds (60 unless the
  * connection's own commandSeconds says otherwise), or if the connection closes first: a page that has stopped
- * answering fails loudly rather than hanging the script.
+ * answering fails loudly rather than hanging the script. sessionId, where given, sends to a target attached to this
+ * one (Target.setAutoAttach with flatten, as for a page's workers); its events come to onEvent with their sessionId.
  */
 export async function connect(url, { onEvent, commandSeconds = 60 } = {}) {
   const ws = new WebSocket(url);
@@ -215,12 +216,12 @@ export async function connect(url, { onEvent, commandSeconds = 60 } = {}) {
     for (const p of pending.values()) p.reject(new Error(`Chrome closed the connection before answering ${p.method}`));
     pending.clear();
   });
-  const send = (method, params = {}, seconds = commandSeconds) => new Promise((resolve, reject) => {
+  const send = (method, params = {}, seconds = commandSeconds, sessionId = undefined) => new Promise((resolve, reject) => {
     if (closed) { reject(new Error(`Chrome's connection is closed (sending ${method})`)); return; }
     const i = ++id;
     const timer = setTimeout(() => { pending.delete(i); reject(new Error(`Chrome didn't answer ${method} in ${seconds} s`)); }, seconds * 1000);
     pending.set(i, { method, resolve: m => { clearTimeout(timer); resolve(m); }, reject: e => { clearTimeout(timer); reject(e); } });
-    ws.send(JSON.stringify({ id: i, method, params }));
+    ws.send(JSON.stringify(sessionId ? { id: i, method, params, sessionId } : { id: i, method, params }));
   });
   return { send, close: () => ws.close() };
 }

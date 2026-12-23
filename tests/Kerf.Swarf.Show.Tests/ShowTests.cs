@@ -1,8 +1,11 @@
+using Kerf.Measurement;
+using Kerf.Meshing;
 using System.Net;
 using System.Net.Sockets;
 using Kerf.Modeling;
 using Kerf.Swarf.Scene;
 using Xunit;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Show.Tests;
 
@@ -101,6 +104,39 @@ public sealed class ShowTests
         Assert.False(shown);
         Assert.Contains($"No Swarf viewer is listening at http://127.0.0.1:{port}", warnings.ToString());
         Assert.DoesNotContain("secret", warnings.ToString());
+    }
+
+    [Fact]
+    public async Task A_shape_Kerf_cant_bound_is_sent_meshed_by_its_edges_extent_with_its_warning_and_said()
+    {
+        // The damaged bowl's box is Kerf's whole space: meshed at Kerf's own tolerance it was six triangles, unsaid.
+        using var listener = Listen(out var address);
+        var received = Respond(listener, HttpStatusCode.OK, "");
+        var warnings = new StringWriter();
+        var bowl = Kerf.Swarf.Tests.DamagedShapes.UnboundedBowl();
+
+        var shown = await Task.Run(() => new ShowClient((address, null), null, warnings).Show([("bowl", bowl), ("box", new Box(5, 5, 5))]),
+                                   TestContext.Current.CancellationToken);
+
+        Assert.True(shown);
+        Assert.Contains($"Swarf: bowl: {ViewTolerances.Unbounded}.", warnings.ToString());
+        var (body, _) = await received;
+        Assert.Equal(2, body[4]); // a scene with a warning is format 2
+        var bodies = SceneFile.Read(body);
+        Assert.Equal(ViewTolerances.Unbounded + ".", bodies[0].Warning); // said in the viewer, beside the body
+        Assert.Null(bodies[1].Warning);
+        // Meshed at a thousandth of its edges' extent, exactly as that tolerance meshes it.
+        var edges = bowl.Edges().Aggregate(Kerf.Geometry.BoundingBox.Empty, (b, e) => b.Union(((Kerf.Topology.Shape)e).Bounds().Value));
+        Assert.Equal(bowl.Triangulate(new MeshOptions { LinearDeflection = edges.Diagonal * 0.1 / 100, AngularDeflection = Angle.FromRadians(0.2) }).TriangleCount, bodies[0].Item!.TriangleCount);
+    }
+
+    [Fact]
+    public void A_scene_with_no_warning_is_written_as_format_1_for_viewers_that_read_only_that()
+    {
+        var bytes = SceneFile.Write([SceneBody.Of("box", SceneItem.FromShape("box", new Box(5, 5, 5)))]);
+        Assert.Equal(1, bytes[4]);
+        var warned = SceneFile.Write([SceneBody.Of("box", SceneItem.FromShape("box", new Box(5, 5, 5))) with { Warning = "Mind it." }]);
+        Assert.Equal("Mind it.", SceneFile.Read(warned)[0].Warning);
     }
 
     [Fact]

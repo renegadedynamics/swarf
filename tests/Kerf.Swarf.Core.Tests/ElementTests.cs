@@ -1,4 +1,5 @@
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
@@ -29,28 +30,28 @@ public sealed class ElementTests
         from a in Enumerable.Range(0, count) from b in Enumerable.Range(0, count) where a < b select new[] { a, b };
 
     // The centre of an element's box, and its size, in millimetres.
-    private static double[] At(Shape s) => Extent.Of(s.Bounds()).Centre;
+    private static double[] At(Shape s) => Extent.Of(s.Bounds().Value).Centre;
 
-    private static double[] Size(Shape s) => Extent.Of(s.Bounds()).Size;
+    private static double[] Size(Shape s) => Extent.Of(s.Bounds().Value).Size;
 
     private static bool Near(double[] a, double x, double y, double z) => Math.Abs(a[0] - x) < 1e-3 && Math.Abs(a[1] - y) < 1e-3 && Math.Abs(a[2] - z) < 1e-3;
 
     // The edges of a part that are circles centred at a point, of a radius if given: a hole's rim.
     private static int[] Circles(Part part, double x, double y, double z, double? radius = null) =>
-        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeomType.Circle && Near(At(p.e), x, y, z) &&
+        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeometryKind == GeometryKind.Circle && Near(At(p.e), x, y, z) &&
                                                              (radius is not { } r || Math.Abs(Size(p.e)[0] - 2 * r) < 1e-3)).Select(p => p.i)];
 
     private static int Rim(Part part, double x, double z, double? radius = null) => Assert.Single(Circles(part, x, 0, z, radius));
 
     // The edges of a part's top face's outer boundary, at a height: the lines there.
     private static int[] TopLines(Part part, double z) =>
-        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeomType.Line && Math.Abs(Size(p.e)[2]) < 1e-6 && Math.Abs(At(p.e)[2] - z) < 1e-3).Select(p => p.i)];
+        [.. part.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeometryKind == GeometryKind.Line && Math.Abs(Size(p.e)[2]) < 1e-6 && Math.Abs(At(p.e)[2] - z) < 1e-3).Select(p => p.i)];
 
     private static Part Drilled(Part plate, params double[] xs)
     {
         foreach (var x in xs)
         {
-            plate = plate.Subtract(new Location(new Point3D(x, 0, 0)) * new Cylinder(3, 20)).Value;
+            plate = plate.Subtract(Placement.At(new Point3D(x, 0, 0)) * new Cylinder(3, 20)).Value;
         }
 
         return plate;
@@ -58,7 +59,7 @@ public sealed class ElementTests
 
     // Holes of radius 3 through a plate at each (x, y), cut at once.
     private static Part DrilledAt(Part plate, IEnumerable<(double X, double Y)> at) =>
-        plate.Subtract(at.Select(p => (Part)(new Location(new Point3D(p.X, p.Y, 0)) * new Cylinder(3, 20)))).Value;
+        plate.Subtract(at.Select(p => (Part)(Placement.At(new Point3D(p.X, p.Y, 0)) * new Cylinder(3, 20)))).Value;
 
     private static int RimAt(Part part, double x, double y, double z) => Assert.Single(Circles(part, x, y, z));
 
@@ -90,7 +91,7 @@ public sealed class ElementTests
         // of which to fillet. They face the same ways (up, and out of the shaft), 2 mm apart at the points remembered on
         // them. Either remembered, and the other selected, warns, saying their sizes.
         Part shaft = new Cylinder(10, 40);
-        shaft = shaft.Add(new Location(new Point3D(0, 0, 35)) * new Cylinder(8, 30)).Value;
+        shaft = shaft.Add(Placement.At(new Point3D(0, 0, 35)) * new Cylinder(8, 30)).Value;
         var then = Of(shaft, Selects.Edges, [Assert.Single(Circles(shaft, 0, 0, 20, remembered))]);
         var now = Of(shaft, Selects.Edges, [Assert.Single(Circles(shaft, 0, 0, 20, selected))]);
         Warns(then, now, saying: $"the circle of {2 * selected} × {2 * selected} × 0 mm through");
@@ -104,7 +105,7 @@ public sealed class ElementTests
         // A 60 × 40 × 10 plate (z from -5 to 5), a counterbore r6 3 mm deep (its floor at z = 2) over a hole r3 through: at
         // the floor, the counterbore's corner and the hole's mouth share a centre.
         Part plate = new Box(60, 40, 10);
-        plate = plate.Subtract(new Location(new Point3D(0, 0, 3.5)) * new Cylinder(6, 3)).Value.Subtract(new Cylinder(3, 20)).Value;
+        plate = plate.Subtract(Placement.At(new Point3D(0, 0, 3.5)) * new Cylinder(6, 3)).Value.Subtract(new Cylinder(3, 20)).Value;
         var corner = Of(plate, Selects.Edges, [Assert.Single(Circles(plate, 0, 0, 2, 6))]);
         var mouth = Of(plate, Selects.Edges, [Assert.Single(Circles(plate, 0, 0, 2, 3))]);
         Warns(corner, mouth);
@@ -153,7 +154,7 @@ public sealed class ElementTests
         }
 
         static int Bore(Part part, double x) =>
-            Assert.Single(part.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeomType.Cylinder && Near(At(p.f), x, 0, 0)).Select(p => p.i));
+            Assert.Single(part.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeometryKind == GeometryKind.Cylinder && Near(At(p.f), x, 0, 0)).Select(p => p.i));
     }
 
     [Fact]
@@ -163,7 +164,7 @@ public sealed class ElementTests
         // the 257th to 260th swapped for those holes' bottom rims. No element is held beyond 256; the box round them all,
         // as it was in some frame, is what is checked, and it now reaches the bottom.
         var xs = Enumerable.Range(0, 260).Select(i => -195 + i * 1.5).ToArray();
-        var plate = ((Part)new Box(400, 40, 4)).Subtract(xs.Select(x => (Part)(new Location(new Point3D(x, 0, 0)) * new Cylinder(0.5, 20)))).Value;
+        var plate = ((Part)new Box(400, 40, 4)).Subtract(xs.Select(x => (Part)(Placement.At(new Point3D(x, 0, 0)) * new Cylinder(0.5, 20)))).Value;
         var tops = xs.Select(x => Rim(plate, x, 2)).ToArray();
         var then = Of(plate, Selects.Edges, tops);
         Assert.Null(then.Elements);
@@ -227,7 +228,7 @@ public sealed class ElementTests
         // are apply. The top rim and the foot rim face the same ways (up, and out of the boss), 10 mm apart; each has moved
         // out by the change of radius, and is still plainly the nearest along the line between them. Size is no veto:
         // the half-size limit warned on both at 8 and 12.
-        static Part Boss(double r) => ((Part)new Box(60, 40, 5)).Add(new Location(new Point3D(0, 0, 7.5)) * new Cylinder(r, 10)).Value;
+        static Part Boss(double r) => ((Part)new Box(60, 40, 5)).Add(Placement.At(new Point3D(0, 0, 7.5)) * new Cylinder(r, 10)).Value;
         var (before, after) = (Boss(5), Boss(radius));
         var (top, foot) = (Assert.Single(Circles(before, 0, 0, 12.5, 5)), Assert.Single(Circles(before, 0, 0, 2.5, 5)));
         var (topNow, footNow) = (Assert.Single(Circles(after, 0, 0, 12.5, radius)), Assert.Single(Circles(after, 0, 0, 2.5, radius)));
@@ -267,7 +268,7 @@ public sealed class ElementTests
         static Part Chamfered(double d)
         {
             Part box = new Box(30, 20, 10);
-            return Kerf.Modeling.Operations.Chamfer(box, box.Edges().GroupBy(Kerf.Modeling.Axis.Z).Last(), d).Value;
+            return Kerf.Modeling.Operations.Chamfer(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), d).Value;
         }
 
         var (before, after) = (Chamfered(1), Chamfered(3));
@@ -284,7 +285,7 @@ public sealed class ElementTests
         // Its rim's lines (z = 5) and its floor's (z = 1): a rim line and the floor line under it face the same ways, 4 mm
         // apart, and the side they are on moved 5 or 3 mm; along the line between them, the place is still plainly the
         // rim's. ("Another like it is about as near" warned on both.)
-        static Part Pocketed(double l, double w) => ((Part)new Box(60, 40, 10)).Subtract(new Location(new Point3D(0, 0, 5)) * new Box(l, w, 8)).Value;
+        static Part Pocketed(double l, double w) => ((Part)new Box(60, 40, 10)).Subtract(Placement.At(new Point3D(0, 0, 5)) * new Box(l, w, 8)).Value;
         static int[] Pocket(Part p, double z, double l, double w) =>
             [.. TopLines(p, z).Where(i => Math.Abs(At(p.Edges()[i])[0]) <= l / 2 + 1e-3 && Math.Abs(At(p.Edges()[i])[1]) <= w / 2 + 1e-3)];
         var (before, after) = (Pocketed(20, 10), Pocketed(length, width));
@@ -406,7 +407,7 @@ public sealed class ElementTests
     {
         // A 100 × 60 plate 20 mm tall (z from -10 to 10) with a boss r10, 15 tall, standing on it; the plate made 60 mm tall
         // (z from -30 to 30), the boss still on its top. The plate's four top edges move up 20 mm with its top.
-        static Part Plate(double h) => ((Part)new Box(100, 60, h)).Add(new Location(new Point3D(0, 0, h / 2 + 7.5)) * new Cylinder(10, 15)).Value;
+        static Part Plate(double h) => ((Part)new Box(100, 60, h)).Add(Placement.At(new Point3D(0, 0, h / 2 + 7.5)) * new Cylinder(10, 15)).Value;
         var (before, after) = (Plate(20), Plate(60));
         Assert.Equal(4, TopLines(before, 10).Length);
         Quiet(Of(before, Selects.Edges, TopLines(before, 10)), Of(after, Selects.Edges, TopLines(after, 30)));
@@ -421,8 +422,8 @@ public sealed class ElementTests
     {
         var (before, after) = (Drilled(new Box(100, 50, 5), -50 + 30), Drilled(new Box(200, 50, 5), -100 + 30));
         Quiet(Of(before, Selects.Edges, [Rim(before, -20, 2.5)]), Of(after, Selects.Edges, [Rim(after, -70, 2.5)]));
-        Quiet(Of(before, Selects.Faces, [.. before.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeomType.Cylinder).Select(p => p.i)]),
-              Of(after, Selects.Faces, [.. after.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeomType.Cylinder).Select(p => p.i)]), "faces");
+        Quiet(Of(before, Selects.Faces, [.. before.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeometryKind == GeometryKind.Cylinder).Select(p => p.i)]),
+              Of(after, Selects.Faces, [.. after.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeometryKind == GeometryKind.Cylinder).Select(p => p.i)]), "faces");
     }
 
     [Theory]
@@ -456,22 +457,22 @@ public sealed class ElementTests
         // fillets' edges: the plate's four upright edges, and the boss's outer top rim. The plate made 12 mm tall, then
         // the boss 20 mm tall.
         static Part Bracket(double plate, double boss) =>
-            ((Part)new Box(80, 50, plate)).Add(new Location(new Point3D(0, 0, boss / 2)) * new Cylinder(13, boss)).Value.Subtract(new Cylinder(7, 60)).Value;
-        static int[] Uprights(Part p) => [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeomType == GeomType.Line && Size(x.e)[0] < 1e-6 && Size(x.e)[1] < 1e-6).Select(x => x.i)];
+            ((Part)new Box(80, 50, plate)).Add(Placement.At(new Point3D(0, 0, boss / 2)) * new Cylinder(13, boss)).Value.Subtract(new Cylinder(7, 60)).Value;
+        static int[] Uprights(Part p) => [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeometryKind == GeometryKind.Line && Size(x.e)[0] < 1e-6 && Size(x.e)[1] < 1e-6).Select(x => x.i)];
         var before = Bracket(8, 14);
         foreach (var after in new[] { Bracket(12, 14), Bracket(8, 20) })
         {
             Quiet(Of(before, Selects.Edges, Uprights(before)), Of(after, Selects.Edges, Uprights(after)));
-            var top = Extent.Of(after.Bounds()).Centre[2] + Extent.Of(after.Bounds()).Size[2] / 2;
+            var top = Extent.Of(after.Bounds().Value).Centre[2] + Extent.Of(after.Bounds().Value).Size[2] / 2;
             Quiet(Of(before, Selects.Edges, [Assert.Single(Circles(before, 0, 0, 14, 13))]), Of(after, Selects.Edges, [Assert.Single(Circles(after, 0, 0, top, 13))]));
         }
 
         // An L bracket: a 60 × 40 × 5 base (z from 0 to 5) and a wall 5 thick at its left end, 40 then 60 mm tall; the inside
         // corner's edge and the wall's two top edges remembered, as fillets take them. The corner stays, the top edges rise.
         static Part L(double wall) =>
-            (new Location(new Point3D(0, 0, 2.5)) * (Part)new Box(60, 40, 5)).Add(new Location(new Point3D(-27.5, 0, 5 + wall / 2)) * new Box(5, 40, wall)).Value;
+            (Placement.At(new Point3D(0, 0, 2.5)) * (Part)new Box(60, 40, 5)).Add(Placement.At(new Point3D(-27.5, 0, 5 + wall / 2)) * new Box(5, 40, wall)).Value;
         static int[] Chosen(Part p, double wall) =>
-            [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeomType == GeomType.Line && Size(x.e)[1] > 39 &&
+            [.. p.Edges().Select((e, i) => (e, i)).Where(x => x.e.GeometryKind == GeometryKind.Line && Size(x.e)[1] > 39 &&
                                                               (Near(At(x.e), -25, 0, 5) || Near(At(x.e), -25, 0, 5 + wall) || Near(At(x.e), -30, 0, 5 + wall))).Select(x => x.i)];
         Assert.Equal(3, Chosen(L(40), 40).Length);
         Quiet(Of(L(40), Selects.Edges, Chosen(L(40), 40)), Of(L(60), Selects.Edges, Chosen(L(60), 60)));
@@ -485,13 +486,13 @@ public sealed class ElementTests
         // and every pair of the same elements is quiet. A turn moves every place in millimetres and turns the box, so
         // neither of the first two frames gives them back; the quarter turn that carries the box's sizes onto the new
         // ones does, exactly.
-        Part plate = ((Part)new Box(60, 40, 8)).Subtract(new Location(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
+        Part plate = ((Part)new Box(60, 40, 8)).Subtract(Placement.At(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
         var changed = new (string What, Part Part)[]
         {
-            ("moved", new Location(new Point3D(30, -12, 40)) * plate),
-            ("turned about Z", plate.Rotate(Axis.Z, 90)),
-            ("turned about X", plate.Rotate(Axis.X, -90)),
-            ("turned about Y and moved", new Location(new Point3D(5, 5, 5)) * plate.Rotate(Axis.Y, 90)),
+            ("moved", Placement.At(new Point3D(30, -12, 40)) * plate),
+            ("turned about Z", plate.Rotated(Axis3D.ZAxis, Angle.FromDegrees(90))),
+            ("turned about X", plate.Rotated(Axis3D.XAxis, Angle.FromDegrees(-90))),
+            ("turned about Y and moved", Placement.At(new Point3D(5, 5, 5)) * plate.Rotated(Axis3D.YAxis, Angle.FromDegrees(90))),
         };
         foreach (var (what, after) in changed)
         {
@@ -533,7 +534,7 @@ public sealed class ElementTests
         }
 
         // Turned about X, "the top edges" are other edges of the part: a rule that now selects them warns, as it should.
-        var turned = plate.Rotate(Axis.X, -90);
+        var turned = plate.Rotated(Axis3D.XAxis, Angle.FromDegrees(-90));
         var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
         Warns(Expectation.Of(top.Edges(plate), plate), Expectation.Of(top.Edges(turned), turned));
     }
@@ -546,9 +547,9 @@ public sealed class ElementTests
         // centre) fits them all, and each carries a rim onto another. Any rim picked for any other warns (56 of 56), a top
         // rim for a bottom one among them; and so does each rim for itself, as which was meant can't be told (D6).
         Part plate = new Box(60, 60, 8);
-        plate = plate.Subtract(new[] { (-20.0, -20.0), (-20.0, 20.0), (20.0, -20.0), (20.0, 20.0) }.Select(p => (Part)(new Location(new Point3D(p.Item1, p.Item2, 0)) * new Cylinder(4, 20)))).Value;
-        var turned = plate.Rotate(Axis.X, 90);
-        var rims = plate.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeomType == GeomType.Circle).Select(p => p.i).ToArray();
+        plate = plate.Subtract(new[] { (-20.0, -20.0), (-20.0, 20.0), (20.0, -20.0), (20.0, 20.0) }.Select(p => (Part)(Placement.At(new Point3D(p.Item1, p.Item2, 0)) * new Cylinder(4, 20)))).Value;
+        var turned = plate.Rotated(Axis3D.XAxis, Angle.FromDegrees(90));
+        var rims = plate.Edges().Select((e, i) => (e, i)).Where(p => p.e.GeometryKind == GeometryKind.Circle).Select(p => p.i).ToArray();
         Assert.Equal(8, rims.Length);
         foreach (var i in rims)
         {
@@ -567,8 +568,8 @@ public sealed class ElementTests
     {
         // What the rule can't give back, said loudly: a turn of 30° moves every place, and turns the box into one of other
         // sizes, so no frame carries the old places onto the new.
-        Part plate = ((Part)new Box(60, 40, 8)).Subtract(new Location(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
-        var turned = plate.Rotate(Axis.Z, 30);
+        Part plate = ((Part)new Box(60, 40, 8)).Subtract(Placement.At(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
+        var turned = plate.Rotated(Axis3D.ZAxis, Angle.FromDegrees(30));
         var rim = Assert.Single(Circles(plate, 15, 5, 4));
         Warns(Of(plate, Selects.Edges, [rim]), Of(turned, Selects.Edges, [rim]));
     }
@@ -605,7 +606,7 @@ public sealed class ElementTests
         {
             "taller" => new Box(30, 20, 40),
             "wider" => new Box(30, 55, 10),
-            _ => new Location(new Point3D(40, -25, 7)) * new Box(30, 20, 10),
+            _ => Placement.At(new Point3D(40, -25, 7)) * new Box(30, 20, 10),
         };
 
         foreach (var of in new[] { Selects.Edges, Selects.Faces })
@@ -669,12 +670,52 @@ public sealed class ElementTests
     }
 
     [Fact]
+    public void A_face_that_changed_with_nothing_like_it_near_says_how_it_changed_not_that_another_is_as_near()
+    {
+        // The bracket's boss (the soak, 21 November 2026): a 26 mm boss 18 high on an 80 × 50 × 8 plate, a 14 mm bore
+        // through it. With the bore made 30 long, centred on the plate's bottom, it stops at z = 15, inside the boss: the
+        // boss's top, a ring, is now a disc. It warned that the disc "may not be the one … (another like it is about as
+        // near)", and no other face like it is anywhere near.
+        static Part Bracket(double bore)
+        {
+            var plate = Placement.At(new Point3D(0, 0, 4)) * (Part)new Box(80, 50, 8);
+            var boss = Placement.At(new Point3D(0, 0, 9)) * (Part)new Cylinder(13, 18);
+            return plate.Add(boss).Value.Subtract(new Cylinder(7, bore)).Value;
+        }
+
+        static int Top(Part p) => p.Faces().Select((f, i) => (f, i)).Where(x => x.f.GeometryKind == GeometryKind.Plane).MaxBy(x => Extent.Of(x.f.Bounds().Value).Centre[2]).i;
+        var (before, after) = (Bracket(60), Bracket(30));
+        var then = Of(before, Selects.Faces, [Top(before)]);
+        var difference = then.Differences(Of(after, Selects.Faces, [Top(after)]), "faces");
+        // The plate's top, through (13, 0, 8), faces the same way and lies along the line from the disc, so by the rule
+        // the disc isn't plainly the nearest; but it is 80 × 50, not 26 × 26, and half as far again, so it isn't said
+        // to be like it: what changed in the disc is.
+        Assert.Equal("This selector now selects the plane through (0, 0, 18) mm, which has changed since it was through (7, 0, 18) mm: its area is now " +
+                     "530.93 mm², where it was 376.99 mm², unlike when it was made.", difference);
+
+        // Where another like it is truly about as near, that is still said, naming it: a hole at x = 10 remembered, and
+        // now two, at 6 and 15, the one at 6 selected.
+        var (one, two) = (Drilled(new Box(100, 50, 5), 10), Drilled(new Box(100, 50, 5), 6, 15));
+        var near = Of(one, Selects.Edges, [Rim(one, 10, 2.5)]).Differences(Of(two, Selects.Edges, [Rim(two, 6, 2.5)]), "edges");
+        Assert.Equal("This selector now selects the circle through (3, 0, 2.5) mm, which may not be the one that was through (7, 0, 2.5) mm (another like " +
+                     "it, through (12, 0, 2.5) mm, is about as near), unlike when it was made.", near);
+
+        // A rival a little bigger is still like it (the review): r3 remembered at 10; now r3 at 7 and r3.5 at 14, the one
+        // at 7 selected. Its size is within a quarter of the remembered one's.
+        var bigger = ((Part)new Box(100, 50, 5)).Subtract(Placement.At(new Point3D(7, 0, 0)) * new Cylinder(3, 20)).Value
+            .Subtract(Placement.At(new Point3D(14, 0, 0)) * new Cylinder(3.5, 20)).Value;
+        var rival = Of(one, Selects.Edges, [Rim(one, 10, 2.5)]).Differences(Of(bigger, Selects.Edges, [Rim(bigger, 7, 2.5)]), "edges");
+        Assert.NotNull(rival);
+        Assert.Contains("is about as near)", rival);
+    }
+
+    [Fact]
     public void A_face_faces_one_way_and_a_seam_lies_on_one_face()
     {
         // A 60 × 40 × 8 plate (z from -4 to 4) with a hole r4 at (15, 5): its top face is remembered by the point of it
         // nearest the centre of its box (that centre itself), facing up; the hole's wall by the point nearest its box's
         // centre, facing the hole's axis; the wall's seam lies on that one face only, so it has one facing.
-        Part plate = ((Part)new Box(60, 40, 8)).Subtract(new Location(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
+        Part plate = ((Part)new Box(60, 40, 8)).Subtract(Placement.At(new Point3D(15, 5, 0)) * new Cylinder(4, 20)).Value;
         var faces = Expectation.Of(plate.Faces(), plate).Elements!;
         var topFace = Assert.Single(faces, f => f.Type == "plane" && f.Facing[0][2] == 1);
         Assert.Equal([0, 0, 4], topFace.At);
@@ -694,7 +735,7 @@ public sealed class ElementTests
     {
         // A 400 × 40 × 4 plate drilled with 130 holes r1, 3 mm apart from x = -193.5: the circles of their rims, 260 edges.
         var xs = Enumerable.Range(0, 130).Select(i => -193.5 + i * 3).ToArray();
-        var plate = ((Part)new Box(400, 40, 4)).Subtract(xs.Select(x => (Part)(new Location(new Point3D(x, 0, 0)) * new Cylinder(1, 20)))).Value;
+        var plate = ((Part)new Box(400, 40, 4)).Subtract(xs.Select(x => (Part)(Placement.At(new Point3D(x, 0, 0)) * new Cylinder(1, 20)))).Value;
         var circles = SelectorSteps.Parse(".Where(GeomType.Circle)");
         var then = Expectation.Of(circles.Edges(plate), plate);
         Assert.Equal(260, then.Count);

@@ -2,6 +2,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Selection;
 
@@ -74,16 +75,133 @@ public static class SelectorSearch
         return found;
     }
 
+    /// <summary>
+    /// The one rule that selects exactly the picks by what the shape's own operation made (D5's made-by step, F14), or
+    /// null: that alone, where the picks are all it made; else that narrowed by one more step, the first that tells them
+    /// apart, in the order a maker would look for one (a kind; parallel to X, Y or Z; a group along Z, X or Y, the first
+    /// and the last before any between); proved by applying it. None where the shape has no record, where what it made is
+    /// everything of the kind (a primitive: "all" says it more simply), or where a pick is something it didn't make. The
+    /// step names <see cref="ThisShape"/>, which <see cref="SelectorSteps.Bound"/> makes the node the selector is of.
+    /// <para>
+    /// Only the caller knows whether the shape's record answers for its node (a Move's result carries the record of what
+    /// it moved; a loop's, its last pass's): it asks <see cref="SwarfSteps.Problem"/> first. It costs one reading of the
+    /// record, and a few list steps over what was made where the picks are some of it.
+    /// </para>
+    /// </summary>
+    public static SelectorSteps? MadeBy(ModelShape part, Selects of, IEnumerable<int> picked)
+    {
+        if (part.History is null)
+        {
+            return null;
+        }
+
+        var all = All(part, of);
+        var target = picked.Distinct().Order().ToArray();
+        var made = SwarfSteps.Made(part, of);
+        if (target.Length == 0 || made.Count < target.Length || made.Count >= all.Count)
+        {
+            return null;
+        }
+
+        int[] Numbers(IEnumerable<Shape> shapes) => [.. shapes.Select(s => IndexOf(all, s)).Where(i => i >= 0).Distinct().Order()];
+        var numbers = Numbers(made);
+        var by = new MadeByStep(ThisShape);
+        if (numbers.SequenceEqual(target))
+        {
+            return Checked(SelectorSteps.Of([by]));
+        }
+
+        if (!target.All(t => Array.BinarySearch(numbers, t) >= 0))
+        {
+            return null; // a pick of something it didn't make costs no more than reading the record
+        }
+
+        // Narrowed by one step, worked out on what was made alone: cheap, and the same as the rule applied whole.
+        foreach (var step in Narrowings(made, of))
+        {
+            try
+            {
+                var narrowed = step switch
+                {
+                    TypeStep t => made.Where(t.Is),
+                    ParallelStep p => made.ParallelTo(((Values.AxisValue)((Literal)p.To).Value).Axis),
+                    GroupStep { Along: Literal { Value: Values.AxisValue axis }, Index: { } index } => Group(made, axis.Axis, index),
+                    _ => [],
+                };
+                if (Numbers(narrowed).SequenceEqual(target) && Checked(SelectorSteps.Of([by, step])) is { } rule)
+                {
+                    return rule;
+                }
+            }
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException, out var threw))
+            {
+                // A step Kerf can't apply to these is no candidate; a bug in Kerf ends the search, as Kerf's (C10).
+                KerfFaults.Caught(e, threw, $"the step .{step.Text}, to find a selector for the picks");
+            }
+        }
+
+        return null;
+
+        // Proved as every suggestion is, applied whole to the shape in Swarf's numbering (C17).
+        SelectorSteps? Checked(SelectorSteps rule) => Proved(part, of, rule, all, target) ? rule : null;
+    }
+
+    // The steps tried after made-by, in the order a maker looks for one: a kind; for edges, parallel to an axis (the
+    // upright ones), then a group along an axis, the first and the last before any between; for faces the groups (the
+    // top) before parallel.
+    private static IEnumerable<SelectorStep> Narrowings(ShapeList<Shape> made, Selects of)
+    {
+        foreach (var type in made.Select(TypeOf).OfType<GeometryKind>().Distinct().Order())
+        {
+            yield return new TypeStep(type);
+        }
+
+        string[] axes = ["Z", "X", "Y"];
+        var parallel = axes.Select(axis => (SelectorStep)new ParallelStep(SelectorStep.Axis(axis)));
+        var ends = axes.SelectMany(axis => new[] { GroupStep.AlongAxis(SelectorStep.Axis(axis), -1), GroupStep.AlongAxis(SelectorStep.Axis(axis), 0) });
+        foreach (var step in of == Selects.Edges ? parallel.Concat(ends) : ends.Concat(parallel))
+        {
+            yield return step;
+        }
+
+        foreach (var axis in axes)
+        {
+            int groups;
+            try
+            {
+                groups = made.GroupBy(Values.AxisValue.Named(axis)!.Axis).Count;
+            }
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException, out var threw))
+            {
+                KerfFaults.Caught(e, threw, "the picks' groups along an axis, to find a selector for them");
+                continue;
+            }
+
+            for (var g = 1; g < groups - 1; g++)
+            {
+                yield return GroupStep.AlongAxis(SelectorStep.Axis(axis), g);
+            }
+        }
+    }
+
+    private static ShapeList<Shape> Group(ShapeList<Shape> shapes, Axis3D axis, int take)
+    {
+        var groups = shapes.GroupBy(axis);
+        var at = take < 0 ? groups.Count + take : take;
+        return at >= 0 && at < groups.Count ? groups[at] : [];
+    }
+
     // Kerf's own selectors for the picks, as Swarf's steps; one Swarf can't write is passed over.
     private static IEnumerable<SelectorSteps> Kerfs(ModelShape part, ShapeList<Shape> all, int[] target, int count, int maxSteps)
     {
         IReadOnlyList<Kerf.Modeling.Selector> found;
         try
         {
-            found = Kerf.Modeling.Selector.For(part.AsShape(), target.Select(i => all[i]), count, maxSteps);
+            found = Kerf.Modeling.Selector.For(part.Shape, target.Select(i => all[i]), count, maxSteps);
         }
-        catch (ArgumentException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is ArgumentException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "Kerf's own selectors for the picks");
             yield break;
         }
 
@@ -111,13 +229,14 @@ public static class SelectorSearch
                 {
                     edges = loop switch
                     {
-                        EdgeLoop.Outer => face.OuterWire().Edges(),
+                        EdgeLoop.Outer => face.OuterWire().Value.Edges(),
                         EdgeLoop.Holes => face.InnerWires().SelectMany(w => w.Edges()),
                         _ => face.Edges(),
                     };
                 }
-                catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+                catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
                 {
+                    KerfFaults.Caught(e, threw, "a face's edges, to find a selector for the picks");
                     continue;
                 }
 
@@ -128,7 +247,7 @@ public static class SelectorSearch
                 }
 
                 // The face's own rule: a selector of faces of the same shape, which the node it is written in binds.
-                foreach (var rule in Kerfs(part, faces.Upcast(), [f], 1, maxSteps))
+                foreach (var rule in Kerfs(part, faces.AsShapes(), [f], 1, maxSteps))
                 {
                     yield return SelectorSteps.Of([new OfStep(new Selector(Selects.Faces, ThisShape, rule, null), loop)]);
                 }
@@ -167,11 +286,13 @@ public static class SelectorSearch
     {
         try
         {
-            var b = shape.Bounds();
-            return new Point3D((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2);
+            return Boxes.Of(shape).Known?.Center; // an unknown box (C32) has no centre: no "nearest" rule, the others still offered
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
+            // Kerf refusing the box (an approximation it wouldn't keep, say) is no centre either; a bug in Kerf is said as
+            // Kerf's, never passed over as no centre (C10).
+            KerfFaults.Caught(e, threw, "a pick's box, to find the nearest");
             return null;
         }
     }
@@ -194,7 +315,7 @@ public static class SelectorSearch
     {
         all ??= All(part, of);
         steps = steps.On(part);
-        var selection = of == Selects.Edges ? steps.Edges(part).Upcast() : steps.Faces(part).Upcast();
+        var selection = of == Selects.Edges ? steps.Edges(part).AsShapes() : steps.Faces(part).AsShapes();
         return [.. selection.Select(s => IndexOf(all, s)).Where(i => i >= 0).Distinct().Order()];
     }
 
@@ -225,15 +346,15 @@ public static class SelectorSearch
         return [.. result];
     }
 
-    private static bool Alike(ShapeList<Shape> all, int a, int b, GeomType? type, Lazy<int[]?> radius, Lazy<int[]?> size)
+    private static bool Alike(ShapeList<Shape> all, int a, int b, GeometryKind? type, Lazy<int[]?> radius, Lazy<int[]?> size)
     {
         switch (type)
         {
-            case GeomType.Line when Direction(all[a]) is { } da && Direction(all[b]) is { } db:
+            case GeometryKind.Line when Direction(all[a]) is { } da && Direction(all[b]) is { } db:
                 return Parallel(da, db);
-            case GeomType.Plane when Normal(all[a]) is { } na && Normal(all[b]) is { } nb:
+            case GeometryKind.Plane when Normal(all[a]) is { } na && Normal(all[b]) is { } nb:
                 return Parallel(na, nb);
-            case GeomType.Circle or GeomType.Cylinder or GeomType.Sphere or GeomType.Torus when radius.Value is { } r:
+            case GeometryKind.Circle or GeometryKind.Cylinder or GeometryKind.Sphere or GeometryKind.Torus when radius.Value is { } r:
                 return r[a] == r[b];
             default:
                 return size.Value is { } m && m[a] == m[b];
@@ -263,20 +384,22 @@ public static class SelectorSearch
             var length = Math.Sqrt(n.X * n.X + n.Y * n.Y + n.Z * n.Z);
             return length > 1e-12 ? new Vector3D(n.X / length, n.Y / length, n.Z / length) : null;
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "a face's normal, to find a selector for the picks");
             return null;
         }
     }
 
-    private static GeomType? TypeOf(Shape s)
+    private static GeometryKind? TypeOf(Shape s)
     {
         try
         {
-            return s.GeomType;
+            return s.GeometryKind;
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "a pick's kind of geometry, to find a selector for the picks");
             return null;
         }
     }
@@ -305,13 +428,14 @@ public static class SelectorSearch
 
             return key.All(k => k >= 0) ? key : null;
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or NotImplementedException, out var threw))
         {
+            KerfFaults.Caught(e, threw, "the picks' groups, to find a selector for them");
             return null;
         }
     }
 
-    private static ShapeList<Shape> All(ModelShape part, Selects of) => of == Selects.Edges ? part.Edges().Upcast() : part.Faces().Upcast();
+    private static ShapeList<Shape> All(ModelShape part, Selects of) => of == Selects.Edges ? part.Edges().AsShapes() : part.Faces().AsShapes();
 
     private static int IndexOf(ShapeList<Shape> all, Shape s)
     {

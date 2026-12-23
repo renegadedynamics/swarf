@@ -1,3 +1,4 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
@@ -6,6 +7,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -46,12 +48,12 @@ public sealed class ShapingTests
         var t = Math.Tan(5 * Math.PI / 180);
         var narrowing = PartOf(await Last(box, DraftNode(box, 5)));
         Assert.Equal(4000 + 4 * t * t * 250 / 3, narrowing.Volume, 6);
-        Assert.Equal(10 + 5 * t, narrowing.Shape.Bounds().Max.X, 6); // the bottom is widest
-        var top = narrowing.Faces().GroupBy(Axis.Z).Last().First();
-        Assert.Equal(10 - 5 * t, top.Bounds().Max.X, 6);
+        Assert.Equal(10 + 5 * t, narrowing.Shape.Bounds().Value.Maximum.X, 6); // the bottom is widest
+        var top = narrowing.Faces().GroupBy(Axis3D.ZAxis).Last().First();
+        Assert.Equal(10 - 5 * t, top.Bounds().Value.Maximum.X, 6);
 
         var widening = PartOf(await Last(box, DraftNode(box, -5)));
-        Assert.Equal(10 + 5 * t, widening.Faces().GroupBy(Axis.Z).Last().First().Bounds().Max.X, 6);
+        Assert.Equal(10 + 5 * t, widening.Faces().GroupBy(Axis3D.ZAxis).Last().First().Bounds().Value.Maximum.X, 6);
     }
 
     [Fact]
@@ -63,9 +65,12 @@ public sealed class ShapingTests
         Assert.Equal("modeling.draft-failed", Assert.IsType<ErrorValue>(await Last(box, DraftNode(box, 5, ".GroupBy(Axis.Z).Last()"))).Code);
         var ball = Node("part.sphere", ("diameter", Mm(10)));
         var round = await Last(ball, DraftNode(ball, 5, ""));
+        // Kerf's failure since 0.10.0 (it threw with no code), naming the face, said in Swarf's words.
         var refused = Assert.IsType<ErrorValue>(round);
-        Assert.Equal("Those faces can't be drafted.", refused.Message);
-        Assert.StartsWith("Draft not supported on face(s) with geometry: SPHERE", refused.Detail); // Kerf's words, as the detail
+        Assert.Equal("modeling.draft-failed", refused.Code);
+        Assert.Equal("The draft can't tilt its face (face 0) by 5°.", refused.Message);
+        Assert.StartsWith("Draft only flat faces and the sides of cylinders and cones", refused.Try);
+        Assert.Contains("Sphere", refused.Detail); // Kerf's words, as the detail
     }
 
     [Fact]
@@ -74,9 +79,9 @@ public sealed class ShapingTests
         var circle = Disc(5);
         var outwards = PartOf(await Last(circle, ThickenNode(Up, 3)));
         Assert.Equal(75 * Math.PI, outwards.Volume, 6);
-        Assert.Equal((0, 3), (outwards.Shape.Bounds().Min.Z, outwards.Shape.Bounds().Max.Z));
+        Assert.Equal((0, 3), (outwards.Shape.Bounds().Value.Minimum.Z, outwards.Shape.Bounds().Value.Maximum.Z));
         var inwards = PartOf(await Last(circle, ThickenNode(Up, 3, "in")));
-        Assert.Equal((-3, 0), (inwards.Shape.Bounds().Min.Z, inwards.Shape.Bounds().Max.Z));
+        Assert.Equal((-3, 0), (inwards.Shape.Bounds().Value.Minimum.Z, inwards.Shape.Bounds().Value.Maximum.Z));
         var both = PartOf(await Last(circle, ThickenNode(Up, 3, "each-side")));
         Assert.Equal(150 * Math.PI, both.Volume, 6); // the thickness each way
     }
@@ -96,6 +101,42 @@ public sealed class ShapingTests
     }
 
     [Fact]
+    public async Task A_cones_side_thickened_across_its_tip_is_the_thick_cone_and_past_its_rim_is_refused_saying_how_far()
+    {
+        // Swarf's request 68, answered in Kerf 0.10.0-offline.21 (its decisions 6801 and 6804). The side of a cone that comes
+        // to a point, thickened outwards, was a "solid" whose faces reached the whole space (about 3.7e102 mm³), with no
+        // word from Kerf; Swarf said only that it couldn't bound it. It is now the thick cone, its outer cone carried on to
+        // its own sharp tip, bounded, and nothing said. Inwards it was refused; it is now the cone carried down its axis by
+        // the thickness over the sine of its half-angle.
+        var cone = Node("part.cone", ("diameter", Mm(20)), ("tip", Mm(0)), ("height", Mm(20)));
+        var side = FacesOf(cone, ".Where(GeomType.Cone)");
+        var outwards = await Last(cone, ThickenNode(side, 2));
+        Assert.DoesNotContain(outwards.Warnings, w => w.Code == Boxes.Code);
+        var part = PartOf(outwards);
+        Assert.Equal(1671.27663, part.Volume, 4);
+        foreach (var figure in new[] { Volumes.Of(part), Volumes.AreaOf(part) })
+        {
+            Assert.False(figure.Unbounded);
+        }
+
+        Assert.Equal(1168.6218053, PartOf(await Last(cone, ThickenNode(side, 2, "in"))).Volume, 6);
+
+        // Past where its wide end's rim reaches the axis (its radius over the cosine of its half-angle, 10 / cos 26.57° =
+        // 11.1803 mm), Kerf refuses it with how far it can go as a bound: said as what can't fit, never as what does.
+        var past = Assert.IsType<ErrorValue>(await Last(cone, ThickenNode(side, 12, "in")));
+        Assert.Contains("offset.too-large", past.KerfCodes);
+        Assert.Equal("The face couldn't be thickened by 12 mm: face 0 can't be thickened towards the centre it curves about by 11.181 mm or more.", past.Message);
+        const string Sampled = " If a free-form face still fails, thicken by less again: Kerf finds its bound from points it samples, and it may bend more sharply between them.";
+        Assert.Equal("Thicken by 11.1 mm or less, or the other way." + Sampled, past.Try);
+
+        // Each side (the review of kerf/offline-21, N1), there is no other way to thicken: it says one way only, away from the
+        // centre. Kerf's bound is the same, as the inward half is the one that can't fit.
+        var each = Assert.IsType<ErrorValue>(await Last(cone, ThickenNode(side, 12, BuiltIn.EachSide)));
+        Assert.Contains("offset.too-large", each.KerfCodes);
+        Assert.Equal("Thicken by 11.1 mm or less on each side, or thicken it one way only, away from the centre it curves about." + Sampled, each.Try);
+    }
+
+    [Fact]
     public async Task A_split_keeps_the_top_the_bottom_or_both_as_two_solids()
     {
         var box = Box(20, 20, 10);
@@ -107,7 +148,7 @@ public sealed class ShapingTests
 
         // XZ faces -Y (as build123d's): its top is the side with y < 0.
         var front = PartOf(await Last(box, SplitNode(0, "top", "xz")));
-        Assert.Equal(0, front.Shape.Bounds().Max.Y, 6);
+        Assert.Equal(0, front.Shape.Bounds().Value.Maximum.Y, 6);
     }
 
     [Fact]

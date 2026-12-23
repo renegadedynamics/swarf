@@ -23,7 +23,7 @@ public sealed class ClipboardUiTests
 {
     private static async Task<(Window Window, MainView View)> Failing()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -73,7 +73,7 @@ public sealed class ClipboardUiTests
         text.BringIntoView();
         Layout(window);
         var y = Math.Min(text.Bounds.Height / 2, 6);
-        var from = text.TranslatePoint(new Point(1, y), window)!.Value;
+        var from = Pointing.On(window, text, new Point(1, y), "the text to drag across");
         var to = text.TranslatePoint(new Point(text.Bounds.Width - 1, y), window)!.Value;
         window.MouseDown(from, MouseButton.Left);
         window.MouseMove(to, RawInputModifiers.LeftMouseButton);

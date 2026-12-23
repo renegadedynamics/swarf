@@ -1,0 +1,97 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "screws": {
+      "M3": {
+        "clearance": {
+          "number": 3.5,
+          "unit": "mm"
+        },
+        "tap": {
+          "number": 2.5,
+          "unit": "mm"
+        },
+        "counterbore": {
+          "number": 6.5,
+          "unit": "mm"
+        },
+        "counterbore-depth": {
+          "number": 3.4,
+          "unit": "mm"
+        },
+        "countersink": {
+          "number": 6.72,
+          "unit": "mm"
+        },
+        "countersink-angle": {
+          "number": 90,
+          "unit": "deg"
+        },
+        "source": "ISO 273 medium, opened 0.1 mm for my printer"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "8ifpktpcqw",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "iqyk659tf4",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 8,
+              "unit": "mm"
+            }
+          }
+        },
+        "target": {
+          "node": "8ifpktpcqw"
+        }
+      }
+    }
+  ]
+}

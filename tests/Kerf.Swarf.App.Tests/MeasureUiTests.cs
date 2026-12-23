@@ -7,6 +7,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.App.Views;
 using Kerf.Swarf.Core.Graphs;
@@ -15,6 +16,7 @@ using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Xunit;
+using Dimension = Kerf.Swarf.Core.Values.Dimension;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -24,11 +26,12 @@ namespace Kerf.Swarf.App.Tests;
 /// measured again when the model changes, and saying so plainly when what it measured has gone. Measuring changes no
 /// node, selector or pick, and nothing of it is saved.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(22, "Measurements made and pinned through the view: 1 min 15 s to 2 min 30 s in all, up to 22 s a case (24 November 2026).")]
 public sealed class MeasureUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -182,8 +185,9 @@ public sealed class MeasureUiTests
         var mark = Assert.Single(view.Model.Session.Measures);
         Assert.Equal("25 mm", mark.Label);
         Assert.Equal(25, System.Numerics.Vector3.Distance(mark.Lines[0].From, mark.Lines[0].To), 4);
-        // Not part of the scene: the model alone is in it, and its bounds are the model's.
-        Assert.Single(view.Model.Session.Scene.Items);
+        // Not part of the scene: the model alone is in it (beside the pattern's direction, drawn ghosted within the model's
+        // box while the pattern is selected), and its bounds are the model's.
+        Assert.Single(view.Model.Session.Scene.Items, i => !i.Id.EndsWith("/guide", StringComparison.Ordinal));
         Assert.Equal(60, view.Model.Session.Scene.Bounds.Max.X - view.Model.Session.Scene.Bounds.Min.X, 3);
     }
 
@@ -327,7 +331,7 @@ public sealed class MeasureUiTests
         var m = Assert.IsType<Measurement>(view.Model.Measures.Current);
         Assert.StartsWith("Size of ", m.Title, StringComparison.Ordinal);
         Assert.Equal(["Size", "Volume", "Area", "From"], m.Readings.Select(r => r.Label));
-        var bounds = Shown.For(view.Store.State)!.Shape.Shape.Bounds();
+        var bounds = Shown.For(view.Store.State)!.Shape.Shape.Bounds().Value;
         Assert.Equal(Measuring.Length(Settings.Default, bounds.Size.X), m.Readings[0].Figures[0].Text);
         Assert.Contains(m.Headline, Find<TextBlock>(view, "ViewStatus").Text, StringComparison.Ordinal);
         Assert.True(Find<MeasurePanel>(view, "Measure").IsVisible);
@@ -361,7 +365,7 @@ public sealed class MeasureUiTests
             await gate.Task.WaitAsync(token).ConfigureAwait(false);
             return await Task.Run(work, token).ConfigureAwait(false);
         };
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a), evaluator: new Core.Evaluation.Evaluator(scheduler: held)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post(), evaluator: new Core.Evaluation.Evaluator(scheduler: held)), new FakeFiles());
         new Window { Width = 1440, Height = 900, Content = view }.Show();
         await DocScenes.Measure(view, "measure-pinned");
         await Settle(view);
@@ -392,7 +396,7 @@ public sealed class MeasureUiTests
         if (view.Model.Measures.Current is { Readings.Count: > 0 } current)
         {
             Assert.DoesNotContain("drilled", current.Title, StringComparison.Ordinal);
-            Assert.Contains("being worked out", current.Note, StringComparison.Ordinal);
+            Assert.Contains("being worked out", current.Note?.ToString(), StringComparison.Ordinal);
         }
 
         gate.SetResult();
@@ -632,7 +636,7 @@ public sealed class MeasureUiTests
     }
 
     [AvaloniaFact]
-    public async Task With_nothing_picked_M_and_the_panel_pin_the_node_s_size_which_follows_the_node()
+    public async Task With_nothing_picked_I_and_the_panel_pin_the_node_s_size_which_follows_the_node()
     {
         var (window, view) = Open();
         await DocScenes.Measure(view, "measure-holes");
@@ -647,7 +651,7 @@ public sealed class MeasureUiTests
         Assert.True(pin.IsOverall);
         Assert.Equal("60 × 30 × 10 mm", pin.Measured.Headline);
         view.Model.Measures.Clear();
-        window.KeyPress(Key.M, RawInputModifiers.None, PhysicalKey.M, "m");
+        window.KeyPress(Key.I, RawInputModifiers.None, PhysicalKey.I, "i");
         await Settle(view);
         pin = Assert.Single(view.Model.Measures.Pinned);
         Assert.Equal("60 × 30 × 10 mm", pin.Measured.Headline);
@@ -757,12 +761,12 @@ public sealed class MeasureUiTests
     }
 
     [AvaloniaFact]
-    public async Task M_keeps_and_Shift_M_clears_and_the_palette_has_both()
+    public async Task I_keeps_and_Shift_M_clears_and_the_palette_has_both()
     {
         var (window, view) = Open();
         await DocScenes.Measure(view, "measure-holes");
         await Settle(view);
-        window.KeyPress(Key.M, RawInputModifiers.None, PhysicalKey.M, "m");
+        window.KeyPress(Key.I, RawInputModifiers.None, PhysicalKey.I, "i"); // the common core's (it was M)
         await Settle(view);
         Assert.Single(view.Model.Measures.Pinned);
         window.KeyPress(Key.M, RawInputModifiers.Shift, PhysicalKey.M, "M");
@@ -770,7 +774,7 @@ public sealed class MeasureUiTests
         Assert.Empty(view.Model.Measures.Pinned);
 
         var commands = view.PaletteCommands();
-        Assert.Equal("M", commands.Single(c => c.Title == "Pin the measurement").Shortcut);
+        Assert.Equal("I", commands.Single(c => c.Title == "Pin the measurement").Shortcut);
         Assert.Equal("Shift+M", commands.Single(c => c.Title == "Clear the pinned measurements").Shortcut);
     }
 
@@ -792,13 +796,13 @@ public sealed class MeasureUiTests
         view.Store.Dispatch(s => Commands.View(s, v => v with { Exploded = (list, 1f) }));
         await Settle(view);
         var shape = Shown.ShapeOf(view.Store.State.ResultOf(block.Id))!;
-        int Facing(double z) => shape.Faces().Select((f, i) => (f, i)).First(p => p.f.GeomType == GeomType.Plane && Math.Abs(p.f.NormalAt().Z - z) < 1e-9).i;
+        int Facing(double z) => shape.Faces().Select((f, i) => (f, i)).First(p => p.f.GeometryKind == GeometryKind.Plane && Math.Abs(p.f.NormalAt().Z - z) < 1e-9).i;
         view.Store.Dispatch(s => Commands.Pick(s, new HashSet<ElementRef> { new(block.Id.Value, ElementKind.Face, Facing(1)), new(block.Id.Value, ElementKind.Face, Facing(-1)) }));
         await Settle(view);
 
         var m = view.Model.Measures.Current!;
         Assert.Equal("20 mm", m.Readings[0].Figures[0].Text); // the model's, not stretched by exploding
-        Assert.Contains("Exploded", m.Note, StringComparison.Ordinal);
+        Assert.Contains("Exploded", m.Note?.ToString(), StringComparison.Ordinal);
         var offset = view.Model.Session.Scene.OffsetOf(block.Id.Value);
         Assert.NotEqual(System.Numerics.Vector3.Zero, offset);
         var mark = Assert.Single(view.Model.Session.Measures);

@@ -96,6 +96,20 @@ public sealed record NodeReference(NodeId Node) : Argument;
 public sealed record Call(string Operation, int Version, ISchematiqDictionary<string, Argument> Arguments) : Argument;
 
 /// <summary>
+/// Several arguments where a parameter takes several things by reference, in order: a sketch's pattern or offset names
+/// the geometry it copies so (C20, 22 November 2026, <c>{"list": [{"node": …}, {"path": …}]}</c> in the file). Each item
+/// is a reference like any other, so everything that follows references (what uses what, a rename, a move, a delete,
+/// a copy) reaches it through <c>Nested</c>, as it reaches a call's operands.
+/// </summary>
+public sealed record ArgumentList(ISchematiqList<Argument> Items) : Argument
+{
+    // By value: two lists are the same when they hold the same items in the same order.
+    public bool Equals(ArgumentList? other) => other is not null && Items.SequenceEqual(other.Items);
+
+    public override int GetHashCode() => Items.Aggregate(17, HashCode.Combine);
+}
+
+/// <summary>
 /// A selector (C14; D4 of docs/format-4.md): the rule that picks edges or faces of a shape, written into an argument.
 /// It says what it selects, the shape it selects <b>of</b>, its steps, and what it selected when it was made. What it
 /// gives when worked out is a <i>selection</i> (<see cref="Values.EdgesValue"/>, <see cref="Values.FacesValue"/>), which
@@ -119,17 +133,20 @@ public sealed record Selector : Argument
     private readonly Argument _of;
     private readonly SelectorSteps? _steps;
     private readonly Expectation? _expect;
+    private readonly CaseMap _cases;
 
     /// <param name="selects">Edges or faces.</param>
     /// <param name="of">The shape it selects of.</param>
     /// <param name="steps">Its rule; null where none is chosen yet.</param>
     /// <param name="expect">What it selected when it was made; null where that isn't recorded.</param>
-    public Selector(Selects selects, Argument of, SelectorSteps? steps, Expectation? expect) =>
-        (Selects, _of, _steps, _expect) = (selects, of, steps, expect);
+    /// <param name="cases">Inside a loop's or a function's body, what it selected for each instance there, by way
+    /// (C14); empty, or left out, anywhere else.</param>
+    public Selector(Selects selects, Argument of, SelectorSteps? steps, Expectation? expect, CaseMap? cases = null) =>
+        (Selects, _of, _steps, _expect, _cases) = (selects, of, steps, expect, cases ?? CaseMap.Empty);
 
     // The same selector with its references followed: its debt kept.
-    private Selector(Selector original, Argument of, SelectorSteps? steps, Expectation? expect) : base(original) =>
-        (Selects, _of, _steps, _expect, Owed) = (original.Selects, of, steps, expect, original.Owed);
+    private Selector(Selector original, Argument of, SelectorSteps? steps, Expectation? expect, CaseMap cases) : base(original) =>
+        (Selects, _of, _steps, _expect, _cases, Owed) = (original.Selects, of, steps, expect, cases, original.Owed);
 
     /// <summary>Edges or faces.</summary>
     public Selects Selects { get; }
@@ -163,6 +180,18 @@ public sealed record Selector : Argument
         init => (_expect, Owed) = (value, new Owed());
     }
 
+    /// <summary>
+    /// Inside a loop's or a function's body: what it selected for each instance of that body, by its way (C14, the
+    /// owner's decision of 3 December 2026; <see cref="Ways"/>): each pass and each call is checked against its own.
+    /// There, <see cref="Expect"/> is unset. Set with <c>with</c>, it is another memory chosen, and so another selector,
+    /// owed anew; a fill goes through <see cref="PaidFor"/>, which keeps the debt.
+    /// </summary>
+    public CaseMap Cases
+    {
+        get => _cases;
+        init => (_cases, Owed) = (value, new Owed());
+    }
+
     /// <summary>The identity of what this selector is owed while it remembers nothing (see the type's summary).</summary>
     public Owed Owed { get; private init; } = new();
 
@@ -186,22 +215,37 @@ public sealed record Selector : Argument
     {
         var of = map(_of);
         var steps = _steps?.With(map, takingPlace);
-        return ReferenceEquals(of, _of) && ReferenceEquals(steps, _steps) ? this : new Selector(this, of, steps, _expect);
+        return ReferenceEquals(of, _of) && ReferenceEquals(steps, _steps) ? this : new Selector(this, of, steps, _expect, _cases);
     }
 
     /// <summary>This selector given what it is owed: what it remembers set, and nothing else changed.</summary>
-    public Selector Paid(Expectation expect) => new(this, _of, _steps, expect);
+    public Selector Paid(Expectation expect) => new(this, _of, _steps, expect, _cases);
+
+    /// <summary>This selector given what it is owed for instances of its body, by way: its cases set, nothing else
+    /// changed, the debt kept (a fill, or what Remember stores there).</summary>
+    public Selector PaidFor(IEnumerable<KeyValuePair<string, CaseEntry>> entries) =>
+        _cases.WithMany(entries) is var cases && ReferenceEquals(cases, _cases) ? this : new(this, _of, _steps, _expect, cases);
+
+    /// <summary>This selector with its cases rewritten (a way moved, a copy's ways, an instance gone), the debt kept; the
+    /// same selector if nothing changes.</summary>
+    public Selector WithCases(CaseMap cases) => ReferenceEquals(cases, _cases) ? this : new(this, _of, _steps, _expect, cases);
+
+    /// <summary>This selector with what it remembers outside any body set or cleared, and its cases set, the debt kept:
+    /// what a move into or out of a loop or a body makes of the same selector.</summary>
+    public Selector Moved(Expectation? expect, CaseMap cases) =>
+        Equals(expect, _expect) && ReferenceEquals(cases, _cases) ? this : new(this, _of, _steps, expect, cases);
 
     // What it is owed is not part of what it is.
     public bool Equals(Selector? other) =>
-        other is not null && Selects == other.Selects && Operations.Literals.Same(_of, other._of) && Equals(_steps, other._steps) && Equals(_expect, other._expect);
+        other is not null && Selects == other.Selects && Operations.Literals.Same(_of, other._of) && Equals(_steps, other._steps) && Equals(_expect, other._expect) &&
+        _cases.Equals(other._cases);
 
-    public override int GetHashCode() => HashCode.Combine(Selects, _of is Call ? 0 : _of.GetHashCode(), _steps, _expect);
+    public override int GetHashCode() => HashCode.Combine(Selects, _of is Call ? 0 : _of.GetHashCode(), _steps, _expect, _cases);
 
     protected override bool PrintMembers(System.Text.StringBuilder builder)
     {
         builder.Append("Selects = ").Append(Selects).Append(", Of = ").Append(_of).Append(", Steps = ").Append(_steps?.ToString() ?? "unset")
-            .Append(", Expect = ").Append(_expect?.ToString() ?? "unset");
+            .Append(", Expect = ").Append(_expect?.ToString() ?? "unset").Append(", Cases = ").Append(_cases);
         return true;
     }
 }
@@ -217,19 +261,79 @@ public sealed record LoopVariable(NodeId Loop) : Argument;
 public sealed record Input(string Name) : Argument;
 
 /// <summary>
-/// A part of a sketch's own frame, named from inside the sketch (D11 of docs/format-4.md): its origin, the point (0, 0) on
-/// its plane, which every sketch has and no node is. Written <c>{"sketch": "origin"}</c> in the file, and <c>origin</c> in
-/// the sketch's text form. It isn't a reference to a node, so nothing that follows references (what uses what, a delete,
-/// a step taking another's place, a copy) sees it: a sketch holding a circle to its origin doesn't use itself, and a
-/// copy carries it as it is. The form leaves room for the sketch's own X and Y axes, which aren't built.
+/// A part of a sketch's own frame (D11 and D10 of docs/format-4.md). <b>Its origin</b>, the point (0, 0) on its plane,
+/// which every sketch has and no node is, named from inside the sketch by its geometry, constraints and dimensions:
+/// <c>{"sketch": "origin"}</c> in the file, <c>origin</c> in the sketch's text form. <b>Its own axes</b>, its vertical
+/// (the plane's Y through its origin, <c>{"sketch": "y"}</c>) and its horizontal (the plane's X, <c>{"sketch": "x"}</c>),
+/// named by an axis of an operation that takes a sketch (a Revolve's Axis, <see cref="Operations.Parameter.SketchAxesOf"/>):
+/// the axes of the plane of the sketch that node takes, worked out when it runs, so they follow the sketch if its plane
+/// changes. None is a reference to a node, so nothing that follows references (what uses what, a delete, a step taking
+/// another's place, a copy) sees one: a sketch holding a circle to its origin doesn't use itself, and a copy carries it as
+/// it is.
 /// </summary>
 public sealed record SketchFrame(string Part) : Argument
 {
     /// <summary>What the origin is called, in the file and in the text form.</summary>
     public const string OriginName = "origin";
 
+    /// <summary>What the sketch's vertical, its plane's Y, is called in the file.</summary>
+    public const string VerticalName = "y";
+
+    /// <summary>What the sketch's horizontal, its plane's X, is called in the file.</summary>
+    public const string HorizontalName = "x";
+
     /// <summary>The sketch's origin.</summary>
     public static SketchFrame Origin { get; } = new(OriginName);
+
+    /// <summary>The sketch's vertical: its plane's Y, through its origin.</summary>
+    public static SketchFrame Vertical { get; } = new(VerticalName);
+
+    /// <summary>The sketch's horizontal: its plane's X, through its origin.</summary>
+    public static SketchFrame Horizontal { get; } = new(HorizontalName);
+
+    /// <summary>The parts there are, in the file's spelling.</summary>
+    public static IReadOnlyList<string> Parts { get; } = [OriginName, VerticalName, HorizontalName];
+
+    /// <summary>Whether this is one of the sketch's own axes, not its origin.</summary>
+    public bool IsAxis => Part is VerticalName or HorizontalName;
+
+    /// <summary>
+    /// As the assistants' text writes it and reads it back: <c>origin</c>, <c>sketch vertical</c>,
+    /// <c>sketch horizontal</c>.
+    /// </summary>
+    public string Text => Part switch
+    {
+        VerticalName => "sketch vertical",
+        HorizontalName => "sketch horizontal",
+        _ => Part,
+    };
+
+    /// <summary>In the inspector's words, for a list and a message: "the sketch's vertical", "the sketch's horizontal",
+    /// "the sketch's origin".</summary>
+    public string Words => Part switch
+    {
+        VerticalName => "the sketch's vertical",
+        HorizontalName => "the sketch's horizontal",
+        _ => "the sketch's origin",
+    };
+
+    /// <summary>As a sketch's own constraints and dimensions name it, in the sketch's text form (draft 37): <c>origin</c>,
+    /// <c>x-axis</c>, <c>y-axis</c>.</summary>
+    public string InSketch => Part switch
+    {
+        VerticalName => "y-axis",
+        HorizontalName => "x-axis",
+        _ => OriginName,
+    };
+
+    /// <summary>In the words a sketch's own constraints and dimensions are said in: "the sketch's X axis", "the sketch's Y
+    /// axis", "the sketch's origin".</summary>
+    public string InSketchWords => Part switch
+    {
+        VerticalName => "the sketch's Y axis",
+        HorizontalName => "the sketch's X axis",
+        _ => "the sketch's origin",
+    };
 }
 
 /// <summary>
@@ -299,6 +403,28 @@ public sealed record Node(NodeId Id, string? Name, string Operation, int Version
     /// <summary>Added or changed by an assistant, and not yet touched by the maker (C21): marked in the graph so the maker
     /// can see what to look over. Saved with the graph; not part of what the node computes, nor of its C#.</summary>
     public bool ByAssistant { get; init; }
+
+    /// <summary>
+    /// Suppressed by the maker: kept, with all its values, but left out of the model as if it were deleted, until it is
+    /// switched back on (D2 of docs/format-4.md, "Suppress"). What uses it is handed what a delete would hand it
+    /// (<see cref="HandingOn"/>), and what a delete would leave with nothing is off with it: worked out when the model
+    /// runs, never stored. Only a step of the model can be suppressed, never a sketch's own geometry, constraints or
+    /// dimensions (<see cref="HandingOn.CanSuppress"/>). Saved with the graph as <c>"suppressed": true</c>.
+    /// </summary>
+    public bool Suppressed { get; init; }
+
+    /// <summary>
+    /// Kept as a copy: an item of a List that is an earlier item's part again (moved, filleted, cut), meant to stand
+    /// beside what it is a copy <b>of</b>, the node named here (<see cref="PartAgain"/>; C8, the owner's ruling of 24
+    /// November 2026). Keep both names the part it was answered for; Duplicate and Paste name the original copied. The
+    /// mark counts only while that is still so (<see cref="PartAgain"/>'s rule): it lapses, and the item is warned of
+    /// again, once what it names is no longer an item of the same List or the item's base is another part. Changes
+    /// nothing the node computes, nor its C#. Saved with the graph as <c>"copy": "id"</c>.
+    /// </summary>
+    public NodeId? CopyOf { get; init; }
+
+    /// <summary>Whether it carries a copy mark (<see cref="CopyOf"/>), counting or lapsed.</summary>
+    public bool Copy => CopyOf is not null;
 
     public static Node Create(string operation, int version, params (string Name, Argument Argument)[] arguments) =>
         new(NodeId.New(), null, operation, version, Args(arguments));
@@ -370,8 +496,37 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
 
     public ISchematiqList<Function> Functions { get; init; } = SchematiqList.Empty<Function>();
 
-    /// <summary>The document's settings: its length unit (D8 of docs/format-4.md).</summary>
+    /// <summary>The document's settings: its length unit (D8 of docs/format-4.md), and what an export of it needs (D18).</summary>
     public Settings Settings { get; init; } = Settings.Default;
+
+    /// <summary>
+    /// The document's own tables (D18 of docs/format-4.md): the rows it uses, copied in from the app's table when first
+    /// chosen, or the maker's own. What an operation reads a size from, and nothing else: so the file means the same
+    /// whatever later Swarf ships, and one edit to a row changes every hole that uses it.
+    /// </summary>
+    public ISchematiqList<Table> Tables { get; init; } = SchematiqList.Empty<Table>();
+
+    /// <summary>The document's table of a kind, or null if it has none.</summary>
+    public Table? Table(TableKind kind) => Tables.FirstOrDefault(t => t.Kind == kind);
+
+    /// <summary>The document's row of a kind and key, or null.</summary>
+    public TableRow? Row(TableKind kind, string key) => Table(kind)?.Row(key);
+
+    /// <summary>The graph with a row put into its table of that kind (replacing the row of the same key), the table made
+    /// if it has none; tables are kept in the order Swarf knows them, so the file doesn't change with the order of edits.</summary>
+    public Graph WithRow(TableKind kind, TableRow row)
+    {
+        var table = (Table(kind) ?? new Table(kind, SchematiqList.Empty<TableRow>())).With(row);
+        return this with
+        {
+            Tables = Tables.Where(t => t.Kind != kind).Append(table).OrderBy(t => TableKind.All.ToList().IndexOf(t.Kind)).ToSchematiqList(),
+        };
+    }
+
+    /// <summary>The graph with the row of this key taken out of its table of that kind (the table too, once empty).</summary>
+    public Graph WithoutRow(TableKind kind, string key) => Table(kind) is not { } table ? this
+        : table.Without(key) is { Rows.Count: 0 } ? this with { Tables = Tables.Where(t => t.Kind != kind).ToSchematiqList() }
+        : this with { Tables = Tables.Select(t => t.Kind == kind ? t.Without(key) : t).ToSchematiqList() };
 
     public static Graph Of(params Node[] nodes) => new(SchematiqList.Create(nodes));
 
@@ -390,10 +545,69 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     }
 
     /// <summary>Whether a node is anywhere in the graph's nodes (not functions' bodies).</summary>
-    public bool Contains(NodeId id) => Find(Nodes, id, []) is not null;
+    public bool Contains(NodeId id) => Find(id) is { Function: null };
 
-    /// <summary>Where a node is: in the graph's tree, or in a function's body; or null.</summary>
+    /// <summary>Where a node is: in the graph's tree, or in a function's body; or null. Where an id is in the graph more
+    /// than once (a file can't hold that, but a graph being built can), the first in the tree's order, each node before
+    /// its blocks' nodes, then each function's body in turn.</summary>
     public NodePlace? Find(NodeId id)
+    {
+        Work.Add(WorkKind.Finds);
+        var recent = s_recent ??= new Recent[LookupsKept];
+        var clock = ++s_clock;
+
+        // This graph among those asked of lately on this thread (by the object itself, never by its value).
+        var oldest = 0;
+        for (var k = 0; k < recent.Length; k++)
+        {
+            ref var entry = ref recent[k];
+            if (ReferenceEquals(entry.Graph, this))
+            {
+                entry.Used = clock;
+                // Asked once before, a walk was as quick as building the lookup; asked again (as every edit's graphs
+                // are, many times), it is built, and every later question is answered from it.
+                return (entry.Places ??= Index()).GetValueOrDefault(id);
+            }
+
+            if (entry.Used < recent[oldest].Used)
+            {
+                oldest = k;
+            }
+        }
+
+        // Not among them: the one asked of longest ago makes way, and this is walked.
+        recent[oldest] = new Recent { Graph = this, Used = clock };
+        return Search(id);
+    }
+
+    /// <summary>
+    /// How many graphs' lookups each thread keeps (<see cref="Find"/>): those of the graphs asked of most lately. An
+    /// edit asks of a few graphs (the one before, the one after, a few made on the way) many times each; one asked of
+    /// again after the others have taken its place builds its lookup again, in time in proportion to its size. Kept
+    /// for every graph, the undo history's graphs held about 150 MB of lookups at 1,600 nodes.
+    /// </summary>
+    public const int LookupsKept = 8;
+
+    // The graphs asked of most lately on this thread, and their lookups: where each node is, by id, for one graph. A
+    // lookup can't go stale: a graph never changes once made (its properties are set only as it is made), and every
+    // edit, a `with` included, makes another graph object, never equal by reference to this one. Kept by thread, so no
+    // thread waits on another, nor takes another's place.
+    [ThreadStatic]
+    private static Recent[]? s_recent;
+
+    [ThreadStatic]
+    private static long s_clock;
+
+    private struct Recent
+    {
+        public Graph? Graph;
+        public Dictionary<NodeId, NodePlace>? Places;
+        public long Used;
+    }
+
+
+    // Where a node is, found by walking: the tree, then each function's body.
+    private NodePlace? Search(NodeId id)
     {
         if (Find(Nodes, id, []) is { } place)
         {
@@ -411,10 +625,47 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
         return null;
     }
 
+    // Every node's place, in the order Search finds them, so that where an id is held twice the first found is kept, as
+    // a walk would find it. The nodes of one block share one list of owners.
+    private Dictionary<NodeId, NodePlace> Index()
+    {
+        var places = new Dictionary<NodeId, NodePlace>();
+        Add(Nodes, [], null);
+        foreach (var f in Functions)
+        {
+            Add(f.Body, [], f);
+        }
+
+        Work.Add(WorkKind.Lookups);
+        Work.Add(WorkKind.Walked, places.Count);
+        return places;
+
+        void Add(ISchematiqList<Node> nodes, (Node, string)[] owners, Function? function)
+        {
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                places.TryAdd(nodes[i].Id, new NodePlace(nodes, i, owners) { Function = function });
+                foreach (var block in nodes[i].Blocks)
+                {
+                    Add(block.Nodes, [.. owners, (nodes[i], block.Name)], function);
+                }
+            }
+        }
+    }
+
     private static NodePlace? Find(ISchematiqList<Node> nodes, NodeId id, List<(Node, string)> owners)
+    {
+        var walked = 0;
+        var found = Find(nodes, id, owners, ref walked);
+        Work.Add(WorkKind.Walked, walked);
+        return found;
+    }
+
+    private static NodePlace? Find(ISchematiqList<Node> nodes, NodeId id, List<(Node, string)> owners, ref int walked)
     {
         for (var i = 0; i < nodes.Count; i++)
         {
+            walked++;
             if (nodes[i].Id == id)
             {
                 return new NodePlace(nodes, i, [.. owners]);
@@ -423,7 +674,7 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
             foreach (var block in nodes[i].Blocks)
             {
                 owners.Add((nodes[i], block.Name));
-                if (Find(block.Nodes, id, owners) is { } found)
+                if (Find(block.Nodes, id, owners, ref walked) is { } found)
                 {
                     return found;
                 }
@@ -460,6 +711,12 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     public Graph InsertAfter(NodeId after, Node node) =>
         Edit(after, (nodes, i) => nodes.Insert(i + 1, node)) ?? throw new KeyNotFoundException($"No node {after}.");
 
+    /// <summary>Inserts nodes just after another, in the same block, in their order: in one edit of the block, so many
+    /// put in at once (a paste of several, a duplicate of several) cost what the block does.</summary>
+    public Graph InsertAllAfter(NodeId after, IReadOnlyList<Node> nodes) =>
+        nodes.Count == 1 ? InsertAfter(after, nodes[0])
+        : Edit(after, (list, i) => SchematiqList.Create([.. list.Take(i + 1), .. nodes, .. list.Skip(i + 1)])) ?? throw new KeyNotFoundException($"No node {after}.");
+
     /// <summary>Inserts a node into one of a node's blocks, at an index there.</summary>
     public Graph InsertInto(NodeId owner, string block, int index, Node node)
     {
@@ -475,6 +732,53 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
     /// <summary>Removes a node, with its blocks, wherever it is.</summary>
     public Graph Remove(NodeId id) =>
         Edit(id, (nodes, i) => nodes.RemoveAt(i)) ?? throw new KeyNotFoundException($"No node {id}.");
+
+    /// <summary>Removes several nodes, with their blocks, wherever they are: those of one block in one edit of that
+    /// block, so taking a whole block's nodes out costs what the block does, not its square (several selected deleted
+    /// at once).</summary>
+    public Graph RemoveAll(IReadOnlyCollection<NodeId> ids)
+    {
+        var left = new HashSet<NodeId>(ids);
+        var graph = this;
+        while (left.Count > 0)
+        {
+            var first = left.First();
+            if (graph.Find(first) is not { } at)
+            {
+                // Inside one removed already, or never there: nothing more to remove.
+                left.Remove(first);
+                continue;
+            }
+
+            var here = at.Nodes.Where(n => left.Contains(n.Id)).Select(n => n.Id).ToHashSet();
+            graph = graph.Edit(first, (nodes, _) => SchematiqList.Create(nodes.Where(n => !here.Contains(n.Id)).ToArray()))!;
+            left.ExceptWith(here);
+        }
+
+        return graph;
+    }
+
+    /// <summary>Replaces several nodes, each by one with the same id, wherever they are: those of one block in one edit of
+    /// that block, as <see cref="RemoveAll"/> takes them out, so changing a whole block's nodes (several suppressed at
+    /// once) costs what the block does, not its square.</summary>
+    public Graph ReplaceAll(IReadOnlyCollection<Node> nodes)
+    {
+        var left = nodes.ToDictionary(n => n.Id);
+        var graph = this;
+        while (left.Count > 0)
+        {
+            var first = left.Keys.First();
+            var at = graph.Find(first) ?? throw new KeyNotFoundException($"No node {first}.");
+            var here = at.Nodes.Where(n => left.ContainsKey(n.Id)).Select(n => n.Id).ToHashSet();
+            graph = graph.Edit(first, (list, _) => SchematiqList.Create(list.Select(n => here.Contains(n.Id) ? left[n.Id] : n).ToArray()))!;
+            foreach (var id in here)
+            {
+                left.Remove(id);
+            }
+        }
+
+        return graph;
+    }
 
     /// <summary>Moves a node up or down among the nodes of its own block.</summary>
     public Graph Move(NodeId id, int by) => Edit(id, (nodes, i) =>
@@ -561,6 +865,31 @@ public sealed record Graph(ISchematiqList<Node> Nodes)
 
     /// <summary>Every node in the graph and its functions' bodies.</summary>
     public IEnumerable<Node> EveryNode() => AllNodes().Concat(Functions.SelectMany(f => All(f.Body)));
+
+    /// <summary>
+    /// The first id the graph holds more than once (in its tree or its functions' bodies, in <see cref="EveryNode"/>'s
+    /// order), or null. No file can hold one (reading refuses it), but code can build such a graph, and a fault could:
+    /// <see cref="Find"/> then always answers with one of the two, so a command that waits for a node to move, or keys a
+    /// table by id, would never finish or would throw. The commands ask this first and refuse, saying so. Worked out once
+    /// for each graph.
+    /// </summary>
+    public NodeId? HeldTwice() => HeldTwiceOf.GetValue(this, static g =>
+    {
+        var seen = new HashSet<NodeId>();
+        foreach (var node in g.EveryNode())
+        {
+            if (!seen.Add(node.Id))
+            {
+                return new Twice(node.Id);
+            }
+        }
+
+        return new Twice(null);
+    }).Id;
+
+    private sealed record Twice(NodeId? Id);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Graph, Twice> HeldTwiceOf = new();
 
     /// <summary>The nodes whose names live where a node's does (see <see cref="NameScope"/>), the node included.</summary>
     public IEnumerable<Node> NameNeighbours(NodeId id)

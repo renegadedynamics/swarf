@@ -5,7 +5,7 @@ using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Viewer;
 using Kerf.Topology;
-using KAxis = Kerf.Modeling.Axis;
+using KAxis = global::Kerf.Geometry.Axis3D;
 
 namespace Kerf.Swarf.App;
 
@@ -17,6 +17,10 @@ public sealed record Figure(string Text, string? Prefix = null);
 /// them that says something about them ("the other way") but isn't a number to copy.</summary>
 public sealed record Reading(string Label, IReadOnlyList<Figure> Figures, string? Note = null)
 {
+    /// <summary>Whether a figure wasn't measured for a fault, a bug in Kerf or Swarf's own: Report a problem… is offered
+    /// beside it (C23).</summary>
+    public bool Fault { get; init; }
+
     public Reading(string label, string figure, string? note = null) : this(label, [new Figure(figure)], note)
     {
     }
@@ -37,8 +41,13 @@ public sealed record Measurement(string Title, IReadOnlyList<Reading> Readings, 
     /// one thing alone, whose highlight is enough.</summary>
     public MeasureMark? Mark { get; init; }
 
-    /// <summary>A word on how it was measured, where that matters (exploded, failed and showing its input).</summary>
-    public string? Note { get; init; }
+    /// <summary>A word on how it was measured, where that matters (exploded, failed and showing its input): words that may
+    /// name a key, so whatever shows them fills them (<see cref="State.Words"/>).</summary>
+    public State.Words? Note { get; init; }
+
+    /// <summary>Kerf's warnings on what was measured (an approximation it kept past its tolerance in a distance), in
+    /// Swarf's words: shown as warnings, apart from the note.</summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
 
     /// <summary>Whether it's still being worked out (off the UI thread): said, with no number and nothing drawn, until
     /// it is. <see cref="Problem"/> says so in words.</summary>
@@ -58,7 +67,7 @@ public sealed record Measurement(string Title, IReadOnlyList<Reading> Readings, 
 /// things' totals and the box round them; and with nothing picked the shape's overall size, volume and area. Every
 /// length is in the document's unit, with it.
 /// </summary>
-public static class Measuring
+public static partial class Measuring
 {
     /// <summary>How close two directions must be to count as parallel, in radians: far finer than a print shows, so a
     /// face drafted by a degree is never called parallel, coarser than Kerf's own rounding.</summary>
@@ -93,7 +102,26 @@ public static class Measuring
     internal static string Number(Settings settings, double mm) =>
         Clean(settings.Length.FromValue(mm), PlacesOf(settings)).ToString("0.######", CultureInfo.InvariantCulture);
 
+    // How a found nearest that Kerf couldn't prove is qualified: a bound on the nearest, said rounded up.
+    private const string AtMost = "at most";
+
     internal static string Length(Settings settings, double mm) => Number(settings, mm) + settings.Length.Written;
+
+    /// <summary>A least Kerf proves, as <see cref="Length"/> says a length but cut down at its last place, so "as little
+    /// as" never says more than Kerf proved: 0.09930911 mm is "0.0993 mm", never "0.0994 mm".</summary>
+    internal static string LeastLength(Settings settings, double mm) => Directed(settings, mm, up: false);
+
+    /// <summary>A figure said as "at most", as <see cref="Length"/> says a length but rounded up at its last place, so the
+    /// bound is never said under what it bounds: Kerf's 0.09984265 mm, found but not proved the nearest, is "at most
+    /// 0.0999 mm", never "0.0998 mm".</summary>
+    internal static string MostLength(Settings settings, double mm) => Directed(settings, mm, up: true);
+
+    // Core's rule for a bound (Checks.Rounded), at the document's places in its unit, so Measure and the checks agree.
+    private static string Directed(Settings settings, double mm, bool up)
+    {
+        var said = Core.Operations.Checks.Rounded(settings.Length.FromValue(mm), PlacesOf(settings), up);
+        return (said == 0 ? 0 : said).ToString("0.######", CultureInfo.InvariantCulture) + settings.Length.Written;
+    }
 
     // Areas and volumes to two places: nobody types one back into a size, and four places of a volume is noise. In an
     // inch document a square inch is 645 mm², so two places still tell a few square millimetres apart.
@@ -205,12 +233,13 @@ public static class Measuring
 
         if (shape.TryAs<Edge>(out var edge))
         {
-            switch (edge.GeomType)
+            switch (edge.GeometryKind)
             {
-                case GeomType.Line:
+                case GeometryKind.Line:
                     return new Straight(shape, name, V.Of(edge.StartPoint()), V.Of(edge.EndPoint()));
-                case GeomType.Circle:
-                    return new Round(shape, name, V.Of(edge.ArcCenter), V.Of(edge.Normal()), edge.Radius, false);
+                // A circle's centre, plane and radius are there (Kerf gives them as nullable, for curves of other kinds).
+                case GeometryKind.Circle when edge.ArcCenter is { } c && edge.Normal() is { } n && edge.Radius is { } radius:
+                    return new Round(shape, name, V.Of(c), V.Of(n), radius, false);
                 default:
                     return new Other(shape, name, V.Of(edge.Center()));
             }
@@ -219,18 +248,18 @@ public static class Measuring
         if (shape.TryAs<Face>(out var face))
         {
             var centre = V.Of(face.Center());
-            if (face.GeomType == GeomType.Plane)
+            if (face.GeometryKind == GeometryKind.Plane)
             {
                 return new Flat(shape, name, centre, V.Of(face.NormalAt()));
             }
 
-            if (face.GeomType == GeomType.Cylinder && face.AxisOfRotation is { } axis && face.Radius is { } r)
+            if (face.GeometryKind == GeometryKind.Cylinder && face.AxisOfRotation is { } axis && face.Radius is { } r)
             {
                 // The axis's point at the hole's top rim (the highest of its circles' centres), so a line drawn from it
                 // lies across the face a maker looks at rather than buried halfway down; or level with its middle.
                 var along = V.Of(axis.Direction);
-                var rims = face.Edges().Where(e => e.GeomType == GeomType.Circle).Select(e => V.Of(e.ArcCenter)).ToList();
-                var at = rims.Count > 0 ? rims.OrderByDescending(p => Math.Round(p.Z, 6)).ThenByDescending(p => p.Dot(along)).First() : Foot(centre, V.Of(axis.Position), along);
+                var rims = face.Edges().Where(e => e.GeometryKind == GeometryKind.Circle).Select(e => e.ArcCenter).OfType<Point3D>().Select(p => V.Of(p)).ToList();
+                var at = rims.Count > 0 ? rims.OrderByDescending(p => Math.Round(p.Z, 6)).ThenByDescending(p => p.Dot(along)).First() : Foot(centre, V.Of(axis.Origin), along);
                 return new Round(shape, name, at, along, r, true);
             }
 
@@ -246,14 +275,38 @@ public static class Measuring
     /// Measures picks on a shape: one, two, or several. <paramref name="of"/> names the node whose result it is ("plate"),
     /// so the readout says which shape it measured.
     /// </summary>
-    public static Measurement Picks(ModelShape shape, IReadOnlyList<ElementRef> picks, Settings settings, string of)
+    public static Measurement Picks(ModelShape shape, IReadOnlyList<ElementRef> picks, Settings settings, string of) =>
+        WithKerfs(KerfWarnings.Taken(() => Picking(shape, picks, settings, of)));
+
+    // A measurement with what Kerf warned in making it (a box, an area, a volume read) said among its warnings, each once
+    // with Kerf's code; a distance's own are said already, with the figures. Measure is no node's work, so it is taken.
+    private static Measurement WithKerfs(Taken<Measurement> taken)
     {
+        var more = KerfWarnings.Said(taken.Warnings, "measure");
+        return more.Count == 0 ? taken.Value : taken.Value with { Warnings = [.. taken.Value.Warnings, .. more.Select(n => n.Line)] };
+    }
+
+    private static Measurement Picking(ModelShape shape, IReadOnlyList<ElementRef> picks, Settings settings, string of)
+    {
+        // A mesh's triangles are one face with no surface to Kerf, whose area isn't the mesh's (D19): said, never shown.
+        if (Core.Values.MeshValue.IsMesh(shape))
+        {
+            return Measurement.Cannot(Title(picks, of), $"{Capital(of)} is a mesh: its faces aren't measured one by one. Pick nothing to measure its size; its volume is in its result.");
+        }
+
         var shapes = new List<(Shape Shape, ElementRef Pick)>();
         foreach (var p in picks.OrderBy(p => p.Kind).ThenBy(p => p.Index))
         {
             if (Element(shape, p.Kind, p.Index) is not { } found)
             {
                 return Measurement.Cannot(Title(picks, of), $"{Name(p)} isn't on {of}'s shape as it is now: pick again.");
+            }
+
+            // A pick Kerf can't bound even loosely (a face reaching the whole space, C32) has no length, area or distance to
+            // trust: refused, saying why, never a figure of 1e100.
+            if (Boxes.Enclosure(found) is { IsKnown: false } unknown)
+            {
+                return Measurement.Cannot(Title(picks, of), $"{Name(p)} can't be measured: {unknown.Said}");
             }
 
             shapes.Add((found, p));
@@ -270,10 +323,10 @@ public static class Measuring
                 _ => Several(shapes, settings, of),
             };
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException))
         {
             // Kerf couldn't measure it: said, rather than a number that might be wrong.
-            return Measurement.Cannot(Title(picks, of), $"Kerf couldn't measure this: {e.Message}");
+            return Measurement.Cannot(Title(picks, of), CouldntMeasure(e, "this"));
         }
     }
 
@@ -338,18 +391,18 @@ public static class Measuring
             {
                 if (thing.Shape.TryAs<Edge>(out var edge))
                 {
-                    return new Measurement($"{title}, {Words(edge.GeomType)}", [new("Length", L(edge.Length))], $"{Capital(thing.Name)}: {L(edge.Length)} long");
+                    return new Measurement($"{title}, {Words(edge.GeometryKind)}", [new("Length", L(edge.Length))], $"{Capital(thing.Name)}: {L(edge.Length)} long");
                 }
 
                 var face = thing.Shape.As<Face>();
                 var readings = new List<Reading> { new("Area", Area(settings, face.Area)) };
-                if (face.GeomType == GeomType.Sphere && face.Radius is { } r)
+                if (face.GeometryKind == GeometryKind.Sphere && face.Radius is { } r)
                 {
                     readings.Insert(0, new Reading("Diameter", L(2 * r)));
                     readings.Insert(1, new Reading("Radius", L(r)));
                 }
 
-                return new Measurement($"{title}, {Words(face.GeomType)}", readings, $"{Capital(thing.Name)}: {Area(settings, face.Area)}");
+                return new Measurement($"{title}, {Words(face.GeometryKind)}", readings, $"{Capital(thing.Name)}: {Area(settings, face.Area)}");
             }
         }
     }
@@ -358,13 +411,13 @@ public static class Measuring
     /// circle (its diameter); else null.</summary>
     private static Reading? Outline(Face face, Settings settings)
     {
-        var edges = face.OuterWire().Edges();
-        if (edges.Count == 1 && edges[0].GeomType == GeomType.Circle && Math.Abs(edges[0].Length - 2 * Math.PI * edges[0].Radius) < 1e-6 * Math.Max(1, edges[0].Length))
+        var edges = face.OuterWire().Value.Edges();
+        if (edges.Count == 1 && edges[0].GeometryKind == GeometryKind.Circle && edges[0].Radius is { } radius && Math.Abs(edges[0].Length - 2 * Math.PI * radius) < 1e-6 * Math.Max(1, edges[0].Length))
         {
-            return new Reading("Outline, a circle", Length(settings, 2 * edges[0].Radius), "across");
+            return new Reading("Outline, a circle", Length(settings, 2 * radius), "across");
         }
 
-        if (edges.Count != 4 || edges.Any(e => e.GeomType != GeomType.Line))
+        if (edges.Count != 4 || edges.Any(e => e.GeometryKind != GeometryKind.Line))
         {
             return null;
         }
@@ -391,14 +444,14 @@ public static class Measuring
         $"({Number(settings, p.X)}, {Number(settings, p.Y)}, " +
         $"{Number(settings, p.Z)}){settings.Length.Written}";
 
-    private static string Words(GeomType type) => type switch
+    private static string Words(GeometryKind type) => type switch
     {
-        GeomType.BSpline => "a spline",
-        GeomType.Bezier => "a Bézier curve",
-        GeomType.Ellipse => "an ellipse",
-        GeomType.Sphere => "a sphere",
-        GeomType.Cone => "a cone",
-        GeomType.Torus => "a torus",
+        GeometryKind.BSpline => "a spline",
+        GeometryKind.Bezier => "a Bézier curve",
+        GeometryKind.Ellipse => "an ellipse",
+        GeometryKind.Sphere => "a sphere",
+        GeometryKind.Cone => "a cone",
+        GeometryKind.Torus => "a torus",
         var t => $"a {t.ToString().ToLowerInvariant()}",
     };
 
@@ -408,11 +461,101 @@ public static class Measuring
     public const string StraightDistance = "Straight distance", Perpendicular = "Perpendicular distance", CentreToCentre = "Centre to centre",
                         Nearest = "Nearest distance", AngleBetween = "Angle", FromAxis = "From the axis";
 
+    /// <summary>What a nearest distance Kerf couldn't prove says beside its figure (Kerf 0.10.0-offline.7).</summary>
+    public const string NotProved = "not proved the nearest: Kerf found these points this far apart, but couldn't prove there is no nearer place";
+
+    /// <summary>What a nearest distance Kerf measured through an approximation it kept past its tolerance says beside its
+    /// figure (Kerf 0.10.0-offline.8's geometry.conversion-inexact): nothing about it is proved.</summary>
+    public const string Approximate = "not proved: Kerf measured this through an approximation it kept past its tolerance, so it is only about the distance, " +
+                                      "and the nearest may be less, even touching";
+
     private static Measurement Two(Thing a, Thing b, Settings settings, string of)
     {
-        string L(double mm) => Length(settings, mm);
+        var (measured, unproved, approximated) = TwoMeasured(a, b, settings, of);
+        if (unproved is not { } least)
+        {
+            return measured;
+        }
+
+        // The nearest distance is said as found, never as proved: each reading of it says so, with the least it may be, and
+        // a headline made of it says "at most" (TwoReadings, with the found figure where the bound reads otherwise). Measured through an approximation Kerf kept past its tolerance, the figure
+        // is of shapes Kerf moved, not two real points, so it is only "about", and nothing is proved of the nearest.
+        var note = approximated ? Approximate : $"{NotProved}; the nearest may be as little as {LeastLength(settings, least)}";
+        return measured with
+        {
+            Readings = [.. measured.Readings.Select(r => r.Label == Nearest ? r with { Note = note } : r)],
+        };
+    }
+
+    // Two things measured, and where Kerf couldn't prove their nearest distance, the least it may be.
+    private static (Measurement Measured, double? Least, bool Approximated) TwoMeasured(Thing a, Thing b, Settings settings, string of)
+    {
         var title = $"{Capital(a.Name)} and {b.Name} of {of}";
-        var (nearest, pa, pb) = a.Shape.DistanceToWithClosestPoints(b.Shape);
+        // Kerf's distance with its proof: a failure is raised as Kerf's shorthand raises it, said as Kerf couldn't measure it.
+        var taken = Core.Operations.Distances.Between(a.Shape, b.Shape);
+        var result = taken.Result;
+        if (taken.Apart is not { } apart || !result.TryGetValue(out var found))
+        {
+            // Kerf's failure as its shorthand raises it, said as Kerf couldn't measure this; and if it somehow gives a
+            // figure the second time, still none is shown that Kerf failed to give.
+            a.Shape.DistanceToWithClosestPoints(b.Shape);
+            return (Measurement.Cannot(title, "Kerf couldn't measure the distance between them."), null, false);
+        }
+
+        var nearest = apart.Found;
+        var (pa, pb) = (found.Solutions[0].PointOnA, found.Solutions[0].PointOnB);
+        double? least = apart.Proved ? null : apart.Least;
+        // The view's line between the two points Kerf found carries the nearest figure, said as the reading is: "about" where
+        // Kerf measured through an approximation, "at most" where it couldn't prove the nearest.
+        var two = TwoReadings(a, b, settings, title, nearest, pa, pb, apart.Approximated ? "about" : apart.Proved ? null : AtMost);
+        // Kerf's other warnings on the distance (an approximation kept past its tolerance), said beside the figures, which
+        // they leave unproved.
+        var warned = new List<string>();
+        foreach (var said in taken.Said)
+        {
+            warned.Add(said.Message);
+        }
+
+        return (warned.Count == 0 ? two : two with { Warnings = warned }, least, apart.Approximated);
+    }
+
+    /// <summary>The label on the line between the two points Kerf found: the figure, or qualified by how it stands. Said
+    /// "at most", it is a bound on the nearest, rounded up; where that reads otherwise than the Nearest reading beside it
+    /// (the figure found, to its nearest), it gives the found figure too, so one distance isn't shown as two figures with
+    /// nothing to tie them: "at most 0.1 mm (found 0.0999 mm)".</summary>
+    internal static string NearestLabel(Settings settings, double nearest, string? qualified) => qualified switch
+    {
+        null => Length(settings, nearest),
+        AtMost when MostLength(settings, nearest) is var most && most != Length(settings, nearest) => $"{AtMost} {most} (found {Length(settings, nearest)})",
+        _ => $"{qualified} {Length(settings, nearest)}",
+    };
+
+    /// <summary>The readout's headline where the nearest distance is the measurement, said as the line's label is, so it
+    /// never shows a bound alone beside a reading of another figure: "at most 0.1 mm nearest (found 0.0999 mm)".</summary>
+    internal static string NearestHeadline(Settings settings, double nearest, string? qualified) => qualified switch
+    {
+        null => $"{Length(settings, nearest)} nearest",
+        AtMost when MostLength(settings, nearest) is var most && most != Length(settings, nearest) => $"{AtMost} {most} nearest (found {Length(settings, nearest)})",
+        _ => $"{qualified} {Length(settings, nearest)} nearest",
+    };
+
+    /// <summary>How a found nearest that Kerf couldn't prove is qualified, for <see cref="NearestLabel"/> and
+    /// <see cref="NearestHeadline"/>.</summary>
+    internal const string Unproved = AtMost;
+
+    private static Measurement TwoReadings(Thing a, Thing b, Settings settings, string title, double nearest, Point3D pa, Point3D pb, string? qualified)
+    {
+        string L(double mm) => Length(settings, mm);
+        // The nearest figure where it labels the line between Kerf's two found points (every other figure here is of the
+        // picks' own geometry: a corner's vertex, an edge's line, a face's plane, a hole's axis).
+        // Said "at most", the found figure is a bound on the nearest, so it is rounded up, never down past it. Where that reads
+        // otherwise than the Nearest reading beside it (the figure found, to its nearest), the label gives the found figure
+        // too, so one distance isn't shown as two figures with nothing to tie them ("at most 0.1 mm" beside "0.0999 mm"
+        // looked like two measurements): "at most 0.1 mm (found 0.0999 mm)". The reading keeps the figure as found, which is
+        // how far apart two real points are; the line's label is the bound on the nearest, which only a figure rounded up
+        // may say.
+        var nearestLabel = NearestLabel(settings, nearest, qualified);
+        var nearestHeadline = NearestHeadline(settings, nearest, qualified);
         var near = (V.Of(pa), V.Of(pb));
         Reading NearestReading(string? note = null) => new(Nearest, L(nearest), note ?? "between the closest points");
 
@@ -500,7 +643,7 @@ public static class Measuring
                 var between = Math.Abs(Math.PI / 2 - Angle(s.Direction, f.Normal));
                 return new Measurement(title, [new(AngleBetween, Degrees(between), "between the edge and the face"), NearestReading()], $"{Degrees(between)}")
                 {
-                    Mark = Line(near.Item1, near.Item2, L(nearest)) with { Lines = nearest < Tiny ? [] : [new MeasureLine(near.Item1.F, near.Item2.F)] },
+                    Mark = Line(near.Item1, near.Item2, nearestLabel) with { Lines = nearest < Tiny ? [] : [new MeasureLine(near.Item1.F, near.Item2.F)] },
                 };
             }
 
@@ -511,7 +654,7 @@ public static class Measuring
                 var apart = (foot - r.Centre).Length;
                 if (apart < Tiny)
                 {
-                    return OneAxis(title, r, q, nearest, near, settings);
+                    return OneAxis(title, r, q, nearest, nearestLabel, near, settings);
                 }
 
                 return Readings(title, [new(CentreToCentre, L(apart), "between the axes"), NearestReading("between the rims")], $"{L(apart)} centre to centre",
@@ -524,7 +667,7 @@ public static class Measuring
                 angle = Math.Min(angle, Math.PI - angle);
                 return new Measurement(title, [new(AngleBetween, Degrees(angle), "between the axes"), NearestReading()], $"{Degrees(angle)} between the axes")
                 {
-                    Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, L(nearest)),
+                    Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, nearestLabel),
                 };
             }
 
@@ -553,9 +696,9 @@ public static class Measuring
             }
 
             default:
-                return new Measurement(title, [NearestReading()], $"{L(nearest)} nearest")
+                return new Measurement(title, [NearestReading()], nearestHeadline)
                 {
-                    Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, L(nearest)),
+                    Mark = nearest < Tiny ? null : Line(near.Item1, near.Item2, nearestLabel),
                 };
         }
     }
@@ -570,13 +713,13 @@ public static class Measuring
     /// in the pair no distance along the axis is given, only that they share it, their diameters and the nearest
     /// distance, which is the shapes' own.
     /// </summary>
-    private static Measurement OneAxis(string title, Round r, Round q, double nearest, (V, V) near, Settings settings)
+    private static Measurement OneAxis(string title, Round r, Round q, double nearest, string nearestLabel, (V, V) near, Settings settings)
     {
         string L(double mm) => Length(settings, mm);
         var diameters = new Reading("Diameters", [new Figure(L(2 * r.Radius)), new Figure(L(2 * q.Radius), "and")]);
         var nearestReading = new Reading(Nearest, L(nearest), nearest < Tiny ? "they touch" : "between the closest points");
         MeasureMark? nearestLine = nearest < Tiny ? null
-            : new MeasureMark(L(nearest), ((near.Item1 + near.Item2) / 2).F, default) { Lines = [new MeasureLine(near.Item1.F, near.Item2.F)], Points = [near.Item1.F, near.Item2.F] };
+            : new MeasureMark(nearestLabel, ((near.Item1 + near.Item2) / 2).F, default) { Lines = [new MeasureLine(near.Item1.F, near.Item2.F)], Points = [near.Item1.F, near.Item2.F] };
         if (!r.IsFace && !q.IsFace)
         {
             var apart = Math.Abs((q.Centre - r.Centre).Dot(r.Axis.Unit));
@@ -619,7 +762,8 @@ public static class Measuring
     private static double Reach(Thing t) => t switch
     {
         Straight s => s.Direction.Length / 2,
-        _ => t.Shape.Bounds() is { IsEmpty: false } box ? V.Of(box.Size).Length / 2 : 1,
+        // How big to draw the angle, not a measure: a thing Kerf can't bound (C32) is drawn at a millimetre's reach.
+        _ => Boxes.Of(t.Shape).Known is { IsEmpty: false } box ? V.Of(box.Size).Length / 2 : 1,
     };
 
     /// <summary>
@@ -715,8 +859,14 @@ public static class Measuring
             readings.Add(new Reading(Capital(Count(corners, "corner")), [], "picked"));
         }
 
-        var box = picks.Aggregate(BoundingBox.Empty, (b, p) => b.Union(p.Shape.Bounds()));
-        if (!box.IsEmpty)
+        // Through the box seam (C32): where Kerf can't bound a pick, the box round them is said unknown, never a figure.
+        var boxes = picks.Select(p => Boxes.Of(p.Shape)).ToList();
+        // Found by index: a Boxed's default is an unknown box, so FirstOrDefault can't tell none from one.
+        if (boxes.FindIndex(b => !b.IsKnown) is var at && at >= 0)
+        {
+            readings.Add(new Reading("The box round them", [], $"unknown: {boxes[at].Said}"));
+        }
+        else if (boxes.Aggregate(BoundingBox.Empty, (b, p) => b.Union(p.Box)) is { IsEmpty: false } box)
         {
             readings.Add(Box("The box round them", box, settings));
         }
@@ -735,44 +885,131 @@ public static class Measuring
     // ----- Nothing picked: the whole shape
 
     /// <summary>
+    /// The volume of shapes shown together with an imported mesh among them: the solids' exactly and the meshes' by their
+    /// triangles, each said, as they are measured differently; not given where a mesh isn't closed (it has no inside), said.
+    /// </summary>
+    private static Reading Together(IReadOnlyList<ModelShape> parts, Settings settings)
+    {
+        double solids = 0, meshes = 0;
+        var turned = new List<string>();
+        var confirmed = true;
+        var unbounded = false;
+        foreach (var part in parts)
+        {
+            if (MeshValue.Of(part) is { } mesh)
+            {
+                if (mesh.Health.Volume is not { } volume)
+                {
+                    return new Reading("Volume", "not given", $"an imported mesh among them has no inside to measure: {mesh.Health.VolumeWhyNot ?? "it isn't closed"}");
+                }
+
+                meshes += volume;
+                if (mesh.Health.VolumeTurned is { } turning)
+                {
+                    turned.Add(turning);
+                }
+            }
+            else if (part is Part solid)
+            {
+                // Measure runs off the app's thread (ViewMeasures' scheduler), so it may wait for a fine measure (Volumes).
+                var volume = Core.Operations.Volumes.Of(solid);
+                solids += volume.Value;
+                confirmed &= volume.Confirmed;
+                unbounded |= volume.Unbounded;
+            }
+        }
+
+        var all = new Core.Operations.Volumes.Figure(solids + meshes, confirmed) { Unbounded = unbounded };
+        return new Reading("Volume", all.Said(Volume(settings, all.Value)),
+                           $"{(all with { Value = solids }).Said(Volume(settings, solids))} of solids, exactly, and {Volume(settings, meshes)} of imported meshes, by their triangles" +
+                           (turned.Count == 0 ? "" : $", Kerf having turned some round to face out ({string.Join("; ", turned)})"));
+    }
+
+    /// <summary>
     /// A shape's overall size, with nothing picked: the box that holds it, length × width × height (along X, Y and Z, as
     /// a Box's sizes are named), and its volume and area, of the shape as modelled.
     /// </summary>
-    public static Measurement Overall(ModelShape shape, Settings settings, string of)
+    public static Measurement Overall(ModelShape shape, Settings settings, string of) => WithKerfs(KerfWarnings.Taken(() => Sizing(shape, settings, of)));
+
+    private static Measurement Sizing(ModelShape shape, Settings settings, string of)
     {
         try
         {
-            var box = shape.Shape.Bounds();
-            if (box.IsEmpty)
+            // Shapes shown together with an imported mesh among them (an assembly, Shown.Combined): Kerf's box of the whole
+            // passes over a mesh's face of triangles, so the box is each shape's own together, a mesh's by its triangles.
+            var parts = shape is Assembly { Children.Count: > 0 } together && together.Children.Any(MeshValue.IsMesh) ? together.Children : null;
+            // Through the box seam (C32): a shape Kerf can't bound has its size said unknown, as the inspector says it, and
+            // its volume and area measured as ever.
+            var boxed = parts is null ? [Boxes.Of(shape)] : parts.Select(c => MeshValue.Of(c) is { } m ? new Boxed(new BoundingBox(m.Box.Min, m.Box.Max)) : Boxes.Of(c)).ToList();
+            var known = boxed.All(b => b.IsKnown);
+            var box = known ? boxed.Aggregate(BoundingBox.Empty, (b, c) => b.Union(c.Box)) : default;
+            if (known && box.IsEmpty)
             {
                 return Measurement.Cannot($"Size of {of}", $"{Capital(of)} is empty: there's nothing to measure.");
             }
 
-            var size = V.Of(box.Size);
+            var size = known ? V.Of(box.Size) : default;
             var readings = new List<Reading>
             {
-                new("Size", [new Figure(Length(settings, size.X), "L"), new Figure(Length(settings, size.Y), "W"), new Figure(Length(settings, size.Z), "H")], "along X, Y and Z"),
+                known ? new("Size", [new Figure(Length(settings, size.X), "L"), new Figure(Length(settings, size.Y), "W"), new Figure(Length(settings, size.Z), "H")], "along X, Y and Z")
+                    : new("Size", [], $"unknown: {boxed.First(b => !b.IsKnown).Said}"),
             };
             if (shape is Part part)
             {
-                readings.Add(new Reading("Volume", Volume(settings, part.Volume)));
+                // Measure runs off the app's thread (ViewMeasures' scheduler), so it may wait for a fine measure (Volumes).
+                var volume = Core.Operations.Volumes.Of(part);
+                readings.Add(new Reading("Volume", volume.Said(Volume(settings, volume.Value))) { Fault = volume.Faulted });
             }
-
-            var area = shape.Shape.Area;
-            if (area > 0)
+            else if (parts is not null)
             {
-                readings.Add(new Reading("Area", Area(settings, area), shape is Part ? "of its faces" : null));
+                readings.Add(Together(parts, settings));
+            }
+            else if (Core.Values.MeshValue.Of(shape) is { } mesh)
+            {
+                // A mesh alone: its volume as Kerf measures it, what Kerf turned round to measure it said beside it, never a
+                // bare figure; none where it bounds no inside, said why.
+                readings.Add(mesh.Health.Volume is { } volume
+                    ? new Reading("Volume", Volume(settings, volume), mesh.Health.VolumeTurned is { } turning ? $"by its triangles, Kerf having turned some round to face out: {turning}" : "by its triangles")
+                    : new Reading("Volume", "not given", $"the mesh has no inside to measure: {mesh.Health.VolumeWhyNot ?? "it isn't closed"}"));
             }
 
-            readings.Add(new Reading("From", [new Figure(Length(settings, box.Min.X), "X"), new Figure(Length(settings, box.Min.Y), "Y"), new Figure(Length(settings, box.Min.Z), "Z")],
+            // As a volume is (Volumes): marked unconfirmed where Kerf couldn't confirm it, its words among the warnings.
+            var area = Core.Operations.Volumes.AreaOf(shape);
+            // A figure not measured is said, as not measured and why, never left out (a fault offers Report a problem…).
+            if (area.Value > 0 || area.Failed)
+            {
+                readings.Add(new Reading("Area", area.Said(Area(settings, area.Value)), shape is Part ? "of its faces" : null) { Fault = area.Faulted });
+            }
+
+            if (!known)
+            {
+                return new Measurement($"Size of {of}", readings, "size unknown");
+            }
+
+            readings.Add(new Reading("From", [new Figure(Length(settings, box.Minimum.X), "X"), new Figure(Length(settings, box.Minimum.Y), "Y"), new Figure(Length(settings, box.Minimum.Z), "Z")],
                                      "its lowest corner"));
             var sized = $"{Number(settings, size.X)} × {Number(settings, size.Y)} × " +
                         $"{Number(settings, size.Z)}{settings.Length.Written}";
             return new Measurement($"Size of {of}", readings, sized);
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException))
         {
-            return Measurement.Cannot($"Size of {of}", $"Kerf couldn't measure {of}: {e.Message}");
+            return Measurement.Cannot($"Size of {of}", CouldntMeasure(e, of));
         }
     }
+
+    /// <summary>
+    /// Why a measure failed, by whose fault it is (KerfFaults.Whose, C10): Kerf's refusal in its words; a bug in Kerf, or a
+    /// fault in Swarf's own code, said as what it is with its code in brackets, so Report a problem… is offered under it
+    /// (C23), and never put on the other; where this build can't tell which of the three, said so, with what was thrown,
+    /// and its code, as it may be a fault.
+    /// </summary>
+    internal static string CouldntMeasure(Exception e, string what) => Core.KerfFaults.Whose(e) switch
+    {
+        Core.FaultOf.KerfBug => $"Kerf couldn't measure {what}: it met a fault of its own, a bug in Kerf, not a problem with your model. ({Core.KerfFaults.Fault})",
+        Core.FaultOf.Swarf => $"Swarf couldn't measure {what}: a fault in Swarf's own code, not in Kerf or your model. ({Core.Operations.Volumes.SwarfFault})",
+        Core.FaultOf.Unknown => $"Swarf couldn't measure {what}. Swarf can't tell whether this is a fault in Swarf or Kerf, or Kerf refusing it: {e.Message} ({Core.Operations.Volumes.UnknownFault})",
+        Core.FaultOf.KerfRefused => $"Kerf couldn't measure {what}: {e.Message}",
+        var other => throw new ArgumentOutOfRangeException(nameof(e), other, "An answer to whose fault it is that Measure doesn't know."),
+    };
 }

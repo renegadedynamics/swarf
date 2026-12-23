@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Text;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Imports;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.State;
 
@@ -23,6 +25,9 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     private Graph Graph => workspace.State.Graph;
 
+    // What changed under each call or loop, as remember last said it to the assistant: what case "all" accepts (C14).
+    private readonly Dictionary<NodeId, string> _changesSaid = [];
+
     // Whether the document is in millimetres. The tools read a bare length as millimetres only there; in a document in
     // any other unit they refuse one, saying to write the unit, since an assistant reading "25.4 mm" and writing 25.4
     // back would otherwise get 645 mm (owner's ruling on #158).
@@ -30,6 +35,37 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
     private static bool Mm(Graph graph) => graph.Settings.Length == NumberUnit.Millimetre;
     private Registry Registry => workspace.Registry;
+
+    /// <summary>
+    /// A tool call's work, with what the store said while it ran of what it did unasked (<see cref="IWorkspace.Noticed"/>:
+    /// sketches given the snapshot they owed, D11) added to its reply, each as a NOTE in the store's own words: the
+    /// assistant, like the maker, is told to look. The MCP server, the chat and the command line each run a call so.
+    /// </summary>
+    public static async Task<string> Noting(IWorkspace workspace, Func<Task<string>> work)
+    {
+        var notes = new List<string>();
+        void Hear(string words)
+        {
+            lock (notes)
+            {
+                notes.Add(words);
+            }
+        }
+
+        workspace.Noticed += Hear;
+        try
+        {
+            var said = await work().ConfigureAwait(false);
+            lock (notes)
+            {
+                return notes.Count == 0 ? said : $"{said.TrimEnd()}\n{string.Join("\n", notes.Select(n => "NOTE " + n))}";
+            }
+        }
+        finally
+        {
+            workspace.Noticed -= Hear;
+        }
+    }
 
     // ----- Reading
 
@@ -79,7 +115,8 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// <summary>One node: its place, its name, what it does and what it gave.</summary>
     private string Line(Node node)
     {
-        var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "");
+        var flags = (node.IsParameter ? " [parameter]" : "") + (node.ByAssistant ? " [yours, not yet looked over]" : "") + (node.Copy ? PartAgain.MarkHolds(Graph, Registry, node.Id) ? " [kept as a copy]" : " [its copy mark has lapsed]" : "") +
+                    (Suppressing.State(workspace.State, node.Id) is { } off ? $" [{off}]" : "");
         return $"{Addresses.Of(Graph, node.Id)}{(node.Name is { } n ? $" {n}" : "")}{flags}: {NodeText.Describe(Graph, Registry, node, nameBefore: true)} -> {Result(workspace.State.ResultOf(node.Id), node.Operation)}";
     }
 
@@ -89,9 +126,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     private string Result(Value? value, string? operation = null) => value switch
     {
         null => "(not worked out yet)",
+        // Off (D2, "Suppress"): never an error; what it hands on is its base's, said as such.
+        OffValue { Passed: null } => "off, handing on nothing",
+        OffValue { Passed: { } passed } => $"off, handing on {Result(passed, operation)}",
         ErrorValue { Code: "swarf.not-run" or "swarf.not-taken" } e => e.Message,
         ErrorValue e => $"ERROR {e.Message} ({e.Code})",
-        { Warnings.Count: > 0 } v => $"{Said(v, operation)}; WARNING {string.Join(" ", v.Warnings)}",
+        { Warnings.Count: > 0 } v => $"{Said(v, operation)}; {(v.Warnings.Any(w => w.Grave) ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {string.Join(" ", v.Warnings)}",
         var v => Said(v, operation),
     };
 
@@ -165,19 +205,40 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                   (op.Chain.Base == p.Name ? "; the solid they are selected of is the one this works on" : ""));
         }
 
-        if (p.Choices is { Count: > 0 } choices)
+        if (p.Table is { } table)
+        {
+            // A screw size (D18): a row of the document's table, copied in from Swarf's when first given.
+            parts.Add($"a {table.RowName}, a row of the document's {table.Name} ({string.Join(", ", TableLibrary.Swarf.Rows(table).Select(r => r.Key))} are " +
+                      $"Swarf's, copied in when given), or {p.ChoiceNames()}");
+        }
+        else if (p.Choices is { Count: > 0 } choices)
         {
             parts.Add($"one of {string.Join(", ", choices.Select(o => o.Name))}");
+        }
+        else if (p.Kind == ValueKind.Choice)
+        {
+            parts.Add("the option it holds and the options it offers: M3 of M3, M4");
+        }
+
+        if (p.Kind == ValueKind.Choice && op.Id != BuiltIn.ChoiceNode)
+        {
+            parts.Add("or a Choice node by name (@screw), each of whose options it must have");
         }
 
         if (p.OnlyWhen is { } when)
         {
-            parts.Add($"only when {when.Choice} is {string.Join(", ", when.Options.Select(k => op.Parameter(when.Choice)?.Option(k)?.Name ?? k))}; " +
-                      "filled in with the solid the faces or sketch came from when Swarf can tell");
+            parts.Add($"only when {when.Choice} is{(when.Unless ? " not" : "")} {string.Join(", ", when.Options.Select(k => op.Parameter(when.Choice)?.Option(k)?.Name ?? k))}" +
+                      (p.Kind == ValueKind.Part ? "; filled in with the solid the faces or sketch came from when Swarf can tell" : ""));
         }
         else if (p.Default is { } value)
         {
             parts.Add($"default {p.Shown(value)}");
+        }
+        else if (p.DefaultFrame is { } frame)
+        {
+            // One of the sketch's own axes (D10): worked out from the sketch's plane when it runs, so it follows the sketch.
+            parts.Add($"default {frame.Text} ({frame.Words}: its plane's {(frame.Part == Core.Graphs.SketchFrame.VerticalName ? "Y" : "X")} through its origin, " +
+                      "on whatever plane the sketch is); sketch vertical and sketch horizontal follow the sketch, X, Y, Z and the rest stay put");
         }
         else if (p.Lead)
         {
@@ -232,11 +293,27 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
             var given = r.Arguments.TryGetValue(p.Name, out var a)
                 ? NodeText.Argument(Graph, Registry, id, a, p, nameBefore: true)
-                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}" : p.Optional ? "not given" : "MISSING";
-            text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({ParameterLine(op, p)})");
+                : p.Default is { } d ? $"not given: its default, {p.Shown(d)}"
+                : p.DefaultFrame is { } frame ? $"not given: its default, {frame.Text}"
+                : p.Optional ? "not given" : "MISSING";
+            // One of the sketch's own axes says where it is now, as the inspector does (D10), beside what it is given, so
+            // what is given reads back as it is.
+            var now = (a ?? p.DefaultFrame) is SketchFrame { IsAxis: true } own && PlaneArguments.Derived(workspace.State, id, own) is { } line
+                ? $"now {Planes.Describe(line, Graph.Settings.Length)}; "
+                : "";
+            text.AppendLine(CultureInfo.InvariantCulture, $"  {p.Name} = {given}   ({now}{ParameterLine(op, p)})");
         }
 
-        text.Append(Detail(workspace.State.ResultOf(id)));
+        // Under the call's cancellation, as the solid's volume may be waited for (Volumes.Of).
+        using (Kerf.Cancellation.Use(cancellationToken))
+        {
+            // The result is measured here, outside any node (its box, area and volume): taken, so what Kerf warned of in
+            // measuring it, the volume's own kept with its figure among it, is said after it, each once, never dropped.
+            var value = workspace.State.ResultOf(id);
+            var taken = KerfWarnings.Taken(() => Detail(value));
+            text.Append(taken.Value);
+            Measured(text, taken.Warnings, value);
+        }
         // The nodes it is inside are among them where they say what their blocks work on (D3 of docs/format-4.md).
         var visible = Tree.Visible(Graph, id).Where(v => !v.Owner || Flow.TakesFrom(v.Node.Operation)).ToList();
         if (visible.Count > 0)
@@ -257,27 +334,33 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         {
             case PartValue p:
             {
-                var b = p.Part.Bounds();
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {settings.Volume(p.Part.Volume)}, area {settings.Area(p.Part.Area)},");
-                text.AppendLine(CultureInfo.InvariantCulture, $"  from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a solid, volume {(Core.Operations.Volumes.Of(p.Part) is var volume ? volume.Said(settings.Volume(volume.Value)) : "")}, area {(Core.Operations.Volumes.AreaOf(p.Part) is var area ? area.Said(settings.Area(area.Value)) : "")},");
+                // Where it lies, through the box seam (C32): where Kerf can't bound it, said as unknown, never ±1e100 as fact.
+                var where = Boxes.Of(p.Part) is var boxed && boxed.TryGet(out var b)
+                    ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
+                    : $"where it lies unknown ({boxed.Said})";
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {where}, {p.Part.Faces().Count} faces, {p.Part.Edges().Count} edges.");
                 break;
             }
 
-            case SketchValue k when k.Sketch.Bounds().IsEmpty:
+            case SketchValue k when Boxes.Of(k.Sketch).Known is { IsEmpty: true }:
                 // Nothing drawn yet (D11): no bounds to give.
                 text.AppendLine(CultureInfo.InvariantCulture, $"Result: {k.Summary}, nothing drawn in it yet.");
                 break;
             case SketchValue k:
             {
-                var b = k.Sketch.Bounds();
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a sketch of {k.Sketch.Faces().Count} faces, area {settings.Area(k.Sketch.Area)}, from ({L(b.Min.X)}, {L(b.Min.Y)}, {L(b.Min.Z)}) to ({L(b.Max.X)}, {L(b.Max.Y)}, {L(b.Max.Z)}) {key}.");
+                // A sketch's faces are flat, which Kerf always bounds; were one not (C32), it is said, not given as a figure.
+                var where = Boxes.Of(k.Sketch) is var boxed && boxed.TryGet(out var b)
+                    ? $"from ({L(b.Minimum.X)}, {L(b.Minimum.Y)}, {L(b.Minimum.Z)}) to ({L(b.Maximum.X)}, {L(b.Maximum.Y)}, {L(b.Maximum.Z)}) {key}"
+                    : $"where it lies unknown ({boxed.Said})";
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a sketch of {k.Sketch.Faces().Count} faces, area {settings.Area(k.Sketch.Area)}, {where}.");
                 break;
             }
 
             case CurveValue o:
             {
                 var (start, end) = (o.Segments[0].PositionAt(0), o.End);
-                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segments, from ({L(start.X)}, {L(start.Y)}, {L(start.Z)}) to ({L(end.X)}, {L(end.Y)}, {L(end.Z)}) {key}; {(end.IsEqual(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
+                text.AppendLine(CultureInfo.InvariantCulture, $"Result: a curve of {o.Segments.Count} segments, from ({L(start.X)}, {L(start.Y)}, {L(start.Z)}) to ({L(end.X)}, {L(end.Y)}, {L(end.Z)}) {key}; {(end.IsNear(start, BuiltIn.ClosedTolerance) ? "closed" : "open")}.");
                 break;
             }
 
@@ -293,11 +376,22 @@ public sealed partial class AssistantTools(IWorkspace workspace)
 
         foreach (var warning in value?.Warnings ?? [])
         {
-            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{(warning.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} {NodeText.Counted(warning.Message, warning.Count)} ({warning.Code})");
             Explained(text, warning.Try, warning.Where, warning.Detail, false, all: true);
         }
 
         return text.ToString();
+    }
+
+    // What Kerf warned in measuring a result outside its node (its volume's, kept with the figure; its box's or area's), as
+    // WARNING lines: none already among the node's own warnings, each once, in Swarf's words with Kerf's code and words.
+    private static void Measured(StringBuilder text, IReadOnlyList<Kerf.Diagnostic> warnings, Value? value, string noun = "measurement of its result")
+    {
+        foreach (var warning in KerfWarnings.Said(warnings, "measure", noun, already: value?.Warnings))
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"WARNING {warning.Message} ({warning.Code})");
+            Explained(text, warning.Try, warning.Where, warning.Detail, false, all: true);
+        }
     }
 
     /// <summary>
@@ -341,10 +435,23 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         string Named(NodeId id) => s.Graph.Find(id) is { } found ? $"{Addresses.Of(Graph, id)}{(found.Node.Name is { } n ? $" ({n})" : "")}" : id.ToString();
         foreach (var problem in Problems.Of(s).Items)
         {
+            // A note (C14: not checked yet), never a warning or an error, and folded where there are several.
+            if (problem.Kind == ProblemKind.Note)
+            {
+                text.AppendLine(CultureInfo.InvariantCulture, $"NOTE at {Named(problem.Node)}: {problem.Message} ({problem.Code})");
+                continue;
+            }
+
             if (problem.Kind == ProblemKind.Warning)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"WARNING at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{(problem.Grave ? "WARNING, AS SERIOUS AS AN ERROR," : "WARNING")} at {Named(problem.Node)}: {NodeText.Counted(problem.Message, problem.Count)} ({problem.Code})");
                 Explained(text, problem.Try, problem.Where, problem.Detail, false, all: false);
+                // A warning that travels with what is made from where it was raised (C24): said once, with what carries it.
+                if (problem.Waiting.Count > 0)
+                {
+                    text.AppendLine(CultureInfo.InvariantCulture, $"  Carried by what is made with it: {string.Join(", ", problem.Waiting.Select(Named))}.");
+                }
+
                 continue;
             }
 
@@ -366,8 +473,135 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         }
 
         text.Append(Summary());
+        // The model's volume, as the summary gives it (its end, as the view shows it and an export takes it), with what Kerf
+        // warned in measuring it (kept with the figure, though no node need have said it: a Move after a shell): taken here,
+        // outside any node, and said after it.
+        if (ModelTaken.Of(s) is { } last && OffValue.Shown(s.ResultOf(last.Id)) is PartValue result)
+        {
+            using (Kerf.Cancellation.Use(cancellationToken))
+            {
+                Measured(text, KerfWarnings.Taken(() => Volumes.Of(result.Part)).Warnings, result,
+                         ModelTaken.Said(s, last.Id) is null ? "volume of the graph's result" : "volume of the model");
+            }
+        }
+
         return text.ToString();
     }
+
+    /// <summary>
+    /// The print checks (PrintChecks): whether what an export would write fits the printer's bed, its overhangs and its
+    /// thin walls, the way up the document says it prints, against the maker's printer's figures (their preferences, as
+    /// the app has them; Swarf's where there are none, said). Each finding with its code, figures and faces, what was left
+    /// out and why, and what the checks don't cover. Given <paramref name="face"/> (a face of the model by number,
+    /// from 0, as export's <c>--face</c> takes one; or <c>as-drawn</c>) or <paramref name="turnExports"/>, the document's
+    /// print orientation is set first: one edit, undoable. The face is kept as a selector of the part, as a pick's is.
+    /// </summary>
+    public async Task<string> PrintCheck(string? face = null, string? turnExports = null, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        if (face is not null)
+        {
+            var t = face.Trim().ToLowerInvariant();
+            if (t is "as-drawn" or "as drawn")
+            {
+                Edit(st => Commands.SetPrint(st, st.Graph.Settings.Print with { Face = null }));
+            }
+            else if (int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && PrintFace.Printed(workspace.State) is var (_, printed))
+            {
+                var put = PrintFace.PutOnBed(workspace.State, printed, number);
+                if (put.Refusal is { } refused)
+                {
+                    throw new AssistException(refused);
+                }
+
+                Edit(_ => put);
+            }
+            else
+            {
+                throw new AssistException($"face is a face of the model by number, from 0, or as-drawn, not \"{face}\".");
+            }
+
+            await Settled(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (turnExports is not null)
+        {
+            var turn = turnExports.Trim().ToLowerInvariant() switch
+            {
+                "yes" or "true" or "on" => true,
+                "no" or "false" or "off" => false,
+                _ => throw new AssistException($"turn-exports is yes or no, not \"{turnExports}\"."),
+            };
+            Edit(st => Commands.SetPrint(st, st.Graph.Settings.Print with { TurnExports = turn }));
+            await Settled(cancellationToken).ConfigureAwait(false);
+        }
+
+        var s = OfTheGraph(workspace.State);
+        try
+        {
+            var report = PrintChecks.Run(s, Printer.Load(workspace.Makers), cancellationToken: cancellationToken);
+            return PrintChecks.Text(report, id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+        }
+        catch (ShapeExportException e)
+        {
+            throw new AssistException($"{e.Said} ({e.Code})");
+        }
+        catch (PrintCheckException e)
+        {
+            throw new AssistException($"{e.Said} ({e.Code})");
+        }
+    }
+
+    /// <summary>
+    /// Check fit (FitChecks): whether the bodies of what an export would write (a list's items, a part of several solids)
+    /// overlap, touch or come closer than the least gap the maker wants between parts printed together (their preference, as
+    /// the app has it; Swarf's 0.2 mm where there is none, said). Each pair with its code and figures, from Kerf's exact
+    /// solids: an overlap's volume and box, a gap's least distance and its two nearest points; a thread's or a nut trap's own
+    /// fit said as such. <paramref name="bodies"/>, where given, names the bodies to check (by name or number from 1, comma
+    /// between): two or more, the pairs among them; one, it with every other. <paramref name="gap"/>, where given, is the least
+    /// gap for this check only. Reads only: nothing changes.
+    /// </summary>
+    public async Task<string> FitCheck(string? bodies = null, string? gap = null, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var printer = Printer.Load(workspace.Makers);
+        var (least, chosen) = (printer.Gap, printer.GapChosen);
+        if (gap is not null)
+        {
+            var t = gap.Trim();
+            t = t.EndsWith("mm", StringComparison.OrdinalIgnoreCase) ? t[..^2].TrimEnd() : t;
+            if (!double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out least) || Printer.GapProblem(least) is { } why)
+            {
+                throw new AssistException($"gap is a length in millimetres from 0 to 5, such as 0.2 mm, not \"{gap}\".");
+            }
+
+            chosen = true;
+        }
+
+        var only = bodies?.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        try
+        {
+            var report = FitChecks.Run(OfTheGraph(workspace.State), least, only: only, cancellationToken: cancellationToken, gapChosen: chosen);
+            var text = FitChecks.Text(report, id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}");
+            return printer.Problem is { } problem ? $"WARNING {problem} (swarf.print-preferences){Environment.NewLine}{text}" : text;
+        }
+        catch (ShapeExportException e)
+        {
+            throw new AssistException($"{e.Said} ({e.Code})");
+        }
+        catch (FitCheckException e)
+        {
+            throw new AssistException($"{e.Said} ({e.Code})");
+        }
+    }
+
+    /// <summary>
+    /// A state as the assistants' checks take it: of the graph alone, nothing selected or picked, as an export of theirs is
+    /// (C27), so the print checks and Check fit take the model, its end as the view shows it, never the maker's selection
+    /// (which, where the format can't take it, an export refuses: the owner's ruling of 6 December 2026). What the maker hid
+    /// is kept: what is checked is what Swarf's own export would write.
+    /// </summary>
+    private static AppState OfTheGraph(AppState s) => s with { Selected = null, Picked = new HashSet<Scene.ElementRef>() };
 
     /// <summary>How many errors and warnings, counted as the problems list and check count them; the graph's result; and
     /// the nodes marked as an assistant's.</summary>
@@ -376,10 +610,28 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         var problems = Problems.Of(workspace.State);
         var (errors, warnings) = (problems.Errors, problems.Warnings);
         var marked = Marks.Marked(Graph).Count;
-        var last = Graph.Nodes.Count > 0 ? Graph.Nodes[^1] : null;
-        var result = last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.";
-        var status = errors == 0 && warnings == 0 ? "No errors or warnings." : $"{errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}.";
-        return $"{status}{result}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
+        // The graph's result passes over the nodes that are off, as the model does (D2, "Suppress"). The model, as an export
+        // takes it with nothing selected, is its end, as the view shows it: where that isn't the graph's result, it is said
+        // too, which node it is, with its code (the owner's ruling of 6 December 2026, C17).
+        var last = GraphResult.Of(workspace.State);
+        var model = ModelTaken.Of(workspace.State);
+        var taken = model is null ? null : ModelTaken.Said(workspace.State, model.Id);
+        var result = (last is null ? "" : $" The graph's result ({Addresses.Of(Graph, last.Id)}) is {Result(workspace.State.ResultOf(last.Id))}.") +
+                     (model is null || taken is null ? "" : $" The model ({Addresses.Of(Graph, model.Id)}) is {Result(workspace.State.ResultOf(model.Id))}. {taken.Message} ({taken.Code})");
+        var grave = problems.Grave;
+        var status = errors == 0 && warnings == 0 ? "No errors or warnings."
+            : $"{errors} error{(errors == 1 ? "" : "s")}, {warnings} warning{(warnings == 1 ? "" : "s")}" +
+              (grave == 0 ? "." : grave == warnings ? $" ({(grave == 1 ? "it is" : "each is")} as serious as an error)." : $" ({grave} as serious as an error).");
+        // What is suppressed is never a problem, and always said: a model with steps off isn't the whole of it.
+        var off = problems.Suppressed.Count == 0 ? ""
+            : $" SUPPRESSED {string.Join(", ", problems.Suppressed.Select(id => $"{Addresses.Of(Graph, id)}{(Graph.Find(id)?.Node.Name is { } n ? $" ({n})" : "")}"))}" +
+              (problems.OffWith.Count == 0 ? "." : $"; {problems.OffWith.Count} node{(problems.OffWith.Count == 1 ? " is" : "s are")} off with {(problems.Suppressed.Count == 1 ? "it" : "them")}: " +
+                  $"{string.Join(", ", problems.OffWith.Select(id => Addresses.Of(Graph, id)))}.") +
+              (problems.Suppressed.Count == 1 ? " The model is worked out without it; `suppress NODE off` switches it back on."
+                  : " The model is worked out without them; `suppress NODE off` switches one back on.");
+        // Notes (C14): what was remembered as a call or a pass was made and not yet looked at, never counted as warnings.
+        var notes = problems.Notes == 0 ? "" : $" NOTES {problems.Notes}: not checked yet ({string.Join("; ", problems.Items.Where(p => p.Kind == ProblemKind.Note).Take(6).Select(p => $"{Addresses.Of(Graph, p.Node)}{(Graph.Find(p.Node)?.Node.Name is { } nn ? $" ({nn})" : "")}"))}); look, then `remember` there.";
+        return $"{status}{notes}{result}{off}{(marked > 0 ? $" {marked} node{(marked == 1 ? " is marked as yours until the maker looks it over." : "s are marked as yours until the maker looks them over.")}" : "")}\n";
     }
 
     // ----- Editing
@@ -421,7 +673,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             {
                 if (block.EndsWith(':'))
                 {
-                    var function = s.Graph.Function(Function.Prefix + block.TrimEnd(':').Trim()) ??
+                    var function = Addresses.FunctionNamed(s.Graph, block.TrimEnd(':')) ??
                                    throw new AssistException($"There is no function \"{block.TrimEnd(':')}\".");
                     a = Commands.AddNode(s with { Editing = function.Id, Selected = null }, Registry, op.Id, settle: false);
                 }
@@ -443,7 +695,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                 a = Commands.AddNode(s with { Selected = null, Editing = null }, Registry, op.Id, settle: false);
             }
 
-            added = a.Selected!.Value;
+            // Never on to another node where the add didn't happen (the net under every edit refused it, or there was
+            // nowhere to put it): the call says why, and nothing is changed.
+            if (ReferenceEquals(a.Graph, s.Graph) || a.Selected is not { } made || s.Graph.Find(made) is not null)
+            {
+                throw new AssistException(a.Refusal ?? $"Nothing was added: Swarf couldn't add {operation} there.");
+            }
+
+            added = made;
             if (drawing is not null)
             {
                 a = SetDrawing(a, added.Value, drawing);
@@ -460,7 +719,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             // With its inputs as the assistant gave them, the node takes its base's place for everything below it (D2,
             // rule 3): last, so it is the base given that is followed, not the one a new node would have guessed.
             a = Commands.TakePlace(a, Registry, added.Value);
-            return a with { Editing = s.Editing, Selected = s.Selected };
+            return a with { Editing = s.Editing, Selection = s.Selection };
         });
 
         // A node named along the way, so that a row can name it (C7), is said: the new node's own guesses (a Cut's
@@ -479,6 +738,100 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         bool Given(string parameter) => arguments?.Keys.Any(k => string.Equals(k, parameter, StringComparison.OrdinalIgnoreCase)) == true;
     }
 
+    /// <summary>
+    /// Imports a file the caller names (D19 of docs/format-4.md), as the app's Import does: STEP as solids, STL as a mesh,
+    /// SVG or DXF as a sketch, by its kind; the node after <paramref name="after"/> or at the end, named after the file, one
+    /// undo step. Only that file is read, by the rules every import reads by (<see cref="ImportFiles.ReadAt"/>: an ordinary
+    /// file of a kind Swarf imports, within its size), and nothing it names is followed. Kept in the document up to
+    /// <see cref="Importing.EmbedUpTo"/>, by path beyond, unless <paramref name="embed"/> says which. An STL's unit is
+    /// <paramref name="units"/> where given (mm, cm, m or in, by key or name); no one can be asked here, so without it the
+    /// mesh is read as millimetres and the reply says the warning (C28), never a guess from its size.
+    /// </summary>
+    public async Task<string> Import(string path, bool? embed = null, string? after = null, string? name = null, string? units = null,
+                                     CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var full = Path.GetFullPath(path);
+        if (ImportFiles.OperationFor(full) is null)
+        {
+            throw new AssistException($"{full} isn't a kind of file Swarf imports ({ImportFiles.KindsSaid}); nothing was imported. (swarf.import-wrong-kind)");
+        }
+
+        // Refused before anything is read: a unit Swarf doesn't know, or one given for a file that says its own size.
+        var unit = units is null ? null : MeshImport.UnitKey(units) ?? units;
+        if (unit is not null && Importing.UnitsRefused(Path.GetFileName(full), unit) is { } wrongUnits)
+        {
+            throw new AssistException(wrongUnits);
+        }
+
+        var read = await Task.Run(() => ImportFiles.ReadAt(full, cancellationToken), cancellationToken).ConfigureAwait(false);
+        if (read.Bytes is not { } content)
+        {
+            throw new AssistException($"{read.Problem} Nothing was imported. (swarf.import-file-unreadable)");
+        }
+
+        // A file outside the document's folder isn't read when the document is opened again (C28): kept in the document
+        // where the caller hasn't said, if it fits, so later commands have it; kept by path only where asked, and then the
+        // reply says what later commands need.
+        var outside = read.Real is { } real && workspace.Folder is { } folder && ImportFiles.RealPath(folder) is { } realFolder && !ImportFiles.IsInside(real, realFolder);
+        string? keptNote = null;
+        if (outside && embed is null && content.Length <= ImportFiles.MaxEmbedded)
+        {
+            embed = true;
+            keptNote = "It is outside the document's folder, so it is kept in the document, which a later command reads without asking.";
+        }
+        else if (outside && embed is not true)
+        {
+            keptNote = "It is outside the document's folder: later commands read it only with --read-outside yes (the app asks once).";
+        }
+
+        FileValue file;
+        try
+        {
+            file = Importing.Brought(Path.GetFileName(full), full, content.ToArray(), workspace.Folder, embed);
+        }
+        catch (ImportException e)
+        {
+            throw new AssistException($"{e.Said} Nothing was imported. ({e.Code})");
+        }
+
+        // A file that doesn't parse as its kind is never added, and nothing of it is kept (C28).
+        if (await Task.Run(() => Importing.Unreadable(file, Registry, cancellationToken), cancellationToken).ConfigureAwait(false) is { } problem)
+        {
+            throw new AssistException($"{problem.Message}{(problem.Try is { } t ? $" {t}" : "")} Nothing was imported. ({problem.Code})");
+        }
+
+        NodeId? added = null;
+        Edit(s =>
+        {
+            var at = after is null ? null : (NodeId?)Addresses.Find(s.Graph, after);
+            var a = Importing.Import(s with { Selected = at ?? (s.Graph.Nodes.Count > 0 ? s.Graph.Nodes[^1].Id : null), Editing = null }, Registry, file, unit);
+            if (ReferenceEquals(a.Graph, s.Graph) || a.Selected is not { } made || s.Graph.Find(made) is not null)
+            {
+                throw new AssistException(a.Refusal ?? "Nothing was imported: Swarf couldn't add the node.");
+            }
+
+            added = made;
+            if (name is not null)
+            {
+                a = Rename(a, made, name);
+            }
+
+            return a with { Editing = s.Editing, Selected = s.Selected };
+        });
+
+        var said = Importing.Said(file, Graph[added!.Value].Name is { } called ? $"{called} (node {Addresses.Of(Graph, added.Value)})" : $"node {Addresses.Of(Graph, added.Value)}") +
+                   (keptNote is null ? "" : " " + keptNote);
+        var report = await Report("Added", added.Value, cancellationToken).ConfigureAwait(false);
+        // Every warning the import gives, with its code and what to try, as the export's notes are said: what was left
+        // out, a unit assumed, a mesh's faults are each what the maker must hear.
+        var result = workspace.State.ResultOf(added.Value);
+        var warnings = result is ErrorValue failed
+            ? $"\nERROR {failed.Message} ({failed.Code}){(failed.Try is { } et ? $"\n  Try: {et}" : "")}"
+            : string.Concat((result?.Warnings ?? []).Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
+        return $"{said}\n{report.TrimEnd()}{warnings}";
+    }
+
     /// <summary>Sets some of a node's arguments, as text; <c>default</c> (or nothing) takes the parameter's default.</summary>
     public async Task<string> Set(string node, IReadOnlyDictionary<string, string> arguments, CancellationToken cancellationToken = default)
     {
@@ -493,7 +846,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Name(string node, string? name, CancellationToken cancellationToken = default)
     {
         var id = Addresses.Find(Graph, node);
-        Edit(s => Rename(s, id, name));
+        Edit(s => Rename(s, id, name), naming: id);
         return await Report("Named", id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -503,6 +856,15 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Delete(string node, CancellationToken cancellationToken = default)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
+        if (Several(node) is { } ids)
+        {
+            // Several at once (D2, "Several selected"): one step, what each hands on worked out for them all.
+            var lines = string.Join(", ", ids.Select(i => Addresses.Of(Graph, i) + (Graph[i].Name is { } n ? $" ({n})" : "")));
+            Edit(s => Commands.Delete(s, ids, Registry), mustChange: $"Nothing was deleted: Swarf couldn't delete {node}.");
+            await workspace.Settle(cancellationToken).ConfigureAwait(false);
+            return $"Deleted {ids.Count} nodes, in one step: {lines}\n{Changed()}{Summary()}";
+        }
+
         var id = Addresses.Find(Graph, node);
         var said = Line(Graph[id]);
         Edit(s => Commands.DeleteNode(s, id, Registry));
@@ -515,14 +877,43 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Duplicate(string node, CancellationToken cancellationToken = default)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
+        if (Several(node) is { } ids)
+        {
+            // Several at once: their copies together below the last, what they use of each other used among the copies.
+            IReadOnlyList<NodeId> copies = [];
+            Edit(s =>
+            {
+                var a = Commands.Duplicate(s with { Editing = Tree.FunctionOf(s.Graph, ids[0])?.Id }, Registry, ids);
+                if (ReferenceEquals(a.Graph, s.Graph))
+                {
+                    throw new AssistException(a.Refusal ?? $"Nothing was duplicated: Swarf couldn't copy {node}.");
+                }
+
+                copies = a.SelectedInOrder;
+                return a with { Editing = s.Editing, Selection = s.Selection };
+            });
+            var reports = new List<string>();
+            foreach (var made in copies)
+            {
+                reports.Add(await Report("Duplicated, as", made, cancellationToken).ConfigureAwait(false));
+            }
+
+            return $"Duplicated {ids.Count} nodes together, in one step; what they used of each other, their copies use of each other.\n{string.Join("\n", reports)}";
+        }
+
         var id = Addresses.Find(Graph, node);
         NodeId? copy = null;
         Edit(s =>
         {
             // In a function's body, that body is being edited, so the copy is the node selected afterwards.
             var a = Commands.Duplicate(s with { Editing = Tree.FunctionOf(s.Graph, id)?.Id }, Registry, id);
+            if (ReferenceEquals(a.Graph, s.Graph))
+            {
+                throw new AssistException(a.Refusal ?? $"Nothing was duplicated: Swarf couldn't copy {node}.");
+            }
+
             copy = a.Selected;
-            return a with { Editing = s.Editing, Selected = s.Selected };
+            return a with { Editing = s.Editing, Selection = s.Selection };
         });
         return await Report("Duplicated, as", copy!.Value, cancellationToken).ConfigureAwait(false);
     }
@@ -587,6 +978,18 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             lines.Add(order);
         }
 
+        // As the app says it: a sketch this call stored afresh against the model as it now is.
+        if (Telling.Afresh(Graph, told) is { } afresh)
+        {
+            lines.Add(afresh);
+        }
+
+        // As the app says it: after a rename, what still says the old name where it couldn't be followed and rewritten.
+        if (Telling.Unfollowed(Graph, Registry, told) is { } unfollowed)
+        {
+            lines.Add(unfollowed);
+        }
+
         return string.Concat(lines.Select(l => l + "\n"));
     }
 
@@ -602,17 +1005,25 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     public async Task<string> Move(string node, string how, CancellationToken cancellationToken = default)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
-        var id = Addresses.Find(Graph, node);
+        // Several named, side by side in one block: moved together, as they are (D2, "Several selected"), in one step.
+        var several = Several(node);
+        if (several is { } named && !Moves.SideBySide(Graph, named))
+        {
+            throw new AssistException($"Those {named.Count} nodes aren't side by side in one block, so they can't be moved as one: move them one at a time, or name nodes side by side.");
+        }
+
+        var id = several is { } all ? all[^1] : Addresses.Find(Graph, node);
+        IReadOnlyList<NodeId>? held = several;
         IReadOnlyList<NodeId> carried = [];
         var before = Graph;
         Edit(s =>
         {
             var outcome = how.ToLowerInvariant() switch
             {
-                "up" => Moves.Step(s, id, -1, MoveMode.Carry),
-                "down" => Moves.Step(s, id, 1, MoveMode.Carry),
-                "in" => Moves.In(s, id, MoveMode.Carry),
-                "out" => Moves.Out(s, id, MoveMode.Carry),
+                "up" => Moves.Step(s, id, -1, MoveMode.Carry, held),
+                "down" => Moves.Step(s, id, 1, MoveMode.Carry, held),
+                "in" => Moves.In(s, id, MoveMode.Carry, held),
+                "out" => Moves.Out(s, id, MoveMode.Carry, held),
                 _ => throw new AssistException($"Move up, down, in or out; not \"{how}\"."),
             };
             if (outcome.Refused is { } refused)
@@ -630,6 +1041,16 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             carried = outcome.Carried;
             return outcome.State;
         }, mustChange: $"Node {node} can't move {how} from where it is.");
+
+        string Called(NodeId c) => $"{Addresses.Of(Graph, c)}{(Graph.Find(c)?.Node.Name is { } n ? $" ({n})" : "")}";
+        if (several is { } moved)
+        {
+            // Several: how many, and which, then what came along with them, never one of them as if it were all.
+            await workspace.Settle(cancellationToken).ConfigureAwait(false);
+            var along = carried.Where(c => !moved.Contains(c)).ToList();
+            return $"Moved {moved.Count} nodes {how.ToLowerInvariant()}, together, in one step: {string.Join(", ", moved.Select(Called))}.\n" +
+                   $"No input changed.{(along.Count > 0 ? $" Moved with them: {string.Join(", ", along.Select(Called))}." : "")}\n{Summary()}";
+        }
 
         // What moved with it, beside it: what it uses (up) or what uses it (down), and what passed the other way.
         var with = carried.Count > 0 ? carried : Moved(before, Graph, id);
@@ -655,17 +1076,272 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             .Select(e => e.Id)];
     }
 
-    /// <summary>Makes a top-level number one of the graph's parameters (or not): exported as an argument of the C#.</summary>
+    /// <summary>
+    /// Suppresses a node, or switches it back on (D2 of docs/format-4.md, "Suppress"): the model is then worked out without
+    /// it, as a delete would leave it, every value it has kept. What a delete would leave with nothing is off with it,
+    /// and the reply says which. A sketch's own geometry, constraints and dimensions can't be: suppress the sketch.
+    /// </summary>
+    public async Task<string> Suppress(string node, bool on, CancellationToken cancellationToken = default)
+    {
+        if (Several(node) is { } ids)
+        {
+            // Several at once, one step: refused whole, saying why, where any can't be; said where all are so already.
+            Edit(s => Commands.Suppress(s, ids, on));
+            await workspace.Settle(cancellationToken).ConfigureAwait(false);
+            var reports = new List<string>();
+            foreach (var each in ids)
+            {
+                reports.Add(await Report(on ? "Suppressed:" : "Switched back on:", each, cancellationToken).ConfigureAwait(false));
+            }
+
+            return $"{(on ? "Suppressed" : "Switched back on")} {ids.Count} nodes, in one step.\n{string.Join("\n", reports)}";
+        }
+
+        var id = Addresses.Find(Graph, node);
+        if (HandingOn.WhyNot(Graph, id) is { } why)
+        {
+            throw new AssistException(why);
+        }
+
+        if (Graph[id].Suppressed == on)
+        {
+            return await Report(on ? "Already suppressed:" : "Already on:", id, cancellationToken).ConfigureAwait(false);
+        }
+
+        Edit(s => Commands.Suppress(s, id, on));
+        await workspace.Settle(cancellationToken).ConfigureAwait(false);
+        var with = Suppressing.OffWith(Graph).Where(n => workspace.State.ResultOf(n) is OffValue o && o.Root == id).ToList();
+        var said = on
+            ? with.Count == 0 ? "Suppressed:" : $"Suppressed, and {with.Count} node{(with.Count == 1 ? " is" : "s are")} off with it ({string.Join(", ", with.Select(n => Addresses.Of(Graph, n)))}):"
+            : "Switched back on:";
+        return await Report(said, id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Edits a part in place (C8, the owner's ruling of 24 November 2026): a List's item that works on an earlier item's
+    /// part (<c>swarf.part-again</c>) takes that part's slot and name, so the List holds the part once, as changed; the part
+    /// as first given moves out just before the List, and every reference keeps reaching what it reached. One step.
+    /// </summary>
+    public async Task<string> EditInPlace(string node, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var id = Addresses.Find(Graph, node);
+        Edit(s => Commands.EditInPlace(s, Registry, id));
+        var said = _said?.Said ?? "Edited in place.";
+        return await Report($"{said}\nNow:", id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Keeps a List's item that works on an earlier item's part as a copy (on true), so it isn't warned of
+    /// (<c>swarf.part-again</c>), or stops keeping it so (on false). Changes nothing the model makes. One step.
+    /// </summary>
+    public async Task<string> KeepAsCopy(string node, bool on, CancellationToken cancellationToken = default)
+    {
+        await Settled(cancellationToken).ConfigureAwait(false);
+        var id = Addresses.Find(Graph, node);
+        Edit(s => Commands.KeepAsCopy(s, Registry, id, on));
+        return await Report(on ? "Kept as a copy:" : "No longer kept as a copy:", id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Several nodes named at once, by names or places separated by commas ("a, b, c"; "3, 4, 5"), in their block's order;
+    /// null where one node is named (a name with a comma in it is one node, where the graph has it). Siblings only, as the
+    /// app selects them: refused, saying why, where they aren't, or one is named twice.
+    /// </summary>
+    private IReadOnlyList<NodeId>? Several(string node)
+    {
+        if (!node.Contains(',', StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        try
+        {
+            Addresses.Find(Graph, node);
+            return null; // a node of that very name
+        }
+        catch (AssistException)
+        {
+        }
+
+        var ids = node.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(n => Addresses.Find(Graph, n)).ToList();
+        if (ids.Distinct().Count() != ids.Count)
+        {
+            throw new AssistException("A node is named twice there: name each once.");
+        }
+
+        if (ids.Select(i => State.Selecting.LevelOf(Graph, i)).Distinct().Count() > 1)
+        {
+            throw new AssistException("Those nodes aren't in one block: several are deleted, duplicated, suppressed or moved together only as siblings, side by side in one block (or all at the top), as the app selects them.");
+        }
+
+        var place = Graph.Find(ids[0])!;
+        var set = ids.ToHashSet();
+        return ids.Count == 1 ? null : [.. place.Nodes.Select(n => n.Id).Where(set.Contains)];
+    }
+
+    /// <summary>Makes a top-level number or choice one of the graph's parameters (or not): exported as an argument of the C#.</summary>
     public async Task<string> MakeParameter(string node, bool on, CancellationToken cancellationToken = default)
     {
         var id = Addresses.Find(Graph, node);
-        if (Graph[id].Operation != "value.number" || Graph.Find(id) is not { Owners.Count: 0, Function: null })
+        if (Graph[id].Operation is not ("value.number" or BuiltIn.ChoiceNode) || Graph.Find(id) is not { Owners.Count: 0, Function: null })
         {
-            throw new AssistException("Only a number node at the top of the graph can be a parameter.");
+            throw new AssistException("Only a Number or a Choice node at the top of the graph can be a parameter.");
         }
 
         Edit(s => Commands.SetParameter(s, id, on));
         return await Report(on ? "Made a parameter:" : "No longer a parameter:", id, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The document's settings (D8, D18 of docs/format-4.md): its length unit, and what its exports are made to; given
+    /// a tolerance or an angle, they are set first, as one edit the maker can undo. An export from any of Swarf's ways
+    /// (the app, the command line, an assistant) is made to these.
+    /// </summary>
+    public string Settings(string? tolerance = null, string? angle = null)
+    {
+        if (tolerance is not null || angle is not null)
+        {
+            var export = Graph.Settings.Export;
+            Literal Read(string name, string text, Dimension dimension)
+            {
+                var parsed = Expressions.Parse(Graph, null, text, dimension, ArgumentText.BareLengths(Graph));
+                return parsed.Argument is Literal typed && ExportSettings.Problem(name, typed) is null
+                    ? typed
+                    : throw new AssistException($"{name}: \"{text}\" can't be it: {(parsed.Argument is Literal l ? ExportSettings.Problem(name, l) : parsed.Problem ?? "write a number with its unit")}.");
+            }
+
+            if (tolerance is not null)
+            {
+                export = export with { Tolerance = Read("tolerance", tolerance, Dimension.Length) };
+            }
+
+            if (angle is not null)
+            {
+                export = export with { Angle = Read("angle", angle, Dimension.Angle) };
+            }
+
+            Edit(s => Commands.SetExport(s, export));
+        }
+
+        var e = Graph.Settings.Export;
+        return $"Lengths in {Graph.Settings.Length.Name}. Exports (STL and 3MF) are made to a tolerance of {Expressions.Number(e.Tolerance)} " +
+               $"(no facet further off the true surface) and an angle of {Expressions.Number(e.Angle)} between facets along a curve.";
+    }
+
+    /// <summary>
+    /// The document's screw table (D18): every row it holds, with each figure and where it comes from, and the rows
+    /// Swarf's table has that it hasn't. Given a size and figures, the document's row of that size is set: a row of
+    /// Swarf's (or the maker's) copied in first where the document hasn't one, and changed by the figures given; a new
+    /// size needs every figure and where they come from. One edit, undoable; every hole of the size changes.
+    /// </summary>
+    /// <param name="size">A size, the row's key; null to list the table.</param>
+    /// <param name="figures">Figures to set, by column.</param>
+    /// <param name="source">Where the figures come from, for a new size or anew.</param>
+    /// <param name="mine">"keep" to keep the document's row of the size as one of the maker's own, offered to later
+    /// documents in place of Swarf's; "forget" to forget one of the maker's own (documents holding it keep it).</param>
+    /// <param name="table">Which table: screws (the default), threads, inserts or nuts.</param>
+    public string Table(string? size = null, IReadOnlyDictionary<string, string>? figures = null, string? source = null, string? mine = null, string? table = null)
+    {
+        var kind = table is null ? TableKind.Screws
+            : TableKind.Find(table.Trim().ToLowerInvariant()) ?? throw new AssistException(
+                $"\"{table}\" isn't one of Swarf's tables; they are {string.Join(", ", TableKind.All.Select(k => k.Key))}.");
+        string? kept = null;
+        var notes = new List<string>();
+        if (mine is not null && size is null)
+        {
+            throw new AssistException("Give the size to keep as your own, or to forget.");
+        }
+
+        if (size is not null && (figures is { Count: > 0 } || source is not null || mine is null || Graph.Row(kind, size) is null && mine == "keep"))
+        {
+            if (TableKind.KeyProblem(size) is { } bad)
+            {
+                throw new AssistException($"\"{size}\" can't be a {kind.RowName}: {bad}.");
+            }
+
+            var library = workspace.State.Library;
+            var row = Graph.Row(kind, size) ?? library.Row(kind, size);
+            var values = new Dictionary<string, Literal>(row?.Values ?? new Dictionary<string, Literal>(), StringComparer.Ordinal);
+            foreach (var (name, text) in figures ?? new Dictionary<string, string>())
+            {
+                var column = kind.Column(name.ToLowerInvariant()) ?? throw new AssistException(
+                    $"The {kind.Name} has no column \"{name}\"; its columns are {string.Join(", ", kind.Columns.Select(c => c.Key))}.");
+                var parsed = Expressions.Parse(Graph, null, text, column.Dimension, ArgumentText.BareLengths(Graph));
+                values[column.Key] = parsed.Argument is Literal { Value: NumberValue n } typed && n.Dimension == column.Dimension && n.Number > 0
+                    ? typed
+                    : throw new AssistException($"{column.Key}: \"{text}\" isn't {Parameter.Describe(column.Dimension)} more than nothing{(parsed.Problem is { } p ? $": {p}" : "")}.");
+            }
+
+            if (kind.Columns.FirstOrDefault(c => !values.ContainsKey(c.Key)) is { } missing)
+            {
+                throw new AssistException($"{size} isn't a row of the document's {kind.Name} or of Swarf's, so every figure is needed: {missing.Key} isn't given " +
+                                          $"(columns: {string.Join(", ", kind.Columns.Select(c => c.Key))}).");
+            }
+
+            var made = new TableRow(size, values, source ?? row?.Source ?? throw new AssistException($"Say where {size}'s figures come from, as source."));
+            Edit(s => Commands.SetRow(s, kind, made), rows: true);
+            notes.AddRange(_notes);
+        }
+
+        // The maker's own rows are the app's, kept in Swarf's preferences on this machine, never in a document.
+        if (mine is not null)
+        {
+            var preferences = workspace.Makers ?? throw new AssistException(OperatingSystem.IsBrowser()
+                ? "Your own rows are kept by Swarf on a computer; in the browser, keep or forget them in the inspector."
+                : "Your own rows are kept in Swarf's preferences, and there are none here to keep them in.");
+            var library = workspace.State.Library;
+            switch (mine.ToLowerInvariant())
+            {
+                case "keep":
+                    library = MakersRows.Keep(preferences, library, kind, Graph.Row(kind, size!)!);
+                    kept = $"Kept {size} as your own row: a new hole of that size in a later document takes it in place of Swarf's.";
+                    break;
+                case "forget" when library.IsMakers(kind, size!):
+                    library = MakersRows.Forget(preferences, library, kind, size!);
+                    kept = $"Forgot your own {size}: a later document is offered {(library.Row(kind, size!) is null ? "no row of that size" : "Swarf's")}. " +
+                           $"Documents that hold your {size} already, this one too, keep it.";
+                    break;
+                case "forget":
+                    throw new AssistException($"{size} isn't one of your own rows.");
+                default:
+                    throw new AssistException($"mine is keep or forget; not \"{mine}\".");
+            }
+
+            // Written, or the call fails saying so: a row the reply said was kept must be there next time. (In the app the
+            // banner says it too; on the command line there is nothing else to.)
+            if (preferences.Unsaved is { } unsaved)
+            {
+                throw new AssistException($"Your own rows weren't changed: {unsaved}, so {size} wasn't {(mine.Equals("keep", StringComparison.OrdinalIgnoreCase) ? "kept" : "forgotten")}.");
+            }
+
+            workspace.Apply(s => s with { Library = library });
+        }
+
+        var lines = new List<string>();
+        var held = Graph.Table(kind)?.Rows ?? [];
+        lines.Add(held.Count == 0 ? $"This document's {kind.Name} has no rows." : $"This document's {kind.Name}:");
+        foreach (var r in held)
+        {
+            lines.Add($"  {r.Key}: {string.Join(", ", kind.Columns.Select(c => $"{c.Key} {Expressions.Number(r.Values[c.Key])}"))}. From {r.Source}.");
+            // A slip the figures give away (34 typed for 3.4), said with the row: every hole of the size drills to it.
+            lines.AddRange(kind.Doubts(r, Graph.Tables).Select(d => $"  Warning: {d}"));
+        }
+
+        var app = workspace.State.Library;
+        var more = app.Rows(kind).Where(r => held.All(h => h.Key != r.Key)).Select(r => app.IsMakers(kind, r.Key) ? $"{r.Key} (your own)" : r.Key).ToList();
+        if (more.Count > 0)
+        {
+            lines.Add($"Swarf's table also has {string.Join(", ", more)}: a Hole given one copies it in.");
+        }
+
+        if (kept is not null)
+        {
+            lines.Insert(0, kept);
+        }
+
+        lines.InsertRange(0, notes);
+        return string.Join('\n', lines);
     }
 
     /// <summary>Adds a case to a switch node, before its default.</summary>
@@ -702,7 +1378,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             id = a.Editing!;
             var f = a.Graph.Function(id)!;
             a = Commands.SetFunction(a, f with { Inputs = Schematiq.Collections.SchematiqList.Create(parsed.ToArray()) });
-            return a with { Editing = s.Editing, Selected = s.Selected };
+            return a with { Editing = s.Editing, Selection = s.Selection };
         });
         return $"Made the function {name} ({id![Function.Prefix.Length..]}) with inputs {Inputs(Graph.Function(id)!)}. Add its nodes with into \"{id[Function.Prefix.Length..]}:\".";
     }
@@ -757,7 +1433,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
                     ?? throw new AssistException(NoParameter(op, parameter));
             // A selector written again with the shape and steps it has is the selector it was, and keeps what it
             // remembers (Commands.SetArgument): to accept a changed selection an assistant says so, with `remember`.
-            var given = ArgumentText.Parse(s.Graph, p, text, id);
+            var given = ArgumentText.Parse(s.Graph, p, text, id, s.Library);
 
             if (given.Target is { } target)
             {
@@ -777,6 +1453,12 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             }
             else
             {
+                // One of a sketch's geometry is written with its drawing and model edges of one moment, or not at all, said.
+                if (SketchCommands.ArgumentRefused(s, id, p.Name, given.Argument) is { } refused)
+                {
+                    throw new AssistException(refused);
+                }
+
                 s = Commands.SetArgument(s, id, p.Name, given.Argument);
             }
         }
@@ -925,8 +1607,11 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     {
         var t = text.Trim();
         var all = Registry.All.Where(o => o.Category != BuiltIn.ExpressionCategory).Concat(Graph.Functions.Select(Functions.AsOperation)).ToList();
+        // A function named so comes before a built-in of that name, as when a function's id was made from its name (its
+        // id no longer is, C14: a function is found by its name).
         var byId = all.FirstOrDefault(o => string.Equals(o.Id, t, StringComparison.OrdinalIgnoreCase) ||
-                                           string.Equals(o.Id, Function.Prefix + t, StringComparison.OrdinalIgnoreCase));
+                                           string.Equals(o.Id, Function.Prefix + t, StringComparison.OrdinalIgnoreCase)) ??
+                   (Addresses.FunctionNamed(Graph, t) is { } named ? Functions.AsOperation(named) : null);
         if (byId is not null)
         {
             return byId;
@@ -946,24 +1631,79 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     // One command, one undo step: the nodes it changes are marked as the assistant's (C21). A mistake anywhere throws
     // before anything changes; so does a call that would leave a graph Swarf can't save (the review of F3b), with the
     // check's own words, so no call can leave a graph that saving would then refuse.
-    private void Edit(Func<AppState, AppState> command, string? mustChange = null)
+    private void Edit(Func<AppState, AppState> command, string? mustChange = null, bool rows = false, NodeId? naming = null)
     {
         var changed = false;
         _notes.Clear();
         _said = null;
+        // A mistake in the request is the tools' answer, not a fault in Swarf: taken out of the command before the store
+        // sees it (which would say it to the maker as a fault), and thrown here once nothing has changed.
+        AssistException? refused = null;
+        // The graph the call found its nodes in. In the app the maker edits too, and the command runs later, on the UI
+        // thread: a node they deleted meanwhile is the plain answer that it's gone, not a fault in Swarf.
+        var found = Graph;
         workspace.Apply(s =>
         {
-            var a = command(s);
+            AppState a;
+            try
+            {
+                a = command(s);
+            }
+            catch (AssistException e)
+            {
+                refused = e;
+                return s;
+            }
+            catch (KeyNotFoundException) when (!ReferenceEquals(found, s.Graph) && Gone(found, s.Graph))
+            {
+                refused = new AssistException("Nothing was changed: a node this call works on is no longer there. It was deleted in Swarf while the " +
+                                              "call was being made. Look at the graph again (show), and make the change to what is there now.");
+                return s;
+            }
+
             changed = !ReferenceEquals(a.Graph, s.Graph);
             if (!changed)
             {
+                // A command that refused, saying why: that is the call's answer, and nothing is changed.
+                if (a.Refusal is { } refusal)
+                {
+                    refused = new AssistException(refusal);
+                    return s;
+                }
+
                 return a;
             }
 
-            // A graph that couldn't be saved before the call (built so in code) may still be edited round what is wrong.
-            if (GraphFile.Fault(a.Graph, Registry) is { } fault && GraphFile.Fault(s.Graph, Registry) is null)
+            // A call is several commands, and one of them refused, saying why: the call does nothing, and says so, rather
+            // than leave what the others did.
+            if (a.Refusal is { } partly)
             {
-                throw new AssistException($"Nothing was changed: that would leave a graph Swarf couldn't save. {fault}");
+                refused = new AssistException(partly);
+                return s;
+            }
+
+            // A call is several commands: a new Hole is made with its default size, then given the one asked for. A row
+            // copied in on the way that nothing names at the end isn't the call's (D18); one the table tool set is.
+            if (!rows)
+            {
+                a = a with { Graph = Rows.Unnamed(s.Graph, a.Graph, Registry) };
+            }
+
+            // A row copied in from the maker's own rows, not Swarf's, is said: its figures are theirs (D18).
+            foreach (var table in a.Graph.Tables)
+            {
+                foreach (var row in table.Rows.Where(r => s.Graph.Row(table.Kind, r.Key) is null && s.Library.IsMakers(table.Kind, r.Key) &&
+                                                          Equals(s.Library.Row(table.Kind, r.Key), r)))
+                {
+                    _notes.Add($"Note: {row.Key} was copied in from your own rows (kept in Swarf's preferences), not from Swarf's table: {row.Source}.");
+                }
+            }
+
+            // A graph that couldn't be saved before the call (built so in code) may still be edited round what is wrong.
+            if (GraphFile.Problem(a.Graph, Registry) is { } fault && GraphFile.Fault(s.Graph, Registry) is null)
+            {
+                refused = new AssistException(fault.IsLimit ? $"Nothing was changed: {fault.Message}" : $"Nothing was changed: that would leave a graph Swarf couldn't save. {fault.Message}");
+                return s;
             }
 
             // What this call said, if anything: an account left from an earlier edit isn't this call's to report. A call
@@ -986,15 +1726,23 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             // The commands inside a call each push an undo step; the call is one, back to the graph before it.
             return a with
             {
-                Graph = Marks.ByAssistant(s.Graph, a.Graph),
+                Graph = Marks.ByAssistant(s.Graph, a.Graph, naming is { } n ? [n] : null),
                 History = new History(Commands.Pushed(s.History.Undo, new Step(s.Graph, s.Told)), Schematiq.Collections.SchematiqList.Empty<Step>()),
             };
         });
+        if (refused is not null)
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(refused);
+        }
+
         if (!changed && mustChange is not null)
         {
             throw new AssistException(mustChange);
         }
     }
+
+    // Whether a node of one graph is missing from another: one deleted since.
+    private static bool Gone(Graph was, Graph now) => was.EveryNode().Any(n => now.Find(n.Id) is null);
 
     // What the last call said (Commands' Told), or null if it said nothing; and the graph before that call.
     private Told? _said;
@@ -1056,11 +1804,57 @@ public sealed partial class AssistantTools(IWorkspace workspace)
     /// that selects something other than it remembers. The reply says what changed for each: "remembered anew: 5
     /// edges where it remembered 4".
     /// </summary>
-    public async Task<string> Remember(string node, string? parameter = null, CancellationToken cancellationToken = default)
+    public async Task<string> Remember(string node, string? parameter = null, CancellationToken cancellationToken = default, string? @case = null)
     {
         await Settled(cancellationToken).ConfigureAwait(false);
         var id = Addresses.Find(Graph, node);
         var held = SelectorPlace.In(Graph[id]).ToList();
+        // A call's or a loop's own node: every instance under it remembered (C14), as Remember on that node in the app.
+        if (held.Count == 0 && (Graph.Function(Graph[id].Operation) is not null || Ways.IsLoop(Graph[id].Operation)))
+        {
+            // As the app does (the code review's MUST 1): what changed is said first, and accepted only when asked again
+            // with case "all", and only what was said: where it has changed since (an edit between, the maker's or the
+            // model's), it is refused again, saying what changed now (the re-review of 3 December 2026).
+            var summary = Commands.RememberingUnder(workspace.State, id);
+            var words = summary.Words(Graph);
+            var all = string.Equals(@case, "all", StringComparison.OrdinalIgnoreCase);
+            var shown = _changesSaid.TryGetValue(id, out var before) ? before : null;
+            if (summary.Changed.Count > 0 && (!all || shown != words))
+            {
+                _changesSaid[id] = words;
+                throw new AssistException($"Not remembered: {words} Look at each (check prints them), then call remember on {node} with case \"all\" " +
+                                          $"to accept them all{(all ? ", now that you have seen these" : "")}, or remember each where it is right.");
+            }
+
+            IReadOnlyList<Commands.Remembering> under = [];
+            string? moved = null;
+            Edit(s =>
+            {
+                // What changed, checked again where the edit is made: another edit may have come between.
+                if (Commands.RememberingUnder(s, id).Words(s.Graph) is var now && now != words)
+                {
+                    moved = now;
+                    return s;
+                }
+
+                var (after, did) = Commands.RememberUnder(s, id);
+                under = did;
+                return after;
+            });
+            if (moved is not null)
+            {
+                _changesSaid[id] = moved;
+                throw new AssistException($"Not remembered: what changed is not what was said, as the model changed meanwhile. Now: {moved} " +
+                                          $"Look again, then call remember on {node} with case \"all\".");
+            }
+
+            _changesSaid.Remove(id);
+            await workspace.Settle(cancellationToken).ConfigureAwait(false);
+            var anew = under.Count(d => d.Now is not null);
+            var changedSaid = summary.Changed.Count == 0 ? "" : $" Accepted as changed: {string.Join("; ", summary.Changed.Select(c => $"{Ways.Named(Graph, c.Way)}: {c.Said}"))}.";
+            return $"{Line(Graph[id])}\nremembered anew under it: {anew} of {under.Count} selections, each pass and call its own.{changedSaid}\n{Summary()}";
+        }
+
         if (held.Count == 0)
         {
             throw new AssistException($"Node {node} holds no selector to remember.");
@@ -1078,6 +1872,34 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         // Every place remembered at once, by one command run on the state as it is when it runs (in the app, on the
         // UI thread, after anything the maker did meanwhile): one undo step, and the reply says what that command did.
         var places = held.Select(found => new SelectorPlace(id, found.Path)).ToList();
+        // Inside a loop or a function, each pass and call remembers its own (C14): which, said by the case named; with none
+        // named where there is more than one, refused, saying which warn, so nothing is remembered for an instance unseen.
+        if (@case is not null && Ways.Container(Graph, id) is null)
+        {
+            throw new AssistException($"Node {node} isn't inside a loop or a function, so it remembers one selection, not one for each pass or call: " +
+                                      "leave case out.");
+        }
+
+        if (Ways.Container(Graph, id) is not null)
+        {
+            var reached = workspace.State.Selections.Keys.Where(k => k.Node == id && k.Way is not null).Select(k => k.Way!).Distinct(StringComparer.Ordinal)
+                .OrderBy(w => w, Core.Selection.CaseMap.WayOrder.Instance).ToList();
+            if (@case is null && reached.Count > 1)
+            {
+                var warning = reached.Where(w => places.Any(p => workspace.State.SelectionAt(p with { Way = w }) is { } v &&
+                                                                  v.Warnings.Any(n => n.Code is BuiltIn.SelectionChanged or BuiltIn.SelectionNotChecked))).ToList();
+                throw new AssistException($"Node {node} is inside a loop or a function, where each pass and call remembers its own ({reached.Count} here). " +
+                                          $"Name the case: {(warning.Count == 0 ? "none of them warns" : "these say something: " + string.Join("; ", warning.Take(12).Select(w => Ways.Named(Graph, w))))}. " +
+                                          "A case is a call or a loop by name (every pass or call through it), \"defaults\", or a way as check prints it.");
+            }
+
+            if (@case is not null)
+            {
+                var ways = Cased(id, @case, reached);
+                places = [.. places.SelectMany(p => ways.Select(w => p with { Way = w }))];
+            }
+        }
+
         IReadOnlyList<Commands.Remembering> done = [];
         Edit(s =>
         {
@@ -1098,13 +1920,14 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             var path = place.Path;
             var what = (selector ?? held.First(found => found.Path == path).Selector).Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
             var (why, from) = (done.First(d => d.Place == place).Why, done.First(d => d.Place == place).From);
-            // In a function's body previewed with another call, what is remembered is the reference case's (D6): said.
+            // Inside a loop or a function, the instance remembered (C14): said.
             var whence = from is null ? "" : $" {from}";
+            var before = done.First(d => d.Place == place) is { From: not null } inside ? inside.WasCase : selector?.Expect;
             said.Add((selector, selection, remembered) switch
             {
                 _ when why is not null => $"{path}: not remembered: {why}",
                 (null, _, _) => $"{path}: not remembered: the selector there is gone (the graph changed meanwhile).",
-                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew{whence}: {Counted(now.Count, what)} where it remembered {Remembered(selector.Expect, now, what)}.",
+                (_, SelectionValue { NoRule: false, Now: { } now }, { }) => $"{path}: remembered anew{whence}: {Counted(now.Count, what)} where it remembered {Remembered(before, now, what)}.",
                 (_, SelectionValue { NoRule: false, Now: { } now }, null) => $"{path}: nothing to remember anew: it remembers exactly what it selects{whence}, {Counted(now.Count, what)}.",
                 (_, SelectionValue, _) => $"{path}: nothing is chosen yet ({what}(…: unset)), so there is nothing to remember.",
                 (_, ErrorValue error, _) => $"{path}: not remembered: it selects nothing that can be: {error.Message}",
@@ -1118,21 +1941,39 @@ public sealed partial class AssistantTools(IWorkspace workspace)
         static string Counted(int count, string what) => count == 1 ? $"1 {what[..^1]}" : $"{count} {what}";
     }
 
+    // The ways a case names, of those reached for a node: a way as written, "defaults", or a call or a loop by name or
+    // place (every way through it).
+    private List<string> Cased(NodeId node, string named, IReadOnlyList<string> reached)
+    {
+        if (reached.Contains(named, StringComparer.Ordinal))
+        {
+            return [named];
+        }
+
+        if (named.Equals("defaults", StringComparison.OrdinalIgnoreCase))
+        {
+            var defaults = reached.Where(w => w.StartsWith(Function.Prefix, StringComparison.Ordinal) && !w.Contains('/', StringComparison.Ordinal)).ToList();
+            return defaults.Count > 0 ? defaults : throw new AssistException("Its function's defaults aren't worked out: preview it with its defaults first.");
+        }
+
+        var through = Addresses.Find(Graph, named);
+        var ways = reached.Where(w => Ways.Through(w, through)).ToList();
+        return ways.Count > 0 ? ways : throw new AssistException($"No pass or call through {named} reaches node {Graph[node].Name ?? node.Value}.");
+    }
+
     // What a selector remembered, beside what it selects now: the count where that differs ("5 edges where it
     // remembered 4"), else whatever else does, in the words the warning used; or that it was only a little moved.
     private static string Remembered(Core.Selection.Expectation? was, Core.Selection.Expectation now, string what) =>
         (was is null ? "nothing"
             : was.Count != now.Count ? was.Count.ToString(CultureInfo.InvariantCulture)
             : was.Changes(now, what) is { Count: > 0 } changes ? $"the same number, {string.Join(", ", changes)}"
-            : "the same, a little differently placed") +
-        // In a loop's body, the pass it was remembered at, where that has changed (D6).
-        (was?.Pass is { } then && now.Pass is { } pass && then != pass ? $" (at pass {then + 1}; now at pass {pass + 1}, the one shown)" : "");
+            : "the same, a little differently placed");
 
     // ----- Seeing
 
     /// <summary>A PNG of a node's result (the graph's result if none is named), from a view; a selector node's
     /// selected faces marked on the shape it selects from.</summary>
-    public async Task<byte[]> Picture(string? node = null, string view = "iso", int width = 800, int height = 600, CancellationToken cancellationToken = default)
+    public async Task<Drawing> Picture(string? node = null, string view = "iso", int width = 800, int height = 600, CancellationToken cancellationToken = default)
     {
         await workspace.Settle(cancellationToken).ConfigureAwait(false);
         var s = workspace.State;
@@ -1141,7 +1982,7 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException("There's nothing to draw: the graph has no nodes.");
         }
 
-        var id = node is null ? s.Graph.Nodes[^1].Id : Addresses.Find(s.Graph, node);
+        var id = node is null ? GraphResult.Of(s)!.Id : Addresses.Find(s.Graph, node); // the graph's result
         var shown = Shown.For(s with { Selected = id, Editing = s.Graph.Find(id)?.Function?.Id, Inspecting = null })
                     ?? throw new AssistException($"Node {Addresses.Of(s.Graph, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
         if (shown.Node != id && shown.Faces.Count == 0 && shown.Edges.Count == 0)
@@ -1149,6 +1990,153 @@ public sealed partial class AssistantTools(IWorkspace workspace)
             throw new AssistException($"Node {Addresses.Of(s.Graph, id)} has nothing to draw: {Result(s.ResultOf(id))}.");
         }
 
-        return Pictures.Png(shown.Shape, view, width, height, shown.Faces);
+        return Pictures.Draw(shown.Shape, view, width, height, shown.Faces);
     }
+
+    // ----- Exporting
+
+    /// <summary>The formats <see cref="Export"/> takes, by the words a command or a call gives.</summary>
+    public static ShapeFormat? Format(string format) => format.ToLowerInvariant() switch
+    {
+        "stl" => ShapeFormat.Stl,
+        "3mf" => ShapeFormat.ThreeMf,
+        "step" or "stp" => ShapeFormat.Step,
+        "svg" => ShapeFormat.Svg,
+        "dxf" => ShapeFormat.Dxf,
+        _ => null,
+    };
+
+    /// <summary>
+    /// Writes a node's result (the model if none is named: its end, as the view shows it, <see cref="ModelTaken"/>, said
+    /// where it isn't the last node) as STL, 3MF, STEP, SVG or DXF to a path, by the same rules as the app's export
+    /// (<see cref="Exports"/>): the document's export settings, each body named, every note said with its code. Of the
+    /// graph alone, never of the maker's view (what is selected, picked or hidden there), so the
+    /// command line and an assistant write the same bytes for the same file; the reply names every body written, and says
+    /// so where the maker has hidden some of them in Swarf's view. <paramref name="face"/> is a face of the node's result,
+    /// by number, for SVG and DXF; without it they take a sketch. The path must end with the format's extension, and a
+    /// file already there is written over only if it is a file of that format; the file appears whole or not at all.
+    /// </summary>
+    public async Task<string> Export(string format, string path, string? node = null, int? face = null, CancellationToken cancellationToken = default)
+    {
+        var kind = Format(format) ?? throw new AssistException($"Export as stl, 3mf, step, svg or dxf; not \"{format}\". (swarf.export-unknown-format)");
+        var full = Path.GetFullPath(path);
+        var extensions = kind == ShapeFormat.Step ? new[] { ".step", ".stp" } : [$".{ShapeExport.Extension(kind)}"];
+        if (!extensions.Contains(Path.GetExtension(full), StringComparer.OrdinalIgnoreCase))
+        {
+            throw new AssistException($"{full} doesn't end with {string.Join(" or ", extensions)}, so it isn't a {ShapeExport.TypeName(kind)}'s name; nothing was written. (swarf.export-wrong-extension)");
+        }
+
+        if (Directory.Exists(full) || (File.Exists(full) && !IsSwarfs(full, kind)))
+        {
+            throw new AssistException($"{full} is already there and isn't a {ShapeExport.TypeName(kind)} Swarf wrote (a slicer's project, say), so it wasn't written over; nothing was written. Choose another path. (swarf.export-would-overwrite)");
+        }
+
+        if (File.Exists(full) && ReadOnly(full))
+        {
+            throw new AssistException($"{full} is read-only, so it wasn't written over; nothing was written. Make it writable, or choose another path. (swarf.export-would-overwrite)");
+        }
+
+        if (face is < 0)
+        {
+            throw new AssistException($"There is no face {face}: faces are numbered from 0. (swarf.export-no-such-face)");
+        }
+
+        await workspace.Settle(cancellationToken).ConfigureAwait(false);
+        var maker = workspace.State;
+        var s = maker with { Selected = null, Picked = new HashSet<Scene.ElementRef>(), View = new ViewOptions() };
+        NodeId? id;
+        try
+        {
+            id = node is null ? null : Addresses.Find(s.Graph, node);
+        }
+        catch (AssistException e)
+        {
+            throw new AssistException($"{e.Message} Nothing was written. (swarf.export-no-such-node)");
+        }
+
+        ShapeFile file;
+        try
+        {
+            file = await Task.Run(() => Exports.Write(s, kind, id, face: face, cancellationToken: cancellationToken), cancellationToken).ConfigureAwait(false);
+        }
+        catch (ShapeExportException e)
+        {
+            throw new AssistException($"{e.Message}{(e.Try is { } t ? $" {t}" : "")} ({e.Code}){(e.Detail is { } d ? $"\nKerf: {d}" : "")}");
+        }
+
+        try
+        {
+            await WholeFiles.WriteAsync(full, file.Data, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new AssistException($"{full} couldn't be written: the system refused it. Nothing was written. (swarf.export-not-written)");
+        }
+
+        var culture = CultureInfo.InvariantCulture;
+        var size = ShapeExport.IsMesh(kind)
+            ? $"{(file.Bodies == 1 ? "" : $"{file.Bodies} bodies, ")}{file.Triangles.ToString("N0", culture)} triangles, {file.Data.Length.ToString("N0", culture)} bytes, to {BodyMeshes.Tolerance(s.Graph.Settings.Export)}"
+            : $"{file.Data.Length.ToString("N0", culture)} bytes";
+        var bodies = file.BodyNames.Count == 0 ? "" : $"\nBodies written: {string.Join(", ", file.BodyNames.Select(n => n ?? "one with no name of its own"))}.";
+        // What the maker hid in Swarf's view isn't the graph's: written all the same, and said, as the app would leave it out
+        // (Exports.Hidden: the bodies hidden of the node written, as the view draws it selected).
+        var hidden = Exports.Hidden(maker with { Selected = null }, kind, file.Node).Select(b => b.Name).ToList();
+        var hiddenNote = hidden.Count == 0 || ShapeExport.IsOutline(kind) ? ""
+            : $"\nIt holds every body of the graph, the {(hidden.Count == 1 ? "body" : $"{hidden.Count} bodies")} the maker has hidden in Swarf's view included ({string.Join(", ", hidden)}): Swarf's own export would leave {(hidden.Count == 1 ? "it" : "them")} out.";
+        return $"Wrote node {Addresses.Of(s.Graph, file.Node)}'s result as {ShapeExport.TypeName(kind)} to {full} ({size}).{bodies}{hiddenNote}" +
+               string.Concat(file.Noted.Select(n => $"\nNOTE {n.Message} ({n.Code}){(n.Try is { } t ? $"\n  Try: {t}" : "")}")) +
+               string.Concat(file.Warnings.Select(w => $"\n{(w.Grave ? "WARNING, AS SERIOUS AS AN ERROR:" : "WARNING")} {w.Message} ({w.Code}){(w.Try is { } t ? $"\n  Try: {t}" : "")}{(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}")) +
+               string.Concat(file.Remarks.Select(r => $"\nNOTE {r}"));
+    }
+
+    /// <summary>
+    /// Whether a file already there is one Swarf wrote, of the format, by Swarf's mark in it (<see cref="ShapeExport.Mark"/>):
+    /// a 3MF's Application metadata, a binary STL's header, a comment at a STEP's, an SVG's or a DXF's start. Anything else
+    /// (a slicer's project 3MF, an STL from elsewhere, an ASCII STL, which Swarf never writes) can't be told for one of
+    /// Swarf's, so it is never written over.
+    /// </summary>
+    internal static bool IsSwarfs(string path, ShapeFormat format)
+    {
+        try
+        {
+            if (format == ShapeFormat.ThreeMf)
+            {
+                using var zip = new System.IO.Compression.ZipArchive(File.OpenRead(path));
+                if (zip.GetEntry("3D/3dmodel.model") is not { Length: < 1_000_000_000 } model)
+                {
+                    return false;
+                }
+
+                using var reader = new StreamReader(model.Open());
+                var start = new char[2048];
+                var read = reader.ReadBlock(start, 0, start.Length);
+                return new string(start, 0, read).Contains($"<metadata name=\"Application\">{ShapeExport.Mark}</metadata>", StringComparison.Ordinal);
+            }
+
+            var head = new byte[512];
+            int count;
+            using (var stream = File.OpenRead(path))
+            {
+                count = stream.Read(head, 0, head.Length);
+            }
+
+            var text = Encoding.ASCII.GetString(head, 0, count);
+            return format switch
+            {
+                ShapeFormat.Stl => text.StartsWith(ShapeExport.StlHeader, StringComparison.Ordinal),
+                ShapeFormat.Step => text.StartsWith("ISO-10303-21;", StringComparison.Ordinal) && text.Contains(ShapeExport.StepMark, StringComparison.Ordinal),
+                ShapeFormat.Svg => text.Contains(ShapeExport.SvgMark, StringComparison.Ordinal),
+                ShapeFormat.Dxf => text.Replace("\r", "", StringComparison.Ordinal).StartsWith("999\n" + ShapeExport.Mark + "\n", StringComparison.Ordinal),
+                _ => false,
+            };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Whether a file is read-only to this user: marked so, or, on a Mac and Linux, with no write for its owner.</summary>
+    internal static bool ReadOnly(string path) =>
+        new FileInfo(path).IsReadOnly || (!OperatingSystem.IsWindows() && !File.GetUnixFileMode(path).HasFlag(UnixFileMode.UserWrite));
 }

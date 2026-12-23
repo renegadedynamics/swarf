@@ -21,6 +21,16 @@ public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
 
     public AppState State => inner.State;
 
+    public IPreferences? Makers => inner.Makers;
+
+    public string? Folder => inner.Folder;
+
+    public event Action<string>? Noticed
+    {
+        add => inner.Noticed += value;
+        remove => inner.Noticed -= value;
+    }
+
     // The selection is set in the same command as the edit: one state change, and nothing extra to undo (the selection
     // isn't part of the history).
     public void Apply(Func<AppState, AppState> command) => inner.Apply(s => Follow(s, command(s)));
@@ -55,7 +65,14 @@ public sealed class FollowingWorkspace(IWorkspace inner) : IWorkspace
     /// last is the most specific).</summary>
     internal static IReadOnlyList<NodeId> Changed(AppState before, AppState after)
     {
-        var was = Tree.Flat(before).ToDictionary(r => r.Id);
+        // The first of an id held twice (no file can hold one, but a graph built in code can; every edit of it is refused,
+        // saying so, and this runs after each command, refused or not), never a throw.
+        var was = new Dictionary<NodeId, Node>();
+        foreach (var r in Tree.Flat(before))
+        {
+            was.TryAdd(r.Id, r);
+        }
+
         // Nodes are immutable: a node left alone is the same object after an edit.
         return [.. Tree.Flat(after).Where(r => !was.TryGetValue(r.Id, out var old) || !ReferenceEquals(old, r)).Select(r => r.Id)];
     }

@@ -1,8 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- A Kerf result turned into something drawable: meshes, edges, vertices, ids back to topology, and the
        bounding-volume tree for picking on the CPU (C6, C18). Reused by other hosts, so it doesn't depend on Core. -->
+  <PropertyGroup>
+    <!-- Boxes.cs is compiled here and, linked, into Core: here internal, in this namespace (C6, C32). -->
+    <DefineConstants>$(DefineConstants);SWARF_SCENE</DefineConstants>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Kerf.Modeling" />
     <InternalsVisibleTo Include="Kerf.Swarf.Scene.Tests" />
+    <!-- The common printers' beds (PrinterBed.Common): data, edited without touching the code. Here, not in the viewer,
+         so the print checks (Kerf.Swarf.State) read the same figures the view draws. -->
+    <EmbeddedResource Include="printers.tsv" LogicalName="Kerf.Swarf.Scene.printers.tsv" />
   </ItemGroup>
 </Project>

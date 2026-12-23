@@ -20,11 +20,12 @@ namespace Kerf.Swarf.App.Tests;
 /// given; one list of problems, root first; going to a cause; check in the app; and the message as the inspector and a
 /// node's row show it. Through the app's controls, on Avalonia's headless platform (no window opens).
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(25, "Screenshots in both themes and a failure drawn in each place: 1 min 20 s in all, up to 25 s a case (24 November 2026).")]
 public sealed class LegibleFailureUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -321,12 +322,13 @@ public sealed class LegibleFailureUiTests
     }
 
     [AvaloniaFact]
-    public async Task The_list_shows_Kerf_s_words_folded_where_what_to_try_points_to_them()
+    public async Task The_list_shows_Kerf_s_words_folded_and_what_to_try_says_the_most_that_fits_as_a_number()
     {
         var (window, view) = await Failing("failure-named");
         view.Model.Problems.IsVisible = true;
         Layout(window);
-        Assert.Contains("Kerf's words below", Find<TextBlock>(view, "ProblemMessage.0").FindAncestorOfType<StackPanel>()!
+        // Kerf carries the most that fits as a number (Kerf 0.10.0), so what to try says it: the words needn't be read.
+        Assert.Matches(@"^Try: Make the radius [0-9.]+ mm or less\.$", Find<TextBlock>(view, "ProblemMessage.0").FindAncestorOfType<StackPanel>()!
             .Children.OfType<TextBlock>().Select(t => t.Text).First(t => t?.StartsWith("Try:", StringComparison.Ordinal) == true));
         Assert.False(Has<SelectableTextBlock>(view, "ProblemDetail.0"));
         Click(Find<Button>(view, "ProblemKerf.0"));
@@ -347,8 +349,9 @@ public sealed class LegibleFailureUiTests
         var said = Find<TextBlock>(view, "ProblemsChecked").Text!;
         Assert.StartsWith("Checked: 2 errors and 1 warning.", said, StringComparison.Ordinal);
         Assert.Contains("The graph's result (node 7) is", said);
-        Assert.Contains(view.PaletteCommands(), c => c.Title == "Next problem" && c.Shortcut == "F8 or Ctrl+'");
-        Assert.Contains(view.PaletteCommands(), c => c.Title == "Previous problem" && c.Shortcut == "Shift+F8 or Ctrl+Shift+'");
+        // The ' key's label is a US keyboard's until it's pressed, so it says so (C15's keys step 1).
+        Assert.Contains(view.PaletteCommands(), c => c.Title == "Next problem" && c.Shortcut == "F8 or Ctrl+' (US label)");
+        Assert.Contains(view.PaletteCommands(), c => c.Title == "Previous problem" && c.Shortcut == "Shift+F8 or Ctrl+Shift+' (US label)");
     }
 
     [AvaloniaFact]

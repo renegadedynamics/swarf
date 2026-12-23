@@ -30,7 +30,7 @@ public static partial class BuiltIn
     ];
 
     /// <summary>
-    /// A sketch (C20; docs/sketch-nodes.md): points, lines, circles and arcs held by constraints and dimensions, each a
+    /// A sketch (C20; docs/sketch-nodes.md): points, lines, circles, arcs, ellipses and splines held by constraints and dimensions, each a
     /// node in its blocks, solved together by Kerf.Sketching, on its plane (D11 of docs/format-4.md): a standard plane, a
     /// plane node, or one flat face, by the face's frame (D10). The evaluator runs it (its numbers, then the solve:
     /// Sketching.SketchNodes, then the result put on the plane), so its own Evaluate is never called. It is a source: no
@@ -40,7 +40,7 @@ public static partial class BuiltIn
     private static Operation DrawnSketch() => new()
     {
         Id = Flow.Sketch, DisplayName = "Sketch", Category = "Sketches", Icon = "pen-line", NameStem = "sketch",
-        Documentation = "A sketch of lines, circles and arcs, held in place by constraints and dimensions and solved by Kerf, drawn on a " +
+        Documentation = "A sketch of lines, circles, arcs, ellipses and splines, held in place by constraints and dimensions and solved by Kerf, drawn on a " +
                         "plane: XY, XZ or YZ, moved along its normal if need be, a plane node, or a flat face picked in the view. Its " +
                         "dimensions are values like any other: a number, or a reference such as @inputs.width; its geometry and " +
                         "constraints are nodes too, drawn in the view. Every sketch has an origin, the point (0, 0) on its plane, which " +
@@ -54,6 +54,17 @@ public static partial class BuiltIn
                                 "flat face. On a face, its origin is the model's origin dropped onto the face, X along the model's X on a face " +
                                 "nearer flat than upright, else Y up the model's Z (Plane of a face puts the origin at the face's centre). " +
                                 Normals,
+            },
+            // Faces from (C20, draft 32): the import's word and its Every closed path, with a sketch's own default.
+            ChoiceOf(Sketching.SketchNodes.FacesFrom, "Faces from",
+                [new(Sketching.SketchNodes.EveryRegion, "Every region"), new(Sketching.SketchNodes.ClosedPaths, "Every closed path")], Sketching.SketchNodes.EveryRegion) with
+            {
+                Tucked = true,
+                Documentation = "Which areas its curves enclose are its faces. Every region: each one, so a circle drawn inside a rectangle is a disc " +
+                                "and a rectangle with a hole, two faces. Every closed path: a closed curve inside another is a hole, one inside " +
+                                "that a face again (the even-odd rule, as a laser cutter reads its lines and an imported drawing's Every closed path " +
+                                "nests): the rectangle with a hole is one face, a plate to extrude. Each curve's end must then meet exactly one " +
+                                "other: where more meet, it says where. Open curves and construction are never faces.",
             },
         ],
         Output = ValueKind.Sketch,
@@ -70,7 +81,7 @@ public static partial class BuiltIn
 
     /// <summary>
     /// Text as a sketch of its letters' faces (holes as holes), to extrude: onto a face to emboss, into it to engrave
-    /// (C22's Join or Cut). Kerf's MakeText, in Liberation Sans unless another font is named; a font that isn't there is
+    /// (C22's Join or Cut). Kerf's Text.Make, in Liberation Sans unless another font is named; a font that isn't there is
     /// replaced by Liberation Sans with a warning, and a character the font lacks is an error naming it.
     /// </summary>
     private static Operation Text() => new()
@@ -104,14 +115,18 @@ public static partial class BuiltIn
             {
                 Documentation = "The plane the text is on: XY, XZ or YZ, moved along its normal if need be, a plane node, or one flat face, by " +
                                 "the face's frame, as a Sketch's.",
+                PassesWarnings = true, // its warnings are the text's (OnPlane)
             },
         ],
         Output = ValueKind.Sketch,
         Chain = Chain.None,
         Evaluate = i =>
         {
-            var result = Kerf.Modeling.Operations.MakeText(i.Text("text"), i.Number("size"), i.Text("font"), fontStyle: StyleOf(i.Choice("style")),
-                textAlign: (AlignOf(i.Choice("across")), AlignOf(i.Choice("down"))));
+            var result = global::Kerf.Modeling.Text.Make(i.Text("text"), i.Number("size"), new global::Kerf.Modeling.ModelTextOptions
+            {
+                Font = i.Text("font"), FontStyle = StyleOf(i.Choice("style")),
+                HorizontalAlignment = AlignOf(i.Choice("across")), VerticalAlignment = AlignOf(i.Choice("down")),
+            });
             if (!result.TryGetValue(out var sketch))
             {
                 return ErrorValue.From(result);
@@ -121,9 +136,10 @@ public static partial class BuiltIn
             // face whose selection changed, a plane node's own) are the text's too, as a Sketch's are.
             return OnPlane(new SketchValue(sketch) { Warnings = Notice.Of(result.Diagnostics) }, (PlaneValue)i["plane"]);
         },
-        Export = e => OnPlane(e, $"MakeText({e["text"]}, {e["size"]}, {e["font"]}, fontStyle: Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
-                                 $"textAlign: (Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
-                                 $"Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)})).Value"),
+        Export = e => OnPlane(e, $"Warned.Kept(Text.Make({e["text"]}, {e["size"]}, new ModelTextOptions {{ Font = {e["font"]}, " +
+                                 $"FontStyle = Kerf.Fonts.FontStyle.{StyleOf((e.Literal("style") as ChoiceValue)?.Choice ?? "regular")}, " +
+                                 $"HorizontalAlignment = Kerf.Fonts.TextAlign.{AlignOf((e.Literal("across") as ChoiceValue)?.Choice ?? Centre)}, " +
+                                 $"VerticalAlignment = Kerf.Fonts.TextAlign.{AlignOf((e.Literal("down") as ChoiceValue)?.Choice ?? Centre)} }})).Value"),
     };
 
     /// <summary>
@@ -134,7 +150,7 @@ public static partial class BuiltIn
     /// </summary>
     public static SketchValue OnPlane(SketchValue drawn, PlaneValue plane)
     {
-        var placed = (IsXY(plane.Plane) ? drawn : drawn with { Sketch = new Location(plane.Plane) * drawn.Sketch, Parts = InModel(drawn.Parts, plane.Plane) })
+        var placed = (IsXY(plane.Plane) ? drawn : drawn with { Sketch = Placement.FromFrame(plane.Plane) * drawn.Sketch, Parts = InModel(drawn.Parts, plane.Plane) })
             with { Frame = plane.Plane };
         return plane.Warnings.Count == 0 ? placed : placed with { Warnings = [.. drawn.Warnings, .. plane.Warnings] };
     }
@@ -146,16 +162,16 @@ public static partial class BuiltIn
     /// (lengths, radii, angles) are the same on any plane. Inside the sketch, its geometry's own results stay in its own
     /// coordinates, which its constraints and dimensions are in.
     /// </summary>
-    private static IReadOnlyDictionary<string, Value> InModel(IReadOnlyDictionary<string, Value> parts, Plane plane)
+    private static IReadOnlyDictionary<string, Value> InModel(IReadOnlyDictionary<string, Value> parts, Frame3D plane)
     {
         Value Placed(Value value) => value switch
         {
             // Every vector among a sketch's named values is a point of its own XY (SketchNodes' entities), never a direction.
             VectorValue v => v with
             {
-                X = plane.Origin.X + v.X * plane.XDir.X + v.Y * plane.YDir.X,
-                Y = plane.Origin.Y + v.X * plane.XDir.Y + v.Y * plane.YDir.Y,
-                Z = plane.Origin.Z + v.X * plane.XDir.Z + v.Y * plane.YDir.Z,
+                X = plane.Origin.X + v.X * plane.XDirection.X + v.Y * plane.YDirection.X,
+                Y = plane.Origin.Y + v.X * plane.XDirection.Y + v.Y * plane.YDirection.Y,
+                Z = plane.Origin.Z + v.X * plane.XDirection.Z + v.Y * plane.YDirection.Z,
             },
             GroupValue g => g with { Named = g.Named.Aggregate(g.Named, (named, kv) => named.SetItem(kv.Key, Placed(kv.Value))) },
             _ => value,
@@ -165,13 +181,13 @@ public static partial class BuiltIn
     }
 
     /// <summary>Whether a plane is XY itself: its origin the model's, its X and normal the model's X and Z.</summary>
-    public static bool IsXY(Plane plane) =>
-        plane.Origin is { X: 0, Y: 0, Z: 0 } && plane.XDir is { X: 1, Y: 0, Z: 0 } && plane.ZDir is { X: 0, Y: 0, Z: 1 };
+    public static bool IsXY(Frame3D plane) =>
+        plane.Origin is { X: 0, Y: 0, Z: 0 } && plane.XDirection is { X: 1, Y: 0, Z: 0 } && plane.ZDirection is { X: 0, Y: 0, Z: 1 };
 
     /// <summary>A sketch's C# put on its plane, as <see cref="OnPlane(SketchValue, PlaneValue)"/> puts it: as it is on XY
     /// written in, else moved by the plane's location.</summary>
     public static string OnPlane(string sketch, string plane, Value? literal) =>
-        literal is PlaneValue { Key: "XY" } ? sketch : $"(new Location({plane}) * {sketch})";
+        literal is PlaneValue { Key: "XY" } ? sketch : $"(Placement.FromFrame({plane}) * {sketch})";
 
     private static string OnPlane(ExportInputs e, string sketch) => OnPlane(sketch, e["plane"], e.Literal("plane"));
 
@@ -251,23 +267,32 @@ public static partial class BuiltIn
                 return problem;
             }
 
-            var result = Kerf.Modeling.Operations.MakeRegions(curves);
+            var result = Kerf.Modeling.Operations.FindRegions(curves);
             if (!result.TryGetValue(out var sketch))
             {
                 return ErrorValue.From(result);
             }
 
-            // Curves that enclose nothing are left out: right, but worth a look (loud, not wrong).
+            // Curves that enclose nothing are left out: right, but worth a look (loud, not wrong). A sketch's regions lie
+            // where its curves do, on its own plane, which they keep (D10).
             var warnings = Notice.Of(result.Diagnostics);
-            return new SketchValue(sketch) { Warnings = warnings };
+            return new SketchValue(sketch) { Warnings = warnings, Frame = OneFrame(i["curves"]) };
         },
         // The input is a curve, a sketch or a list of them, which C# can only tell apart when it runs: one switch,
         // as plain as it can be, that gives Kerf the same curves.
-        Export = e => $"MakeRegions(((object){e["curves"]}) switch {{ ImmutableList<Curve> o => o.Cast<IShape>(), Sketch s => s.Edges().Cast<IShape>(), " +
+        Export = e => $"Warned.Kept(FindRegions(((object){e["curves"]}) switch {{ ImmutableList<Curve> o => o.Cast<IShape>(), Sketch s => s.Edges().Cast<IShape>(), " +
                       "System.Collections.IEnumerable l => l.Cast<object>().SelectMany(item => item switch { ImmutableList<Curve> o => o.Cast<IShape>(), " +
                       "Sketch s => s.Edges().Cast<IShape>(), _ => throw new ArgumentException(\"Regions takes curves and sketches.\") }), " +
-                      "_ => throw new ArgumentException(\"Regions takes curves and sketches.\") }).Value",
+                      "_ => throw new ArgumentException(\"Regions takes curves and sketches.\") })).Value",
     };
+
+    // The one plane a sketch, or a list of sketches, lies on (D10): the first's, where every one is on it; none where any
+    // is a curve, has no plane, or lies on another plane.
+    private static Frame3D? OneFrame(Value given)
+    {
+        var items = given is ListValue list ? list.Items : [given];
+        return items is [SketchValue { Frame: { } first }, ..] && items.All(v => v is SketchValue { Frame: { } other } && Planes.OnePlane(first, other)) ? first : null;
+    }
 
     /// <summary>The curves in a curve (its segments), a sketch (its edges) or a list of them; an error for anything
     /// else, naming it.</summary>
@@ -324,9 +349,11 @@ public static partial class BuiltIn
             }
 
             // Kerf gives a sketch's fillet as a Sketch; anything else would be wrong to show as one.
-            return shape is Sketch s ? new SketchValue(s) : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
+            // Rounded where it lies, so its own plane is the sketch's (D10).
+            // Kerf's warnings travel on its result alone (Kerf 0.10.0), so they are read from it.
+            return shape is Sketch s ? new SketchValue(s) { Frame = (i["sketch"] as SketchValue)?.Frame, Warnings = Notice.Of(result.Diagnostics) } : new ErrorValue("swarf.not-a-sketch", $"Rounding the corners gave a {shape.GetType().Name}, not a sketch.");
         },
-        Export = e => $"(Sketch)Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]}).Value",
+        Export = e => $"(Sketch)Warned.Kept(Fillet({e["sketch"]}, {e["sketch"]}.Vertices(), {e["radius"]})).Value",
     };
 
     /// <summary>
@@ -352,8 +379,13 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Sketch,
         Chain = Chain.Leads("sketch", carriesOn: "sketch"),
-        Evaluate = i => new SketchValue(new Location(i.Plane("plane")) * i.Sketch("sketch")),
-        Export = e => $"new Location({e["plane"]}) * {e["sketch"]}",
+        // Its own plane goes with it, mapped as its points are (D10): so a Revolve after it turns about its own vertical
+        // where it now is. (Kerf's Location * Plane composes in the other order, right only from XY: the review of F9b.)
+        Evaluate = i => new SketchValue(Placement.FromFrame(i.Plane("plane")) * i.Sketch("sketch"))
+        {
+            Frame = (i["sketch"] as SketchValue)?.Frame is { } frame ? Planes.Carried(frame, Planes.Placing(i.Plane("plane"))) : null,
+        },
+        Export = e => $"Placement.FromFrame({e["plane"]}) * {e["sketch"]}",
     };
 
     // ----- Into solids
@@ -365,16 +397,29 @@ public static partial class BuiltIn
     private static Operation Loft() => new()
     {
         Id = "op.loft", DisplayName = "Loft", Category = "Features", Icon = "layers", NameStem = "loft",
-        Documentation = "A solid through a list of sketches, in order, each placed where it belongs with Place, on a plane such as XY + 15 mm: a funnel, a " +
+        Documentation = "A solid through a list of sketches, in order, each drawn where it belongs, its Plane one such as XY + 15 mm: a funnel, a " +
                         "square becoming round. Smooth through them, or ruled: straight between neighbours. Every section must have the same " +
                         "number of holes.",
         Parameters =
         [
-            new Parameter("sections", "Sections", ValueKind.List) { Documentation = "The sketches to loft through, in order." },
+            new Parameter("sections", "Sections", ValueKind.List)
+            {
+                Documentation = "The sketches to loft through, in order.",
+                // A list is what it takes, and a sketch alone isn't one: say how to make it, as the guide's loft does.
+                WhenMissing = "Add a List (under Structure) above the Loft and put the sketches to loft through in its block, in order: two or more, " +
+                              "each on a plane of its own (such as XY + 15 mm). Then choose the List as the Loft's Sections in the inspector.",
+            },
             new Parameter("ruled", "Ruled", ValueKind.Boolean)
             {
                 Default = new BooleanValue(false),
                 Documentation = "Straight sides between neighbouring sections.",
+            },
+            ChoiceOf("joins", "Join corners", LoftJoins, "shape") with
+            {
+                // Kerf 0.12 matches corners by shape; the owner wants drawing order still to be had (15 December 2026).
+                Documentation = "How each section's corners join the next's: by shape (a corner to the one most like it, never a reflex corner to " +
+                                "a convex one, whichever vertex each was drawn from), or in drawing order (vertex to vertex from the vertex each " +
+                                "section was drawn from, as Swarf joined them before 0.12).",
             },
             .. Combining("loft"),
         ],
@@ -404,49 +449,228 @@ public static partial class BuiltIn
                 sections.Add(sketch.Sketch.Shape);
             }
 
-            try
-            {
-                return Combined(i, "loft", Kerf.Modeling.Operations.Loft(sections, ((BooleanValue)i["ruled"]).Boolean));
-            }
-            catch (ArgumentException e)
-            {
-                // Sections with different numbers of holes, which a maker's sketches can easily have, and which Kerf
-                // 0.8.0 refuses with an exception and no code: said in Swarf's words, Kerf's kept as the detail (D17).
-                return new ErrorValue("swarf.loft", "The sections can't be lofted.")
-                {
-                    Try = "Give every section the same number of edges and holes, each on a plane of its own, in order along the loft.",
-                    Detail = e.Message,
-                };
-            }
+            // Sections with different numbers of holes, which a maker's sketches can easily have, are Kerf's failure,
+            // construction.loft-sections-differ (Kerf 0.10.0; it threw with no code before), which Explain says.
+            // Kerf 0.12's one loft (its controlled loft): smooth, or straight between sections for ruled, and its report
+            // (what was joined, and how far it strays) left aside for now.
+            var options = LoftOptions(((BooleanValue)i["ruled"]).Boolean, i.Choice("joins"));
+            return Combined(i, "loft", Kerf.Modeling.Operations.Loft(sections, options).Map(lofted => lofted.Part));
         },
-        Export = e => Combined(e, $"Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {e["ruled"]}).Value"),
+        // Kerf's Loft: its failure is Kerf's, in the code as in the graph.
+        Export = e =>
+        {
+            var joins = (e.Literal("joins") as ChoiceValue)?.Choice ?? "shape";
+            var pairing = joins == "drawn" ? "CornerPairing.DrawingOrder" : "CornerPairing.Matched";
+            var options = $"new ModelLoftOptions {{ Interpolation = {e["ruled"]} ? LoftInterpolation.Straight : LoftInterpolation.Smooth, CornerPairing = {pairing} }}";
+            return Combined(e, "loft", $"Warned.Kept(Loft({e["sections"]}.Cast<Sketch>().Select(s => (Shape)s.Shape), {options})).Value.Part");
+        },
+    };
+
+    private static ChoiceOption[] LoftJoins => [new("shape", "By shape"), new("drawn", "In drawing order")];
+
+    private static Kerf.Modeling.ModelLoftOptions LoftOptions(bool ruled, string joins) => new()
+    {
+        Interpolation = ruled ? Kerf.Modeling.LoftInterpolation.Straight : Kerf.Modeling.LoftInterpolation.Smooth,
+        CornerPairing = joins switch
+        {
+            "shape" => Kerf.Modeling.CornerPairing.Matched,
+            "drawn" => Kerf.Modeling.CornerPairing.DrawingOrder,
+            _ => throw new ArgumentOutOfRangeException(nameof(joins), joins, "Not a way to join a loft's corners."),
+        },
     };
 
     private static Operation Revolve() => new()
     {
         Id = "op.revolve", DisplayName = "Revolve", Category = "Features", Icon = "orbit", NameStem = "revolution",
-        Documentation = "Turns a sketch about an axis: a new solid, or joined to the target, cut from it or intersected with it. Place the " +
-                        "sketch on a plane containing the axis, to one side of it. " + Turning,
+        Documentation = "Turns a sketch about an axis: a new solid, or joined to the target, cut from it or intersected with it. The axis " +
+                        "lies in the sketch's plane, with the sketch to one side of it. " + Turning,
         Parameters =
         [
             SketchInput("sketch", "Sketch") with
             {
                 Documentation = "The sketch to turn, on a plane containing the axis and to one side of it.",
             },
-            AxisInput("axis", "Axis", "Z") with
+            new Parameter("axis", "Axis", ValueKind.Axis)
             {
-                Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a round face.",
+                SketchAxesOf = "sketch", DefaultFrame = Graphs.SketchFrame.Vertical,
+                Documentation = "The axis it turns about: the sketch's vertical (its plane's Y through its origin, the default) or horizontal (X), " +
+                                "which follow the sketch onto any plane; or a fixed one: X, Y or Z through the origin, an axis node, a straight edge, " +
+                                "or a round face. A sketch that crosses the axis is said, never turned about another.",
             },
             new Parameter("angle", "Angle", ValueKind.Number)
             { Documentation = "How far round: 360° makes a whole turn; positive is anticlockwise, seen from the axis's tip, negative the other way.",
                 Dimension = Dimension.Angle, Default = new NumberValue(360, Dimension.Angle), Minimum = -360, Maximum = 360,
+                Grips = i => GripsOf.TurnAbout(i, "sketch"),
             },
             .. Combining("revolution"),
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("sketch", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ??
-                        Combined(i, "revolution", Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), i.Number("angle"))),
-        Export = e => Combined(e, $"Revolve({e["sketch"]}, {e["axis"]}, {e["angle"]}).Value"),
+        Evaluate = i => NoTurn(i.Number("angle")) ?? NoFaces(i.Sketch("sketch"), "revolve") ?? AxisRefused(i) ??
+                        OffThePlane(i, Turned(i, Kerf.Modeling.Operations.Revolve(i.Sketch("sketch"), i.Axis("axis"), Angle.FromDegrees(i.Number("angle"))))),
+        Export = e => Combined(e, "revolution", $"Warned.Kept(Revolve({e["sketch"]}, {e["axis"]}, Angle.FromDegrees({e["angle"]}))).Value"),
     };
+
+    /// <summary>The error of a revolve whose sketch's faces cross its axis.</summary>
+    public const string AxisCrosses = "swarf.axis-crosses";
+
+    /// <summary>The error of a revolve Kerf can't build where a side that is neither a line nor an arc (an ellipse's, a
+    /// spline's) touches the axis (docs/kerf-requests.md, 34).</summary>
+    public const string AxisTouchedByCurve = "swarf.axis-touched-by-curve";
+
+    // A revolution as Kerf made it, or, where Kerf couldn't and the sketch touches the axis with a side that isn't a line
+    // or an arc, why in Swarf's words, with what works: Kerf 0.9.0 turns a circle touching the axis (a horn torus) but not
+    // an ellipse or a spline touching it, failing without a reason.
+    private static Value Turned(Inputs i, Result<Part> revolved)
+    {
+        if (revolved.TryGetValue(out _) || i["sketch"] is not SketchValue sketch || !Planes.Touches(i.Axis("axis"), sketch) ||
+            sketch.Sketch.Edges().All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle))
+        {
+            return Combined(i, "revolution", revolved);
+        }
+
+        return new ErrorValue(AxisTouchedByCurve, $"Kerf couldn't turn the sketch about the Axis, {Named(i)}: it touches the axis, and Kerf 0.9.0 " +
+                                                  "can't turn a side that touches its axis where that side is a free-form curve (an ellipse's or a " +
+                                                  "spline's), though it turns a line or an arc touching it.")
+        {
+            Try = "Move the sketch a little off the axis (a hundredth of a millimetre is enough), or draw the part of it that meets the axis " +
+                  "with a line or an arc.",
+            Detail = ErrorValue.From(revolved).Message,
+        };
+    }
+
+    /// <summary>The error of a revolve whose sketch has faces on both sides of its axis, turned past half a turn.</summary>
+    public const string AxisBothSides = "swarf.axis-both-sides";
+
+    /// <summary>The error of an axis that is a sketch's own (its vertical or horizontal) where the sketch it is given has no
+    /// plane of its own to take one from: sketches on different planes combined, or regions of curves that are no sketch
+    /// (a sketch's plane travels with it everywhere else: D10).</summary>
+    public const string NoSketchPlane = "swarf.no-sketch-plane";
+
+    /// <summary>The warning of a revolve about a fixed axis that doesn't lie in its sketch's plane (at a slant to it, or
+    /// beside it off the plane): the sketch is swept round a line outside it.</summary>
+    public const string AxisOffThePlane = "swarf.axis-off-plane";
+
+    // A revolution about a fixed axis that isn't in the sketch's plane: Kerf makes it, a skewed or hollow solid, which a
+    // maker who chose Y for "up" on a tilted face didn't mean, so it is never made in silence (the review of F9b). The
+    // sketch's own axes are always in its plane; an axis square to it is the no-volume error before this.
+    private static Value OffThePlane(Inputs i, Value made) =>
+        made is PartValue && i["axis"] is AxisValue { Said: null } && i["sketch"] is SketchValue { Frame: { } plane } && !Planes.InPlane(i.Axis("axis"), plane)
+            ? made with
+            {
+                Warnings =
+                [
+                    .. made.Warnings,
+                    new Notice(AxisOffThePlane, $"The Axis, {Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre)}, doesn't lie in the sketch's plane, so the " +
+                                                "sketch is swept round a line outside it.")
+                    {
+                        Try = "If that isn't meant, choose the sketch's vertical or the sketch's horizontal in the inspector, which lie in its plane wherever it is.",
+                    },
+                ],
+            }
+            : made;
+
+    // An axis Revolve can't turn the sketch about, said in the inspector's words before Kerf is asked: one square to the
+    // sketch's plane turns it only within that plane, so makes no solid (Kerf would give a solid of no volume, which
+    // WithVolume refuses less plainly); one the sketch's faces cross would pass the shape through itself (Kerf says only
+    // "couldn't build this revolution"). Each says which axes would work.
+    private static ErrorValue? AxisRefused(Inputs i)
+    {
+        if (i["sketch"] is not SketchValue { Frame: { } plane } sketch)
+        {
+            return null;
+        }
+
+        var axis = i.Axis("axis");
+        var named = Named(i);
+        if (Planes.SquareTo(axis, sketch))
+        {
+            // The plane by name only where it has one the inspector shows (XY, XY + 10 mm); a face's plane is "its plane".
+            var on = Planes.Describe(plane, NumberUnit.Millimetre) is var words && !words.StartsWith("a plane", StringComparison.Ordinal) ? $" ({words})" : "";
+            return new ErrorValue(NoVolume, $"The Axis, {named}, is square to the sketch's plane{on}, so turning the sketch about it makes no solid.")
+            {
+                Try = ChooseAnother(sketch, plane, axis),
+            };
+        }
+
+        if (Planes.Crosses(axis, sketch))
+        {
+            return new ErrorValue(AxisCrosses, $"The sketch crosses the Axis, {named}: a shape can only be turned about an axis it lies to one side of.")
+            {
+                Try = "Move the sketch to one side of the axis (touching it is fine where what touches it is a line or an arc), or " +
+                      ChooseAnother(sketch, plane, axis, lower: true),
+            };
+        }
+
+        // Faces either side, each to one side of the axis: turned more than half a turn, each sweeps through the other
+        // (a full turn gave two coincident rings, twice the volume, shown as right). At half a turn or less they sweep
+        // apart, and stand.
+        return Math.Abs(i.Number("angle")) > 180 && Planes.BothSides(axis, sketch)
+            ? new ErrorValue(AxisBothSides, $"The sketch has faces on both sides of the Axis, {named}: turned more than half a turn, they sweep through each other.")
+            {
+                Try = "Keep the faces to one side of the axis, turn half a turn (180°) or less, or " + ChooseAnother(sketch, plane, axis, lower: true),
+            }
+            : null;
+    }
+
+    /// <summary>
+    /// The error of one of a sketch's own axes where the sketch has no plane of its own (D10): sketches on different
+    /// planes combined, or regions of curves, which lie on no plane a Sketch was drawn on. Said in words true for that,
+    /// with advice that works: where its faces all lie in one plane after all, the fixed axes in it that it lies to one
+    /// side of, worked out from where they lie; where they don't, that a revolution turns a sketch on one plane.
+    /// </summary>
+    public static ErrorValue NoPlaneOfItsOwn(string input, string words, string from, SketchValue sketch)
+    {
+        var faces = sketch.Sketch.Faces();
+        var guess = faces.Count > 0 ? Planes.FrameOf(faces[0]) : null;
+        var flat = guess is { } g && faces.All(f => Planes.FrameOf(f) is { } other && Planes.OnePlane(g, other));
+        var message = $"The {input} is {words}, and {from} has no plane of its own to take it from: it is made " +
+                      (flat ? "of curves or sketches whose own planes aren't kept, so which way is up in it isn't known." : "of sketches on different planes, so it lies on no one plane.");
+        if (!flat)
+        {
+            return new ErrorValue(NoSketchPlane, message)
+            {
+                Try = "A revolution turns a sketch that lies on one plane: combine only sketches drawn on the same plane, or revolve each sketch on its own.",
+            };
+        }
+
+        var on = sketch with { Frame = guess };
+        var works = Planes.StandardAxesIn(guess!.Value).Where(k => AxisValue.Named(k)!.Axis is var a && !Planes.Crosses(a, on) && !Planes.BothSides(a, on)).ToList();
+        return new ErrorValue(NoSketchPlane, message)
+        {
+            Try = works.Count > 0
+                ? $"Choose a fixed {input} in the inspector: {string.Join(" or ", works)}, which {(works.Count == 1 ? "lies" : "lie")} in the sketch's plane with the sketch to one side."
+                : $"Choose a fixed {input} in the inspector that lies in the sketch's plane with the sketch to one side: a straight edge, or an axis node.",
+        };
+    }
+
+    // An axis as the inspector names it: one of the sketch's own by its words ("the sketch's vertical"), any other as it
+    // reads (Y, Z through (5, 0, 0) mm).
+    private static string Named(Inputs i) =>
+        i["axis"] is AxisValue { Said: { } said } ? said : Planes.Describe(i.Axis("axis"), NumberUnit.Millimetre);
+
+    // The axes in the sketch's plane that it lies to one side of, offered by the names the inspector's Axis list shows:
+    // the sketch's own first, which follow it onto another plane, then the standard axes that aren't one of those lines.
+    private static string ChooseAnother(SketchValue sketch, Frame3D plane, Axis3D current, bool lower = false)
+    {
+        var start = lower ? "choose another Axis in the inspector" : "Choose another Axis in the inspector";
+        bool Works(Axis3D a) => !Planes.SameLine(a, current) && !Planes.Crosses(a, sketch) && !Planes.BothSides(a, sketch);
+        var own = new[] { Graphs.SketchFrame.Vertical, Graphs.SketchFrame.Horizontal }.Select(f => (f.Words, Axis: Planes.OwnAxis(plane, f.Part))).ToList();
+        var beside = own.Where(o => Works(o.Axis)).Select(o => o.Words)
+            .Concat(Planes.StandardAxesIn(plane).Where(k => AxisValue.Named(k)!.Axis is var a && Works(a) && !own.Any(o => Planes.SameLine(o.Axis, a))))
+            .ToList();
+        if (beside.Count > 0)
+        {
+            return $"{start}: {string.Join(" or ", beside)}, which {(beside.Count == 1 ? "lies" : "lie")} in the sketch's plane with the sketch to one side.";
+        }
+
+        // None the sketch lies beside yet (a circle about its origin): the first of its own that it isn't now, which will
+        // do once the sketch is moved to one side.
+        if (own.FirstOrDefault(o => !Planes.SameLine(o.Axis, current)) is { Words: { } next })
+        {
+            return $"{start}: {next}, which lies in the sketch's plane, once the sketch is to one side of it.";
+        }
+
+        return $"{start}: one in the sketch's plane that the sketch lies to one side of, such as a straight edge or an axis node.";
+    }
 }

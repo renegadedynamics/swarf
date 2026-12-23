@@ -1,0 +1,46 @@
+{
+  "1": {
+    "kind": "mesh",
+    "triangles": 12,
+    "bodies": [
+      "box"
+    ],
+    "volume": 1000,
+    "warnings": []
+  },
+  "2": {
+    "kind": "mesh",
+    "triangles": 12,
+    "bodies": [
+      "box"
+    ],
+    "volume": 1000,
+    "warnings": []
+  },
+  "3": {
+    "kind": "mesh",
+    "triangles": 12,
+    "bodies": [
+      "box"
+    ],
+    "volume": 1000.0000000000002,
+    "warnings": []
+  },
+  "4": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 1000.0000000000007,
+    "area": 600.0000000000002,
+    "bounds": [
+      -1.752891116404827,
+      0.3715688500423653,
+      0.1,
+      12.080204913199688,
+      14.204664879646883,
+      10.100000000000001
+    ],
+    "warnings": []
+  }
+}

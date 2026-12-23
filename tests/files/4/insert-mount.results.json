@@ -1,0 +1,128 @@
+{
+  "1": {
+    "kind": "group",
+    "count": 9,
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 15360,
+    "area": 11104,
+    "bounds": [
+      -40,
+      -32,
+      0,
+      40,
+      32,
+      3
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 10,
+    "edges": 24,
+    "volume": 15318.796447412828,
+    "area": 11055.92918860103,
+    "bounds": [
+      -40,
+      -32,
+      0,
+      40,
+      32,
+      3
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "faces",
+    "count": 1,
+    "warnings": []
+  },
+  "5": {
+    "kind": "sketch",
+    "faces": 4,
+    "edges": 4,
+    "area": 201.06192982974676,
+    "bounds": [
+      -33,
+      -28.5,
+      3,
+      33,
+      28.5,
+      3
+    ],
+    "warnings": []
+  },
+  "6": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 18,
+    "edges": 36,
+    "volume": 16525.168026391304,
+    "area": 11659.114978090269,
+    "bounds": [
+      -40,
+      -32,
+      0,
+      40,
+      32,
+      9
+    ],
+    "warnings": []
+  },
+  "7": {
+    "kind": "sketch",
+    "faces": 0,
+    "edges": 0,
+    "area": 0,
+    "bounds": [],
+    "warnings": []
+  },
+  "8": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 26,
+    "edges": 48,
+    "volume": 16188.389293920623,
+    "area": 11995.893710555092,
+    "bounds": [
+      -40,
+      -32,
+      0,
+      40,
+      32,
+      9
+    ],
+    "warnings": []
+  },
+  "9": {
+    "kind": "sketch",
+    "faces": 0,
+    "edges": 0,
+    "area": 0,
+    "bounds": [],
+    "warnings": []
+  },
+  "10": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 30,
+    "edges": 58,
+    "volume": 16094.899986938268,
+    "area": 12010.063727487634,
+    "bounds": [
+      -40,
+      -32,
+      0,
+      40,
+      32,
+      9
+    ],
+    "warnings": []
+  }
+}

@@ -37,12 +37,16 @@ public static class Flow
     /// makes a shape unless it gives a number, a yes or no, text, a choice, a vector, or a selection; a group or a list
     /// does if a node in it does; a function's call does. Null when none does (a group of inputs).
     /// </summary>
-    public static Node? ShapeOf(Node group, Func<string, Operation?> operation)
+    public static Node? ShapeOf(Node group, Func<string, Operation?> operation) => ShapeOf(group, operation, _ => false);
+
+    /// <summary>A group's shape, as <see cref="ShapeOf(Node, Func{string, Operation?})"/>, passing over the nodes that
+    /// are off (D2, "Suppress"), as a delete would take them away.</summary>
+    public static Node? ShapeOf(Node group, Func<string, Operation?> operation, Func<NodeId, bool> off)
     {
         var nodes = group.Block(BlocksOf(Group)[0])?.Nodes ?? [];
         for (var i = nodes.Count - 1; i >= 0; i--)
         {
-            if (MakesShape(nodes[i], operation))
+            if (MakesShape(nodes[i], operation) && !off(nodes[i].Id))
             {
                 return nodes[i];
             }
@@ -60,7 +64,7 @@ public static class Flow
         var id when id.StartsWith(Function.Prefix, StringComparison.Ordinal) => true,
         // What it makes, as its operation states it (Operation.Makes): a Move or a Join makes a shape whatever it is given.
         _ => operation(node.Operation)?.Makes.Any(kind => kind is not (ValueKind.Number or ValueKind.Boolean or ValueKind.Text or ValueKind.Choice
-            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Group or ValueKind.Plane or ValueKind.Axis)) ?? true,
+            or ValueKind.Vector or ValueKind.Edges or ValueKind.Faces or ValueKind.Error or ValueKind.Group or ValueKind.Plane or ValueKind.Axis or ValueKind.Picture)) ?? true,
     };
 
     /// <summary>A sketch (C20; docs/sketch-nodes.md): one block of its geometry, constraints and dimensions, and any

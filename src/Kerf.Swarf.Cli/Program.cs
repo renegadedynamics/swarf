@@ -4,6 +4,7 @@ using Kerf.Swarf.Assist;
 using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.State;
 using ModelContextProtocol.Server;
 
 namespace Kerf.Swarf.Cli;
@@ -25,17 +26,35 @@ public static class Program
           swarf ops [WORDS...]                 the operations there are, with their parameters
           swarf check FILE                     every error and warning (code, what to try, where, Kerf's
                                                words, what waits on it), and the graph's result
+          swarf print-check FILE [face=N|as-drawn] [turn-exports=yes|no]
+                                               will it print: the bed's fit, overhangs and thin walls, against your
+                                               printer's figures; face= first puts that face of the result on the bed
+          swarf fit-check FILE [bodies=NAME,NAME] [gap=0.2mm]
+                                               check fit: which bodies overlap (by how much), touch, or come closer than
+                                               the least gap you want between parts (0.2 mm unless your preferences say)
 
         Editing (each is one undo step in Swarf, and marked as the assistant's)
           swarf new FILE                       an empty graph
           swarf add FILE OPERATION [PARAM=VALUE...] [--after NODE | --into BLOCK] [--name NAME]
           swarf set FILE NODE PARAM=VALUE...
+          swarf import FILE SOURCE [--embed yes|no] [--after NODE] [--name NAME] [--units mm|cm|m|in] (--unit too)
+                                                STEP as solids, STL or 3MF as a mesh (with its health), SVG or DXF as a
+                                                sketch, PNG or JPEG as a reference image to draw over;
+                                                kept in the document up to 2 MB, by its path beside it beyond;
+                                                an STL says no unit: without --units it is read as mm, with a warning
           swarf remember FILE NODE [PARAM]      accept what its selector selects now: "remembered anew: 5 edges where it remembered 4"
           swarf name FILE NODE [NAME]
           swarf delete FILE NODE                its users are handed what it worked on, or left missing: the reply says each
           swarf duplicate FILE NODE             a copy below it; nothing uses the copy until an input is set to it
           swarf move FILE NODE up|down|in|out
           swarf parameter FILE NODE on|off
+          swarf suppress FILE NODE on|off       on: the model is worked out without it, every value kept; off: back on
+          swarf edit-in-place FILE NODE         a List's item that is an earlier item's part again (swarf.part-again) takes
+                                                its place: the List holds the part once, as changed
+          swarf keep-as-copy FILE NODE on|off   on: that item is meant as another one, kept as a copy and not warned of
+          swarf settings FILE [tolerance=0.01mm] [angle=15deg]   the document's units and what its exports are made to
+          swarf table FILE [SIZE [COLUMN=VALUE...]] [source=TEXT] [mine=keep|forget]
+                                                the document's screw table, or one row of it set; mine= keeps it as your own row, or forgets yours
           swarf case FILE NODE KEY              a case for a switch
           swarf function FILE NAME [INPUT:KIND=DEFAULT...]
 
@@ -50,8 +69,12 @@ public static class Program
 
         Seeing and exporting
           swarf render FILE [NODE] [--view iso|top|front|right] [--size 800x600] --out PICTURE.png
-          swarf export FILE csharp|stl|3mf|step --out PATH
+          swarf export FILE csharp|stl|3mf|step|svg|dxf [--node NODE] [--face N] --out PATH
+                                                a mesh to the document's tolerance, each body of a 3MF named by its node;
+                                                svg and dxf: a sketch, or a flat face of the node's result by number
 
+        A document's files kept by path are read from inside its folder; add --read-outside yes to read those it keeps elsewhere.
+        An option a command doesn't take is refused, naming those it does.
         Nodes are named by their name, or their place: 3, 6.body.2, hole:1. Blocks are 6.body; a function's body is hole:.
         Values: 40 mm, 1.5 in, 90°, inputs.length - 2 * wall, (10, 0, 5), yes, Z, "text", above, @name, @design.plate.length, @parent.name, pass(@loop), input(radius),
         edges(@plate: .GroupBy(Axis.Z).Last()), faces(above: .Where(GeomType.Plane)), default.
@@ -63,18 +86,20 @@ public static class Program
         if (args is ["mcp", ..])
         {
             // Standard output carries MCP's messages: nothing else may be written there.
-            await Mcp().ConfigureAwait(false);
+            await Mcp(DataFolder.ForThisUser()).ConfigureAwait(false);
             return 0;
         }
 
         Console.OutputEncoding = Encoding.UTF8;
         try
         {
-            Console.WriteLine(await Run(args).ConfigureAwait(false));
+            Console.WriteLine(await Run(args, DataFolder.ForThisUser()).ConfigureAwait(false));
             return 0;
         }
-        catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException)
+        catch (Exception e) when (e is AssistException or GraphFileException or ShapeExportException or ExportException or FileNotFoundException or UsageException
+                                       or State.SwarfFaultException)
         {
+            // A fault in Swarf's own code says it's Swarf's, that the file wasn't written, and the detail.
             // Kerf's words, where Kerf couldn't write a file, after Swarf's (D17).
             await Console.Error.WriteLineAsync(e is ShapeExportException { Detail: { } detail } ? $"{e.Message}\nKerf: {detail}" : e.Message).ConfigureAwait(false);
             return 1;
@@ -85,7 +110,8 @@ public static class Program
     /// <c>swarf mcp</c> (C21): if Swarf is running, passes MCP's messages between standard input and output and
     /// Swarf's pipe, so the assistant works on the open graph, live; if not, serves the same tools itself, on files.
     /// </summary>
-    public static async Task Mcp()
+    /// <param name="dataFolder">Swarf's data folder (<see cref="DataFolder"/>), whose preferences hold the maker's own rows.</param>
+    public static async Task Mcp(string dataFolder)
     {
         await using var pipe = new NamedPipeClientStream(".", AssistHost.PipeName, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         bool connected;
@@ -108,12 +134,16 @@ public static class Program
             return;
         }
 
-        await using var server = McpServer.Create(new StdioServerTransport("swarf"), McpTools.Options(() => null));
+        await using var server = McpServer.Create(new StdioServerTransport("swarf"), McpTools.Options(() => null, dataFolder));
         await server.RunAsync().ConfigureAwait(false);
     }
 
     /// <summary>Runs one command and gives what it says. Throws, saying why, when it can't.</summary>
-    public static async Task<string> Run(string[] args)
+    /// <param name="args">The command and its arguments.</param>
+    /// <param name="dataFolder">Swarf's data folder (<see cref="DataFolder"/>), whose preferences hold the maker's own
+    /// table rows: read for a file's edits, and written by <c>table … mine=</c>. Main gives this user's; a test, one of
+    /// its own.</param>
+    public static async Task<string> Run(string[] args, string dataFolder)
     {
         if (args.Length == 0 || args[0] is "help" or "--help" or "-h")
         {
@@ -122,6 +152,7 @@ public static class Program
 
         var command = args[0].ToLowerInvariant();
         var (positional, options) = Split(args.Skip(1));
+        Known(command, options);
         if (command == "ops")
         {
             return new AssistantTools(new FileWorkspace(Graph.Empty)).Operations(string.Join(' ', positional));
@@ -145,23 +176,100 @@ public static class Program
             return $"Made an empty graph, {path}.";
         }
 
-        var workspace = new FileWorkspace(await GraphFiles.Load(path).ConfigureAwait(false), Path.GetFileName(path));
-        var tools = new AssistantTools(workspace);
-        var before = workspace.State.Graph;
-        var said = command switch
+        // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6). A
+        // fault in Swarf is thrown before anything is saved, saying the file wasn't written.
+        // A document's files outside its folder are read only where the caller says so (C28).
+        var outside = options.Remove("read-outside", out var allow) && (allow.ToLowerInvariant() is "yes" or "true" ? true
+            : allow.ToLowerInvariant() is "no" or "false" ? false
+            : throw new UsageException($"--read-outside is yes or no, not \"{allow}\"."));
+        var (said, note) = await GraphFiles.Work(path, workspace => Command(command, new AssistantTools(workspace), workspace, rest, options), dataFolder,
+                                                 readOutside: outside).ConfigureAwait(false);
+        return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
+    }
+
+    /// <summary>Each command's options (with --NAME VALUE), and --read-outside, which every command that opens a document
+    /// takes. A command not here takes none.</summary>
+    private static readonly Dictionary<string, string[]> Options = new(StringComparer.Ordinal)
+    {
+        ["add"] = ["after", "into", "name"],
+        ["import"] = ["embed", "after", "name", "units", "unit"],
+        ["render"] = ["out", "size", "view"],
+        ["export"] = ["out", "face", "node"],
+    };
+
+    /// <summary>
+    /// Refuses an option the command doesn't take, naming it and those it does: one ignored would do the command as
+    /// though it weren't given, with nothing said (<c>--unit in</c> read an STL in millimetres). Import's <c>--unit</c>
+    /// is another name for <c>--units</c>. A command Swarf doesn't have is left to say so itself.
+    /// </summary>
+    private static void Known(string command, Dictionary<string, string> options)
+    {
+        if (command is not ("ops" or "new") && !CommandNames.Contains(command))
+        {
+            return;
+        }
+
+        var known = Options.GetValueOrDefault(command, []).Concat(command is "ops" or "new" ? [] : ["read-outside"]).ToList();
+        if (options.Keys.FirstOrDefault(k => !known.Contains(k, StringComparer.OrdinalIgnoreCase)) is { } unknown)
+        {
+            throw new UsageException($"swarf {command} has no option --{unknown}; " +
+                                     (known.Count == 0 ? "it takes none." : $"its options are {string.Join(", ", known.Where(k => k != "unit").Select(k => "--" + k))}.") +
+                                     " Nothing was done.");
+        }
+
+        if (options.Remove("unit", out var unit))
+        {
+            if (options.ContainsKey("units"))
+            {
+                throw new UsageException("Give --units once: --unit is another name for it. Nothing was imported.");
+            }
+
+            options["units"] = unit;
+        }
+    }
+
+    /// <summary>Whether a command takes an option (without its dashes); null for a command Swarf doesn't have. For the
+    /// test that runs every documented example's options through this check.</summary>
+    public static bool? Takes(string command, string option) =>
+        command is not ("ops" or "new") && !CommandNames.Contains(command) ? null
+        : Options.GetValueOrDefault(command, []).Contains(option, StringComparer.OrdinalIgnoreCase) || (option == "read-outside" && command is not ("ops" or "new"));
+
+    /// <summary>The commands that open a document.</summary>
+    private static readonly HashSet<string> CommandNames = new(StringComparer.Ordinal)
+    {
+        "show", "describe", "check", "print-check", "fit-check", "add", "set", "import", "remember", "name", "delete", "duplicate", "move", "parameter",
+        "suppress", "edit-in-place", "keep-as-copy", "settings", "table", "case", "function", "sketch", "sketch-add", "sketch-remove", "sketch-dimension",
+        "render", "export",
+    };
+
+    private static async Task<string> Command(string command, AssistantTools tools, FileWorkspace workspace, List<string> rest, Dictionary<string, string> options) =>
+        command switch
         {
             "show" => await tools.Show().ConfigureAwait(false),
             "describe" => await tools.Describe(Need(rest, 0, "a node")).ConfigureAwait(false),
             "check" => await tools.Check().ConfigureAwait(false),
+            "print-check" => await tools.PrintCheck(Pairs(rest).GetValueOrDefault("face"), Pairs(rest).GetValueOrDefault("turn-exports")).ConfigureAwait(false),
+            "fit-check" => await tools.FitCheck(Pairs(rest).GetValueOrDefault("bodies"), Pairs(rest).GetValueOrDefault("gap")).ConfigureAwait(false),
             "add" => await tools.Add(Need(rest, 0, "an operation"), Pairs(rest.Skip(1)), options.GetValueOrDefault("after"), options.GetValueOrDefault("into"),
                                      options.GetValueOrDefault("name")).ConfigureAwait(false),
             "set" => await tools.Set(Need(rest, 0, "a node"), Pairs(rest.Skip(1))).ConfigureAwait(false),
+            "import" => await tools.Import(Need(rest, 0, "a file to import"), Embed(options.GetValueOrDefault("embed")), options.GetValueOrDefault("after"),
+                                           options.GetValueOrDefault("name"), options.GetValueOrDefault("units")).ConfigureAwait(false),
             "remember" => await tools.Remember(Need(rest, 0, "a node"), rest.Count > 1 ? rest[1] : null).ConfigureAwait(false),
             "name" => await tools.Name(Need(rest, 0, "a node"), rest.Count > 1 ? string.Join(' ', rest.Skip(1)) : null).ConfigureAwait(false),
             "delete" => await tools.Delete(Need(rest, 0, "a node")).ConfigureAwait(false),
             "duplicate" => await tools.Duplicate(Need(rest, 0, "a node")).ConfigureAwait(false),
             "move" => await tools.Move(Need(rest, 0, "a node"), Need(rest, 1, "up, down, in or out")).ConfigureAwait(false),
-            "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), Need(rest, 1, "on or off") is "on" or "yes").ConfigureAwait(false),
+            "parameter" => await tools.MakeParameter(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
+            "suppress" => await tools.Suppress(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
+            "edit-in-place" => await tools.EditInPlace(Need(rest, 0, "a node")).ConfigureAwait(false),
+            "keep-as-copy" => await tools.KeepAsCopy(Need(rest, 0, "a node"), OnOff(Need(rest, 1, "on or off"))).ConfigureAwait(false),
+            "settings" => tools.Settings(Pairs(rest).GetValueOrDefault("tolerance"), Pairs(rest).GetValueOrDefault("angle")),
+            "table" => tools.Table(rest.Count > 0 && !rest[0].StartsWith("table=", StringComparison.Ordinal) ? rest[0] : null,
+                                   rest.Count > 1 ? Pairs(rest.Skip(1).Where(r => !r.StartsWith("source=", StringComparison.Ordinal) && !r.StartsWith("mine=", StringComparison.Ordinal) && !r.StartsWith("table=", StringComparison.Ordinal))) : null,
+                                   rest.FirstOrDefault(r => r.StartsWith("source=", StringComparison.Ordinal))?["source=".Length..],
+                                   rest.FirstOrDefault(r => r.StartsWith("mine=", StringComparison.Ordinal))?["mine=".Length..],
+                                   rest.FirstOrDefault(r => r.StartsWith("table=", StringComparison.Ordinal))?["table=".Length..]),
             "case" => await tools.AddCase(Need(rest, 0, "a node"), Need(rest, 1, "a case's value")).ConfigureAwait(false),
             "function" => tools.NewFunction(Need(rest, 0, "a name"), rest.Skip(1)),
             "sketch" => await tools.Sketch(Need(rest, 0, "a node")).ConfigureAwait(false),
@@ -170,14 +278,17 @@ public static class Program
             "sketch-dimension" => await tools.SketchDimension(Need(rest, 0, "a node"), Need(rest, 1, "what it measures, such as \"length bottom\""),
                                                               Need(rest, 2, "a name"), Need(rest, 3, "a value")).ConfigureAwait(false),
             "render" => await Render(tools, rest, options).ConfigureAwait(false),
-            "export" => await Export(workspace, Need(rest, 0, "a format: csharp, stl, 3mf or step"), options).ConfigureAwait(false),
+            "export" => await Export(tools, workspace, Need(rest, 0, "a format: csharp, stl, 3mf, step, svg or dxf"), options).ConfigureAwait(false),
             _ => throw new UsageException($"There is no command \"{command}\".\n\n{Usage}"),
         };
 
-        // Saved if the command edited it; a command that only reads never writes the file, and says what it left (D6).
-        var note = await GraphFiles.SaveIfEdited(path, workspace, before).ConfigureAwait(false);
-        return note is null ? said.TrimEnd() : $"{said.TrimEnd()}\n{note}";
-    }
+    // On or off, as a command's last word: a word it doesn't know is refused, never taken for off.
+    private static bool OnOff(string word) => word.ToLowerInvariant() switch
+    {
+        "on" or "yes" or "true" => true,
+        "off" or "no" or "false" => false,
+        _ => throw new UsageException($"Say on or off, not \"{word}\"."),
+    };
 
     private static async Task<string> Render(AssistantTools tools, List<string> rest, Dictionary<string, string> options)
     {
@@ -193,36 +304,47 @@ public static class Program
         }
 
         var node = rest.Count > 0 ? rest[0] : null;
-        var png = await tools.Picture(node, options.GetValueOrDefault("view") ?? "iso", width, height).ConfigureAwait(false);
+        var drawn = await tools.Picture(node, options.GetValueOrDefault("view") ?? "iso", width, height).ConfigureAwait(false);
         var full = Path.GetFullPath(output);
-        await File.WriteAllBytesAsync(full, png).ConfigureAwait(false);
-        return $"Drew {(node is null ? "the graph's result" : $"node {node}")} from the {options.GetValueOrDefault("view") ?? "iso"} view into {full}.";
+        await File.WriteAllBytesAsync(full, drawn.Png).ConfigureAwait(false);
+        return $"Drew {(node is null ? "the graph's result" : $"node {node}")} from the {options.GetValueOrDefault("view") ?? "iso"} view into {full}.{(drawn.Note is { } note ? " " + note : "")}";
     }
 
-    private static async Task<string> Export(FileWorkspace workspace, string format, Dictionary<string, string> options)
+    private static async Task<string> Export(AssistantTools tools, FileWorkspace workspace, string format, Dictionary<string, string> options)
     {
-        var output = Path.GetFullPath(options.GetValueOrDefault("out") ?? throw new UsageException("swarf export needs --out PATH."));
-        await workspace.Settle().ConfigureAwait(false);
-        var s = workspace.State;
+        var output = Path.GetFullPath(options.GetValueOrDefault("out") ?? throw new UsageException("swarf export needs --out PATH: where to write the file. Nothing was written. (swarf.export-no-out)"));
         if (format.ToLowerInvariant() is "csharp" or "c#" or "cs")
         {
+            await workspace.Settle().ConfigureAwait(false);
             var stem = Path.GetFileNameWithoutExtension(output);
-            await File.WriteAllTextAsync(output, CSharpExport.Export(s.Graph, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
-            return $"Wrote the graph as C# to {output}.";
+            await File.WriteAllTextAsync(output, Suppressing.CSharp(workspace.State, CSharpExport.Identifier(stem, "Model", pascal: true), workspace.Registry)).ConfigureAwait(false);
+            return $"Wrote the graph as C# to {output}." + (Suppressing.Said(workspace.State.Graph) is { } off ? $"\nWARNING {off} ({HandingOn.SuppressedCode})" : "") +
+                   (Core.Operations.BuiltIn.FilesNamed(workspace.State.Graph) is { } files ? $"\nWARNING {files} (swarf.export-reads-files)" : "");
         }
 
-        var shape = format.ToLowerInvariant() switch
+        if (AssistantTools.Format(format) is null)
         {
-            "stl" => ShapeFormat.Stl,
-            "3mf" => ShapeFormat.ThreeMf,
-            "step" or "stp" => ShapeFormat.Step,
-            _ => throw new UsageException($"Export as csharp, stl, 3mf or step; not \"{format}\"."),
-        };
-        var file = ShapeExport.Write(s.Graph, s.Results, shape);
-        await File.WriteAllBytesAsync(output, file.Data).ConfigureAwait(false);
-        return $"Wrote the graph's result ({Addresses.Of(s.Graph, file.Node)}) as {ShapeExport.TypeName(shape)} to {output}." +
-               string.Concat(file.Warnings.Select(w => $"\nWARNING {w.Message} ({w.Code}){(w.Detail is { } d ? $"\n  Kerf: {d}" : "")}"));
+            throw new UsageException($"Export as csharp, stl, 3mf, step, svg or dxf; not \"{format}\". Nothing was written. (swarf.export-unknown-format)");
+        }
+
+        int? face = null;
+        if (options.GetValueOrDefault("face") is { } f)
+        {
+            face = int.TryParse(f, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n)
+                ? n : throw new UsageException($"--face takes a face's number, counted from 0 (0, 1, 2…), not \"{f}\". Nothing was written. (swarf.export-no-such-face)");
+        }
+
+        // The assistants' own export: the same rules, the same bytes, the same notes.
+        return await tools.Export(format, output, options.GetValueOrDefault("node"), face).ConfigureAwait(false);
     }
+
+    private static bool? Embed(string? given) => given?.ToLowerInvariant() switch
+    {
+        null => null,
+        "yes" or "true" => true,
+        "no" or "false" => false,
+        _ => throw new UsageException($"--embed is yes (keep the file in the document) or no (keep it by its path), not \"{given}\". Nothing was imported."),
+    };
 
     private static string Need(List<string> args, int index, string what) =>
         index < args.Count ? args[index] : throw new UsageException($"This command needs {what}.\n\n{Usage}");

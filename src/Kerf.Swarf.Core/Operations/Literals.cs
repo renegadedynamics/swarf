@@ -90,14 +90,12 @@ public static class Literals
                 {
                     return operation.Evaluate(new Inputs(values));
                 }
-                catch (Exception e) when (e is not OutOfMemoryException)
+                catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
                 {
-                    return new ErrorValue("swarf.operation-failed", $"{operation.DisplayName} failed in a way Swarf doesn't expect.")
-                    {
-                        // The exception's words are the detail, never the message (D17), as the evaluator's own catch-all has it.
-                        Detail = e.Message,
-                        Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
-                    };
+                    // The evaluator's own catches (Evaluator.Failure): Kerf's failure with its codes, a bug in Kerf as Kerf's,
+                    // Kerf's marked refusal thrown bare with its code, and only what is none of those as a failure Swarf
+                    // doesn't expect, its words the detail, never the message (D17).
+                    return Evaluation.Evaluator.Failure(e, operation.DisplayName);
                 }
             }
 

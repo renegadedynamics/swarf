@@ -1,0 +1,103 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "9mysif4bnw",
+      "name": "plate",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 6,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "kx3u95ug4s",
+      "name": "called",
+      "operation": "fn.spare",
+      "arguments": {
+        "shape": {
+          "node": "9mysif4bnw"
+        }
+      }
+    },
+    {
+      "id": "mpsrb6zcat",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "kx3u95ug4s"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 5,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "functions": [
+    {
+      "id": "fn.spare",
+      "name": "Spare",
+      "inputs": [
+        {
+          "name": "shape",
+          "kind": "part"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "jw4engyjnc",
+          "name": "spare",
+          "suppressed": true,
+          "operation": "part.sphere",
+          "arguments": {
+            "diameter": {
+              "number": 8,
+              "unit": "mm"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

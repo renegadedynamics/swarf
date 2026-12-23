@@ -90,7 +90,7 @@ public static class Addresses
         var colon = text.IndexOf(':', StringComparison.Ordinal);
         if (colon >= 0)
         {
-            var function = graph.Function(Function.Prefix + text[..colon].Trim()) ??
+            var function = FunctionNamed(graph, text[..colon]) ??
                            throw new AssistException($"There is no function \"{text[..colon]}\". The functions are: {Functions(graph)}.");
             nodes = function.Body;
             rest = text[(colon + 1)..];
@@ -143,7 +143,16 @@ public static class Addresses
     }
 
     private static string Functions(Graph graph) =>
-        graph.Functions.Count == 0 ? "none" : string.Join(", ", graph.Functions.Select(f => f.Id[Function.Prefix.Length..]));
+        graph.Functions.Count == 0 ? "none" : string.Join(", ", graph.Functions.Select(f => f.Name));
+
+    /// <summary>A function by what a tool's text calls it: its id, or its name (a function's id is no longer made from its
+    /// name, C14); null where there is none.</summary>
+    public static Function? FunctionNamed(Graph graph, string text)
+    {
+        var t = text.Trim();
+        return graph.Function(t) ?? graph.Function(Function.Prefix + t) ??
+               graph.Functions.FirstOrDefault(f => string.Equals(f.Name, t, StringComparison.OrdinalIgnoreCase));
+    }
 }
 
 /// <summary>A tool couldn't do what was asked; the message says why, and what would work.</summary>

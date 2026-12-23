@@ -1,0 +1,146 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "4n39z9h5fu",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 50,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 4,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "gym4i58h8h",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "ne3fig5t2g",
+              "name": "c",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 20,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "4brrju4773",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "ne3fig5t2g"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rbnge2kaxc",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "a6pypzis4d",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "rbnge2kaxc"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 20,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 4,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "rzvwb63cju",
+      "operation": "op.pattern-path",
+      "arguments": {
+        "shape": {
+          "node": "a6pypzis4d"
+        },
+        "path": {
+          "node": "gym4i58h8h"
+        },
+        "spacing-is": {
+          "choice": "between"
+        },
+        "count": {
+          "number": 6
+        },
+        "spacing": {
+          "number": 15,
+          "unit": "mm"
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "4n39z9h5fu"
+        }
+      }
+    }
+  ]
+}

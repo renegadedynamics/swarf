@@ -25,7 +25,7 @@ public sealed partial class DocSceneTests
 
     private static async Task<MainView> Run(string scene)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var run = DocScenes.Run(view, scene);
@@ -37,7 +37,7 @@ public sealed partial class DocSceneTests
             Assert.True(DateTime.UtcNow < deadline, $"The scene {scene} didn't finish.");
         }
 
-        await run;
+        Assert.Null(await run); // the scene's own failure, if it failed, rather than what is then missing
         return view;
     }
 
@@ -109,13 +109,13 @@ public sealed partial class DocSceneTests
         var view = await Run("plate-screw-holes");
         var s = view.Store.State;
 
-        // The page's nodes, in its steps' order: each "Add a Box", "Add Place" and so on, and the node step 2 says Swarf
-        // adds, by their names in the palette.
+        // The page's nodes, in its steps' order: each "Add a Box", "Add a Hole", and the node step 2 says Swarf adds (Sketch
+        // here's), by their names in the palette. No Place and no Faces node: the sketch is drawn on the face itself.
         var steps = page.Markdown[page.Markdown.IndexOf("## Steps", StringComparison.Ordinal)..];
         steps = steps[..steps.IndexOf("\n## ", 1, StringComparison.Ordinal)];
         var named = Added().Matches(steps).Select(m => m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : m.Groups[2].Value).ToList();
         Assert.Equal(named, s.Graph.Nodes.Select(n => Registry[n.Operation].DisplayName));
-        var (plate, faces, points, place, hole) = (s.Graph.Nodes[0], s.Graph.Nodes[1], s.Graph.Nodes[2], s.Graph.Nodes[3], s.Graph.Nodes[4]);
+        var (plate, points, hole) = (s.Graph.Nodes[0], s.Graph.Nodes[1], s.Graph.Nodes[2]);
 
         // "a 60 × 30 × 8 mm plate", from the box's own sizes.
         static string Size(Node n, string p) => Expressions.Number(Assert.IsType<Literal>(n.Arguments[p]));
@@ -126,10 +126,14 @@ public sealed partial class DocSceneTests
         var word = count switch { 2 => "two", 3 => "three", 4 => "four", 5 => "five", 6 => "six", _ => count.ToString(System.Globalization.CultureInfo.InvariantCulture) };
         page.States($"You'll drill {word} holes");
 
-        Assert.Equal(new NodeReference(faces.Id), place.Arguments["plane"]);
-        page.States("Set its Plane to the Faces node from step 2");
-        Assert.Equal(new NodeReference(plate.Id), hole.Arguments["shape"]);
-        page.States("Swarf fills in Shape with plate");
+        // On the plate's top face, as Sketch here puts it, by a selector of the plate's faces.
+        var plane = Assert.IsType<Selector>(points.Arguments["plane"]);
+        Assert.Equal(new NodeReference(plate.Id), plane.Of);
+        page.States("choose Sketch here beside it");
+        page.States("Its At is the sketch, the node before it");
+        Assert.Equal(new NodeReference(points.Id), hole.Arguments["at"]);
+        Assert.Equal(new NodeReference(plate.Id), hole.Arguments["target"]);
+        page.States("Swarf fills in its Target with plate");
         var op = Registry["op.hole"];
         page.States($"Set Kind to {op.Parameter("kind")!.Shown(Assert.IsType<Literal>(hole.Arguments["kind"]).Value)} and Size to {op.Parameter("size")!.Shown(Assert.IsType<Literal>(hole.Arguments["size"]).Value)}.");
         Assert.Equal(hole.Id, s.Selected);
@@ -137,6 +141,24 @@ public sealed partial class DocSceneTests
         var drilled = Assert.IsType<PartValue>(s.ResultOf(hole.Id)).Part.Volume;
         var box = Assert.IsType<PartValue>(s.ResultOf(plate.Id)).Part.Volume;
         Assert.True(drilled < box - count * Math.PI * 2.75 * 2.75 * 8 + 1e-6, "The holes go right through the plate.");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("gridfinity-bin", "bin")]
+    [InlineData("insert-mount", "mount")]
+    [InlineData("lidded-box", "assembled")]
+    public async Task An_examples_page_picture_shows_its_sample_opened_its_part_selected_with_nothing_to_fix(string scene, string last)
+    {
+        // The examples page shows each sample model as the palette opens it, and names its scene: the picture is of the
+        // sample, whole, its last node selected, with no problem in the list under the view.
+        var page = new GuidePage("about/examples");
+        Assert.Contains($"generated/screens/{scene}.png", page.Markdown, StringComparison.Ordinal);
+        var view = await Run(scene);
+        var s = view.Store.State;
+        var selected = s.Graph.Nodes[^1];
+        Assert.Equal(last, selected.Name);
+        Assert.Equal(selected.Id, s.Selected);
+        Assert.Empty(Problems.Of(s).Items.Select(p => p.ToString()));
     }
 
     // "Add a **Box**", "Add **Place**", and "Swarf adds a Faces node".

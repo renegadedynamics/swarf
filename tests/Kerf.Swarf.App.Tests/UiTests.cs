@@ -46,6 +46,11 @@ internal sealed class FakeFiles : IDocumentFiles
     public Task<(string Name, byte[] Data)?> OpenPathAsync(string path) => Task.FromResult(ToOpen);
 
     public string? CurrentPath { get; set; }
+
+    /// <summary>What "Import…" gives: a file's name, its path if on a disk, and its content.</summary>
+    public (string Name, string? Path, byte[] Data)? ToImport { get; set; }
+
+    public Task<(string Name, string? Path, byte[] Data)?> ChooseImportAsync() => Task.FromResult(ToImport);
 }
 
 /// <summary>The app through its controls, on Avalonia's headless platform (no window on screen, C4).</summary>
@@ -55,7 +60,7 @@ public sealed class UiTests
 
     private (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var view = new MainView(new AppStore(OnUi.Post()), _files);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -215,6 +220,30 @@ public sealed class UiTests
         Click(Find<Button>(view, "OperationHelp"));
         await Settle(view);
         Assert.Equal(2, asked);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("F1")]
+    [InlineData("WelcomeGuide")]
+    public async Task F1_with_nothing_selected_and_read_the_guide_open_the_window_page_not_the_landing_page(string how)
+    {
+        // The site's front page is the website's landing page, for someone who hasn't got Swarf yet (owner, 4 December
+        // 2026): from inside Swarf the guide starts at the window.
+        var (window, view) = Open();
+        view.GuideAddress = () => Task.FromResult(new Uri("http://localhost:1234/swarf/"));
+        if (how == "F1")
+        {
+            window.KeyPress(Key.F1, RawInputModifiers.None, PhysicalKey.F1, null);
+        }
+        else
+        {
+            view.ShowWelcome();
+            Click(Find<Button>(view, how));
+        }
+
+        await Settle(view);
+        Assert.Contains(view.GetVisualDescendants().OfType<TextBlock>(),
+            t => t.Text?.Contains("http://localhost:1234/swarf/start/the-window/", StringComparison.Ordinal) == true);
     }
 
     [AvaloniaFact]
@@ -413,18 +442,64 @@ public sealed class UiTests
     }
 
     [AvaloniaFact]
-    public async Task Exporting_writes_the_result_as_STEP_and_a_sketch_as_STL_says_why_not()
+    public async Task A_file_opens_with_nothing_selected_and_Esc_ends_by_clearing_the_selection()
     {
-        var (_, view) = Open();
+        // The owner's ruling of 7 December 2026 (C15): opening selects nothing, the view showing the last node as before;
+        // Esc's order ends: the picks, several selected, focus, then the one node selected. Each by a key pressed in the view.
+        var (window, view) = Open();
         await OpenBracket(view);
+        Assert.Null(view.Store.State.Selected);
+        Assert.Equal(view.Store.State.Graph.Nodes[^1].Id, Shown.For(view.Store.State)!.Node);
+
+        var nodes = view.Store.State.Graph.Nodes;
+        view.Store.Dispatch(s => Selecting.Nodes(s, [nodes[0].Id, nodes[1].Id]));
+        await Settle(view);
+        Assert.True(view.Store.State.Selection.Several);
+        view.Model.Focus();
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(view);
+        Assert.False(view.Store.State.Selection.Several); // several let go to one first
+        Assert.NotNull(view.Store.State.Selected);
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(view);
+        Assert.Null(view.Store.State.Selected); // then the one
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); // nothing left: nothing happens
+        await Settle(view);
+        Assert.Null(view.Store.State.Selected);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Exporting_writes_the_result_as_STEP_and_a_sketch_selected_as_STL_is_refused_and_with_nothing_selected_the_model_said()
+    {
+        var (window, view) = Open();
+        await OpenBracket(view);
+        Assert.Null(view.Store.State.Selected); // a file opens with nothing selected (the owner's ruling of 7 December 2026)
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Step);
         Assert.StartsWith("ISO-10303-21;", Encoding.ASCII.GetString(_files.Exported!, 0, 13));
-        Assert.Equal("Exported node 10's result as Model.step.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.StartsWith("Exported node 10's result as Model.step: ", Find<TextBlock>(view, "BannerText").Text);
 
+        // A sketch begun after it, selected: an STL can't take a sketch, so it is refused, naming it and saying how to export
+        // the model, never another node written in its place (the owner's ruling of 6 December 2026, C27).
         view.Store.Dispatch(s => Commands.AddStarter(s, view.Store.Registry, "Circle"));
         await Settle(view);
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
-        Assert.Contains("needs a solid", Find<TextBlock>(view, "BannerText").Text);
+        Assert.Equal("The selected node, node 11 (circle1), is a sketch; STL mesh needs a solid. Clear the selection (Esc) to export the model, or select a part. (swarf.export-not-a-solid)",
+                     Find<TextBlock>(view, "BannerText").Text);
+
+        // Esc, pressed in the view as a maker would, clears the selection, as the refusal says (its last step, C15).
+        view.Model.Focus();
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        await Settle(view);
+        Assert.Null(view.Store.State.Selected);
+
+        // With nothing selected: the model, the bracket the view ghosts behind the sketch, and which node, said (C17).
+        await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
+        var banner = Find<TextBlock>(view, "BannerText").Text;
+        Assert.StartsWith("Exported node 10's result as Model.stl: ", banner);
+        Assert.Contains("Took node 10 (bracket), the model's end, as the view shows it: node 11 (circle1), after it, gives no part, so isn't part of the model. (swarf.model-end-taken)", banner);
     }
 
     [AvaloniaFact]
@@ -440,7 +515,7 @@ public sealed class UiTests
         view.Store.Dispatch(s => Commands.AddNode(s, registry, "op.pattern-line"));
         view.Store.Dispatch(s =>
         {
-            var pattern = s.Graph.Nodes[1].WithArgument("step", Core.Operations.Literals.Vector(100, 0, 0));
+            var pattern = s.Graph.Nodes[1].WithArgument("spacing", new Core.Graphs.Literal(new Core.Values.NumberValue(100, Core.Values.Dimension.Length)));
             return Commands.Edit(s, s.Graph.Replace(pattern));
         });
         await Settle(view);
@@ -458,7 +533,7 @@ public sealed class UiTests
         await Settle(view);
 
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
-        Assert.Equal($"Exported {Tree.Label(s.Graph, part.Id)}'s result as Model.stl.", Find<TextBlock>(view, "BannerText").Text);
+        Assert.Equal($"Exported {Tree.Label(s.Graph, part.Id)}'s result as Model.stl: 12 triangles, 684 bytes, to 0.01 mm. {Exports.NotChecked}", Find<TextBlock>(view, "BannerText").Text);
         Assert.NotEqual(s.Graph.Nodes[^1].Id, part.Id);
     }
 

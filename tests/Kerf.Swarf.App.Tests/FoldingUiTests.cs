@@ -19,7 +19,7 @@ public sealed class FoldingUiTests
 
     private (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var view = new MainView(new AppStore(OnUi.Post()), _files);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -158,7 +158,7 @@ public sealed class GroupViewUiTests
     [AvaloniaFact]
     public async Task A_list_shows_each_item_in_the_view_and_exports_them_together()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), _files);
+        var view = new MainView(new AppStore(OnUi.Post()), _files);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var registry = view.Store.Registry;
@@ -176,7 +176,7 @@ public sealed class GroupViewUiTests
 
         await view.ExportShapeAsync(Core.Export.ShapeFormat.Stl);
         Assert.NotNull(_files.Exported);
-        Assert.Equal("Exported node 1's result as Model.stl.", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText").Text);
+        Assert.StartsWith("Exported node 1's result as Model.stl: 2 bodies, ", view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText").Text);
         window.Close();
     }
 }

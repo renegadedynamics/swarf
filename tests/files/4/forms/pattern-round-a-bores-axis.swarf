@@ -1,0 +1,179 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "448gep2434",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 60,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 4,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "kydk28bu5c",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 6,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "yfvzs6r4xr",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "kydk28bu5c"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 15,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "7dvknc3zns",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "448gep2434"
+        },
+        "tool": {
+          "node": "yfvzs6r4xr"
+        }
+      }
+    },
+    {
+      "id": "dmgw7r7jkt",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "fgqhvkv2k7",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "dmgw7r7jkt"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 25,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 4,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "fv49j6gici",
+      "operation": "op.pattern-circle",
+      "arguments": {
+        "shape": {
+          "node": "fgqhvkv2k7"
+        },
+        "count": {
+          "number": 4
+        },
+        "axis": {
+          "select": "faces",
+          "of": {
+            "node": "7dvknc3zns"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cylinder"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cylinder"
+            ],
+            "shape": {"centre": [0, 0, 2], "size": [60, 40, 4], "mean": [3.6, 0, 2]},
+            "elements": [
+              {"type": "cylinder", "at": [18, 0, 2], "size": [6, 6, 4], "measure": 75.3982, "facing": [[-1, 0, 0]]}
+            ]
+          }
+        },
+        "result": {
+          "choice": "join"
+        },
+        "target": {
+          "node": "7dvknc3zns"
+        }
+      }
+    }
+  ]
+}

@@ -5,6 +5,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Kerf.Swarf.App.Views;
+using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Viewer;
 using Xunit;
@@ -17,7 +18,7 @@ public sealed class SurroundingsUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);

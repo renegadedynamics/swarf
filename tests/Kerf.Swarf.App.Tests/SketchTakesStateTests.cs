@@ -1,3 +1,4 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
@@ -5,6 +6,7 @@ using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Sketching;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -101,12 +103,12 @@ public sealed class SketchTakesStateTests
         Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("box");
 
     // The face's plane: y = −10, facing −Y, X along the model's X.
-    private static void OnTheFront(Kerf.Modeling.Plane? frame)
+    private static void OnTheFront(global::Kerf.Geometry.Frame3D? frame)
     {
         Assert.NotNull(frame);
-        Assert.Equal(-1, frame!.ZDir.Y, 9);
-        Assert.Equal(-10, frame.Origin.Y, 9);
-        Assert.Equal(1, frame.XDir.X, 9);
+        Assert.Equal(-1, frame!.Value.ZDirection.Y, 9);
+        Assert.Equal(-10, frame.Value.Origin.Y, 9);
+        Assert.Equal(1, frame.Value.XDirection.X, 9);
     }
 
     private static async Task<(PumpedStore Store, NodeId Sketch)> Drawing(Func<Node, Argument> plane, params Node[] before)
@@ -202,7 +204,7 @@ public sealed class SketchTakesStateTests
     {
         var sketch = SketchNodes.Create("circle c (0, 5) 3\nfix c.center").WithArgument("plane", new Literal(Core.Values.PlaneValue.Named("XZ")!));
         var s = SketchCommands.Enter(Commands.Opened(Graph.Of(sketch), "drawing.swarf"), sketch.Id);
-        Assert.Equal(-1, SketchCommands.Frame(s, sketch.Id)!.ZDir.Y, 9);
+        Assert.Equal(-1, SketchCommands.Frame(s, sketch.Id)!.Value.ZDirection.Y, 9);
     }
 
     // ----- Item 5: a starter goes where the maker is drawing
@@ -225,15 +227,15 @@ public sealed class SketchTakesStateTests
         var s = store.State;
         Assert.Equal(2, s.Graph.Nodes.Count); // no sketch of its own on the bed
         Assert.Equal(sketch, s.Sketching!.Node);
-        Assert.Contains("Rectangle drawn in", s.Sketching.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("Rectangle drawn in", s.Sketching.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Contains("width: length bottom = 40 mm", SketchNodes.Text(s.Graph[sketch]).Text, StringComparison.Ordinal);
 
         // On the face: the box's front, y = −10, the rectangle centred on the model's origin dropped onto it.
-        var drawn = Assert.IsType<Core.Values.SketchValue>(s.ResultOf(sketch)).Sketch.Bounds();
-        Assert.Equal(-10, drawn.Min.Y, 6);
-        Assert.Equal(-10, drawn.Max.Y, 6);
-        Assert.Equal(0, (drawn.Min.X + drawn.Max.X) / 2, 6);
-        Assert.Equal(40, drawn.Max.X - drawn.Min.X, 6);
+        var drawn = Assert.IsType<Core.Values.SketchValue>(s.ResultOf(sketch)).Sketch.Bounds().Value;
+        Assert.Equal(-10, drawn.Minimum.Y, 6);
+        Assert.Equal(-10, drawn.Maximum.Y, 6);
+        Assert.Equal(0, (drawn.Minimum.X + drawn.Maximum.X) / 2, 6);
+        Assert.Equal(40, drawn.Maximum.X - drawn.Minimum.X, 6);
     }
 
     [Fact]
@@ -245,7 +247,7 @@ public sealed class SketchTakesStateTests
         var chosen = Commands.AddStarter(s, Registry, "Rectangle");
         Assert.Same(graph, chosen.Graph);
         Assert.Equal(SketchTool.Rectangle, chosen.Sketching!.Tool);
-        Assert.Contains("its tool is chosen", chosen.Sketching.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("its tool is chosen", chosen.Sketching.Said!.Text.ToString(), StringComparison.Ordinal);
 
         // A shape whose names are free goes in beside it.
         var both = Commands.AddStarter(s, Registry, "Polygon", sides: 5);
@@ -270,9 +272,9 @@ public sealed class SketchTakesStateTests
         var store = new PumpedStore();
         store.Dispatch(_ => s);
         await store.Settle();
-        var drawn = Assert.IsType<Core.Values.SketchValue>(store.State.ResultOf(sketch.Id)).Sketch.Bounds();
-        Assert.Equal(10, drawn.Min.Z, 6);
-        Assert.Equal(20, drawn.Max.X - drawn.Min.X, 6);
+        var drawn = Assert.IsType<Core.Values.SketchValue>(store.State.ResultOf(sketch.Id)).Sketch.Bounds().Value;
+        Assert.Equal(10, drawn.Minimum.Z, 6);
+        Assert.Equal(20, drawn.Maximum.X - drawn.Minimum.X, 6);
     }
 
     // ----- Item 4: a sketch on a face that a change above moves to another face says so
@@ -298,7 +300,7 @@ public sealed class SketchTakesStateTests
         await store.Settle(); // what the selector selects is remembered, as the app remembers a new one's (D6)
         Assert.NotNull(Sel.In(store.State.Graph[marks.Id], "plane").Expect);
         Assert.Empty(store.State.ResultOf(marks.Id)!.Warnings);
-        Assert.Equal(10, SketchCommands.Frame(store.State, marks.Id)!.Origin.Z, 9);
+        Assert.Equal(10, SketchCommands.Frame(store.State, marks.Id)!.Value.Origin.Z, 9);
 
         store.Dispatch(s => Commands.AddNode(s with { Selected = plate.Id }, Registry, "part.cylinder"));
         var boss = store.State.Selected!.Value;
@@ -312,7 +314,7 @@ public sealed class SketchTakesStateTests
 
         // It does stand on the boss's top now; but it says so, on the sketch, that the face selected isn't the one it
         // remembers.
-        Assert.Equal(18, SketchCommands.Frame(store.State, marks.Id)!.Origin.Z, 9);
+        Assert.Equal(18, SketchCommands.Frame(store.State, marks.Id)!.Value.Origin.Z, 9);
         var warning = Assert.Single(store.State.ResultOf(marks.Id)!.Warnings, w => w.Code == BuiltIn.SelectionChanged);
         Assert.Contains("the plane of 12 × 12 × 0 mm through (0, 0, 18) mm in place of the one of 60 × 40 × 0 mm through (0, 0, 10) mm", warning.Message,
             StringComparison.Ordinal);
@@ -324,7 +326,7 @@ public sealed class SketchTakesStateTests
     private static readonly Core.Selection.SelectorSteps Top = Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
 
     private static Part Block(double length, double width, double height) =>
-        new Location(new Kerf.Geometry.Point3D(0, 0, height / 2)) * (Part)new Box(length, width, height);
+        Placement.At(new Kerf.Geometry.Point3D(0, 0, height / 2)) * (Part)new Box(length, width, height);
 
     private static Core.Selection.Expectation TopOf(Part part) => Core.Selection.Expectation.Of(Top.Faces(part), part);
 
@@ -349,8 +351,8 @@ public sealed class SketchTakesStateTests
         // A 30 × 20 pocket 4 mm deep in a 60 × 40 × 10 plate, its floor (z = 6) remembered as "the lowest face looking
         // up" inside the plate; then a 10 × 6 pocket cut 4 mm further inside it, whose floor (z = 2) is now the lowest.
         // The first floor is still there, 30 × 20 with a hole in it: the selection has moved to another face.
-        var pocketed = Block(60, 40, 10).Subtract(new Location(new Kerf.Geometry.Point3D(0, 0, 8)) * new Box(30, 20, 4)).Value;
-        var deeper = pocketed.Subtract(new Location(new Kerf.Geometry.Point3D(0, 0, 4)) * new Box(10, 6, 4)).Value;
+        var pocketed = Block(60, 40, 10).Subtract(Placement.At(new Kerf.Geometry.Point3D(0, 0, 8)) * new Box(30, 20, 4)).Value;
+        var deeper = pocketed.Subtract(Placement.At(new Kerf.Geometry.Point3D(0, 0, 4)) * new Box(10, 6, 4)).Value;
         var then = Core.Selection.Expectation.Of(new ShapeList<Kerf.Topology.Face>([LowestUp(pocketed)]), pocketed);
         var now = Core.Selection.Expectation.Of(new ShapeList<Kerf.Topology.Face>([LowestUp(deeper)]), deeper);
         var warning = then.Differences(now, "faces");
@@ -359,7 +361,7 @@ public sealed class SketchTakesStateTests
 
         // The lowest of the plate's flat faces that face up, the bed's side not counted.
         static Kerf.Topology.Face LowestUp(Part part) =>
-            part.Faces().Where(f => f.GeomType == GeomType.Plane && f.NormalAt(0.5, 0.5).Z > 0.99).MinBy(f => f.Bounds().Min.Z)!;
+            part.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && f.NormalAt(0.5, 0.5).Z > 0.99).MinBy(f => f.Bounds().Value.Minimum.Z)!;
     }
 
     [Fact]
@@ -369,7 +371,7 @@ public sealed class SketchTakesStateTests
         // box's high end kept in Z gives it back exactly, and it is quiet. That is right: the joined solid is the plate made
         // 18 mm thick in all but its history, nothing in the shape can tell the two apart, and "the top face" of either is
         // the new top. (A block smaller than the plate is the boss above, and warns.)
-        var joined = Block(60, 40, 10).Add(new Location(new Kerf.Geometry.Point3D(0, 0, 14)) * new Box(60, 40, 8)).Value;
+        var joined = Block(60, 40, 10).Add(Placement.At(new Kerf.Geometry.Point3D(0, 0, 14)) * new Box(60, 40, 8)).Value;
         var now = TopOf(joined);
         Assert.Null(TopOf(Block(60, 40, 10)).Differences(now, "faces"));
         Assert.Equal(18, Assert.Single(now.Elements!).At[2], 6);

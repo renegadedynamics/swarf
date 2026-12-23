@@ -2,7 +2,7 @@
   "name": "swarf",
   "displayName": "Swarf viewer",
   "description": "See Kerf models from your C# programs beside the code: Viewer.Show(part).",
-  "version": "0.2.0",
+  "version": "0.12.0",
   "publisher": "renegadedynamics",
   "license": "Apache-2.0",
   "icon": "icon.png",
@@ -16,8 +16,29 @@
   "contributes": {
     "commands": [
       { "command": "swarf.openViewer", "title": "Open viewer", "category": "Swarf" },
-      { "command": "swarf.viewerAddress", "title": "Viewer address", "category": "Swarf" }
+      { "command": "swarf.viewerAddress", "title": "Viewer address", "category": "Swarf" },
+      { "command": "swarf.viewer.rollLeft", "title": "Roll the view left by 15°", "category": "Swarf viewer" },
+      { "command": "swarf.viewer.rollRight", "title": "Roll the view right by 15°", "category": "Swarf viewer" },
+      { "command": "swarf.viewer.rollLeft90", "title": "Roll the view left by 90°", "category": "Swarf viewer" },
+      { "command": "swarf.viewer.rollRight90", "title": "Roll the view right by 90°", "category": "Swarf viewer" },
+      { "command": "swarf.viewer.level", "title": "Level the view", "category": "Swarf viewer" }
     ],
+    "keybindings": [
+      { "command": "swarf.viewer.rollLeft", "key": "alt+left", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.rollRight", "key": "alt+right", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.rollLeft90", "key": "shift+alt+left", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.rollRight90", "key": "shift+alt+right", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" },
+      { "command": "swarf.viewer.level", "key": "alt+up", "when": "activeWebviewPanelId == 'swarf.viewer' && !inputFocus && !sideBarFocus && !panelFocus && !auxiliaryBarFocus" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "swarf.viewer.rollLeft", "when": "activeWebviewPanelId == 'swarf.viewer'" },
+        { "command": "swarf.viewer.rollRight", "when": "activeWebviewPanelId == 'swarf.viewer'" },
+        { "command": "swarf.viewer.rollLeft90", "when": "activeWebviewPanelId == 'swarf.viewer'" },
+        { "command": "swarf.viewer.rollRight90", "when": "activeWebviewPanelId == 'swarf.viewer'" },
+        { "command": "swarf.viewer.level", "when": "activeWebviewPanelId == 'swarf.viewer'" }
+      ]
+    },
     "configuration": {
       "title": "Swarf",
       "properties": {
@@ -30,6 +51,26 @@
           "type": "boolean",
           "default": true,
           "description": "Take scenes sent to the usual address without the token in SWARF_VIEWER, from programs run outside VS Code's terminals. Turn off to take scenes only from programs that have the token."
+        },
+        "swarf.viewer.navigation": {
+          "type": "string",
+          "default": "swarf",
+          "enum": ["swarf", "fusion", "onshape", "solidworks", "blender", "plasticity", "freecad"],
+          "enumDescriptions": [
+            "Swarf's own: right drag orbits; middle drag, or Shift or Ctrl with a right drag, pans; the wheel rolled forward zooms in.",
+            "As in Fusion: Shift+middle drag orbits, middle drag pans, Ctrl+Shift+middle drag zooms.",
+            "As in Onshape, Tinkercad and Shapr3D: right drag orbits; middle drag, or Shift or Ctrl with a right drag, pans.",
+            "As in SOLIDWORKS: middle drag orbits, Ctrl+middle drag pans, Shift+middle drag zooms, Alt+middle drag rolls; the wheel rolled forward zooms out.",
+            "As in Blender, Creo, NX and SketchUp: middle drag orbits, Shift+middle drag pans, Ctrl+middle drag zooms.",
+            "As in Plasticity: middle drag orbits, right drag pans.",
+            "As in FreeCAD's CAD navigation: middle drag pans; middle held with left or right orbits."
+          ],
+          "markdownDescription": "How the mouse moves the Swarf viewer's view, as in the program you're used to. In every one a left drag draws a box to pick, and a still right click does nothing here."
+        },
+        "swarf.viewer.trackpad": {
+          "type": "boolean",
+          "default": false,
+          "description": "Scrolling is a trackpad's: two fingers orbit, with Shift they pan, and a pinch zooms. Swarf can't tell a trackpad from a mouse's wheel, so a wheel then orbits too."
         }
       }
     }

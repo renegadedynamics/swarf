@@ -1,6 +1,7 @@
 using Kerf.Drawing;
 using Kerf.Meshing;
 using Kerf.Modeling;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Assist;
 
@@ -15,8 +16,15 @@ public static class Pictures
     private static readonly Kerf.Color Face = new(0.80, 0.82, 0.85);
     private static readonly Kerf.Color Accent = new(0xE8 / 255.0, 0x69 / 255.0, 0x0F / 255.0);
 
-    /// <summary>A PNG of a shape, from a view (iso, top, front or right), with faces (by their number) marked.</summary>
-    public static byte[] Png(ModelShape shape, string view = "iso", int width = 800, int height = 600, IReadOnlyCollection<int>? marked = null)
+    /// <summary>What a picture says beside itself where Kerf can't bound the shape drawn (C32).</summary>
+    public const string Unbounded = Boxes.Words + "; it is drawn by its edges' extent.";
+
+    /// <summary>
+    /// A PNG of a shape, from a view (iso, top, front or right), with faces (by their number) marked, and what the assistant
+    /// should know of it: where Kerf can't bound the shape (C32), that it was drawn by its edges' extent and why. A shape
+    /// that can't be drawn at all is an <see cref="AssistException"/> with the reason.
+    /// </summary>
+    public static Drawing Draw(ModelShape shape, string view = "iso", int width = 800, int height = 600, IReadOnlyCollection<int>? marked = null)
     {
         var camera = view.ToLowerInvariant() switch
         {
@@ -27,8 +35,25 @@ public static class Pictures
             _ => throw new AssistException($"There is no view \"{view}\"; the views are {string.Join(", ", Views)}."),
         };
 
-        var s = shape.AsShape();
-        var mesh = s.Mesh(Renderer.DefaultMeshOptions(s));
+        var s = shape.Shape;
+        // Through the box seam (C32): Kerf's renderer's own fineness where Kerf can bound the shape; where it can't (a
+        // damaged face's whole-space box, which meshed it at 3.5e97 mm, a few triangles), as fine as the view meshes it.
+        MeshOptions options;
+        bool known;
+        try
+        {
+            (options, known) = Boxes.PictureOptions(shape);
+        }
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException, out var threw))
+        {
+            // Kerf's refusal of the box (an approximation it wouldn't keep, say) in its words; a bug in Kerf said as Kerf's
+            // (C10), with a report asked for.
+            throw new AssistException(threw == Core.KerfThrew.Bug
+                ? $"Swarf can't draw the result: Kerf met a fault of its own, a bug in Kerf, not a problem with the model. Please report it. ({Core.KerfFaults.Fault}: {e.Message})"
+                : $"Swarf can't draw the result: {e.Message}");
+        }
+
+        var mesh = s.Mesh(options);
         if (!mesh.TryGetValue(out var m))
         {
             throw new AssistException($"Kerf couldn't mesh the result to draw it. Kerf: {mesh.Error!.Message}");
@@ -59,6 +84,9 @@ public static class Pictures
             throw new AssistException($"Kerf couldn't write the picture. Kerf: {written.Error!.Message}");
         }
 
-        return stream.ToArray();
+        return new Drawing(stream.ToArray(), known ? null : Unbounded);
     }
 }
+
+/// <summary>A picture for an assistant: the PNG, and what it should know of it beside (null where nothing).</summary>
+public sealed record Drawing(byte[] Png, string? Note);

@@ -68,7 +68,7 @@ public sealed class Dependencies
                 case PathReference p:
                     Collect([p.Root], into);
                     break;
-                case Call or Selector:
+                case Call or Selector or ArgumentList:
                     Collect(Nested.In(a), into); // a selector uses the shape it selects of (D4)
                     break;
             }
@@ -85,6 +85,16 @@ public sealed class Dependencies
 /// wiring (vision.md; D1 of docs/format-4.md).</summary>
 public static class NodeText
 {
+    // A sketch's summary, by the node and the graph it was written in (Describe).
+    private sealed class SketchSummary
+    {
+        public WeakReference<Graph>? Graph { get; set; }
+
+        public string? Said { get; set; }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Node, SketchSummary> SketchSummaries = new();
+
     /// <param name="graph">The graph the node is in.</param>
     /// <param name="registry">The operations.</param>
     /// <param name="node">The node.</param>
@@ -103,10 +113,28 @@ public static class NodeText
         {
             // What it holds, in brief, so a collapsed sketch says what's inside (docs/sketch-nodes.md).
             // Written as the graph writes it, so a dimension using a number from outside the sketch reads (inputs.width).
+            // Kept for the graph and the node it was written for: writing a sketch's text costs as many steps as it has
+            // nodes, and the graph's rows are drawn again as each result comes in, so a sketch of two thousand curves
+            // made editable (C28) wrote it thousands of times as it was worked out (the review of 23 November 2026).
+            var known = SketchSummaries.GetOrCreateValue(node);
+            lock (known)
+            {
+                if (known.Graph is { } g && g.TryGetTarget(out var was) && ReferenceEquals(was, graph) && known.Said is { } said)
+                {
+                    return said;
+                }
+            }
+
             var written = graph.Find(node.Id) is not null ? SketchText.Of(graph, node) : Core.Sketching.SketchNodes.Text(node);
-            return written.Problem is null && Core.Sketching.Drawing.Read(written.Text) is ({ } drawing, _)
+            var summary = written.Problem is null && Core.Sketching.Drawing.Read(written.Text) is ({ } drawing, _)
                 ? $"{op.DisplayName}: {drawing.Summary}"
                 : $"{op.DisplayName}: a drawing it can't write";
+            lock (known)
+            {
+                (known.Graph, known.Said) = (new WeakReference<Graph>(graph), summary);
+            }
+
+            return summary;
         }
 
         if (Core.Sketching.SketchNodes.InSketchOnly(op.Id))
@@ -143,7 +171,11 @@ public static class NodeText
         var before = Tree.Before(graph, node.Id);
         string? after = null; // said last: a primitive centred, an extrusion symmetric
         var parts = new List<string>();
-        var combining = op.Parameters.FirstOrDefault(p => p.OnlyWhen is not null)?.OnlyWhen?.Choice;
+        // The choice that says whether the node joins, cuts or intersects (its Result), whose target reads "cut from plate":
+        // the operation's own where it says (Operation.Chain), so a parameter another choice reveals (an Extrude's Distance,
+        // shown for One way and Symmetric) reads as any other does.
+        var combining = op.Chain.Combining is { } target ? op.Parameter(target)?.OnlyWhen?.Choice
+            : op.Id == "op.hole" ? "size" : null;
         var labelled = op.Parameters.Count(p => p.OnlyWhen is null && Tree.Joins(p)) > 1;
         var lead = op.Parameters.FirstOrDefault(p => p.Lead);
         var leadOnBefore = lead is not null && node.Arguments.GetValueOrDefault(lead.Name) switch
@@ -164,7 +196,23 @@ public static class NodeText
                 continue; // a Number's value says its kind, with its unit
             }
 
-            if (p.OnlyWhen is { } when)
+            // A threaded Hole's or an insert's own figures read by name ("threaded, M5, allowance 0.2 mm"), its size by its key;
+            // the thread's extent by its depth; an option kept out of the way only when it isn't its default.
+            if (op.Id == "op.hole" && p.OnlyWhen is { Choice: "kind" or "thread" or "thread-extent" } && p.Name != "size")
+            {
+                if (p.Name == "thread-extent" || !node.Arguments.TryGetValue(p.Name, out var own) || p.Tucked && p.IsDefault(own))
+                {
+                    continue;
+                }
+
+                var said = own is Literal { Value: BooleanValue yes } ? (yes.Boolean ? p.DisplayName.ToLowerInvariant() : $"no {p.DisplayName.ToLowerInvariant()}")
+                    : Argument(graph, registry, node.Id, own, p, nameBefore);
+                parts.Add(p.Name is "thread" or "insert" || own is Literal { Value: BooleanValue } ? said : $"{p.DisplayName.ToLowerInvariant()} {said}");
+                continue;
+            }
+
+            // A Hole reads its revealed figures after the choice that reveals them ("to a depth 10 mm"), as it always has.
+            if (p.OnlyWhen is { } when && (op.Chain.Combining is null ? op.Id == "op.hole" : when.Choice == combining))
             {
                 var choice = (node.Arguments.GetValueOrDefault(when.Choice) as Literal)?.Value is ChoiceValue c ? c.Choice : "";
                 var how = choice switch
@@ -182,11 +230,23 @@ public static class NodeText
                 continue;
             }
 
+            // An option kept out of the way (an Extrude's Taper) reads only when it isn't its default: "taper 5°".
+            if (p.Tucked)
+            {
+                if (!p.IsDefault(a))
+                {
+                    parts.Add($"{p.DisplayName.ToLowerInvariant()} {Argument(graph, registry, node.Id, a, p, nameBefore)}");
+                }
+
+                continue;
+            }
+
             // Where a primitive sits and how far an extrusion goes (D13) read only when they aren't what a new node does:
             // "Box: 30 × 20 × 10 mm, centred", "Extrude: 10 mm, symmetric".
-            if (p.Name is "align" or "extent" && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
+            if ((p.Name is "align" or "extent" || op.Id == "op.chamfer" && p.Name == "kind") && p.Choices is not null && a is Literal { Value: ChoiceValue placed })
             {
-                if (placed.Choice != (p.Default as ChoiceValue)?.Choice)
+                // Up to a face reads with its face: "up to the slab's bottom face".
+                if (placed.Choice != (p.Default as ChoiceValue)?.Choice && !(op.Id == "op.extrude" && placed.Choice == BuiltIn.UpToFace))
                 {
                     after = placed.Choice == BuiltIn.Centre ? "centred" : (p.Option(placed.Choice)?.Name ?? placed.Choice).ToLowerInvariant();
                 }
@@ -221,6 +281,9 @@ public static class NodeText
             {
                 // What an if or a loop works on reads as that, not as one more value: "If: wide, from plate".
                 parts.Add(p.Name == Flow.From && Flow.TakesFrom(op.Id) ? $"from {text}"
+                    : op.Id == "op.extrude" && p.Name == "face" ? $"up to {text}"
+                    // A chamfer's second figure and its face read with their names, so neither is read as its Length.
+                    : op.Id == "op.chamfer" && p.Name is "second" or "angle" or "face" ? $"{p.DisplayName.ToLowerInvariant()} {text}"
                     : labelled && p.OnlyWhen is null && Tree.Joins(p) ? $"{p.DisplayName.ToLowerInvariant()} {text}"
                     : text);
             }
@@ -260,6 +323,10 @@ public static class NodeText
             "line" => $"{P(node.Arguments.GetValueOrDefault("start"))} to {P(node.Arguments.GetValueOrDefault("end"))}",
             "circle" => $"{P(node.Arguments.GetValueOrDefault("center"))}, radius {A("radius")}",
             "arc" => $"about {P(node.Arguments.GetValueOrDefault("center"))}, {P(node.Arguments.GetValueOrDefault("start"))} to {P(node.Arguments.GetValueOrDefault("end"))}",
+            "ellipse" => $"about {P(node.Arguments.GetValueOrDefault("center"))}, its major axis to {P(node.Arguments.GetValueOrDefault("major"))}, minor radius {A("minor")}",
+            "spline" => node.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue points }
+                ? $"{points.Items.Count} control points, {string.Join(", ", points.Items.Select(p => P(new Literal(p))))}"
+                : "?",
             "on" => $"{A("point")} on {A("curve")}{(node.Arguments.GetValueOrDefault("within") is Literal { Value: BooleanValue { Boolean: true } } ? ", within its ends" : "")}",
             "midpoint" => $"{A("point")} at the middle of {A("curve")}",
             "symmetric" => $"{A("a")}, {A("b")} about {A("about")}",
@@ -296,6 +363,9 @@ public static class NodeText
             ("arc", GroupValue o) when o.Named.GetValueOrDefault("radius") is NumberValue r && o.Named.GetValueOrDefault("angle") is NumberValue w =>
                 $"radius {L(r.Number)}, {Round(w.Number)}°",
             ("point", GroupValue o) when o.Named.GetValueOrDefault("at") is VectorValue v => $"({Round(unit.FromValue(v.X))}, {Round(unit.FromValue(v.Y))})",
+            ("ellipse", GroupValue o) when o.Named.GetValueOrDefault("major_radius") is NumberValue a && o.Named.GetValueOrDefault("minor_radius") is NumberValue b =>
+                $"radii {L(a.Number)} and {L(b.Number)}",
+            ("spline", GroupValue o) => $"{o.Named.Count(p => p.Value is VectorValue)} control points",
             (not null, BooleanValue { Boolean: true }) => "holds",
             (not null, NumberValue n) when operation!.StartsWith(Core.Sketching.SketchNodes.DimensionPrefix, StringComparison.Ordinal) =>
                 n.Dimension == Dimension.Angle ? $"{Round(n.Number)}°" : L(n.Number),
@@ -303,17 +373,29 @@ public static class NodeText
         };
     }
 
+    /// <summary>What a node that is off hands on (D2, "Suppress"), which is its base's, not its own: "handing on solid,
+    /// 34 mm³", "handing on nothing". A row's words say this after its state ("suppressed", "off with sketch1"), never
+    /// "off" again, which a screen reader would take for a state the platform says.</summary>
+    public static string HandingOn(OffValue off, Settings settings) => off.Passed switch
+    {
+        ErrorValue => "handing on a failure",
+        { } passed => $"handing on {Plain(passed, settings)}",
+        null => "handing on nothing",
+    };
+
     private static string Plain(Value value, Settings settings)
     {
         var (unit, key) = (settings.Length, settings.Length.Key);
         string Area(double mm2) => $"{Round(mm2 / (unit.Size * unit.Size))} {key}²";
         return value switch
         {
-            PartValue p => $"solid, {Round(p.Part.Volume / (unit.Size * unit.Size * unit.Size))} {key}³",
+            PartValue p => $"solid, {Core.Operations.Volumes.Showing(p.Part, volume => volume.Said($"{Round(volume.Value / (unit.Size * unit.Size * unit.Size))} {key}³"))}",
             SketchValue k => Holes.PointsOf(k.Sketch).Count is var points && points > 0 && k.Sketch.Faces().Count == 0
                 ? $"sketch, {(points == 1 ? "1 point" : $"{points} points")}"
                 : (k.Sketch.Faces().Count is var faces && faces == 1 ? $"sketch, {Area(k.Sketch.Area)}" : $"sketch, {faces} faces, {Area(k.Sketch.Area)}") +
                   (points == 0 ? "" : points == 1 ? ", 1 point" : $", {points} points"),
+            // Off (D2, "Suppress"): what it hands on, which is its base's, not its own.
+            OffValue off => $"off, {HandingOn(off, settings)}",
             _ => settings.Show(value),
         };
     }
@@ -330,9 +412,14 @@ public static class NodeText
                   error.IsNotRun && error.Cause is { } cause && graph?.Find(cause) is { } place ? place.Node.Name ?? Tree.Label(graph, cause) : null),
         }.Concat(error.Warnings.Select(Explained))); // the warnings Kerf raised before it failed
 
-    /// <summary>A warning in full, as <see cref="Explained(ErrorValue, Graph?)"/> shows an error.</summary>
+    /// <summary>A warning in full, as <see cref="Explained(ErrorValue, Graph?)"/> shows an error; a grave one
+    /// (<see cref="Notice.Grave"/>) labelled as being as serious as an error.</summary>
     public static string Explained(Notice warning) =>
-        Lines(warning.Message, warning.Try, warning.Where, warning.Detail, false, warning.Count, null);
+        (warning.Grave ? GraveLabel + ": " : "") + Lines(warning.Message, warning.Try, warning.Where, warning.Detail, false, warning.Count, null);
+
+    /// <summary>How a warning as serious as an error (<see cref="Notice.Grave"/>) is labelled wherever warnings are listed in
+    /// words: the problems list, the assistants, the command line.</summary>
+    public const string GraveLabel = "Warning, as serious as an error";
 
     /// <summary>The places a problem concerns, in words: the first few, and how many more.</summary>
     public static string Places(IReadOnlyList<Place> where) =>
@@ -396,9 +483,17 @@ public static class NodeText
         PathReference p => Argument(graph, registry, from, p.Root) + string.Concat(p.Steps.Select(st => st.ToString())),
         LoopVariable v => graph.Find(v.Loop) is { } loop ? $"pass of {loop.Node.Name ?? Tree.Label(graph, v.Loop)}" : "(a deleted loop)",
         Input i => $"input {i.Name}",
-        SketchFrame f => f.Part, // the sketch's own origin, as its text form names it (D11)
+        // The sketch's own origin, as its text form names it (D11); its own axes as the tools read them back, or in the
+        // inspector's words on the graph's row (D10).
+        // Named by a sketch's own constraint or dimension (draft 37, no axis of an operation): x-axis, "the sketch's X axis".
+        SketchFrame { IsAxis: true } f when parameter?.SketchAxesOf is null && from is { } inside && graph.Find(inside)?.Node is { } owner && Core.Sketching.SketchNodes.InSketchOnly(owner.Operation) =>
+            nameBefore ? f.InSketch : f.InSketchWords,
+        SketchFrame { IsAxis: true } f => nameBefore ? f.Text : f.Words,
+        SketchFrame f => f.Part,
         // What it used was deleted (D2): the row says so, with what it was, where a value would be.
         Missing m => $"(missing: was {m.Was})",
+        // A Choice node's value says what it offers too (D15), as the tools write it: M3 of M3, M4.
+        Literal { Value: ChoiceValue { Of: { } of } c } => $"{c.Choice} of {string.Join(", ", of)}",
         Literal { Value: ChoiceValue c } => parameter?.Option(c.Choice)?.Name ?? c.Choice,
         // A number as it was typed, in its own unit (D8): "2 in", never what it is in millimetres.
         Literal { Value: NumberValue } n => Expressions.Number(n),
@@ -421,7 +516,7 @@ public static class NodeText
     /// <param name="quiet">Whether the node before may be left out: where it is what the row's lead works on.</param>
     public static string Selector(Graph graph, Registry registry, NodeId? from, Selector selector, bool nameBefore = false, bool quiet = true)
     {
-        var text = Selectors.Describe(selector.Steps, selector.Selects);
+        var text = Selectors.Describe(selector.Steps, selector.Selects, graph);
         var shape = selector.Of;
         var before = from is { } at ? Tree.Before(graph, at) : null;
         if (!nameBefore && quiet && shape is NodeReference r && r.Node == before)

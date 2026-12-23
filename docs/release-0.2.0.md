@@ -1,5 +1,7 @@
 # Plan: Swarf 0.2.0
 
+*Released as 0.12.0 (owner, 12 and 21 December 2026): Swarf's version follows Kerf's, so 0.2.0 is never released.*
+
 *First written 17 November 2026, at the owner's request, as 0.1.0 went to its own branch. More will be added as it's
 decided.*
 
@@ -255,7 +257,8 @@ After the expressions and the later list, in this order:
 3. **Trimming the evaluator's cache** (#132).
 4. **The VS Code extension:** planned in [vscode-extension.md](vscode-extension.md).
 
-Then the 0.2.0 release. **Assemblies** are the big feature for 0.3.0: planned in [assemblies.md](assemblies.md).
+Then the 0.2.0 release. **Assemblies** come soon after 1.0, once one part is right (owner, 4 December 2026; once
+0.3.0's big feature): planned in [assemblies.md](assemblies.md).
 
 *Done so far:* orthographic views (**5**, or the toggle under the view): the camera keeps what's at the pivot, or the
 scene's middle, the same size as it changes; zooming changes the scale and slides the eye sideways, so the point
@@ -280,6 +283,17 @@ a sketch's marks and re-tints the ghost. Tested: no colour in the dark theme is 
 lines meet a contrast ratio on what they're drawn on (4.5 for text) in both themes.
 
 Section boxes, focus and exploded views (picking-and-seeing.md, parts 1 to 3, "As built" there): step 2 is done.
+
+## Before the tag
+
+Checks GitHub's CI made that the Mac makes while CI is away (each on the commit to be tagged):
+
+- **The trimmed browser builds** (4 December 2026): `tools/trim-check/check.sh --aot`, then
+  `tools/trim-check/check.sh --aot --threads`. Each publishes the web app and the VS Code viewer trimmed and compiled
+  ahead of time, as the deploy does, failing on any trim warning, then runs the trim probe under Node: whose fault an
+  exception is, as the trimmed build answers it (C10). The trimmed publish failed from 1 December to 4 December
+  (IL2026, `StackFrame.GetMethod` in `KerfFaults`) and nothing said so, as CI was away; the guide's pictures and the
+  web deploy both need it.
 
 ## Later, not yet planned
 

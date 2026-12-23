@@ -16,11 +16,15 @@ wrong in words, and keeps the file one Swarf will open.
 
 1. `swarf show FILE` to see the graph (or `swarf new FILE` to start one).
 2. `swarf ops [words]` for the operations and their parameters (units, defaults, choices). Don't guess parameter names.
-3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`, `duplicate`, `remember`). Each command prints the
-   node's result, **every other input it changed**, and the graph's errors and warnings.
+3. Add or change a few nodes (`add`, `set`, `name`, `move`, `delete`, `duplicate`, `suppress`, `remember`). Each
+   command prints the node's result, **every other input it changed**, and the graph's errors and warnings.
 4. **Look at what you made**: `swarf render FILE --out shot.png` (and `--view top|front|right`), then read the picture.
    Check sizes and volumes with `swarf describe FILE NODE`. Fix anything wrong before going on.
 5. `swarf check FILE` at the end: no errors, no warnings you haven't explained to the maker.
+6. For a design of several parts (a list's items: a box and its lid, a bolt in its hole), `swarf fit-check FILE`:
+   which pairs overlap (the volume shared), touch, or come closer than the least gap the maker wants between parts
+   (0.2 mm to start; `gap=0.3mm` for one check, `bodies=lid,box` for some pairs). A thread in its tapped hole and a nut
+   in its trap are said as their own fit. A pair not checked is said: never take it as clear. It reads only.
 
 An ERROR or WARNING is never noise: read it, and fix the cause (a smaller fillet, a different order, the right node).
 Each gives its code in brackets, then `Try:` (what to do), `Where:` (the edges or faces by their number, as
@@ -60,6 +64,26 @@ with no name by its place, `node 3`), so check each node works on what you meant
   if or a loop, past what it uses) is refused, saying why. To change what a node uses, `swarf set` it.
 - **`duplicate`** copies a node with its blocks, directly below it; references inside the copy point inside the copy,
   and nothing uses the copy until you `set` an input to it.
+- **`suppress FILE NODE on`** switches a step off without deleting it (`off` switches it back on, as it was). The
+  model is worked out as a `delete` would leave it, every value kept: what used it is handed what it worked on (a
+  suppressed Fillet's solid, a Cut's target), and what a delete would leave missing is **off with** it instead, never an
+  error: `show` marks each `[suppressed]` or `[off with boss]`, and its result `off, handing on a solid, …` or `off,
+  handing on nothing`. `check` says what is suppressed after the problems (`SUPPRESSED …`), and every export says so.
+  Use it to try a part without a step, or to find which step breaks a model; switch it back on before you finish,
+  unless the maker asked for it off. Only a whole step can be: never a sketch's own lines (suppress the sketch).
+- **Every node of a List is an item.** In a List that is the model (the graph's result), a node that carries an
+  earlier item on (a Move of the lid, below the lid) puts the part in the model twice, and `check` warns `swarf.part-again`. Answer it: **`edit-in-place FILE NODE`**
+  when the step is meant to change the part (the List then holds it once; the part as drawn moves to just before the
+  List as `lid_drawn`, and nothing else changes), or **`keep-as-copy FILE NODE on`** when a second one is meant (`show`
+  marks it `[kept as a copy]`; the mark lapses, and warns again, once what it copies is gone or it carries something else on). Better still, add a step to a part in a List by putting it in the part's own place, as
+  edit-in-place leaves it. A Cut or Join using an earlier item as its tool, a Mirror, a Pattern and a List given to a node (a Loft's sections,
+  a Cut's tools) are never warned of.
+- **Several at once:** `delete`, `duplicate`, `suppress` and `move` take several siblings (nodes in one block, or all
+  at the top) named together, separated by commas: `swarf delete FILE "boss, bore"`. Each is one step, as the app's
+  own is when a maker selects several. A delete of several hands on past what goes too (deleting `boss` and the Join of
+  it hands the Join's users the plate, never boss); a duplicate copies them together below the last, the copies using
+  each other where the originals did; a move takes only nodes side by side, and moves them as one. Nodes in different
+  blocks are refused, saying why.
 - **Names** let nodes use each other: `--name plate` when adding, then `@plate` in another node's argument. Name the nodes
   a maker would look for (plate, boss, bore, slot). Referring to an unnamed node by place (`@3`) names it for you.
 - **A node can use only nodes before it** (in its block, or the blocks around it).
@@ -79,7 +103,7 @@ with no name by its place, `node 3`), so check each node works on what you meant
 | `(10, 0, 5)`, `(@wall * 2, 0, 5 mm)` | a vector: three numbers or expressions, a bare one in the document's unit |
 | `(10, 0)` | a point in a sketch, in mm on its plane |
 | `yes`, `no` | yes or no |
-| `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys) |
+| `"New solid"`, `to-depth` | a choice, by its name or its key (`swarf ops` lists the names; the file keeps the keys); or a Choice node, `@screw` |
 | `XY`, `XY + 5 mm`, `XZ - 2 mm` | a plane: a standard one, moved along its normal; or `@plane1`, or a selector of one flat face |
 | `Z`, `X`, `Z through (10 mm, 0 mm, 0 mm)` | an axis through the origin, or moved through a point; or `@axis1`, or a selector of one straight edge or one round face |
 | `above` | shorthand for the node before the one the argument is for, read once, when you give it, and kept as a reference to that node |
@@ -127,7 +151,12 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   the edges that run smoothly into it: a rounded outline from one of its edges), and `.Near(10 mm, 0 mm, 5 mm)` (the
   one nearest a point; `.Near(…, 2)` for the nearest two; a tie is an error). Prefer a rule by position and kind to
   `Near`: its point stays where it is in space while the part moves or grows, so after a change it may select
-  another. Picking by number (`.Numbered(3, 7)`, alone) is the last resort, and Swarf warns
+  another. `.MadeBy(@cut1)` keeps what that node's operation made (the wall and rims a cut or a hole made, the faces
+  a fillet made, a boss's walls and top): `edges(@drilled: .MadeBy(@drilled).Where(GeomType.Circle))` is the hole's two
+  rims, whatever the plate's size. For now the node must be the selector's own shape; another node, a move (which
+  makes nothing), a shell, a split or a sweep (whose history Kerf doesn't keep), a loop, and a cut with a list of tools
+  are each the node's error (`swarf.made-by-elsewhere`, `swarf.made-by-unrecorded`, `swarf.made-by-nothing`), never a
+  guess. Picking by number (`.Numbered(3, 7)`, alone) is the last resort, and Swarf warns
   about it (`swarf.picked-by-number`). `selection` (MCP) offers rules that select exactly what the maker picked.
 - **A Fillet, a Chamfer, a Shell and a Draft have no `shape`.** They work on the solid their `edges`, `openings` or
   `faces` are selected of. **That is the step before, as for any step:** leave the shape out of the selector, or
@@ -154,12 +183,16 @@ of, then its steps**: `edges(@plate: .ParallelTo(Axis.Z))`, `faces(@plate: .Grou
   warn; a part turned by another angle does. **Where the change fits more than one reading, it says so and never
   guesses:** "This may not be what was chosen: the part changed in a way that fits more than one of its edges" (a row
   of holes from one end, the plate grown by two pitches; a part the same each way round, turned). Check it, and
-  `remember` it if it's right. In a loop's body it remembers the last pass and which pass that was, and is checked at
-  that pass, so one more pass doesn't warn; fewer, and it is checked at the last, saying which pass. In a function's
-  body it remembers what it selects with the function's reference case (its inputs' defaults if every input has one,
-  else its first call; if that call is never reached, it says the case can't be worked out and remembers nothing); its
-  warning is said whichever call is previewed, naming that case, and `remember` there remembers that case's
-  selection, and says so. Look at it (`swarf render`, `swarf describe`); if the new
+  `remember` it if it's right. Every node made from it says so too (`swarf.made-from-changed-selection`: "Made from
+  root, whose selection changed: …"), until it is remembered at the node that changed, which clears them all; never
+  `remember` at a node that only carries it. In a loop's body each pass, and in a function's body each call, remembers
+  what it selects for itself and is checked against that (C14), so more passes or fewer warn of nothing that hasn't
+  changed, and each call says its own. `remember` there names the `case` (a call or a loop by name, every instance
+  through it; `defaults`; or a way as `check` prints it), or is given the call's or the loop's own node to remember
+  every instance under it. A new call, or a pass a loop gains, remembers what it selects when first worked out and
+  says `swarf.selection-not-checked` (a NOTE, never a warning) until remembered; a copy keeps the original's. A
+  selection beyond the most a selector keeps can't be checked (`swarf.selection-cases-full`), and what is made from it
+  says `swarf.made-from-unchecked-selection`. Look at it (`swarf render`, `swarf describe`); if the new
   selection is right, say so: **`swarf remember FILE NODE`** (the `remember` tool), whose reply says what changed:
   `edges: remembered anew: 5 edges where it remembered 4.` If not, change its steps. Nothing else replaces what a
   selector remembers, so sending a node's arguments again to change a radius never accepts a changed selection.
@@ -180,6 +213,16 @@ Find the true sizes before modelling. A maker's datasheet or dimensioned drawing
 drawings and all) beats a description; use the user's own pictures or drawings when they give them. A photo shows
 proportions, not sizes: scale it from one size you know. Say which sizes came from a drawing or datasheet, which from a
 description, and which you estimated.
+
+A file the maker has (a supplier's STEP, an STL, a logo's SVG, a laser DXF) comes in with **`swarf import FILE SOURCE`**
+(the `import` tool): STEP as solids, STL or 3MF as a mesh (not a solid: read its health in the reply; `mesh.solid` makes
+a sound one a solid, each of a 3MF's named bodies its own), SVG or DXF as a sketch at true size, and a PNG or JPEG as a
+reference image to draw over (`import.image`; never part of the model; scale it with `scale=points` and its two points'
+pixels `from-x`, `from-y`, `to-x`, `to-y` and the true `distance`). An STL says no unit: ask the maker; never guess,
+as a unit given is taken as the maker's and nothing warns of it. Give their answer with `--units mm|cm|m|in` (the
+tool's `units`); without it the mesh is read as millimetres and warned (`swarf.mesh-unit-assumed`). Read every warning
+in the reply (a unit assumed, what was left out, a picture not yet scaled) and tell the maker; where an STL's size looks
+25.4 or 10 times wrong, say so and ask, never change its unit yourself.
 
 ## Keeping the graph tidy
 
@@ -230,15 +273,21 @@ distance left.center right.center = centres   # a number the sketch can see, cal
 radius left = 8 mm                            # or a value written here
 ```
 
-- **Entities:** `line ID (x, y) (x, y)`, `circle ID (x, y) R`, `arc ID (centre) (start) (end)`, `point ID (x, y)`, with
-  `construction` at the end for helpers. Points are `ID.start`, `ID.end`, `ID.center`. A `point` that isn't
+- **Entities:** `line ID (x, y) (x, y)`, `circle ID (x, y) R`, `arc ID (centre) (start) (end)`,
+  `ellipse ID (centre) (major) MINOR` (its major axis from its centre to `major`, `MINOR` its minor radius),
+  `spline ID (x, y) (x, y) (x, y) …` (a smooth curve steered by three or more control points, from the first to the
+  last: it passes through only its ends), `point ID (x, y)`, with `construction` at the end for helpers. Points are
+  `ID.start`, `ID.end`, `ID.center`; an ellipse's `ID.center` and `ID.major`; a spline's `ID.start`, `ID.p1`, …,
+  `ID.end`, each held like any point. An ellipse's major axis is a line for `horizontal`, `parallel`, `angle` and the
+  like; a spline is tangent at its ends only, by its end point (`tangent s.start l.end`). A `point` that isn't
   construction stays in the result as a point, where `op.hole` puts a hole; a sketch may be points alone.
 - **Constraints:** `coincident A B`; `horizontal L`, `vertical L` (or two points); `parallel`, `perpendicular`,
   `collinear`, `equal`, `tangent`, `concentric` (two each); `on POINT CURVE`; `midpoint POINT LINE`;
   `symmetric A B about L`; `fix POINT`. `origin` is the sketch's own origin, (0, 0) on its plane, which every sketch has:
   hold to it (`coincident c.center origin`, `symmetric a.start b.end about origin`); nothing in a sketch may be called
   `origin` (nor renamed so).
-- **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `arc-angle`, each
+- **Dimensions:** `length`, `distance`, `hdistance`, `vdistance`, `radius`, `diameter`, `angle`, `arc-angle`,
+  `major-radius`, `minor-radius` (an ellipse's), each
   `= 40 mm`, or `= width` (a number it can see: in the sketch, a named dimension, or above it, `inputs.width`), or with
   no value, driven: it measures. Name one to make it a size of the sketch, `width: length bottom = 40 mm`, or
   `swarf sketch-dimension F outline "length bottom" width "@inputs.width"`; nodes after the sketch reach it as
@@ -247,6 +296,41 @@ radius left = 8 mm                            # or a value written here
   sizes are the same on any plane; inside it, everything is in its own XY.
   A dimension may carry `label (dx, dy)` before its value: where the maker placed its label in sketch mode. Keep it
   when rewriting a drawing.
+- **Patterns and offsets:** `pattern-line ID of A B … count N [spacing S] [whole] [along LINE] [angle θ]` (copies in a
+  line, N in all, what it copies the first, S apart (left out, driven: set by what is held to the copies; Swarf keeps
+  `step N mm` after it, one copy's step signed along the way the copies run, where it last solved, which you may leave as it is), or with `whole` S from the first to the last, at θ from the sketch's X
+  or from LINE); `pattern-circle ID of A … count N [about POINT] [angle θ]` (turned about POINT, the origin if none, over
+  θ, 360° by default: all the way round); `offset ID of A B … distance D outside|inside|left|right [round]` (a chain of
+  lines and arcs, or one circle, offset D to a side, corners sharp or `round`). Each size is one word: `5`, `10 mm`, a
+  name it can see (`pitch`, `inputs.pitch`), or a sum in brackets, `(pitch * 2)`. The copies are worked out from what they
+  copy whenever the sketch is solved, so they follow it and the count stays a value: copy 2 of `hole` is `row[2]/hole`
+  (its centre `row[2]/hole.center`), an offset's curve `wall/bottom`; hold to them and dimension from them as to any
+  geometry, in both directions: a copy is held to what it copies in the sketch's one solve, so a dimension on a copy moves
+  its original, or sets the spacing where the spacing is left out (driven: `pattern-line row of hole count 5`, its
+  last copy dimensioned from the plate's far edge, the first from the near one). A ring's angle and an offset's distance
+  are values you set: a dimension that would need them to move is a conflict naming the pattern. From after the sketch: `outline.row[2].hole.center`. A pattern can copy
+  a pattern (a grid); a model edge can't be copied. A constraint held to a copy the count no longer makes is an error
+  (`swarf.copy-gone`); an offset that collapses or crosses itself is refused with the largest distance that works.
+- **Model edges:** so a hole dimensioned from a plate's edge stays that far from it when the plate grows. A model edge
+  is a node in the sketch, `geometry.model-edge`, whose `of` is a selector of exactly one edge of a shape before the
+  sketch (`of=edges(@plate: .ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First())`), added into the
+  sketch's nodes block before its constraints and named (`edge1`). Seen on the sketch's plane it is a line, circle or
+  arc held where the model puts it; hold to it by name (`distance hole.center edge1 = 10 mm`, `concentric ring edge1`,
+  `edge1.start`). When the model changes, the sketch follows its model edges there step by step, as it follows a drag.
+  A line's `start` is the end that keeps it running within a quarter turn of the way it ran when the sketch was last
+  drawn (turned more than 45°, it warns, `swarf.model-edge-turned-far`; exactly a quarter, `swarf.model-edge-ends-unclear`;
+  turned more than 135°, nothing can tell, and its ends are taken the other way round: look after turning a part far);
+  when it is made, its end with the smaller x on the sketch's plane (the smaller y where it is upright). The drawing writes it `model-edge edge1`, and keeps it, but can't make one. An edge seen end-on, a circle at
+  an angle (an ellipse) or edge-on, or a selector of more or fewer than one edge is the model edge's error where
+  something is held to it (a warning where nothing is); a selector that now selects another edge warns once, at the
+  model edge, carried by the sketch and what is made from it; something measured gone across what it is measured from on
+  the way, or a circle drawn inside another now round it, is a warning (`swarf.sketch-side-changed`), and so is a part
+  that turned over on the way on an unbroken path, said as it now lies (a line now running the other way, a corner
+  turned inside out: `swarf.sketch-follow-flipped`); the sketch's values go with its model edges, so a parameter that
+  moves the edges and sizes the sketch is one change; where the sketch can't follow there, it has no answer, which is
+  its error: an answer not where it was predicted at the smallest step (`swarf.sketch-follow-jumped`), or no answer on
+  the way, or too many solves (`swarf.sketch-not-followed`). Any edit to the sketch stores it as it is now; where it couldn't follow, the edit solves
+  it afresh against the model as it now is, and says so: look at what is held to its model edges.
 - **The habit:** add the node with its drawing whole (`swarf add F sketch.drawn drawing="…" --name outline`; a new
   node otherwise starts empty), drawn roughly at the right sizes with ends joined; then constrain and dimension until
   `swarf sketch F outline` says **Fully constrained**, holding one point to `origin` or fixing it. A conflict names the
@@ -259,30 +343,114 @@ radius left = 8 mm                            # or a value written here
   bottom, tip: the diameter at the top, 0 for a point), `part.torus` (diameter: the outside diameter, as callipers
   measure it; tube: the tube's diameter, less than half the outside), `part.wedge` (a ramp: length, width, height, top
   length from the -X end), each with `align` (`base`, standing on XY, or `centre`); `op.move`, `op.rotate` (a solid or
-  a sketch); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a
+  a sketch); `op.place-against` (a solid placed against another by a face of each: `face`, a selector of one face of the
+  solid to move, which names it; `against`, a selector of one face of the other solid; `how` `on` (faces together,
+  centre on centre: a lid on a box), `flush` (faces level, moved only along the normal) or `axes` (two round faces'
+  axes in line: a peg in a hole); then `turn`, `slide-x`, `slide-y` (along the other face's own X and Y), `along` (for
+  `axes`), `gap`, `flip`; it turns the part as little as possible (turned over about its own X where it must turn right over),
+  follows both faces, and in a List takes the part's place; use it rather than
+  working out a Move and a Rotate by hand); `op.scale` (a solid or a sketch; `factor`, a plain number more than 0, 2 doubling every size; `about`, the
+  point that stays put, the origin unless given; the same in every direction, so holes stay round; for a mirror image,
+  `op.mirror`); `op.join`, `op.cut`, `op.intersect` (target and tool, two solids or two sketches, the tool one shape or a
   list of them: the tool is the node before unless given, the target the nearest of its kind above that the tool, or
   any item of a list, wasn't made from; an intersection that leaves nothing is an error, and so is one with an empty
-  list); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size);
-  `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way); `op.shell` (openings: a selector of the faces left open, which names the solid;
+  list); `op.fillet`, `op.chamfer` (edges: a selector, which names the solid; then the size; a chamfer's
+  `kind` is `Equal lengths` unless `Two lengths`, with `second`, or `Length and angle`, with `angle`, the bevel's angle
+  to the first face; those two take `face`, the one face the `length` lies on, a selector, every edge being one of its
+  edges; to swap the sides, swap the lengths);
+  `op.extrude` (profile: a sketch, or faces; distance; `extent=symmetric` for half each way, `extent=Up to a face` with
+  `face`, a selector of the one face it goes up to, ending on it where it is, or `extent=Through`, right through the
+  target, for `result=Cut` or `Intersect` only; `taper`, an angle, positive leaning the sides in as they go, not with
+  Up to a face, and not of many of a font's curved letters, which Kerf can't taper: the node says which); `op.shell` (openings: a selector of the faces left open, which names the solid;
   thickness, side Inside or Outside) for enclosures and boxes; `op.draft` (faces, angle, plane); `op.split` (shape,
   plane: a new one's goes through the middle of the solid; keep `Top`, `Bottom` or `Both`); `op.thicken` (faces or a
   sketch, thickness, direction `Out`, `In` or `Each side`: the whole thickness on each side, unlike Extrude's
-  Symmetric).
+  Symmetric; faces that meet at a corner leave a gap outside it, `swarf.thicken-corner-open`: fillet the corner first, and
+  thicken its round face too).
 - **Read the warnings:** a result that may not be what you meant warns by code, and the reply says it. A Cut or an
-  Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), an
-  item of a list that missed ("Item 1 of the tool cut nothing"), a Split whose plane misses (`swarf.split-nothing`), a
-  Mirror onto itself (`swarf.mirror-same`). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY
-  revolved about Z gives. An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
+  Intersect that leaves the target in pieces (`swarf.cut-apart`), a Join that doesn't touch (`swarf.join-apart`), a
+  step that does nothing (a Cut that removes nothing, `swarf.cut-nothing`; a Join whose tool lies wholly inside the
+  target, `swarf.join-nothing`; an Intersect that keeps all of the target, `swarf.intersect-nothing`), an item of a list
+  or some of a pattern's copies that don't meet the target (`swarf.cut-missed`, `swarf.intersect-missed`,
+  `swarf.join-apart`: "Item 1 of the tool (numbered from 0) cut nothing"; "1 of the pattern's 5 cuts nothing (counting
+  the solid itself as number 1): the last, number 5, clear of the target"), copies joined to their own solid that touch
+  neither it nor each other, or only along an edge (`swarf.join-apart`: a New solid says nothing of separate solids), a
+  pattern's copies cut from a target that come up through its underside and stop inside it (`swarf.cut-blind`: a taller
+  solid or a Hole through; for pockets meant, the pattern a New solid and a Cut after it, or a Hole to a depth; a Cut
+  node's own tool never says it), a counterbore or countersink that leaves
+  less than 1 mm under the head (`swarf.hole-shoulder`; none at all is the error `swarf.hole-size`) or whose head reaches
+  past the side of the part (`swarf.hole-past-side`), a selector holding more cases than it keeps
+  (`swarf.selection-cases-full`), a Split whose plane misses (`swarf.split-nothing`), a
+  Mirror onto itself (`swarf.mirror-same`), a pattern of Count 1, which makes no copies (`swarf.pattern-one`), and one
+  whose copies all land on the solid (`swarf.pattern-same`: a round part turned about its own axis, a step of
+  nothing). A solid with no volume is an error (`swarf.no-volume`), as a circle on XY revolved about Z gives; so is a
+  sketch whose faces cross the Revolve's axis (`swarf.axis-crosses`), or lie on both sides of it with a turn past 180°
+  (`swarf.axis-both-sides`); a sketch's plane goes with it through Place, Move, Rotate, Offset, Round corners,
+  Regions and a Boolean of sketches on one plane, so only sketches on different planes combined have no vertical
+  (`swarf.no-sketch-plane`); and a fixed axis that isn't in the sketch's plane warns (`swarf.axis-off-plane`): the
+  sketch is swept round a line outside it. An old name (Union all, `op.extrude-sketch`, a Cylinder's `radius`, a Cone's `bottom`) is
   refused naming what replaced it.
-- **Copies:** `op.mirror` (shape, plane: `YZ`, `YZ + 20 mm`, or a face), `op.pattern-line` (shape, step as a vector, count),
-  `op.pattern-circle` (shape, count, axis, angle: 360° all the way round). Each joins the solid it copies by default
+- **Copies:** `op.mirror` (shape, plane: any plane, below), `op.pattern-line` (shape, count, direction: any axis, only
+  its way counting, `X` by default; spacing, negative for the other way; `spacing-is` `Between copies`, the default, or
+  `First to last`, as a sketch's pattern's `whole`), `op.pattern-circle` (shape, count, axis: any axis; angle: 360° all
+  the way round), `op.pattern-path` (shape, path: a sketch's open curves or the boundary of its one closed shape, a
+  helix, or edges picked on a solid joining end to end; `spacing-is` `The whole path`, the default, count spread from
+  its start to its end and round a closed one evenly, `Between copies` count a spacing apart, or `As many as fit`
+  a spacing apart; `turn`, off by default, turns each copy as the path's own frame turns, refused on a path with a
+  corner, `swarf.path-corner`). Every count includes the solid itself, which stays where it is: along a path each copy
+  is moved by how far the path has gone from its start, by its true length. Each joins the solid it copies by default
   (half a part mirrored to the whole; a row of bosses); for holes, add one hole, then the pattern with `result=Cut`
-  and `target=@plate`. A grid is a line pattern of a line pattern.
-- **Holes for screws:** `op.hole` (sketch: a sketch whose points are the hole centres, shape: the solid, kind `Plain`,
-  `Counterbored` or `Countersunk`, size `M3` `M4` `M5` `M6` `M8` or `Custom` with diameter, head, bore and angle;
-  ends `Through` or `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a`
-  …) and `sketch.place` it on the face to drill (`plane=faces(@plate: .GroupBy(Axis.Z).Last())`); each hole goes into the face its point lies on. Prefer it to a
-  cylinder cut for screw holes: the standard sizes are filled in.
+  and `target=@plate`. A grid is a line pattern of a line pattern. Along a path it refuses a spacing the path is too
+  short for (`swarf.path-too-short`), a closed path the copies come round onto their start (`swarf.path-wraps`),
+  what isn't one path (`swarf.pattern-path`). Every pattern warns of copies that overlap each other
+  (`swarf.copies-overlap`), in any Result: a row's and a ring's say by how much along the way they go ("numbers 1 and 2,
+  2 and 3 by 5 mm along the Direction") and a spacing or turn checked to stand them apart; copies that only touch
+  say nothing. Where overlapping is meant (a star of six from one box), set `overlap=true` (Meant to overlap), which says
+  nothing of it. `step` is gone from `op.pattern-line`: give `direction` and `spacing`.
+- **Threads, real geometry:** a Hole of `kind=Threaded` cuts a real thread a screw turns into (`thread` `M2` to `M12`,
+  fine pitches such as `M5x0.5`, UNC/UNF `#4-40` to `3/8-24`, or `custom` with `major` and `pitch`; `allowance`, 0.2 mm
+  by default, how much larger than the standard it is cut so a metal screw fits a print, never "clearance", which is
+  the screw table's hole a screw passes through; `thread-extent` `Whole hole` or `To a depth` with `thread-depth`;
+  `hand` `Right` or `Left`; `lead-in` true). `op.thread` cuts the same thread on a cylinder's round `face` (a printed
+  bolt: the allowance taken off, from the face's free end, `extent` `Whole face` or `To a length` with `length`,
+  `chamfer`). A Hole of `kind=Heat-set insert` with `insert` `M2` to `M6` is the pocket for a brass insert. Their sizes
+  are the document's `threads` and `inserts` tables: `swarf table FILE M5 table=threads`. Each thread is checked (its
+  volume and its three diameters); a wrong one is `swarf.thread-wrong`. Limits are errors with codes
+  (`swarf.thread-length`, `swarf.thread-allowance`, `swarf.thread-face`, `swarf.thread-size`) or warnings
+  (`swarf.thread-wall`, `swarf.thread-shallow`, `swarf.thread-crests`, `swarf.insert-shallow`, `swarf.insert-wall`);
+  a Mirror of a threaded part warns `swarf.mirror-thread`, as a mirrored thread is left-handed. A thread takes a second
+  or two to cut: suppress it while working on the rest.
+- **Nut traps:** a Hole of `kind=Nut trap` with `nut` `M2` to `M12` is a hexagonal pocket for a hex nut with the bolt's
+  clearance hole through it, sized from the document's `nuts` table (`flats`, `thickness`, `thin`, `clearance`: ISO
+  4032, ISO 4035, ISO 273 medium) and the `allowance` (0.2 mm, across the flats and in depth). `nut-kind` `Regular` or
+  `Thin`; `entry` `From the face`, `From the far side` (the hole Through) or `From the side` (with `slot-direction`,
+  `slot-length` from the hole's centre, `nut-depth` below the face); `pocket` `The nut's thickness` or `To a depth` with
+  `pocket-depth`; `turn` (0: two flats along the model's X made square to the hole, its Y for a hole along X);
+  `bridging` `None`, `Sacrificial layer` or `Stepped layers`, each `layer` thick, for printing the pocket upright. It
+  holds no thread (the nut carries it). Refused: `swarf.nut-deep` (no part left to hold it), `swarf.nut-depth` (the hole
+  ends in or before the pocket, or from the far side not Through), `swarf.nut-slot` (the slot ends inside the part),
+  `swarf.nut-no-way-in` (from the far side or by a slot into a closed hollow, where no nut can get in),
+  `swarf.nut-overlap` (pockets or slots running into one another), `swarf.nut-size`, `swarf.nut-wrong`; warned: `swarf.nut-wall`, `swarf.nut-floor`,
+  `swarf.nut-slot-beyond`, `swarf.nut-face`, `swarf.nut-way-in` (a hollow whose openings can't be measured simply). The print checks say a ceiling with a hole through it
+  (`swarf.print-bridge-hole`) and a flat skin (`swarf.print-flat-skin`).
+- **Holes for screws:** `op.hole` (at: a sketch whose points are the hole centres, a point `(0 mm, 0 mm, 8 mm)`, or a
+  list of points; target: the solid; kind `Plain`, `Counterbored` or `Countersunk`; size a screw, `M2` to `M12` or
+  `#4-40` to `3/8-16`, or `Custom` with diameter, head, bore and angle; fit `Clearance` or `Tapping`; extent `Through` or
+  `To a depth` with depth). Draw the points in a `sketch.drawn` (`point a (-20, 0)`, `fix a` …) whose own `plane` is
+  the face to drill (`plane=faces(@plate: .GroupBy(Axis.Z).Last())`); each hole goes into the face its point lies
+  on, and a new Hole after it fills in its target from that face. Prefer it to a cylinder cut for screw holes: the standard sizes are filled in. **A size's figures are the
+  document's own:** giving a size copies Swarf's row into the document's screw table, which is all a Hole reads, so the
+  file means the same everywhere; `swarf table FILE` lists them, and `swarf table FILE M3 clearance=3.5mm` changes the
+  document's M3 for every M3 hole (its source then says it was edited, and from what). A size given to a function's
+  call that reaches a Hole inside it copies its row in too. A size the document has no row for is the Hole's error
+  (`swarf.no-row`): `swarf table FILE M5` (the size alone) adds Swarf's row; choosing the size again doesn't. A row
+  whose figures look like a slip (a clearance wider than its counterbore) warns, `swarf.row-figures`. The maker's own
+  rows, kept in Swarf's preferences on this computer, are copied in ahead of Swarf's, and the reply says so;
+  `mine=keep` keeps a document's row as the maker's own, `mine=forget` forgets one. A new Hole starts at M3, or #8-32
+  in an inch document; a size's name and a Choice's options can't hold a comma or " of ", and are matched in any case
+  and written as spelled (`m3` is `M3`). **Swarf's holes cut both ways from their start, for now:** a hole into the inside
+  of one arm of a U goes through the other arm too, and a cross-hole beside a shoulder notches the shoulder; the node
+  warns (`swarf.hole-cuts-behind`). Drill from the outside, or use a cylinder and a Cut there.
 - **Text:** `sketch.text` (text, size: the em in mm, font: Liberation Sans unless another installed one is named, style,
   across, down, plane) gives the letters as a sketch: give it a face as its `plane` and extrude it with `result=Join` to
   emboss, or `result=Cut` to engrave.
@@ -291,8 +459,9 @@ radius left = 8 mm                            # or a value written here
   a stadium, for links and slotted holes), `Rounded rectangle` (width, height, radius), each centred on its origin and fully
   constrained, its sizes named dimensions in it (`outline.width`). Or give a `drawing` whole (below). Lines and arcs that
   enclose nothing stay open curves, which `op.sweep` follows; `sketch.regions` for every area some curves enclose; then
-  `op.extrude`, `op.revolve`, or `op.loft` (a `value.list` of sketches placed at their heights with
-  `sketch.place` on `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). A sketch is drawn on its `plane` (XY unless given:
+  `op.extrude`, `op.revolve` (its axis, unless given, is `sketch vertical`, the sketch's own vertical: its plane's Y
+  through its origin, on whatever plane the sketch is, a slanted face too, and it follows the sketch if its plane
+  changes; `sketch horizontal` is its X; draw the profile to one side of it, or give a fixed axis, `Z`), or `op.loft` (a `value.list` of sketches drawn at their heights, each `plane` `XY + 15 mm` and so on, smooth or `ruled`; every section the same number of holes). A sketch is drawn on its `plane` (XY unless given:
   `plane=XZ`, `plane=XY + 5 mm`, or a flat face); `sketch.place` puts a finished one on another plane. On a face it
   lands by Swarf's frame: its origin the model's origin dropped onto the face, X along the model's X on a face nearer flat
   than upright, else Y up the model's Z; a `plane.of-face` with `origin=centre` as its plane puts its origin at the face's
@@ -300,9 +469,15 @@ radius left = 8 mm                            # or a value written here
   dropped onto the face, not a corner of it, so a hole drawn from it doesn't follow a corner when the part grows
   (holding a sketch to the model's edges isn't built yet): where that matters, use the `plane.of-face` at the centre.
 - **Planes and axes** are values: `XY`, `XZ`, `YZ` (normals +Z, −Y, +X, as Kerf has them), `XY + 5 mm`, a plane node
-  (`plane.offset`, `plane.of-face`: a named work plane), or one flat face; `X`, `Y`, `Z`, an axis node (`axis.of-edge`,
-  `axis.of-face`, `axis.through`), one straight edge, or one round face (a hole's axis). `op.rotate`, `op.mirror`,
-  `op.split`, `op.draft`, `op.revolve`, `op.pattern-circle` and `sketch.place` take one: `op.mirror plane=faces(@part:
+  (`plane.offset`, `plane.of-face`, `plane.between`: midway between two parallel flat faces, `faces=faces(@plate:
+  .ParallelTo(Axis.Z))` for a plate's top and bottom, refused if they aren't parallel, `swarf.faces-not-parallel`;
+  `plane.of-sketch`: a sketch's own plane, carried with it), or one flat face; `X`, `Y`, `Z`, an axis node
+  (`axis.of-edge`, `axis.of-face`, `axis.through`, `axis.along`: through a point along a direction vector,
+  `axis.of-sketch`: a named sketch's `vertical` or `horizontal`), one straight edge (a sketch's line too), one round face
+  (a hole's axis), or one flat face (its normal, through its centre); and for `op.revolve` alone, which takes a sketch,
+  `sketch vertical` or `sketch horizontal`, its own sketch's (refused anywhere else: elsewhere, `axis.of-sketch`).
+  `op.rotate`, `op.mirror`, `op.split`, `op.draft`, `op.revolve`, `op.pattern-circle`, `op.pattern-line` (its direction)
+  and `sketch.place` take one: `op.mirror plane=faces(@part:
   .GroupBy(Axis.X).Last())` mirrors about a side; `op.rotate 'axis=faces(@part: .Where(GeomType.Cylinder))'` turns about a hole.
   A positive angle turns anticlockwise seen from the axis's tip. An axis from an edge or a round face points up (+Z), or
   for a level one towards +X, or else +Y, however the model was built; there is no `-Z`: for the other way, give a
@@ -315,7 +490,9 @@ radius left = 8 mm                            # or a value written here
   fills in that target and joins by default; give `result=Cut` to cut, or `result="New solid"` to keep it separate (to
   pattern or mirror it, say). A free sketch on a plane stays a new solid unless you give a result and target.
 - **Values:** `value.number` (name it, and use it by name; `swarf parameter FILE NODE on` makes it a parameter of the
-  graph), `value.boolean` (Yes or no). **Any number can be an expression:** `value="inputs.length - 2 * wall"`,
+  graph), `value.boolean` (Yes or no), `value.choice` (a **Choice**: `value="M3 of M3, M4"`, the option it holds and
+  the options it offers; give it to a node's choice by name, `size=@screw` or `kind=@finish`, and make it a parameter,
+  so one change sets every node that uses it; each of its options must be one the node's choice has). **Any number can be an expression:** `value="inputs.length - 2 * wall"`,
   `length="wall * 3 + 2"`, `count="floor(inner / 15)"`; names bare or with `@`; `+ - * /`, brackets, `min`, `max`,
   `abs`, `round`, `floor`, `ceil`, `sqrt`, `sin`, `cos`, `tan` (of angles), `asin`, `acos`, `atan`, `atan2`, `pi`, and
   `pass` in a loop. Write units on lengths (`wall + 2 mm`). A Number holding a count or an angle says so: `kind=number`,

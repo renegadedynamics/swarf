@@ -56,7 +56,7 @@ To sketch on a face, Swarf needs to know which face. Picking it and keeping the 
    and its `radius` to `3`.
 9. Select `boss` and set its **Plane** to the selector node (node 6). The sketch is now drawn on the top face, its
    origin over the model's origin: the middle of the slot, between its two ends. (With the top face picked, a Sketch
-   added from the palette, or **Sketch on it** beside the pick, is drawn on it from the start.)
+   added from the palette, or **Sketch here** beside the pick, is drawn on it from the start.)
 10. Add an **Extrude**, **Distance** `4`. A new extrusion on a face starts as **Join**, with **Target** the
     solid the face belongs to: the boss is joined to the link in the same node. Name it `part`.
 

@@ -1,0 +1,1172 @@
+{
+  "screws": {
+    "M2": {
+      "clearance": {
+        "number": 2.4,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 4.4,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 2.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 4.4,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; counterbore from ASME B18.3.1M's drill and counterbore table (DIN 974-1's could not be confirmed for M2); depth: the head's height, 2 mm (ISO 4762), plus 0.4 mm, as DIN 974-1 adds from M3 to M6; ISO 7046 countersink, the head's theoretical sharp diameter (ISO 10642 starts at M3)"
+    },
+    "M2.5": {
+      "clearance": {
+        "number": 2.9,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 2.05,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 5.4,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 2.9,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 5.5,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; counterbore from ASME B18.3.1M's drill and counterbore table (DIN 974-1's could not be confirmed for M2.5); depth: the head's height, 2.5 mm (ISO 4762), plus 0.4 mm, as DIN 974-1 adds from M3 to M6; ISO 7046 countersink, the head's theoretical sharp diameter (ISO 10642 starts at M3)"
+    },
+    "M3": {
+      "clearance": {
+        "number": 3.4,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 2.5,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 6.5,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 3.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 6.72,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M4": {
+      "clearance": {
+        "number": 4.5,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 3.3,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 8,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 4.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 8.96,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M5": {
+      "clearance": {
+        "number": 5.5,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 4.2,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 5.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 11.2,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M6": {
+      "clearance": {
+        "number": 6.6,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 5,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 11,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 6.4,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 13.44,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M8": {
+      "clearance": {
+        "number": 9,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 6.8,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 15,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 8.6,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 17.92,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M10": {
+      "clearance": {
+        "number": 11,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 8.5,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 18,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 10.6,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 22.4,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "M12": {
+      "clearance": {
+        "number": 13.5,
+        "unit": "mm"
+      },
+      "tap": {
+        "number": 10.2,
+        "unit": "mm"
+      },
+      "counterbore": {
+        "number": 20,
+        "unit": "mm"
+      },
+      "counterbore-depth": {
+        "number": 12.6,
+        "unit": "mm"
+      },
+      "countersink": {
+        "number": 26.88,
+        "unit": "mm"
+      },
+      "countersink-angle": {
+        "number": 90,
+        "unit": "deg"
+      },
+      "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+    },
+    "#4-40": {
+      "clearance": {
+        "number": 0.1285,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.089,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.219,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.128,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.255,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "#6-32": {
+      "clearance": {
+        "number": 0.1495,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.1065,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.281,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.154,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.307,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "#8-32": {
+      "clearance": {
+        "number": 0.177,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.136,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.3125,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.18,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.359,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "#10-24": {
+      "clearance": {
+        "number": 0.201,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.1495,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.375,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.206,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.411,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "1/4-20": {
+      "clearance": {
+        "number": 0.266,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.201,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.4375,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.266,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.531,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "5/16-18": {
+      "clearance": {
+        "number": 0.332,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.257,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.53125,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.328,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.656,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    },
+    "3/8-16": {
+      "clearance": {
+        "number": 0.397,
+        "unit": "in"
+      },
+      "tap": {
+        "number": 0.3125,
+        "unit": "in"
+      },
+      "counterbore": {
+        "number": 0.625,
+        "unit": "in"
+      },
+      "counterbore-depth": {
+        "number": 0.391,
+        "unit": "in"
+      },
+      "countersink": {
+        "number": 0.781,
+        "unit": "in"
+      },
+      "countersink-angle": {
+        "number": 82,
+        "unit": "deg"
+      },
+      "source": "free-fit clearance drill and 75% thread tapping drill, as the common tap and clearance drill charts give them (no standard sets them); counterbore from ASME B18.3's drill and counterbore table, its depth the head's height (ASME B18.3) plus 1/64 in, Swarf's own allowance, to the nearest thousandth; countersink: ASME B18.3 82\u00b0 socket flat head, the head's theoretical sharp diameter, a little wider than an ASME B18.6.3 machine-screw flat head, which sits just below flush in it"
+    }
+  },
+  "threads": {
+    "M2": {
+      "major": {
+        "number": 2,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.4,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M2.5": {
+      "major": {
+        "number": 2.5,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.45,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M3": {
+      "major": {
+        "number": 3,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M4": {
+      "major": {
+        "number": 4,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.7,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M5": {
+      "major": {
+        "number": 5,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.8,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M6": {
+      "major": {
+        "number": 6,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M8": {
+      "major": {
+        "number": 8,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.25,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M10": {
+      "major": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M12": {
+      "major": {
+        "number": 12,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.75,
+        "unit": "mm"
+      },
+      "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+    },
+    "M3x0.35": {
+      "major": {
+        "number": 3,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.35,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M4x0.5": {
+      "major": {
+        "number": 4,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M5x0.5": {
+      "major": {
+        "number": 5,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M6x0.75": {
+      "major": {
+        "number": 6,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 0.75,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M8x1": {
+      "major": {
+        "number": 8,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M10x1.25": {
+      "major": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.25,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M10x1": {
+      "major": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M12x1.5": {
+      "major": {
+        "number": 12,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.5,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "M12x1.25": {
+      "major": {
+        "number": 12,
+        "unit": "mm"
+      },
+      "pitch": {
+        "number": 1.25,
+        "unit": "mm"
+      },
+      "source": "ISO 261 fine pitch; ISO 68-1 basic profile"
+    },
+    "#4-40": {
+      "major": {
+        "number": 0.112,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.025,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 40 threads per inch (the pitch 1/40 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "#6-32": {
+      "major": {
+        "number": 0.138,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.03125,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 32 threads per inch (the pitch 1/32 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "#8-32": {
+      "major": {
+        "number": 0.164,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.03125,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 32 threads per inch (the pitch 1/32 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "#10-24": {
+      "major": {
+        "number": 0.19,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.041666666666666664,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 24 threads per inch (the pitch 1/24 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "1/4-20": {
+      "major": {
+        "number": 0.25,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.05,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 20 threads per inch (the pitch 1/20 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "5/16-18": {
+      "major": {
+        "number": 0.3125,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.05555555555555555,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 18 threads per inch (the pitch 1/18 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "3/8-16": {
+      "major": {
+        "number": 0.375,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.0625,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNC, 16 threads per inch (the pitch 1/16 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "#10-32": {
+      "major": {
+        "number": 0.19,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.03125,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNF, 32 threads per inch (the pitch 1/32 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "1/4-28": {
+      "major": {
+        "number": 0.25,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.03571428571428571,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNF, 28 threads per inch (the pitch 1/28 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "5/16-24": {
+      "major": {
+        "number": 0.3125,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.041666666666666664,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNF, 24 threads per inch (the pitch 1/24 in); the unified thread's basic profile is ISO 68-1's"
+    },
+    "3/8-24": {
+      "major": {
+        "number": 0.375,
+        "unit": "in"
+      },
+      "pitch": {
+        "number": 0.041666666666666664,
+        "unit": "in"
+      },
+      "source": "ASME B1.1 UNF, 24 threads per inch (the pitch 1/24 in); the unified thread's basic profile is ISO 68-1's"
+    }
+  },
+  "inserts": {
+    "M2": {
+      "diameter": {
+        "number": 3.2,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 4.0,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 1.3,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M2 \u00d7 3 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 24 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 3.2 mm (its D2); depth 4.0 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 1.3 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes M2 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "M2.5": {
+      "diameter": {
+        "number": 4.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 5.0,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M2.5 \u00d7 4 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 24 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 4.0 mm (its D2); depth 5.0 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 1.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes M2.5 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "M3": {
+      "diameter": {
+        "number": 4.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 6.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M3 \u00d7 5.7 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 24 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 4.0 mm (its D2); depth 6.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 1.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short M3 \u00d7 3, the same hole and wall and a depth of 4.0 mm: edit the depth; the M3 \u00d7 5 \u00d7 4 made for Voron printers wants a 4.4 mm hole, 5.0 mm deep, and the same wall; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "M4": {
+      "diameter": {
+        "number": 5.7,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 9.1,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.1,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M4 \u00d7 8.1 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 24 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 5.7 mm (its D2); depth 9.1 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 2.1 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short M4 \u00d7 4, the same hole and wall and a depth of 5.0 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "M5": {
+      "diameter": {
+        "number": 6.5,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 10.5,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.6,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M5 \u00d7 9.5 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 24 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 6.5 mm (its D2); depth 10.5 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 2.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short M5 \u00d7 5.8, the same hole and wall and a depth of 6.8 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "M6": {
+      "diameter": {
+        "number": 8.1,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 3.3,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M6 \u00d7 12.7 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 24 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 8.1 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 3.3 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes M6 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "M8": {
+      "diameter": {
+        "number": 9.7,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 4.5,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M8 \u00d7 12.7 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 9.7 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 4.5 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes M8 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "M10": {
+      "diameter": {
+        "number": 12.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 6.0,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard M10 \u00d7 12.7 heat-set insert, from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 12.0 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 6.0 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes M10 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#4-40": {
+      "diameter": {
+        "number": 4.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 6.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #4-40 \u00d7 5.7 heat-set insert (#4-40 UNC \u00d7 5.7 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 4.0 mm (its D2); depth 6.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 1.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short #4-40 \u00d7 3.6, the same hole and wall and a depth of 4.6 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#6-32": {
+      "diameter": {
+        "number": 4.8,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 8.1,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 1.8,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #6-32 \u00d7 7.1 heat-set insert (#6-32 UNC \u00d7 7.1 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 4.8 mm (its D2); depth 8.1 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 1.8 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short #6-32 \u00d7 3.8, the same hole and wall and a depth of 4.8 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#8-32": {
+      "diameter": {
+        "number": 5.7,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 9.2,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.1,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #8-32 \u00d7 8.2 heat-set insert (#8-32 UNC \u00d7 8.2 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 5.7 mm (its D2); depth 9.2 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 2.1 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short #8-32 \u00d7 4.7, the same hole and wall and a depth of 5.7 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#10-24": {
+      "diameter": {
+        "number": 6.5,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 10.5,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.6,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #10-24 \u00d7 9.5 heat-set insert (#10-24 UNC \u00d7 9.5 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 6.5 mm (its D2); depth 10.5 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 2.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes #10-24 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "1/4-20": {
+      "diameter": {
+        "number": 8.1,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 3.3,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard 1/4-20 \u00d7 12.7 heat-set insert (1/4\"-20 \u00d7 12.7 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 8.1 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 3.3 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; for the short 1/4-20 \u00d7 6.4, the same hole and wall and a depth of 7.4 mm: edit the depth; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "5/16-18": {
+      "diameter": {
+        "number": 9.7,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 4.5,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard 5/16-18 \u00d7 12.7 heat-set insert (5/16\"-18 \u00d7 12.7 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 9.7 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 4.5 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes 5/16-18 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "3/8-16": {
+      "diameter": {
+        "number": 12.0,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 13.7,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 6.0,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard 3/8-16 \u00d7 12.7 heat-set insert (3/8\"-16 \u00d7 12.7 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 12.0 mm (its D2); depth 13.7 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 6.0 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes 3/8-16 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    },
+    "#10-32": {
+      "diameter": {
+        "number": 6.5,
+        "unit": "mm"
+      },
+      "depth": {
+        "number": 10.5,
+        "unit": "mm"
+      },
+      "wall": {
+        "number": 2.6,
+        "unit": "mm"
+      },
+      "source": "CNC Kitchen's standard #10-32 \u00d7 9.5 heat-set insert (#10-32 UNF \u00d7 9.5 on the datasheet, its length in millimetres), from CNC Kitchen's datasheet, Heat-Set Insert Dimensions & Design Guidelines (cnckitchen.com, the edition of June 2025, read 26 November 2026; docs/tables/inserts-cnc-kitchen.md): hole 6.5 mm (its D2); depth 10.5 mm, the insert's length and 1 mm, the datasheet's least for a blind hole, so the plastic it displaces has somewhere to go (a through hole needs only the insert's length); least wall 2.6 mm (its W); a straight hole with no chamfer, as CNC Kitchen advises; CNC Kitchen makes #10-32 in this one length; the hole is the datasheet's nominal size, and printed holes come out a few tenths of a millimetre small (about 0.25 mm, CNC Kitchen's measurement on one printer), and for smaller inserts CNC Kitchen adds 0.2 to 0.3 mm in CAD, so open it for your printer if the insert won't pre-seat; for another brand's insert, edit the row to its datasheet"
+    }
+  },
+  "nuts": {
+    "M2": {
+      "flats": {
+        "number": 4,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 1.2,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 2.4,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M2.5": {
+      "flats": {
+        "number": 5,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 2.0,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 1.6,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 2.9,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M3": {
+      "flats": {
+        "number": 5.5,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 2.4,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 1.8,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 3.4,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M4": {
+      "flats": {
+        "number": 7,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 3.2,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 2.2,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 4.5,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M5": {
+      "flats": {
+        "number": 8,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 4.7,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 2.7,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 5.5,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M6": {
+      "flats": {
+        "number": 10,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 5.2,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 3.2,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 6.6,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M8": {
+      "flats": {
+        "number": 13,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 6.8,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 4.0,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 9,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M10": {
+      "flats": {
+        "number": 16,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 8.4,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 5.0,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 11,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    },
+    "M12": {
+      "flats": {
+        "number": 18,
+        "unit": "mm"
+      },
+      "thickness": {
+        "number": 10.8,
+        "unit": "mm"
+      },
+      "thin": {
+        "number": 6.0,
+        "unit": "mm"
+      },
+      "clearance": {
+        "number": 13.5,
+        "unit": "mm"
+      },
+      "source": "ISO 4032 hexagon nut (style 1): width across flats s, nominal; thickness m, its greatest; ISO 4035 hexagon thin nut (style 0): thickness m, its greatest, its width across flats as ISO 4032's; clearance hole: ISO 273 medium, as the screw table's row"
+    }
+  }
+}

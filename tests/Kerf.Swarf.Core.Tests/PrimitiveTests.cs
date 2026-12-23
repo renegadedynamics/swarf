@@ -1,3 +1,4 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
@@ -38,11 +39,11 @@ public sealed class PrimitiveTests
     public async Task A_new_primitive_stands_on_the_XY_plane_centred_over_the_origin(string operation)
     {
         // A part that's half below the bed was the surprise D13 names: from format 4 a new one sits on it.
-        var b = PartOf(await Last(Node(operation))).Shape.Bounds();
-        Assert.Equal(0, b.Min.Z, 9);
-        Assert.True(b.Max.Z > 0);
-        Assert.Equal(0, (b.Min.X + b.Max.X) / 2, 9);
-        Assert.Equal(0, (b.Min.Y + b.Max.Y) / 2, 9);
+        var b = PartOf(await Last(Node(operation))).Shape.Bounds().Value;
+        Assert.Equal(0, b.Minimum.Z, 9);
+        Assert.True(b.Maximum.Z > 0);
+        Assert.Equal(0, (b.Minimum.X + b.Maximum.X) / 2, 9);
+        Assert.Equal(0, (b.Minimum.Y + b.Maximum.Y) / 2, 9);
     }
 
     [Theory]
@@ -51,9 +52,9 @@ public sealed class PrimitiveTests
     {
         var standing = PartOf(await Last(Node(operation)));
         var centred = PartOf(await Last(Centred(Node(operation))));
-        var b = centred.Shape.Bounds();
-        Assert.Equal(0, (b.Min.Z + b.Max.Z) / 2, 9);
-        Assert.Equal(0, (b.Min.X + b.Max.X) / 2, 9);
+        var b = centred.Shape.Bounds().Value;
+        Assert.Equal(0, (b.Minimum.Z + b.Maximum.Z) / 2, 9);
+        Assert.Equal(0, (b.Minimum.X + b.Maximum.X) / 2, 9);
         // The same solid, only moved.
         Assert.Equal(standing.Volume, centred.Volume, 9);
     }
@@ -63,7 +64,7 @@ public sealed class PrimitiveTests
     {
         var cylinder = PartOf(await Last(Node("part.cylinder", ("diameter", Mm(10)), ("height", Mm(4)), ("align", Choice("centre")))));
         Assert.Equal(Math.PI * 25 * 4, cylinder.Volume, 6);
-        Assert.Equal(10, cylinder.Shape.Bounds().Max.X - cylinder.Shape.Bounds().Min.X, 6); // across it, as callipers read it
+        Assert.Equal(10, cylinder.Shape.Bounds().Value.Maximum.X - cylinder.Shape.Bounds().Value.Minimum.X, 6); // across it, as callipers read it
         Assert.Equal(4.0 / 3 * Math.PI * 125, PartOf(await Last(Node("part.sphere", ("diameter", Mm(10))))).Volume, 3);
     }
 
@@ -81,8 +82,8 @@ public sealed class PrimitiveTests
         // 48 mm across the outside, of a tube 8 mm across: R = 20 to the tube's middle, r = 4. Volume 2π²Rr².
         var ring = PartOf(await Last(Torus(48, 8)));
         Assert.Equal(2 * Math.PI * Math.PI * 20 * 16, ring.Volume, 6);
-        Assert.Equal(48, ring.Shape.Bounds().Max.X - ring.Shape.Bounds().Min.X, 6); // across it, as callipers read it
-        Assert.Equal(8, ring.Shape.Bounds().Max.Z - ring.Shape.Bounds().Min.Z, 6);
+        Assert.Equal(48, ring.Shape.Bounds().Value.Maximum.X - ring.Shape.Bounds().Value.Minimum.X, 6); // across it, as callipers read it
+        Assert.Equal(8, ring.Shape.Bounds().Value.Maximum.Z - ring.Shape.Bounds().Value.Minimum.Z, 6);
 
         // A tube as wide as half the outside diameter, or wider, would fill the hole: said with the sizes, and the fix.
         var fat = Assert.IsType<ErrorValue>(await Last(Torus(16, 8)));
@@ -96,12 +97,12 @@ public sealed class PrimitiveTests
     {
         var ramp = PartOf(await Last(Wedge(10)));
         Assert.Equal((40 + 10) / 2.0 * 20 * 10, ramp.Volume, 6);
-        var b = ramp.Shape.Bounds();
-        Assert.Equal(0, b.Min.Z, 6);
-        Assert.Equal(20, b.Max.Z, 6);
-        var top = ramp.Faces().OrderByDescending(f => f.Center().Z).First().Bounds();
-        Assert.Equal(-20, top.Min.X, 6);
-        Assert.Equal(-10, top.Max.X, 6);
+        var b = ramp.Shape.Bounds().Value;
+        Assert.Equal(0, b.Minimum.Z, 6);
+        Assert.Equal(20, b.Maximum.Z, 6);
+        var top = ramp.Faces().OrderByDescending(f => f.Center().Z).First().Bounds().Value;
+        Assert.Equal(-20, top.Minimum.X, 6);
+        Assert.Equal(-10, top.Maximum.X, 6);
 
         Assert.Equal(40 / 2.0 * 20 * 10, PartOf(await Last(Wedge(0))).Volume, 6); // sharp
         Assert.Equal(40 * 20 * 10, PartOf(await Last(Wedge(40))).Volume, 6); // a box
@@ -123,8 +124,8 @@ public sealed class PrimitiveTests
             var part = Assert.IsAssignableFrom<Part>(ExportTests.Run(CSharpExport.Export(graph)));
             Assert.Equal(expected.Volume, part.Volume, 9);
             // Placed where the graph puts it, not only the same size.
-            Assert.Equal(expected.Shape.Bounds().Min.Z, part.Shape.Bounds().Min.Z, 9);
-            Assert.Equal(expected.Shape.Bounds().Min.X, part.Shape.Bounds().Min.X, 9);
+            Assert.Equal(expected.Shape.Bounds().Value.Minimum.Z, part.Shape.Bounds().Value.Minimum.Z, 9);
+            Assert.Equal(expected.Shape.Bounds().Value.Minimum.X, part.Shape.Bounds().Value.Minimum.X, 9);
         }
     }
 }

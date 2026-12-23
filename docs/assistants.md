@@ -58,7 +58,7 @@ and undoable:
   large; the largest that fits is 1.8 mm"). An assistant is told what's wrong; it never guesses from silence.
 - **Seeing:** a picture of a row's result, drawn by Kerf's own renderer (no window needed), from a named view
   (isometric, top, front, right) with any selection marked; and measurements (volume, area, size, counts).
-- **Files:** open, save, export (C#, STL, 3MF, STEP), only at paths the caller gives.
+- **Files:** open, save, export (C#, STL, 3MF, STEP, SVG, DXF) and import (STEP, STL, SVG, DXF: the `import` tool, `swarf import`), only at paths the caller gives; an import reads only the file named, an ordinary file of a kind Swarf imports (C28); an STL's unit is the `units` argument (`--units`), the maker's answer: an assistant asks and never guesses, as a unit given is warned of by nothing. Without it the mesh is read as millimetres and warned.
 
 Names are how an assistant refers to rows, as a maker does (C7). Where a row has none, its label ("row 6, body 2")
 works too.
@@ -81,8 +81,9 @@ the maker can see at a glance what to look over:
 ### Front end 1: the command line and a skill
 
 - **`swarf`**, a command-line program, runs the assistant tools on a `.swarf` file: `swarf show model.swarf`,
-  `swarf add model.swarf "part.box" --after 3 --set length=40mm`, `swarf check`, `swarf render --row 7 --view iso
-  out.png`, `swarf ops`. Its output is plain text (or JSON with `--json`) that is easy for Claude to read.
+  `swarf add model.swarf part.box length=40mm --after 3`, `swarf check model.swarf`, `swarf render model.swarf 7 --view
+  iso --out out.png`, `swarf ops`. Its output is plain text that is easy for Claude to read. An option a command
+  doesn't take is refused, naming those it does.
 - **A Swarf skill** (`skills/swarf/`, installable in Claude Code) teaches the sheet model: rows and the row above,
   names and references, selectors and why they beat numbers, blocks, loops and functions, and the habit of checking
   and rendering after every few edits. Its list of operations comes from `swarf ops`, not from text copied into it.

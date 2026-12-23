@@ -42,6 +42,11 @@ public sealed record BroughtFunction(string Id, string? Instead);
 /// the switch gives when its value is that case's, so it is said, or asked first.</summary>
 public sealed record CaseChange(NodeId Switch, string Key, bool Added);
 
+/// <summary>A choice in the view whose picks were kept by number because the search for their rule failed
+/// (<see cref="Choose.Failed"/>; <paramref name="Fault"/>, what went wrong): the node, its name, what it picks and how
+/// many were picked, for the message of that step to say so once, with how to get a rule later.</summary>
+public sealed record ChoiceKept(NodeId Node, string Name, Core.Selection.Selects Selects, int Picked, string Fault, Core.FaultOf Whose = Core.FaultOf.Swarf);
+
 /// <summary>
 /// What the last edit changed besides the node it was about, for the maker to be told (D2 of docs/format-4.md): adding
 /// a step that carries a shape on takes its base's place for everything below, and that is said, not asked, with the
@@ -70,6 +75,9 @@ public sealed record Told
 
     /// <summary>What happened to <see cref="Deleted"/>: "deleted", or "removed" for a case or a function's input.</summary>
     public string Gone { get; init; } = "deleted";
+
+    /// <summary>How many nodes <see cref="Deleted"/> names: one, or several deleted at once (D2, "Several selected").</summary>
+    public int DeletedCount { get; init; } = 1;
 
     /// <summary>The inputs that now use something else: the new node (an add), or the deleted node's base (a delete).</summary>
     public IReadOnlyList<InputChange> Changes { get; init; } = [];
@@ -104,6 +112,10 @@ public sealed record Told
     /// <summary>After a paste: the functions brought with it.</summary>
     public IReadOnlyList<BroughtFunction> Functions { get; init; } = [];
 
+    /// <summary>After a paste: the sizes whose row here has other figures than where the nodes were copied from; this
+    /// document's stands (D18), and that is said, with a way to keep the copied figures.</summary>
+    public IReadOnlyList<RowDiffers> Rows { get; init; } = [];
+
     /// <summary>The nodes nothing uses now, and that aren't the last of their block: the new node, or what only a
     /// deleted node used.</summary>
     public IReadOnlyList<NodeId> Unused { get; init; } = [];
@@ -113,9 +125,50 @@ public sealed record Told
     /// step that passed it over already.</summary>
     public IReadOnlyList<NodeId> Passing { get; init; } = [];
 
+    /// <summary>The sketches the edit solved afresh against the model as it now is (D11, C20): each had model edges that
+    /// had moved since it was last drawn and didn't follow them there, so the edit stored the drawing as it was with its
+    /// model edges where they now are, and from there it is solved in one go, from a drawing made against another model.
+    /// Said once, by this edit, as what is held to its model edges may have landed on another side of them.</summary>
+    public IReadOnlyList<NodeId> Afresh { get; init; } = [];
+
+    /// <summary>After a rename: the node renamed, and what it was called.</summary>
+    public (NodeId Node, string Was)? Renamed { get; init; }
+
+    /// <summary>After a rename: the inputs whose paths still say the old name where Swarf can't follow them to the
+    /// node before the model runs (in a function's body, through its input; or into what an if, a switch, a loop or a
+    /// call gives), so couldn't be rewritten. Said, never left silent: each may now find nothing by that name.</summary>
+    public IReadOnlyList<InputChange> Unfollowed { get; init; } = [];
+
+    /// <summary>A choice in the view whose picks this step kept by number, the search for their rule having failed:
+    /// said, so the maker knows why the node warns, and how to give it a rule. Only ever this step's: an edit after it
+    /// that says nothing of its own leaves the rest of what was said, never this (<see cref="Inherited"/>).</summary>
+    public ChoiceKept? Kept { get; init; }
+
+    /// <summary>What an edit that says nothing of its own leaves of this: all of it, but that a choice's picks were kept
+    /// by number, and what still said a renamed node's old name (<see cref="Unfollowed"/>): each true of the step that
+    /// said it and not repeated after it (nor, for picks, by a later pick that replaces that step with a rule found). The rest of what that step said (what the add before the choice said,
+    /// <see cref="Choose.Failed"/> keeps it) stays; null where nothing else was said.</summary>
+    public Told? Inherited => Kept is null && Unfollowed.Count == 0 ? this
+        : (this with { Kept = null, Renamed = null, Unfollowed = [] }) is { Any: true } rest ? rest : null;
+
     /// <summary>Whether there is anything to say.</summary>
-    public bool Any => Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
-                       Functions.Count > 0 || Parameters.Count > 0;
+    /// <summary>
+    /// After a step put in a List's or a Group's item's place (<see cref="Commands.InItsPlace"/>): the item it took the
+    /// place of, now outside the List, and that List, so it is said once that the item is now the step and where the part
+    /// as drawn went.
+    /// </summary>
+    public (NodeId Item, NodeId Outside)? InPlace { get; init; }
+
+    /// <summary>Whether what moved out of the List for <see cref="InPlace"/> was a step put there before (a Rotate the triad
+    /// added), not the part as drawn: said for what it is.</summary>
+    public bool InPlaceStep { get; init; }
+
+    /// <summary>What the edit says of itself in words no other field says: a placement re-placed ("lid was on box; now on
+    /// shelf"), a part placed beside itself in a List it couldn't leave, a part put back into its List. Said first.</summary>
+    public string? Said { get; init; }
+
+    public bool Any => Said is not null || InPlace is not null || Kept is not null || Changes.Count > 0 || Missing.Count > 0 || Restored.Count > 0 || Owners.Count > 0 || Case is not null || Unused.Count > 0 ||
+                       Functions.Count > 0 || Parameters.Count > 0 || Rows.Count > 0 || Afresh.Count > 0 || Unfollowed.Count > 0;
 
     /// <summary>Every input the edit changed, said or marked.</summary>
     public IEnumerable<InputChange> Inputs => Changes.Concat(Restored).Concat(Missing);
@@ -204,6 +257,28 @@ public static class Telling
     }
 
     /// <summary>
+    /// After a rename, what still says the old name where Swarf can't follow it to the node before the model runs, so
+    /// couldn't be rewritten (<see cref="Told.Unfollowed"/>), or null: "1 input still says drilled where Swarf can't
+    /// follow it to bored (…), so it was left as it was: node 1 of lift's shape. If it meant this one, write bored there,
+    /// or rename it back to drilled." The app's message and the assistants' reply alike.
+    /// </summary>
+    public static string? Unfollowed(Graph graph, Registry registry, Told told)
+    {
+        if (told is not { Renamed: var (renamed, called), Unfollowed.Count: > 0 })
+        {
+            return null;
+        }
+
+        var labels = Labels(graph, registry, told.Unfollowed);
+        var one = labels.Count == 1;
+        var now = graph.Find(renamed)?.Node.Name;
+        return $"{Count(labels.Count, "input")} still {(one ? "says" : "say")} {called} where Swarf can't follow {(one ? "it" : "them")} to {now ?? "this node"} " +
+               $"(through a function's input, or what an if, a switch, a loop or a call gives), so {(one ? "it was" : "they were")} left as " +
+               $"{(one ? "it was" : "they were")}: {string.Join(", ", labels.Select(l => l.Label))}. If {(one ? "it meant" : "they meant")} this one, " +
+               (now is null ? $"give it back its name {called}." : $"write {now} there, or rename it back to {called}.");
+    }
+
+    /// <summary>
     /// What an edit changed, in a sentence or two, or null if it changed nothing else: "2 inputs now use fillet1: boss's
     /// plane, part's target." "Nothing uses cylinder1." "if1's then branch now gives fillet1."
     /// </summary>
@@ -215,6 +290,19 @@ public static class Telling
     public static string? Text(Graph graph, Registry registry, Told told, bool asked = false)
     {
         var sentences = new List<string>();
+        if (told.Said is { } itself)
+        {
+            sentences.Add(itself);
+        }
+
+        // A step in an item's place: the item is now the step, and the part as drawn sits outside the List.
+        if (told.InPlace is { } inPlace && told.Node is { } step)
+        {
+            var what = graph.Find(step)?.Node is { } made && registry.Find(made.Operation) is { } op ? op.DisplayName : "the step";
+            sentences.Add($"{Name(graph, step)} ({what}) now stands in {Name(graph, inPlace.Outside)} where {Name(graph, inPlace.Item)} was; " +
+                          $"{Name(graph, inPlace.Item)}{(told.InPlaceStep ? "" : " as drawn")} sits before {Name(graph, inPlace.Outside)}.");
+        }
+
         // A splice, said afterwards where it wasn't asked ("Don't ask again"): in the question's own sentences, made
         // by the same code, so what is said can't differ from what would have been asked.
         if (!asked && told.Moved is { } moved && (told.Changes.Count > 0 || told.Missing.Count > 0))
@@ -247,7 +335,7 @@ public static class Telling
             {
                 var labels = Labels(graph, registry, told.Missing);
                 var why = told.Pasted ? $"as what {(labels.Count == 1 ? "it" : "they")} used can't be seen where {(labels.Count == 1 ? "it was" : "they were")} pasted"
-                    : $"as {told.Deleted ?? "a node"} was {told.Gone}";
+                    : $"as {told.Deleted ?? "a node"} {(told.DeletedCount > 1 ? "were" : "was")} {told.Gone}";
                 sentences.Add($"{Count(labels.Count, "input")} {(labels.Count == 1 ? "is" : "are")} missing, {why}: {string.Join(", ", labels.Select(l => l.Label))}.");
             }
 
@@ -273,7 +361,35 @@ public static class Telling
             }
         }
 
+        // A pasted size whose row here differs from the copied one: this document's row stands, and the figures that
+        // differ are named, since the pasted holes are now drilled to them (D18).
+        foreach (var differs in told.Rows)
+        {
+            if (graph.Row(differs.Kind, differs.Key) is { } here)
+            {
+                sentences.Add($"The pasted {differs.Key} takes this document's {differs.Key}, whose figures differ: " +
+                              $"{Kerf.Swarf.State.Rows.Differences(graph, differs.Kind, here, differs.Copied)}. A size means one thing in a document.");
+            }
+        }
+
+        if (told.Kept is { } kept)
+        {
+            sentences.Add(Kept(kept));
+        }
+
+        // A rename whose old name some path still says: never asked about (a rename takes nothing away, and undo puts it
+        // back), but always said.
+        if (Unfollowed(graph, registry, told) is { } unfollowed)
+        {
+            sentences.Add(unfollowed);
+        }
+
         // Never in a question, so said whether or not the edit was asked about.
+        if (Afresh(graph, told) is { } afresh)
+        {
+            sentences.Add(afresh);
+        }
+
         if (Parameters(graph, told) is { } order)
         {
             sentences.Add(order);
@@ -285,6 +401,19 @@ public static class Telling
         }
 
         return sentences.Count == 0 ? null : string.Join(" ", sentences);
+    }
+
+    /// <summary>A choice's picks kept by number because the search for their rule failed (<see cref="Choose.Failed"/>):
+    /// said once, plainly, with why the node warns and how to get a rule later.</summary>
+    public static string Kept(ChoiceKept kept)
+    {
+        var name = kept.Name;
+        var kind = kept.Selects == Core.Selection.Selects.Edges ? "edges" : "faces";
+        var noun = kept.Picked == 1 ? kind[..^1] : kind;
+        var picks = $"the {(kept.Picked == 1 ? "" : $"{kept.Picked} ")}{noun} you picked for {name}";
+        var them = kept.Picked == 1 ? "It is" : "They are";
+        return $"Swarf couldn't find the rule for {picks}, {Choose.FaultSaid(kept.Whose)} ({Core.Values.FaultCodes.RuleNotFound}: {kept.Fault}). {them} kept by number, so {name} warns: " +
+               $"after a change above, the numbers can mean other {kind}. For a rule, select {name} and press Choose in the view: the picks begin as these, and their rule is found again.";
     }
 
     /// <summary>
@@ -337,6 +466,15 @@ public static class Telling
 
         return $"Nothing uses {Listed([.. unused.Select(name)])}.";
     }
+
+    /// <summary>The sketches an edit solved afresh against the model as it now is (<see cref="Told.Afresh"/>), said once:
+    /// "holes has been solved afresh against the model as it now is: …"; null if there are none.</summary>
+    public static string? Afresh(Graph graph, Told told) =>
+        told.Afresh.Count == 0 ? null
+            : $"{Listed([.. told.Afresh.Select(id => Name(graph, id))]).Replace(" or ", " and ", StringComparison.Ordinal)} " +
+              $"{(told.Afresh.Count == 1 ? "has" : "have")} been solved afresh against the model as it now is, in one go, from a drawing made against the model as it " +
+              $"was: {(told.Afresh.Count == 1 ? "its model edges had" : "their model edges had")} moved since it was last drawn, and it couldn't follow them there. " +
+              "What is held to a model edge may have landed on another side of it: look.";
 
     /// <summary>The parameters' new order, as the exported method's arguments: "The exported method's arguments are now
     /// holes, length."; null if the edit left their order alone.</summary>
@@ -437,7 +575,7 @@ public static class Telling
             // Where a word says what the operation does to it, the shape alone ("fillet1 will round plate"); where the
             // input is named, a selector whole, or "raised's faces will be plate" would call a solid faces.
             var given = change.Now is Selector selected && parameter?.Verb is null
-                ? $"{Selectors.Describe(selected.Steps, selected.Selects)} of {Argument(graph, registry, change.Node, selected.Of)}"
+                ? $"{Selectors.Describe(selected.Steps, selected.Selects, graph)} of {Argument(graph, registry, change.Node, selected.Of)}"
                 : change.Now is { } now ? Given(graph, registry, change.Node, now)
                 : told.Base is null ? "something else" : Given(graph, registry, change.Node, told.Base);
             var name = Name(graph, change.Node);

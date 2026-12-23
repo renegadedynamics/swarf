@@ -1,3 +1,4 @@
+using Kerf.Meshing;
 using System.Numerics;
 using Kerf.Modeling;
 using Kerf.Topology;
@@ -6,7 +7,7 @@ namespace Kerf.Swarf.Scene;
 
 /// <summary>
 /// One drawable item: a Kerf result, meshed, with the id its host chose (C17; Swarf uses the node id and a path). Faces,
-/// edges and vertices keep Kerf's numbering: Kerf's <see cref="ShapeMesh"/> lists them in the order of the shape's
+/// edges and vertices keep Kerf's numbering: Kerf's <see cref="ViewerMesh"/> lists them in the order of the shape's
 /// <c>Faces()</c>, <c>Edges()</c> and <c>Vertices()</c>, so an index picked here is the index of the subshape there.
 /// Immutable; the arrays are plain so the viewer can upload them as they are. Making one meshes the shape and builds
 /// its triangle tree, which takes a while for a big shape, so make items off the UI thread (C18).
@@ -122,12 +123,13 @@ public sealed class SceneItem
         }
     }
 
-    /// <summary>Meshes a shape (by default at <see cref="MeshTolerances.For"/> it) and makes an item of it.</summary>
-    public static SceneItem FromShape(string id, IShape shape, MeshTolerances? tolerances = null) =>
-        FromMesh(id, shape.Triangulate(tolerances));
+    /// <summary>Meshes a shape (by default at <see cref="ViewTolerances.For"/> it, Kerf's own tolerances where Kerf can bound
+    /// it) and makes an item of it.</summary>
+    public static SceneItem FromShape(string id, IShape shape, MeshOptions? tolerances = null) =>
+        FromMesh(id, shape.Triangulate(tolerances ?? ViewTolerances.For(shape).Tolerances));
 
     /// <summary>Makes an item from Kerf's mesh of a shape, keeping its numbering.</summary>
-    public static SceneItem FromMesh(string id, ShapeMesh mesh)
+    public static SceneItem FromMesh(string id, ViewerMesh mesh)
     {
         var vertices = new float[mesh.NodeCount * VertexStride];
         var indices = new uint[mesh.TriangleCount * 3];
@@ -136,7 +138,7 @@ public sealed class SceneItem
         for (var f = 0; f < mesh.Faces.Count; f++)
         {
             var face = mesh.Faces[f];
-            var positions = face.Positions.Span;
+            var positions = face.NodePositions.Span;
             var normals = face.Normals.Span;
             var first = (uint)(v / VertexStride);
             for (var n = 0; n < face.NodeCount; n++)
@@ -160,7 +162,7 @@ public sealed class SceneItem
         var s = 0;
         for (var e = 0; e < mesh.Edges.Count; e++)
         {
-            var points = mesh.Edges[e].Points.Span;
+            var points = mesh.Edges[e].Positions.Span;
             for (var p = 0; p + 1 < mesh.Edges[e].PointCount; p++)
             {
                 points.Slice(p * 3, 6).CopyTo(edgePoints.AsSpan(s * 6));
@@ -170,7 +172,7 @@ public sealed class SceneItem
             edgeSegments[e + 1] = s;
         }
 
-        var vertexPoints = mesh.Vertices.Select(p => new Vector3((float)p.X, (float)p.Y, (float)p.Z)).ToArray();
+        var vertexPoints = mesh.VertexPositions.Select(p => new Vector3((float)p.X, (float)p.Y, (float)p.Z)).ToArray();
         return new SceneItem(id, vertices, indices, faceTriangles, edgePoints, edgeSegments, vertexPoints);
     }
 

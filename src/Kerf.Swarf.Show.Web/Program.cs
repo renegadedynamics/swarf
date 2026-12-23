@@ -32,6 +32,7 @@ internal static partial class Program
             }
 
             Waiting.Clear();
+            Steer();
             Ready();
         };
         await AppBuilder.Configure<ShowApp>().WithInterFont().StartBrowserAppAsync("out");
@@ -62,6 +63,39 @@ internal static partial class Program
                 app.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
             }
         });
+
+    /// <summary>A view command a VS Code key sent (the extension's keybindings, Keys 5): run, or what it couldn't do said to
+    /// the extension, which shows it.</summary>
+    [JSExport]
+    internal static void View(string command) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (s_view?.Command(command) is { } said)
+            {
+                Problem(said);
+            }
+        });
+
+    /// <summary>How the mouse moves the view, from VS Code's settings: a preset's key and whether scrolling is a trackpad's.
+    /// One the viewer hasn't got is said to the extension, which shows it, and Swarf's own is used.</summary>
+    [JSExport]
+    internal static void Navigation(string preset, bool trackpad) =>
+        Dispatcher.UIThread.Post(() =>
+        {
+            s_steering = (preset, trackpad);
+            Steer();
+        });
+
+    // The settings last given, kept until the view exists.
+    private static (string Preset, bool Trackpad)? s_steering;
+
+    private static void Steer()
+    {
+        if (s_view is { } view && s_steering is { } s && view.Steer(s.Preset, s.Trackpad) is { } problem)
+        {
+            Problem(problem);
+        }
+    }
 
     private static void Show(byte[] scene)
     {

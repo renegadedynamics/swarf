@@ -35,7 +35,8 @@ public sealed class McpTests : IDisposable
             Name = "swarf",
             Command = "dotnet",
             Arguments = [Path.Combine(AppContext.BaseDirectory, "swarf.dll"), "mcp"],
-            EnvironmentVariables = new Dictionary<string, string?> { ["SWARF_ASSIST_PIPE"] = _pipe },
+            // Its data folder this test's own, named as a maker would name it: never the maker's own preferences.
+            EnvironmentVariables = new Dictionary<string, string?> { ["SWARF_ASSIST_PIPE"] = _pipe, [State.DataFolder.Variable] = Path.Combine(_folder, "data") },
         }), cancellationToken: Token);
 
     [Fact]
@@ -75,6 +76,70 @@ public sealed class McpTests : IDisposable
     }
 
     [Fact]
+    public async Task Sketch_remove_on_the_pipe_leaves_what_used_the_entity_missing_and_says_so()
+    {
+        // C7, D2: as a delete in sketch mode leaves it; an assistant can't be asked first, so the reply says it.
+        var live = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(live);
+        await tools.Add("sketch.drawn", new Dictionary<string, string> { ["drawing"] = "line top (0, 8) (50, 8)\nline bottom (0, 0) (50, 0)" }, name: "outline", cancellationToken: Token);
+        await tools.Add("value.number", new Dictionary<string, string> { ["value"] = "@outline.top.length" }, name: "span", cancellationToken: Token);
+        await using var host = new AssistHost(() => live, _pipe);
+        host.Start();
+        await using var client = await ConnectToHost();
+
+        var reply = await client.CallToolAsync("sketch_remove", new Dictionary<string, object?> { ["node"] = "outline", ["id"] = "top" }, cancellationToken: Token);
+        Assert.True(reply.IsError is null or false, TextOf(reply));
+        Assert.Contains("Left missing (1 input): 2 (span)'s value was outline.top.length.", TextOf(reply), StringComparison.Ordinal);
+        Assert.IsType<Missing>(live.State.Graph.Nodes[1].Arguments["value"]);
+    }
+
+    [Fact]
+    public async Task The_import_tools_words_tell_an_assistant_never_to_guess_an_STLs_units()
+    {
+        // A guessed unit looks exactly like the maker's answer, with no warning: the tool says to ask, as swarf mcp lists it.
+        await using var client = await StartSwarfMcp();
+        var import = (await client.ListToolsAsync(cancellationToken: Token)).Single(t => t.Name == "import");
+        var units = import.ProtocolTool.InputSchema.GetProperty("properties").GetProperty("units").GetProperty("description").GetString()!;
+        foreach (var words in new[] { import.Description, units })
+        {
+            Assert.True(words.Contains("never guess", StringComparison.Ordinal) || words.Contains("never a guess", StringComparison.Ordinal), words);
+            Assert.DoesNotContain("judge", words, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Fact]
+    public async Task The_import_tool_takes_units_for_an_STL_and_without_them_says_the_warning()
+    {
+        var stl = new System.Text.StringBuilder("solid t\n");
+        double[][] v = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];
+        foreach (var t in new[] { new[] { 0, 2, 1 }, new[] { 0, 1, 3 }, new[] { 0, 3, 2 }, new[] { 1, 2, 3 } })
+        {
+            stl.Append("facet normal 0 0 0\nouter loop\n");
+            foreach (var c in t)
+            {
+                stl.Append(System.Globalization.CultureInfo.InvariantCulture, $"vertex {v[c][0]} {v[c][1]} {v[c][2]}\n");
+            }
+
+            stl.Append("endloop\nendfacet\n");
+        }
+
+        var part = Path.Combine(_folder, "tet.stl");
+        await File.WriteAllTextAsync(part, stl.Append("endsolid t\n").ToString(), Token);
+        var file = Path.Combine(_folder, "part.swarf");
+        await using var client = await StartSwarfMcp();
+        await client.CallToolAsync("new_graph", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token);
+        var given = TextOf(await client.CallToolAsync("import", new Dictionary<string, object?> { ["path"] = part, ["units"] = "in", ["file"] = file }, cancellationToken: Token));
+        Assert.Contains("25.4 × 25.4 × 25.4 mm", given, StringComparison.Ordinal);
+        Assert.DoesNotContain("swarf.mesh-unit-assumed", given, StringComparison.Ordinal);
+        var none = TextOf(await client.CallToolAsync("import", new Dictionary<string, object?> { ["path"] = part, ["file"] = file }, cancellationToken: Token));
+        Assert.Contains("1 × 1 × 1 mm", none, StringComparison.Ordinal);
+        Assert.Contains("Give `units` to be sure. (swarf.mesh-unit-assumed)", none, StringComparison.Ordinal);
+        var wrong = await client.CallToolAsync("import", new Dictionary<string, object?> { ["path"] = part, ["units"] = "feet", ["file"] = file }, cancellationToken: Token);
+        Assert.True(wrong.IsError is true);
+        Assert.Contains("swarf.mesh-unit-unknown", TextOf(wrong), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Swarf_mcp_without_Swarf_running_works_on_files()
     {
         var file = Path.Combine(_folder, "part.swarf");
@@ -86,6 +151,23 @@ public sealed class McpTests : IDisposable
         var noFile = await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
         Assert.True(noFile.IsError is true);
         Assert.Contains("Swarf isn't open", TextOf(noFile));
+    }
+
+    [Fact]
+    public async Task A_tool_that_cant_keep_your_own_row_replies_that_it_failed()
+    {
+        var file = Path.Combine(_folder, "insert.swarf");
+        await GraphFiles.Save(file, Graph.Empty, Token);
+        File.WriteAllText(Path.Combine(_folder, "not-a-folder"), ""); // where the data folder would be is a file
+        await using var host = new AssistHost(() => null, _pipe, dataFolder: Path.Combine(_folder, "not-a-folder", "data"));
+        host.Start();
+        await using var client = await ConnectToHost();
+        Assert.True((await client.CallToolAsync("table", new Dictionary<string, object?> { ["size"] = "M3", ["file"] = file }, cancellationToken: Token)).IsError is null or false);
+
+        var kept = await client.CallToolAsync("table", new Dictionary<string, object?> { ["size"] = "M3", ["mine"] = "keep", ["file"] = file }, cancellationToken: Token);
+
+        Assert.True(kept.IsError is true);
+        Assert.Contains("Your own rows weren't changed: Swarf's preferences couldn't be saved", TextOf(kept), StringComparison.Ordinal);
     }
 
     [Fact]

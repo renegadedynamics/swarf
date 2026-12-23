@@ -148,7 +148,8 @@ public sealed class ProgramStateTests
         var s = Add(AppState.Empty, "part.box");
         s = Commands.NewFunction(s, "Hole");
         var f = Assert.Single(s.Graph.Functions);
-        Assert.Equal("fn.hole", f.Id);
+        Assert.StartsWith(Function.Prefix, f.Id, StringComparison.Ordinal); // never made from its name (C14): a function's
+        Assert.NotEqual("fn.hole", f.Id);                                   // memory is its own, not its name's
         Assert.Equal(f.Id, s.Editing);
 
         s = Add(s, "part.cylinder", "op.cut");
@@ -159,7 +160,7 @@ public sealed class ProgramStateTests
         // A second function of the same name gets its own id; undoing it stops editing it.
         var before = Commands.EditFunction(s, null);
         var again = Commands.NewFunction(before, "Hole");
-        Assert.Equal("fn.hole2", again.Editing);
+        Assert.NotEqual(f.Id, again.Editing);
         Assert.Null(Commands.Undo(again).Editing);
     }
 

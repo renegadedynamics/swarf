@@ -1,4 +1,5 @@
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
@@ -41,10 +42,10 @@ public sealed class MeasuringTests
 
     private static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
 
-    private static Func<Face, bool> Normal(double x, double y, double z) => f => f.GeomType == GeomType.Plane && f.NormalAt() is var n &&
+    private static Func<Face, bool> Normal(double x, double y, double z) => f => f.GeometryKind == GeometryKind.Plane && f.NormalAt() is var n &&
                                                                                  Near(n.X, x) && Near(n.Y, y) && Near(n.Z, z);
 
-    private static Func<Edge, bool> Along(double x, double y, double z, double atY, double atZ) => e => e.GeomType == GeomType.Line &&
+    private static Func<Edge, bool> Along(double x, double y, double z, double atY, double atZ) => e => e.GeometryKind == GeometryKind.Line &&
         new Vector3D(e.StartPoint(), e.EndPoint()) is var d && Near(Math.Abs(d.X), x) && Near(Math.Abs(d.Y), y) && Near(Math.Abs(d.Z), z) &&
         Near(e.Center().Y, atY) && Near(e.Center().Z, atZ);
 
@@ -55,8 +56,8 @@ public sealed class MeasuringTests
     [Fact]
     public void A_box_s_edge_its_length_in_millimetres_and_inches()
     {
-        var bounds = Block.Shape.Bounds();
-        Assert.Equal((-20, -15, -10), (bounds.Min.X, bounds.Min.Y, bounds.Min.Z));
+        var bounds = Block.Shape.Bounds().Value;
+        Assert.Equal((-20, -15, -10), (bounds.Minimum.X, bounds.Minimum.Y, bounds.Minimum.Z));
         var edge = Edge(Block, Along(40, 0, 0, -15, -10));
         var mm = Measuring.Picks(Block, [edge], Mm, "block");
         Assert.Equal("40 mm", Of(mm, "Length"));
@@ -92,7 +93,7 @@ public sealed class MeasuringTests
     {
         // A cylinder of diameter 12: Kerf's surface, not the triangles the view draws, which fall inside the circle.
         Part pin = new Cylinder(6, 10);
-        var side = Face(pin, f => f.GeomType == GeomType.Cylinder);
+        var side = Face(pin, f => f.GeometryKind == GeometryKind.Cylinder);
         var m = Measuring.Picks(pin, [side], Mm, "pin");
         Assert.Equal("12 mm", Of(m, "Diameter"));
         Assert.Equal("6 mm", Of(m, "Radius"));
@@ -123,7 +124,7 @@ public sealed class MeasuringTests
         Assert.Equal(12, 2 * Enumerable.Range(0, mesh.Vertices.Length / SceneItem.VertexStride).Max(v => Radius((uint)v)), 3); // its corners: on the surface
         Assert.True(2 * onRim.Min() < 11.99f, $"Across the mesh's flats it is {2 * onRim.Min()}, not less than 12 as expected.");
 
-        var rim = Edge(pin, e => e.GeomType == GeomType.Circle && Near(e.Center().Z, 5));
+        var rim = Edge(pin, e => e.GeometryKind == GeometryKind.Circle && Near(e.Center().Z, 5));
         var circle = Measuring.Picks(pin, [rim], Mm, "pin");
         Assert.Equal("12 mm", Of(circle, "Diameter"));
         Assert.Equal("37.6991 mm", Of(circle, "Circumference")); // 12π
@@ -135,8 +136,8 @@ public sealed class MeasuringTests
     public void An_arc_its_angle()
     {
         // A quarter of a cylinder: its curved edges are quarter circles, 90°.
-        Part quarter = new Cylinder(10, 5, arcSize: 90);
-        var arc = Edge(quarter, e => e.GeomType == GeomType.Circle);
+        Part quarter = new Cylinder(10, 5, sweepAngle: Angle.FromDegrees(90));
+        var arc = Edge(quarter, e => e.GeometryKind == GeometryKind.Circle);
         var m = Measuring.Picks(quarter, [arc], Mm, "quarter");
         Assert.Equal("90°", Of(m, "Angle"));
         Assert.Equal("20 mm", Of(m, "Diameter"));
@@ -191,14 +192,14 @@ public sealed class MeasuringTests
 
     /// <summary>A plate 60 × 30 × 10 with two holes of diameter 6, 25 apart centre to centre: a bolt pattern.</summary>
     private static Part Plate(double apart = 25) =>
-        new Box(60, 30, 10) - new Cylinder(3, 20).Translate(new Vector3D(-apart / 2, 0, 0)) - new Cylinder(3, 20).Translate(new Vector3D(apart / 2, 0, 0));
+        new Box(60, 30, 10) - new Cylinder(3, 20).Translated(new Vector3D(-apart / 2, 0, 0)) - new Cylinder(3, 20).Translated(new Vector3D(apart / 2, 0, 0));
 
     [Fact]
     public void Two_holes_centre_to_centre_and_nearest()
     {
         var plate = Plate();
-        var left = Face(plate, f => f.GeomType == GeomType.Cylinder && f.Center().X < 0);
-        var right = Face(plate, f => f.GeomType == GeomType.Cylinder && f.Center().X > 0);
+        var left = Face(plate, f => f.GeometryKind == GeometryKind.Cylinder && f.Center().X < 0);
+        var right = Face(plate, f => f.GeometryKind == GeometryKind.Cylinder && f.Center().X > 0);
         var m = Measuring.Picks(plate, [left, right], Mm, "plate");
         Assert.Equal(Measuring.CentreToCentre, m.Readings[0].Label);
         Assert.Equal("25 mm", m.Readings[0].Figures[0].Text);
@@ -211,8 +212,8 @@ public sealed class MeasuringTests
         Assert.Equal(0, MathF.Abs(line.From.Y) + MathF.Abs(line.To.Y), 4);
 
         // The same by the holes' rims, circular edges on the top face.
-        var leftRim = Edge(plate, e => e.GeomType == GeomType.Circle && e.Center().X < 0 && Near(e.Center().Z, 5));
-        var rightRim = Edge(plate, e => e.GeomType == GeomType.Circle && e.Center().X > 0 && Near(e.Center().Z, 5));
+        var leftRim = Edge(plate, e => e.GeometryKind == GeometryKind.Circle && e.Center().X < 0 && Near(e.Center().Z, 5));
+        var rightRim = Edge(plate, e => e.GeometryKind == GeometryKind.Circle && e.Center().X > 0 && Near(e.Center().Z, 5));
         var rims = Measuring.Picks(plate, [leftRim, rightRim], Mm, "plate");
         Assert.Equal(Measuring.CentreToCentre, rims.Readings[0].Label);
         Assert.Equal("25 mm", rims.Readings[0].Figures[0].Text);
@@ -224,7 +225,7 @@ public sealed class MeasuringTests
     public void Two_holes_an_inch_apart_in_an_inch_document()
     {
         var plate = Plate(25.4);
-        var holes = plate.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeomType == GeomType.Cylinder).Select(p => new ElementRef("x", ElementKind.Face, p.i)).ToList();
+        var holes = plate.Faces().Select((f, i) => (f, i)).Where(p => p.f.GeometryKind == GeometryKind.Cylinder).Select(p => new ElementRef("x", ElementKind.Face, p.i)).ToList();
         var m = Measuring.Picks(plate, holes, Inch, "plate");
         Assert.Equal("1 in", m.Readings[0].Figures[0].Text);
         Assert.Equal("1 in centre to centre", m.Headline);
@@ -234,21 +235,21 @@ public sealed class MeasuringTests
     public void A_hole_and_a_side_the_distance_from_its_axis()
     {
         var plate = Plate();
-        var left = Face(plate, f => f.GeomType == GeomType.Cylinder && f.Center().X < 0);
+        var left = Face(plate, f => f.GeometryKind == GeometryKind.Cylinder && f.Center().X < 0);
         var m = Measuring.Picks(plate, [left, Face(plate, Normal(-1, 0, 0))], Mm, "plate");
         Assert.Equal(Measuring.FromAxis, m.Readings[0].Label);
         Assert.Equal("17.5 mm", m.Readings[0].Figures[0].Text); // the side at x = −30, the axis at x = −12.5
     }
 
     /// <summary>A wedge whose sloping face meets its base at 60°: 20 high, so it leans in 20 / tan 60° along X.</summary>
-    private static Part Wedge() => new Kerf.Modeling.Wedge(40, 20, 30, 20 / Math.Tan(Math.PI / 3), 0, 40, 30);
+    private static Part Wedge() => new Kerf.Modeling.Wedge(40, 20, 30, (20 / Math.Tan(Math.PI / 3), 0), (40, 30));
 
     [Fact]
     public void Two_faces_at_60_degrees_their_angle_as_seen_and_the_other_way()
     {
         var wedge = Wedge();
         var baseFace = Face(wedge, Normal(0, -1, 0));
-        var slope = Face(wedge, f => f.GeomType == GeomType.Plane && f.NormalAt() is var n && n.X < -0.1 && n.Y > 0.1);
+        var slope = Face(wedge, f => f.GeometryKind == GeometryKind.Plane && f.NormalAt() is var n && n.X < -0.1 && n.Y > 0.1);
         var m = Measuring.Picks(wedge, [baseFace, slope], Mm, "wedge");
         Assert.Equal(Measuring.AngleBetween, m.Readings[0].Label);
         Assert.Equal(["60°", "120°"], m.Readings[0].Figures.Select(f => f.Text));
@@ -263,7 +264,7 @@ public sealed class MeasuringTests
     [Fact]
     public void Two_straight_edges_not_parallel_their_angle()
     {
-        var m = Measuring.Picks(Block, [Edge(Block, Along(40, 0, 0, -15, -10)), Edge(Block, e => e.GeomType == GeomType.Line &&
+        var m = Measuring.Picks(Block, [Edge(Block, Along(40, 0, 0, -15, -10)), Edge(Block, e => e.GeometryKind == GeometryKind.Line &&
             new Vector3D(e.StartPoint(), e.EndPoint()) is var d && Near(Math.Abs(d.Z), 20) && Near(e.Center().X, -20) && Near(e.Center().Y, -15))], Mm, "block");
         Assert.Equal(Measuring.AngleBetween, m.Readings[0].Label);
         Assert.Equal("90°", m.Readings[0].Figures[0].Text);
@@ -274,8 +275,8 @@ public sealed class MeasuringTests
     {
         // A sphere's face and a box's: nothing more to say than how near they come.
         Part ball = new Sphere(5);
-        var both = (ball + new Box(4, 4, 4).Translate(new Vector3D(20, 0, 0)));
-        var sphere = Face(both, f => f.GeomType == GeomType.Sphere);
+        var both = (ball + new Box(4, 4, 4).Translated(new Vector3D(20, 0, 0)));
+        var sphere = Face(both, f => f.GeometryKind == GeometryKind.Sphere);
         var side = Face(both, Normal(-1, 0, 0));
         var m = Measuring.Picks(both, [sphere, side], Mm, "both");
         Assert.Equal(Measuring.Nearest, m.Readings[0].Label);
@@ -297,8 +298,8 @@ public sealed class MeasuringTests
     /// lying on their side, where neither has a top.</summary>
     private static Part Counterbored()
     {
-        Part bore = new Cylinder(3, 80).Rotate(Kerf.Modeling.Axis.Y, 90);
-        Part wider = new Cylinder(5, 20).Rotate(Kerf.Modeling.Axis.Y, 90).Translate(new Vector3D(30, 0, 0));
+        Part bore = new Cylinder(3, 80).Rotated(Axis3D.YAxis, Angle.FromDegrees(90));
+        Part wider = new Cylinder(5, 20).Rotated(Axis3D.YAxis, Angle.FromDegrees(90)).Translated(new Vector3D(30, 0, 0));
         return new Box(60, 30, 30) - bore - wider;
     }
 
@@ -306,8 +307,8 @@ public sealed class MeasuringTests
     public void Two_holes_on_one_axis_say_so_with_no_distance_along_it_from_a_face_whose_place_on_it_is_arbitrary()
     {
         var part = Counterbored();
-        var narrow = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 3));
-        var wide = Face(part, f => f.GeomType == GeomType.Cylinder && f.Radius is { } r && Near(r, 5));
+        var narrow = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var wide = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 5));
         var m = Measuring.Picks(part, [narrow, wide], Mm, "block");
         Assert.Equal(Measuring.SharedAxis, m.Readings[0].Label);
         Assert.Empty(m.Readings[0].Figures); // no figure whose meaning the maker can't know
@@ -322,8 +323,8 @@ public sealed class MeasuringTests
         // The narrow bore's two rims: where it enters (x = −30) and where it opens out (x = 20). A circle lies in one plane,
         // so this is well defined whichever way the axis points.
         var part = Counterbored();
-        var entry = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius, 3) && Near(e.Center().X, -30));
-        var step = Edge(part, e => e.GeomType == GeomType.Circle && Near(e.Radius, 3) && Near(e.Center().X, 20));
+        var entry = Edge(part, e => e.GeometryKind == GeometryKind.Circle && Near(e.Radius!.Value, 3) && Near(e.Center().X, -30));
+        var step = Edge(part, e => e.GeometryKind == GeometryKind.Circle && Near(e.Radius!.Value, 3) && Near(e.Center().X, 20));
         var m = Measuring.Picks(part, [entry, step], Mm, "block");
         Assert.Equal(Measuring.BetweenCircles, m.Readings[0].Label);
         Assert.Equal("50 mm", m.Readings[0].Figures[0].Text);
@@ -405,11 +406,166 @@ public sealed class MeasuringTests
     }
 
     [Fact]
+    public void A_volume_and_area_Kerf_cant_confirm_are_measured_unconfirmed_and_said_why()
+    {
+        // Kerf's own switch for its tests (MeasureOperations.s_confirmNothing, thread-static): every confirmation on this
+        // thread fails, as on NIST CTC-02's face 369. Measure said "Kerf couldn't measure the block", with no size at all.
+        var m = Kerf.Swarf.Tests.KerfConfirmsNothing.While(() => Measuring.Overall(new Box(40, 30, 20), Mm, "block"));
+
+        Assert.Null(m.Problem);
+        Assert.Equal("40 × 30 × 20 mm", m.Headline);
+        Assert.Equal("24000 mm³ (unconfirmed)", Of(m, "Volume"));
+        Assert.Equal("5200 mm² (unconfirmed)", Of(m, "Area"));
+        Assert.Contains(m.Warnings, w => w.StartsWith("Kerf couldn't confirm this volume to 1 part in 1,000,000", StringComparison.Ordinal));
+        Assert.Contains(m.Warnings, w => w.StartsWith("Kerf couldn't confirm this area to 1 part in 1,000,000", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_pick_the_shape_hasnt_got_is_said_not_measured()
     {
         var m = Measuring.Picks(Block, [new ElementRef("x", ElementKind.Face, 99)], Mm, "block");
         Assert.NotNull(m.Problem);
         Assert.Empty(m.Readings);
         Assert.Contains("pick again", m.Problem, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_nearest_distance_Kerf_couldnt_prove_says_so_with_the_least_it_may_be()
+    {
+        // A Ø5.8 peg in a Ø6 hole through a plate, tilted by 1e-5 rad: Kerf finds the two 0.0999 apart and can't prove the
+        // least (Kerf 0.10.0-offline.7), which may be as little as 0.0993. The figure is given as found, never as proved.
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotated(Axis3D.XAxis, Angle.FromDegrees(0.000573));
+        var hole = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
+        var nearest = m.Readings.Single(r => r.Label == Measuring.Nearest);
+        Assert.StartsWith("0.0999", nearest.Figures[0].Text, StringComparison.Ordinal);
+        Assert.StartsWith(Measuring.NotProved + "; the nearest may be as little as 0.099", nearest.Note, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_nearest_distance_Kerf_proved_says_nothing_more()
+    {
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20);
+        var hole = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
+        Assert.DoesNotContain(m.Readings, r => r.Note?.Contains(Measuring.NotProved, StringComparison.Ordinal) == true);
+        Assert.Equal("0.1 mm", Of(m, Measuring.Nearest));
+    }
+
+    [Fact]
+    public void A_nearest_distance_Kerf_warned_inexact_is_unproved_and_says_the_warning()
+    {
+        // Kerf 0.10.0-offline.8 may keep an approximation past its tolerance in any watched result, its distance among them
+        // (forced here, as no ordinary case meets it): the figure is then not proved the nearest, and the warning is said.
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20);
+        var hole = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        using (Core.Values.KerfSeam.Adding(Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7)))
+        {
+            var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
+            var nearest = m.Readings.Single(r => r.Label == Measuring.Nearest);
+            // Measured through the approximation, the figure is only about the distance: nothing claimed of the nearest.
+            Assert.Equal(Measuring.Approximate, nearest.Note);
+            Assert.DoesNotContain("at most", m.Headline, StringComparison.Ordinal);
+            Assert.StartsWith("Kerf kept an approximation in the measurement", Assert.Single(m.Warnings), StringComparison.Ordinal);
+            // Every figure taken from the two points Kerf found is "about": the reading, and the label on the view's line
+            // between them.
+            Assert.Equal("about 0.1 mm", m.Mark!.Label);
+            Assert.All(m.Readings.Where(r => r.Figures.Any(f => f.Text == nearest.Figures[0].Text)), r => Assert.Equal(Measuring.Approximate, r.Note));
+        }
+
+        // Plain, the line's label is the figure alone.
+        Assert.Equal("0.1 mm", Measuring.Picks(part, [hole, peg], Mm, "parts").Mark!.Label);
+    }
+
+    [Fact]
+    public void A_nearest_distance_Kerf_couldnt_prove_labels_its_line_at_most()
+    {
+        Part part = new Box(20, 20, 10) - new Cylinder(3, 30) + new Cylinder(2.9, 20).Rotated(Axis3D.XAxis, Angle.FromDegrees(0.000573));
+        var hole = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 3));
+        var peg = Face(part, f => f.GeometryKind == GeometryKind.Cylinder && f.Radius is { } r && Near(r, 2.9));
+        var m = Measuring.Picks(part, [hole, peg], Mm, "parts");
+        // The plate is 10 thick about the origin and the peg turned θ = 1.0001e-5 rad about X through it, so the faces are
+        // nearest at the hole's rims, 3 cos θ − 5 sin θ − 2.9 = 0.09994999 apart: half a last place over 0.0999 (and a hair
+        // under 0.09995), which Kerf finds. "0.0999 mm" to the nearest is the reading as found; said "at most", a bound, it
+        // is rounded up, "0.1 mm", never "0.0999 mm", which would be under what Kerf found; and the line's label gives the
+        // found figure beside its bound, so the two figures read as one distance.
+        var faces = ((ModelShape)part).Faces();
+        var found = Core.Operations.Distances.Between((Shape)faces[hole.Index], (Shape)faces[peg.Index], cancellationToken: TestContext.Current.CancellationToken).Apart!.Value.Found;
+        var theta = 0.000573 * Math.PI / 180;
+        Assert.Equal(3 * Math.Cos(theta) - 5 * Math.Sin(theta) - 2.9, found, 1e-9);
+        Assert.InRange(found, 0.0999, 0.09995);
+        Assert.Equal("0.0999 mm", Of(m, Measuring.Nearest));
+        Assert.Equal("at most 0.1 mm (found 0.0999 mm)", m.Mark!.Label);
+        // A headline made of the nearest distance (a pair with no geometry of its own to say) says the same.
+        Assert.Equal("at most 0.1 mm nearest (found 0.0999 mm)", Measuring.NearestHeadline(Mm, found, Measuring.Unproved));
+        Assert.Equal("at most 0.0999 mm nearest", Measuring.NearestHeadline(Mm, 0.0999, Measuring.Unproved));
+        Assert.Equal("0.0999 mm nearest", Measuring.NearestHeadline(Mm, 0.09994999, null));
+        Assert.Equal(m.Mark!.Label, Measuring.NearestLabel(Mm, found, Measuring.Unproved));
+    }
+
+    [Fact]
+    public void A_bound_measure_says_is_rounded_to_its_safe_side_in_either_unit()
+    {
+        // Check fit's M5 bolt 5e-5 mm aside: Kerf finds it 0.09984265097576354 mm off and can't prove the nearest, so the
+        // figure is a most. To the nearest it is 0.0998, under what Kerf found; "at most" rounds it up, "as little as" down.
+        const double found = 0.09984265097576354;
+        Assert.Equal("0.0998 mm", Measuring.Length(Mm, found));
+        Assert.Equal("0.0999 mm", Measuring.MostLength(Mm, found));
+        Assert.Equal("0.0998 mm", Measuring.LeastLength(Mm, found));
+        // In inches, 0.0039308130 in, at six places.
+        Assert.Equal("0.003931" + Inch.Length.Written, Measuring.MostLength(Inch, found));
+        Assert.Equal("0.00393" + Inch.Length.Written, Measuring.LeastLength(Inch, found));
+        // Core's rule: never across the next place, however near; a figure on the places is said as it is.
+        Assert.Equal("0.1001 mm", Measuring.MostLength(Mm, 0.1 + 1e-12));
+        Assert.Equal("0.0999 mm", Measuring.LeastLength(Mm, 0.1 - 1e-10));
+        Assert.Equal("0.1 mm", Measuring.MostLength(Mm, 0.1));
+        Assert.Equal("0.1 mm", Measuring.LeastLength(Mm, 0.1));
+    }
+
+    [Fact]
+    public void Two_corners_figures_are_their_own_points_not_kerfs_found_ones()
+    {
+        // Two corners' straight distance and its figures along each axis are of the corners' own vertices, which no
+        // approximation moves, so they stay plain; the distance's warning is still said beside them.
+        var a = Corner(Block, p => Near(p.X, -20) && Near(p.Y, -15) && Near(p.Z, -10));
+        var b = Corner(Block, p => Near(p.X, 20) && Near(p.Y, 15) && Near(p.Z, 10));
+        var plain = Measuring.Picks(Block, [a, b], Mm, "the block");
+        using (Core.Values.KerfSeam.Adding(Kerf.Diagnostic.Warning(Kerf.Geometry.GeometryDiagnostics.ConversionInexact, "Kerf's words.").WithValue("largest", 0.001).WithValue("tolerance", 1e-7)))
+        {
+            var m = Measuring.Picks(Block, [a, b], Mm, "the block");
+            static string Said(Reading r) => $"{r.Label}: {string.Join(", ", r.Figures.Select(f => $"{f.Prefix} {f.Text}"))} ({r.Note})";
+            Assert.Equal(plain.Readings.Select(Said), m.Readings.Select(Said));
+            Assert.Contains(m.Readings, r => r.Label == "Along each axis");
+            Assert.Equal(plain.Headline, m.Headline);
+            Assert.StartsWith("Kerf kept an approximation in the measurement", Assert.Single(m.Warnings), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void A_measure_that_failed_where_whose_fault_cant_be_told_says_so_never_Swarfs_or_Kerfs_alone()
+    {
+        // A build that can't read the frames (the web app compiled ahead of time) says a failed measure may be a fault in
+        // Swarf or Kerf, or Kerf refusing it, with what was thrown and its code for Report a problem…, never Swarf's alone
+        // nor "not a problem with your model".
+        Exception thrown;
+        try
+        {
+            throw new InvalidOperationException("Thrown somewhere.");
+        }
+        catch (InvalidOperationException e)
+        {
+            thrown = e;
+        }
+
+        Assert.StartsWith("Swarf couldn't measure the box: a fault in Swarf's own code", Measuring.CouldntMeasure(thrown, "the box"), StringComparison.Ordinal);
+        using (Core.KerfFaults.DroppingFrames())
+        {
+            var said = Measuring.CouldntMeasure(thrown, "the box");
+            Assert.Equal("Swarf couldn't measure the box. Swarf can't tell whether this is a fault in Swarf or Kerf, or Kerf refusing it: Thrown somewhere. (swarf.measure-fault-unknown)", said);
+            Assert.Equal(Core.Operations.Volumes.UnknownFault, FaultCodes.In(said));
+        }
     }
 }

@@ -64,9 +64,20 @@ public static class OperationPictures
         },
         ["op.revolve"] = r =>
         {
-            var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Rectangle(6, 20));
-            s = Add(s, r, "op.move", ("by", Literals.Vector(15, 0, 0)));
-            s = Add(s, r, "sketch.place", ("plane", new Literal(PlaneValue.Named("XZ")!)));
+            // A 6 × 20 rectangle drawn on XZ beside its own vertical, Z, x from 12 to 18: the new Revolve turns it about
+            // that, its default (D10), three quarters of a turn. (It was drawn centred, moved and placed, with Z given: a
+            // sketch's plane now moves with it, so the moved rectangle would straddle its own vertical.)
+            var s = Sketch(AppState.Empty, r, """
+                line bottom (12, -10) (18, -10)
+                line right (18, -10) (18, 10)
+                line top (18, 10) (12, 10)
+                line left (12, 10) (12, -10)
+                coincident bottom.end right.start
+                coincident right.end top.start
+                coincident top.end left.start
+                coincident left.end bottom.start
+                """);
+            s = Commands.SetArgument(s, Last(s), "plane", new Literal(PlaneValue.Named("XZ")!), r);
             return Add(s, r, "op.revolve", ("angle", new Literal(new NumberValue(270, Dimension.Angle))));
         },
         ["op.hole"] = r =>
@@ -76,14 +87,14 @@ public static class OperationPictures
             s = Sketch(s, r, "point a (-8, 0)\npoint b (8, 0)\nfix a\nfix b");
             var top = Selectors.Make(Core.Selection.Selects.Faces, Core.Selection.SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), new NodeReference(box));
             s = Add(s, r, "sketch.place", ("plane", top));
-            return Add(s, r, "op.hole", ("kind", new Literal(new ChoiceValue("counterbored"))), ("size", new Literal(new ChoiceValue("m5"))));
+            return Add(s, r, "op.hole", ("kind", new Literal(new ChoiceValue("counterbored"))), ("size", new Literal(new ChoiceValue("M5"))));
         },
         ["op.sweep"] = r =>
         {
             var s = Sketch(AppState.Empty, r, Core.Sketching.Starters.Circle(3));
             var circle = Last(s);
             s = Add(s, r, "curve.helix", ("pitch", Mm(6)), ("height", Mm(24)), ("diameter", Mm(20)));
-            return Add(s, r, "op.sweep", ("sketch", new NodeReference(circle)), ("frenet", new Literal(new BooleanValue(true))));
+            return Add(s, r, "op.sweep", ("sketch", new NodeReference(circle)), ("up", new Literal(Core.Values.AxisValue.Named("Z")!)));
         },
     };
 
@@ -97,6 +108,15 @@ public static class OperationPictures
         s = Add(s, r, "part.cylinder", ("diameter", Mm(14)), ("height", Mm(20)), ("align", new Literal(new ChoiceValue("centre"))));
         return Add(s, r, op);
     }
+
+    /// <summary>What a recipe's picture shows, where the page's usual words ("as a new node makes it with its defaults")
+    /// wouldn't be true of it; null where they are.</summary>
+    public static string? Caption(string id) => id switch
+    {
+        "op.revolve" => "Revolve, as a new node makes it after a rectangle drawn on XZ beside its own vertical, turning about that, its default, " +
+                        "with its Angle set to 270°",
+        _ => null,
+    };
 
     /// <summary>The operations that have a recipe.</summary>
     public static IReadOnlyCollection<string> RecipeIds => Recipes.Keys;
@@ -169,7 +189,9 @@ public static class OperationPictures
 
         try
         {
-            return Pictures.Png(shape, "iso", 720, 440);
+            // A guide's picture is of a recipe Kerf can bound: one drawn by its edges' extent (C32) is a fault, said.
+            var drawn = Pictures.Draw(shape, "iso", 720, 440);
+            return drawn.Note is { } note ? throw new InvalidOperationException($"The picture of {op.Id}: {note}") : drawn.Png;
         }
         catch (Exception e) when (e is AssistException or InvalidOperationException or ArgumentException)
         {

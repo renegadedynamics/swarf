@@ -3,6 +3,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.State;
+using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.App.Views;
 
@@ -81,6 +82,24 @@ public sealed class ViewMeasures
     /// <summary>How many measurements can be kept on screen at once: a handful, so the view stays readable.</summary>
     public const int MostPinned = 5;
 
+    /// <summary>The window's keys as the maker reads them, for words that name one (the measure panel's buttons): when
+    /// they change, what shows the measurements shows them again (<see cref="Changed"/>).</summary>
+    public KeyNames Keys
+    {
+        get => _keys;
+        set
+        {
+            _keys.Changed -= KeysChanged;
+            _keys = value;
+            value.Changed += KeysChanged;
+            KeysChanged();
+        }
+    }
+
+    private KeyNames _keys = KeyNames.Swarfs;
+
+    private void KeysChanged() => Changed?.Invoke();
+
     private readonly List<Pin> _pins = [];
     private object? _key;
     private object? _document;
@@ -95,6 +114,10 @@ public sealed class ViewMeasures
 
     /// <summary>What's measured now: the picks', or the shape's overall size; null when there's nothing to measure.</summary>
     public Measurement? Current { get; private set; }
+
+    /// <summary>The state <see cref="Current"/> was worked out for: what is announced of it is only ever of the state
+    /// the maker is in (Announcements).</summary>
+    public AppState? State => _state;
 
     /// <summary>The node and picks <see cref="Current"/> measures (no picks: the overall size), and the shape it measured;
     /// null while it's being measured or when it isn't one node's shape.</summary>
@@ -138,7 +161,7 @@ public sealed class ViewMeasures
             _pins.Clear();
         }
 
-        var key = (s.Picked, s.Results, s.Graph, s.Selected, s.Inspecting, s.View.Focus, s.Sketching is null, s.Evaluating, exploded, s.Document);
+        var key = (s.Picked, s.Results, s.Graph, s.Selected, s.Inspecting, s.View.Focus, s.Sketching is null && s.Choosing is null, s.Evaluating, exploded, s.Document);
         if (Equals(key, _key))
         {
             return;
@@ -183,7 +206,7 @@ public sealed class ViewMeasures
         _wanted = measure is not null || stale.Count > 0 ? new Request(_generation, s, measure, stale) : null;
         if (_wanted is not null && !_busy)
         {
-            _ = Run();
+            Ui.Observe(Run());
         }
 
         Changed?.Invoke();
@@ -193,7 +216,7 @@ public sealed class ViewMeasures
     private sealed record Planned(Measurement? Said, ToMeasure? Measure);
 
     /// <summary>A measurement to make: picks on a node's shape (none: its overall size), named, with a note.</summary>
-    private sealed record ToMeasure(NodeId Node, IReadOnlyList<ElementRef> Picks, ModelShape Shape, string Of, string? Note, bool Pinnable);
+    private sealed record ToMeasure(NodeId Node, IReadOnlyList<ElementRef> Picks, ModelShape Shape, string Of, State.Words? Note, bool Pinnable);
 
     /// <summary>Whether two measurements to make have the very same answer: the same node, picks, shape (by reference: a
     /// changed result is a new shape), label, note and pinnability. Anything else differing, they're measured afresh.</summary>
@@ -208,7 +231,8 @@ public sealed class ViewMeasures
 
     private static Planned Plan(AppState s, bool exploded)
     {
-        if (s.Sketching is not null)
+        // Sketch mode's clicks and choosing's are theirs, not picks to measure (Choose): nothing is measured meanwhile.
+        if (s.Sketching is not null || s.Choosing is not null)
         {
             return new(null, null);
         }
@@ -247,7 +271,7 @@ public sealed class ViewMeasures
         // A pin of a size is on the node, measured again on its result: so only a node shown as its own result can be
         // pinned (not shapes shown together, or a failed node's input shown in its place).
         var own = !shown.IsWhole && ReferenceEquals(Shown.ShapeOf(s.ResultOf(shown.Node)), shown.Shape);
-        return new(Measurement.Working($"Size of {label}"), new ToMeasure(shown.Node, [], shown.Shape, label, shown.Note ?? note, own));
+        return new(Measurement.Working($"Size of {label}"), new ToMeasure(shown.Node, [], shown.Shape, label, shown.Note ?? (State.Words?)note, own));
     }
 
     /// <summary>Why a node's shape can't be measured now, or null if it can.</summary>
@@ -326,7 +350,17 @@ public sealed class ViewMeasures
         }
     }
 
+    // Under the request's own cancellation, for everything Kerf does in it and every wait for a fine volume (Volumes.Of): a
+    // Measure overtaken stops at once, never holding the next up while a measure it no longer wants lands.
     private static Outcome Work(Request r, CancellationToken token)
+    {
+        using (Kerf.Cancellation.Use(token))
+        {
+            return Measured(r, token);
+        }
+    }
+
+    private static Outcome Measured(Request r, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         Measurement? current = null;
@@ -356,7 +390,7 @@ public sealed class ViewMeasures
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            return Measurement.Cannot(TitleOf(picks, of), $"Kerf couldn't measure this: {e.Message}");
+            return Measurement.Cannot(TitleOf(picks, of), Measuring.CouldntMeasure(e, "this"));
         }
     }
 
@@ -384,7 +418,7 @@ public sealed class ViewMeasures
         {
             var why = $"Measuring failed: {e.Message}";
             Apply(r, Failure(r, why), outcome);
-            Failed?.Invoke($"{why} The measurement says so in place of its numbers.");
+            Failed?.Invoke($"{why} The measurement says so in place of its numbers. ({Core.Operations.Volumes.SwarfFault})");
         }
 
         try
@@ -394,7 +428,7 @@ public sealed class ViewMeasures
         catch (Exception e)
         {
             // Showing even the failure failed: the maker is still told, and measuring carries on.
-            Failed?.Invoke($"Measuring failed, and so did showing that it had: {e.Message}");
+            Failed?.Invoke($"Measuring failed, and so did showing that it had: {e.Message} ({Core.Operations.Volumes.SwarfFault})");
         }
     }
 
@@ -462,7 +496,7 @@ public sealed class ViewMeasures
 
         if (existing < 0 && _pins.Count >= MostPinned)
         {
-            return $"{MostPinned} measurements are pinned already, as many as the view can show clearly: remove one first (each has its ×), or clear them all (Shift+M).";
+            return $"{MostPinned} measurements are pinned already, as many as the view can show clearly: remove one first (each has its ×), or clear them all{Keys.Bracketed("measure.clear")}.";
         }
 
         var number = existing >= 0 ? _pins[existing].Number : Enumerable.Range(1, MostPinned).First(n => _pins.All(p => p.Number != n));
@@ -694,8 +728,10 @@ public sealed class ViewMeasures
                     _ => Edges.Select((e, i) => (e, i)).Where(p => p.e.Vertices().Any(v => v.IsSame(Vertices[index]))).Select(p => p.i),
                 };
             }
-            catch (InvalidOperationException)
+            catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException, out var threw))
             {
+                // Kerf refusing to find them is none found; a bug in Kerf is said as Kerf's (C10).
+                Core.KerfFaults.Caught(e, threw, "an element's neighbours");
                 return null;
             }
 
@@ -709,10 +745,11 @@ public sealed class ViewMeasures
     {
         try
         {
-            return shape.TryAs<Kerf.Topology.Vertex>(out _) ? "corner" : shape.GeomType.ToString();
+            return shape.TryAs<Kerf.Topology.Vertex>(out _) ? "corner" : shape.GeometryKind.ToString();
         }
-        catch (InvalidOperationException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is InvalidOperationException, out var threw))
         {
+            Core.KerfFaults.Caught(e, threw, "an element's kind of geometry");
             return null;
         }
     }

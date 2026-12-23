@@ -146,7 +146,8 @@ public sealed class NumberUnitTests
         var json = GraphFile.Write(graph);
         Assert.Contains("\"length\": \"in\"", json);
         Assert.Contains("\"unit\": \"in\"", json);
-        Assert.DoesNotContain("\"unit\": \"mm\"", json); // every number was typed in inches, and is kept so
+        // Every number was typed in inches, and is kept so; only the export tolerance, a setting of Swarf's start, is in mm.
+        Assert.DoesNotContain("\"unit\": \"mm\"", json[json.IndexOf("\"nodes\"", StringComparison.Ordinal)..]);
         var volume = Assert.IsType<PartValue>((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[box.Id]).Part.Volume;
         Assert.Equal(2 * 1 * 1.5 * Math.Pow(25.4, 3), volume, 6);
 
@@ -296,9 +297,9 @@ public sealed class NumberUnitTests
         Assert.Equal("(wall × 2, 0.5 in, inputs.length − 1 in)", Expressions.Write(graph, moved.Id, graph[moved.Id].Arguments["by"]));
 
         var part = Assert.IsType<PartValue>((await new Evaluator().Evaluate(graph, TestContext.Current.CancellationToken))[moved.Id]).Part;
-        var bounds = part.Bounds();
-        Assert.Equal(4 - 12.7, bounds.Min.X, 6); // centred on the origin, then moved by 4 mm
-        Assert.Equal(12.7 - 5, bounds.Min.Y, 6);
+        var bounds = part.Bounds().Value;
+        Assert.Equal(4 - 12.7, bounds.Minimum.X, 6); // centred on the origin, then moved by 4 mm
+        Assert.Equal(12.7 - 5, bounds.Minimum.Y, 6);
 
         var json = GraphFile.Write(graph);
         Assert.Contains("\"call\": \"value.vector\"", json);

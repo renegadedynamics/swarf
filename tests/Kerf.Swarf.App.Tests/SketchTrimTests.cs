@@ -33,7 +33,7 @@ public sealed class SketchTrimTests
     {
         var view = View(s);
         Assert.DoesNotContain("Not solved", view.State, StringComparison.Ordinal);
-        Assert.True(view.Solution.Issues.Length == 0, string.Join("\n", view.Solution.Issues.Select(i => $"{i.Code.Value}: {i.Message}")));
+        Assert.True(view.Solution.Diagnostics.Length == 0, string.Join("\n", view.Solution.Diagnostics.Select(i => $"{i.Code.Value}: {i.Message}")));
     }
 
     private static async Task Click(PumpedStore store, double x, double y)
@@ -165,7 +165,7 @@ public sealed class SketchTrimTests
         Assert.Contains("coincident top.end stem.start", joined);
         Assert.DoesNotContain("on stem.start top", joined);
         Clean(free.State);
-        Assert.Contains("is now the join", free.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("is now the join", free.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -208,10 +208,10 @@ public sealed class SketchTrimTests
         var before = Text(store.State);
         await Using(store, SketchTool.Extend, 9, 0);
         Assert.True(store.State.Sketching!.Said!.Problem);
-        Assert.Contains("Length: a = 10 mm", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("Length: a = 10 mm", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         await Click(store, 9, 20); // b carried on meets nothing
         Assert.True(store.State.Sketching!.Said!.Problem);
-        Assert.Contains("meets nothing", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("meets nothing", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal(before, Text(store.State));
     }
 
@@ -252,8 +252,8 @@ public sealed class SketchTrimTests
         await Using(store, SketchTool.Extend, 9, 0);
         var said = store.State.Sketching!.Said!;
         Assert.True(said.Problem);
-        Assert.Contains("Midpoint: p at the middle of h", said.Text, StringComparison.Ordinal);
-        Assert.DoesNotContain("midpoint1", said.Text, StringComparison.Ordinal);
+        Assert.Contains("Midpoint: p at the middle of h", said.Text.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("midpoint1", said.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal(before, Text(store.State));
         Assert.Equal(5, ((Kerf.Sketching.SketchPoint)View(store.State).Solution.Entity("p")).Position.X, 9);
     }
@@ -266,7 +266,7 @@ public sealed class SketchTrimTests
         var before = Text(store.State);
         await Using(store, SketchTool.Extend, 0.5, 9.9);
         Assert.True(store.State.Sketching!.Said!.Problem);
-        Assert.Contains("Midpoint: p at the middle of r", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("Midpoint: p at the middle of r", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal(before, Text(store.State));
     }
 
@@ -285,16 +285,16 @@ public sealed class SketchTrimTests
         var before = Text(store.State);
         await Using(store, SketchTool.Extend, 0.5, 0); // a's start, carried on to the wall
         Assert.True(store.State.Sketching!.Said!.Problem);
-        Assert.Contains("Distance: a and b = 4.789 mm", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("Distance: a and b = 4.789 mm", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         Assert.Equal(before, Text(store.State));
 
         await Click(store, 9.5, 0); // a's end: the distance isn't measured from it, so on it goes, to far
-        Assert.False(store.State.Sketching!.Said!.Problem, store.State.Sketching!.Said!.Text);
+        Assert.False(store.State.Sketching!.Said!.Problem, store.State.Sketching!.Said!.Text.ToString());
 
         // Parallel lines: the distance between them is the same from anywhere along a, so a's start carries on.
         var parallel = await Sketching("line a (0, 0) (10, 0)\nline b (0, 5) (10, 5)\ndistance a b = 5 mm\nline wall (-10, -10) (-10, 10)\nfix wall");
         await Using(parallel, SketchTool.Extend, 0.5, 0);
-        Assert.False(parallel.State.Sketching!.Said!.Problem, parallel.State.Sketching!.Said!.Text);
+        Assert.False(parallel.State.Sketching!.Said!.Problem, parallel.State.Sketching!.Said!.Text.ToString());
         Assert.Contains("line a (-10, 0) (10, 0)", Text(parallel.State));
         Clean(parallel.State);
     }
@@ -338,7 +338,7 @@ public sealed class SketchTrimTests
         var free = Free(store.State);
         await Using(store, SketchTool.Trim, x, y);
         var said = store.State.Sketching!.Said!;
-        Assert.False(said.Problem, said.Text);
+        Assert.False(said.Problem, said.Text.ToString());
         var text = Text(store.State);
         Assert.Contains($"collinear line1 {side}", text);
         Assert.Contains($"tangent line1 {farArc}", text);

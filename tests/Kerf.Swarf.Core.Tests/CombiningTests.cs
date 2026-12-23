@@ -144,7 +144,7 @@ public sealed class CombiningTests
     public void The_export_reads_as_a_maker_would_write_it()
     {
         var code = CSharpExport.Export(Linked(TopExtruded("cut")));
-        Assert.Contains("Part extrusion1 = box1.Subtract(Extrude(box1.Faces().GroupBy(Axis.Z).Last(), -4.0).Value).Value;", code);
+        Assert.Contains("Part extrusion1 = Booleans.Cut(box1, Warned.Kept(Extrude(Instance.NothingRemembered(box1.Faces().GroupBy(Axis3D.ZAxis).Last(), \"faces\"), -4.0)).Value, made: \"extrusion\");", code);
     }
 
     [Fact]

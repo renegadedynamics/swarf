@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
@@ -8,7 +9,12 @@ using Schematiq.Collections;
 namespace Kerf.Swarf.Core.Files;
 
 /// <summary>A <c>.swarf</c> file that can't be read, saying where and why.</summary>
-public sealed class GraphFileException(string message) : Exception(message);
+public sealed class GraphFileException(string message) : Exception(message)
+{
+    /// <summary>Whether it is a limit of the file's, not a fault: what is nested more deeply than a file holds
+    /// (<see cref="GraphFile.MaxDepth"/>). A maker can build it; the edit that would is refused, saying what to do.</summary>
+    public bool IsLimit { get; init; }
+}
 
 /// <summary>
 /// The <c>.swarf</c> file (C13): JSON, UTF-8, readable and friendly to version control. It holds the format's version,
@@ -22,7 +28,7 @@ public sealed class GraphFileException(string message) : Exception(message);
 /// converted (owner, 19 November 2026).
 /// </para>
 /// </summary>
-public static class GraphFile
+public static partial class GraphFile
 {
     public const string Format = "swarf";
 
@@ -31,32 +37,67 @@ public static class GraphFile
 
     /// <summary>
     /// While format 4's changes are being made (docs/format-4.md), each pull request that changes the file raises this,
-    /// and a file of any other draft is refused: it was made by another development build, whose file may mean
+    /// and a file of any other draft is refused: it was saved by another version, 0.12.0 perhaps, whose file may mean
     /// something else. The last of those pull requests removes it.
     /// </summary>
-    public const int Draft = 11;
+    public const int Draft = 39;
 
-    private static readonly JsonWriterOptions WriterOptions = new() { Indented = true };
+    /// <summary>
+    /// How deep a file's JSON may nest, written and read alike: expressions' calls, selectors and blocks inside each
+    /// other, together. A guard: the reader, the checks and the evaluator walk a graph by recursion, and a file nested
+    /// without end (made by hand, or hostile) would overflow the stack and end the app with no word said. Blocks meet
+    /// their own, lower limit first (<see cref="Evaluator.MaxBlocks"/>), so it is expressions that meet this. Counted by
+    /// the walk that writes a file (<see cref="Depths"/>), so the check every edit passes, the writer and the reader agree.
+    /// </summary>
+    public const int MaxDepth = 256;
+
+    // The writer's own limit is JSON's default: the walk refuses anything past MaxDepth before the writer would.
+    // Indented, and with each character as itself but those JSON must escape (quotes, backslashes, control characters), so
+    // an SVG kept in a document reads as SVG (<svg …>, not \u003Csvg …>) and a name with an apostrophe as it is typed. A
+    // .swarf file is never put inside HTML, which is all the default escaping guards against.
+    private static readonly JsonWriterOptions WriterOptions = new()
+    {
+        Indented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+
+    private static readonly JsonDocumentOptions ReaderOptions = new() { MaxDepth = MaxDepth };
 
     // ----- Checking
 
     /// <summary>
-    /// Why the graph's file would be refused on opening (<see cref="GraphCheck"/>), or null if it wouldn't: for an edit
-    /// to be checked before it is made, so that no edit, the app's or an assistant's, can leave a graph that can't be
-    /// saved.
+    /// Why the graph's file couldn't be saved or would be refused on opening, or null if neither: for an edit to be
+    /// checked before it is made, so that no edit, the app's or an assistant's, can leave a graph that can't be saved and
+    /// opened again. It is what reading checks (<see cref="GraphCheck"/>), and the depths, counted by the walk that writes
+    /// the file (<see cref="Depths"/>): nested deeper than a file holds, or blocks deeper than the evaluator runs. A save
+    /// writes the file and reads it back as well, as the last line of defence.
     /// </summary>
-    public static string? Fault(Graph graph, Registry? registry = null)
+    public static string? Fault(Graph graph, Registry? registry = null) => Problem(graph, registry)?.Message;
+
+    /// <summary>The same as <see cref="Fault"/>, as the exception that says it: whether it is a limit
+    /// (<see cref="GraphFileException.IsLimit"/>) that a maker can reach, not a fault in Swarf.</summary>
+    public static GraphFileException? Problem(Graph graph, Registry? registry = null)
     {
+        registry ??= Registry.Default;
+        if (TooDeepIn(graph, registry) is { } deep)
+        {
+            return deep;
+        }
+
         try
         {
-            GraphCheck.Check(graph, registry ?? Registry.Default);
+            GraphCheck.Check(graph, registry);
             return null;
         }
         catch (GraphFileException e)
         {
-            return e.Message;
+            return e;
         }
     }
+
+    /// <summary>Whether the graph is within the depths a file holds and the evaluator runs (<see cref="Depths"/>): what a
+    /// fill must keep it to, as an edit must.</summary>
+    public static bool Fits(Graph graph, Registry? registry = null) => TooDeepIn(graph, registry ?? Registry.Default) is null;
 
     // ----- Writing
 
@@ -84,20 +125,90 @@ public static class GraphFile
         catch (GraphFileException e)
         {
             throw new GraphFileException(
-                $"The graph wasn't saved, as Swarf would refuse the file on opening it: {e.Message} This is a fault in Swarf; please report it.");
+                $"The graph wasn't saved, as Swarf would refuse the file on opening it: {e.Message} This is a fault in Swarf; please report it. ({Values.FaultCodes.UnsaveableGraph})");
         }
 
-        using var w = new Utf8JsonWriter(stream, WriterOptions);
+        // Written whole first, so a graph nested too deeply to save leaves the stream as it was, never half a file; then
+        // read back by the reader that opens files, so that Swarf never saves one it would refuse. Either refusal writes
+        // nothing; the second would be a fault in Swarf, said as one.
+        var bytes = Unchecked(graph, registry);
+        try
+        {
+            ReadChecked(bytes, registry);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            throw new GraphFileException(
+                $"The graph wasn't saved, as Swarf couldn't open again what it would write: {e.Message} This is a fault in Swarf; please report it. ({Values.FaultCodes.UnsaveableGraph})");
+        }
+
+        stream.Write(bytes.Span);
+    }
+
+    // The graph's file, unchecked but for its depths: nested deeper than a file holds is refused, naming where.
+    private static ReadOnlyMemory<byte> Unchecked(Graph graph, Registry registry)
+    {
+        using var stream = new MemoryStream();
+        using (var json = new Utf8JsonWriter(stream, WriterOptions))
+        {
+            try
+            {
+                WriteGraph(new Sink(json), graph, registry);
+            }
+            catch (TooDeep deep)
+            {
+                throw TooDeepToSave(deep);
+            }
+        }
+
+        return stream.GetBuffer().AsMemory(0, (int)stream.Length);
+    }
+
+    private static void WriteGraph(Sink w, Graph graph, Registry registry)
+    {
         w.WriteStartObject();
         w.WriteString("format", Format);
         w.WriteNumber("version", Version);
         w.WriteNumber("draft", Draft);
-        // Written out in full, so a file says what its lengths are shown in (D8, D16).
+        // Written out in full, so a file says what its lengths are shown in (D8, D16), and what its exports are made to
+        // (D18): a later Swarf with other defaults then exports the same mesh.
         w.WriteStartObject("settings");
         w.WriteStartObject("units");
         w.WriteString("length", graph.Settings.Length.Key);
         w.WriteEndObject();
+        w.WriteStartObject("export");
+        w.WritePropertyName("tolerance");
+        WriteLiteral(w, graph.Settings.Export.Tolerance);
+        w.WritePropertyName("angle");
+        WriteLiteral(w, graph.Settings.Export.Angle);
         w.WriteEndObject();
+        // Which way up the part prints (draft 27), only where the maker has turned it: as drawn is what a file without it
+        // means, by the format, not by a default of this Swarf's, so a document never turned is written as before.
+        if (graph.Settings.Print.Face is { } face)
+        {
+            // The face on the bed, as any selector is written (D4 to D6): its rule and what it selected when chosen.
+            w.WriteStartObject("print");
+            w.WritePropertyName("face");
+            WriteSelector(w, face, registry);
+            w.WriteStartArray("seen");
+            foreach (var n in graph.Settings.Print.Seen ?? [])
+            {
+                w.WriteNumberValue(n);
+            }
+
+            w.WriteEndArray();
+            w.WriteBoolean("turn-exports", graph.Settings.Print.TurnExports);
+            w.WriteEndObject();
+        }
+
+        w.WriteEndObject();
+        if (graph.Tables.Count > 0)
+        {
+            // The rows the document uses (D18), only where it has any: a file with no holes says nothing of screws.
+            w.WritePropertyName("tables");
+            WriteTables(w, graph.Tables);
+        }
+
         WriteNodes(w, "nodes", graph.Nodes, registry);
         if (graph.Functions.Count > 0)
         {
@@ -121,14 +232,35 @@ public static class GraphFile
                     if (input.Default is { } value)
                     {
                         w.WritePropertyName("default");
-                        WriteArgument(w, value, registry);
+                        try
+                        {
+                            WriteArgument(w, value, registry);
+                        }
+                        catch (Exceeded e)
+                        {
+                            throw new TooDeep([$"{Places.Function(f.Name, graph.Functions.ToList().IndexOf(f) + 1)}, input \"{input.Name}\", its default"], e.Blocks, e.Limit);
+                        }
                     }
 
                     w.WriteEndObject();
                 }
 
                 w.WriteEndArray();
-                WriteNodes(w, "nodes", f.Body, registry);
+                // A body is worked out one level in, its call's: so its blocks may go one fewer deep.
+                w.BlockLimit = Evaluator.MaxBlocks - 1;
+                try
+                {
+                    WriteNodes(w, "nodes", f.Body, registry);
+                }
+                catch (TooDeep inner)
+                {
+                    throw inner.In(Places.Function(f.Name, graph.Functions.ToList().IndexOf(f) + 1));
+                }
+                finally
+                {
+                    w.BlockLimit = Evaluator.MaxBlocks;
+                }
+
                 w.WriteEndObject();
             }
 
@@ -138,10 +270,130 @@ public static class GraphFile
         w.WriteEndObject();
     }
 
-    private static void WriteNodes(Utf8JsonWriter w, string property, IEnumerable<Node> nodes, Registry registry)
+    /// <summary>
+    /// Tables (D18), as the document's <c>"tables"</c> and Swarf's own data file write them: each kind by its key, each
+    /// row by its key, each figure a number with the unit it was written in, and where the row comes from.
+    /// <code>{"screws": {"M3": {"clearance": {"number": 3.4, "unit": "mm"}, …, "source": "ISO 273 medium; …"}}}</code>
+    /// </summary>
+    private static void WriteTables(Sink w, IEnumerable<Table> tables)
+    {
+        w.WriteStartObject();
+        foreach (var table in tables)
+        {
+            w.WriteStartObject(table.Kind.Key);
+            foreach (var row in table.Rows)
+            {
+                w.WriteStartObject(row.Key);
+                foreach (var column in table.Kind.Columns)
+                {
+                    w.WritePropertyName(column.Key);
+                    WriteLiteral(w, row.Values[column.Key]);
+                }
+
+                w.WriteString("source", row.Source);
+                w.WriteEndObject();
+            }
+
+            w.WriteEndObject();
+        }
+
+        w.WriteEndObject();
+    }
+
+    /// <summary>Tables as text, as a document writes them: for the maker's own rows, kept in the preferences (D18).</summary>
+    public static string WriteTables(IReadOnlyList<Table> tables)
+    {
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream, WriterOptions))
+        {
+            WriteTables(new Sink(w) { Limited = false }, tables);
+        }
+
+        return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>Tables written as a document writes them (the maker's own rows, from the preferences), or why they can't
+    /// be read: checked as a document's are.</summary>
+    public static IReadOnlyList<Table> ReadTables(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            return Tables(document.RootElement, "the tables");
+        }
+        catch (JsonException e)
+        {
+            throw new GraphFileException($"The tables aren't valid JSON ({e.Message}).");
+        }
+    }
+
+    /// <summary>Swarf's own tables, from the data file it ships (<c>Tables/tables.json</c>), read as a document's are.</summary>
+    internal static IReadOnlyList<Table> ShippedTables()
+    {
+        using var stream = typeof(GraphFile).Assembly.GetManifestResourceStream("Kerf.Swarf.Core.Tables.tables.json")
+                           ?? throw new InvalidOperationException("Swarf's own tables aren't in its assembly.");
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return ReadTables(reader.ReadToEnd());
+    }
+
+    private static void WriteNodes(Sink w, string property, IEnumerable<Node> nodes, Registry registry)
     {
         w.WriteStartArray(property);
+        var position = 0;
         foreach (var node in nodes)
+        {
+            position++;
+            try
+            {
+                WriteNode(w, node, registry);
+            }
+            catch (Exceeded e)
+            {
+                throw new TooDeep([Places.Node(node.Name, position)], e.Blocks, e.Limit);
+            }
+            catch (TooDeep inner)
+            {
+                throw inner.In(Places.Node(node.Name, position));
+            }
+        }
+
+        w.WriteEndArray();
+    }
+
+    // One node: counted, where only counting, by what it counted to before if it has been (a node is immutable, so its
+    // depths below where it starts are its own); and a node with blocks is a level of blocks to the evaluator.
+    private static void WriteNode(Sink w, Node node, Registry registry)
+    {
+        if (w.Counting && w.Remember && Counts.TryGetValue(node, out var known))
+        {
+            w.Reach(w.Depth + known.Json, w.Blocks + known.Blocks);
+            return;
+        }
+
+        var (depth, blocks, deepest, deepestBlocks) = (w.Depth, w.Blocks, w.Deepest, w.DeepestBlocks);
+        (w.Deepest, w.DeepestBlocks) = (depth, blocks + (Evaluator.MaxBlocks - w.BlockLimit));
+        var flow = registry.Find(node.Operation) is { } operation && Flow.HasBlocks(operation);
+        if (flow)
+        {
+            w.IntoBlocks();
+        }
+
+        WriteNodeItself(w, node, registry);
+        if (flow)
+        {
+            w.OutOfBlocks();
+        }
+
+        var counted = new Counted(w.Deepest - depth, w.DeepestBlocks - (blocks + (Evaluator.MaxBlocks - w.BlockLimit)));
+        (w.Deepest, w.DeepestBlocks) = (Math.Max(deepest, w.Deepest), Math.Max(deepestBlocks, w.DeepestBlocks));
+        if (w.Counting && w.Limited)
+        {
+            Counts.AddOrUpdate(node, counted);
+        }
+    }
+
+    private static void WriteNodeItself(Sink w, Node node, Registry registry)
+    {
         {
             w.WriteStartObject();
             w.WriteString("id", node.Id.Value);
@@ -160,6 +412,18 @@ public static class GraphFile
             if (node.ByAssistant)
             {
                 w.WriteBoolean("assistant", true);
+            }
+
+            // Left out when false, as "assistant" is: a file with nothing suppressed reads as it always did.
+            if (node.Suppressed)
+            {
+                w.WriteBoolean("suppressed", true);
+            }
+
+            // Only a List's item kept as a copy says so, with what it is a copy of, by id (draft 34).
+            if (node.CopyOf is { } of)
+            {
+                w.WriteString("copy", of.Value);
             }
 
             w.WriteString("operation", node.Operation);
@@ -181,13 +445,11 @@ public static class GraphFile
 
             w.WriteEndObject();
         }
-
-        w.WriteEndArray();
     }
 
     // Every operation is at version 1 in format 4, so a version is written only when one has risen (D16): a file
     // doesn't repeat what every node says.
-    private static void WriteVersion(Utf8JsonWriter w, int version)
+    private static void WriteVersion(Sink w, int version)
     {
         if (version != 1)
         {
@@ -196,7 +458,7 @@ public static class GraphFile
     }
 
     // Arguments in the parameters' order where the operation is known, else by name, so files diff well.
-    private static void WriteArguments(Utf8JsonWriter w, string operation, ISchematiqDictionary<string, Argument> arguments, Registry registry)
+    private static void WriteArguments(Sink w, string operation, ISchematiqDictionary<string, Argument> arguments, Registry registry)
     {
         var order = registry.Find(operation)?.Parameters.Select(p => p.Name).ToList() ?? [];
         var names = arguments.Keys.OrderBy(n => order.IndexOf(n) is var i and >= 0 ? i : int.MaxValue).ThenBy(n => n, StringComparer.Ordinal);
@@ -210,7 +472,7 @@ public static class GraphFile
         w.WriteEndObject();
     }
 
-    private static void WriteArgument(Utf8JsonWriter w, Argument argument, Registry registry)
+    private static void WriteArgument(Sink w, Argument argument, Registry registry)
     {
         switch (argument)
         {
@@ -230,7 +492,8 @@ public static class GraphFile
                 w.WriteEndObject();
                 break;
             case SketchFrame frame:
-                // A sketch's own origin (D11), named from inside it: no node's id, so no walk of references meets it.
+                // A sketch's own origin (D11), named from inside it, or its own axes, named by a node that takes it (D10):
+                // no node's id, so no walk of references meets it.
                 w.WriteStartObject();
                 w.WriteString("sketch", frame.Part);
                 w.WriteEndObject();
@@ -268,6 +531,18 @@ public static class GraphFile
             case Selector s:
                 WriteSelector(w, s, registry);
                 break;
+            case ArgumentList list:
+                // {"list": [{"node": …}, {"path": …}]}: several references in order, a pattern's or an offset's geometry (C20).
+                w.WriteStartObject();
+                w.WriteStartArray("list");
+                foreach (var item in list.Items)
+                {
+                    WriteArgument(w, item, registry);
+                }
+
+                w.WriteEndArray();
+                w.WriteEndObject();
+                break;
             case Literal l:
                 WriteLiteral(w, l);
                 break;
@@ -299,7 +574,7 @@ public static class GraphFile
     ///  "expect": {"count": 4, "types": ["line"], "shape": {"centre": [0, 0, 0], "size": [30, 20, 10], "mean": [0, 0, 0]},
     ///  "elements": [{"type": "line", "at": [0, -10, 5], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]}, …]}}</code>
     /// </summary>
-    private static void WriteSelector(Utf8JsonWriter w, Selector selector, Registry registry)
+    private static void WriteSelector(Sink w, Selector selector, Registry registry)
     {
         w.WriteStartObject();
         w.WriteString("select", selector.Selects == Selection.Selects.Edges ? "edges" : "faces");
@@ -372,6 +647,12 @@ public static class GraphFile
                         w.WritePropertyName("count");
                         WriteArgument(w, near.Count, registry);
                         break;
+                    case Selection.MadeByStep made:
+                        // What a node's operation made (D5, F14): the node by reference, as any argument is written.
+                        w.WriteString("step", "made-by");
+                        w.WritePropertyName("node");
+                        WriteArgument(w, made.Node, registry);
+                        break;
                     default:
                         throw new InvalidOperationException($"A selector's step of an unknown kind: {step.GetType().Name}.");
                 }
@@ -389,55 +670,25 @@ public static class GraphFile
         else
         {
             w.WriteStartObject("expect");
-            w.WriteNumber("count", expect.Count);
-            w.WriteStartArray("types");
-            foreach (var type in expect.Types)
-            {
-                w.WriteStringValue(type);
-            }
+            WriteExpectation(w, expect);
+            w.WriteEndObject();
+        }
 
-            w.WriteEndArray();
-            // The shape (its box, and the mean of its vertices, which tells which quarter turn a turned part made), and
-            // either each element or (beyond the most kept one by one) the box round them all (D6): each on a line of its
-            // own, so 256 elements cost 256 lines.
-            if (expect.Shape is { } shape)
+        // Inside a loop's or a function's body, what it selected for each instance, by way (C14, 3 December 2026), in the
+        // map's own order (a pass by its number), so the file is stable; left out where there is none.
+        if (!selector.Cases.IsEmpty)
+        {
+            w.WriteStartObject("cases");
+            foreach (var (way, entry) in selector.Cases.Entries)
             {
-                w.WritePropertyName("shape");
-                w.WriteRawValue(expect.Mean is { } mean ? $"{Compact(shape)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape));
-            }
-
-            if (expect.Elements is { } elements)
-            {
-                w.WriteStartArray("elements");
-                foreach (var e in elements)
+                w.WriteStartObject(way);
+                WriteExpectation(w, entry.Expect);
+                if (entry.AsMade)
                 {
-                    // A line of its own: JSON allows the white space before a value, which the indented writer doesn't add
-                    // before a raw one.
-                    w.WriteRawValue($"\n{new string(' ', 2 * w.CurrentDepth)}{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
-                                    $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]}}");
+                    // Remembered as its instance was made, and not looked at since: said as "Not checked yet".
+                    w.WriteBoolean("as-made", true);
                 }
 
-                w.WriteEndArray();
-            }
-
-            if (expect.Box is { } box)
-            {
-                w.WritePropertyName("box");
-                w.WriteRawValue(Compact(box));
-            }
-
-            if (expect.Pass is { } pass)
-            {
-                // In a loop's body, the pass whose selection this is: the selector is checked at that pass.
-                w.WriteNumber("pass", pass);
-            }
-
-            if (expect is { FrameX: { } x, FrameNormal: { } normal })
-            {
-                // One flat face's frame (D10): both directions, so a face that flips and one that turns in its plane both warn.
-                w.WriteStartObject("frame");
-                WriteNumbers(w, "x", x);
-                WriteNumbers(w, "normal", normal);
                 w.WriteEndObject();
             }
 
@@ -445,6 +696,58 @@ public static class GraphFile
         }
 
         w.WriteEndObject();
+    }
+
+    // What a selector selected (D6), its fields into an object already begun: "expect", or a case's.
+    private static void WriteExpectation(Sink w, Selection.Expectation expect)
+    {
+        w.WriteNumber("count", expect.Count);
+        w.WriteStartArray("types");
+        foreach (var type in expect.Types)
+        {
+            w.WriteStringValue(type);
+        }
+
+        w.WriteEndArray();
+        // The shape (its box, and the mean of its vertices, which tells which quarter turn a turned part made), and
+        // either each element or (beyond the most kept one by one) the box round them all (D6): each on a line of its
+        // own, so 256 elements cost 256 lines.
+        if (expect.Shape is { } shape)
+        {
+            w.WritePropertyName("shape");
+            // {"centre": […], "size": […], "mean": […]}: two levels.
+            w.WriteRawValue(() => expect.Mean is { } mean ? $"{Compact(shape)[..^1]}, \"mean\": {Numbers(mean)}}}" : Compact(shape), 2);
+        }
+
+        if (expect.Elements is { } elements)
+        {
+            w.WriteStartArray("elements");
+            foreach (var e in elements)
+            {
+                // A line of its own: JSON allows the white space before a value, which the indented writer doesn't add
+                // before a raw one.
+                // {"type": …, "at": […], …, "facing": [[…], …]}: three levels.
+                w.WriteRawValue(() => $"\n{new string(' ', 2 * w.CurrentDepth)}{{\"type\": \"{JsonEncodedText.Encode(e.Type)}\", \"at\": {Numbers(e.At)}, \"size\": {Numbers(e.Size)}, " +
+                                      $"\"measure\": {Number(e.Measure)}, \"facing\": [{string.Join(", ", e.Facing.Select(Numbers))}]}}", 3);
+            }
+
+            w.WriteEndArray();
+        }
+
+        if (expect.Box is { } box)
+        {
+            w.WritePropertyName("box");
+            w.WriteRawValue(() => Compact(box), 2);
+        }
+
+        if (expect is { FrameX: { } x, FrameNormal: { } normal })
+        {
+            // One flat face's frame (D10): both directions, so a face that flips and one that turns in its plane both warn.
+            w.WriteStartObject("frame");
+            WriteNumbers(w, "x", x);
+            WriteNumbers(w, "normal", normal);
+            w.WriteEndObject();
+        }
     }
 
     /// <summary>What a selector's steps or expectation say when there are none yet: said, never left out.</summary>
@@ -457,7 +760,7 @@ public static class GraphFile
 
     private static string Number(double x) => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static void WriteNumbers(Utf8JsonWriter w, string name, double[] numbers)
+    private static void WriteNumbers(Sink w, string name, double[] numbers)
     {
         w.WriteStartArray(name);
         foreach (var x in numbers)
@@ -468,7 +771,7 @@ public static class GraphFile
         w.WriteEndArray();
     }
 
-    private static void WriteLiteral(Utf8JsonWriter w, Literal literal)
+    private static void WriteLiteral(Sink w, Literal literal)
     {
         w.WriteStartObject();
         switch (literal.Value)
@@ -490,8 +793,20 @@ public static class GraphFile
                 w.WriteString("text", t.Text);
                 break;
             case ChoiceValue c:
-                // By its key, never the words shown, so rewording a label changes no file (D15).
+                // By its key, never the words shown, so rewording a label changes no file (D15); a Choice node's with the
+                // options it offers, so what it drives can be checked against them.
                 w.WriteString("choice", c.Choice);
+                if (c.Of is { } of)
+                {
+                    w.WriteStartArray("of");
+                    foreach (var option in of)
+                    {
+                        w.WriteStringValue(option);
+                    }
+
+                    w.WriteEndArray();
+                }
+
                 break;
             case PlaneValue { Key: { } plane }:
                 // A standard plane, by its key (D10): any other plane is a result, or a call that makes one.
@@ -508,9 +823,65 @@ public static class GraphFile
                 w.WriteNumberValue(v.Y);
                 w.WriteEndArray();
                 break;
+            case ListValue { Items: var items } when items.All(i => i is VectorValue):
+                // A spline's control points, where the maker drew them: each a sketch's point, [x, y], in order (C20).
+                w.WriteStartArray("points");
+                foreach (var p in items.Cast<VectorValue>())
+                {
+                    w.WriteStartArray();
+                    w.WriteNumberValue(p.X);
+                    w.WriteNumberValue(p.Y);
+                    w.WriteEndArray();
+                }
+
+                w.WriteEndArray();
+                break;
+            case FileValue file:
+                WriteFile(w, file);
+                break;
             default:
                 // Shapes, selections and errors are results, which are recalculated, never saved (C13).
                 throw new InvalidOperationException($"A {literal.Value.Kind} can't be written as a literal; only results hold them.");
+        }
+
+        w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// A file brought in (D19 of docs/format-4.md, as built): its name, hash and size, and where it is, or its content:
+    /// <code>{"file": {"name": "motor.step", "path": "parts/motor.step", "hash": "sha256:…", "size": 48213}}</code>
+    /// <code>{"file": {"name": "logo.svg", "hash": "sha256:…", "size": 812, "text": ["&lt;svg …&gt;\n", "…"]}}</code>
+    /// Text (UTF-8 with no control characters but tabs and line ends) is kept a line a string, each with its own line ending,
+    /// so the document stays readable and a change to the file diffs line by line; anything else as base64, 76 characters
+    /// a string. What was read from a path is never written: the path is what the document holds.
+    /// </summary>
+    private static void WriteFile(Sink w, FileValue file)
+    {
+        w.WriteStartObject("file");
+        w.WriteString("name", file.Name);
+        if (file.Path is { } path)
+        {
+            w.WriteString("path", path);
+        }
+
+        w.WriteString("hash", file.Hash);
+        w.WriteNumber("size", file.Size);
+        if (file.Embedded is { } bytes && !w.Counting)
+        {
+            // Only counting depth (every edit's check): the content is one level of strings, counted as the array alone.
+            var text = Imports.ImportFiles.IsText(bytes.Span);
+            w.WriteStartArray(text ? "text" : "base64");
+            foreach (var line in text ? Imports.ImportFiles.Lines(bytes.Span) : Imports.ImportFiles.Base64Lines(bytes.Span))
+            {
+                w.WriteStringValue(line);
+            }
+
+            w.WriteEndArray();
+        }
+        else if (file.Embedded is not null)
+        {
+            w.WriteStartArray("text");
+            w.WriteEndArray();
         }
 
         w.WriteEndObject();
@@ -558,6 +929,28 @@ public static class GraphFile
         }
     }
 
+    // Whether JSON nests more deeply than a file may (MaxDepth): read token by token, which takes no stack however deep it
+    // goes. JSON that is invalid before it gets so deep isn't.
+    private static bool Deeper(ReadOnlySpan<byte> utf8)
+    {
+        var reader = new Utf8JsonReader(utf8, new JsonReaderOptions { MaxDepth = int.MaxValue });
+        try
+        {
+            while (reader.Read())
+            {
+                if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray && reader.CurrentDepth >= MaxDepth)
+                {
+                    return true;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return false;
+    }
+
     // A UTF-8 byte-order mark, which some editors (Notepad, older Visual Studio) put at the start of a file they save.
     private static ReadOnlySpan<byte> ByteOrderMark => [0xEF, 0xBB, 0xBF];
 
@@ -573,7 +966,16 @@ public static class GraphFile
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(utf8);
+            document = JsonDocument.Parse(utf8, ReaderOptions);
+        }
+        catch (JsonException) when (Deeper(utf8.Span))
+        {
+            throw new GraphFileException(
+                $"This file is nested more deeply than Swarf opens: expressions, selectors and blocks inside each other may go {MaxDepth} levels " +
+                "into a Swarf file, and this one goes further.")
+            {
+                IsLimit = true,
+            };
         }
         catch (JsonException e)
         {
@@ -609,18 +1011,18 @@ public static class GraphFile
             if (!root.TryGetProperty("draft", out _))
             {
                 throw new GraphFileException(
-                    $"This file is in format {Version} as released, newer than this development build of Swarf reads (draft {Draft}). Update Swarf to open it.");
+                    $"This file is in format {Version} as released, newer than this Swarf reads (draft {Draft}). Update Swarf to open it.");
             }
 
             var draft = Int(root, "draft", "the file");
             if (draft != Draft)
             {
                 throw new GraphFileException(
-                    $"This file was made by a development build of Swarf (format {Version}, draft {draft}); this build reads draft {Draft} only. " +
-                    "Open it in the build that made it.");
+                    $"This file was saved by another version of Swarf (format {Version}, draft {draft}); this one reads draft {Draft} only. " +
+                    "Open it in the version that saved it.");
             }
 
-            Fields(root, "the file", "format", "version", "draft", "settings", "nodes", "functions");
+            Fields(root, "the file", "format", "version", "draft", "settings", "tables", "nodes", "functions");
             var graph = Graph(root);
             // What the file says, checked as a graph: by the same checks every save makes (GraphCheck).
             GraphCheck.Check(graph, registry);
@@ -632,7 +1034,12 @@ public static class GraphFile
     /// What the fields mean (operations, parameters, choices) is <see cref="GraphCheck"/>'s.</summary>
     private static Graph Graph(JsonElement root)
     {
-        var read = root.TryGetProperty("settings", out var settings) ? Settings(settings) : Values.Settings.Default;
+        // Never left to a default (D16, D18): a file without its settings would export as whatever this Swarf's defaults
+        // are, which a later one may change.
+        var read = root.TryGetProperty("settings", out var settings)
+            ? Settings(settings)
+            : throw new GraphFileException("the file: \"settings\" is missing: a document says its length unit and what its exports are made to.");
+        var tables = root.TryGetProperty("tables", out var t) ? Tables(t, "the file's tables") : [];
 
         var functions = new List<Function>();
         if (root.TryGetProperty("functions", out _))
@@ -649,12 +1056,13 @@ public static class GraphFile
             }
         }
 
-        return new Graph(Nodes(root, "the file", "")) { Functions = functions.ToSchematiqList(), Settings = read };
+        return new Graph(Nodes(root, "the file", "")) { Functions = functions.ToSchematiqList(), Settings = read, Tables = tables.ToSchematiqList() };
     }
 
     /// <summary>
-    /// The document's settings (D16): none yet. Each later setting is read here, by name, and anything else is refused,
-    /// so a file holding a setting this Swarf doesn't have never opens as if it hadn't.
+    /// The document's settings (D16): its units (D8) and what its exports are made to (D18), both required. Each is read
+    /// here, by name, and anything else is refused, so a file holding a setting this Swarf doesn't have never opens as if
+    /// it hadn't.
     /// </summary>
     private static Settings Settings(JsonElement settings)
     {
@@ -663,24 +1071,132 @@ public static class GraphFile
             throw new GraphFileException("the file: \"settings\" must be an object.");
         }
 
-        Fields(settings, "settings", "units");
-        var read = Values.Settings.Default;
-        if (settings.TryGetProperty("units", out var units))
-        {
-            // The document's length unit (D8): what a bare number typed into a length means, and what lengths are shown in.
-            if (units.ValueKind != JsonValueKind.Object)
-            {
-                throw new GraphFileException("settings: \"units\" must be an object.");
-            }
+        Fields(settings, "settings", "units", "export", "print");
+        // The document's length unit (D8): what a bare number typed into a length means, and what lengths are shown in.
+        var units = Property(settings, "units", "settings", JsonValueKind.Object);
+        Fields(units, "settings, units", "length");
+        var key = String(units, "length", "settings, units");
+        var length = Values.NumberUnit.DocumentLengths.FirstOrDefault(u => u.Key == key) ?? throw new GraphFileException(
+            $"settings, units: a document's length unit is {string.Join(" or ", Values.NumberUnit.DocumentLengths.Select(u => u.Key))}, not \"{key}\".");
 
-            Fields(units, "settings, units", "length");
-            var key = String(units, "length", "settings, units");
-            var length = Values.NumberUnit.DocumentLengths.FirstOrDefault(u => u.Key == key) ?? throw new GraphFileException(
-                $"settings, units: a document's length unit is {string.Join(" or ", Values.NumberUnit.DocumentLengths.Select(u => u.Key))}, not \"{key}\".");
-            read = new Settings(length);
+        // What an export is made to (D18): a tolerance and an angle, each a number with its unit.
+        var export = Property(settings, "export", "settings", JsonValueKind.Object);
+        Fields(export, "settings, export", "tolerance", "angle");
+        Literal Setting(string name)
+        {
+            var here = $"settings, export, \"{name}\"";
+            var value = Argument(Property(export, name, "settings, export", JsonValueKind.Object), here);
+            return value is Literal literal && ExportSettings.Unreadable(name, literal) is null
+                ? literal
+                : throw new GraphFileException($"{here}: {(value is Literal l ? ExportSettings.Unreadable(name, l) : "it is a number written in, with its unit")}.");
         }
 
-        return read;
+        // Which way up the part prints (draft 27): absent, as drawn. Both fields are required where it is given.
+        var print = PrintSettings.AsDrawn;
+        if (settings.TryGetProperty("print", out var given))
+        {
+            if (given.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException("settings, print: it must be an object.");
+            }
+
+            Fields(given, "settings, print", "face", "seen", "turn-exports");
+            var face = Selector(Property(given, "face", "settings, print", JsonValueKind.Object), "settings, print, the face on the bed");
+            if (face.Selects != Selection.Selects.Faces || face.Of is not NodeReference)
+            {
+                throw new GraphFileException("settings, print, the face on the bed: it is a selector of faces of a node.");
+            }
+
+            if (!given.TryGetProperty("turn-exports", out var turn) || turn.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                throw new GraphFileException("settings, print: \"turn-exports\" is missing, or isn't true or false.");
+            }
+
+            var seen = Property(given, "seen", "settings, print", JsonValueKind.Array).EnumerateArray().Select(x => Number(x, "settings, print, seen")).ToArray();
+            if (seen.Length != 7)
+            {
+                throw new GraphFileException("settings, print: \"seen\" is seven numbers, the part as seen from the face when chosen.");
+            }
+
+            print = new PrintSettings { Face = face, Seen = seen, TurnExports = turn.GetBoolean() };
+        }
+
+        return new Settings(length) { Export = new ExportSettings(Setting("tolerance"), Setting("angle")), Print = print };
+    }
+
+    /// <summary>
+    /// Tables (D18): kinds Swarf knows, each row with a key a maker can choose by, every column of its kind as a number of
+    /// the column's kind, more than nothing, and where it comes from. Anything else is refused, naming it.
+    /// </summary>
+    private static List<Table> Tables(JsonElement e, string where)
+    {
+        if (e.ValueKind != JsonValueKind.Object)
+        {
+            throw new GraphFileException($"{where}: tables are an object, each kind by its key, such as \"screws\".");
+        }
+
+        var tables = new List<Table>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var t in e.EnumerateObject())
+        {
+            if (!seen.Add(t.Name))
+            {
+                throw new GraphFileException($"{where}: the table \"{t.Name}\" is given twice.");
+            }
+
+            var kind = TableKind.Find(t.Name) ?? throw new GraphFileException(
+                $"{where}: unknown table \"{t.Name}\" (Swarf's tables are {string.Join(", ", TableKind.All.Select(k => k.Key))}).");
+            if (t.Value.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{where}, \"{t.Name}\": a table is an object, each row by its key.");
+            }
+
+            var rows = new List<TableRow>();
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var r in t.Value.EnumerateObject())
+            {
+                var here = $"{where}, \"{t.Name}\", row \"{r.Name}\"";
+                if (TableKind.KeyProblem(r.Name) is { } problem)
+                {
+                    throw new GraphFileException($"{where}, \"{t.Name}\": {problem}.");
+                }
+
+                if (!keys.Add(r.Name))
+                {
+                    throw new GraphFileException($"{here}: given twice.");
+                }
+
+                if (r.Value.ValueKind != JsonValueKind.Object)
+                {
+                    throw new GraphFileException($"{here}: a row is an object, each column by its key, and its \"source\".");
+                }
+
+                Fields(r.Value, here, [.. kind.Columns.Select(c => c.Key), "source"]);
+                var values = new Dictionary<string, Literal>(StringComparer.Ordinal);
+                foreach (var column in kind.Columns)
+                {
+                    var at = $"{here}, \"{column.Key}\"";
+                    var value = Argument(Property(r.Value, column.Key, here, JsonValueKind.Object), at);
+                    if (value is not Literal { Value: NumberValue n } literal || n.Dimension != column.Dimension || !(n.Number > 0))
+                    {
+                        throw new GraphFileException($"{at}: it is {Parameter.Describe(column.Dimension)} more than nothing, written in with its unit.");
+                    }
+
+                    if (column.Dimension == Dimension.Angle && n.Number >= 180)
+                    {
+                        throw new GraphFileException($"{at}: an angle less than 180°.");
+                    }
+
+                    values[column.Key] = literal;
+                }
+
+                rows.Add(new TableRow(r.Name, values, String(r.Value, "source", here)));
+            }
+
+            tables.Add(new Table(kind, rows.ToSchematiqList()));
+        }
+
+        return [.. tables.OrderBy(t => TableKind.All.ToList().IndexOf(t.Kind))];
     }
 
     private static ISchematiqList<FunctionInput> Inputs(JsonElement f, string where)
@@ -725,7 +1241,7 @@ public static class GraphFile
         {
             n++;
             var here = prefix + Places.Node(OptionalString(r, "name", prefix + Places.Node(null, n)), n);
-            Fields(r, here, "id", "name", "parameter", "assistant", "operation", "version", "arguments", "blocks");
+            Fields(r, here, "id", "name", "parameter", "assistant", "suppressed", "copy", "operation", "version", "arguments", "blocks");
             var id = String(r, "id", here);
             var name = OptionalString(r, "name", here);
             var parameter = false;
@@ -742,6 +1258,11 @@ public static class GraphFile
             }
 
             var byAssistant = r.TryGetProperty("assistant", out _) && Boolean(r, "assistant", here);
+            var suppressed = r.TryGetProperty("suppressed", out _) && Boolean(r, "suppressed", here);
+            // What it is a copy of, by id: a node that has gone is read as it is, and the mark then lapses (PartAgain).
+            var copy = OptionalString(r, "copy", here) is { } of
+                ? !string.IsNullOrWhiteSpace(of) ? new NodeId(of) : throw new GraphFileException($"{here}: \"copy\" must name the node it is a copy of, by its id; it names none.")
+                : (NodeId?)null;
             var operation = String(r, "operation", here);
             var version = r.TryGetProperty("version", out _) ? Int(r, "version", here) : 1;
             var arguments = Arguments(r, here);
@@ -761,7 +1282,7 @@ public static class GraphFile
 
             nodes.Add(new Node(new NodeId(id), name, operation, version, arguments)
             {
-                Blocks = blocks.ToSchematiqList(), IsParameter = parameter, ByAssistant = byAssistant,
+                Blocks = blocks.ToSchematiqList(), IsParameter = parameter, ByAssistant = byAssistant, Suppressed = suppressed, CopyOf = copy,
             });
         }
 
@@ -822,6 +1343,25 @@ public static class GraphFile
             return new PathReference(root, steps.ToSchematiqList());
         }
 
+        if (e.TryGetProperty("list", out var many))
+        {
+            // Several references in order (C20): a pattern's or an offset's geometry. What each may be is the check's.
+            Fields(e, where, "list");
+            if (many.ValueKind != JsonValueKind.Array)
+            {
+                throw new GraphFileException($"{where}: \"list\" must be an array of arguments.");
+            }
+
+            var items = new List<Argument>();
+            var k = 0;
+            foreach (var item in many.EnumerateArray())
+            {
+                items.Add(Argument(item, $"{where}, item {k++}"));
+            }
+
+            return new ArgumentList(items.ToSchematiqList());
+        }
+
         if (e.TryGetProperty("loop", out _))
         {
             Fields(e, where, "loop");
@@ -836,13 +1376,19 @@ public static class GraphFile
 
         if (e.TryGetProperty("sketch", out _))
         {
-            // A part of the sketch's own frame (D11): only its origin so far. Its X and Y axes would be "x" and "y", and
-            // aren't in this version's files, so they are refused as anything unknown is.
+            // A part of the sketch's own frame (D11, D10): its origin, its vertical (its plane's Y) or its horizontal (X).
+            // Where each may go is the check's (GraphCheck): the origin in a sketch's geometry, constraints and
+            // dimensions, the axes in an axis of an operation that takes a sketch.
             Fields(e, where, "sketch");
             var part = String(e, "sketch", where);
-            return part == SketchFrame.OriginName
-                ? SketchFrame.Origin
-                : throw new GraphFileException($"{where}: \"sketch\" names a part of the sketch's own frame, and the only one is \"{SketchFrame.OriginName}\", not \"{part}\".");
+            return part switch
+            {
+                SketchFrame.OriginName => SketchFrame.Origin,
+                SketchFrame.VerticalName => SketchFrame.Vertical,
+                SketchFrame.HorizontalName => SketchFrame.Horizontal,
+                _ => throw new GraphFileException($"{where}: \"sketch\" names a part of the sketch's own frame: \"{SketchFrame.OriginName}\", " +
+                                                  $"\"{SketchFrame.VerticalName}\" (its vertical) or \"{SketchFrame.HorizontalName}\" (its horizontal), not \"{part}\"."),
+            };
         }
 
         if (e.TryGetProperty("node", out _))
@@ -897,6 +1443,12 @@ public static class GraphFile
             return Literal.Number(Number(number, where), unit);
         }
 
+        if (e.TryGetProperty("file", out var file))
+        {
+            Fields(e, where, "file");
+            return new Literal(ReadFile(file, $"{where}, its file"));
+        }
+
         if (e.TryGetProperty("boolean", out _))
         {
             Fields(e, where, "boolean");
@@ -911,8 +1463,20 @@ public static class GraphFile
 
         if (e.TryGetProperty("choice", out _))
         {
-            Fields(e, where, "choice");
-            return new Literal(new ChoiceValue(String(e, "choice", where)));
+            // A choice by its key (D15); a Choice node's with the options it offers, "of", which GraphCheck holds to that node.
+            Fields(e, where, "choice", "of");
+            var choice = new ChoiceValue(String(e, "choice", where));
+            if (e.TryGetProperty("of", out var of))
+            {
+                choice = choice with
+                {
+                    Of = of.ValueKind == JsonValueKind.Array
+                        ? [.. of.EnumerateArray().Select(o => o.ValueKind == JsonValueKind.String ? o.GetString()! : throw new GraphFileException($"{where}: an option is text, its key."))]
+                        : throw new GraphFileException($"{where}: \"of\" is a list of the options' keys."),
+                };
+            }
+
+            return new Literal(choice);
         }
 
         if (e.TryGetProperty("plane", out _))
@@ -942,6 +1506,27 @@ public static class GraphFile
                 : throw new GraphFileException($"{where}: a point is two numbers, [x, y], in millimetres on the sketch's plane.");
         }
 
+        if (e.TryGetProperty("points", out var points))
+        {
+            // A spline's control points, where the maker drew them: each a sketch's point, [x, y] (C20).
+            Fields(e, where, "points");
+            if (points.ValueKind != JsonValueKind.Array)
+            {
+                throw new GraphFileException($"{where}: \"points\" is a list of points, each [x, y], in millimetres on the sketch's plane.");
+            }
+
+            var list = new List<Value>();
+            foreach (var each in points.EnumerateArray())
+            {
+                var xy = each.ValueKind == JsonValueKind.Array ? each.EnumerateArray().Select(c => Number(c, where)).ToArray() : [];
+                list.Add(xy.Length == 2
+                    ? new VectorValue(xy[0], xy[1], 0)
+                    : throw new GraphFileException($"{where}: each of \"points\" is two numbers, [x, y], in millimetres on the sketch's plane."));
+            }
+
+            return new Literal(new ListValue(list.ToSchematiqList()));
+        }
+
         if (e.TryGetProperty("vector", out _))
         {
             // Format 4 has no vector written in as one value (D9): each of its three numbers is an argument of its own.
@@ -959,7 +1544,7 @@ public static class GraphFile
     /// </summary>
     private static Selector Selector(JsonElement e, string where)
     {
-        Fields(e, where, "select", "of", "steps", "expect");
+        Fields(e, where, "select", "of", "steps", "expect", "cases");
         var selects = String(e, "select", where) switch
         {
             "edges" => Selection.Selects.Edges,
@@ -1009,7 +1594,45 @@ public static class GraphFile
             throw new GraphFileException($"{where}: a selector's \"expect\" is an object (what it selected when made), or \"unset\".");
         }
 
-        return new Selector(selects, of, steps, expect);
+        // Inside a loop's or a function's body, what it selected for each instance, by way (C14, 3 December 2026). Whether
+        // each way leads where the selector is written is the graph's check (GraphCheck), once the whole graph is read.
+        var cases = Selection.CaseMap.Empty;
+        if (e.TryGetProperty("cases", out var casesElement))
+        {
+            if (casesElement.ValueKind != JsonValueKind.Object)
+            {
+                throw new GraphFileException($"{where}: a selector's \"cases\" is an object: what it selected for each pass and call, by way.");
+            }
+
+            var entries = new List<KeyValuePair<string, Selection.CaseEntry>>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in casesElement.EnumerateObject())
+            {
+                var at = $"{where}, what it selected for \"{entry.Name}\"";
+                if (!seen.Add(entry.Name))
+                {
+                    throw new GraphFileException($"{at}: the way is given twice.");
+                }
+
+                if (entry.Value.ValueKind != JsonValueKind.Object)
+                {
+                    throw new GraphFileException($"{at}: each case is an object, what it selected there; an instance with none is left out, never \"unset\".");
+                }
+
+                var asMade = entry.Value.TryGetProperty("as-made", out var made) &&
+                             (made.ValueKind == JsonValueKind.True ? true : throw new GraphFileException($"{at}: \"as-made\" is true, or left out."));
+                entries.Add(new(entry.Name, new Selection.CaseEntry(Expect(entry.Value, at, aCase: true), asMade)));
+            }
+
+            if (entries.Count == 0)
+            {
+                throw new GraphFileException($"{where}: \"cases\" is empty: it is left out where there are none.");
+            }
+
+            cases = Selection.CaseMap.Of(entries);
+        }
+
+        return new Selector(selects, of, steps, expect, cases);
     }
 
     private static Selection.SelectorSteps Steps(JsonElement list, string where)
@@ -1098,6 +1721,10 @@ public static class GraphFile
                     break;
                 }
 
+                case "made-by":
+                    Fields(step, here, "step", "node");
+                    steps.Add(new Selection.MadeByStep(Argument(Property(step, "node", here, JsonValueKind.Object), $"{here}, its node")));
+                    break;
                 case "numbered":
                     Fields(step, here, "step", "numbers");
                     numbers = [.. Property(step, "numbers", here, JsonValueKind.Array).EnumerateArray().Select(x =>
@@ -1118,9 +1745,17 @@ public static class GraphFile
         return numbers is not null ? Selection.SelectorSteps.Numbered(numbers) : Selection.SelectorSteps.Of(steps);
     }
 
-    private static Selection.Expectation Expect(JsonElement e, string where)
+    private static Selection.Expectation Expect(JsonElement e, string where, bool aCase = false)
     {
-        Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "pass");
+        if (aCase)
+        {
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame", "as-made");
+        }
+        else
+        {
+            Fields(e, where, "count", "types", "shape", "elements", "box", "frame");
+        }
+
         var types = Property(e, "types", where, JsonValueKind.Array).EnumerateArray()
             .Select(t => t.ValueKind == JsonValueKind.String ? t.GetString()! : throw new GraphFileException($"{where}: a type is a geometry type's name.")).ToArray();
         // Each element, or (for more than the most kept one by one) the box round them all: one or the other, never both
@@ -1139,7 +1774,6 @@ public static class GraphFile
             Mean = Three(Property(e, "shape", where, JsonValueKind.Object), "mean", $"{where}, its shape"),
             Elements = hasElements ? Elements(e, where) : null,
             Box = hasBox ? Extent(Property(e, "box", where, JsonValueKind.Object), $"{where}, its box") : null,
-            Pass = e.TryGetProperty("pass", out _) ? Int(e, "pass", where) : null,
         };
         if (!e.TryGetProperty("frame", out var frame))
         {
@@ -1220,6 +1854,106 @@ public static class GraphFile
             n++;
             yield return e.ValueKind == JsonValueKind.Object ? e : throw new GraphFileException($"{where}: {what} {n} in \"{name}\" must be an object.");
         }
+    }
+
+    /// <summary>
+    /// A file brought in (D19; <see cref="WriteFile"/>): by path, or with its content as text lines or base64 lines,
+    /// exactly one. Its content is checked against its size and hash, so a document whose content was edited by hand (or
+    /// cut short) is refused, saying so, never imported as something other than it says.
+    /// </summary>
+    private static FileValue ReadFile(JsonElement e, string where)
+    {
+        if (e.ValueKind != JsonValueKind.Object)
+        {
+            throw new GraphFileException($"{where}: \"file\" must be an object: its name, hash and size, and its path or its content.");
+        }
+
+        Fields(e, where, "name", "path", "hash", "size", "text", "base64");
+        var name = String(e, "name", where);
+        if (name.Length == 0 || name.Contains('/') || name.Contains('\\'))
+        {
+            throw new GraphFileException($"{where}: a file's \"name\" is its own name, with no folder (\"motor.step\"), not \"{name}\".");
+        }
+
+        var hash = String(e, "hash", where);
+        if (!Imports.ImportFiles.IsHash(hash))
+        {
+            throw new GraphFileException($"{where}: \"hash\" is \"sha256:\" and 64 lower-case hexadecimal digits, not \"{hash}\".");
+        }
+
+        var size = Property(e, "size", where, JsonValueKind.Number).TryGetInt64(out var s) && s >= 0
+            ? s : throw new GraphFileException($"{where}: \"size\" is the file's size in bytes, a whole number.");
+        var forms = new[] { "path", "text", "base64" }.Where(f => e.TryGetProperty(f, out _)).ToList();
+        if (forms.Count != 1)
+        {
+            throw new GraphFileException($"{where}: a file is kept by its \"path\", or holds its content as \"text\" or \"base64\": exactly one of the three, not {(forms.Count == 0 ? "none" : string.Join(" and ", forms))}.");
+        }
+
+        if (forms[0] == "path")
+        {
+            var path = String(e, "path", where);
+            return path.Length == 0 || path.Contains('\0')
+                ? throw new GraphFileException($"{where}: \"path\" is where the file is, relative to the document or from the root.")
+                : new FileValue(name, hash, size) { Path = path };
+        }
+
+        // No larger than a document keeps (D19): a file holding more is refused, however it came to.
+        if (size > Imports.ImportFiles.MaxEmbedded)
+        {
+            throw new GraphFileException($"{where}: {name} is {FileValue.Bytes(size)}, larger than the {FileValue.Bytes(Imports.ImportFiles.MaxEmbedded)} a document keeps in itself. Keep it by path beside the document instead.");
+        }
+
+        // Its text's length, counted as it is read, refused past what its largest content could take before anything more is
+        // decoded: a document whose content is longer than it may be is refused whatever its size says.
+        var most = forms[0] == "text" ? Imports.ImportFiles.MaxEmbedded : (Imports.ImportFiles.MaxEmbedded * 4 / 3) + 4;
+        var lines = new List<string>();
+        long length = 0;
+        foreach (var l in Property(e, forms[0], where, JsonValueKind.Array).EnumerateArray())
+        {
+            if (l.ValueKind != JsonValueKind.String)
+            {
+                throw new GraphFileException($"{where}: \"{forms[0]}\" is a list of strings.");
+            }
+
+            var line = l.GetString()!;
+            length += line.Length;
+            if (length > most)
+            {
+                throw new GraphFileException($"{where}: {name} holds more than the {FileValue.Bytes(Imports.ImportFiles.MaxEmbedded)} a document keeps in itself. Keep it by path beside the document instead.");
+            }
+
+            lines.Add(line);
+        }
+
+        byte[] bytes;
+        if (forms[0] == "text")
+        {
+            bytes = new UTF8Encoding(false).GetBytes(string.Concat(lines));
+        }
+        else
+        {
+            try
+            {
+                bytes = Convert.FromBase64String(string.Concat(lines));
+            }
+            catch (FormatException)
+            {
+                throw new GraphFileException($"{where}: \"base64\" isn't base64.");
+            }
+        }
+
+        if (bytes.LongLength != size)
+        {
+            throw new GraphFileException($"{where}: the content of {name} is {bytes.LongLength} bytes, where the document says {size}: it has been changed by hand, or cut short. " +
+                                         "Import the file again.");
+        }
+
+        if (Imports.ImportFiles.Hash(bytes) != hash)
+        {
+            throw new GraphFileException($"{where}: the content of {name} is the size it says, but its hash isn't the one it says: it has been changed by hand. Import the file again.");
+        }
+
+        return new FileValue(name, hash, size) { Embedded = bytes };
     }
 
     private static NumberUnit ParseUnit(string unit, string where) =>

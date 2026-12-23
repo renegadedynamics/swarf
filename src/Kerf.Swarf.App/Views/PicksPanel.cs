@@ -34,7 +34,8 @@ public sealed class PicksPanel : UserControl
         }.Token(Border.BackgroundProperty, Tokens.Background).Token(Border.BorderBrushProperty, Tokens.Border);
         store.Changed += (before, after) =>
         {
-            if (!ReferenceEquals(before.Picked, after.Picked) || before.Selected != after.Selected || !ReferenceEquals(before.Results, after.Results))
+            if (!ReferenceEquals(before.Picked, after.Picked) || before.Selected != after.Selected || !ReferenceEquals(before.Results, after.Results) ||
+                (before.Choosing is null) != (after.Choosing is null))
             {
                 Update();
             }
@@ -50,6 +51,44 @@ public sealed class PicksPanel : UserControl
         public bool OneFlatFace =>
             Of == Selects.Faces && Part is Kerf.Modeling.Part solid && Numbers is [var n] && solid.Faces() is var faces && n >= 0 && n < faces.Count &&
             Core.Operations.Planes.FrameOf(faces[n]) is not null;
+    }
+
+    /// <summary>Two faces picked on two solids, in the order picked: the face of the part to move, then the face it goes
+    /// against (a placement's, <see cref="PickActions.ForPair"/>).</summary>
+    public sealed record Pair(Picks Placed, Picks Against);
+
+    /// <summary>
+    /// The picks as a placement's two faces, or why they can't be (faces on more than two solids, or more than one face
+    /// on either); null for both where the picks are on one solid or sketch (<see cref="Read"/>'s), or are none.
+    /// </summary>
+    public static (Pair? Pair, string? Problem) ReadPair(AppState s)
+    {
+        var items = s.Picked.Select(p => p.Item).Distinct().ToList();
+        if (items.Count < 2)
+        {
+            return (null, null);
+        }
+
+        if (s.Picked.Any(p => p.Kind != ElementKind.Face))
+        {
+            return (null, "Picks on two parts place one against the other by a face of each: pick only faces.");
+        }
+
+        if (items.Count > 2 || s.Picked.Count > 2)
+        {
+            return (null, $"{s.Picked.Count} faces are picked on {items.Count} parts: a part is placed by two, one on the part to move, then " +
+                          "Shift+click one on the part it goes against.");
+        }
+
+        // In the order picked, where the view kept it; a set from elsewhere (an assistant's) by its own order.
+        var order = PickList.Ordered(s.Picked) ?? [.. s.Picked];
+        Picks? One(ElementRef pick) =>
+            s.Graph.Find(new NodeId(pick.Item)) is not null && Shown.ShapeOf(s.ResultOf(new NodeId(pick.Item))) is Part solid
+                ? new Picks(new NodeId(pick.Item), solid, Selects.Faces, [pick.Index])
+                : null;
+        return One(order[0]) is { } placed && One(order[1]) is { } against
+            ? (new Pair(placed, against), null)
+            : (null, "A part is placed against another by a face of each solid: one of the picks isn't on a solid in the graph.");
     }
 
     /// <summary>The picks as a selection, or why they can't be one.</summary>
@@ -83,8 +122,9 @@ public sealed class PicksPanel : UserControl
     private void Update()
     {
         var s = _store.State;
-        IsVisible = s.Picked.Count > 0;
-        if (ReferenceEquals(_shownFor, s.Picked) && _panel.Children.Count > 0)
+        // While the view chooses for a selector, the picks are that selector's, and its bar above the view shows them.
+        IsVisible = s.Picked.Count > 0 && s.Choosing is null;
+        if (!IsVisible || (ReferenceEquals(_shownFor, s.Picked) && _panel.Children.Count > 0))
         {
             return;
         }
@@ -92,8 +132,25 @@ public sealed class PicksPanel : UserControl
         _shownFor = s.Picked;
         _panel.Children.Clear();
         var (picks, problem) = Read(s);
+        if (picks is null && ReadPair(s) is { Pair: { } pair })
+        {
+            // Two faces on two parts: what places one against the other, from the one place it is declared (PickActions).
+            var (placed, against) = (Tree.Label(s.Graph, pair.Placed.Source), Tree.Label(s.Graph, pair.Against.Source));
+            _panel.Children.Add(Ui.Text($"A face on {placed}, then a face on {against}", Tokens.TextBody, weight: FontWeight.SemiBold));
+            _panel.Children.Add(Wrapped($"{placed}, picked first, is the part that moves: put on the face, flush beside it, or with their axes in line.", Tokens.Muted));
+            var placing = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
+            foreach (var action in PickActions.ForPair(_store, pair))
+            {
+                placing.Children.Add(Action(action, Say));
+            }
+
+            _panel.Children.Add(placing);
+            return;
+        }
+
         if (picks is null)
         {
+            problem ??= ReadPair(s).Problem;
             if (problem is not null)
             {
                 _panel.Children.Add(Wrapped(problem, Tokens.Muted));
@@ -110,7 +167,7 @@ public sealed class PicksPanel : UserControl
         var actions = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, LineSpacing = Tokens.SpaceXs };
         _panel.Children.Add(actions);
         var version = ++_version;
-        _ = Suggest(picks, choices, actions, version);
+        Ui.Observe(Suggest(picks, choices, actions, version));
     }
 
     /// <summary>Works out the suggestions off the UI thread (the search applies selectors to the solid), then shows
@@ -120,10 +177,14 @@ public sealed class PicksPanel : UserControl
         IReadOnlyList<SelectorSteps> found;
         try
         {
-            found = await Task.Run(() => SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers));
+            var state = _store.State;
+            found = await Task.Run(() => Suggested(state, picks, 5));
         }
-        catch (Exception e) when (e is SelectorException or ArgumentException or InvalidOperationException)
+        catch (Exception e) when (Core.KerfFaults.Catches(e, asWas: e is SelectorException or ArgumentException or InvalidOperationException, out var threw))
         {
+            // Kerf refusing the search offers no rule, the picks still offered by number; a bug in Kerf is said as Kerf's
+            // (C10), never passed over as no rule.
+            Core.KerfFaults.Caught(e, threw, "a search for selectors for the picks");
             found = [];
         }
 
@@ -131,6 +192,15 @@ public sealed class PicksPanel : UserControl
         {
             if (version != _version)
             {
+                return;
+            }
+
+            // The picked solid taken out of the model while its rules were being found (deleted, say): what the panel shows
+            // is worked out afresh from the state as it is, which says so, never offered against a node that has gone.
+            if (_store.State.Graph.Find(picks.Source) is null)
+            {
+                _shownFor = null;
+                Update();
                 return;
             }
 
@@ -154,7 +224,7 @@ public sealed class PicksPanel : UserControl
         {
             var radio = new RadioButton
             {
-                Content = Selectors.Describe(option, picks.Of), GroupName = $"picks{_version}", IsChecked = option == chosen,
+                Content = Selectors.Describe(option.Bound(new NodeReference(picks.Source)), picks.Of, _store.State.Graph), GroupName = $"picks{_version}", IsChecked = option == chosen,
                 FontSize = Tokens.TextBody, Name = $"Suggestion{buttons.Count + 1}",
             };
             ToolTip.SetTip(radio, option.CSharp("shape", picks.Of, _ => "…")); // the C# it writes: a pick's steps are all written in
@@ -169,86 +239,37 @@ public sealed class PicksPanel : UserControl
             choices.Children.Add(radio);
         }
 
-        var registry = _store.Registry;
         // What the chosen rule selects of the picked shape now: what the new selector remembers (D6), so it is never made
         // without it.
         Expectation? Selected() => Selectors.Picked(picks.Part, picks.Of, chosen);
-        void Add(string operation) =>
-            _store.Dispatch(s => Commands.AddForSelection(s, registry, operation, picks.Of, chosen, Selected(), picks.Source));
-
-        // A sketch's edges can't be filleted or chamfered as a solid's are (Round corners rounds a sketch).
-        if (picks.Of == Selects.Edges && picks.Part is not Sketch)
+        // What can be done with them, from the one place it is declared (PickActions), with the rule chosen above.
+        foreach (var action in PickActions.For(_store, picks, () => (chosen, Selected()), ClickedAt?.Invoke(picks), HoleMade))
         {
-            actions.Children.Add(Action("Fillet", "squircle", () => Add("op.fillet")));
-            actions.Children.Add(Action("Chamfer", "diamond", () => Add("op.chamfer")));
+            actions.Children.Add(Action(action, Say));
         }
-
-        if (picks.Of == Selects.Edges)
-        {
-            // A path to sweep a sketch along, which the new node then asks for (a solid's or a sketch's edges alike).
-            actions.Children.Add(Action("Sweep along", "route", () => Add("op.sweep")));
-        }
-        else if (picks.Of == Selects.Faces)
-        {
-            actions.Children.Add(Action("Extrude", "arrow-up-from-line", () => Add("op.extrude")));
-            actions.Children.Add(Action("Thicken", "layers-2", () => Add("op.thicken")));
-            if (picks.OneFlatFace)
-            {
-                // A sketch on the face (D11): the face is its plane, and sketch mode opens on it, looking square at it.
-                // Only a flat face: a curved one stands for no plane.
-                actions.Children.Add(Action("Sketch on it", "pen-line", () => SketchOn(_store, picks, chosen, Selected())));
-            }
-
-            if (picks.Part is not Sketch)
-            {
-                // Shell: the picked faces left open; draft: them tilted (a solid's faces only).
-                actions.Children.Add(Action("Shell, open here", "square-dashed", () => Add("op.shell")));
-                actions.Children.Add(Action("Draft", "triangle-dashed", () => Add("op.draft")));
-            }
-        }
-
-        actions.Children.Add(Action("Selector node", "mouse-pointer-click", () => Add(Selectors.NodeOperation(picks.Of))));
-
-        // The selected node's own input of this kind, if it is below the picked solid and so can use it (C7).
-        var s = _store.State;
-        if (s.SelectedNode is { } selected && registry.Find(selected.Operation) is { } op && Tree.Visible(s.Graph, selected.Id).Any(v => v.Node.Id == picks.Source && !v.Owner))
-        {
-            var kind = picks.Of == Selects.Edges ? Core.Values.ValueKind.Edges : Core.Values.ValueKind.Faces;
-            foreach (var p in op.Parameters.Where(p => p.Kind != Core.Values.ValueKind.Any && p.Accepts(kind)))
-            {
-                actions.Children.Add(Action($"Use for {op.DisplayName}'s {p.DisplayName}", "pencil", () =>
-                    _store.Dispatch(st => Commands.UseSelection(st, registry, selected.Id, p.Name, picks.Of, chosen, Selected(), picks.Source))));
-            }
-        }
-
-        actions.Children.Add(Action("Select similar", "search", () => SelectSimilar(_store, picks)));
-        actions.Children.Add(Action("Clear", "x", () => _store.Dispatch(st => Commands.Pick(st, new HashSet<ElementRef>()))));
     }
 
-    /// <summary>
-    /// Does one of the toolbar's actions with the simplest selector of the picks, or by number if none fits (which
-    /// warns): "fillet", "chamfer", "extrude", "shell", "selector" or "similar". The panel offers the other selectors.
-    /// </summary>
-    public static void Act(AppStore store, Picks picks, string action)
-    {
-        if (action == "similar")
-        {
-            SelectSimilar(store, picks);
-            return;
-        }
+    /// <summary>Where on the one face picked the click was, and how far a hole may snap from it (ModelView.ClickedAt).</summary>
+    public Func<Picks, (System.Numerics.Vector3 At, double Reach)?>? ClickedAt { get; set; }
 
-        var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+    /// <summary>Told where Hole here put a hole, to say what it is held to and open its size.</summary>
+    public Action<HoleSpot>? HoleMade { get; set; }
+
+    /// <summary>Says why an action can't be done now.</summary>
+    public Action<string> Say { get; set; } = _ => { };
+
+    /// <summary>Does one of the pick's actions (PickActions) by its id ("fillet", "chamfer", "extrude", "shell", "selector",
+    /// "similar", …) with the simplest rule for the picks, as the toolbar beside them does.</summary>
+    public static void Act(AppStore store, Picks picks, string action) =>
+        PickActions.For(store, picks, () => Simplest(store, picks)).FirstOrDefault(a => a.Id == action)?.Invoke(_ => { });
+
+    /// <summary>The simplest rule for the picks, or their numbers if none fits (which warns), with what it selects now:
+    /// what the toolbar beside the picks and the view's menu make a node with. The panel offers the other rules.</summary>
+    public static (SelectorSteps Steps, Expectation? Selected) Simplest(AppStore store, Picks picks)
+    {
+        var found = Suggested(store.State, picks, 1);
         var steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
-        var operation = action switch
-        {
-            "fillet" => "op.fillet",
-            "chamfer" => "op.chamfer",
-            "extrude" => "op.extrude",
-            "shell" => "op.shell",
-            _ => Selectors.NodeOperation(picks.Of),
-        };
-        var selected = Selectors.Picked(picks.Part, picks.Of, steps);
-        store.Dispatch(s => Commands.AddForSelection(s, store.Registry, operation, picks.Of, steps, selected, picks.Source));
+        return (steps, Selectors.Picked(picks.Part, picks.Of, steps));
     }
 
     /// <summary>
@@ -260,7 +281,7 @@ public sealed class PicksPanel : UserControl
     {
         if (steps is null)
         {
-            var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+            var found = Suggested(store.State, picks, 1);
             steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
             selected = Selectors.Picked(picks.Part, picks.Of, steps);
         }
@@ -276,11 +297,16 @@ public sealed class PicksPanel : UserControl
     /// is the sketch's plane, and the shape is centred on the sketch's origin, the model's origin dropped onto the face.</summary>
     public static void StarterOn(AppStore store, Picks picks, string kind, int sides)
     {
-        var found = SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: 1);
+        var found = Suggested(store.State, picks, 1);
         var steps = found.Count > 0 ? found[0] : SelectorSteps.Numbered(picks.Numbers);
         var selected = Selectors.Picked(picks.Part, picks.Of, steps);
         store.Dispatch(s => Commands.AddStarterOn(s, store.Registry, kind, sides, steps, selected, picks.Source));
     }
+
+    // The rules for the picks, simplest first: what the node's own operation made first, where they are exactly that
+    // (F14), then the search's.
+    private static IReadOnlyList<SelectorSteps> Suggested(AppState s, Picks picks, int count) =>
+        Selectors.MadeByFirst(s, picks.Source, picks.Part, picks.Of, picks.Numbers, SelectorSearch.Suggest(picks.Part, picks.Of, picks.Numbers, count: count));
 
     /// <summary>Picks everything like the picks (vision.md: select similar), so the suggestions cover them all.</summary>
     public static void SelectSimilar(AppStore store, Picks picks)
@@ -290,14 +316,24 @@ public sealed class PicksPanel : UserControl
         store.Dispatch(s => Commands.Pick(s, similar.Select(i => new ElementRef(picks.Source.Value, kind, i)).ToHashSet()));
     }
 
-    private static Button Action(string text, string icon, Action run)
+    private static Button Action(PickAction action, Action<string> say)
     {
         var button = new Button
         {
-            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(icon, 14), Ui.Text(text) } },
-            Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), Name = $"Action.{text}",
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(action.Icon, 14), Ui.Text(action.Label) } },
+            Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), Name = $"Action.{action.Label}",
         };
-        button.Click += (_, _) => run();
+        if (action.Unavailable is { } why)
+        {
+            // Shown, never left out where it would be looked for, and saying why when pressed (C26: its help is why).
+            button.Opacity = 0.6;
+            Avalonia.Automation.AutomationProperties.SetHelpText(button, why);
+            ToolTip.SetTip(button, why);
+        }
+
+        // Under the app's last line of defence, as Ui.Button's are: "Sketch here" searches the face's selectors before it
+        // dispatches, and a fault there is said, not the end of the app.
+        button.Click += (_, _) => Ui.Run(() => action.Invoke(say));
         return button;
     }
 

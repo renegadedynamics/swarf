@@ -4,17 +4,60 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using Kerf.Swarf.Theme;
 
 namespace Kerf.Swarf.App.Views;
 
 /// <summary>One thing the palette can do: add a node of an operation, or run a command. The description, if any, shows
 /// under the list while the item is highlighted (an operation's own documentation), so a maker can tell what it does
-/// before adding it. The id is an operation's; a command, which has none, is known by its title.</summary>
-public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null, string? Description = null, string? Id = null)
+/// before adding it. The id is an operation's; a command, which has none, is known by its title. The command is its stable
+/// id where it isn't an operation (<see cref="SwarfKeys.Commands"/>): what a key is kept against, so a title can be
+/// reworded without losing a key (C15, D1).</summary>
+public sealed record PaletteItem(string Title, string Detail, string Icon, Action Run, string? Shortcut = null, string? Description = null, string? Id = null,
+                                 string? Command = null)
 {
-    /// <summary>What the synonyms, the absences and the recently used know the item by: its operation's id, or its title.</summary>
+    /// <summary>What the synonyms, the absences, the recently used and the maker's keys know the item by: its operation's
+    /// id, or its title.</summary>
     public string Key => Id ?? Title;
+
+    /// <summary>Why it can't be done now, in the maker's words, or null where it can: worked out with the item, from the
+    /// state it was made for, so the palette, every menu and a key say the same reason (the command's one shape).</summary>
+    public string? Unavailable
+    {
+        get => _asked?.Value ?? _unavailable;
+        init => _unavailable = value;
+    }
+
+    /// <summary>Asks the command itself why it can't be done now (its own refusal for the state the item was made for),
+    /// worked out only when wanted, once: so a reason is never a restatement that could drift from what the command does.</summary>
+    public Func<string?> Asks
+    {
+        init => _asked = new Lazy<string?>(value);
+    }
+
+    private readonly string? _unavailable;
+    private readonly Lazy<string?>? _asked;
+
+    /// <summary>Its keys as Swarf gives them, before the maker's changes (<see cref="KeyTable"/>): what the keys page puts
+    /// back.</summary>
+    public string? Default { get; init; }
+
+    /// <summary>What a key is kept against: the command's id, or its operation's; null for a command that comes and goes
+    /// with the document (a recent file, a function, a pinned measurement), which can't be given a key.</summary>
+    public string? CommandId => Command ?? Id;
+
+    /// <summary>Does it, or says why it can't (<see cref="Unavailable"/>): how every way in runs a command.</summary>
+    public void Invoke(Action<string> say)
+    {
+        if (Unavailable is { } why)
+        {
+            say(why);
+            return;
+        }
+
+        Run();
+    }
 }
 
 /// <summary>
@@ -28,17 +71,24 @@ public sealed class Palette : UserControl
     private readonly Func<IPreferences?> _preferences;
     private readonly TextBox _search;
     private readonly TextBlock _note;
-    private readonly StackPanel _list = new();
+    private readonly StackPanel _list = new StackPanel().ListOf("The palette's results");
     private readonly Border _results;
     private readonly TextBlock _description;
     private readonly Border _descriptionBox;
     private List<PaletteFound> _shown = [];
 
-    // Whether the next text typed may be the character of the key that opened the palette (the "k" of Ctrl+K, the
-    // Space). In the multithreaded browser build a key is handled on the UI thread after the browser has already
-    // turned it into text, and that text arrives once the palette has the focus. It's the opening key's echo only if
-    // no key has come down in the box first: a key typed on purpose always does.
-    private bool _openingEcho;
+    // The character of the key that opened the palette (the "k" of Ctrl+K, a Space, the view's S), and when it opened. In
+    // the multithreaded browser build a key is handled on the UI thread after the browser has already turned it into
+    // text, and that text arrives once the palette has the focus. It's the opening key's echo only if it is that very
+    // character, soon after opening (EchoWindow), and no key has come down in the box first: a key typed on purpose always
+    // does. Opened any other way (a click, a menu), nothing is an echo, so no text typed is ever lost.
+    private (string Text, long At)? _echo;
+
+    /// <summary>How long after opening the opening key's own character may still arrive, in milliseconds.</summary>
+    internal const long EchoWindow = 500;
+
+    /// <summary>The clock the echo is timed by, in milliseconds (for tests).</summary>
+    internal Func<long> Clock { get; set; } = () => Environment.TickCount64;
 
     // A follow-up choice the palette asks for in place of everything it offers (a polygon's number of sides), until it
     // closes.
@@ -56,27 +106,49 @@ public sealed class Palette : UserControl
             PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}",
             InnerLeftContent = Icons.Create(Icons.Search, 14, Tokens.Muted).Also(i => i.Margin = new Thickness(Tokens.SpaceS, 0, 0, 0)),
             Name = "PaletteSearch",
-        };
+        }.Named("Add a node or run a command", Ui.Keys("Ctrl+K"), // the placeholder's words, which a maker sees there
+            "Type a few letters; Up and Down move through the results, Enter runs the one highlighted, Esc closes");
         _search.TextChanged += (_, _) => Filter();
-        _search.GotFocus += (_, _) => Open();
+        _search.GotFocus += (_, _) =>
+        {
+            // What had the focus just before the box got it, by whatever route it came (a key, a click, Tab), to have it
+            // back when the palette closes, as a dialog gives it back to its opener. A follow-up choice keeps the first.
+            Opener = _outside;
+
+            Open();
+        };
         _search.LostFocus += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            // Closing after the focus has settled, so a click on a result still lands on it.
+            // Closing after the focus has settled, so a click on a result still lands on it; the focus has gone where it
+            // went (Tab, a click elsewhere), so nothing is handed back (no Done).
             if (!IsKeyboardFocusWithin)
             {
                 Close();
             }
         });
+        // Every focus change in the window, to know what had the focus last outside the palette.
+        AttachedToVisualTree += (_, _) =>
+        {
+            _window = TopLevel.GetTopLevel(this);
+            _window?.AddHandler(GotFocusEvent, Outside, RoutingStrategies.Bubble, handledEventsToo: true);
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _window?.RemoveHandler(GotFocusEvent, Outside);
+            _window = null;
+        };
         _search.KeyDown += OnKey;
-        _search.AddHandler(KeyDownEvent, (_, _) => _openingEcho = false, RoutingStrategies.Tunnel, handledEventsToo: true);
+        _search.AddHandler(KeyDownEvent, (_, _) => _echo = null, RoutingStrategies.Tunnel, handledEventsToo: true);
         _search.AddHandler(TextInputEvent, (_, e) =>
         {
-            if (_openingEcho && e.Text is "k" or "K" or " ")
+            // The opening key's own character (Ctrl+K's k, Space, the view's S, or a key the maker gave the palette), and
+            // only that, soon after opening and before any key came down in the box.
+            if (_echo is { } echo && Clock() - echo.At <= EchoWindow && string.Equals(e.Text, echo.Text, StringComparison.OrdinalIgnoreCase))
             {
                 e.Handled = true;
             }
 
-            _openingEcho = false;
+            _echo = null;
         }, RoutingStrategies.Tunnel);
         _note = Ui.Text("", colour: Tokens.Muted);
         _note.TextWrapping = TextWrapping.Wrap;
@@ -120,8 +192,9 @@ public sealed class Palette : UserControl
 
     public bool IsOpen => _results.IsVisible;
 
-    /// <summary>Opens the palette with the cursor in the search box, and a search typed if one is given.</summary>
-    public void Show(string? text = null)
+    /// <summary>Opens the palette with the cursor in the search box, and a search typed if one is given. <paramref name="echo"/>
+    /// is the character of the key that opened it, if a key did, which isn't typed into the search when it follows.</summary>
+    public void Show(string? text = null, string? echo = null)
     {
         _search.Focus();
         if (text is not null)
@@ -132,7 +205,7 @@ public sealed class Palette : UserControl
         else
         {
             _search.SelectAll();
-            _openingEcho = true;
+            _echo = echo is null ? null : (echo, Clock());
         }
 
         Open();
@@ -155,7 +228,7 @@ public sealed class Palette : UserControl
 
     public void Close()
     {
-        _openingEcho = false;
+        _echo = null;
         _choices = null;
         _search.PlaceholderText = $"Add a node or run a command…   {Ui.Keys("Ctrl+K")}";
         _results.IsVisible = false;
@@ -251,6 +324,12 @@ public sealed class Palette : UserControl
             text.Children.Add(why);
         }
 
+        if (item.Unavailable is not null)
+        {
+            // Never left out where a maker would look for it: shown, quieter, and its reason under the list when highlighted.
+            text.Opacity = 0.6;
+        }
+
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
         if (item.Shortcut is not null)
@@ -262,11 +341,21 @@ public sealed class Palette : UserControl
             grid.Children.Add(shortcut);
         }
 
-        var border = new Border { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent };
-        border.PointerEntered += (_, _) =>
+        // A list's item to assistive technology: the highlighted result is its list's selection.
+        var border = new ListRow { Child = grid, Padding = new Thickness(Tokens.SpaceS, 6), CornerRadius = new CornerRadius(Tokens.RadiusS), Background = Brushes.Transparent, Invoke = () => Run(item) }
+            .Named(Words(found), item.Shortcut is { } keys ? Ui.Keys(keys) : null);
+        Avalonia.Automation.AutomationProperties.SetPositionInSet(border, index + 1);
+        Avalonia.Automation.AutomationProperties.SetSizeOfSet(border, _shown.Count);
+        // Selecting it through assistive technology highlights it, as the arrows do; invoking it runs it.
+        border.Choose = () =>
         {
             _index = index;
             Highlight();
+        };
+        border.PointerEntered += (_, _) =>
+        {
+            _index = index;
+            Highlight(announce: false); // the pointer's hover is never heard
         };
         border.PointerPressed += (_, e) =>
         {
@@ -276,14 +365,27 @@ public sealed class Palette : UserControl
         return border;
     }
 
-    private void Highlight()
+    /// <summary>A result in words, for assistive technology: its title, what it is, and why it was found, as the row
+    /// shows them; its shortcut is its accelerator key.</summary>
+    private static string Words(PaletteFound found) =>
+        string.Join(", ", new[] { found.Item.Title, found.Item.Detail, found.Hint }.Where(w => !string.IsNullOrWhiteSpace(w)));
+
+    private void Highlight(bool announce = true)
     {
-        var description = _index < _shown.Count ? _shown[_index].Item.Description : null;
+        // The focus stays in the search box as the arrows move through the results, so the result they come to is said
+        // where assistive technology hears it, as it changes (a live region): which, of how many, and its description.
+        var description = _index < _shown.Count ? Described(_shown[_index].Item) : null;
+        if (announce && _results.IsVisible)
+        {
+            Announcer.Say(this, _shown.Count == 0 ? _note.Text ?? "Nothing matches"
+                : $"{Words(_shown[_index])}, {_index + 1} of {_shown.Count}{(string.IsNullOrWhiteSpace(description) ? "" : $": {description}")}");
+        }
         _description.Text = description ?? "";
         _descriptionBox.IsVisible = !string.IsNullOrWhiteSpace(description);
         for (var i = 0; i < _list.Children.Count && i < _shown.Count; i++)
         {
-            var b = (Border)_list.Children[i];
+            var b = (ListRow)_list.Children[i];
+            b.Selected(i == _index);
             if (i == _index)
             {
                 b.Token(Border.BackgroundProperty, Tokens.Hover);
@@ -295,6 +397,10 @@ public sealed class Palette : UserControl
             }
         }
     }
+
+    // What shows under the list for an item: why it can't be done now, first, then what it does.
+    private static string? Described(PaletteItem item) =>
+        item.Unavailable is { } why ? (item.Description is { } d ? $"Not now: {why} {d}" : $"Not now: {why}") : item.Description;
 
     private void OnKey(object? sender, KeyEventArgs e)
     {
@@ -315,8 +421,10 @@ public sealed class Palette : UserControl
                 e.Handled = true;
                 break;
             case Key.Escape:
+                MovedFocus = false;
                 Close();
                 Done?.Invoke();
+                Opener = null;
                 e.Handled = true;
                 break;
         }
@@ -332,11 +440,48 @@ public sealed class Palette : UserControl
         }
 
         _results.IsVisible = false;
-        item.Run();
+        // Under the app's last line of defence: a fault in a command is said, and the palette closes. One that can't be
+        // done now says why, as it would from a menu or a key.
+        Ui.Run(() => item.Invoke(Say));
+        // A command that took the focus somewhere of its own (a box to type in, the view) keeps it there; otherwise the focus
+        // goes back to what had it (Done).
+        MovedFocus = !Within(TopLevel.GetTopLevel(_search)?.FocusManager?.GetFocusedElement());
         Close();
         Done?.Invoke();
+        Opener = null;
     }
 
-    /// <summary>The palette closed, by a choice or Escape: the main view moves the focus back to the graph.</summary>
+    // What last had the focus outside the palette, and the window whose focus is followed.
+    private IInputElement? _outside;
+    private TopLevel? _window;
+
+    private void Outside(object? sender, FocusChangedEventArgs e)
+    {
+        if (e.Source is IInputElement element && !Within(element))
+        {
+            _outside = element;
+        }
+    }
+
+    /// <summary>What had the focus just before the palette's box got it, by any route (not the palette itself), until the
+    /// palette closes; null otherwise.</summary>
+    public IInputElement? Opener { get; private set; }
+
+    /// <summary>Whether the command chosen last moved the focus itself, out of the palette; false after Escape.</summary>
+    public bool MovedFocus { get; private set; }
+
+    // Whether an element is the palette's own (its search box, its list of results).
+    /// <summary>Whether an element is the palette's own (its box, its list of results).</summary>
+    public bool Owns(object? element) => element is IInputElement input && Within(input);
+
+    private bool Within(IInputElement? element) =>
+        element is Visual v && (ReferenceEquals(v, _search) || ReferenceEquals(v, _results) ||
+                                v.GetVisualAncestors().Any(a => ReferenceEquals(a, _search) || ReferenceEquals(a, _results)));
+
+    /// <summary>Says why a command chosen can't be done now (the main view's banner); nothing by default.</summary>
+    public Action<string> Say { get; set; } = _ => { };
+
+    /// <summary>The palette closed, by a choice or Escape: the main view gives the focus back to what had it as it opened
+    /// (<see cref="Opener"/>), or to the graph, unless the command chosen moved it (<see cref="MovedFocus"/>).</summary>
     public event Action? Done;
 }

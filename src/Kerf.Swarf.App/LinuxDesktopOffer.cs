@@ -23,8 +23,8 @@ public sealed class LinuxDesktopOffer(MainView view, LinuxDesktopEntry entry, Fu
     /// <summary>The palette's two commands.</summary>
     public IEnumerable<PaletteItem> Commands() =>
     [
-        new(AddTitle, "Linux", Icons.LayoutGrid, () => _ = AddAsync(), Description: "Puts Swarf in your desktop's applications menu, with its icon, and makes .swarf files open in it."),
-        new(RemoveTitle, "Linux", Icons.LayoutGrid, () => _ = RemoveAsync(), Description: "Takes Swarf's menu entry, icons and .swarf file type out of your home folder again."),
+        new(AddTitle, "Linux", Icons.LayoutGrid, () => Ui.Observe(AddAsync()), Description: "Puts Swarf in your desktop's applications menu, with its icon, and makes .swarf files open in it.", Command: "linux.add-to-menu"),
+        new(RemoveTitle, "Linux", Icons.LayoutGrid, () => Ui.Observe(RemoveAsync()), Description: "Takes Swarf's menu entry, icons and .swarf file type out of your home folder again.", Command: "linux.remove-from-menu"),
     ];
 
     private string Where => Path.Combine(entry.DataHome, "applications");

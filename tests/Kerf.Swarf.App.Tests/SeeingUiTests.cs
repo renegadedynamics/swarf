@@ -17,7 +17,7 @@ public sealed class SeeingUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -60,7 +60,8 @@ public sealed class SeeingUiTests
 
         var session = view.Model.Session;
         Assert.Equal(2, session.Scene.Items.Count);
-        var (id, tint) = Assert.Single(session.Ghosts);
+        var (id, ghost) = Assert.Single(session.Ghosts);
+        var tint = ghost.Tint;
         Assert.Equal($"{cut.Id.Value}/tool", id);
         Assert.True(tint.X > tint.Y && tint.X > tint.Z); // red
 

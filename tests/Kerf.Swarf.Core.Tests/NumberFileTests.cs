@@ -21,7 +21,7 @@ public sealed class NumberFileTests
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
 
     private static string File(string nodes, string more = "") =>
-        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{more}} "nodes": [ {{nodes}} ] }""";
+        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Or(more)}} "nodes": [ {{nodes}} ] }""";
 
     [Theory]
     [InlineData("""{ "number": 2, "unit": "mm" }""", 2, Dimension.Length)]
@@ -104,9 +104,13 @@ public sealed class NumberFileTests
     }
 
     [Fact]
-    public void A_file_with_no_settings_is_in_millimetres()
+    public void A_file_with_no_settings_is_refused_rather_than_given_this_Swarfs_defaults()
     {
-        Assert.Equal(NumberUnit.Millimetre, GraphFile.Read(File("""{ "id": "a", "operation": "part.box", "arguments": {} }""")).Settings.Length);
+        // A later Swarf may have other defaults, so a file that left its settings to them would mean something else then
+        // (D16, D18 of docs/format-4.md).
+        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} } ] }""";
+        Assert.Equal("the file: \"settings\" is missing: a document says its length unit and what its exports are made to.",
+                     Assert.Throws<GraphFileException>(() => GraphFile.Read(json)).Message);
     }
 
     // ----- A function input's default: any argument that refers to nothing (D9)
@@ -140,7 +144,7 @@ public sealed class NumberFileTests
 
         var part = Assert.IsType<PartValue>((await new Evaluator().Evaluate(read, Token))[read.Nodes[0].Id], exactMatch: true).Part;
         Assert.Equal(side * side * side, part.Volume, 6);
-        Assert.Equal(x - side / 2, part.Bounds().Min.X, 6);
+        Assert.Equal(x - side / 2, part.Bounds().Value.Minimum.X, 6);
         var preview = await new Evaluator().Preview(read, read.Functions[0], Token);
         Assert.Equal(side * side * side, Assert.IsType<PartValue>(preview[read.Functions[0].Body[^1].Id]).Part.Volume, 6);
 

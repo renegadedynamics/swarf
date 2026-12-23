@@ -45,6 +45,68 @@ public sealed record ViewerColours
 
     /// <summary>The error colour: why what's typed into an entry box can't be taken.</summary>
     public Vector3 Error { get; init; } = new(0.8f, 0.15f, 0.15f);
+
+    /// <summary>The bodies' colours, where several are shown (<see cref="ItemBodies"/>), in turn; the first is
+    /// <see cref="Face"/>, so the first body looks as a lone one does.</summary>
+    public IReadOnlyList<Vector3> Bodies { get; init; } =
+    [
+        new(0.62f, 0.68f, 0.76f), new(0.55f, 0.72f, 0.58f), new(0.82f, 0.71f, 0.5f), new(0.7f, 0.6f, 0.8f),
+        new(0.5f, 0.74f, 0.76f), new(0.82f, 0.6f, 0.62f), new(0.68f, 0.7f, 0.46f), new(0.47f, 0.5f, 0.55f),
+    ];
+
+    /// <summary>A body's colour by its place among those shown, the palette's in turn; <see cref="Face"/> for -1.</summary>
+    public Vector3 Body(int colour) => colour < 0 || Bodies.Count == 0 ? Face : Bodies[colour % Bodies.Count];
+}
+
+/// <summary>
+/// An item's bodies (a host command, C17): which body each face, edge and vertex is of, as the item numbers them, each
+/// body's place in the palette (<see cref="ViewerColours.Body"/>; -1 for the plain face colour), and the bodies hidden,
+/// which are neither drawn nor picked. The item stays one item, its numbering Kerf's.
+/// </summary>
+public sealed record ItemBodies(int[] FaceBody, int[] EdgeBody, int[] VertexBody, int[] Colours, IReadOnlySet<int> Hidden)
+{
+    /// <summary>The body an element is of (0 for a number past the end).</summary>
+    public int Of(ElementKind kind, int index)
+    {
+        var of = kind switch
+        {
+            ElementKind.Face => FaceBody,
+            ElementKind.Edge => EdgeBody,
+            _ => VertexBody,
+        };
+        return index >= 0 && index < of.Length ? of[index] : 0;
+    }
+
+    /// <summary>Whether an element is of a hidden body.</summary>
+    public bool Conceals(ElementKind kind, int index) => Hidden.Count > 0 && Hidden.Contains(Of(kind, index));
+
+    /// <summary>A body's palette place.</summary>
+    public int ColourOf(int body) => body >= 0 && body < Colours.Length ? Colours[body] : -1;
+}
+
+/// <summary>
+/// How one ghosted item is drawn (a host command, C17): seen through at <paramref name="Opacity"/> (0 to 1), its faces in
+/// <paramref name="Tint"/> mixed over their own colour by <paramref name="Mix"/>. A mix of 1 is the tint alone, as every
+/// ghost was before the maker could choose; 0 keeps the item's own colours (each body's, where the host gives its
+/// bodies), only faded. Its lines are drawn more strongly than its faces, in the same proportion as always, so a faint
+/// ghost keeps its outline.
+/// </summary>
+public sealed record Ghost(Vector3 Tint, float Opacity = Ghost.Usual, float Mix = 1)
+{
+    /// <summary>How see-through a ghost was before the maker could choose (C17's "today's"): 28%.</summary>
+    public const float Usual = 0.28f;
+
+    // The lines' opacity at the usual: kept in that proportion to the faces', and never more than solid.
+    private const float UsualLines = 0.6f;
+
+    /// <summary>A ghost in one tint, at the usual opacity: a Boolean's tool, focus's grey.</summary>
+    public static implicit operator Ghost(Vector3 tint) => new(tint);
+
+    /// <summary>The colour a face or line of its own colour <paramref name="own"/> is drawn.</summary>
+    public Vector3 Over(Vector3 own) => Mix >= 1 ? Tint : Vector3.Lerp(own, Tint, Math.Clamp(Mix, 0, 1));
+
+    /// <summary>The lines' opacity, in proportion to the faces'.</summary>
+    public float LineOpacity => Math.Min(1, Opacity * UsualLines / Usual);
 }
 
 /// <summary>The toolbar near the selection, as one frame draws it: its buttons, where they are, which is hovered.</summary>
@@ -58,6 +120,9 @@ public sealed record StackFrame(IReadOnlyList<string> Labels, PixelRect Panel, P
 /// right) or what it crosses.</summary>
 public sealed record BoxFrame(PixelRect Rect, bool Inside);
 
+/// <summary>The keyboard pointer (pick by keys): where its crosshair is drawn, in pixels.</summary>
+public sealed record PointerFrame(float X, float Y);
+
 /// <summary>A section plane's handle: where it is on screen, the world points of its shaft, and whether it is held.</summary>
 public sealed record HandleFrame(PixelRect Rect, Vector3 From, Vector3 To, bool Active);
 
@@ -70,6 +135,14 @@ public sealed record ProblemFrame(IReadOnlyList<ProblemMark> Marks, IReadOnlyLis
 
 /// <summary>Measurements, as one frame draws them: the marks, and each label's pill on screen (null: behind the camera).</summary>
 public sealed record MeasureFrame(IReadOnlyList<MeasureMark> Marks, PixelRect?[] Labels);
+
+/// <summary>
+/// A picture laid in the scene to draw over (a reference image): its pixels, RGBA top row first, and its four corners in
+/// the model (top left, top right, bottom right, bottom left), drawn as seen through at <paramref name="Opacity"/>. Never
+/// an item: not picked, not measured, not a body. <paramref name="Key"/> names the pixels, so they are sent to the screen
+/// once however often the frame is drawn.
+/// </summary>
+public sealed record PictureFrame(string Key, byte[] Rgba, int Width, int Height, IReadOnlyList<Vector3> Corners, float Opacity);
 
 /// <summary>Everything one frame shows.</summary>
 public sealed record FrameState(
@@ -88,17 +161,33 @@ public sealed record FrameState(
     public ToolbarFrame? Toolbar { get; init; }
     public StackFrame? Stack { get; init; }
     public BoxFrame? Box { get; init; }
+    /// <summary>The keyboard pointer's crosshair, while it's out.</summary>
+    public PointerFrame? Pointer { get; init; }
     /// <summary>The section's handles: one for a plane, one on each face of a box.</summary>
     public IReadOnlyList<HandleFrame> Handles { get; init; } = [];
 
-    /// <summary>Items drawn translucent in a tint (not picked), such as a Boolean's tool.</summary>
-    public IReadOnlyDictionary<string, Vector3> Ghosts { get; init; } = new Dictionary<string, Vector3>();
+    /// <summary>Items drawn translucent (not picked), each as its <see cref="Ghost"/> says: a Boolean's tool, the rest of
+    /// the model.</summary>
+    public IReadOnlyDictionary<string, Ghost> Ghosts { get; init; } = new Dictionary<string, Ghost>();
+
+    /// <summary>Items drawn under everything else (the model behind a sketch): drawn first, solid or ghosted, with the
+    /// surroundings; then the depth is cleared, so the other items and the marks are always drawn over them, never sharing
+    /// a depth with them (no veil, no speckle, nothing hidden by a face it lies on, whichever side it is seen from).</summary>
+    public IReadOnlySet<string> Underlay { get; init; } = new HashSet<string>();
 
     /// <summary>Faces not drawn (peeled), so what is behind them shows.</summary>
     public IReadOnlySet<ElementRef> Peeled { get; init; } = new HashSet<ElementRef>();
 
+    /// <summary>Items' bodies, each its own colour, and those hidden (neither drawn nor picked), by item id.</summary>
+    public IReadOnlyDictionary<string, ItemBodies> Bodies { get; init; } = new Dictionary<string, ItemBodies>();
+
     /// <summary>Lines in the host's colours, over the model.</summary>
     public IReadOnlyList<Mark> Marks { get; init; } = [];
+
+    /// <summary>The host's handles' lines (C17): drawn over everything, in a pass of their own after the model and the
+    /// other marks with the depth test off, so a handle is seen wherever it is, behind a part too, and what a press takes
+    /// (its drawn pixels) is what is seen.</summary>
+    public IReadOnlyList<Mark> Grips { get; init; } = [];
 
     /// <summary>Labels pinned to points in the scene.</summary>
     public IReadOnlyList<Note> Notes { get; init; } = [];
@@ -127,11 +216,22 @@ public sealed record FrameState(
     /// <summary>The places the selected node's problems concern, or none.</summary>
     public ProblemFrame? Problems { get; init; }
 
+    /// <summary>Regions tinted over the model (the print checks'), and the print bed's plane under it.</summary>
+    public IReadOnlyList<Tint> Tints { get; init; } = [];
+
     /// <summary>Measurements drawn over the model, or none.</summary>
     public MeasureFrame? Measures { get; init; }
 
+    /// <summary>The level button under the view cube, shown only while the view is rolled, and whether the pointer is over
+    /// it; or none.</summary>
+    public (PixelRect Rect, bool Hovered)? Level { get; init; }
+
     /// <summary>A box of text being typed in the view (sketch mode's dimension or size), or none.</summary>
     public EntryBox? Entry { get; init; }
+
+    /// <summary>Pictures to draw over (reference images): after the faces, before the edges and lines, so a sketch's lines
+    /// are drawn over them and the model in front hides them.</summary>
+    public IReadOnlyList<PictureFrame> Pictures { get; init; } = [];
 }
 
 /// <summary>
@@ -382,6 +482,26 @@ public sealed class Renderer
 
     // Flat rounded rectangles in pixels, optionally with a label from a texture, optionally translucent or dashed: the
     // toolbar, the list under the cursor, the selection box and the section handle.
+    // A picture laid in the scene: its pixels on its corners, seen through as it says.
+    private const string PictureVs = """
+        #version 300 es
+        layout(location = 0) in vec3 position;
+        layout(location = 1) in vec2 corner;
+        uniform mat4 mvp;
+        out vec2 uv;
+        void main() { uv = corner; gl_Position = mvp * vec4(position, 1.0); }
+        """;
+
+    private const string PictureFs = """
+        #version 300 es
+        precision highp float;
+        in vec2 uv;
+        uniform float alpha;
+        uniform sampler2D picture;
+        out vec4 o;
+        void main() { vec4 t = texture(picture, uv); o = vec4(t.rgb, t.a * alpha); }
+        """;
+
     private const string OverlayVs = """
         #version 300 es
         layout(location = 0) in vec2 corner;
@@ -593,6 +713,10 @@ public sealed class Renderer
     private readonly int _cube, _uCubeMvp, _uCubeView, _uCubeHovered, _uCubeLabelled, _uCubeFace, _uCubeAccent, _uCubeText;
     private readonly int _cubeMesh, _cubeOutline, _cubeVertexCount, _cubeOutlineCount, _labels;
     private readonly int _marker, _shaft;
+    private readonly int _picture, _uPictureMvp, _uPictureAlpha;
+
+    // Each picture's pixels and corners on the screen's side, by its key, and the corners they were made for.
+    private readonly Dictionary<string, (int Texture, int Quad, IReadOnlyList<Vector3> Corners)> _pictures = new(StringComparer.Ordinal);
     private readonly int _overlay, _uOverlayRect, _uOverlayUv, _uOverlayViewport, _uOverlayRadius, _uOverlayColour, _uOverlayText;
     private readonly int _uOverlayTextured, _uOverlayAlpha, _uOverlayDashed, _quad;
     private readonly LabelArtist? _labelArtist;
@@ -613,7 +737,12 @@ public sealed class Renderer
     // The host's marks as thick-line triangles, and a run of them for each weight and dash.
     private int _markLines;
     private (float Width, float Dash, int First, int Count)[] _markRuns = [];
+    private int _gripLines;
+    private (float Width, float Dash, int First, int Count)[] _gripRuns = [];
     private object? _overlayKey;
+
+    // The faces of hidden bodies, by the host's bodies of an item (a new set each time what's hidden changes).
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ItemBodies, HashSet<ElementRef>> _concealedFaces = new();
 
     /// <summary>Compiles the shaders and makes the fixed geometry. <paramref name="labels"/> draws the view cube's
     /// names and the overlays' labels (none: unlabelled).</summary>
@@ -655,6 +784,8 @@ public sealed class Renderer
         (_uOverlayColour, _uOverlayText, _uOverlayTextured, _uOverlayAlpha, _uOverlayDashed) =
             (gl.Uniform(_overlay, "colour"), gl.Uniform(_overlay, "text"), gl.Uniform(_overlay, "textured"), gl.Uniform(_overlay, "alpha"),
              gl.Uniform(_overlay, "dashed"));
+        _picture = gl.Program(PictureVs, PictureFs);
+        (_uPictureMvp, _uPictureAlpha) = (gl.Uniform(_picture, "mvp"), gl.Uniform(_picture, "alpha"));
         _ground = gl.Program(GroundVs, GroundFs);
         int G(string name) => gl.Uniform(_ground, name);
         (_uGroundMvp, _uGroundArea, _uGroundDepth, _uGroundEye, _uGroundForward, _uGroundOrtho, _uGroundFadeFrom) =
@@ -731,6 +862,7 @@ public sealed class Renderer
 
     public void Draw(FrameState s)
     {
+        _drawnPictures = null;
         Sync(s.Scene);
         _drawing = s.Scene;
         var c = s.Colours;
@@ -742,65 +874,48 @@ public sealed class Renderer
         _gl.DepthMask(true);
 
         var view = s.Camera.View();
-        var mvp = view * s.Camera.Projection((float)s.Width / s.Height, s.Scene.Bounds);
+        // The pictures lie in the scene too: its depth reaches them, so none is cut off by the near or far plane.
+        var bounds = s.Scene.Bounds;
+        foreach (var corner in s.Pictures.SelectMany(p => p.Corners))
+        {
+            bounds = bounds.Including(corner);
+        }
+
+        var mvp = view * s.Camera.Projection((float)s.Width / s.Height, bounds);
         var clip = ClipsOf(s.Sections);
-        var visible = s.Scene.Items.Where(i => !s.Hidden.Contains(i.Id)).Select(i => _items[i]).ToList();
+        var shown = s.Scene.Items.Where(i => !s.Hidden.Contains(i.Id)).Select(i => _items[i]).ToList();
+        // The model behind what the host draws on (a sketch's): drawn first, with the surroundings, then the depth cleared,
+        // so nothing after it can be hidden by it or fight it for a depth.
+        var under = shown.Where(g => s.Underlay.Contains(g.Item.Id)).ToList();
+        var visible = s.Underlay.Count == 0 ? shown : shown.Where(g => !s.Underlay.Contains(g.Item.Id)).ToList();
+        var underSolid = under.Where(g => !s.Ghosts.ContainsKey(g.Item.Id)).ToList();
+        if (under.Count > 0)
+        {
+            DrawModel(s, underSolid, mvp, clip);
+            DrawSurroundings(s, view, mvp);
+            DrawGhosts(s, under, mvp, view, clip);
+            _gl.Clear(Gl.DepthBufferBit);
+        }
+
         var solid = visible.Where(g => !s.Ghosts.ContainsKey(g.Item.Id)).ToList();
-
-        // Faces, pushed back a little so the edges drawn over them win the depth test; then the hovered and highlighted
-        // faces drawn again over themselves (the same triangles give the same depths) in their colours.
-        _gl.Enable(Gl.PolygonOffsetFill);
-        _gl.PolygonOffset(1, 1);
-        _gl.UseProgram(_mesh);
-        _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
-        _gl.UniformMatrix4(_uMeshView, Columns(view));
-        SetClips(_uMeshClip, clip);
-        _gl.Uniform1f(_uMeshAlpha, 1);
-        _gl.Uniform1f(_uMeshStripes, 0);
-        Colour3(_uMeshColour, c.Face);
-        foreach (var g in solid)
+        // Ghosts come after the solid faces they're seen through and before everything that says something: the solid
+        // items' own edges, what's picked or hovered, the host's marks, the problems' marks and the measures (C17), so a
+        // ghost never veils any of them or crosses them with its lines.
+        DrawModel(s, solid, mvp, clip, () =>
         {
-            DrawFaces(g, s.Peeled);
-        }
+            DrawGhosts(s, visible, mvp, view, clip);
+            DrawPictures(s, mvp);
+        });
 
-        foreach (var (element, colour) in Emphasised(s, ElementKind.Face))
+        // The ground (the grid, the bed, the origin's axes), see-through, after the model, its picked faces and edges, so
+        // all of the model below it is tinted alike; and before the marks, picks' lines and measures, so none of what
+        // says something is ever veiled by it.
+        if (under.Count == 0)
         {
-            var g = solid.FirstOrDefault(x => x.Item.Id == element.Item);
-            if (g is not null && element.Index < g.Item.FaceCount && !s.Peeled.Contains(element))
-            {
-                Colour3(_uMeshColour, colour);
-                Offset(_uMeshOffset, g);
-                _gl.BindVertexArray(g.Faces);
-                var first = g.Item.FaceTriangles[element.Index];
-                _gl.DrawElements(Gl.Triangles, (g.Item.FaceTriangles[element.Index + 1] - first) * 3, first * 3);
-            }
+            DrawSurroundings(s, view, mvp);
         }
-
-        _gl.Disable(Gl.PolygonOffsetFill);
-        for (var i = 0; i < s.Sections.Count; i++)
-        {
-            DrawCaps(s, i, solid, mvp);
-        }
-
-        _gl.UseProgram(_line);
-        _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
-        SetClips(_uLineClip, clip);
-        _gl.Uniform1f(_uLineDashed, 0);
-        _gl.Uniform4f(_uLineColour, c.Edge.X, c.Edge.Y, c.Edge.Z, 1);
-        DrawEdges(solid);
-        if (s.HiddenEdges)
-        {
-            // Hidden edges: where an edge fails the depth test, dashed and fainter, not written to depth.
-            var faint = Vector3.Lerp(c.Edge, c.Background, 0.45f);
-            _gl.DepthFunc(Gl.Greater);
-            _gl.DepthMask(false);
-            _gl.Uniform1f(_uLineDashed, 1);
-            _gl.Uniform4f(_uLineColour, faint.X, faint.Y, faint.Z, 1);
-            DrawEdges(solid);
-            _gl.Uniform1f(_uLineDashed, 0);
-            _gl.DepthMask(true);
-            _gl.DepthFunc(Gl.LessOrEqual);
-        }
+        // What is hovered and highlighted is drawn over both, the model behind included, so it can be picked on.
+        solid = under.Count == 0 ? solid : [.. underSolid, .. solid];
 
         UpdateOverlay(s, solid);
         if (_overlayLineCount > 0)
@@ -824,6 +939,22 @@ public sealed class Renderer
             _gl.Uniform1f(_uThickDashed, 0);
         }
 
+        // The handles, over everything (C17): the depth test off, so no part hides a handle a press would take.
+        if (_gripLines != 0)
+        {
+            _gl.Disable(Gl.DepthTest);
+            _gl.BindVertexArray(_gripLines);
+            foreach (var (width, dash, first, count) in _gripRuns)
+            {
+                ThickProgram(s, mvp, Matrix4x4.Identity, width, Vector3.One, clip);
+                _gl.Uniform1f(_uThickDashed, dash > 0 ? (float)Math.Round(dash * s.Scale) : 0);
+                _gl.DrawArrays(Gl.Triangles, first, count);
+            }
+
+            _gl.Uniform1f(_uThickDashed, 0);
+            _gl.Enable(Gl.DepthTest);
+        }
+
         if (_overlayPointCount > 0)
         {
             _gl.UseProgram(_point);
@@ -834,13 +965,16 @@ public sealed class Renderer
             _gl.DrawArrays(Gl.Points, 0, _overlayPointCount);
         }
 
+        if (s.Tints.Count > 0)
+        {
+            DrawTints(s, mvp, view, clip);
+        }
+
         if (s.Problems is { } problems)
         {
             DrawProblems(s, problems, solid, mvp, view, clip);
         }
 
-        DrawSurroundings(s, view, mvp);
-        DrawGhosts(s, visible, mvp, view, clip);
         if (s.Measures is { } measures)
         {
             DrawMeasures(s, measures, mvp);
@@ -882,6 +1016,145 @@ public sealed class Renderer
         _measureTextures.Sweep();
     }
 
+    /// <summary>
+    /// The pictures to draw over: blended at their own opacity, hidden by what is in front of them, writing no depth, so
+    /// whatever is drawn after them (the edges, a sketch's lines, the marks) is drawn over them. A picture's pixels are
+    /// sent once, and let go of when it is no longer drawn.
+    /// </summary>
+    private void DrawPictures(FrameState s, Matrix4x4 mvp)
+    {
+        if (_drawnPictures == s.Pictures)
+        {
+            return;
+        }
+
+        _drawnPictures = s.Pictures;
+        var keys = s.Pictures.Select(p => p.Key).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in _pictures.Keys.Where(k => !keys.Contains(k)).ToList())
+        {
+            _gl.DeleteTexture(_pictures[gone].Texture);
+            _gl.DeleteVertexArray(_pictures[gone].Quad);
+            _pictures.Remove(gone);
+        }
+
+        if (s.Pictures.Count == 0)
+        {
+            return;
+        }
+
+        _gl.UseProgram(_picture);
+        _gl.UniformMatrix4(_uPictureMvp, Columns(mvp));
+        _gl.Enable(Gl.Blend);
+        _gl.BlendFunc(Gl.SourceAlpha, Gl.OneMinusSourceAlpha);
+        _gl.DepthMask(false);
+        _gl.Disable(Gl.CullFace);
+        foreach (var p in s.Pictures)
+        {
+            if (!_pictures.TryGetValue(p.Key, out var gpu) || !gpu.Corners.SequenceEqual(p.Corners))
+            {
+                if (gpu.Quad != 0)
+                {
+                    _gl.DeleteVertexArray(gpu.Quad);
+                }
+
+                var texture = gpu.Texture != 0 ? gpu.Texture : _gl.Texture(p.Rgba, p.Width, p.Height);
+                var (a, b, c, d) = (p.Corners[0], p.Corners[1], p.Corners[2], p.Corners[3]);
+                float[] quad =
+                [
+                    a.X, a.Y, a.Z, 0, 0, b.X, b.Y, b.Z, 1, 0, c.X, c.Y, c.Z, 1, 1,
+                    a.X, a.Y, a.Z, 0, 0, c.X, c.Y, c.Z, 1, 1, d.X, d.Y, d.Z, 0, 1,
+                ];
+                gpu = (texture, _gl.VertexArray(Bytes(quad), [], [3, 2]), p.Corners);
+                _pictures[p.Key] = gpu;
+            }
+
+            _gl.Uniform1f(_uPictureAlpha, Math.Clamp(p.Opacity, 0, 1));
+            _gl.BindTexture(gpu.Texture);
+            _gl.BindVertexArray(gpu.Quad);
+            _gl.DrawArrays(Gl.Triangles, 0, 6);
+        }
+
+        _gl.DepthMask(true);
+        _gl.Disable(Gl.Blend);
+        Check("drawing the pictures");
+    }
+
+    // The pictures drawn this frame, so a frame never draws them twice.
+    private IReadOnlyList<PictureFrame>? _drawnPictures;
+
+    /// <summary>Solid items' faces, their sections' caps, then whatever is to come between (<paramref name="between"/>: the
+    /// ghosts), then the hovered and highlighted faces and the edges (hidden ones dashed, if asked).</summary>
+    private void DrawModel(FrameState s, List<GpuItem> solid, Matrix4x4 mvp, Vector4[] clip, Action? between = null)
+    {
+        var c = s.Colours;
+        var view = s.Camera.View();
+
+        // Faces, pushed back a little so the edges drawn over them win the depth test.
+        MeshProgram(mvp, view, clip);
+        foreach (var g in solid)
+        {
+            DrawSolidFaces(s, g);
+        }
+
+        _gl.Disable(Gl.PolygonOffsetFill);
+        for (var i = 0; i < s.Sections.Count; i++)
+        {
+            DrawCaps(s, i, solid, mvp);
+        }
+
+        between?.Invoke();
+
+        // The hovered and highlighted faces drawn again over themselves (the same triangles give the same depths) in
+        // their colours.
+        MeshProgram(mvp, view, clip);
+        foreach (var (element, colour) in Emphasised(s, ElementKind.Face))
+        {
+            var g = solid.FirstOrDefault(x => x.Item.Id == element.Item);
+            if (g is not null && element.Index < g.Item.FaceCount && !s.Peeled.Contains(element))
+            {
+                Colour3(_uMeshColour, colour);
+                Offset(_uMeshOffset, g);
+                _gl.BindVertexArray(g.Faces);
+                var first = g.Item.FaceTriangles[element.Index];
+                _gl.DrawElements(Gl.Triangles, (g.Item.FaceTriangles[element.Index + 1] - first) * 3, first * 3);
+            }
+        }
+
+        _gl.Disable(Gl.PolygonOffsetFill);
+        _gl.UseProgram(_line);
+        _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
+        SetClips(_uLineClip, clip);
+        _gl.Uniform1f(_uLineDashed, 0);
+        _gl.Uniform4f(_uLineColour, c.Edge.X, c.Edge.Y, c.Edge.Z, 1);
+        DrawEdges(solid, s.Bodies);
+        if (s.HiddenEdges)
+        {
+            // Hidden edges: where an edge fails the depth test, dashed and fainter, not written to depth.
+            var faint = Vector3.Lerp(c.Edge, c.Background, 0.45f);
+            _gl.DepthFunc(Gl.Greater);
+            _gl.DepthMask(false);
+            _gl.Uniform1f(_uLineDashed, 1);
+            _gl.Uniform4f(_uLineColour, faint.X, faint.Y, faint.Z, 1);
+            DrawEdges(solid, s.Bodies);
+            _gl.Uniform1f(_uLineDashed, 0);
+            _gl.DepthMask(true);
+            _gl.DepthFunc(Gl.LessOrEqual);
+        }
+    }
+
+    /// <summary>The mesh program, opaque, its faces pushed back a little so edges drawn over them win the depth test.</summary>
+    private void MeshProgram(Matrix4x4 mvp, Matrix4x4 view, Vector4[] clip)
+    {
+        _gl.Enable(Gl.PolygonOffsetFill);
+        _gl.PolygonOffset(1, 1);
+        _gl.UseProgram(_mesh);
+        _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
+        _gl.UniformMatrix4(_uMeshView, Columns(view));
+        SetClips(_uMeshClip, clip);
+        _gl.Uniform1f(_uMeshAlpha, 1);
+        _gl.Uniform1f(_uMeshStripes, 0);
+    }
+
     /// <summary>A matrix taking X to <paramref name="d"/> (its length too), with any perpendicular Y and Z.</summary>
     private static Matrix4x4 Basis(Vector3 d)
     {
@@ -908,9 +1181,17 @@ public sealed class Renderer
     }
 
     /// <summary>An item's faces, leaving out peeled ones: all in one call if none is, else in runs between them.</summary>
-    private void DrawFaces(GpuItem g, IReadOnlySet<ElementRef> peeled)
+    private void DrawFaces(GpuItem g, IReadOnlySet<ElementRef> peeled, ItemBodies? bodies = null)
     {
         var item = g.Item;
+        if (bodies is { Hidden.Count: > 0 })
+        {
+            // Hidden bodies' faces left out as peeled ones are: worked out once for each set of bodies the host gives.
+            var concealed = _concealedFaces.GetValue(bodies, b => [.. Enumerable.Range(0, item.FaceCount).Where(f => b.Conceals(ElementKind.Face, f))
+                                                                            .Select(f => new ElementRef(item.Id, ElementKind.Face, f))]);
+            peeled = peeled.Count == 0 ? concealed : new HashSet<ElementRef>(peeled.Concat(concealed));
+        }
+
         if (item.Indices.Length == 0)
         {
             // Nothing to draw (a curve has edges only), and WebGL 2 refuses drawElements with no index buffer bound,
@@ -949,13 +1230,75 @@ public sealed class Renderer
         _gl.Uniform3f(uniform, o.X, o.Y, o.Z);
     }
 
-    private void DrawEdges(List<GpuItem> items)
+    private void DrawEdges(List<GpuItem> items, IReadOnlyDictionary<string, ItemBodies>? bodies = null)
     {
         foreach (var g in items.Where(g => g.Edges != 0))
         {
             Offset(_uLineOffset, g); // and edges with the line program
             _gl.BindVertexArray(g.Edges);
-            _gl.DrawArrays(Gl.Lines, 0, g.Item.SegmentCount * 2);
+            if (bodies?.GetValueOrDefault(g.Item.Id) is not { Hidden.Count: > 0 } of)
+            {
+                _gl.DrawArrays(Gl.Lines, 0, g.Item.SegmentCount * 2);
+                continue;
+            }
+
+            // A hidden body's edges left out: the others in runs between them.
+            var item = g.Item;
+            var start = -1;
+            for (var e = 0; e <= item.EdgeCount; e++)
+            {
+                var drawn = e < item.EdgeCount && !of.Conceals(ElementKind.Edge, e);
+                if (drawn && start < 0)
+                {
+                    start = e;
+                }
+                else if (!drawn && start >= 0)
+                {
+                    var first = item.EdgeSegments[start];
+                    _gl.DrawArrays(Gl.Lines, first * 2, (item.EdgeSegments[e] - first) * 2);
+                    start = -1;
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A solid item's faces in the plain face colour, or, where the host says what bodies it has, each body's in its own
+    /// colour and a hidden body's not at all: in runs of faces of one body, which Kerf lists body by body, so one or two
+    /// calls a body. Peeled faces are left out either way.
+    /// </summary>
+    private void DrawSolidFaces(FrameState s, GpuItem g, Func<Vector3, Vector3>? look = null)
+    {
+        var c = s.Colours;
+        look ??= own => own;
+        if (s.Bodies.GetValueOrDefault(g.Item.Id) is not { } bodies || g.Item.Indices.Length == 0)
+        {
+            Colour3(_uMeshColour, look(c.Face));
+            DrawFaces(g, s.Peeled);
+            return;
+        }
+
+        var item = g.Item;
+        var peeled = s.Peeled.Count > 0 && s.Peeled.Any(p => p.Item == item.Id && p.Kind == ElementKind.Face) ? s.Peeled : null;
+        Offset(_uMeshOffset, g);
+        _gl.BindVertexArray(g.Faces);
+        var (start, body) = (-1, -1);
+        for (var f = 0; f <= item.FaceCount; f++)
+        {
+            var of = f < item.FaceCount ? bodies.Of(ElementKind.Face, f) : -1;
+            var drawn = f < item.FaceCount && !bodies.Hidden.Contains(of) && peeled?.Contains(new ElementRef(item.Id, ElementKind.Face, f)) != true;
+            if (start >= 0 && (!drawn || of != body))
+            {
+                Colour3(_uMeshColour, look(c.Body(bodies.ColourOf(body))));
+                var first = item.FaceTriangles[start];
+                _gl.DrawElements(Gl.Triangles, (item.FaceTriangles[f] - first) * 3, first * 3);
+                start = -1;
+            }
+
+            if (drawn && start < 0)
+            {
+                (start, body) = (f, of);
+            }
         }
     }
 
@@ -986,7 +1329,7 @@ public sealed class Renderer
             _gl.StencilOp(Gl.Keep, Gl.Keep, op);
             foreach (var g in solid)
             {
-                DrawFaces(g, new HashSet<ElementRef>());
+                DrawFaces(g, new HashSet<ElementRef>(), s.Bodies.GetValueOrDefault(g.Item.Id));
             }
         }
 
@@ -1196,21 +1539,36 @@ public sealed class Renderer
         _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
         _gl.UniformMatrix4(_uMeshView, Columns(view));
         SetClips(_uMeshClip, clip);
-        _gl.Uniform1f(_uMeshAlpha, 0.28f);
+        // Pushed back further than solid faces are, so where a ghost's face lies on a solid one (the rest of the model
+        // round the step that made it, which shares its faces) the solid face wins and isn't veiled by its own ghost.
+        _gl.Enable(Gl.PolygonOffsetFill);
+        _gl.PolygonOffset(2, 2);
         foreach (var g in ghosts)
         {
-            Colour3(_uMeshColour, s.Ghosts[g.Item.Id]);
-            DrawFaces(g, s.Peeled);
+            var ghost = s.Ghosts[g.Item.Id];
+            _gl.Uniform1f(_uMeshAlpha, ghost.Opacity);
+            if (ghost.Mix >= 1)
+            {
+                Colour3(_uMeshColour, ghost.Tint);
+                DrawFaces(g, s.Peeled);
+            }
+            else
+            {
+                // Its own colours kept (each body's, where the host gives them), faded and mixed with the tint.
+                DrawSolidFaces(s, g, ghost.Over);
+            }
         }
 
+        _gl.Disable(Gl.PolygonOffsetFill);
         _gl.Disable(Gl.CullFace);
         _gl.UseProgram(_line);
         _gl.UniformMatrix4(_uLineMvp, Columns(mvp));
         SetClips(_uLineClip, clip);
         foreach (var g in ghosts)
         {
-            var tint = s.Ghosts[g.Item.Id];
-            _gl.Uniform4f(_uLineColour, tint.X, tint.Y, tint.Z, 0.6f);
+            var ghost = s.Ghosts[g.Item.Id];
+            var tint = ghost.Over(s.Colours.Edge);
+            _gl.Uniform4f(_uLineColour, tint.X, tint.Y, tint.Z, ghost.LineOpacity);
             DrawEdges([g]);
         }
 
@@ -1257,10 +1615,27 @@ public sealed class Renderer
 
     // ----- The viewer's own overlays, in pixels (C17)
 
+    // The keyboard pointer: a crosshair of four arms round a gap, so what's under it shows, each arm a line in the accent
+    // colour over a wider one in the cube's face colour, so it's seen on a light face and a dark one alike.
+    private void DrawPointer(FrameState s, PointerFrame p)
+    {
+        var px = (float)s.Scale;
+        float gap = 4 * px, arm = 10 * px, thin = MathF.Max(1, MathF.Round(px)), wide = thin + 2 * px;
+        foreach (var (colour, width) in new[] { (s.Colours.CubeFace, wide), (s.Colours.Accent, thin) })
+        {
+            var half = width / 2;
+            var grow = (width - thin) / 2;
+            OverlayRect(s, new PixelRect(p.X - gap - arm - grow, p.Y - half, arm + 2 * grow, width), colour, 0);
+            OverlayRect(s, new PixelRect(p.X + gap - grow, p.Y - half, arm + 2 * grow, width), colour, 0);
+            OverlayRect(s, new PixelRect(p.X - half, p.Y - gap - arm - grow, width, arm + 2 * grow), colour, 0);
+            OverlayRect(s, new PixelRect(p.X - half, p.Y + gap - grow, width, arm + 2 * grow), colour, 0);
+        }
+    }
+
     private void DrawOverlays(FrameState s)
     {
         if (s.Toolbar is null && s.Stack is null && s.Box is null && s.Handles.Count == 0 && s.Notes.Count == 0 && !s.Origin && s.Warning is null &&
-            s.Remark is null && s.Problems is null && s.Measures is null && s.Entry is null)
+            s.Remark is null && s.Problems is null && s.Measures is null && s.Entry is null && s.Level is null && s.Pointer is null)
         {
             return;
         }
@@ -1345,9 +1720,23 @@ public sealed class Renderer
             }
         }
 
+        if (s.Level is { } level)
+        {
+            var rect = Snap(level.Rect);
+            var labels = LabelTexture([ViewCube.LevelLabel], (int)rect.Width, (int)rect.Height, TextSize * s.Scale);
+            OverlayPanel(s, rect, edge, c.CubeFace);
+            OverlayRect(s, rect, level.Hovered ? c.Hover : button, (float)(Toolbar.Radius * s.Scale), labels, 0, 1, text: level.Hovered ? c.HoverText : null);
+        }
+
         if (s.Entry is { } entry)
         {
             DrawEntry(s, entry);
+        }
+
+        // Last, over every other overlay, so where the keyboard's focus is in the view is never hidden (WCAG 2.1's 2.4.7).
+        if (s.Pointer is { } pointer)
+        {
+            DrawPointer(s, pointer);
         }
 
         _gl.Disable(Gl.Blend);
@@ -1700,23 +2089,43 @@ public sealed class Renderer
     /// <summary>The highlighted elements of a kind in the accent, then the hovered one (unless it is highlighted).</summary>
     private static IEnumerable<(ElementRef Element, Vector3 Colour)> Emphasised(FrameState s, ElementKind kind)
     {
+        bool Concealed(ElementRef e) => s.Bodies.Count > 0 && s.Bodies.GetValueOrDefault(e.Item)?.Conceals(e.Kind, e.Index) == true;
         foreach (var e in s.Highlighted)
         {
-            if (e.Kind == kind)
+            if (e.Kind == kind && !Concealed(e))
             {
                 yield return (e, s.Colours.Accent);
             }
         }
 
-        if (s.Hovered is { } h && h.Kind == kind && !s.Highlighted.Contains(h))
+        if (s.Hovered is { } h && h.Kind == kind && !s.Highlighted.Contains(h) && !Concealed(h))
         {
             yield return (h, s.Colours.Hover);
         }
     }
 
+    // Lines in runs of one weight and dash, in one vertex array: none where there are no lines.
+    private (int Lines, (float Width, float Dash, int First, int Count)[] Runs) Runs(IReadOnlyList<Mark> marks)
+    {
+        var marked = new List<float>();
+        var runs = new List<(float, float, int, int)>();
+        foreach (var style in marks.GroupBy(m => (m.Width, m.Dash)))
+        {
+            var first = marked.Count / ThickStride;
+            foreach (var mark in style)
+            {
+                AddThick(marked, mark.From, mark.To, mark.Colour, mark.Along);
+            }
+
+            runs.Add((style.Key.Width, style.Key.Dash, first, marked.Count / ThickStride - first));
+        }
+
+        return marked.Count > 0 ? (_gl.VertexArray(Bytes([.. marked]), [], ThickLayout), [.. runs]) : (0, []);
+    }
+
     private void UpdateOverlay(FrameState s, List<GpuItem> shown)
     {
-        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours, s.Ghosts, s.Marks);
+        var key = (s.Scene, s.Highlighted, s.Hovered, s.Hidden, s.Colours, s.Ghosts, s.Marks, s.Bodies, s.Grips);
         if (Equals(key, _overlayKey))
         {
             return;
@@ -1741,25 +2150,16 @@ public sealed class Renderer
             (_markLines, _markRuns) = (0, []);
         }
 
-        // The marks by how they're drawn, each run drawn at its own weight and dash.
-        var marked = new List<float>();
-        var runs = new List<(float, float, int, int)>();
-        foreach (var style in s.Marks.GroupBy(m => (m.Width, m.Dash)))
+        if (_gripLines != 0)
         {
-            var first = marked.Count / ThickStride;
-            foreach (var mark in style)
-            {
-                AddThick(marked, mark.From, mark.To, mark.Colour, mark.Along);
-            }
-
-            runs.Add((style.Key.Width, style.Key.Dash, first, marked.Count / ThickStride - first));
+            _gl.DeleteVertexArray(_gripLines);
+            (_gripLines, _gripRuns) = (0, []);
         }
 
-        if (marked.Count > 0)
-        {
-            _markLines = _gl.VertexArray(Bytes([.. marked]), [], ThickLayout);
-            _markRuns = [.. runs];
-        }
+        // The marks, and the handles apart (drawn in a pass of their own), by how they're drawn, each run drawn at its own
+        // weight and dash.
+        (_markLines, _markRuns) = Runs(s.Marks);
+        (_gripLines, _gripRuns) = Runs(s.Grips);
 
         var lines = new List<float>();
 
@@ -1903,6 +2303,89 @@ public sealed class Renderer
             _gl.Enable(Gl.DepthTest);
         }
 
+        _gl.DepthMask(true);
+        _gl.Disable(Gl.Blend);
+    }
+
+    // The tints' triangles, each tint's run, made again only when the tints, the scene or what's hidden change.
+    private int _tintTriangles;
+    private (int First, int Count)[] _tintRuns = [];
+    private object? _tintKey;
+
+    /// <summary>
+    /// Regions tinted over the model (the print checks' overhangs and thin walls) and the print bed's plane: blended,
+    /// writing no depth, and drawn a little towards the eye, as their triangles lie on the model's own faces but are cut
+    /// from them, so their depths can differ from the faces' by a rounding. A tint on an item that's hidden isn't drawn.
+    /// </summary>
+    private void DrawTints(FrameState s, Matrix4x4 mvp, Matrix4x4 view, Vector4[] clip)
+    {
+        var key = (s.Tints, s.Scene, s.Hidden);
+        if (!Equals(key, _tintKey))
+        {
+            _tintKey = key;
+            if (_tintTriangles != 0)
+            {
+                _gl.DeleteVertexArray(_tintTriangles);
+                _tintTriangles = 0;
+            }
+
+            var all = new List<float>();
+            _tintRuns = new (int, int)[s.Tints.Count];
+            for (var i = 0; i < s.Tints.Count; i++)
+            {
+                var tint = s.Tints[i];
+                var first = all.Count / 6;
+                if (tint.Item is null || (s.Scene.Find(tint.Item) is not null && !s.Hidden.Contains(tint.Item)))
+                {
+                    var o = tint.Item is null ? Vector3.Zero : s.Scene.OffsetOf(tint.Item);
+                    for (var k = 0; k + 5 < tint.Triangles.Length; k += 6)
+                    {
+                        all.AddRange([tint.Triangles[k] + o.X, tint.Triangles[k + 1] + o.Y, tint.Triangles[k + 2] + o.Z,
+                                      tint.Triangles[k + 3], tint.Triangles[k + 4], tint.Triangles[k + 5]]);
+                    }
+                }
+
+                _tintRuns[i] = (first, all.Count / 6 - first);
+            }
+
+            if (all.Count > 0)
+            {
+                _tintTriangles = _gl.VertexArray(Bytes([.. all]), [], [3, 3]);
+            }
+        }
+
+        if (_tintTriangles == 0)
+        {
+            return;
+        }
+
+        _gl.Enable(Gl.Blend);
+        _gl.BlendFunc(Gl.SourceAlpha, Gl.OneMinusSourceAlpha);
+        _gl.DepthMask(false);
+        _gl.Enable(Gl.PolygonOffsetFill);
+        _gl.PolygonOffset(-1, -4);
+        _gl.UseProgram(_mesh);
+        _gl.UniformMatrix4(_uMeshMvp, Columns(mvp));
+        _gl.UniformMatrix4(_uMeshView, Columns(view));
+        SetClips(_uMeshClip, clip);
+        _gl.Uniform3f(_uMeshOffset, 0, 0, 0);
+        _gl.Uniform1f(_uMeshStripes, 0);
+        _gl.BindVertexArray(_tintTriangles);
+        for (var i = 0; i < s.Tints.Count; i++)
+        {
+            var (first, count) = _tintRuns[i];
+            if (count == 0)
+            {
+                continue;
+            }
+
+            _gl.Uniform1f(_uMeshAlpha, s.Tints[i].Alpha);
+            Colour3(_uMeshColour, s.Tints[i].Colour);
+            _gl.DrawArrays(Gl.Triangles, first, count);
+        }
+
+        _gl.Uniform1f(_uMeshAlpha, 1);
+        _gl.Disable(Gl.PolygonOffsetFill);
         _gl.DepthMask(true);
         _gl.Disable(Gl.Blend);
     }

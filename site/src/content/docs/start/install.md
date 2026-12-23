@@ -9,8 +9,9 @@ Swarf comes three ways. They make the same models from the same `.swarf` files.
 
 ## The desktop app
 
-Download the package for your computer from the
-[latest release](https://github.com/renegadedynamics/swarf/releases/latest), under **Assets**:
+Download the package for your computer from the [releases page](https://github.com/renegadedynamics/swarf/releases):
+open the release you want, and the files are under **Assets**. Swarf hasn't reached 1.0, so every release so far is a
+preview; a release marked **Pre-release** is a release candidate ([download](/swarf/download/) says more).
 
 | Your computer | Download |
 |---|---|

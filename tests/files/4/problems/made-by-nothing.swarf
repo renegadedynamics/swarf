@@ -1,0 +1,120 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "n75vnmqsjq",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "5dxhbsixha",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 4,
+          "unit": "mm"
+        },
+        "align": {
+          "choice": "centre"
+        }
+      }
+    },
+    {
+      "id": "fand3j6qef",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "5dxhbsixha"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 10,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "xtfe8jcehb",
+      "operation": "op.join",
+      "arguments": {
+        "target": {
+          "node": "n75vnmqsjq"
+        },
+        "tool": {
+          "node": "fand3j6qef"
+        }
+      }
+    },
+    {
+      "id": "tyzbippjzc",
+      "operation": "select.faces",
+      "arguments": {
+        "select": {
+          "select": "faces",
+          "of": {
+            "node": "xtfe8jcehb"
+          },
+          "steps": [
+            {
+              "step": "made-by",
+              "node": {
+                "node": "xtfe8jcehb"
+              }
+            }
+          ],
+          "expect": "unset"
+        }
+      }
+    }
+  ]
+}

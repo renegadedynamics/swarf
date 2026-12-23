@@ -1,6 +1,9 @@
+using Kerf.Meshing;
 using System.Numerics;
 using Kerf.Modeling;
 using Xunit;
+using Kerf.Geometry;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Scene.Tests;
 
@@ -18,7 +21,7 @@ public sealed class PickTests
     [Fact]
     public void The_tree_finds_the_nearest_triangle_as_testing_every_one_does()
     {
-        var item = SceneItem.FromShape("part", SceneItemTests.Filleted(), new MeshTolerances(0.005, 0.03));
+        var item = SceneItem.FromShape("part", SceneItemTests.Filleted(), new MeshOptions { LinearDeflection = 0.005, AngularDeflection = Angle.FromRadians(0.03) });
         Assert.True(item.TriangleCount > 1000);
         var random = new Random(1);
         var hits = 0;
@@ -119,7 +122,7 @@ public sealed class PickTests
     [Fact]
     public void Hidden_items_are_not_picked()
     {
-        var scene = Box.With(SceneItem.FromShape("ball", new Location(new Kerf.Geometry.Point3D(0, 0, 20)) * new Sphere(3)));
+        var scene = Box.With(SceneItem.FromShape("ball", Placement.At(new Kerf.Geometry.Point3D(0, 0, 20)) * new Sphere(3)));
         Assert.Equal("ball", scene.Pick(Down(0, 0), HalfMm).Top!.Value.Element.Item);
         Assert.Equal("box", scene.Pick(Down(0, 0), HalfMm, include: id => id != "ball").Top!.Value.Element.Item);
     }

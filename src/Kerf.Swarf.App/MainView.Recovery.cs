@@ -35,7 +35,7 @@ public sealed partial class MainView
         _autosave = new Autosave(store, Store, () => Files.CurrentPath, () => _onDisk, write ?? (g => GraphFile.Write(g, Store.Registry)),
             (message, warning) => ShowMessage(message, error: false, warning: warning, waits: warning), timer ?? new DispatcherAutosaveTimer(Autosave.Delay));
 
-        _ = OfferLeftAsync(store);
+        Ui.Observe(OfferLeftAsync(store));
     }
 
     // The store's own scan: on the desktop it's done before this returns; in the browser it waits for the tab's locks.
@@ -85,6 +85,9 @@ public sealed partial class MainView
     /// <summary>Writes the recovery copy now if one is waiting: before the window asks about closing, so a shut-down
     /// that doesn't wait for the answer leaves the copy current (and for tests).</summary>
     public void FlushRecovery() => _autosave?.Flush();
+
+    /// <summary>Whether a recovery copy is kept with every unsaved change in it (for saying so after a fault).</summary>
+    internal bool RecoveryCurrent => _autosave?.Current == true;
 
     private void Offer(RecoveryEntry entry)
     {
@@ -148,7 +151,7 @@ public sealed partial class MainView
                  $"restored here. Why: {problem}. A newer Swarf may read it; it's kept until you discard it.", Tokens.Warning, "RecoveryText");
             if (_recoveryStore.Locate(entry.Key) is { } file)
             {
-                var show = Ui.Button("Show the file", () => _ = ShowFileAsync(file));
+                var show = Ui.Button("Show the file", () => Ui.Observe(ShowFileAsync(file)));
                 show.Name = "RecoveryShow";
                 buttons.Children.Add(show);
             }
@@ -166,7 +169,7 @@ public sealed partial class MainView
                 Text(note, Tokens.Warning, "RecoveryNote");
             }
 
-            var restore = Ui.Button("Restore it", () => _ = RestoreAsync(entry.Key, copy, graph, Done), accent: true);
+            var restore = Ui.Button("Restore it", () => Ui.Observe(RestoreAsync(entry.Key, copy, graph, Done)), accent: true);
             restore.Name = "RecoveryRestore";
             buttons.Children.Add(restore);
             buttons.Children.Add(discard);
@@ -291,7 +294,7 @@ public sealed partial class MainView
 
             _autosave?.Adopt(key, Files.CurrentPath);
             // Unsaved, as it was: against the file as it is on disk, or against nothing, so Save asks where.
-            Store.Dispatch(_ => Commands.Opened(graph, copy.FileName ?? "Untitled", Folding.Remembered(Preferences?.Get(Folding.Key), graph))
+            Store.Dispatch(s => Commands.Opened(graph, copy.FileName ?? "Untitled", Folding.Remembered(Preferences?.Get(Folding.Key), graph), s.Library)
                 with { FileName = copy.FileName, Saved = saved ?? Core.Graphs.Graph.Empty });
             done();
             Model.FitWhenShown();
@@ -337,7 +340,9 @@ public sealed partial class MainView
         {
             Spacing = Tokens.SpaceS,
             Children = { text, new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS, Children = { save, discard, cancel } } },
-        }, unprompted: false); // the maker is closing the window
+        }, unprompted: false, () => Answer("cancel"), Replaced(Store.State.Document),
+            // Saved while it waited: the window closes, as a saved document's does, nothing unsaved being let go.
+            settled: s => !s.Dirty, proceed: () => Answer("discard")); // the maker is closing the window
 
         switch (await answer.Task)
         {

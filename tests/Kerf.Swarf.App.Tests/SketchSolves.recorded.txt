@@ -1,5 +1,19 @@
+== kept 4/imports/dxf-slot-made-editable.swarf: sketch 1
+sketch: sketch 1 faces, 5 edges, area 365.97344572538566, "sketch, 1 face, 365.9734 mm²" parts [arc1={angle=179.99999999999997 Angle, center=(-15, 0, 0), end=(-15.000000000000002, -5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(-15, 5, 0)}, arc2={angle=180 Angle, center=(15, 0, 0), end=(15.000000000000002, 5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(14.999999999999998, -5, 0)}, circle1={center=(0, 0, 0), free="center.x, center.y, radius", radius=2 Length}, line1={end=(14.999999999999998, -5, 0), free="start.x, start.y, end.x, end.y", length=30 Length, start=(-15.000000000000002, -5, 0)}, line2={end=(-15, 5, 0), free="start.x, start.y, end.x, end.y", length=30 Length, start=(15.000000000000002, 5, 0)}] warnings [swarf.sketch-free "Not fully constrained: 11 degrees of freedom left. Free: arc1 (center.x, center.y, start.x, start.y, end.x, end.y); arc2 (center.x, center.y, start.x, start.y, end.x, end.y); circle1 (center.x, center.y, radius); line1 (start.x, start.y, end.x, end.y); line2 (start.x, start.y, end.x, end.y)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch arc1, sketch arc2, sketch circle1, sketch line1, sketch line2] ×1]
+circle1 geometry.circle: {center=(0, 0, 0), free="center.x, center.y, radius", radius=2 Length}
+arc1 geometry.arc: {angle=179.99999999999997 Angle, center=(-15, 0, 0), end=(-15.000000000000002, -5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(-15, 5, 0)}
+line1 geometry.line: {end=(14.999999999999998, -5, 0), free="start.x, start.y, end.x, end.y", length=30 Length, start=(-15.000000000000002, -5, 0)}
+arc2 geometry.arc: {angle=180 Angle, center=(15, 0, 0), end=(15.000000000000002, 5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(14.999999999999998, -5, 0)}
+line2 geometry.line: {end=(-15, 5, 0), free="start.x, start.y, end.x, end.y", length=30 Length, start=(15.000000000000002, 5, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+results for 11 nodes
 == under-constrained: sketch 1
-sketch: error modeling.no-regions "The sketch's curves enclose nothing." try "Close the outline: each line or arc must end where the next begins." detail "The 3 curves enclose no region: no closed loop is made of them." cause  where [] warnings [modeling.curves-enclose-nothing "Kerf warns about this sketch." try "" detail "3 curves enclose nothing and were left out: curve 1, from (0.033085, 0.003309, 0) to (9.983457, 0.998346, 0); curve 2, from (9.983457, 0.998346, 0) to (12, 8, 0); curve 3, from (12, 8, 0) to (0, 0, 0)." where [edge a 10 mm line at (5.01, 0.5, 0), edge a 7.29 mm line at (10.99, 4.5, 0), edge a 14.42 mm line at (6, 4, 0)] ×1]
+sketch: error modeling.no-regions "The sketch's curves enclose nothing." try "Close the outline: each line or arc must end where the next begins." detail "The 3 curves enclose no region: no closed loop is made of them." cause  where [] warnings [modeling.curves-enclose-nothing "Some of the sketch's curves enclose nothing, so they make no face." try "If one is a helper line, make it Construction (select it and choose Construction). If it's meant to be part of an outline, close the outline: join its ends to the curves next to it." detail "3 curves enclose nothing and were left out: curve 1, from (0.033085, 0.003309, 0) to (9.983457, 0.998346, 0); curve 2, from (9.983457, 0.998346, 0) to (12, 8, 0); curve 3, from (12, 8, 0) to (0, 0, 0)." where [edge a 10 mm line at (5.01, 0.5, 0), edge a 7.29 mm line at (10.99, 4.5, 0), edge a 14.42 mm line at (6, 4, 0)] ×1]
 a geometry.line: {end=(9.983457300699964, 0.9983457300699964, 0), free="start.x, start.y, end.x, end.y", length=10 Length, start=(0.03308539860007221, 0.003308539860007222, 0)}
 b geometry.line: {end=(12, 8, 0), free="start.x, start.y, end.x, end.y", length=7.286261522463309 Length, start=(9.983457300699964, 0.9983457300699964, 0)}
 c geometry.line: {end=(0, 0, 0), free="start.x, start.y, end.x, end.y", length=14.422205101855956 Length, start=(12, 8, 0)}
@@ -28,26 +42,26 @@ left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
 - dimension.distance: 40 Length warnings [sketching.redundant "A constraint repeats what others already fix: length1 and distance1." try "Remove it, or make the dimension driven." detail "'length1' is redundant: it follows from 'distance1'. The sketch is solved; remove 'length1' or make it a driven dimension." where [sketch length1, sketch distance1] ×1]
 results for 17 nodes
 == conflicting: sketch 1
-sketch: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more. No conflict among them is certain: 'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause  where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
+sketch: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more." cause  where [sketch coincident1, sketch coincident2, sketch coincident3, sketch coincident4, sketch length1, sketch length2, sketch vertical1, sketch vertical2] warnings [sketching.suspected-conflict "These constraints may be what can't all hold together, though it isn't certain: the solve may not have reached an answer they have (coincident1, coincident2, coincident3, coincident4, length1, length2, vertical1 and vertical2)." try "Draw the geometry nearer to what the dimensions say and try again; if it still fails, remove or change one of these, or make one of the dimensions driven." detail "'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, but no conflict among them is certain: they may have a solution it didn't reach from the drawing." where [sketch coincident1, sketch coincident2, sketch coincident3, sketch coincident4, sketch length1, sketch length2, sketch vertical1, sketch vertical2] ×1]
 bottom geometry.line: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
 right geometry.line: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
 top geometry.line: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
 left geometry.line: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
-- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more. No conflict among them is certain: 'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #4 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
-- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more. No conflict among them is certain: 'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #5 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
-- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more. No conflict among them is certain: 'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #6 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
-- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more. No conflict among them is certain: 'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #7 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
+- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more." cause #4 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
+- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more." cause #5 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
+- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more." cause #6 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
+- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more." cause #7 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
 - constraint.horizontal: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
 - constraint.horizontal: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
-- constraint.vertical: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more. No conflict among them is certain: 'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #10 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
-- constraint.vertical: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more. No conflict among them is certain: 'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #11 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
+- constraint.vertical: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more." cause #10 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
+- constraint.vertical: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more." cause #11 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
 - constraint.fix: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
-- dimension.length: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more. No conflict among them is certain: 'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #13 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
-- dimension.length: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more. No conflict among them is certain: 'coincident1', 'coincident2', 'coincident3', 'coincident4', 'length1', 'length2', 'vertical1' and 'vertical2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #14 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
+- dimension.length: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more." cause #13 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
+- dimension.length: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 22 steps 8 of its constraints were still more than 1E-07 mm from holding, the furthest 'coincident1' (1.25 mm), 'length2' (1.25 mm), 'coincident4' (1.25 mm) and 5 more." cause #14 where [sketch coincident1, sketch length2, sketch coincident4, sketch coincident3, sketch coincident2, sketch length1, sketch vertical2, sketch vertical1]
 - dimension.length: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
 results for 16 nodes
 == construction: sketch 1
-sketch: error swarf.drawing "the concentric constraint (concentric guide centre): Kerf can't add this to the sketch." try "" detail "'centre' is a point; this takes a circle, an arc, an ellipse or an elliptical arc. (Parameter 'second')" cause  where []
+sketch: error swarf.drawing "The concentric constraint on guide and centre (concentric guide centre): Kerf can't add this to the sketch." try "" detail "'centre' is a point; this takes a circle, an arc, an ellipse or an elliptical arc. (Parameter 'second')" cause  where []
 guide geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 centre geometry.point: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 a geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
@@ -118,7 +132,7 @@ l geometry.line: {end=(12, 12.7, 0), length=17.472549899771355 Length, start=(-5
 - constraint.coincident: True
 results for 8 nodes
 == fixed point: sketch 1
-sketch: error swarf.drawing "the concentric constraint (concentric c p): Kerf can't add this to the sketch." try "" detail "'p' is a point; this takes a circle, an arc, an ellipse or an elliptical arc. (Parameter 'second')" cause  where []
+sketch: error swarf.drawing "The concentric constraint on c and p (concentric c p): Kerf can't add this to the sketch." try "" detail "'p' is a point; this takes a circle, an arc, an ellipse or an elliptical arc. (Parameter 'second')" cause  where []
 p geometry.point: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
 hole geometry.point: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
 - constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
@@ -129,18 +143,18 @@ c geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." t
 - dimension.diameter: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #6 where []
 results for 8 nodes
 == angles: sketch 1
-sketch: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 100 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more. No conflict among them is certain: 'angle1' and 'angle2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause  where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2, sketch angle1]
+sketch: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 205 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more." cause  where [sketch angle1, sketch angle2, sketch coincident2, sketch coincident3, sketch fix1, sketch length1, sketch coincident1] warnings [sketching.suspected-conflict "These constraints may be what can't all hold together, though it isn't certain: the solve may not have reached an answer they have (angle1, angle2, coincident2 and coincident3)." try "Draw the geometry nearer to what the dimensions say and try again; if it still fails, remove or change one of these, or make one of the dimensions driven." detail "'angle1', 'angle2', 'coincident2' and 'coincident3' are the fewest constraints the solver can't meet together, but no conflict among them is certain: they may have a solution it didn't reach from the drawing." where [sketch angle1, sketch angle2, sketch coincident2, sketch coincident3] ×1]
 a geometry.line: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
 b geometry.line: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
 c geometry.line: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
-- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 100 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more. No conflict among them is certain: 'angle1' and 'angle2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #3 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2, sketch angle1]
-- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 100 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more. No conflict among them is certain: 'angle1' and 'angle2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #4 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2, sketch angle1]
-- constraint.coincident: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
+- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 205 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more." cause #3 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2]
+- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 205 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more." cause #4 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2]
+- constraint.coincident: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 205 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more." cause #5 where [sketch angle1, sketch angle2, sketch coincident2, sketch coincident3]
 - constraint.horizontal: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
-- constraint.fix: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 100 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more. No conflict among them is certain: 'angle1' and 'angle2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #7 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2, sketch angle1]
-- dimension.length: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 100 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more. No conflict among them is certain: 'angle1' and 'angle2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #8 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2, sketch angle1]
-- dimension.angle: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 100 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more. No conflict among them is certain: 'angle1' and 'angle2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #9 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2, sketch angle1]
-- dimension.angle: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 100 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more. No conflict among them is certain: 'angle1' and 'angle2' are the fewest constraints the solver can't meet together, though they may have a solution it didn't reach from the drawing." cause #10 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2, sketch angle1]
+- constraint.fix: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 205 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more." cause #7 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2]
+- dimension.length: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 205 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more." cause #8 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2]
+- dimension.angle: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 205 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more." cause #9 where [sketch angle1, sketch angle2, sketch coincident2, sketch coincident3]
+- dimension.angle: error sketching.not-converged "The sketch couldn't be solved from where it's drawn." try "Draw the geometry nearer to what the dimensions say, then try again." detail "The sketch didn't converge: after 205 steps 5 of its constraints were still more than 1E-07 mm from holding, the furthest 'fix1' (4.81E-07 mm), 'length1' (3.988E-07 mm), 'coincident1' (3.21E-07 mm) and 2 more." cause #10 where [sketch fix1, sketch length1, sketch coincident1, sketch coincident2, sketch angle2]
 - dimension.angle: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
 results for 12 nodes
 == mixed units: sketch 1
@@ -166,7 +180,7 @@ hole geometry.circle: {center=(12.7, 10, 0), radius=3 Length}
 - dimension.vdistance: 10 Length
 results for 19 nodes
 == many relations: sketch 1
-sketch: sketch 2 faces, 6 edges, area 127.23450247038659, "sketch, 2 faces, 127.2345 mm², 4 open curves, 1 point" parts [a={end=(20, 8.459566968724436E-57, 0), free="end.x", length=20 Length, start=(2.833222174473718E-58, 4.583561902908624E-57, 0)}, b={end=(20, 10.5, 0), free="start.x, start.y, end.x, end.y", length=20 Length, start=(2.9694214673064413E-17, 10.5, 0)}, c={end=(20, 1.151802340241124E-56, 0), free="start.x, end.x", length=20 Length, start=(-2.945402247774462E-18, 6.716655964777477E-57, 0)}, d={end=(5, 30, 0), length=35 Length, start=(5, -5, 0)}, e={center=(40, 5, 0), free="center.x, center.y, radius", radius=4.5 Length}, f={center=(40, 20, 0), free="center.x, center.y, radius", radius=4.5 Length}, g={angle=90 Angle, center=(60, 0, 0), end=(60, 5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(65, 0, 0)}, m={at=(10, 6.949241160787537E-57, 0), free="x"}] warnings [sketching.redundant "A constraint repeats what others already fix: on1 and midpoint1." try "Remove it, or make the dimension driven." detail "'on1' is redundant: it follows from 'midpoint1'. The sketch is solved; remove 'on1' or make it a driven dimension." where [sketch on1, sketch midpoint1] ×1; swarf.sketch-free "Not fully constrained: 16 degrees of freedom left. Free: a (end.x); b (start.x, start.y, end.x, end.y); c (start.x, end.x); e (center.x, center.y, radius); f (center.x, center.y, radius); g (center.x, center.y, start.x, start.y, end.x, end.y); m (x)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch a, sketch b, sketch c, sketch e, sketch f, sketch g, sketch m] ×1; modeling.curves-enclose-nothing "Kerf warns about this sketch." try "" detail "4 curves enclose nothing and were left out: curve 1, from (0, 0, 0) to (20, 0, 0); curve 2, from (0, 10.5, 0) to (20, 10.5, 0); curve 3, from (0, 0, 0) to (20, 0, 0); curve 6, from (65, 0, 0) to (60, 5, 0)." where [edge a 20 mm line at (10, 0, 0), edge a 20 mm line at (10, 10.5, 0), edge a 20 mm line at (10, 0, 0), edge an arc of radius 5 mm, 7.85 mm long at (63.54, 3.54, 0)] ×1]
+sketch: sketch 2 faces, 6 edges, area 127.23450247038659, "sketch, 2 faces, 127.2345 mm², 4 open curves, 1 point" parts [a={end=(20, 8.459566968724436E-57, 0), free="end.x", length=20 Length, start=(2.833222174473718E-58, 4.583561902908624E-57, 0)}, b={end=(20, 10.5, 0), free="start.x, start.y, end.x, end.y", length=20 Length, start=(2.9694214673064413E-17, 10.5, 0)}, c={end=(20, 1.151802340241124E-56, 0), free="start.x, end.x", length=20 Length, start=(-2.945402247774462E-18, 6.716655964777477E-57, 0)}, d={end=(5, 30, 0), length=35 Length, start=(5, -5, 0)}, e={center=(40, 5, 0), free="center.x, center.y, radius", radius=4.5 Length}, f={center=(40, 20, 0), free="center.x, center.y, radius", radius=4.5 Length}, g={angle=90 Angle, center=(60, 0, 0), end=(60, 5, 0), free="center.x, center.y, start.x, start.y, end.x, end.y", radius=5 Length, start=(65, 0, 0)}, m={at=(10, 6.949241160787537E-57, 0), free="x"}] warnings [sketching.redundant "A constraint repeats what others already fix: on1 and midpoint1." try "Remove it, or make the dimension driven." detail "'on1' is redundant: it follows from 'midpoint1'. The sketch is solved; remove 'on1' or make it a driven dimension." where [sketch on1, sketch midpoint1] ×1; swarf.sketch-free "Not fully constrained: 16 degrees of freedom left. Free: a (end.x); b (start.x, start.y, end.x, end.y); c (start.x, end.x); e (center.x, center.y, radius); f (center.x, center.y, radius); g (center.x, center.y, start.x, start.y, end.x, end.y); m (x)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch a, sketch b, sketch c, sketch e, sketch f, sketch g, sketch m] ×1; modeling.curves-enclose-nothing "Some of the sketch's curves enclose nothing, so they make no face." try "If one is a helper line, make it Construction (select it and choose Construction). If it's meant to be part of an outline, close the outline: join its ends to the curves next to it." detail "4 curves enclose nothing and were left out: curve 1, from (0, 0, 0) to (20, 0, 0); curve 2, from (0, 10.5, 0) to (20, 10.5, 0); curve 3, from (0, 0, 0) to (20, 0, 0); curve 6, from (65, 0, 0) to (60, 5, 0)." where [edge a 20 mm line at (10, 0, 0), edge a 20 mm line at (10, 10.5, 0), edge a 20 mm line at (10, 0, 0), edge an arc of radius 5 mm, 7.85 mm long at (63.54, 3.54, 0)] ×1]
 a geometry.line: {end=(20, 8.459566968724436E-57, 0), free="end.x", length=20 Length, start=(2.833222174473718E-58, 4.583561902908624E-57, 0)}
 b geometry.line: {end=(20, 10.5, 0), free="start.x, start.y, end.x, end.y", length=20 Length, start=(2.9694214673064413E-17, 10.5, 0)}
 c geometry.line: {end=(20, 1.151802340241124E-56, 0), free="start.x, end.x", length=20 Length, start=(-2.945402247774462E-18, 6.716655964777477E-57, 0)}
@@ -204,7 +218,7 @@ c geometry.line: {end=(15, 20, 0), free="start.x, start.y, end.x, end.y", length
 - constraint.horizontal: True
 results for 9 nodes
 == path beside a face: sketch 1
-sketch: sketch 1 faces, 5 edges, area 800, "sketch, 1 face, 800 mm², 1 open curve" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, tail={end=(60, 5, 0), free="start.x, start.y, end.x, end.y", length=11.180339887498949 Length, start=(50, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}] warnings [swarf.sketch-free "Not fully constrained: 4 degrees of freedom left. Free: tail (start.x, start.y, end.x, end.y)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch tail] ×1; modeling.curves-enclose-nothing "Kerf warns about this sketch." try "" detail "1 curve encloses nothing and was left out: curve 5, from (50, 0, 0) to (60, 5, 0)." where [edge a 11.18 mm line at (55, 2.5, 0)] ×1]
+sketch: sketch 1 faces, 5 edges, area 800, "sketch, 1 face, 800 mm², 1 open curve" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, tail={end=(60, 5, 0), free="start.x, start.y, end.x, end.y", length=11.180339887498949 Length, start=(50, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}] warnings [swarf.sketch-free "Not fully constrained: 4 degrees of freedom left. Free: tail (start.x, start.y, end.x, end.y)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch tail] ×1; modeling.curves-enclose-nothing "Some of the sketch's curves enclose nothing, so they make no face." try "If one is a helper line, make it Construction (select it and choose Construction). If it's meant to be part of an outline, close the outline: join its ends to the curves next to it." detail "1 curve encloses nothing and was left out: curve 5, from (50, 0, 0) to (60, 5, 0)." where [edge a 11.18 mm line at (55, 2.5, 0)] ×1]
 bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
 right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
 top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
@@ -223,7 +237,7 @@ tail geometry.line: {end=(60, 5, 0), free="start.x, start.y, end.x, end.y", leng
 - dimension.length: 20 Length
 results for 16 nodes
 == nothing drawn: sketch 1
-sketch: error swarf.drawing "The sketch has no lines, circles or arcs that aren't construction, so it has no faces, and no points that aren't construction either." try "" detail "" cause  where []
+sketch: error swarf.drawing "The sketch has no lines, circles, arcs, ellipses or splines that aren't construction, so it has no faces, and no points that aren't construction either." try "" detail "" cause  where []
 a geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #sketch where []
 - constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #sketch where []
 results for 2 nodes
@@ -231,7 +245,7 @@ results for 2 nodes
 sketch: sketch 0 faces, 0 edges, area 0, "an empty sketch" parts []
 results for 0 nodes
 == Kerf refuses a point: sketch 1
-sketch: error swarf.drawing "the coincident constraint (coincident a.middle b.start): Kerf can't add this to the sketch." try "" detail "'a.middle' isn't a point: a line 'a' has a.start, a.end. (Parameter 'first')" cause  where []
+sketch: error swarf.drawing "The coincident constraint on a.middle and b.start (coincident a.middle b.start): Kerf can't add this to the sketch." try "" detail "'a.middle' isn't a point: a line 'a' has a.start, a.end. (Parameter 'first')" cause  where []
 a geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
 b geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
 - constraint.coincident: error swarf.drawing "coincident a.middle b.start): Kerf can't add this to the sketch." try "" detail "'a.middle' isn't a point: a line 'a' has a.start, a.end. (Parameter 'first')" cause #2 where []
@@ -318,7 +332,7 @@ left geometry.line: {end=(-9.521512079860884E-55, -5.640456493754321E-66, 0), le
 - dimension.length: 20 Length
 results for 15 nodes
 == an angle for a length: sketch 1
-sketch: error swarf.drawing "the length constraint: length needs a length, and turn is 90°." try "" detail "" cause  where []
+sketch: error swarf.drawing "The length of bottom: length needs a length, and turn is 90°." try "" detail "" cause  where []
 bottom geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 right geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 top geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
@@ -337,7 +351,7 @@ turn dimension.angle: error swarf.not-run "Not run: the sketch's drawing failed.
 - dimension.length: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 results for 16 nodes
 == a length for an angle: sketch 1
-sketch: error swarf.drawing "the angle constraint: angle needs an angle, and 5 mm is 5 mm." try "" detail "" cause  where []
+sketch: error swarf.drawing "The angle between a and b: angle needs an angle, and 5 mm is 5 mm." try "" detail "" cause  where []
 a geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #5 where []
 b geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #5 where []
 - constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #5 where []
@@ -346,7 +360,7 @@ b geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try
 - dimension.angle: error swarf.drawing "angle needs an angle, and 5 mm is 5 mm." try "" detail "" cause #5 where []
 results for 6 nodes
 == plain numbers: sketch 1
-sketch: error swarf.drawing "the angle constraint: angle needs an angle, and 90 is 90." try "" detail "" cause  where []
+sketch: error swarf.drawing "The angle between bottom and right: angle needs an angle, and 90 is 90." try "" detail "" cause  where []
 bottom geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 right geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
 top geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #14 where []
@@ -1161,3 +1175,663 @@ c geometry.circle: {center=(2.671034838794462E-58, 1.7804630117643026E-58, 0), r
 - constraint.coincident: True
 - dimension.diameter: 10 Length
 results for 3 nodes
+== kept 4/forms/sketch-with-a-circle-held-to-a-model-edge.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 314.1592653589793, "sketch, 1 face, 314.1593 mm²" parts [rim={center=(5, 3, 0), radius=6 Length}, ring={center=(5, 3, 0), radius=10 Length}]
+rim geometry.model-edge: {center=(5, 3, 0), radius=6 Length}
+ring geometry.circle: {center=(5, 3, 0), radius=10 Length}
+- constraint.concentric: True
+- dimension.diameter: 20 Length
+results for 4 nodes
+== kept 4/forms/sketch-with-model-edges.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [front={end=(30, -15, 0), length=60 Length, start=(-30, -15, 0)}, hole={center=(-20, -4.999999999999999, 0), radius=3 Length}, left={end=(-30, 15, 0), length=30 Length, start=(-30, -15, 0)}]
+left geometry.model-edge: {end=(-30, 15, 0), length=30 Length, start=(-30, -15, 0)}
+front geometry.model-edge: {end=(30, -15, 0), length=60 Length, start=(-30, -15, 0)}
+hole geometry.circle: {center=(-20, -4.999999999999999, 0), radius=3 Length}
+- dimension.distance: 10 Length
+- dimension.distance: 10 Length
+- dimension.diameter: 6 Length
+results for 6 nodes
+== kept 4/problems/model-edge-changed.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [c={center=(-10, 0, 0), radius=3 Length}, left={end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)} warnings [swarf.selection-changed "This selector now selects the line through (-20, 0, 0) mm in place of the one through (-20, 0, 20) mm, unlike when it was made." try "Check the selection; if it's right, remember it, so the node warns only if it changes again." detail "" where [edge where a line it selected was when it was made, through (-20, 0, 20) mm, edge the line it selects now in its place, through (-20, 0, 0) mm] ×1]] warnings [swarf.selection-changed "left: This selector now selects the line through (-20, 0, 0) mm in place of the one through (-20, 0, 20) mm, unlike when it was made." try "Check the selection; if it's right, remember it, so the node warns only if it changes again." detail "" where [edge where a line it selected was when it was made, through (-20, 0, 20) mm, edge the line it selects now in its place, through (-20, 0, 0) mm] ×1]
+left geometry.model-edge: {end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)} warnings [swarf.selection-changed "This selector now selects the line through (-20, 0, 0) mm in place of the one through (-20, 0, 20) mm, unlike when it was made." try "Check the selection; if it's right, remember it, so the node warns only if it changes again." detail "" where [edge where a line it selected was when it was made, through (-20, 0, 20) mm, edge the line it selects now in its place, through (-20, 0, 0) mm] ×1]
+c geometry.circle: {center=(-10, 0, 0), radius=3 Length}
+- dimension.distance: 10 Length
+- constraint.horizontal: True
+- dimension.radius: 3 Length
+results for 5 nodes
+== kept 4/problems/model-edge-edge-on.swarf: sketch 1
+sketch: error swarf.model-edge-ellipse "rim: This circle stands edge-on to the sketch's plane, so seen on it it is only a line across, which isn't the circle: as a model edge it would mislead. c is held to it." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on), or a straight edge." detail "" cause  where [edge an arc of radius 6 mm, 37.7 mm long at (-6, 0, 20)]
+rim geometry.model-edge: error swarf.model-edge-ellipse "This circle stands edge-on to the sketch's plane, so seen on it it is only a line across, which isn't the circle: as a model edge it would mislead." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on), or a straight edge." detail "" cause #0 where [edge an arc of radius 6 mm, 37.7 mm long at (-6, 0, 20)]
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.concentric: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes
+== kept 4/problems/model-edge-ellipse.swarf: sketch 1
+sketch: error swarf.model-edge-ellipse "rim: This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a model edge can't be an ellipse yet: following one as the model changes isn't built. c is held to it." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or a straight edge; or draw an ellipse of the sketch's own (the Ellipse tool), held by its dimensions, which won't follow the model." detail "" cause  where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
+rim geometry.model-edge: error swarf.model-edge-ellipse "This circle is at an angle to the sketch's plane, so seen on it it is an ellipse, and a model edge can't be an ellipse yet: following one as the model changes isn't built." try "Pick a circle that lies parallel to the sketch's plane (a hole's rim on the face the sketch is on, or on a face parallel to it), or a straight edge; or draw an ellipse of the sketch's own (the Ellipse tool), held by its dimensions, which won't follow the model." detail "" cause #0 where [edge an arc of radius 6 mm, 37.7 mm long at (-6, -14.14, 14.14)]
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.concentric: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes
+== kept 4/problems/model-edge-end-on.swarf: sketch 1
+sketch: error swarf.model-edge-end-on "corner: This straight edge runs straight towards the sketch's plane, so on the plane it is only a point, and as a model edge it would be no line at all. c is held to it." try "Pick an edge that lies along the sketch's plane or crosses it at a slant, such as an edge of the face the sketch is on, or hold the geometry to a corner by an end of an edge that ends there." detail "" cause  where [edge a 20 mm line at (-20, -15, 10)]
+corner geometry.model-edge: error swarf.model-edge-end-on "This straight edge runs straight towards the sketch's plane, so on the plane it is only a point, and as a model edge it would be no line at all." try "Pick an edge that lies along the sketch's plane or crosses it at a slant, such as an edge of the face the sketch is on, or hold the geometry to a corner by an end of an edge that ends there." detail "" cause #0 where [edge a 20 mm line at (-20, -15, 10)]
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.on: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes
+== kept 4/problems/model-edge-gone-held-to-nothing.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [c={center=(0, 0, 0), free="center.x, center.y, radius", radius=3 Length}] warnings [swarf.selects-nothing "rim: These edges are none: the selector selects nothing. Nothing in the sketch is held to it, so the sketch is worked out without it." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" where [] ×1; swarf.sketch-free "Not fully constrained: 3 degrees of freedom left. Free: c (center.x, center.y, radius)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch c] ×1]
+rim geometry.model-edge: {} warnings [swarf.selects-nothing "These edges are none: the selector selects nothing. Nothing in the sketch is held to it, so the sketch is worked out without it." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" where [] ×1]
+c geometry.circle: {center=(0, 0, 0), free="center.x, center.y, radius", radius=3 Length}
+results for 2 nodes
+== kept 4/problems/model-edge-gone.swarf: sketch 1
+sketch: error swarf.selects-nothing "rim: These edges are none: the selector selects nothing. c is held to it." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" cause  where []
+rim geometry.model-edge: error swarf.selects-nothing "These edges are none: the selector selects nothing." try "Check the steps against the solid as it is now (the shape above may have changed), or pick the edges again in the view." detail "" cause #0 where []
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.concentric: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes
+== kept 4/problems/model-edge-shape-deleted.swarf: sketch 1
+sketch: error swarf.missing-input "left: The selector's shape needs a solid or a sketch: plate was deleted. c is held to it." try "Choose another shape for the selector to select of, or undo the delete." detail "" cause  where []
+left geometry.model-edge: error swarf.missing-input "The selector's shape needs a solid or a sketch: plate was deleted." try "Choose another shape for the selector to select of, or undo the delete." detail "" cause #0 where []
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- dimension.distance: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes
+== kept 4/problems/model-edge-side-lost.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 28.274333882308138, "sketch, 1 face, 28.2743 mm²" parts [hole={center=(-30, 0, 0), radius=3 Length}, left={end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)}] warnings [swarf.sketch-side-changed "hole is now on the other side of left from where it was drawn: one went across the other as the sketch followed its model edges." try "Open the sketch and look: if something isn't where it was meant to be, put it right (hold it with a dimension from a model edge, or drag it). Any edit in sketch mode stores the sketch as it is now, and it is followed from there." detail "" where [sketch hole, sketch left] ×1]
+left geometry.model-edge: {end=(-20, 15, 0), length=30 Length, start=(-20, -15, 0)}
+hole geometry.circle: {center=(-30, 0, 0), radius=3 Length}
+- constraint.fix: True
+- dimension.distance: 10 Length
+- dimension.radius: 3 Length
+results for 5 nodes
+== kept 4/problems/model-edge-to-four-edges.swarf: sketch 1
+sketch: error swarf.model-edge-not-one-edge "top: A model edge is one edge of the model, and its selector selects 4 edges. c is held to it." try "Choose a rule that selects one edge, or pick one. Each edge is a model edge of its own: clicking a face in sketch mode with Model edge makes one for each edge round its outside." detail "" cause  where [edge a 30 mm line at (-20, 0, 20), edge a 30 mm line at (20, 0, 20), edge a 40 mm line at (0, -15, 20), edge a 40 mm line at (0, 15, 20)]
+top geometry.model-edge: error swarf.model-edge-not-one-edge "A model edge is one edge of the model, and its selector selects 4 edges." try "Choose a rule that selects one edge, or pick one. Each edge is a model edge of its own: clicking a face in sketch mode with Model edge makes one for each edge round its outside." detail "" cause #0 where [edge a 30 mm line at (-20, 0, 20), edge a 30 mm line at (20, 0, 20), edge a 40 mm line at (0, -15, 20), edge a 40 mm line at (0, 15, 20)]
+c geometry.circle: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+- constraint.on: error swarf.not-run "Not run: the sketch's model edges failed." try "" detail "" cause #0 where []
+results for 3 nodes
+== kept 4/suppressed/a-sketch-and-what-is-off-with-it.swarf: boss
+sketch: sketch 1 faces, 1 edges, area 50.26548245743669, "sketch, 1 face, 50.2655 mm²" parts [circle={center=(0, 0, 0), radius=4 Length}, diameter=8 Length]
+circle geometry.circle: {center=(0, 0, 0), radius=4 Length}
+- constraint.coincident: True
+diameter dimension.diameter: 8 Length
+results for 3 nodes
+== kept 4/forms/extrude-tapered.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/forms/extrude-through.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/forms/extrude-up-to-a-face.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/forms/scale-a-sketch.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/problems/extrude-taper-closes.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/problems/extrude-through-a-join.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/problems/extrude-up-to-a-face-missed.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/problems/extrude-up-to-a-face-tapered.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/problems/extrude-up-to-a-face-too-small.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/problems/extrude-through-from-the-middle.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/problems/extrude-through-misses.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/problems/extrude-up-to-a-face-along-its-way.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/forms/sketch-with-a-spline-extruded.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 260, "sketch, 1 face, 260 mm²" parts [loop={end=(10, 0, 0), p1=(10, 10, 0), p2=(-10, 10, 0), p3=(-10, -10, 0), p4=(10, -10, 0), start=(10, 0, 0)}, loop_closing={end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}]
+loop geometry.spline: {end=(10, 0, 0), p1=(10, 10, 0), p2=(-10, 10, 0), p3=(-10, -10, 0), p4=(10, -10, 0), start=(10, 0, 0)}
+loop_closing geometry.line: {end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.midpoint: True
+- constraint.coincident: True
+- constraint.fix: True
+- constraint.fix: True
+- constraint.fix: True
+- constraint.fix: True
+results for 10 nodes
+== kept 4/forms/sketch-with-an-ellipse-extruded.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 314.15926535897927, "sketch, 1 face, 314.1593 mm²" parts [oval={angle=4.655238725228133E-57 Angle, center=(2.9329848881469294E-57, 6.578816176372852E-57, 0), major=(20, 8.203801040804343E-57, 0), major_radius=20 Length, minor_radius=5 Length}]
+oval geometry.ellipse: {angle=4.655238725228133E-57 Angle, center=(2.9329848881469294E-57, 6.578816176372852E-57, 0), major=(20, 8.203801040804343E-57, 0), major_radius=20 Length, minor_radius=5 Length}
+- constraint.coincident: True
+- constraint.horizontal: True
+- dimension.major-radius: 20 Length
+- dimension.minor-radius: 5 Length
+results for 5 nodes
+== kept 4/problems/ellipse-without-an-axis.swarf: sketch 1
+sketch: error swarf.drawing "oval: The ellipse's major axis has no length: its centre and the end of its major axis are both at (3, 4). Move the end of its major axis (major) away from its centre." try "" detail "" cause  where []
+oval geometry.ellipse: error swarf.drawing "The ellipse's major axis has no length: its centre and the end of its major axis are both at (3, 4). Move the end of its major axis (major) away from its centre." try "" detail "" cause #0 where []
+results for 1 nodes
+== kept 4/problems/spline-of-two-points.swarf: sketch 1
+sketch: error swarf.drawing "spline_#0: A spline needs 3 or more control points, and this has 2." try "" detail "" cause  where []
+- geometry.spline: error swarf.drawing "A spline needs 3 or more control points, and this has 2." try "" detail "" cause #0 where []
+results for 1 nodes
+== kept 4/forms/sketch-with-a-circle-pattern-extruded.swarf: sketch 1
+sketch: sketch 7 faces, 7 edges, area 2827.4333882308138, "sketch, 7 faces, 2827.4334 mm²" parts [hole={center=(20, 0, 0), radius=2 Length}, rim={center=(0, 0, 0), radius=30 Length}, ring=ListValue a list of 6]
+rim geometry.circle: {center=(0, 0, 0), radius=30 Length}
+- constraint.coincident: True
+- dimension.radius: 30 Length
+hole geometry.circle: {center=(20, 0, 0), radius=2 Length}
+- constraint.fix: True
+ring geometry.pattern-circle: ListValue a list of 6
+results for 6 nodes
+== kept 4/forms/sketch-with-a-line-pattern-extruded.swarf: sketch 1
+sketch: sketch 6 faces, 9 edges, area 1200, "sketch, 6 faces, 1200 mm²" parts [bottom={end=(60, 0, 0), length=60 Length, start=(0, 0, 0)}, hole={center=(10, 10, 0), radius=3 Length}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(60, 20, 0), length=20 Length, start=(60, 0, 0)}, row=ListValue a list of 5, top={end=(0, 20, 0), length=60 Length, start=(60, 20, 0)}] warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+bottom geometry.line: {end=(60, 0, 0), length=60 Length, start=(0, 0, 0)}
+right geometry.line: {end=(60, 20, 0), length=20 Length, start=(60, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=60 Length, start=(60, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.coincident: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+hole geometry.circle: {center=(10, 10, 0), radius=3 Length}
+- constraint.fix: True
+row geometry.pattern-line: ListValue a list of 5
+results for 14 nodes
+== kept 4/forms/sketch-with-an-offset-extruded.swarf: sketch 1
+sketch: sketch 2 faces, 8 edges, area 1056, "sketch, 2 faces, 1056 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}, wall={bottom={end=(42, -2, 0), length=44 Length, start=(-2, -2, 0)}, left={end=(-2, -2, 0), length=24 Length, start=(-2, 22, 0)}, right={end=(42, 22, 0), length=24 Length, start=(42, -2, 0)}, top={end=(-2, 22, 0), length=44 Length, start=(42, 22, 0)}}] warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.coincident: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+- constraint.fix: True warnings [sketching.redundant "A constraint repeats what others already fix: fix3, coincident3, coincident4, fix1 and fix2." try "Remove it, or make the dimension driven." detail "'fix3' is redundant: it follows from 'coincident3', 'coincident4', 'fix1' and 'fix2'. The sketch is solved; remove 'fix3' or make it a driven dimension." where [sketch fix3, sketch coincident3, sketch coincident4, sketch fix1, sketch fix2] ×1]
+wall geometry.offset: {bottom={end=(42, -2, 0), length=44 Length, start=(-2, -2, 0)}, left={end=(-2, -2, 0), length=24 Length, start=(-2, 22, 0)}, right={end=(42, 22, 0), length=24 Length, start=(42, -2, 0)}, top={end=(-2, 22, 0), length=44 Length, start=(42, 22, 0)}}
+results for 12 nodes
+== kept 4/problems/offset-collapses.swarf: sketch 1
+sketch: error swarf.offset-collapses "wall: wall collapses at the corner of bottom and top: offset 12 mm, they no longer meet: at most 9.999 mm would work." try "" detail "" cause  where []
+bottom geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+right geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+top geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+left geometry.line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.coincident: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #11 where []
+wall geometry.offset: error swarf.offset-collapses "wall collapses at the corner of bottom and top: offset 12 mm, they no longer meet: at most 9.999 mm would work." try "" detail "" cause #11 where []
+results for 12 nodes
+== kept 4/problems/offset-of-an-ellipse.swarf: sketch 1
+sketch: error swarf.offset-chain "wall: wall offsets lines, arcs and circles, and oval is an ellipse: an offset of it isn't a curve the sketch can hold exactly." try "" detail "" cause  where []
+oval geometry.ellipse: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+wall geometry.offset: error swarf.offset-chain "wall offsets lines, arcs and circles, and oval is an ellipse: an offset of it isn't a curve the sketch can hold exactly." try "" detail "" cause #2 where []
+results for 3 nodes
+== kept 4/problems/pattern-copy-gone.swarf: sketch 1
+sketch: error swarf.copy-gone "The coincident constraint on p: coincident1 is held to row[3]/hole, which isn't made now: row's count is 3, so its copies are 1 to 2. Give row a count of 4 or more, or hold coincident1 to a copy there is, or delete it." try "" detail "" cause  where []
+hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #4 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #4 where []
+row geometry.pattern-line: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #4 where []
+p geometry.point: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #4 where []
+- constraint.coincident: error swarf.copy-gone "coincident1 is held to row[3]/hole, which isn't made now: row's count is 3, so its copies are 1 to 2. Give row a count of 4 or more, or hold coincident1 to a copy there is, or delete it." try "" detail "" cause #4 where []
+results for 5 nodes
+== kept 4/problems/pattern-count-not-whole.swarf: sketch 1
+sketch: error swarf.whole-number "row: row's count must be a whole number from 1 to 1000, what it copies included; it is 2.5." try "" detail "" cause  where []
+hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+row geometry.pattern-line: error swarf.whole-number "row's count must be a whole number from 1 to 1000, what it copies included; it is 2.5." try "" detail "" cause #2 where []
+results for 3 nodes
+== kept 4/problems/pattern-on-itself.swarf: sketch 1
+sketch: error swarf.pattern-same "row: row's copy 1 lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than a thousandth of a millimetre (the drawing's own precision)." try "" detail "" cause  where []
+hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+row geometry.pattern-line: error swarf.pattern-same "row's copy 1 lands on what it copies, so the copies would lie on top of one another: give it a spacing of more than a thousandth of a millimetre (the drawing's own precision)." try "" detail "" cause #2 where []
+results for 3 nodes
+== kept 4/problems/pattern-turned-about-its-own-centre.swarf: sketch 1
+sketch: error swarf.pattern-same "ring: ring's copy 1 lands on what it copies (it is turned about its own centre, or not turned), so the copies would lie on top of one another: turn it about a point away from its middle, or give it an angle." try "" detail "" cause  where []
+hole geometry.circle: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+- constraint.fix: error swarf.not-run "Not run: the sketch's drawing failed." try "" detail "" cause #2 where []
+ring geometry.pattern-circle: error swarf.pattern-same "ring's copy 1 lands on what it copies (it is turned about its own centre, or not turned), so the copies would lie on top of one another: turn it about a point away from its middle, or give it an angle." try "" detail "" cause #2 where []
+results for 3 nodes
+== kept 4/forms/sketch-with-an-offset-past-a-chamfer.swarf: sketch 1
+sketch: sketch 2 faces, 9 edges, area 799.74795, "sketch, 2 faces, 799.748 mm²" parts [bottom={end=(39.29, 0, 0), length=39.29 Length, start=(0, 0, 0)}, cut={end=(40, 0.71, 0), length=1.004091629284898 Length, start=(39.29, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=19.29 Length, start=(40, 0.71, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}, wall={bottom={end=(38, 2, 0), length=36 Length, start=(2, 1.9999999999999964, 0)}, left={end=(2, 1.9999999999999964, 0), length=16.000000000000004 Length, start=(2, 18, 0)}, right={end=(38, 18, 0), length=16 Length, start=(38, 2, 0)}, top={end=(2, 18, 0), length=36 Length, start=(38, 18, 0)}}]
+bottom geometry.line: {end=(39.29, 0, 0), length=39.29 Length, start=(0, 0, 0)}
+cut geometry.line: {end=(40, 0.71, 0), length=1.004091629284898 Length, start=(39.29, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=19.29 Length, start=(40, 0.71, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.fix: True
+- constraint.fix: True
+- constraint.fix: True
+- constraint.fix: True
+- constraint.fix: True
+wall geometry.offset: {bottom={end=(38, 2, 0), length=36 Length, start=(2, 1.9999999999999964, 0)}, left={end=(2, 1.9999999999999964, 0), length=16.000000000000004 Length, start=(2, 18, 0)}, right={end=(38, 18, 0), length=16 Length, start=(38, 2, 0)}, top={end=(2, 18, 0), length=36 Length, start=(38, 18, 0)}}
+results for 11 nodes
+== kept 4/forms/mirror-about-a-sketchs-plane.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 800, "sketch, 1 face, 800 mm²" parts [bottom={end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}, left={end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}, right={end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}, top={end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}]
+bottom geometry.line: {end=(40, 0, 0), length=40 Length, start=(0, 0, 0)}
+right geometry.line: {end=(40, 20, 0), length=20 Length, start=(40, 0, 0)}
+top geometry.line: {end=(0, 20, 0), length=40 Length, start=(40, 20, 0)}
+left geometry.line: {end=(0, 0, 0), length=20 Length, start=(0, 20, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.fix: True
+- dimension.length: 40 Length
+- dimension.length: 20 Length
+results for 15 nodes
+== kept 4/forms/pattern-along-a-closed-path-joined.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 1256.6370614359173, "sketch, 1 face, 1256.6371 mm²" parts [c={center=(0, 0, 0), radius=20 Length}]
+c geometry.circle: {center=(0, 0, 0), radius=20 Length}
+- constraint.fix: True
+results for 2 nodes
+== kept 4/forms/pattern-along-a-path-turned.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/forms/pattern-along-a-path.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-copies-cross.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-corner-turned.swarf: sketch 1
+sketch: sketch 1 faces, 4 edges, area 400, "sketch, 1 face, 400 mm²" parts [bottom={end=(10, -10, 0), length=20 Length, start=(-10, -10, 0)}, centre={at=(0, 0, 0)}, height=20 Length, left={end=(-10, -10, 0), length=20 Length, start=(-10, 10, 0)}, right={end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}, top={end=(-10, 10, 0), length=20 Length, start=(10, 10, 0)}, width=20 Length]
+bottom geometry.line: {end=(10, -10, 0), length=20 Length, start=(-10, -10, 0)}
+right geometry.line: {end=(10, 10, 0), length=20 Length, start=(10, -10, 0)}
+top geometry.line: {end=(-10, 10, 0), length=20 Length, start=(10, 10, 0)}
+left geometry.line: {end=(-10, -10, 0), length=20 Length, start=(-10, 10, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+- constraint.symmetric: True
+width dimension.length: 20 Length
+height dimension.length: 20 Length
+results for 17 nodes
+== kept 4/problems/path-count-of-one.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-of-two-shapes.swarf: sketch 1
+sketch: sketch 2 faces, 2 edges, area 392.6990816987241, "sketch, 2 faces, 392.6991 mm²" parts [c={center=(0, 0, 0), radius=10 Length}, d={center=(30, 0, 0), radius=5 Length}]
+c geometry.circle: {center=(0, 0, 0), radius=10 Length}
+- constraint.fix: True
+d geometry.circle: {center=(30, 0, 0), radius=5 Length}
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-too-short.swarf: sketch 1
+sketch: sketch 0 faces, 2 edges, area 0, "sketch, 2 open curves" parts [a={end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}, r={angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}]
+a geometry.line: {end=(20, 0, 0), length=20 Length, start=(0, 0, 0)}
+r geometry.arc: {angle=90 Angle, center=(20, 10, 0), end=(30, 10, 0), radius=10 Length, start=(20, 0, 0)}
+- constraint.fix: True
+- constraint.fix: True
+results for 4 nodes
+== kept 4/problems/path-wraps.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 314.1592653589793, "sketch, 1 face, 314.1593 mm²" parts [c={center=(0, 0, 0), radius=10 Length}]
+c geometry.circle: {center=(0, 0, 0), radius=10 Length}
+- constraint.fix: True
+results for 2 nodes
+== kept 4/problems/plane-of-a-sketch-on-no-one-plane.swarf: sketch 1
+sketch: sketch 1 faces, 1 edges, area 78.53981633974483, "sketch, 1 face, 78.5398 mm²" parts [circle={center=(0, 0, 0), radius=5 Length}, diameter=10 Length]
+circle geometry.circle: {center=(0, 0, 0), radius=5 Length}
+- constraint.coincident: True
+diameter dimension.diameter: 10 Length
+results for 3 nodes
+== kept 4/forms/sketch-with-a-copy-held-to-its-source.swarf: sketch 1
+sketch: sketch 4 faces, 7 edges, area 25.13274122871836, "sketch, 4 faces, 25.1327 mm², 1 open curve" parts [base={end=(100, 0, 0), length=150 Length, start=(-50, 0, 0)}, hole={center=(5, 0, 0), free="center.x", radius=2 Length}, row=ListValue a list of 2] warnings [sketching.redundant "A constraint repeats what others already fix: row[1]/hole held where row puts it, distance1, row's step and row's spacing." try "Remove it, or make the dimension driven." detail "'row[1]/hole/[held]' is partly redundant (1 of its 3 equations): it follows from 'distance1', 'row/[step]-at' and 'row/[step]-end'. The sketch is solved; remove 'row[1]/hole/[held]' or make it a driven dimension." where [sketch row[1]/hole held where row puts it, sketch distance1, sketch row's step, sketch row's spacing] ×1; swarf.sketch-free "Not fully constrained: 1 degree of freedom left. Free: hole (center.x) (and its copies in row)." try "Add dimensions or constraints until nothing is free: a Fix holds a point where it is." detail "" where [sketch hole] ×1; swarf.sketch-curves-cross "Curves of the sketch cross where they aren't joined: base crosses hole at (3 mm, 0 mm); base crosses hole at (7 mm, 0 mm); base crosses row[1]/hole at (13 mm, 0 mm); base crosses row[1]/hole at (17 mm, 0 mm). Its faces are the areas the curves enclose between the crossings: 4 faces." try "If those are the areas you want, leave it as it is. If not: move the curves apart (drag them, or change a dimension); make a helper line Construction (select it and choose Construction); or trim away the piece you don't want (Trim, X, in sketch mode)." detail "" where [sketch base, sketch hole, sketch row[1]/hole] ×1]
+base geometry.line: {end=(100, 0, 0), length=150 Length, start=(-50, 0, 0)}
+- constraint.fix: True
+hole geometry.circle: {center=(5, 0, 0), free="center.x", radius=2 Length}
+- dimension.radius: 2 Length
+- constraint.on: True
+row geometry.pattern-line: ListValue a list of 2
+- dimension.distance: 10 Length warnings [sketching.redundant "A constraint repeats what others already fix: row[1]/hole held where row puts it, distance1, row's step and row's spacing." try "Remove it, or make the dimension driven." detail "'row[1]/hole/[held]' is partly redundant (1 of its 3 equations): it follows from 'distance1', 'row/[step]-at' and 'row/[step]-end'. The sketch is solved; remove 'row[1]/hole/[held]' or make it a driven dimension." where [sketch row[1]/hole held where row puts it, sketch distance1, sketch row's step, sketch row's spacing] ×1]
+results for 7 nodes
+== kept 4/forms/sketch-with-a-row-dimensioned-from-both-edges.swarf: sketch 1
+sketch: sketch 6 faces, 9 edges, area 4000, "sketch, 6 faces, 4000 mm²" parts [bottom={end=(100, 0, 0), length=100 Length, start=(0, 0, 0)}, hole={center=(10, 20, 0), radius=3 Length}, left={end=(0, 0, 0), length=40 Length, start=(0, 40, 0)}, right={end=(100, 40, 0), length=40 Length, start=(100, 0, 0)}, row=ListValue a list of 5, top={end=(0, 40, 0), length=100 Length, start=(100, 40, 0)}]
+bottom geometry.line: {end=(100, 0, 0), length=100 Length, start=(0, 0, 0)}
+right geometry.line: {end=(100, 40, 0), length=40 Length, start=(100, 0, 0)}
+top geometry.line: {end=(0, 40, 0), length=100 Length, start=(100, 40, 0)}
+left geometry.line: {end=(0, 0, 0), length=40 Length, start=(0, 40, 0)}
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.coincident: True
+- constraint.fix: True
+- constraint.vertical: True
+- dimension.length: 40 Length
+- constraint.vertical: True
+- constraint.horizontal: True
+hole geometry.circle: {center=(10, 20, 0), radius=3 Length}
+- dimension.radius: 3 Length
+- dimension.distance: 20 Length
+- dimension.distance: 10 Length
+row geometry.pattern-line: ListValue a list of 5
+- dimension.distance: 10 Length
+results for 19 nodes
+== kept 4/problems/offset-past-its-centre.swarf: sketch 1
+sketch: error sketching.degenerate "in/c would pass through c's centre: c's radius comes to 2 mm as the sketch solves, and in is 3 mm inside it. Make in's distance less than c's radius, or c larger." try "Make the offset's distance less than the radius the sketch solves to, or the curve it offsets larger." detail "An offset reaches its original's centre: 'in/c/[held]' offsets 'c' by 3 mm towards its centre, but its radius is 2 mm, so its copy 'in/c' would pass through the centre. Make the offset less than the radius, or offset the other way." cause  where [sketch in, sketch in/c, sketch c]
+c geometry.circle: error sketching.degenerate "in/c would pass through c's centre: c's radius comes to 2 mm as the sketch solves, and in is 3 mm inside it. Make in's distance less than c's radius, or c larger." try "" detail "An offset reaches its original's centre: 'in/c/[held]' offsets 'c' by 3 mm towards its centre, but its radius is 2 mm, so its copy 'in/c' would pass through the centre. Make the offset less than the radius, or offset the other way." cause #0 where [sketch in, sketch in/c, sketch c]
+- constraint.fix: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
+- dimension.radius: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
+in geometry.offset: error sketching.degenerate "in/c would pass through c's centre: c's radius comes to 2 mm as the sketch solves, and in is 3 mm inside it. Make in's distance less than c's radius, or c larger." try "" detail "An offset reaches its original's centre: 'in/c/[held]' offsets 'c' by 3 mm towards its centre, but its radius is 2 mm, so its copy 'in/c' would pass through the centre. Make the offset less than the radius, or offset the other way." cause #3 where [sketch in, sketch in/c, sketch c]
+results for 4 nodes
+== kept 4/problems/pattern-angle-held-by-a-copy.swarf: sketch 1
+sketch: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "Change the dimension or constraint named, or the pattern's or offset's own value in the inspector; a pattern in a line's spacing left out is driven, set by the solve." detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause  where [sketch distance1, sketch fix1, sketch ring, sketch origin]
+hole geometry.circle: error swarf.not-run "Not run: the sketch's solve failed." try "" detail "" cause #sketch where []
+- constraint.fix: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "" detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause #1 where [sketch distance1, sketch fix1, sketch ring, sketch origin]
+ring geometry.pattern-circle: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "" detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause #2 where [sketch distance1, sketch fix1, sketch ring, sketch origin]
+- dimension.distance: error sketching.conflicting "distance1, fix1 can't hold with ring's angle (a pattern round a circle turns its copies by an angle you set, which the solve can't change): a copy is held where its pattern or offset puts it. Change distance1, fix1, or the pattern's or offset's own value." try "" detail "The constraints 'distance1', 'fix1' and 'ring[1]/hole/[held]' conflict with the projected geometry 'origin', which doesn't move: they can't all hold. Where 'fix1' and 'ring[1]/hole/[held]' hold and the projected geometry stays, 'distance1' is 5.858 mm from holding and can't be brought nearer; remove or change one of the constraints." cause #3 where [sketch distance1, sketch fix1, sketch ring, sketch origin]
+results for 4 nodes
+== example insert-mount: standoffs
+sketch: sketch 4 faces, 4 edges, area 201.06192982974676, "sketch, 4 faces, 201.0619 mm²" parts [a={center=(29, 24.5, 0), radius=4 Length}, across=58 Length, along=49 Length, b={center=(-29, 24.5, 0), radius=4 Length}, c={center=(-29, -24.5, 0), radius=4 Length}, centre={at=(0, 0, 0)}, d={center=(29, -24.5, 0), radius=4 Length}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.circle: {center=(29, 24.5, 0), radius=4 Length}
+b geometry.circle: {center=(-29, 24.5, 0), radius=4 Length}
+c geometry.circle: {center=(-29, -24.5, 0), radius=4 Length}
+d geometry.circle: {center=(29, -24.5, 0), radius=4 Length}
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.symmetric: True
+across dimension.hdistance: 58 Length
+along dimension.vdistance: 49 Length
+- constraint.equal: True
+- constraint.equal: True
+- constraint.equal: True
+- dimension.diameter: 8 Length
+results for 17 nodes
+== example insert-mount: insert_points
+sketch: sketch 0 faces, 0 edges, area 0, "sketch, 0 faces, 0 mm², 4 points" parts [a={at=(29, 24.5, 0)}, across=58 Length, along=49 Length, b={at=(-29, 24.5, 0)}, c={at=(-29, -24.5, 0)}, centre={at=(0, 0, 0)}, d={at=(29, -24.5, 0)}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.point: {at=(29, 24.5, 0)}
+b geometry.point: {at=(-29, 24.5, 0)}
+c geometry.point: {at=(-29, -24.5, 0)}
+d geometry.point: {at=(29, -24.5, 0)}
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.symmetric: True
+across dimension.hdistance: 58 Length
+along dimension.vdistance: 49 Length
+results for 13 nodes
+== example insert-mount: screw_points
+sketch: sketch 0 faces, 0 edges, area 0, "sketch, 0 faces, 0 mm², 2 points" parts [a={at=(34, 0, 0)}, across=68 Length, b={at=(-34, 0, 0)}, centre={at=(0, 0, 0)}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.point: {at=(34, 0, 0)}
+b geometry.point: {at=(-34, 0, 0)}
+- constraint.horizontal: True
+- constraint.symmetric: True
+across dimension.hdistance: 68 Length
+results for 7 nodes
+== kept 4/insert-mount.swarf: standoffs
+sketch: sketch 4 faces, 4 edges, area 201.06192982974676, "sketch, 4 faces, 201.0619 mm²" parts [a={center=(29, 24.5, 0), radius=4 Length}, across=58 Length, along=49 Length, b={center=(-29, 24.5, 0), radius=4 Length}, c={center=(-29, -24.5, 0), radius=4 Length}, centre={at=(0, 0, 0)}, d={center=(29, -24.5, 0), radius=4 Length}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.circle: {center=(29, 24.5, 0), radius=4 Length}
+b geometry.circle: {center=(-29, 24.5, 0), radius=4 Length}
+c geometry.circle: {center=(-29, -24.5, 0), radius=4 Length}
+d geometry.circle: {center=(29, -24.5, 0), radius=4 Length}
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.symmetric: True
+across dimension.hdistance: 58 Length
+along dimension.vdistance: 49 Length
+- constraint.equal: True
+- constraint.equal: True
+- constraint.equal: True
+- dimension.diameter: 8 Length
+results for 17 nodes
+== kept 4/insert-mount.swarf: insert_points
+sketch: sketch 0 faces, 0 edges, area 0, "sketch, 0 faces, 0 mm², 4 points" parts [a={at=(29, 24.5, 0)}, across=58 Length, along=49 Length, b={at=(-29, 24.5, 0)}, c={at=(-29, -24.5, 0)}, centre={at=(0, 0, 0)}, d={at=(29, -24.5, 0)}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.point: {at=(29, 24.5, 0)}
+b geometry.point: {at=(-29, 24.5, 0)}
+c geometry.point: {at=(-29, -24.5, 0)}
+d geometry.point: {at=(29, -24.5, 0)}
+- constraint.horizontal: True
+- constraint.horizontal: True
+- constraint.vertical: True
+- constraint.vertical: True
+- constraint.symmetric: True
+across dimension.hdistance: 58 Length
+along dimension.vdistance: 49 Length
+results for 13 nodes
+== kept 4/insert-mount.swarf: screw_points
+sketch: sketch 0 faces, 0 edges, area 0, "sketch, 0 faces, 0 mm², 2 points" parts [a={at=(34, 0, 0)}, across=68 Length, b={at=(-34, 0, 0)}, centre={at=(0, 0, 0)}]
+centre geometry.point: {at=(0, 0, 0)}
+- constraint.coincident: True
+a geometry.point: {at=(34, 0, 0)}
+b geometry.point: {at=(-34, 0, 0)}
+- constraint.horizontal: True
+- constraint.symmetric: True
+across dimension.hdistance: 68 Length
+results for 7 nodes

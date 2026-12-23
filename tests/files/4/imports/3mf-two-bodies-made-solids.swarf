@@ -1,0 +1,66 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "6gu4h5n57f",
+      "operation": "import.mesh",
+      "arguments": {
+        "file": {
+          "file": {
+            "name": "pair.3mf",
+            "hash": "sha256:5a4ea5466fcd10f8a4b08afce3e2a6fb8f3725b9092bcbb6b0f1a68e134a889a",
+            "size": 1114,
+            "base64": [
+              "UEsDBBQAAAAIAAAAIQBRGC0UwAAAAD8BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbIWQXWrDMBCE",
+              "ryL2tdhyUiil2M5D0hv0Aou8/qHSSkjrkN6+6ySkUAp9nJ3Z+WDawyV4c6Zclsgd7OoGDLGLw8JT",
+              "B6uM1Ssc+vbjK1ExGuXSwSyS3qwtbqaApY6JWJ0x5oCiMk82ofvEiey+aV6siyzEUsnWAX17ohFX",
+              "L+b9oucbNpMvYI634MbqAFPyi0NR3555+EWp7oRaP6+ZMi+pPGkAjP0TEeJA/h9G+Ol9HgLyOqKT",
+              "NesUleqt4EGw10X6b1BLAwQUAAAACAAAACEAdryj0q4AAAADAQAACwAAAF9yZWxzLy5yZWxzZY9L",
+              "CsIwEIavEmZvJ7UgIk27ceNWeoGQTNpi8yBJRW9vFASLm4Fh5vsfbf+wC7tTTLN3AuqKAyOnvJ7d",
+              "KGDNZneEvmuvtMhcPtI0h8QK4pKAKedwQkxqIitT5QO5cjE+WpnLGkcMUt3kSLjn/IDxVwO2mmyQ",
+              "caQsAJszNtp6TUv1mcAuWkBhS7DhGejP1s4q+uRNrpS3b1a61UiV11gqFOe6QV5/NYFh1+KmTfcC",
+              "UEsDBBQAAAAIAAAAIQAGUQAMlgEAAOEGAAAQAAAAM0QvM2Rtb2RlbC5tb2RlbO1UTW/jIBD9K4h7",
+              "Q3BKsqpsV+2lP6CHPRM82bDiI4JxmvTXLzWuNlZs7ivtBSPmzbx5wzP188UacoYQtXcN5as1JeCU",
+              "77T71dAeDw8/6HNbW9+BIb3T2FCrjdEWEAIlKfnJyC8ouIe31+HAxYYeEU9PjEV1BCvjymoVfPQH",
+              "XClv2aaz0vUHqbAPiYYpH4BVay7YuqKJC1B2EiVx0kJDX04no5XE1B9tfwaNCI7sr+T9Q4ZDzb7R",
+              "bR0g+j4oiG3t979BIdFdUkQJXk+pziCBjkX3MsJAFY9tndSjHvK+dnAhl4amMVyH9XNY2VKMzwd5",
+              "KZMvpPISKS+y8iItn+Nlf2Vj0OkOze2WnPkwu3PV0Cp9Nt9V5wCbDKjuASIDHjNguwjYZsBuEbDO",
+              "gMdFAF9scjehmGlyN5G5uQdsJz3MVNhOZC73MA6KLwJGFSLf0M29sGxVlp09cXg163Cju6LBq5LZ",
+              "JkExHxSlTDGfKUqcosQpSpzijvO/uf9lc7Obp3zfa9O1tUawJMfHV53dHebe2ZjBht+h/QNQSwEC",
+              "FAMUAAAACAAAACEAURgtFMAAAAA/AQAAEwAAAAAAAAAAAAAApIEAAAAAW0NvbnRlbnRfVHlwZXNd",
+              "LnhtbFBLAQIUAxQAAAAIAAAAIQB2vKPSrgAAAAMBAAALAAAAAAAAAAAAAACkgfEAAABfcmVscy8u",
+              "cmVsc1BLAQIUAxQAAAAIAAAAIQAGUQAMlgEAAOEGAAAQAAAAAAAAAAAAAACkgcgBAAAzRC8zZG1v",
+              "ZGVsLm1vZGVsUEsFBgAAAAADAAMAuAAAAIwDAAAAAA=="
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "2pt6mt6nm5",
+      "operation": "mesh.solid",
+      "arguments": {
+        "mesh": {
+          "node": "6gu4h5n57f"
+        }
+      }
+    }
+  ]
+}

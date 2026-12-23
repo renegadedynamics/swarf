@@ -87,6 +87,14 @@ public static class DocScenes
         },
         ["constrained-link"] = v => Example(v, Examples.ConstrainedLink(), nodes: 3, select: 3),
 
+        // The model behind a sketch (F11b), for looking at how it is drawn: ghosted while drawing; solid with Model edge
+        // chosen; a boss standing in front of the sketch; and a sketch on the plate's bottom face, seen from above.
+        ["model-edge-ghosted"] = v => ModelEdgeScene(v, boss: false, bottom: false, tool: false),
+        ["model-edge-tool"] = v => ModelEdgeScene(v, boss: false, bottom: false, tool: true),
+        ["model-edge-boss"] = v => ModelEdgeScene(v, boss: true, bottom: false, tool: false),
+        ["model-edge-boss-tool"] = v => ModelEdgeScene(v, boss: true, bottom: false, tool: true),
+        ["model-edge-bottom"] = v => ModelEdgeScene(v, boss: false, bottom: true, tool: false),
+
         // Editing a sketch in the view (concepts/sketches): a dimension typed over where it's drawn; a size typed while a
         // line is drawn; what a click will infer; what's still free, selected, with the legend.
         ["sketch-dimension"] = async v =>
@@ -130,6 +138,8 @@ public static class DocScenes
 
         // The sketch tools every rival has (concepts/sketches): each with what its next click will do, drawn dotted.
         ["sketch-three-point-arc"] = v => ToolScene(v, null, SketchTool.ThreePointArc, [new(0, 20), new(40, 20)], new(22, 31), new(-5, -5), new(45, 36)),
+        ["sketch-ellipse"] = v => ToolScene(v, "circle c (0, 0) 25\nfix c.center\nradius c = 25 mm", SketchTool.Ellipse, [new(0, 0), new(20, 0)], new(6, 9), new(-28, -28), new(28, 28)),
+        ["sketch-spline"] = v => ToolScene(v, null, SketchTool.Spline, [new(0, 20), new(12, 34), new(28, 8)], new(40, 20), new(-5, -5), new(45, 36)),
         ["sketch-centre-rectangle"] = v => ToolScene(v, "circle c (0, 0) 25\nfix c.center\nradius c = 25 mm", SketchTool.CentreRectangle, [new(0, 0)], new(18, 11), new(-28, -28), new(28, 28)),
         ["sketch-polygon"] = v => ToolScene(v, "circle c (0, 0) 25\nfix c.center\nradius c = 25 mm", SketchTool.Polygon, [new(0, 0)], new(17, 5), new(-28, -28), new(28, 28), sides: 8),
         ["sketch-fillet"] = v => ToolScene(v, null, SketchTool.Fillet, [new(40, 0)], new(32, 0), new(-5, -5), new(45, 25)),
@@ -159,6 +169,11 @@ public static class DocScenes
 
         // Tutorial 5, patterns and programs (Examples.HolePlate).
         ["hole-plate"] = v => Example(v, Examples.HolePlate(), nodes: 6, select: 6),
+
+        // The examples page's sample models, each opened as the palette opens it, then its last node selected.
+        ["gridfinity-bin"] = v => Sample(v, Examples.GridfinityBin()),
+        ["insert-mount"] = v => Sample(v, Examples.InsertMount()),
+        ["lidded-box"] = v => Sample(v, Examples.LiddedBox()),
 
         // The how-to pages: each scene is the page's own recipe, step by step, as the assistants' tools take it.
         ["shell-open-box"] = v => Script(v, "part.box | length=60 mm; width=40 mm; height=25 mm", "op.shell | openings=faces(.GroupBy(Axis.Z).Last()); thickness=2 mm"),
@@ -195,19 +210,16 @@ public static class DocScenes
             "part.box | length=80 mm; width=20 mm; height=4 mm | plate",
             "part.cylinder | diameter=4 mm; height=10 mm; align=Centre",
             "op.move | by=(-30, 0, 0)",
-            "op.pattern-line | step=(20, 0, 0); count=4; result=Cut; target=@plate"),
+            "op.pattern-line | direction=X; spacing=20 mm; count=4; result=Cut; target=@plate"),
         ["disc-ring-of-holes"] = v => Script(v,
             "part.cylinder | diameter=60 mm; height=4 mm | disc",
             "part.cylinder | diameter=5 mm; height=10 mm; align=Centre",
             "op.move | by=(20, 0, 0)",
             "op.pattern-circle | count=6; result=Cut; target=@disc"),
-        // As the page's steps: the box; a Faces node for its top (picked, Selector node); the points' sketch; Place on the
-        // Faces node; and a Hole, whose Shape Swarf fills in from the face.
+        // The page's steps: a sketch on the plate's top face (Sketch here), its four points, and a Hole after it.
         ["plate-screw-holes"] = v => Script(v,
             "part.box | length=60 mm; width=30 mm; height=8 mm | plate",
-            "select.faces | select=faces(.GroupBy(Axis.Z).Last())",
-            "sketch.drawn | drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
-            "sketch.place | plane=@2",
+            "sketch.drawn | plane=faces(@plate: .GroupBy(Axis.Z).Last()); drawing=\"point a (-20, -7)\npoint b (20, -7)\npoint c (-20, 7)\npoint d (20, 7)\nfix a\nfix b\nfix c\nfix d\" | points",
             "op.hole | kind=Counterbored; size=M5"),
         ["filleted-box"] = v => Script(v,
             "part.box | length=30 mm; width=20 mm; height=10 mm",
@@ -236,6 +248,22 @@ public static class DocScenes
             "value.list | | parts",
             "part.box | length=40 mm; width=30 mm; height=6 mm | plate | 1.items",
             "part.cylinder | diameter=10 mm; height=24 mm | peg | 1.items"),
+        // A Fillet added from the palette goes straight to choosing its edges (D7): the two long top edges clicked, and the
+        // bar above the view saying the rule they make.
+        ["choosing-edges"] = async v =>
+        {
+            await Script(v, "part.box | length=30 mm; width=20 mm; height=10 mm");
+            v.Store.Dispatch(s => Choose.Added(s, Commands.AddNode(s, v.Store.Registry, "op.fillet"), v.Store.Registry, v.Store.Search));
+            await Settled(v);
+            var box = v.Store.State.Graph.Nodes[0];
+            var part = ((PartValue)v.Store.State.ResultOf(box.Id)!).Part;
+            foreach (var edge in SelectorSearch.Selected(part, Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.X).GroupBy(Axis.Z).Last()")))
+            {
+                v.Store.Dispatch(s => Choose.Click(s, new ElementRef(box.Id.Value, ElementKind.Edge, edge), search: v.Store.Search));
+            }
+
+            await Settled(v);
+        },
         ["picks-panel"] = async v =>
         {
             await Script(v, "part.box | length=30 mm; width=20 mm; height=10 mm");
@@ -274,11 +302,29 @@ public static class DocScenes
         // Measuring (the roadmap's "Measure and context"): two holes picked, centre to centre, as a maker checks a bolt pattern.
         ["measure-holes"] = v => Measure(v, "measure-holes"),
 
+        // The rest of the model behind the selected node (the roadmap's "Measure and context"): the bracket's boss
+        // selected, the finished bracket ghosted round it.
+        ["view-model-behind"] = async v =>
+        {
+            await v.OpenExampleAsync();
+            Select(v, "boss");
+        },
+
+        // A box selected, its three size arrows drawn over everything (the width's runs behind the box in this view, and is
+        // seen through it); and the triad asked for on it (Move in the view).
+        ["view-box-sizes"] = v => Script(v, "part.box | length=40 mm; width=20 mm; height=10 mm | plate"),
+        ["view-triad"] = async v =>
+        {
+            await Script(v, "part.box | length=40 mm; width=20 mm; height=10 mm | plate");
+            v.PaletteCommands().Single(c => c.Title == "Move in the view").Run();
+            await Settled(v);
+        },
+
         // The view's surroundings: the grid, the origin's axes, and a printer's bed with a part on it.
         ["view-bed"] = async v =>
         {
             await Script(v, "part.box | length=60 mm; width=40 mm; height=30 mm");
-            Bed(v, "prusa-mk4", Viewer.BedOrigin.Centre); // centred, so the part sits on it, as the guide's picture says
+            Bed(v, "prusa-mk4", BedOrigin.Centre); // centred, so the part sits on it, as the guide's picture says
         },
     };
 
@@ -381,17 +427,17 @@ public static class DocScenes
         "part.box | length=60 mm; width=30 mm; height=10 mm | plate",
         "part.cylinder | diameter=6 mm; height=30 mm; align=Centre | pin",
         "op.move | by=(-12.5, 0, 0)",
-        "op.pattern-line | step=(25, 0, 0); count=2; result=Cut; target=@plate | drilled",
+        "op.pattern-line | direction=X; spacing=25 mm; count=2; result=Cut; target=@plate | drilled",
     ];
 
     private static bool Near(double a, double b) => Math.Abs(a - b) < 1e-6;
 
     /// <summary>A flat face whose normal is this one.</summary>
     private static Func<Kerf.Topology.Shape, bool> Facing(double x, double y, double z) => s =>
-        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeomType.Plane && f.NormalAt() is var n && Near(n.X, x) && Near(n.Y, y) && Near(n.Z, z);
+        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeometryKind == GeometryKind.Plane && f.NormalAt() is var n && Near(n.X, x) && Near(n.Y, y) && Near(n.Z, z);
 
     private static Func<Kerf.Topology.Shape, bool> Hole(bool left) => s =>
-        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeomType.Cylinder && (f.Center().X < 0) == left;
+        s.TryAs<Kerf.Topology.Face>(out var f) && f.GeometryKind == GeometryKind.Cylinder && (f.Center().X < 0) == left;
 
     /// <summary>
     /// Scenes of measuring, for the guide's picture and for looking at in both themes: each a recipe, the node selected
@@ -402,7 +448,7 @@ public static class DocScenes
         new Dictionary<string, (string[], int, (ElementKind, Func<Kerf.Topology.Shape, bool>)[][])>(StringComparer.Ordinal)
         {
             // One edge: its length.
-            ["measure-edge"] = (BlockSteps, 1, [[(ElementKind.Edge, s => s.TryAs<Kerf.Topology.Edge>(out var e) && e.GeomType == GeomType.Line &&
+            ["measure-edge"] = (BlockSteps, 1, [[(ElementKind.Edge, s => s.TryAs<Kerf.Topology.Edge>(out var e) && e.GeometryKind == GeometryKind.Line &&
                                                                                Near(Math.Abs(e.EndPoint().X - e.StartPoint().X), 40) && Near(e.Center().Z, 20) && Near(e.Center().Y, -15))]]),
             // Two holes, centre to centre.
             ["measure-holes"] = (PlateSteps, 4, [[(ElementKind.Face, Hole(true)), (ElementKind.Face, Hole(false))]]),
@@ -410,7 +456,7 @@ public static class DocScenes
             ["measure-faces-distance"] = (BlockSteps, 1, [[(ElementKind.Face, Facing(0, 0, 1)), (ElementKind.Face, Facing(0, 0, -1))]]),
             // Two faces at 60°: a ramp whose slope rises 60° from its base.
             ["measure-faces-angle"] = (["part.wedge | length=20 mm; width=30 mm; height=34.64102 mm; top=0 mm | ramp"], 1,
-                                       [[(ElementKind.Face, Facing(0, 0, -1)), (ElementKind.Face, s => s.TryAs<Kerf.Topology.Face>(out var f) && f.GeomType == GeomType.Plane &&
+                                       [[(ElementKind.Face, Facing(0, 0, -1)), (ElementKind.Face, s => s.TryAs<Kerf.Topology.Face>(out var f) && f.GeometryKind == GeometryKind.Plane &&
                                                                                                          f.NormalAt() is var n && n.X > 0.1 && n.Z > 0.1)]]),
             // Three kept: the holes centre to centre, a hole's axis from the side, and the plate's thickness; a fourth picked.
             ["measure-pinned"] = (PlateSteps, 4,
@@ -511,9 +557,9 @@ public static class DocScenes
     }
 
     /// <summary>The bed on, a common printer's by its key, placed where it counts from unless said.</summary>
-    private static void Bed(MainView view, string key, Viewer.BedOrigin? origin = null)
+    private static void Bed(MainView view, string key, BedOrigin? origin = null)
     {
-        var printer = Viewer.PrinterBed.Find(key) ?? throw new InvalidOperationException($"No printer {key} in printers.tsv.");
+        var printer = PrinterBed.Find(key) ?? throw new InvalidOperationException($"No printer {key} in printers.tsv.");
         view.Model.Surroundings = view.Model.Surroundings with { Bed = true, Printer = printer with { Origin = origin ?? printer.Origin } };
     }
 
@@ -534,8 +580,8 @@ public static class DocScenes
     private static readonly HashSet<string> WithoutOrigin = new(StringComparer.Ordinal)
     {
         "sketch-mode", "sketch-rectangle", "sketch-rectangle-free", "link-outline", "link-profile", "engraved-plate",
-        "sketch-dimension", "sketch-size", "sketch-free", "sketch-three-point-arc", "sketch-centre-rectangle", "sketch-polygon", "sketch-fillet",
-        "sketch-mirror", "sketch-trim", "sketch-extend",
+        "sketch-dimension", "sketch-size", "sketch-free", "sketch-three-point-arc", "sketch-ellipse", "sketch-spline", "sketch-centre-rectangle", "sketch-polygon", "sketch-fillet",
+        "sketch-mirror", "sketch-trim", "sketch-extend", "model-edge-ghosted", "model-edge-tool", "model-edge-boss", "model-edge-boss-tool", "model-edge-bottom",
     };
 
     public static IReadOnlyCollection<string> Names => Scenes.Keys;
@@ -544,7 +590,10 @@ public static class DocScenes
     /// Runs a scene, waits until the graph is evaluated and the view shows it, and says so on the console. A name ending
     /// "-dark" runs the scene in the dark theme.
     /// </summary>
-    public static async Task Run(MainView view, string name)
+    /// <returns>Null when the scene is ready; otherwise what went wrong, as said on the console. The screenshot tool reads
+    /// the console; a test reads this, so a scene that failed fails the test with its reason, rather than with whatever
+    /// the test then finds missing.</returns>
+    public static async Task<string?> Run(MainView view, string name)
     {
         var full = name;
         var dark = name.EndsWith("-dark", StringComparison.Ordinal);
@@ -558,8 +607,9 @@ public static class DocScenes
             }
             else if (!Failures.ContainsKey(name))
             {
-                Console.WriteLine($"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys).Concat(Failures.Keys).Concat(Measures.Keys))}.");
-                return;
+                var unknown = $"Swarf docs: no scene \"{full}\"; there are {string.Join(", ", Scenes.Keys.Concat(Looks.Keys).Concat(Failures.Keys).Concat(Measures.Keys))}.";
+                Console.WriteLine(unknown);
+                return unknown;
             }
             else
             {
@@ -602,11 +652,13 @@ public static class DocScenes
         catch (Exception e)
         {
             // Loud: the screenshot tool stops on this rather than waiting, and says why.
+            var failed = $"Swarf docs: failed {full}: {e}";
             Console.WriteLine($"Swarf docs: failed {full}: {e.Message}");
-            return;
+            return failed;
         }
 
         Console.WriteLine($"{Ready} {full}");
+        return null;
     }
 
     /// <summary>A sketch (a drawing, or a new sketch's rectangle for null) in sketch mode with a tool chosen (a polygon's
@@ -670,13 +722,79 @@ public static class DocScenes
         }
     }
 
-    /// <summary>Until the graph is evaluated and the view shows it, a few times over, as each can start the other.</summary>
+    // A 60 × 40 × 10 plate (with a 16 × 16 × 12 boss joined on its top, if asked), a sketch on its top face (or its bottom)
+    // holding its left and front edges as model edges and a hole 10 mm in from each, in sketch mode; Model edge chosen if
+    // asked; the bottom one looked at from above, through the plate.
+    private static async Task ModelEdgeScene(MainView view, bool boss, bool bottom, bool tool)
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static Selector Edges(Node of, string steps) => new(Selects.Edges, new NodeReference(of.Id), SelectorSteps.Parse(steps), null);
+        var plate = Node.Create("part.box", 1, ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(10))).WithName("plate");
+        var block = Node.Create("part.box", 1, ("length", Mm(16)), ("width", Mm(16)), ("height", Mm(12))).WithName("block");
+        var placed = Node.Create("op.move", 1, ("shape", new NodeReference(block.Id)), ("by", Core.Operations.Literals.Vector(12, 4, 10))).WithName("placed");
+        var body = Node.Create("op.join", 1, ("target", new NodeReference(plate.Id)), ("tool", new NodeReference(placed.Id))).WithName("body");
+        var of = boss ? body : plate;
+        var z = bottom ? "First" : "Last";
+        var sketch = Node.Create(Core.Operations.Flow.Sketch, 1,
+                ("plane", new Selector(Selects.Faces, new NodeReference(plate.Id), SelectorSteps.Parse($".GroupBy(Axis.Z).{z}()"), null)))
+            .WithBlocks(Block.Of(Core.Sketching.SketchNodes.Nodes)).WithName("holes");
+        sketch = Core.Sketching.ModelEdges.Add(sketch, Edges(of, $".ParallelTo(Axis.Y).GroupBy(Axis.Z).{z}().GroupBy(Axis.X).First()"), "left").Sketch;
+        sketch = Core.Sketching.ModelEdges.Add(sketch, Edges(of, $".ParallelTo(Axis.X).GroupBy(Axis.Z).{z}().GroupBy(Axis.Y).First()"), "front").Sketch;
+        sketch = Core.Sketching.SketchNodes.Add(sketch, ["circle hole (-20, -10) 4", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm",
+            "radius hole = 4 mm", "line slot (-5, 12) (20, 12)", "horizontal slot", "distance slot.start left = 25 mm"]).Sketch!;
+        // Filled before it is opened, as the examples and kept files are (D11): built here with no places, it would otherwise
+        // be filled on opening and the picture would show the fill's notice in the message bar, where nothing is wrong.
+        var graph = await Kerf.Swarf.State.Selectors.Filled(boss ? Graph.Of(plate, block, placed, body, sketch) : Graph.Of(plate, sketch), new Core.Evaluation.Evaluator());
+        await view.OpenExampleAsync(graph, "Model edges");
+        await Settled(view);
+        view.Store.Dispatch(s => SketchCommands.Enter(Commands.Select(s, sketch.Id), sketch.Id));
+        await Settled(view);
+        if (tool)
+        {
+            view.Store.Dispatch(s => SketchCommands.Tool(s, SketchTool.ModelEdge));
+            await Settled(view);
+        }
+
+        if (bottom)
+        {
+            view.Model.Session.LookAlong(new System.Numerics.Vector3(0, 0, -1), animate: false);
+        }
+    }
+
+    /// <summary>How long a scene's step may take to settle before the scene fails, saying so.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(120);
+
+    /// <summary>Until the graph is evaluated, the view shows it and its measurements are made, and nothing has started
+    /// again: each can start the other, so it is settled only once a pass of everything the UI thread has queued (a result
+    /// posted back, a layout) leaves all three the same finished work. One that doesn't settle in time fails, loudly.</summary>
+    // It waited 200 ms three times (until 25 November 2026), so each step of a scene cost at least 600 ms: most of the time
+    // of the many tests that start from a failure scene. The store and the measurements each start a new task for new work,
+    // and the view one for each load, so the same finished tasks either side of the pass mean nothing began in between. A
+    // camera move is drawn frame by frame, and the screenshot tool waits for frames itself (tools/web/guide-screens.mjs).
     private static async Task Settled(MainView view)
     {
-        for (var i = 0; i < 3; i++)
+        var deadline = DateTime.UtcNow + Patience;
+        while (true)
         {
-            await Task.WhenAll(view.Store.Idle, view.Model.Shown, view.Model.Measures.Idle);
-            await Task.Delay(200);
+            var (idle, shown, measured) = (view.Store.Idle, view.Model.Shown, view.Model.Measures.Idle);
+            var left = deadline - DateTime.UtcNow;
+            try
+            {
+                await Task.WhenAll(idle, shown, measured).WaitAsync(left > TimeSpan.Zero ? left : TimeSpan.Zero);
+            }
+            catch (TimeoutException)
+            {
+                var waiting = new[] { (idle, "the graph being worked out"), (shown, "the view loading"), (measured, "a measurement being made") }
+                    .Where(w => !w.Item1.IsCompleted).Select(w => w.Item2);
+                throw new TimeoutException($"The scene didn't settle in {Patience.TotalSeconds:0} s, still waiting on {string.Join(" and ", waiting)}.");
+            }
+
+            // Below every other priority, so what was queued (results posted back, layout, input) has run first.
+            await view.Dispatcher.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.ApplicationIdle);
+            if (ReferenceEquals(idle, view.Store.Idle) && ReferenceEquals(shown, view.Model.Shown) && ReferenceEquals(measured, view.Model.Measures.Idle))
+            {
+                return;
+            }
         }
     }
 
@@ -693,6 +811,16 @@ public static class DocScenes
         view.Store.Dispatch(Commands.ExpandAll);
         var node = view.Store.State.Graph.Nodes[select - 1];
         view.Store.Dispatch(s => Commands.Select(s, node.Id));
+        await Settled(view);
+    }
+
+    /// <summary>A sample model opened as the palette opens it (collapsed, and nothing selected, as an opened graph starts),
+    /// then its last node, the part, selected so the view shows it whole and the inspector its result.</summary>
+    private static async Task Sample(MainView view, Graph sample)
+    {
+        await view.OpenExampleAsync(sample, "Example");
+        var last = view.Store.State.Graph.Nodes[^1];
+        view.Store.Dispatch(s => Commands.Select(s, last.Id));
         await Settled(view);
     }
 

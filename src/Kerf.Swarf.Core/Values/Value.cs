@@ -32,6 +32,15 @@ public abstract record Value
     /// passed on: nodes using this value don't carry its warnings. Each is data, as an error is (D17).
     /// </summary>
     public IReadOnlyList<Notice> Warnings { get; init; } = [];
+
+    /// <summary>
+    /// Whether a node giving this hands nothing on (D2, D20): it is passed over as a block's result, the graph's result, a
+    /// group's shape, a list's item as it is given to an input, and in the C#, as a delete would take it away. One rule,
+    /// declared by the kind of value: a node off with nothing to hand on (<see cref="OffValue"/>), and a reference image
+    /// (<see cref="PictureValue"/>), never part of the model. Naming such a node as an input stays what it is: the input
+    /// is off with it, or refuses a picture as it refuses any value of the wrong kind.
+    /// </summary>
+    public virtual bool HandsNothingOn => false;
 }
 
 /// <summary>The kinds of value, which parameters are typed by.</summary>
@@ -52,6 +61,9 @@ public enum ValueKind
     Edges,
     Faces,
     Error,
+
+    /// <summary>What a node gives that is off: suppressed, or off with a suppressed node (<see cref="OffValue"/>).</summary>
+    Off,
     List,
     Group,
 
@@ -65,6 +77,16 @@ public enum ValueKind
 
     /// <summary>For parameters only: any value but an error (a list's item, a group's named node).</summary>
     Any,
+
+    /// <summary>A file brought in (D19 of docs/format-4.md): an import node's <c>file</c>, by path or embedded
+    /// (<see cref="FileValue"/>). Only ever written in, never a node's result.</summary>
+    File,
+
+    /// <summary>A mesh of triangles (an STL's, <see cref="MeshValue"/>): shown, measured and placed, never a solid.</summary>
+    Mesh,
+
+    /// <summary>A reference image (<see cref="PictureValue"/>): a picture on a plane to draw over, never part of the model.</summary>
+    Picture,
 }
 
 public sealed record NumberValue(double Number, Dimension Dimension) : Value
@@ -99,8 +121,36 @@ public sealed record TextValue(string Text) : Value
 /// changing a file (D15 of docs/format-4.md).</summary>
 public sealed record ChoiceValue(string Choice) : Value
 {
+    /// <summary>
+    /// For a Choice node's value only (D15): the options it may hold, by key, in the order shown
+    /// (<c>{"choice": "M3", "of": ["M3", "M4"]}</c>), so a parameter it drives can be checked against them before anything
+    /// runs. Null everywhere else: a choice written into an operation's parameter takes that parameter's options.
+    /// </summary>
+    public IReadOnlyList<string>? Of { get; init; }
+
+    /// <summary>
+    /// For a choice that names a row of one of the document's tables (a Hole's Size, D18): that row, as the document
+    /// holds it, put here by the evaluator so that the operation reads the document's own figures and the cache knows a
+    /// changed row as a changed input. Never written to a file.
+    /// </summary>
+    public Graphs.TableRow? Row { get; init; }
+
+    /// <summary>
+    /// With <see cref="Row"/>, what looks wrong with it beside the document's other tables (<see cref="Graphs.TableKind.Doubts(Graphs.TableRow, IEnumerable{Graphs.Table})"/>),
+    /// put here by the evaluator, which has the document's tables, for the node to say; part of what the choice is, so the
+    /// cache knows a changed screw row as a changed input of a nut trap. Never written to a file.
+    /// </summary>
+    public IReadOnlyList<string> RowDoubts { get; init; } = [];
+
     public override ValueKind Kind => ValueKind.Choice;
     public override string Summary => Choice;
+
+    // By what it is: the key, the options and the row, compared by content (a list compares by reference otherwise).
+    public bool Equals(ChoiceValue? other) =>
+        other is not null && Choice == other.Choice && (Of is null ? other.Of is null : other.Of is not null && Of.SequenceEqual(other.Of)) &&
+        Equals(Row, other.Row) && RowDoubts.SequenceEqual(other.RowDoubts);
+
+    public override int GetHashCode() => HashCode.Combine(Choice, Of?.Count, Row);
 }
 
 /// <summary>A vector of lengths, in millimetres.</summary>
@@ -117,15 +167,15 @@ public sealed record VectorValue(double X, double Y, double Z) : Value
 /// result, of <c>plane.offset</c>, <c>plane.of-face</c> or a face given where a plane goes. Kerf's normals stand: XY's is
 /// +Z, XZ's is −Y, YZ's is +X.
 /// </summary>
-public sealed record PlaneValue(Plane Plane) : Value
+public sealed record PlaneValue(Frame3D Plane) : Value
 {
     /// <summary>The standard planes, by their keys, as Kerf has them.</summary>
-    public static IReadOnlyList<(string Key, Plane Plane)> Standard { get; } = [("XY", Plane.XY), ("XZ", Plane.XZ), ("YZ", Plane.YZ)];
+    public static IReadOnlyList<(string Key, Frame3D Plane)> Standard { get; } = [("XY", Frame3D.XY), ("XZ", Frame3D.XZ), ("YZ", Frame3D.YZ)];
 
     /// <summary>The standard plane with this key (<c>XY</c>, <c>XZ</c>, <c>YZ</c>), as a literal holds it; null for
     /// any other key.</summary>
     public static PlaneValue? Named(string key) =>
-        Standard.FirstOrDefault(s => s.Key == key) is { Plane: { } plane } ? new PlaneValue(plane) { Key = key } : null;
+        Standard.FirstOrDefault(s => s.Key == key) is { Key: not null, Plane: var plane } ? new PlaneValue(plane) { Key = key } : null;
 
     /// <summary>The standard plane's key, where this is one written in (a literal); null for a worked-out plane, which a
     /// file never holds.</summary>
@@ -144,10 +194,10 @@ public sealed record PlaneValue(Plane Plane) : Value
 /// An axis (D10 of docs/format-4.md): Kerf's own, a point and a direction. Written in as a literal only when it is one of
 /// the standard axes through the origin, by its key (<c>{"axis": "Z"}</c>); any other is a result.
 /// </summary>
-public sealed record AxisValue(Axis Axis) : Value
+public sealed record AxisValue(Axis3D Axis) : Value
 {
     /// <summary>The standard axes, by their keys.</summary>
-    public static IReadOnlyList<(string Key, Axis Axis)> Standard { get; } = [("X", Axis.X), ("Y", Axis.Y), ("Z", Axis.Z)];
+    public static IReadOnlyList<(string Key, Axis3D Axis)> Standard { get; } = [("X", Axis3D.XAxis), ("Y", Axis3D.YAxis), ("Z", Axis3D.ZAxis)];
 
     /// <summary>The standard axis with this key (<c>X</c>, <c>Y</c>, <c>Z</c>); null for any other.</summary>
     public static AxisValue? Named(string key) =>
@@ -156,23 +206,172 @@ public sealed record AxisValue(Axis Axis) : Value
     /// <summary>The standard axis's key, where this is one written in; null for a worked-out axis.</summary>
     public string? Key { get; init; }
 
+    /// <summary>Where this is one of a sketch's own axes, worked out from its plane (D10 of docs/format-4.md): what the
+    /// inspector calls it, "the sketch's vertical", which a message about it says; null for any other axis.</summary>
+    public string? Said { get; init; }
+
     public override ValueKind Kind => ValueKind.Axis;
 
     public override string Summary => Operations.Planes.Describe(Axis, NumberUnit.Millimetre);
 
-    public bool Equals(AxisValue? other) => other is not null && Key == other.Key && Axis.Equals(other.Axis);
+    public bool Equals(AxisValue? other) => other is not null && Key == other.Key && Said == other.Said && Axis.Equals(other.Axis);
 
-    public override int GetHashCode() => HashCode.Combine(Key, Axis);
+    public override int GetHashCode() => HashCode.Combine(Key, Said, Axis);
 }
 
 /// <summary>
 /// A solid. Equality is by identity: two results are the same value only if they are the same Kerf object, which is
 /// what the evaluator's cache needs (C12); <see cref="Part"/> itself compares geometry.
 /// </summary>
+/// <summary>
+/// One thread a solid holds (<see cref="PartValue.Threads"/>): the node that cut it (filled in by the evaluator), its size as
+/// a maker reads it (M5, or "a thread 6 mm across"), its hand now, which of the node's holes it is (0 for a Thread), and
+/// where it is on the solid (<see cref="ThreadPlace"/>), so what a step leaves of it can be judged from the solid.
+/// </summary>
+public sealed record ThreadMark(string Node, string Size, bool LeftHanded, int Hole, ThreadPlace Place)
+{
+    /// <summary>The same thread carried by a transform: a rigid move, a mirror (which turns its hand) or a uniform scale.</summary>
+    public ThreadMark Moved(Operations.RigidTransform t) => this with { Place = Place.Moved(t), LeftHanded = t.Mirrors ? !LeftHanded : LeftHanded };
+
+    /// <summary>Whether two marks are one thread: of one size and hand, at one place.</summary>
+    public bool IsSame(ThreadMark other) => Size == other.Size && LeftHanded == other.LeftHanded && Place.IsSame(other.Place);
+}
+
+/// <summary>
+/// Where a thread is, in the frame of the solid that holds it (round 5 of the review, 23 November 2026: a record that
+/// didn't know its place outlived its thread, cut or split away, and counted one thread twice where a part came in twice).
+/// <para>
+/// <see cref="Origin"/> is on the axis where the form's crest (the external thread's, at the major diameter) lies at the
+/// angle <see cref="Across"/>; going round from <see cref="Across"/> towards <see cref="Axis"/> × <see cref="Across"/> by φ,
+/// the crest lies φ / 2π pitches along <see cref="Axis"/> for a right-hand thread, against it for a left. The whole form
+/// spans <see cref="From"/> to <see cref="To"/> along <see cref="Axis"/> from <see cref="Origin"/>. <see cref="Axis"/> points
+/// out of the solid at the end the thread starts from, as a hole's frame does. Radii and pitch are as cut, with the
+/// allowance. <see cref="Inside"/> for a hole's thread, else a bolt's. Kept for the advice a thread's place makes possible
+/// (one finding per thread in the print checks, a later lane).
+/// </para>
+/// </summary>
+public sealed record ThreadPlace((double X, double Y, double Z) Origin, (double X, double Y, double Z) Axis, (double X, double Y, double Z) Across,
+                                 double From, double To, double Pitch, double Major, double Minor, bool Inside)
+{
+    /// <summary>The place carried by a transform; lengths scaled by its factor.</summary>
+    public ThreadPlace Moved(Operations.RigidTransform t)
+    {
+        var f = t.Factor;
+        return this with
+        {
+            Origin = t.Apply(Origin), Axis = t.Direction(Axis), Across = t.Direction(Across),
+            From = From * f, To = To * f, Pitch = Pitch * f, Major = Major * f, Minor = Minor * f,
+        };
+    }
+
+    /// <summary>Whether two places are one thread's: the same helix's line, pitch and radii, the same way out, and spans
+    /// that meet (a part joined with itself, a list of a part and its own copy).</summary>
+    public bool IsSame(ThreadPlace o)
+    {
+        const double near = 1e-6;
+        static double Dot((double X, double Y, double Z) a, (double X, double Y, double Z) b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
+        var d = (o.Origin.X - Origin.X, o.Origin.Y - Origin.Y, o.Origin.Z - Origin.Z);
+        // The other's origin on this one's axis line, and the two lines one.
+        var along = Dot(d, Axis);
+        var off = (d.Item1 - along * Axis.X, d.Item2 - along * Axis.Y, d.Item3 - along * Axis.Z);
+        return Inside == o.Inside && Dot(Axis, o.Axis) > 1 - 1e-9 && Math.Sqrt(Dot(off, off)) < near &&
+               Math.Abs(Pitch - o.Pitch) < near && Math.Abs(Major - o.Major) < near && Math.Abs(Minor - o.Minor) < near &&
+               along + o.From <= To + near && along + o.To >= From - near;
+    }
+}
+
+/// <summary>
+/// Where a nut trap's pocket is (the nut traps' first review, 23 November 2026), for the print checks' advice: the point on
+/// its axis where the hole starts, the axis out of the part, the way to one of the pocket's corners square to it, the
+/// pocket's width across flats and the bolt's hole's radius; the pocket's two ends as heights along the axis (0 at the
+/// start, negative into the part); where the nut goes in, its bridging and the layers' heights (from and to, empty for
+/// none), the trap's Layer height, and the nut in words ("M8 nut").
+/// </summary>
+public sealed record NutPlace((double X, double Y, double Z) Origin, (double X, double Y, double Z) Axis, (double X, double Y, double Z) Corner,
+                              double Across, double Hole, double Top, double Bottom, string Entry, string Bridging, double LayersFrom, double LayersTo,
+                              double Layer, string Nut)
+{
+    /// <summary>The nut's own width across its flats, without the allowance (Check fit knows the trap's nut by it).</summary>
+    public double Flats { get; init; }
+
+    /// <summary>The nut's own thickness (a thin nut's where the trap is for one).</summary>
+    public double Thickness { get; init; }
+}
+
 public sealed record PartValue(Part Part) : Value
 {
     public override ValueKind Kind => ValueKind.Part;
-    public override string Summary => $"solid, {NumberValue.Format(Part.Volume)} mm³";
+    // The volume as Swarf shows every volume (Volumes): finer where Kerf's usual measure can be quietly off, and never measured
+    // finely here, as the app reads a summary on its own thread: "volume: working…" until the evaluator has measured it.
+    public override string Summary
+    {
+        get
+        {
+            var said = Operations.Volumes.Showing(Part, volume => volume.Said($"{NumberValue.Format(volume.Value)} mm³"));
+            return Imported is null ? $"solid, {said}" : $"solid, {(Part.Solids().Count is var n and not 1 ? $"{n} bodies, " : "")}{said}, from {Imported}";
+        }
+    }
+
+    /// <summary>
+    /// Where a solid was brought in from a file (an Import STEP node's): the file and the unit it was in, as the maker reads
+    /// it ("motor.step, in inches, converted to mm"); null for any other. Said in its summary. Never part of what the value is.
+    /// </summary>
+    public string? Imported { get; init; }
+
+    /// <summary>
+    /// The names its file gives its solids (C17's bodies), in Kerf's order of them, null for one it doesn't name; empty
+    /// where none is named or it wasn't imported. The view's list of bodies and a 3MF name each body so. Only the import
+    /// node's own result carries them: a solid made from it is the maker's, named by its node. Never part of what the value is.
+    /// </summary>
+    public IReadOnlyList<string?> BodyNames { get; init; } = [];
+
+    /// <summary>
+    /// Why Kerf's record on this solid doesn't say what the node that gave it made, though it carries one (D5's made-by
+    /// step, F14): it is the record of the shape the node was given (a move, a fillet with nothing chosen), or of the last
+    /// of several steps (a cut with a list of tools). Null where the record answers for the node, or there is none.
+    /// Never part of what the value is.
+    /// </summary>
+    public string? Unrecorded { get; init; }
+
+    /// <summary>
+    /// Where this solid is the result of a node whose result the nodes inside it made (a loop, an if, a switch, a
+    /// function's call): that node, as a maker reads it, and what it is ("a Repeat"). Set where the result is produced, so
+    /// it travels with the value (through a function's input, a list's item, a path) and the one judge of what a node
+    /// made (F14) sees it wherever the value goes. Never part of what the value is.
+    /// </summary>
+    public (string Name, string Kind)? MadeInside { get; init; }
+
+    /// <summary>
+    /// The threads cut into this solid (proposed, 22 November 2026): a mark that travels with the value, as
+    /// <see cref="Unrecorded"/> does, since the solid is only faces by then and can't say it holds a thread, or which way it
+    /// turns. A threaded Hole and a Thread add theirs; every step carries its inputs' on (a move, a pattern, a join);
+    /// Mirror, and Scale by a negative factor, turn the hand of what they mirror, and say so. A solid from a file has none:
+    /// nothing is known, and nothing said. Never part of what the value is.
+    /// </summary>
+    public IReadOnlyList<ThreadMark> Threads { get; init; } = [];
+
+    /// <summary>
+    /// The nut traps a Hole cut into this solid, where each is (<see cref="NutPlace"/>), on the Hole's own result only: not
+    /// carried by later steps. The print checks find them again on the part they check by looking for each pocket where it
+    /// was, so advice about a trap's bridging is given only where the trap is still there as made. Never part of what the
+    /// value is.
+    /// </summary>
+    public IReadOnlyList<NutPlace> NutTraps { get; init; } = [];
+
+    /// <summary>
+    /// For a pattern's result, where each copy of its Shape went beside the solid itself (each a rigid move of it), so what
+    /// the shape holds is carried to each copy exactly, by the evaluator's one rule. Empty for any other. Never part of what
+    /// the value is.
+    /// </summary>
+    public IReadOnlyList<Operations.RigidTransform> Copies { get; init; } = [];
+
+    /// <summary>
+    /// Whether this is a mesh taken as its solid where it was given to an input that takes one so (C28, the owner's ruling
+    /// of 4 December 2026): the warnings it carries are then what Kerf found making it, which the node that took it says as
+    /// its own. Never part of what the value is.
+    /// </summary>
+    public bool FromMesh { get; init; }
+
     public bool Equals(PartValue? other) => other is not null && ReferenceEquals(Part, other.Part);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Part);
 }
@@ -208,7 +407,14 @@ public sealed record SketchValue(Sketch Sketch) : Value
 
     /// <summary>The plane a Sketch or a Text was drawn on (D11 of docs/format-4.md), where its own XY is in the model: what
     /// sketch mode draws on and looks square at. Null for a sketch some other operation made.</summary>
-    public Plane? Frame { get; init; }
+    public Frame3D? Frame { get; init; }
+
+    /// <summary>Why Kerf's record on this sketch doesn't say what its node made (<see cref="PartValue.Unrecorded"/>).</summary>
+    public string? Unrecorded { get; init; }
+
+    /// <summary>Where this sketch is the result of a node whose result the nodes inside it made (see
+    /// <see cref="PartValue.MadeInside"/>).</summary>
+    public (string Name, string Kind)? MadeInside { get; init; }
 
     public bool Equals(SketchValue? other) => other is not null && ReferenceEquals(Sketch, other.Sketch);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Sketch);
@@ -254,16 +460,6 @@ public abstract record SelectionValue(ModelShape Of) : Value
     /// selection with no rule.</summary>
     public Selection.Expectation? Now { get; init; }
 
-    /// <summary>Where a function's body is previewed with another call than its reference case (D6): what this selector
-    /// selected in the reference case, which is what it remembers, and what <i>Remember this selection</i> stores there.
-    /// Null anywhere else.</summary>
-    public SelectionValue? ReferenceCase { get; init; }
-
-    /// <summary>Where a function's body is previewed and its reference case can't be worked out (D6: its first call,
-    /// which the graph's run doesn't reach, so it has no inputs): why, as said on the body's node. Nothing is
-    /// remembered from such a preview, nor checked against what the selector remembers. Null anywhere else.</summary>
-    public string? Unreached { get; init; }
-
     /// <summary>How many edges or faces.</summary>
     public abstract int Count { get; }
 }
@@ -286,6 +482,29 @@ public sealed record FacesValue(ShapeList<Face> Faces, ModelShape Of) : Selectio
     public override string Summary => NoRule ? "no faces chosen yet" : Faces.Count == 1 ? "1 face" : $"{Faces.Count} faces";
     public bool Equals(FacesValue? other) => other is not null && ReferenceEquals(Faces, other.Faces) && ReferenceEquals(Of, other.Of);
     public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Faces);
+}
+
+/// <summary>
+/// What a node gives that is <b>off</b> (D2 of docs/format-4.md, "Suppress"): neither a result nor an error, the
+/// evaluator's third outcome. A node is off when it is suppressed, or when it uses one that is off in a way a delete
+/// wouldn't hand on (<see cref="Graphs.HandingOn"/>): it is then <b>off with</b> <see cref="Root"/>, the first
+/// suppressed node up its chain. Off, it doesn't run; it hands on <see cref="Passed"/>, what its base gave, to the
+/// uses a delete would hand it to, and where it has no base, nothing, and what needs it is off with it in turn. Never
+/// an error and never a failure: it is the maker's deliberate act, said on the node and counted, not listed as a
+/// problem.
+/// </summary>
+/// <param name="Root">The suppressed node this is off because of: the node itself, if it is suppressed.</param>
+/// <param name="Passed">What it hands on (its base's value, which may itself be an error), or null for nothing.</param>
+public sealed record OffValue(Graphs.NodeId Root, Value? Passed) : Value
+{
+    public override ValueKind Kind => ValueKind.Off;
+
+    public override string Summary => Passed is { } passed ? $"off, passing on {passed.Summary}" : "off";
+
+    public override bool HandsNothingOn => Passed is null;
+
+    /// <summary>What a value is as the model shows it: what an off node hands on (null for nothing), or the value itself.</summary>
+    public static Value? Shown(Value? value) => value is OffValue off ? off.Passed : value;
 }
 
 /// <summary>
@@ -324,6 +543,15 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// <summary>Whether this is "Not run": an input failed, and the failure is <see cref="Cause"/>'s.</summary>
     public bool IsNotRun => Code == NotRunCode;
 
+    /// <summary>The function (its id) in whose body this failed, the outermost where calls nest: a call's failure in its
+    /// body, said "In …:", set by the evaluator; null for a failure that isn't from a body. Not part of what the maker sees
+    /// (the message says it), so not of equality.</summary>
+    public string? Within { get; init; }
+
+    /// <summary>The input (the parameter's name) the error is about, where it is about one of the node's inputs: a plane or
+    /// an axis given what can't stand for one. Not part of what the maker sees (the message names it), so not of equality.</summary>
+    public string? Input { get; init; }
+
     /// <summary>Whether Kerf's words (the detail) number the edges among those the node was given, where
     /// <see cref="Where"/> numbers them in the solid: said where the detail is shown, so the two aren't confused.</summary>
     public bool DetailCountsGiven { get; init; }
@@ -331,6 +559,11 @@ public sealed record ErrorValue(string Code, string Message) : Value
     /// <summary>Every error code Kerf gave, the first first, for <see cref="Values.Explain"/> to read: a failed fillet's
     /// <c>modeling.fillet-failed</c> is followed by <c>fillet.too-large</c>, which says more.</summary>
     internal IReadOnlyList<string> KerfCodes { get; init; } = [];
+
+    /// <summary>The numbers Kerf's errors carry by name (Kerf's <c>Diagnostic.Values</c>, Swarf's request 14), each with
+    /// its error's code, in Kerf's order: a fillet's most that fits (<c>limit</c>), a shell's walls past which none can
+    /// fit (<c>bound</c>), for <see cref="Values.Explain"/> to say as numbers, never read from Kerf's words.</summary>
+    internal IReadOnlyList<(string Code, string Name, double Value)> KerfValues { get; init; } = [];
 
     /// <summary>Whether the message is still the general one <see cref="From(Diagnostic)"/> gives, waiting for
     /// <see cref="Values.Explain"/> to say it for the operation.</summary>
@@ -346,7 +579,8 @@ public sealed record ErrorValue(string Code, string Message) : Value
     public static ErrorValue From(Diagnostic diagnostic) => From([diagnostic]);
 
     /// <summary>A failed result of Kerf's as an error: the first error's code and words, and every error's shapes (a
-    /// fillet too large names its edges on the errors after the first).</summary>
+    /// fillet too large names its edges on the errors after the first); where Kerf met a bug of its own, the notice's and
+    /// the bug's words after the first's, and their shapes left out (<see cref="KerfFaults"/>).</summary>
     public static ErrorValue From<T>(Result<T> result) => From([.. result.Diagnostics]);
 
     /// <summary>Kerf's diagnostics of a failure (a failed result's, or a <see cref="ModelingException"/>'s) as an error.</summary>
@@ -354,11 +588,21 @@ public sealed record ErrorValue(string Code, string Message) : Value
     {
         var errors = diagnostics.Where(d => d.IsError).ToList();
         var first = errors.Count > 0 ? errors[0] : diagnostics[0];
+        // Where Kerf met a bug of its own (KerfFaults), its failure is the size asked's own, then the notice of the step
+        // that met the bug, then the bug's entries (Kerf's decision 12304). The first stays the failure: its code, its
+        // words first, and the places of the entries before the bug's, as the notice names a corner that was only being
+        // tried. The notice's and the bug's words follow in the detail, in Kerf's order, each once, as every place that
+        // shows an error shows the detail (the inspector, the problems list, the assistants, the command line). Without a
+        // bug the detail is the first's words alone, as the entries after it say it again in finer grain, and their
+        // places and values are carried.
+        var own = errors.TakeWhile((d, i) => i == 0 || !KerfFaults.IsBug(d.Code.Value)).ToList();
+        var bug = errors.Skip(own.Count).Where(d => KerfFaults.IsBug(d.Code.Value)).Select(d => Words(d.Message)).OfType<string>();
         return new ErrorValue(first.Code.Value, Values.Explain.General)
         {
-            Detail = Words(first.Message),
-            Where = Place.Of(errors.SelectMany(d => d.Shapes)),
+            Detail = Words(string.Join(' ', new[] { Words(first.Message) }.OfType<string>().Concat(bug))),
+            Where = Place.Of(own.SelectMany(d => d.Shapes)),
             KerfCodes = [.. errors.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal)],
+            KerfValues = [.. errors.SelectMany(d => d.Values.Select(v => (d.Code.Value, v.Name, v.Value)))],
             Unexplained = true,
             Warnings = Notice.Of(diagnostics), // Kerf's warnings before it failed, kept on the error
         };
@@ -366,6 +610,38 @@ public sealed record ErrorValue(string Code, string Message) : Value
 
     /// <summary>Kerf's words as a detail: none, rather than an empty "Kerf:" line, where Kerf said nothing.</summary>
     internal static string? Words(string? text) => string.IsNullOrWhiteSpace(text) ? null : text;
+
+    /// <summary>
+    /// Swarf's refusal as its node's error: its code, words, what to try and Kerf's words beneath. Where a search or
+    /// judgement behind it met a fault in Kerf (<see cref="Refused.Diagnostics"/>, <see cref="KerfFaults"/>), the bug is said
+    /// after the refusal, as <see cref="Values.Explain"/> says Kerf's own: the notice's and the fault's words follow the
+    /// refusal's detail, and what to try ends by asking for a report. Every refusal becomes an error here, so none drops it.
+    /// </summary>
+    public static ErrorValue Of(Refused refused)
+    {
+        var error = new ErrorValue(refused.Code, refused.Said) { Try = refused.Try.Length > 0 ? refused.Try : null, Detail = refused.Detail };
+        var bug = refused.Diagnostics.Where(d => d.IsError && KerfFaults.IsBug(d.Code.Value)).ToList();
+        if (bug.Count == 0)
+        {
+            return error;
+        }
+
+        // With no notice, the refusal rests on a result that met the fault itself, which the rule never lets a search make
+        // one from; said all the same, as the refusal may then not be the cause.
+        var notice = bug.Any(d => KerfFaults.IsNotice(d.Code.Value));
+        return error with
+        {
+            Message = $"{refused.Said} {(notice ? Values.Explain.Interrupted : Values.Explain.Beneath)}",
+            Try = error.Try is { } t ? $"{t} {Values.Explain.ReportAfter}" : Values.Explain.Report,
+            Detail = Words(string.Join(' ', new[] { Words(refused.Detail) }.Concat(bug.Select(d => Words(d.Message))).OfType<string>())),
+            KerfCodes = [refused.Code, .. bug.Select(d => d.Code.Value).Distinct(StringComparer.Ordinal)],
+        };
+    }
+
+    /// <summary>A fault in Kerf that ended Swarf's own work with no refusal of the figure asked (<see cref="KerfFaulted"/>):
+    /// Kerf's diagnostics as they are, where the figure asked met it, or Swarf's notice and the fault, for
+    /// <see cref="Values.Explain"/> to say.</summary>
+    public static ErrorValue Of(KerfFaulted fault) => From(fault.Composed([]));
 
     // Equal over what the maker sees (D17): the code, the words, what to try, where (by place, not by Kerf's shape
     // objects), the detail, the cause and the warnings. So an error worked out again is the same value, and a cache keyed
@@ -387,6 +663,14 @@ public sealed record Notice(string Code, string Message)
     /// <summary>What to do about it, where Swarf knows.</summary>
     public string? Try { get; init; }
 
+    /// <summary>
+    /// Whether it is as serious as an error, though the node keeps its result (the owner's ruling of 1 December 2026, C10): a
+    /// check made after the node built met a bug in Kerf, so what it checks isn't known (<see cref="Unchecked"/>). Every
+    /// place that shows a warning shows such a one as an error is shown: the graph's row, the problems list, the inspector,
+    /// an export's notes, Check fit, the assistants and the command line.
+    /// </summary>
+    public bool Grave { get; init; }
+
     /// <summary>The edges, faces, points or sketch entities it concerns.</summary>
     public IReadOnlyList<Place> Where { get; init; } = [];
 
@@ -399,10 +683,109 @@ public sealed record Notice(string Code, string Message)
     /// <summary>Whether the message is still the general one, waiting for <see cref="Values.Explain"/>.</summary>
     internal bool Unexplained { get; init; }
 
+    /// <summary>The numbers Kerf's warning carries by name (Kerf's <c>Diagnostic.Values</c>), in Kerf's order: a taper's
+    /// largest and mean distance from the taper's sides, for <see cref="Values.Explain"/> to say as numbers, never read from
+    /// Kerf's words. Not part of what the maker sees (the message says them), so not of equality.</summary>
+    internal IReadOnlyList<(string Name, double Value)> KerfValues { get; init; } = [];
+
+    /// <summary>
+    /// The node a warning was raised at, where it travels with what is made from that node (C24): a model edge's changed
+    /// selection or its ends changing places, said on the sketch and on what is made from the sketch, since what they
+    /// make may be wrong. The evaluator carries such a warning on to every node given a value that carries it, and the
+    /// problems list says it once, at this node, with the nodes carrying it under it. Null for a warning that stays where
+    /// it is, as almost all do. Part of equality: two warnings in the same words raised at different nodes (two like
+    /// patterns joined, each faulted) are two, each named where it was raised (the review of kerf/offline-14).
+    /// </summary>
+    public Graphs.NodeId? RaisedAt { get; init; }
+
+    /// <summary>
+    /// The instance it was raised in, where <see cref="RaisedAt"/> is inside a loop's or a function's body (C14, 3 December
+    /// 2026): its way without passes (<see cref="Graphs.Ways.WithoutPasses"/>), so two calls' warnings at one body node are
+    /// two, and one call's passes raise one. Null outside them. Part of equality.
+    /// </summary>
+    public string? RaisedIn { get; init; }
+
+    /// <summary>The input a raised warning was put after ("Edges"), so two raised at one step stay two whatever their
+    /// words; null where it wasn't. Not shown.</summary>
+    public string? RaisedInput { get; init; }
+
+    /// <summary>The instance it speaks of, passes and all (a way, <see cref="Graphs.Ways"/>): where a maker is taken to see
+    /// it, and what Remember there remembers. For a note folded on a call's or a loop's node, null, and
+    /// <see cref="Instances"/> lists them. Not part of equality: one call's passes raise one warning, said of the first.</summary>
+    public string? Way { get; init; }
+
+    /// <summary>For a note folded on a call's or a loop's own node, the instances it speaks of, in way order.</summary>
+    public IReadOnlyList<string> Instances { get; init; } = [];
+
+    /// <summary>
+    /// Whether it is a note, not a warning (C14, 3 December 2026): something to look at that is not known to be wrong, as
+    /// a selection remembered as its call or pass was made and not yet looked at (<c>swarf.selection-not-checked</c>). Said
+    /// quieter than a warning, never counted as one, never travelling, and never in place of a warning. Only Swarf's codes
+    /// in <see cref="Notes"/>, and Kerf's infos (<see cref="Severity.Info"/>, from Kerf 0.12.0), may be notes.
+    /// </summary>
+    public bool Note { get; init; }
+
+    /// <summary>Swarf's own codes that may be notes; Kerf's infos are notes whatever their code.</summary>
+    public static IReadOnlySet<string> Notes { get; } = new HashSet<string>(StringComparer.Ordinal) { "swarf.selection-not-checked", "swarf.mesh-faces-merged" };
+
+    /// <summary>
+    /// The words a step made from where it was raised says it in, where they aren't the same as at that step (C24, 2 December
+    /// 2026): a changed selection, said where it changed in the selector's words, is said on each step made from it as "Made
+    /// from fillet, whose selection changed: …", so a step carrying it never reads as at fault itself. Null where it is
+    /// carried in its own words (a model edge's, a grave one's). Not part of equality: <see cref="Carried"/> gives the form.
+    /// </summary>
+    public string? CarriedAs { get; init; }
+
+    /// <summary>What to try, said with <see cref="CarriedAs"/> on a step carrying it.</summary>
+    public string? CarriedTry { get; init; }
+
+    /// <summary>The code it is carried under, said with <see cref="CarriedAs"/>, so a carrier isn't taken for the step
+    /// whose selection changed (<c>swarf.made-from-changed-selection</c>: an assistant remembers at the source, never here).</summary>
+    public string? CarriedCode { get; init; }
+
+    /// <summary>The code as first said, where a carried form says it under another (<see cref="CarriedCode"/>); null where the
+    /// code is still its own. Matched with <see cref="Own"/> to find where it was raised.</summary>
+    public string? OwnCode { get; init; }
+
+    /// <summary>
+    /// The warning as a step made from where it was raised carries it (<see cref="CarriedAs"/>): in those words, keeping
+    /// its own (<see cref="Own"/>, so the problems list folds it under where it was raised), without its marks, which are of
+    /// that step's shape. As it is where it has no such words, or is already so.
+    /// </summary>
+    public Notice Carried() =>
+        CarriedAs is { } words && Message != words
+            ? this with { Message = words, Try = CarriedTry, Where = [], Own = Own ?? Message, Code = CarriedCode ?? Code, OwnCode = OwnCode ?? Code }
+            : this;
+
+    /// <summary>Whether this is a carried form (<see cref="Carried"/>), not the warning where it was raised.</summary>
+    public bool IsCarried => CarriedAs is { } words && Message == words;
+
+    /// <summary>
+    /// The words as first said, where the message has since been put after the name of where it came from (an input's
+    /// "Edges: …", a model edge's "edge1: …"), so what was said can be found again without reading the message; null where
+    /// the message is still its own. Not part of what the maker sees, so not of equality: two changed selections at one
+    /// step are carried in words that say which (C24), so they stay two.
+    /// </summary>
+    public string? Own { get; init; }
+
+    /// <summary>Its message, how many times where more than once, where, and Kerf's words after it, where it has them:
+    /// "Kerf warns about this volume. Kerf: …", as a line of text says a warning outside a node (Measure, Check fit, the
+    /// print checks).</summary>
+    public string Text =>
+        $"{Message}{(Count > 1 ? $" ({Count} times)" : "")}" +
+        (Where.Count == 0 ? "" : $" Where: {(Where.Count <= 4 ? string.Join("; ", Where.Select(p => p.Description)) : $"{string.Join("; ", Where.Take(3).Select(p => p.Description))}; and {Where.Count - 3} more")}.") +
+        (Detail is { } detail ? $" Kerf: {detail}" : "");
+
+    /// <summary><see cref="Text"/> with its code after it, as a surface's line of text says it.</summary>
+    public string Line => $"{Text} ({Code})";
+
+    /// <summary>The same warning's message put after <paramref name="where"/>, keeping its own words.</summary>
+    public Notice After(string where) => this with { Message = $"{where}: {Message}", Own = Own ?? Message };
+
     // Equal over what the maker sees, as an error is.
     public bool Equals(Notice? other) =>
         other is not null && Code == other.Code && Message == other.Message && Try == other.Try && Detail == other.Detail &&
-        Count == other.Count && Where.SequenceEqual(other.Where);
+        Count == other.Count && Grave == other.Grave && Note == other.Note && RaisedAt == other.RaisedAt && RaisedIn == other.RaisedIn && Where.SequenceEqual(other.Where);
 
     public override int GetHashCode() => HashCode.Combine(Code, Message, Try, Detail, Count, Where.Count);
 
@@ -411,12 +794,28 @@ public sealed record Notice(string Code, string Message)
     {
         Detail = ErrorValue.Words(diagnostic.Message),
         Where = Place.Of(diagnostic.Shapes),
+        KerfValues = [.. diagnostic.Values.Select(v => (v.Name, v.Value))],
         Unexplained = true,
+        // Kerf's info (its decision 3371, the owner's request of 15 December 2026): worth knowing, needing no attention, as
+        // a Boolean Kerf made again and checked sound; a note, never a warning.
+        Note = diagnostic.Severity == Severity.Info,
     };
 
-    /// <summary>The warnings among Kerf's diagnostics.</summary>
+    /// <summary>
+    /// A check made after the node built that met a bug in Kerf (<see cref="KerfFaulted"/>): the node keeps its result, and
+    /// this says, as seriously as an error (<see cref="Grave"/>), what isn't known and why, under Swarf's notice's code, with
+    /// Swarf's notice of the step and the fault's own words beneath, in Kerf's order (the owner's ruling of 1 December 2026).
+    /// </summary>
+    public static Notice Unchecked(KerfFaulted fault, string noun, string unknown) => Unchecked(fault, fault.Unknown(noun, unknown));
+
+    /// <summary>The same, in words of the check's own: where something was established before the fault (a pattern's
+    /// joined volume showing its copies overlap), it is said as known, and only what the fault left open as unknown.</summary>
+    public static Notice Unchecked(KerfFaulted fault, string said) =>
+        new(KerfFaults.Interrupted, said) { Grave = true, Try = KerfFaulted.UnknownTry, Detail = ErrorValue.Words(string.Join(' ', fault.Composed([]).Select(d => d.Message))) };
+
+    /// <summary>The warnings and infos among Kerf's diagnostics, the infos as notes.</summary>
     public static IReadOnlyList<Notice> Of(IEnumerable<Diagnostic> diagnostics) =>
-        [.. diagnostics.Where(d => d.Severity == Severity.Warning).Select(From)];
+        [.. diagnostics.Where(KerfWarnings.Said).Select(From)];
 
     public override string ToString() => Message;
 }

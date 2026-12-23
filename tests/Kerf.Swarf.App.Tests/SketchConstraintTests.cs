@@ -40,7 +40,8 @@ public sealed class SketchConstraintTests
 
     // Kerf's constraints, one by one from its equations.md, with every selection each takes that a drawing can have
     // (a circle and an arc told apart, as Kerf tells them apart): written out here, not read from the table it checks, so
-    // a pairing the toolbar leaves out fails. The ellipse's radii aren't here, as a drawing has no ellipses.
+    // a pairing the toolbar leaves out fails. An ellipse's major axis is a line wherever a direction is taken; a spline is
+    // tangent only at its ends, by its end point.
     private static readonly (SketchConstraintKind Kind, string Relation, string[] Selection)[] Equations =
     [
         (SketchConstraintKind.Coincident, "coincident", ["point", "point"]),
@@ -72,7 +73,26 @@ public sealed class SketchConstraintTests
         (SketchConstraintKind.Radius, "radius", ["circle"]), (SketchConstraintKind.Radius, "radius", ["arc"]),
         (SketchConstraintKind.Diameter, "diameter", ["circle"]), (SketchConstraintKind.Diameter, "diameter", ["arc"]),
         (SketchConstraintKind.Angle, "angle", ["line", "line"]),
-        (SketchConstraintKind.Sweep, "arc-angle", ["arc"]),
+        (SketchConstraintKind.SweepAngle, "arc-angle", ["arc"]),
+        (SketchConstraintKind.Horizontal, "horizontal", ["ellipse"]), (SketchConstraintKind.Vertical, "vertical", ["ellipse"]),
+        (SketchConstraintKind.Parallel, "parallel", ["line", "ellipse"]), (SketchConstraintKind.Parallel, "parallel", ["ellipse", "ellipse"]),
+        (SketchConstraintKind.Perpendicular, "perpendicular", ["line", "ellipse"]), (SketchConstraintKind.Perpendicular, "perpendicular", ["ellipse", "ellipse"]),
+        (SketchConstraintKind.Collinear, "collinear", ["line", "ellipse"]), (SketchConstraintKind.Collinear, "collinear", ["ellipse", "ellipse"]),
+        (SketchConstraintKind.Tangent, "tangent", ["line", "ellipse"]), (SketchConstraintKind.Tangent, "tangent", ["point", "point"]),
+        (SketchConstraintKind.Concentric, "concentric", ["ellipse", "circle"]), (SketchConstraintKind.Concentric, "concentric", ["ellipse", "arc"]),
+        (SketchConstraintKind.Concentric, "concentric", ["ellipse", "ellipse"]),
+        (SketchConstraintKind.On, "on", ["point", "ellipse"]), (SketchConstraintKind.On, "on", ["point", "spline"]),
+        (SketchConstraintKind.Symmetric, "symmetric", ["point", "point", "ellipse"]),
+        (SketchConstraintKind.Fix, "fix", ["ellipse"]), (SketchConstraintKind.Fix, "fix", ["spline"]),
+        (SketchConstraintKind.MajorRadius, "major-radius", ["ellipse"]), (SketchConstraintKind.MinorRadius, "minor-radius", ["ellipse"]),
+        (SketchConstraintKind.Angle, "angle", ["line", "ellipse"]), (SketchConstraintKind.Angle, "angle", ["ellipse", "ellipse"]),
+    ];
+
+    // Offered, as Kerf takes them, but only where a point is held on both (its equations.md: no equation says where an
+    // ellipse touches a circle otherwise), so they can't be added from TwoOfEach alone: offered is what's checked.
+    private static readonly (string Relation, string[] Selection)[] OfferedOnly =
+    [
+        ("tangent", ["ellipse", "circle"]), ("tangent", ["ellipse", "arc"]), ("tangent", ["ellipse", "ellipse"]),
     ];
 
     // Two of each kind, nothing holding them, for the selections above. Lines a and b are parallel, so the gap between them
@@ -90,6 +110,11 @@ public sealed class SketchConstraintTests
         point q (30, 45)
         point r (50, 50)
         point s (111, 16)
+        ellipse el (170, 10) (180, 12) 4
+        ellipse em (200, 10) (208, 16) 3
+        spline sp (230, 0) (240, 10) (250, -10) (260, 3)
+        point u (245, 1)
+        point w (169, 14)
         """;
 
     public static TheoryData<string, string> Pairings()
@@ -118,15 +143,20 @@ public sealed class SketchConstraintTests
             return (kind, n) switch
             {
                 // Near what it goes on, so the solve moves little: on a line, p; on an arc, s, over its middle.
+                ("point", 1) when relation == "on" && selection.EndsWith("spline", StringComparison.Ordinal) => "u",
+                ("point", 1) when relation == "on" && selection.EndsWith("ellipse", StringComparison.Ordinal) => "w",
                 ("point", 1) => selection.Contains("arc", StringComparison.Ordinal) && !selection.Contains("line", StringComparison.Ordinal) ? "s" : "p",
                 ("point", 2) => "q", ("point", _) => "r",
                 ("line", 1) => "a", ("line", _) => relation == "distance" ? "b" : "h",
                 ("circle", 1) => "c", ("circle", _) => "e",
-                ("arc", 1) => "d", (_, _) => "g",
+                ("arc", 1) => "d", ("arc", _) => "g",
+                ("ellipse", 1) => "el", ("ellipse", _) => "em",
+                (_, _) => "sp",
             };
         }
 
-        var picks = selection.Split(' ').Select(Pick).ToList();
+        // A spline's end held along a line's: by their end points.
+        var picks = relation == "tangent" && selection == "point point" ? ["sp.start", "a.end"] : selection.Split(' ').Select(Pick).ToList();
         var r = Assert.Single(SketchCommands.Relations, x => x.Id == relation);
         foreach (var picked in picks.Count == 2 ? [picks, [picks[1], picks[0]]] : new[] { picks })
         {
@@ -146,21 +176,68 @@ public sealed class SketchConstraintTests
         var last = Text(store.State).Split('\n')[^1];
         var word = relation == "on-within" ? "on" : relation;
         Assert.True(last.StartsWith(word + " ", StringComparison.Ordinal) ||
-                    relation == "collinear" && last.StartsWith("parallel ", StringComparison.Ordinal) && said?.Text.StartsWith("Collinear added as Parallel", StringComparison.Ordinal) == true,
+                    relation == "collinear" && last.StartsWith("parallel ", StringComparison.Ordinal) && said?.Text.ToString().StartsWith("Collinear added as Parallel", StringComparison.Ordinal) == true,
                     $"{r.Name} on {selection} wrote \"{last}\"");
         Assert.DoesNotContain("Not solved", SketchView.Of(store.State, store.State.Sketching.Node)!.State);
     }
 
-    /// <summary>The list above covers every kind of constraint Kerf's solver has but the ellipse's, and the toolbar offers
-    /// nothing that isn't a word of a drawing: so a kind Kerf adds fails here until it's offered.</summary>
+    /// <summary>
+    /// The kinds Kerf's solver has that the toolbar doesn't offer, as they aren't picked: a pattern's or an offset's copy is
+    /// held to what it copies by its node (C20, Kerf request 36), Pattern in a line by Translated, Pattern round a circle by
+    /// Rotated, Offset by Offset, each made by that node and by nothing else.
+    /// </summary>
+    private static readonly Dictionary<SketchConstraintKind, string> MadeByCopyTools = new()
+    {
+        [SketchConstraintKind.Translated] = "pattern-line row of c count 2 spacing 10 mm",
+        [SketchConstraintKind.Rotated] = "pattern-circle ring of c count 3",
+        [SketchConstraintKind.Offset] = "offset wall of c distance 1 mm outside",
+    };
+
+    /// <summary>The list above covers every kind of constraint Kerf's solver has but those the copy tools make, and the
+    /// toolbar offers nothing that isn't a word of a drawing: so any other kind Kerf adds fails here until it's offered or
+    /// named, with why. Each kind the copy tools make is made by its node, Swarf's own, never the maker's.</summary>
     [Fact]
     public void Every_kind_of_constraint_the_solver_has_is_in_the_list_of_pairings()
     {
-        SketchConstraintKind[] ellipses = [SketchConstraintKind.MajorRadius, SketchConstraintKind.MinorRadius];
-        Assert.Equal(Enum.GetValues<SketchConstraintKind>().Except(ellipses).Order(), Equations.Select(e => e.Kind).Distinct().Order());
+        Assert.Empty(MadeByCopyTools.Keys.Intersect(Equations.Select(e => e.Kind)));
+        Assert.Equal(Enum.GetValues<SketchConstraintKind>().Except(MadeByCopyTools.Keys).Order(), Equations.Select(e => e.Kind).Distinct().Order());
         Assert.Equal(SketchCommands.Relations.Select(r => r.Id).Order(), Equations.Select(e => e.Relation).Distinct().Order());
         Assert.All(SketchCommands.Relations, r =>
             Assert.True(SketchNodes.InSketchOnly(SketchNodes.OperationOf(r.Id == "on-within" ? "on" : r.Id)), $"{r.Id} isn't a word of a drawing"));
+        foreach (var (kind, line) in MadeByCopyTools)
+        {
+            var solving = SketchInput.Of(SketchNodes.Create("circle c (5, 0) 2\nfix c\n" + line)).Input!.Solve(new Dictionary<string, Kerf.Swarf.Core.Values.Value>());
+            Assert.True(solving.Solved!.Value.TryGetValue(out var solution), $"{line}: {solving.Solved.Value.Error?.Message}");
+            var made = solution.Sketch.Constraints.Where(c => c.Kind == kind).ToList();
+            Assert.NotEmpty(made);
+            Assert.All(made, c => Assert.True(SketchDerived.IsOwn(c.Id), $"{kind} is made as {c.Id}, not one of Swarf's own ids"));
+        }
+    }
+
+    /// <summary>An ellipse tangent to a circle, an arc or another ellipse is offered, though Kerf holds it only where a point
+    /// is held on both; without one, choosing it is refused in Kerf's words, never added to fail.</summary>
+    [Fact]
+    public async Task An_ellipse_tangent_to_a_curve_is_offered_and_refused_saying_why_without_a_point_on_both()
+    {
+        var store = await Sketching(TwoOfEach);
+        foreach (var (relation, selection) in OfferedOnly)
+        {
+            var picks = selection.Select(k => k switch { "ellipse" => "el", "circle" => "c", "arc" => "d", _ => k }).ToList();
+            if (selection is ["ellipse", "ellipse"])
+            {
+                picks = ["el", "em"];
+            }
+
+            store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, picks));
+            Assert.Contains(SketchCommands.Offers(store.State), o => o.Id == relation);
+        }
+
+        var before = Text(store.State);
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["el", "c"]));
+        store.Dispatch(s => SketchCommands.Apply(s, Registry, "tangent"));
+        await store.Settle();
+        Assert.True(store.State.Sketching!.Said is { Problem: true }, store.State.Sketching.Said?.Text.ToString());
+        Assert.Equal(before, Text(store.State));
     }
 
     /// <summary>On, within its ends, is written as the drawing says it, and the solver keeps the point between them.</summary>
@@ -188,7 +265,7 @@ public sealed class SketchConstraintTests
 
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["a"]));
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "edit"));
-        Assert.StartsWith("Change value needs one dimension selected, and a line is selected.", store.State.Sketching!.Said!.Text);
+        Assert.StartsWith("Change value needs one dimension selected, and a line is selected.", store.State.Sketching!.Said!.Text.ToString());
     }
 
     [Fact]
@@ -200,13 +277,13 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "parallel")); // from the palette, which lists them all
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.True(said.Problem);
-        Assert.Equal("Parallel needs two lines selected, and a line is selected. Click them with Select; Shift adds to the selection.", said.Text);
+        Assert.Equal("Parallel needs two lines or ellipses (their major axes) selected, and a line is selected. Click them with Select; Shift adds to the selection.", said.Text);
         Assert.Equal(before, Text(store.State));
 
         // With nothing selected too; and the next thing done takes it away.
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, []));
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "radius"));
-        Assert.Contains("nothing is selected", store.State.Sketching!.Said!.Text, StringComparison.Ordinal);
+        Assert.Contains("nothing is selected", store.State.Sketching!.Said!.Text.ToString(), StringComparison.Ordinal);
         store.Dispatch(SketchCommands.Escape);
         Assert.Null(store.State.Sketching!.Said);
     }
@@ -220,7 +297,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "vertical"));
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.True(said.Problem);
-        Assert.StartsWith("Vertical wasn't added: the sketch couldn't be solved with it.", said.Text);
+        Assert.StartsWith("Vertical wasn't added: the sketch couldn't be solved with it.", said.Text.ToString());
         Assert.Equal(before, Text(store.State));
     }
 
@@ -232,7 +309,7 @@ public sealed class SketchConstraintTests
         var before = Text(store.State);
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "parallel")); // both are horizontal already
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
-        Assert.StartsWith("Parallel wasn't added: it already holds", said.Text);
+        Assert.StartsWith("Parallel wasn't added: it already holds", said.Text.ToString());
         Assert.Equal(before, Text(store.State));
     }
 
@@ -247,7 +324,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "collinear"));
         await store.Settle();
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
-        Assert.False(said.Problem, said.Text);
+        Assert.False(said.Problem, said.Text.ToString());
         Assert.Equal("Collinear added as Parallel: the lines are joined, so Parallel puts them in line, and Collinear would repeat the join.", said.Text);
         Assert.EndsWith("\nparallel a b", Text(store.State));
         var b = Assert.IsType<SketchLine>(SketchView.Of(store.State, store.State.Graph.Nodes[0].Id)!.Solution.Entity("b"));
@@ -281,8 +358,8 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "fix"));
         await store.Settle();
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
-        Assert.False(said.Problem, said.Text);
-        Assert.StartsWith("Fix added; On: p on l was taken away", said.Text);
+        Assert.False(said.Problem, said.Text.ToString());
+        Assert.StartsWith("Fix added; On: p on l was taken away", said.Text.ToString());
         Assert.Equal([new SketchTaken(store.State.Graph.Nodes[0].Id, "On: p on l", "on p l", "Fix")], said.Taken);
         Assert.Equal(undos + 1, store.State.History.Undo.Count);
         var text = Text(store.State);
@@ -306,8 +383,8 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "fix"));
         await store.Settle();
         var said = store.State.Sketching!.Said!;
-        Assert.DoesNotContain("on1", said.Text, StringComparison.Ordinal);
-        Assert.Contains("On: p on l was taken away", said.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("on1", said.Text.ToString(), StringComparison.Ordinal);
+        Assert.Contains("On: p on l was taken away", said.Text.ToString(), StringComparison.Ordinal);
         var taken = Assert.Single(said.Taken);
         Assert.Equal("On: p on l was taken away when you added Fix, as Fix holds what it held. Put it back to keep both: " +
                      "the sketch then warns that part of what they hold is held twice. Or undo, to have neither.", SketchCommands.TakenText(taken));
@@ -346,15 +423,15 @@ public sealed class SketchConstraintTests
     {
         var store = await Sketching(Touching);
         var node = store.State.Graph.Nodes[0].Id;
-        Assert.Contains(SketchView.Of(store.State, node)!.Solution.Issues, i => i.Code.Value == "sketching.ambiguous");
+        Assert.Contains(SketchView.Of(store.State, node)!.Solution.Diagnostics, i => i.Code.Value == "sketching.ambiguous");
         Assert.EndsWith(", not certain", SketchCommands.Freedom(SketchView.Of(store.State, node)!).Label);
 
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["p"]));
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "fix"));
         await store.Settle();
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
-        Assert.False(said.Problem, said.Text);
-        Assert.StartsWith("Fix added; Kerf can't count the sketch's freedoms here for certain, so it's added as you chose it and Kerf's warnings stand.", said.Text);
+        Assert.False(said.Problem, said.Text.ToString());
+        Assert.StartsWith("Fix added; Kerf can't count the sketch's freedoms here for certain, so it's added as you chose it and Kerf's warnings stand.", said.Text.ToString());
         Assert.Empty(said.Taken);
         var text = Text(store.State);
         Assert.EndsWith("\nfix p", text);
@@ -373,7 +450,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "collinear")); // level and joined: in line already
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.True(said.Problem);
-        Assert.StartsWith("Collinear wasn't added: it already holds", said.Text);
+        Assert.StartsWith("Collinear wasn't added: it already holds", said.Text.ToString());
         Assert.Equal(before, Text(store.State));
     }
 
@@ -389,7 +466,7 @@ public sealed class SketchConstraintTests
         Assert.EndsWith("\nlength top", Text(store.State));
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.False(said.Problem);
-        Assert.StartsWith("Length added driven", said.Text);
+        Assert.StartsWith("Length added driven", said.Text.ToString());
         Assert.DoesNotContain(store.State.ResultOf(store.State.Graph.Nodes[0].Id)!.Warnings, w => w.Code == "sketching.redundant");
     }
 
@@ -410,7 +487,7 @@ public sealed class SketchConstraintTests
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "distance"));
         var said = Assert.IsType<SketchSaid>(store.State.Sketching!.Said);
         Assert.True(said.Problem);
-        Assert.StartsWith("Distance between two lines is the gap between parallel lines, and a and b aren't parallel. Make them parallel first", said.Text);
+        Assert.StartsWith("Distance between two lines is the gap between parallel lines, and a and b aren't parallel. Make them parallel first", said.Text.ToString());
         Assert.Equal(before, Text(store.State));
     }
 
@@ -427,7 +504,7 @@ public sealed class SketchConstraintTests
         await store.Settle();
         Assert.EndsWith("\nparallel a b\ndistance a b = 9.95 mm", Text(store.State));
         Assert.Equal(undos + 1, store.State.History.Undo.Count);
-        Assert.StartsWith("Distance added with Parallel", store.State.Sketching!.Said!.Text);
+        Assert.StartsWith("Distance added with Parallel", store.State.Sketching!.Said!.Text.ToString());
 
         // Held parallel already: only the distance.
         store = await Sketching("line a (0, 0) (30, 3)\nline b (0, 10) (30, 13)\nparallel a b");
@@ -444,6 +521,6 @@ public sealed class SketchConstraintTests
         var store = await Sketching(Loose);
         store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["c.center", "d.center"])); // level: no vertical distance
         store.Dispatch(s => SketchCommands.Apply(s, Registry, "vdistance"));
-        Assert.StartsWith("Vertical distance wasn't added: it measures nothing now", store.State.Sketching!.Said!.Text);
+        Assert.StartsWith("Vertical distance wasn't added: it measures nothing now", store.State.Sketching!.Said!.Text.ToString());
     }
 }

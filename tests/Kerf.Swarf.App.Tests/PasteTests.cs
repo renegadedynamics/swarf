@@ -94,7 +94,7 @@ public sealed class PasteTests
     [Avalonia.Headless.XUnit.AvaloniaFact]
     public async Task Ctrl_C_and_Ctrl_V_copy_and_paste_the_selected_node_and_Ctrl_X_cuts_it()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         view.UsePreferences(new MemoryPreferences());
         var window = new Avalonia.Controls.Window { Width = 1440, Height = 900, Content = view };
         window.Show();
@@ -142,9 +142,11 @@ public sealed class PasteTests
         var (into, refused) = Commands.Paste(AppState.Empty with { Graph = program }, Registry, clip);
         Assert.Null(refused);
         var copy = into.Graph[into.Told!.Node!.Value];
-        Assert.Equal("fn.hole2", copy.Operation);
+        // Brought under an id of its own, never one made from its name (C14: a function's id is unique for the document's life).
+        Assert.NotEqual("fn.hole", copy.Operation);
+        Assert.StartsWith(Function.Prefix, copy.Operation, StringComparison.Ordinal);
         Assert.Equal(program.Function("fn.hole"), into.Graph.Function("fn.hole")); // the graph's own is untouched
-        var brought = into.Graph.Function("fn.hole2")!;
+        var brought = into.Graph.Function(copy.Operation)!;
         Assert.Equal("Hole2", brought.Name);
         Assert.Equal(theirs.Inputs, brought.Inputs);
         Assert.Equal(theirs.Body.Select(n => n.Operation), brought.Body.Select(n => n.Operation));
@@ -208,5 +210,64 @@ public sealed class PasteTests
         var copy = after.Graph[drilled.Id].Blocks[0].Nodes[^1];
         Assert.NotEqual(new NodeReference(drilled.Id), copy.Arguments.GetValueOrDefault("shape"));
         Assert.Contains(after.Told!.Missing, c => c.Node == copy.Id && c.Parameter == "shape");
+    }
+
+    // ----- The rows pasted holes name (D18, as the review of F12 found)
+
+    private static TableRow Swarfs(string key) => TableLibrary.Swarf.Row(TableKind.Screws, key)!;
+
+    /// <summary>Document A: a plate and a Hole of M3 into its top, A's M3 opened to 3.6 mm (the maker's printer).</summary>
+    private static (Graph Graph, Node Hole) DocumentA()
+    {
+        var plate = Node.Create("part.box", 1, ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10))).WithName("plate");
+        var hole = Node.Create("op.hole", 1, ("at", Literals.Vector(0, 0, 5)), ("target", new NodeReference(plate.Id)), ("size", new Literal(new ChoiceValue("M3"))))
+            .WithName("holes");
+        var opened = Swarfs("M3").With("clearance", Mm(3.6)) with { Source = "edited; was " + Swarfs("M3").Source };
+        return (Graph.Of(plate, hole).WithRow(TableKind.Screws, opened), hole);
+    }
+
+    [Fact]
+    public void A_pasted_hole_brings_its_documents_row_where_this_document_has_none()
+    {
+        var (a, hole) = DocumentA();
+        var (b, refused) = Commands.Paste(AppState.Empty, Registry, Clip.Of(a, hole.Id)!);
+        Assert.Null(refused);
+        // A's M3, as it was: 3.6 mm, not Swarf's 3.4.
+        Assert.Equal(a.Row(TableKind.Screws, "M3"), b.Graph.Row(TableKind.Screws, "M3"));
+        // And undone with the paste.
+        Assert.Null(Commands.Undo(b).Graph.Row(TableKind.Screws, "M3"));
+    }
+
+    [Fact]
+    public void A_pasted_hole_takes_this_documents_row_where_it_differs_and_says_so_with_a_way_to_keep_the_copied_figures()
+    {
+        var (a, hole) = DocumentA();
+        var here = Graph.Empty.WithRow(TableKind.Screws, Swarfs("M3"));
+        var (b, _) = Commands.Paste(AppState.Empty with { Graph = here }, Registry, Clip.Of(a, hole.Id)!);
+        // The document's M3 stands: a size means one thing in a document.
+        Assert.Equal(Swarfs("M3"), b.Graph.Row(TableKind.Screws, "M3"));
+        var differs = Assert.Single(b.Told!.Rows);
+        Assert.Equal("M3", differs.Key);
+        Assert.Contains("The pasted M3 takes this document's M3, whose figures differ: its clearance hole is 3.4 mm here and 3.6 mm in the copy. " +
+                        "A size means one thing in a document.", Telling.Text(b.Graph, Registry, b.Told!));
+
+        // Kept: the pasted hole is given A's figures as typed sizes.
+        var kept = Rows.KeepCopied(b, Registry, differs);
+        var pasted = kept.Graph[differs.Holes.Single()];
+        Assert.Equal("custom", ((ChoiceValue)((Literal)pasted.Arguments["size"]).Value).Choice);
+        Assert.Equal(3.6, ((NumberValue)((Literal)pasted.Arguments["diameter"]).Value).Number);
+        Assert.Equal(6.5, ((NumberValue)((Literal)pasted.Arguments["head"]).Value).Number);
+        // This document's M3 is Swarf's own, unedited, and nothing here names it now: it goes with the same edit (D18).
+        Assert.Null(kept.Graph.Row(TableKind.Screws, "M3"));
+        Assert.Empty(kept.Told?.Rows ?? []);
+        Assert.Equal(b.Graph, Commands.Undo(kept).Graph);
+    }
+
+    [Fact]
+    public void A_pasted_hole_whose_row_is_the_same_here_says_nothing_of_it()
+    {
+        var (a, hole) = DocumentA();
+        var (b, _) = Commands.Paste(AppState.Empty with { Graph = Graph.Empty.WithRow(TableKind.Screws, a.Row(TableKind.Screws, "M3")!) }, Registry, Clip.Of(a, hole.Id)!);
+        Assert.Empty(b.Told?.Rows ?? []);
     }
 }

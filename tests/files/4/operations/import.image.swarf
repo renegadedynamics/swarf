@@ -1,0 +1,49 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "pmj2dw8gti",
+      "operation": "import.image",
+      "arguments": {
+        "plane": {
+          "plane": "XY"
+        },
+        "x": {
+          "number": 0,
+          "unit": "mm"
+        },
+        "y": {
+          "number": 0,
+          "unit": "mm"
+        },
+        "turn": {
+          "number": 0,
+          "unit": "deg"
+        },
+        "scale": {
+          "choice": "unscaled"
+        },
+        "opacity": {
+          "number": 0.5
+        }
+      }
+    }
+  ]
+}

@@ -167,7 +167,7 @@ public sealed partial class Inspector
             {
                 ItemsSource = sources, SelectedItem = current, HorizontalAlignment = HorizontalAlignment.Stretch,
                 PlaceholderText = $"Choose {Describe(p.Kind)}…", Name = $"Source.{p.Name}",
-            };
+            }.Part("taken from");
             combo.SelectionChanged += (_, _) =>
             {
                 if (combo.SelectedItem is Source chosen && chosen != current)
@@ -181,7 +181,18 @@ public sealed partial class Inspector
         }
 
         void Set(Value v) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, new Literal(v)));
-        void SetTo(Argument a) => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, a, _store.Registry));
+        // One of a sketch's geometry may not be storable now beside its model edges (D11): why is said under the box, and
+        // nothing is changed.
+        string? SetTo(Argument a)
+        {
+            if (SketchCommands.ArgumentRefused(_store.State, node.Id, p.Name, a) is { } refused)
+            {
+                return refused;
+            }
+
+            _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, a, _store.Registry));
+            return null;
+        }
         switch (argument)
         {
             case Literal { Value: NumberValue } n:
@@ -189,7 +200,20 @@ public sealed partial class Inspector
                 break;
             case Literal { Value: VectorValue }:
             case Call vector when Literals.IsVector(vector):
-                panel.Children.Add(VectorEditor(S.Graph, node.Id, argument, SetTo, p.Name));
+                // Made from the input as the state the change is made to holds it: only what was typed is written. One of a
+                // sketch's geometry that can't be stored now beside its model edges (D11) is refused, saying why, as SetTo does.
+                panel.Children.Add(VectorEditor(S.Graph, node.Id, argument, make =>
+                {
+                    if (make(_store.State.Graph.Find(node.Id)?.Node.Arguments.GetValueOrDefault(p.Name)) is { } now &&
+                        SketchCommands.ArgumentRefused(_store.State, node.Id, p.Name, now) is { } refused)
+                    {
+                        return refused;
+                    }
+
+                    _store.Dispatch(s =>
+                        make(s.Graph.Find(node.Id)?.Node.Arguments.GetValueOrDefault(p.Name)) is { } made ? Commands.SetArgument(s, node.Id, p.Name, made, _store.Registry) : s);
+                    return null;
+                }, p.Name));
                 break;
             case Literal { Value: BooleanValue b }:
             {
@@ -233,14 +257,18 @@ public sealed partial class Inspector
                 panel.Children.Add(note);
                 break;
             }
-            case null when p.Optional:
-                panel.Children.Add(Ui.Text("Not given.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
+            case null when p.Optional && p.Kind == ValueKind.Number:
+                // A number that may be left out and typed later (a reference image's Distance): its box, empty.
+                panel.Children.Add(MissingNumberEditor(S.Graph, node.Id, p, SetTo, $"Edit.{p.Name}"));
                 break;
-            case null when p.Default is null:
-                panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error));
+            case null when p.Optional:
+                panel.Children.Add(Ui.Text("Not given.", Tokens.TextSmall, Tokens.Muted).Note().Also(t => t.Name = $"Default.{p.Name}"));
+                break;
+            case null when !p.HasDefault:
+                panel.Children.Add(Ui.Text($"Needs {Describe(p.Kind)}.", Tokens.TextSmall, Tokens.Error).Note());
                 break;
             case null:
-                panel.Children.Add(Ui.Text($"Not given: its default, {S.Graph.Settings.Show(p.Default)}, is used.", Tokens.TextSmall, Tokens.Muted).Also(t => t.Name = $"Default.{p.Name}"));
+                panel.Children.Add(Ui.Text($"Not given: its default, {(p.DefaultFrame is { } frame ? frame.Words : S.Graph.Settings.Show(p.Default!))}, is used.", Tokens.TextSmall, Tokens.Muted).Note().Also(t => t.Name = $"Default.{p.Name}"));
                 break;
         }
 

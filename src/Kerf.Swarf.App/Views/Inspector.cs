@@ -33,6 +33,14 @@ public sealed partial class Inspector : UserControl
     /// <summary>Frames the view on the selected node's problem's places (ModelView.FrameProblem).</summary>
     public Action? FrameProblem { get; set; }
 
+    /// <summary>Report a problem… (MainView.ReportAProblem), offered under a fault, Swarf's own or a bug in Kerf, and never
+    /// under a refusal (C23, <see cref="FaultCodes"/>).</summary>
+    public Action? ReportProblem { get; set; }
+
+    /// <summary>Shows a handle that is shown only when asked for (a Hole's Depth) in the view, its box open to type it: the
+    /// node and the parameter. The view's (<see cref="ModelView.AskHandle"/>).</summary>
+    public Action<NodeId, string>? AskHandle { get; set; }
+
     /// <summary>A place's mention is hovered (its number, as Problems.PlacesOf numbers them), or none: the view shows it.</summary>
     public Action<int?>? HoverPlace { get; set; }
 
@@ -58,6 +66,10 @@ public sealed partial class Inspector : UserControl
     // are the same place); the places, and how many of them have rows; and whether Kerf's words are folded away, kept
     // while Swarf runs.
     private readonly List<Border> _placeRows = [];
+
+    // The nodes whose More options the maker opened: each node's own, closed for any other, kept while Swarf runs so it
+    // stays open for its node as the inspector is built again.
+    private readonly HashSet<NodeId> _moreOpen = [];
     private IReadOnlyList<(Place Place, ProblemKind Kind)> _places = [];
     private readonly HashSet<int> _placed = [];
     private static bool s_kerfFolded;
@@ -71,18 +83,56 @@ public sealed partial class Inspector : UserControl
 
     /// <param name="store">The app's state.</param>
     /// <param name="measures">The view's measuring, shown above the picks (none: a view made alone shows none).</param>
-    public Inspector(AppStore store, ViewMeasures? measures = null)
+    /// <param name="bodies">The view's list of bodies, under the measuring (none: a view made alone shows none).</param>
+    /// <summary>The window's keys as the maker reads them, for the tooltips here that name a key: built again whenever
+    /// they change.</summary>
+    public KeyNames Keys
+    {
+        get => _keyNames;
+        set
+        {
+            _keyNames.Changed -= ShowKeys;
+            _keyNames = value;
+            value.Changed += ShowKeys;
+            ShowKeys();
+        }
+    }
+
+    private KeyNames _keyNames = KeyNames.Swarfs;
+
+    // The Suppressed switch shown now, whose tooltip names its key: named again when the keys change, never rebuilt
+    // (that would take a box being typed in away from under the maker).
+    private CheckBox? _suppressedBox;
+
+    private static string SuppressedTip(KeyNames keys) =>
+        $"The model is worked out without it, as if it were deleted, keeping every value it has.{keys.Bracketed("node.suppress-toggle")}";
+
+    private void ShowKeys()
+    {
+        if (_suppressedBox is { } box)
+        {
+            ToolTip.SetTip(box, SuppressedTip(Keys));
+        }
+    }
+
+    public Inspector(AppStore store, ViewMeasures? measures = null, Control? bodies = null)
     {
         _store = store;
+        Picks = new PicksPanel(store);
         var panels = new StackPanel
         {
             Margin = new Thickness(Tokens.SpaceM),
             Spacing = Tokens.SpaceL,
-            Children = { new PicksPanel(store), _parameters, _properties },
+            Children = { Picks, _parameters, _properties },
         };
+        if (bodies is not null)
+        {
+            panels.Children.Insert(0, bodies);
+        }
+
         if (measures is not null)
         {
-            panels.Children.Insert(0, new MeasurePanel(measures));
+            panels.Children.Insert(0, new MeasurePanel(measures, () => ReportProblem));
         }
 
         Content = new ScrollViewer
@@ -92,14 +142,17 @@ public sealed partial class Inspector : UserControl
         };
         store.Changed += (before, after) =>
         {
-            // Again when an evaluation finishes too: the steps editor's counts depend on the solid above.
-            if (!ReferenceEquals(before.Graph, after.Graph) || before.Selected != after.Selected || before.Inspecting != after.Inspecting ||
-                (before.Evaluating && !after.Evaluating))
+            // Again when an evaluation finishes too: the steps editor's counts depend on the solid above; and when the app's
+            // tables change (a row kept as the maker's own, or forgotten), which the sizes offered and the row's buttons show.
+            if (!ReferenceEquals(before.Graph, after.Graph) || before.Selection != after.Selection || before.Inspecting != after.Inspecting ||
+                (before.Choosing is null) != (after.Choosing is null) || (before.Evaluating && !after.Evaluating) || !ReferenceEquals(before.Library, after.Library))
             {
                 BuildParameters();
             }
 
-            if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Graph, after.Graph))
+            // And when a fine volume lands (Volumes), so a figure shown as working is shown.
+            if (!ReferenceEquals(before.Results, after.Results) || before.Selected != after.Selected || !ReferenceEquals(before.Graph, after.Graph) ||
+                before.VolumesLanded != after.VolumesLanded)
             {
                 BuildProperties();
             }
@@ -111,16 +164,26 @@ public sealed partial class Inspector : UserControl
     private AppState S => _store.State;
     private Registry Registry => _store.Registry;
 
+    /// <summary>What was picked in the view, and what to do with it.</summary>
+    public PicksPanel Picks { get; }
+
     // ----- Parameters
 
     private void BuildParameters()
     {
         // Rebuilding replaces the editors; if one had the focus, give it to its replacement so Tab keeps working.
         var focused = (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() as Control)?.Name;
+        if (_focusing is { } wanted && S.Selected == wanted.Node)
+        {
+            focused = $"Edit.{wanted.Parameter}"; // asked for (FocusParameter): the box it names, once it is built
+        }
+
+        _focusing = null;
         _parameters.Children.Clear();
         if (S.SelectedNode is not { } node)
         {
             _parameters.Children.Add(Ui.Text(Tree.Nodes(S).Count == 0 ? $"Add a node to start: {Ui.Keys("Ctrl+K")}, or the button above." : "Select a node to see its parameters.", colour: Tokens.Muted));
+            _parameters.Children.Add(DocumentSettings());
             return;
         }
 
@@ -139,12 +202,26 @@ public sealed partial class Inspector : UserControl
         if (op is not null && OpenGuide is { } open)
         {
             // The operation's page in the user guide: everything about it, with a picture (F1 does the same).
-            var help = Ui.IconButton(Icons.CircleHelp, $"{op.DisplayName} in the guide (F1)", () => open(Guide.OperationPage(op)), "OperationHelp");
+            var help = Ui.IconButton(Icons.CircleHelp, $"{op.DisplayName} in the guide", () => open(Guide.OperationPage(op)), "OperationHelp", keys: "F1");
             help.VerticalAlignment = VerticalAlignment.Center;
             title.Children.Add(help);
         }
 
         _parameters.Children.Add(title);
+        // Inside a loop or a function, or a loop or a call itself: which instance is shown, the others a click away, and
+        // remembering every one under a loop or a call (C14, the code review's MUST 1).
+        if (!S.Selection.Several && Instances(node) is { } instances)
+        {
+            _parameters.Children.Add(instances);
+        }
+
+        // With several selected, the values they all share are shown once, written to all (Sharing).
+        var shared = S.Selection.Several ? Sharing.Of(S, Registry).ToDictionary(v => v.Parameter.Name, StringComparer.Ordinal) : [];
+        if (S.Selection.Several)
+        {
+            _parameters.Children.Add(SeveralSelected(node, shared.Values));
+        }
+
         if (op is null)
         {
             _parameters.Children.Add(Ui.Text($"Swarf doesn't know the operation \"{node.Operation}\".", colour: Tokens.Error));
@@ -170,9 +247,30 @@ public sealed partial class Inspector : UserControl
             _parameters.Children.Add(new DockPanel { Children = { accept, note } });
         }
 
-        if (op.Id == "value.number" && S.Graph.Find(node.Id) is { Owners.Count: 0, Function: null })
+        // Suppressed (D2, "Suppress"): the switch for a whole step of the model, and what it is now, said beside it. Its
+        // values below are still shown and edited, so it comes back as it was, or as they were changed to.
+        if (HandingOn.CanSuppress(S.Graph, node.Id))
         {
-            // Only a top-level number can be a parameter: it becomes an argument of the exported method (C8).
+            var suppressed = new CheckBox { IsChecked = node.Suppressed, Content = Ui.Text("Suppressed"), Name = "Edit.suppressed" };
+            ToolTip.SetTip(suppressed, SuppressedTip(Keys));
+            _suppressedBox = suppressed;
+            suppressed.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.Suppress(s, node.Id, suppressed.IsChecked == true));
+            _parameters.Children.Add(suppressed);
+            if (S.ResultOf(node.Id) is OffValue off)
+            {
+                var said = Suppressing.Words(S.Graph, node.Id, off) + (off.Passed is null
+                    ? ": it hands nothing on, so what needs it is off with it."
+                    : ": what uses it is handed what it worked on, and the view shows the model without it.");
+                var note = Ui.Text(said, Tokens.TextSmall, Tokens.Muted);
+                note.TextWrapping = TextWrapping.Wrap;
+                note.Name = "OffNote";
+                _parameters.Children.Add(note);
+            }
+        }
+
+        if (op.Id is "value.number" or BuiltIn.ChoiceNode && S.Graph.Find(node.Id) is { Owners.Count: 0, Function: null })
+        {
+            // Only a top-level number or choice can be a parameter: it becomes an argument of the exported method (C8, D15).
             var parameter = new CheckBox { IsChecked = node.IsParameter, Content = Ui.Text("A parameter of the graph"), Name = "Edit.parameter" };
             ToolTip.SetTip(parameter, "Exported as an argument of the C# method, with this value as its default.");
             parameter.IsCheckedChanged += (_, _) => _store.Dispatch(s => Commands.SetParameter(s, node.Id, parameter.IsChecked == true));
@@ -204,8 +302,23 @@ public sealed partial class Inspector : UserControl
         }
 
         var selectorNode = Selectors.SelectedBy(op.Id);
+        // Options kept out of the way (an Extrude's Taper): under More options while they hold their default, so a node
+        // that doesn't use them looks as simple as it is; in their place once one is changed.
+        var tucked = new StackPanel { Spacing = Tokens.SpaceS };
         foreach (var p in op.Parameters)
         {
+            if (shared.TryGetValue(p.Name, out var all))
+            {
+                _parameters.Children.Add(Field(p.DisplayName, SharedEditor(node, all), p.Documentation));
+                continue;
+            }
+
+            if (p.Tucked && op.Uses(p, node.Arguments) && p.IsDefault(node.Arguments.GetValueOrDefault(p.Name)))
+            {
+                tucked.Children.Add(Field(p.DisplayName, ParameterEditor(node, p), p.Documentation));
+                continue;
+            }
+
             if (node.Arguments.GetValueOrDefault(p.Name) is Missing gone && op.Uses(p, node.Arguments))
             {
                 // What this input used was deleted (D2): said here with what it was, beside the place to give it something else.
@@ -238,6 +351,7 @@ public sealed partial class Inspector : UserControl
                     choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, "kind", choice, _store.Registry)), "Edit.kind");
                 kind.HorizontalAlignment = HorizontalAlignment.Left;
                 kind.MinWidth = 96;
+                kind.Part(kindParameter.DisplayName.ToLowerInvariant());
                 var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = Tokens.SpaceXs };
                 var value = ParameterEditor(node, p);
                 row.Children.Add(value);
@@ -250,6 +364,28 @@ public sealed partial class Inspector : UserControl
             {
                 _parameters.Children.Add(Field(p.DisplayName, ParameterEditor(node, p), p.Documentation));
             }
+        }
+
+        if (tucked.Children.Count > 0)
+        {
+            var more = new Expander
+            {
+                Header = Ui.Text("More options", Tokens.TextSmall, Tokens.Muted), Content = tucked, Name = "MoreOptions",
+                HorizontalAlignment = HorizontalAlignment.Stretch, IsExpanded = _moreOpen.Contains(node.Id),
+            };
+            // Its name for assistive technology (C26), which its header, part of it, is labelled by, so the two read as one.
+            Avalonia.Automation.AutomationProperties.SetName(more, "More options");
+            more.TemplateApplied += (_, e) =>
+            {
+                if (e.NameScope.Find<Avalonia.Controls.Primitives.ToggleButton>("ExpanderHeader") is { } header)
+                {
+                    Avalonia.Automation.AutomationProperties.SetLabeledBy(header, more);
+                }
+            };
+            // Kept open across rebuilds (an edit, a result arriving), as a maker who opened it is still using it.
+            more.Expanded += (_, _) => _moreOpen.Add(node.Id);
+            more.Collapsed += (_, _) => _moreOpen.Remove(node.Id);
+            _parameters.Children.Add(more);
         }
 
         // Sketch mode (part 3): drawing the sketch in the view, or finishing; from the sketch or any of its nodes. What's in
@@ -268,6 +404,61 @@ public sealed partial class Inspector : UserControl
         {
             again.Focus();
         }
+
+        Opening();
+    }
+
+    // A parameter's box asked to have the keyboard's focus (FocusParameter), given it when the inspector is next built.
+    private (NodeId Node, string Parameter)? _focusing;
+
+    /// <summary>Gives the keyboard's focus to the selected node's box for <paramref name="parameter"/> (a reference image's
+    /// Distance, once its two points are picked), so the next thing typed is that; now where the box is there, else when the
+    /// inspector is next built for the node.</summary>
+    public void FocusParameter(string parameter)
+    {
+        if (this.FindDescendantOfType<Control>(c => c.Name == $"Edit.{parameter}") is { } box && box.Focus())
+        {
+            return;
+        }
+
+        _focusing = S.Selected is { } id ? (id, parameter) : null;
+    }
+
+    // A choice asked to be opened (OpenChoice), kept open across the rebuilds its node's own evaluation brings, until that
+    // is done or another node is selected.
+    private (NodeId Node, string Parameter)? _opening;
+
+    /// <summary>Opens the selected node's choice of <paramref name="parameter"/> (a new Hole's size, after Hole here), with
+    /// the keyboard's focus in it, so the next thing chosen is that; kept open while the node is first worked out.</summary>
+    public void OpenChoice(string parameter)
+    {
+        _opening = S.Selected is { } id ? (id, parameter) : null;
+        Opening();
+    }
+
+    private void Opening()
+    {
+        if (_opening is not { } o)
+        {
+            return;
+        }
+
+        if (S.Selected != o.Node)
+        {
+            _opening = null;
+            return;
+        }
+
+        if (this.FindDescendantOfType<ComboBox>(c => c.Name == $"Edit.{o.Parameter}") is { } choice)
+        {
+            choice.Focus();
+            choice.IsDropDownOpen = true;
+        }
+
+        if (!S.Evaluating)
+        {
+            _opening = null;
+        }
     }
 
     /// <summary>Runs <paramref name="commit"/> on Enter and when the box loses the focus.</summary>
@@ -276,16 +467,21 @@ public sealed partial class Inspector : UserControl
         var argument = node.Arguments.TryGetValue(p.Name, out var a) ? a : null;
         switch (p.Kind)
         {
+            // A Choice node's own options; any other choice offers its options and the Choice nodes that can drive it (D15).
+            case ValueKind.Choice when node.Operation == BuiltIn.ChoiceNode:
+                return ChoiceNodeEditor(node, p, argument);
             case ValueKind.Choice:
-                return ChoiceEditor(p, argument, choice => _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, choice, _store.Registry)), $"Edit.{p.Name}");
+                return DrivenChoiceEditor(node, p, argument);
             case ValueKind.Number:
                 return ExpressionEditor(node, p, argument);
             case ValueKind.Plane or ValueKind.Axis:
                 return PlaneEditor(node, p, argument); // D10 of docs/format-4.md
+            case ValueKind.File:
+                return FileEditor(node, p); // D19
             case ValueKind.Boolean when p.Condition:
                 return ExpressionEditor(node, p, argument); // a condition: yes, no, or worked out (docs/expressions.md, part 2)
             case ValueKind.Number or ValueKind.Vector or ValueKind.Part or ValueKind.Sketch or ValueKind.Curve or ValueKind.Edges or ValueKind.Faces
-                or ValueKind.Boolean or ValueKind.Any
+                or ValueKind.Boolean or ValueKind.Any or ValueKind.Mesh
                 or ValueKind.List or ValueKind.Group:
                 return SourcedEditor(node, p, argument);
             default:
@@ -348,7 +544,7 @@ public sealed partial class Inspector : UserControl
             panel.Children.Add(line);
         }
 
-        var box = new TextBox { PlaceholderText = "A new case's value", Name = "Edit.case" };
+        var box = new TextBox { PlaceholderText = "A new case's value", Name = "Edit.case" }.Named("A new case's value", help: "Enter, or Add, adds it");
         void Add()
         {
             var key = box.Text?.Trim() ?? "";
@@ -427,11 +623,10 @@ public sealed partial class Inspector : UserControl
         message.Name = $"Problem.{p.Name}";
         var comes = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
         comes.Name = $"Comes.{p.Name}";
-        void Show(string? problem)
-        {
-            message.Text = problem ?? "";
-            message.IsVisible = problem is not null;
-        }
+        // What the box can't read is said under it, is its help while it shows, and is heard at once (C26).
+        About(message, box);
+        void Show(string? problem) => Say(message, problem);
+        comes.Note(); // what it comes to is the box's help too
 
         // What it comes to, when that isn't plain from the box: a name's value, a sum's.
         if (plain is null && current is not null and not Literal)
@@ -444,6 +639,14 @@ public sealed partial class Inspector : UserControl
         {
             comes.IsVisible = false;
             Show(plain is not null ? p.Check(plain.Value) : null);
+            // A value whose handle snaps to named positions (a placement's slides): which it is at, and that it is a figure.
+            if (plain is not null && p.Grips is not null && Handles.For(S, _store.Registry).FirstOrDefault(h => h.Node == node.Id && h.Parameter.Name == p.Name) is { } handle &&
+                Handles.Positions(handle, ((NumberValue)plain.Value).Number) is { } positions)
+            {
+                comes.Text = positions;
+                comes.TextWrapping = TextWrapping.Wrap;
+                comes.IsVisible = true;
+            }
         }
 
         Ui.OnCommit(box, () =>
@@ -451,6 +654,17 @@ public sealed partial class Inspector : UserControl
             // A box left as it was shown changes nothing: leaving it mustn't make an undo step, or read what's there anew.
             if ((box.Text ?? "") == shown)
             {
+                return;
+            }
+
+            // Emptied where left out means driven (a line pattern's spacing, C20): taken out, so the sketch's solve sets it.
+            if (p.EmptyIsDriven && string.IsNullOrWhiteSpace(box.Text))
+            {
+                if (current is not null)
+                {
+                    _store.Dispatch(st => Commands.SetArgument(st, node.Id, p.Name, null, _store.Registry));
+                }
+
                 return;
             }
 
@@ -469,10 +683,90 @@ public sealed partial class Inspector : UserControl
                 _store.Dispatch(st => Commands.SetArgument(st, node.Id, p.Name, typed, _store.Registry));
             }
         });
-        return new StackPanel { Spacing = 2, Children = { box, comes, message } };
+        var editor = new StackPanel { Spacing = 2, Children = { box, comes, message } };
+        // A value whose handle is shown only when asked for (a Hole's Depth, down inside the part): asked for here, as from
+        // the palette and the node's menu, so it is reached by its parameter too.
+        if (p.Grips is not null && Handles.Unavailable(S) is null &&
+            Handles.For(S, _store.Registry, asked: p.Name).FirstOrDefault(h => h.Node == node.Id && h.Parameter.Name == p.Name && h.Grip.Asked && h.Unavailable is null) is { } asked)
+        {
+            var show = new Button
+            {
+                Name = $"InTheView.{p.Name}", Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), HorizontalAlignment = HorizontalAlignment.Left,
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs,
+                    Children = { Icons.Create(Icons.Move, 14), Ui.Text($"Change {asked.Name} in the view") },
+                },
+            };
+            ToolTip.SetTip(show, $"Shows {asked.Name}'s handle in the view, to drag or type; Esc puts it away");
+            Named(show, $"{Label(node, p.Name)}: change it in the view");
+            show.Click += (_, _) => Ui.Run(() => AskHandle?.Invoke(node.Id, p.Name));
+            editor.Children.Add(show);
+        }
+
+        return editor;
     }
 
     // ----- Properties of the result
+
+    /// <summary>
+    /// Which instance of a loop's or a function's body is shown, and the others reached (C14, the code review's MUST 1):
+    /// "Showing pass 3 of 5 of again", with Show pass buttons; "As c2 calls it"; and, on a loop's or a call's own node,
+    /// Remember every pass (or this call's selections), which says first what changed and asks before accepting it.
+    /// </summary>
+    private Control? Instances(Node node)
+    {
+        var panel = new StackPanel { Spacing = Tokens.SpaceXs, Name = "Instances" };
+        var isLoop = Core.Graphs.Ways.IsLoop(node.Operation);
+        var loop = isLoop ? node.Id
+            : Core.Graphs.Ways.Container(S.Graph, node.Id) is { } c && S.Graph.Find(new NodeId(c)) is { Node: var l } && Core.Graphs.Ways.IsLoop(l.Operation) ? l.Id
+            : (NodeId?)null;
+        if (loop is { } id && S.Passes.TryGetValue(id, out var count) && count > 0)
+        {
+            var shown = Commands.ShownPass(S, id) ?? count - 1;
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceS };
+            var words = Ui.Text($"Showing pass {shown + 1} of {count} of {Telling.Name(S.Graph, id)}", Tokens.TextSmall, Tokens.Muted);
+            words.Name = "Instances.pass";
+            words.VerticalAlignment = VerticalAlignment.Center;
+            var before = Ui.Button("Show pass before", () => _store.Dispatch(st => Commands.ShowPass(st, id, -1)));
+            before.Name = "Instances.previous";
+            before.IsEnabled = shown > 0;
+            var after = Ui.Button("Show pass after", () => _store.Dispatch(st => Commands.ShowPass(st, id, +1)));
+            after.Name = "Instances.next";
+            after.IsEnabled = shown < count - 1;
+            row.Children.Add(words);
+            row.Children.Add(before);
+            row.Children.Add(after);
+            panel.Children.Add(row);
+        }
+        else if (Core.Graphs.Ways.Container(S.Graph, node.Id) is { } f && S.Graph.Function(f) is { } function && S.ShownInstances.TryGetValue(function.Id, out var way))
+        {
+            var words = Ui.Text($"Showing {function.Name} {Core.Graphs.Ways.Named(S.Graph, way)}", Tokens.TextSmall, Tokens.Muted);
+            words.Name = "Instances.call";
+            panel.Children.Add(words);
+        }
+
+        var call = S.Graph.Function(node.Operation) is not null;
+        if (isLoop || call)
+        {
+            var title = isLoop ? "Remember every pass" : "Remember this call's selections";
+            var summary = Commands.RememberingUnder(S, node.Id);
+            if (summary.Instances > 0)
+            {
+                var said = Ui.Text(summary.Words(S.Graph), Tokens.TextSmall, summary.Changed.Count > 0 ? Tokens.Warning : Tokens.Muted);
+                said.TextWrapping = TextWrapping.Wrap;
+                said.Name = "Instances.summary";
+                var remember = Ui.Button(summary.Changed.Count == 0 ? title : $"{title}, the {summary.Changed.Count} changed too",
+                    () => _store.Dispatch(st => Commands.RememberUnder(st, node.Id).State));
+                remember.Name = "Instances.remember";
+                remember.HorizontalAlignment = HorizontalAlignment.Left;
+                panel.Children.Add(said);
+                panel.Children.Add(remember);
+            }
+        }
+
+        return panel.Children.Count == 0 ? null : panel;
+    }
 
     private void BuildProperties()
     {
@@ -501,7 +795,7 @@ public sealed partial class Inspector : UserControl
                 // A node not run says what it waits on, by name: its input may only have not run either.
                 var message = cause is not null ? $"Not run: waits on {cause}." : e.Message;
                 Problem(message, quiet ? Tokens.Muted : Tokens.Error, "Result.error", e.Try, e.Where, e.Detail, e.DetailCountsGiven, ProblemKind.Error,
-                        () => ProblemText.Of(S, node.Id, e), cause is null || root is not { } goTo ? null : () =>
+                        () => ProblemText.Of(S, node.Id, e), fault: FaultCodes.Of(e), waiting: cause is null || root is not { } goTo ? null : () =>
                         {
                             var waiting = Selectable($"{cause} failed, and nothing after a failure runs until it's fixed.", Tokens.TextSmall, Tokens.Text);
                             waiting.Name = "Result.waiting";
@@ -512,6 +806,12 @@ public sealed partial class Inspector : UserControl
                             _properties.Children.Add(waiting);
                             _properties.Children.Add(go);
                         });
+
+                // A size the document has no row for: the error's own remedy, a button away (D18).
+                if (e.Code == BuiltIn.NoRow)
+                {
+                    AddMissingRows(node);
+                }
 
                 _properties.Children.Add(Property("Code", e.Code));
                 Warnings(node, e); // what Kerf warned before it failed
@@ -527,8 +827,9 @@ public sealed partial class Inspector : UserControl
                 var k = sketch.Sketch;
                 _properties.Children.Add(Property("Area", $"{S.Graph.Settings.Area(k.Area)}"));
                 // An empty sketch (D11) has no size to give: nothing is drawn in it yet.
-                var b = k.Bounds();
-                _properties.Children.Add(Property("Size", b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
+                // Its faces are flat, which Kerf always bounds; were one not (C32), the size is said unknown.
+                _properties.Children.Add(Property("Size", Boxes.Of(k) is var boxed && boxed.Known is not { } b ? $"unknown: {boxed.Said}"
+                                                      : b.IsEmpty ? "nothing drawn yet" : S.Graph.Settings.Size(b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z) + Measured(boxed)));
                 _properties.Children.Add(Property("Faces, edges", $"{k.Faces().Count}, {k.Edges().Count}"));
                 Warnings(node, sketch);
                 break;
@@ -540,7 +841,7 @@ public sealed partial class Inspector : UserControl
                 _properties.Children.Add(Property("Segments", curve.Segments.Count.ToString(CultureInfo.InvariantCulture)));
                 _properties.Children.Add(Property("Starts at", At(curve.Segments[0].PositionAt(0))));
                 _properties.Children.Add(Property("Ends at", At(curve.End)));
-                var closed = curve.End.IsEqual(curve.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
+                var closed = curve.End.IsNear(curve.Segments[0].PositionAt(0), BuiltIn.ClosedTolerance);
                 _properties.Children.Add(Property("Closed", closed ? "yes" : "no"));
                 Warnings(node, curve);
                 break;
@@ -590,7 +891,7 @@ public sealed partial class Inspector : UserControl
     /// under a "Kerf" label that folds them away; and a button to copy the whole of it.
     /// </summary>
     private void Problem(string message, string colour, string name, string? tryThis, IReadOnlyList<Place> where, string? detail, bool countsGiven,
-                         ProblemKind kind, Func<string> copy, Action? waiting = null)
+                         ProblemKind kind, Func<string> copy, bool fault, Action? waiting = null)
     {
         var text = Selectable(message, Tokens.TextBody, colour);
         text.Name = name;
@@ -636,16 +937,18 @@ public sealed partial class Inspector : UserControl
                 Orientation = Orientation.Horizontal, Spacing = 2,
                 Children = { Icons.Create(s_kerfFolded ? Icons.ChevronRight : Icons.ChevronDown, 12, Tokens.Muted), Ui.Label(NodeText.DetailLabel(countsGiven)) },
             };
-            var toggle = new Button
+            // A fold: whether Kerf's words are open is its expand state.
+            var toggle = new FoldButton
             {
                 Content = label, Padding = new Thickness(0, 2), Background = Brushes.Transparent, BorderThickness = new Thickness(0), Name = $"{name}.kerf",
-                Classes = { "flat" },
+                Classes = { "flat" }, IsExpanded = !s_kerfFolded,
             };
             ToolTip.SetTip(toggle, "Kerf's own words (the geometry library's): they can say more, such as the largest size that fits. Click to fold them away.");
             toggle.Click += (_, _) =>
             {
                 s_kerfFolded = !s_kerfFolded;
                 words.IsVisible = !s_kerfFolded;
+                toggle.IsExpanded = !s_kerfFolded;
                 label.Children[0] = Icons.Create(s_kerfFolded ? Icons.ChevronRight : Icons.ChevronDown, 12, Tokens.Muted);
             };
             _properties.Children.Add(toggle);
@@ -661,9 +964,17 @@ public sealed partial class Inspector : UserControl
             buttons.Children.Add(show);
         }
 
-        var copyButton = SmallButton(Icons.FileText, "Copy", () => _ = CopyAsync(copy()), $"{name}.copy");
-        ToolTip.SetTip(copyButton, "Copy all of it, Kerf's words and the code too, for a bug report");
+        var copyButton = SmallButton(Icons.FileText, "Copy", () => Ui.Observe(CopyAsync(copy())), $"{name}.copy");
+        copyButton.TipBeyond("Copy all of it, Kerf's words and the code too, for a bug report", "Copy"); // help: what the name doesn't say
         buttons.Children.Add(copyButton);
+        if (fault && ReportProblem is { } report)
+        {
+            // A fault, Swarf's or a bug in Kerf, is reported; a refusal is the model's, fixed in the model, so never here.
+            var reportButton = SmallButton(Icons.CircleAlert, "Report a problem…", report, $"{name}.report");
+            reportButton.TipBeyond("Gather the document, Swarf's log and the versions into a zip, shown to you first, and write the mail", "Report a problem…");
+            buttons.Children.Add(reportButton);
+        }
+
         _properties.Children.Add(buttons);
     }
 
@@ -674,7 +985,7 @@ public sealed partial class Inspector : UserControl
         // Its number in the one list the view numbers its marks by: this very place, the first time it's given a row.
         var index = Enumerable.Range(0, _places.Count).FirstOrDefault(i => ReferenceEquals(_places[i].Place, place) && _places[i].Kind == kind && !_placed.Contains(i), -1);
         _placed.Add(index);
-        var colour = kind == ProblemKind.Error ? Tokens.Error : Tokens.Warning;
+        var colour = kind == ProblemKind.Error ? Tokens.Error : kind == ProblemKind.Note ? Tokens.Muted : Tokens.Warning;
         Control swatch = place.Source is PlaceSource.Given or PlaceSource.WasSelected
             ? new StackPanel // dashed, as the view draws it, and quieter
             {
@@ -738,20 +1049,98 @@ public sealed partial class Inspector : UserControl
     {
         foreach (var warning in value.Warnings)
         {
-            Problem(NodeText.Counted(warning.Message, warning.Count), Tokens.Warning, "Result.warning", warning.Try, warning.Where, warning.Detail, false,
-                    ProblemKind.Warning, () => ProblemText.Of(warning));
+            // A grave warning (a check that met a bug in Kerf) is shown as an error is, its node's result kept.
+            Problem(NodeText.Counted(warning.Message, warning.Count), warning.Grave ? Tokens.Error : Tokens.Warning, warning.Grave ? "Result.graveWarning" : "Result.warning",
+                    warning.Try, warning.Where, warning.Detail, false, warning.Note ? ProblemKind.Note : ProblemKind.Warning, () => ProblemText.Of(warning),
+                    fault: FaultCodes.Of(warning));
+            // The answers act on a List's item; a call says where its body's List is, and is answered there (its warning's
+            // Try), as an answer in a body changes every call of the function.
+            if (warning.Code == PartAgain.Code && PartAgain.RunOf(S.Graph, _store.Registry, node.Id) is not null)
+            {
+                _properties.Children.Add(PartAgainAnswers(node));
+            }
+
+            // A pattern's copies that overlap: the answer where they are meant to is one switch, a button away (the
+            // owner's ruling, 24 November 2026), as a missing row's is under its error.
+            if (warning.Code == BuiltIn.CopiesOverlap && warning.RaisedAt is null && Commands.OperationOf(S.Graph, _store.Registry, node.Operation) is { } op &&
+                op.Parameters.Any(p => p.Name == BuiltIn.MeantToOverlapName))
+            {
+                var meant = Ui.Button("They're meant to overlap", () => _store.Dispatch(s =>
+                    Commands.SetArgument(s, node.Id, BuiltIn.MeantToOverlapName, new Literal(new BooleanValue(true)), _store.Registry)));
+                meant.Name = "WarningMeantToOverlap";
+                meant.HorizontalAlignment = HorizontalAlignment.Left;
+                ToolTip.SetTip(meant, "Switches on Meant to overlap: the copies stay joined where they meet, and nothing more is said of it");
+                _properties.Children.Add(meant);
+            }
+        }
+
+        // An item kept as a copy says so, with the way back, since that it's no longer warned of is otherwise unseen.
+        if (node.Copy && PartAgain.MarkHolds(S.Graph, _store.Registry, node.Id))
+        {
+            var kept = Selectable("Kept as a copy: it stands beside the part it works on in its List, so that isn't warned of.", Tokens.TextSmall, Tokens.Muted);
+            kept.Name = "Result.copy";
+            var undo = Ui.Button("Not a copy", () => _store.Dispatch(s => Commands.KeepAsCopy(s, _store.Registry, node.Id, copy: false)));
+            undo.Name = "NotACopy";
+            undo.HorizontalAlignment = HorizontalAlignment.Left;
+            ToolTip.SetTip(undo, "Stop keeping it as a copy: it's warned of again as the same part twice in its List");
+            _properties.Children.Add(kept);
+            _properties.Children.Add(undo);
         }
 
         // A selection unlike what its selector selected when made is accepted beside the selector it is about, in its
         // editor above ("Remember this selection"): one button, where the maker can see which selector it means.
     }
 
+    // The two answers to a List's item that is an earlier item's part again (C8, the owner's ruling): each one edit, one
+    // undo step, refused in words where it can't be done.
+    private WrapPanel PartAgainAnswers(Node node)
+    {
+        var inPlace = Ui.Button(Commands.EditInPlaceTitle, () => _store.Dispatch(s => Commands.EditInPlace(s, _store.Registry, node.Id)), accent: true);
+        inPlace.Name = "EditInPlace";
+        inPlace.Margin = new Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
+        ToolTip.SetTip(inPlace, "The part appears once, as this changes it: the part as first given moves out just before the List");
+        var keep = Ui.Button(Commands.KeepBothTitle, () => _store.Dispatch(s => Commands.KeepAsCopy(s, _store.Registry, node.Id, copy: true)));
+        keep.Name = "KeepBoth";
+        keep.Margin = new Thickness(0, 0, Tokens.SpaceXs, Tokens.SpaceXs);
+        ToolTip.SetTip(keep, "This is meant to be another one: it's kept as a copy, and not warned of");
+        return new WrapPanel { Orientation = Orientation.Horizontal, Name = "PartAgainAnswers", Children = { inPlace, keep } };
+    }
+
     private void PartProperties(Part part)
     {
-        _properties.Children.Add(Property("Volume", S.Graph.Settings.Volume(part.Volume)));
-        _properties.Children.Add(Property("Surface area", S.Graph.Settings.Area(part.Area)));
-        var b = part.Bounds();
-        _properties.Children.Add(Property("Size", S.Graph.Settings.Size(b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z)));
+        // Measured here, outside any node: taken, so what Kerf warned of in measuring (the volume's own, kept with its figure,
+        // and the area's or the box's) is said under the figures, never dropped.
+        var taken = KerfWarnings.Taken(() => (Volume: Core.Operations.Volumes.Shown(part), Area: Core.Operations.Volumes.ShownArea(part), Box: Boxes.Of(part)));
+        var (shownVolume, area, b) = taken.Value;
+        // Never measured finely on the app's thread: "working…" until the evaluator has (Volumes).
+        _properties.Children.Add(Property("Volume", shownVolume is { } volume ? volume.Said(S.Graph.Settings.Volume(volume.Value)) : "working…"));
+        // As the volume is: never measured on the app's thread ("working…" until it is, off it), and marked unconfirmed where
+        // Kerf couldn't confirm it, its words among the warnings below.
+        _properties.Children.Add(Property("Surface area", area is { } shownArea ? shownArea.Said(S.Graph.Settings.Area(shownArea.Value)) : "working…"));
+        if ((shownVolume is { Faulted: true } || area is { Faulted: true }) && ReportProblem is { } report)
+        {
+            // Not measured for a bug in Kerf or a fault in Swarf: reported, as any fault is (C23).
+            var reportButton = SmallButton(Icons.CircleAlert, "Report a problem…", report, "Property.report");
+            reportButton.HorizontalAlignment = HorizontalAlignment.Left;
+            _properties.Children.Add(reportButton);
+        }
+
+        var ofVolume = KerfWarnings.Said(shownVolume?.Warnings ?? [], "measure", "volume");
+        IReadOnlyList<Notice> said = [.. ofVolume, .. KerfWarnings.Said(taken.Warnings, "measure", already: ofVolume)];
+        for (var i = 0; i < said.Count; i++)
+        {
+            var warned = Ui.Text(said[i].Line, Tokens.TextSmall, Tokens.Warning);
+            warned.TextWrapping = TextWrapping.Wrap;
+            warned.Name = $"Property.warning.{i}"; // for tests
+            _properties.Children.Add(warned);
+        }
+
+        // A box Kerf can't bound (the whole space, or a tight box that fell back to a coarser one) is no size: said, with
+        // Kerf's reason where it gave one, never shown as a figure. The node's warning reads the loose box alone, so a part
+        // whose tight box alone fell back is said here. One Kerf measured from a fine mesh (from Kerf 0.10.0-offline.24) is a
+        // size, said with how closely.
+        _properties.Children.Add(Property("Size", b.Known is { } size ? S.Graph.Settings.Size(size.Maximum.X - size.Minimum.X, size.Maximum.Y - size.Minimum.Y, size.Maximum.Z - size.Minimum.Z) + Measured(b)
+                                                  : $"unknown: {b.Said}"));
         // How many separate solids (release-0.1.0.md, B8): a join of parts that don't touch is several pieces, which
         // looks like one part on screen but prints, and exports, as loose pieces.
         var solids = part.Solids().Count;
@@ -763,6 +1152,9 @@ public sealed partial class Inspector : UserControl
         }));
         _properties.Children.Add(Property("Faces, edges, vertices", $"{part.Faces().Count}, {part.Edges().Count}, {part.Vertices().Count}"));
     }
+
+    // After a size Kerf measured from a fine mesh (C32): how closely, in Swarf's words; nothing after one known exactly.
+    private static string Measured(Boxed boxed) => boxed.IsMeasured ? $" ({boxed.Noted})" : "";
 
     private static Control Property(string name, string value)
     {

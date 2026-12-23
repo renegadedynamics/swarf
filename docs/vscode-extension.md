@@ -112,7 +112,7 @@ Recommendations for the owner:
 - Picks sent back to the program, or turned into selector code in the editor: a later step, once makers use it.
 - Live re-running on save (`dotnet watch` already does this for a file-based program).
 - Colours and transparency set from code; measuring. Both are small once the rest is in.
-- Assemblies (0.3.0): a scene could carry each part's placement later, for an assembly shown from code.
+- Assemblies (soon after 1.0): a scene could carry each part's placement later, for an assembly shown from code.
 
 ## The order of work
 
@@ -131,7 +131,9 @@ Four pull requests, each after the one before is merged:
 *Part 1, `Kerf.Swarf.Show` (19 November 2026):*
 
 - **The scene file** is Scene's (`SceneFile`, `SceneBody`), so the viewer head reads it without Kerf: "SWSC", format
-  version 1, then each body's name and either the arrays a `SceneItem` holds or the error it couldn't be meshed for.
+  version 1, then each body's name and either the arrays a `SceneItem` holds or the error it couldn't be meshed for;
+  version 2 (written only where a body has one) adds a body that is drawn with a warning beside it, as a shape Kerf can't
+  bound is (C32), so a viewer that reads only version 1 still reads every scene without one.
   A reader refuses a newer format, a damaged or cut-short file, or something that isn't a scene, by saying which
   (`SceneFileException`); bodies read back as items with their place as their id, as names may repeat. No
   `SceneItem.FromArrays` was needed: `SceneItem`'s constructor takes the arrays and checks them.

@@ -1,3 +1,4 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
@@ -30,7 +31,7 @@ public sealed class SelectorArgumentTests
         new(Selects.Edges, of, SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), take)]), null);
 
     // The X of the middle of a selection of edges: which group it is.
-    private static double X(Value value) => Assert.IsType<EdgesValue>(value).Edges.Average(e => e.Bounds().Center().X);
+    private static double X(Value value) => Assert.IsType<EdgesValue>(value).Edges.Average(e => e.Bounds().Value.Center.X);
 
     private static async Task<(IReadOnlyDictionary<NodeId, Value> Results, Dictionary<SelectorPlace, List<Value>> Selections)> Run(Graph graph)
     {
@@ -72,9 +73,40 @@ public sealed class SelectorArgumentTests
         var (results, selections) = await Run(Graph.Of(box, loop));
 
         Assert.Equal(15, X(results[loop.Id]), 6);
-        var said = selections[new SelectorPlace(edges.Id, "select")];
+        // Each pass is said at a way of its own (C14, 3 December 2026), the first pass's and the last's.
+        var said = new[] { 0, 1 }.Select(pass => Assert.Single(selections[new SelectorPlace(edges.Id, "select", Ways.Pass(null, loop.Id, pass))])).ToList();
         Assert.Equal([-15.0, 15.0], said.Select(X).Select(x => Math.Round(x, 6))); // each pass in turn, the last last
         Assert.Equal(X(results[edges.Id]), X(said[^1]), 6); // and the last is the node's result, as the app keeps it
+    }
+
+    [Fact]
+    public async Task Each_pass_of_a_loop_is_checked_against_what_it_remembered_itself()
+    {
+        // The kept group-by-a-loops-pass, every pass remembering its own pair (C14, 3 December 2026): pass 1 the pair at −15,
+        // pass 2 the pair at +15. The soak lowered its count from 2 to 1, which warned once, and since then said it couldn't
+        // be checked; now the one pass is checked against its own, and says nothing, as nothing changed.
+        Expectation Pair(double take) => Expected(new Kerf.Modeling.Box(30, 20, 10), Selects.Edges,
+            SelectorSteps.Of([new ParallelStep(SelectorStep.Axis("Z")), GroupStep.AlongAxis(SelectorStep.Axis("X"), Plain(take))]))!;
+        async Task<IReadOnlyList<Notice>> Said(Func<NodeId, CaseMap> remembered, double count)
+        {
+            var box = Box(30, 20, 10);
+            var loop = Node("flow.repeat", ("count", Plain(count)));
+            var edges = Node("select.edges", ("select", Group(Ref(box), new LoopVariable(loop.Id)) with { Cases = remembered(loop.Id) }));
+            loop = loop.WithBlocks(Block.Of("body", edges));
+            var (results, _) = await Run(Graph.Of(box, loop));
+            return results[edges.Id].Warnings;
+        }
+
+        CaseMap Both(NodeId loop) => CaseMap.Of([new(Ways.Pass(null, loop, 0), new CaseEntry(Pair(0))), new(Ways.Pass(null, loop, 1), new CaseEntry(Pair(1)))]);
+        Assert.Empty(await Said(Both, 2));
+        Assert.Empty(await Said(Both, 1)); // fewer passes: each that runs is checked against its own
+        // A pass with nothing remembered there (the last, the one shown): owed, and said so, never compared with another's.
+        CaseMap First(NodeId loop) => CaseMap.Of([new(Ways.Pass(null, loop, 0), new CaseEntry(Pair(0)))]);
+        Assert.Equal(BuiltIn.NotRemembered, Assert.Single(await Said(First, 2)).Code);
+
+        // A real change at a pass is said there: pass 2 remembered as the pair at −15 now takes the pair at +15.
+        CaseMap Wrong(NodeId loop) => CaseMap.Of([new(Ways.Pass(null, loop, 0), new CaseEntry(Pair(0))), new(Ways.Pass(null, loop, 1), new CaseEntry(Pair(0)))]);
+        Assert.Contains(await Said(Wrong, 2), w => w.Code == BuiltIn.SelectionChanged);
     }
 
     [Theory]
@@ -173,15 +205,15 @@ public sealed class SelectorArgumentTests
         var graph = Graph.Of(box, loop);
 
         var code = CSharpExport.Export(graph);
-        Assert.Contains(".GroupBy(Axis.X)[GroupPlace(", code, StringComparison.Ordinal);
-        Assert.Contains("private static Index GroupPlace(double place)", code, StringComparison.Ordinal);
+        Assert.Contains(".GroupBy(Axis3D.XAxis)[Places.GroupPlace(", code, StringComparison.Ordinal);
+        Assert.Contains("public static Index GroupPlace(double place)", code, StringComparison.Ordinal);
         var worked = (await new Evaluator().Evaluate(graph, Token))[loop.Id];
         Assert.True(worked is PartValue, (worked as ErrorValue)?.Message);
         Assert.Equal(((PartValue)worked).Part.Volume, Assert.IsType<Part>(ExportTests.Run(code), exactMatch: false).Volume, 6);
 
         // Written in, a place is Kerf's own text, and no helper is written.
         var plain = CSharpExport.Export(Graph.Of(box, Node("op.fillet", ("edges", Select("select.edges", Ref(box), ".GroupBy(Axis.X)[^2]")), ("radius", Mm(1)))));
-        Assert.Contains("plate.Edges().GroupBy(Axis.X)[^2]", plain, StringComparison.Ordinal);
+        Assert.Contains("plate.Edges().GroupBy(Axis3D.XAxis)[^2]", plain, StringComparison.Ordinal);
         Assert.DoesNotContain("GroupPlace", plain, StringComparison.Ordinal);
     }
 
@@ -248,7 +280,7 @@ public sealed class SelectorArgumentTests
     {
         var (plate, count, cut, fillet) = (new NodeReference(new NodeId("plate")), new NodeReference(new NodeId("count")),
             new NodeReference(new NodeId("cut")), new NodeReference(new NodeId("fillet")));
-        var steps = SelectorSteps.Of([new MadeBy(cut), GroupStep.AlongAxis(SelectorStep.Axis("X"), count), new TypeStep(GeomType.Line)]);
+        var steps = SelectorSteps.Of([new MadeBy(cut), GroupStep.AlongAxis(SelectorStep.Axis("X"), count), new TypeStep(GeometryKind.Line)]);
         var selector = new Selector(Selects.Edges, cut, steps, null);
 
         // Its shape, then each argument each step holds: an axis and a place among them.

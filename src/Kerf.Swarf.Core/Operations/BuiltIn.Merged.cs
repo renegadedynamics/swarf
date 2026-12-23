@@ -1,6 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -88,6 +89,12 @@ public static partial class BuiltIn
         [("op.intersect", "shape")] = ("target", "one of the two shapes; the tool is the other"),
         [("op.offset", "sketch")] = ("shape", "the sketch to grow or shrink"),
         [("op.move", "offset")] = ("by", "how far along X, Y and Z"),
+        // A line pattern runs along any direction (an edge, a face's normal), its Spacing a length along it.
+        [("op.pattern-line", "step")] = ("direction", "which way the copies run (X, Y or Z, an edge, a face's normal), with spacing, how far apart along it"),
+        [("op.hole", "sketch")] = ("at", "where the holes go: a sketch's points, a point, or a list of points"),
+        [("op.hole", "shape")] = ("target", "the solid to drill"),
+        // One word per idea, before the format froze: how far a hole goes is its Extent, as an Extrude's is.
+        [("op.hole", "ends")] = ("extent", "how far the hole goes, as an Extrude's Extent says how far it goes: through, or to-depth, as deep as the Depth"),
         // F11: a sketch's origin is a point, so how a primitive sits against the origin is its Align.
         [("part.box", "origin")] = ("align", AlignSaid),
         [("part.cylinder", "origin")] = ("align", AlignSaid),
@@ -110,25 +117,57 @@ public static partial class BuiltIn
     /// <summary>A solid or a sketch, for what works on either (D12): the result is of its kind.</summary>
     private static Parameter Shape(string name, string display) => new(name, display, ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
 
-    // A sketch's value or a solid's, as it was given: the result of a Move or a Rotate is of the same kind.
-    private static Value SameKind(Value given, ModelShape moved) => given is SketchValue ? new SketchValue((Sketch)moved) : new PartValue((Part)moved);
+    // A sketch's value or a solid's, as it was given: the result of a Move or a Rotate is of the same kind. A sketch's own
+    // plane goes with it, mapped as its points are (D10), so a Revolve after it turns about its own vertical where it is.
+    private static Value SameKind(Value given, ModelShape moved, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map) =>
+        SameKindOf(given, moved, map);
+
+    /// <summary>A solid, a sketch or a mesh to place (D19: a mesh is moved and turned to stand where a part goes against it).</summary>
+    private static Parameter Placed(string name, string display) => Shape(name, display) with { AlsoAccepts = [ValueKind.Sketch, ValueKind.Mesh] };
+
+    // A mesh placed: its face of triangles moved by Kerf, as a shape is, and its triangles and health read again from it
+    // (a placing changes neither whether it is closed nor whether it crosses itself, so that long check isn't made again).
+    // A mesh of bodies (a 3MF's) has each body's points mapped by the same placing, in their own order, by the sums the
+    // exported program does too (MeshCheck.Moved and Turned), so each keeps its name and its health and the two agree.
+    private static Value MeshPlaced(MeshValue mesh, Func<Kerf.Topology.Shape, Kerf.Topology.Shape> place, Func<double[], double[]> map)
+    {
+        var face = (Kerf.Topology.Face)place((Kerf.Topology.Shape)mesh.Shape);
+        if (mesh.Bodies.Count == 0)
+        {
+            var triangles = Imports.MeshImport.Of(face);
+            return new MeshValue(triangles, face, Imports.MeshHealth.Of(triangles, mesh.Health.Unit, crossings: mesh.Health.Crossings)) { File = mesh.File };
+        }
+
+        var bodies = mesh.Bodies.Select(b => new Imports.Triangles(map(b.Mesh.Positions), b.Mesh.Corners) is var moved ? b with { Mesh = moved, Health = Imports.MeshHealth.Of(moved, b.Health.Unit, crossings: b.Health.Crossings) } : b).ToList();
+        var all = Imports.Triangles.Joined([.. bodies.Select(b => b.Mesh)]);
+        var health = bodies.Count == 1 ? bodies[0].Health : Imports.MeshHealth.Together([.. bodies.Select(b => b.Health)], all, mesh.Health.Unit, Imports.MeshHealth.MeasuredTogether(bodies, Kerf.Cancellation.Current));
+        return new MeshValue(all, face, health) { Bodies = bodies, Imported = mesh.Imported, File = mesh.File };
+    }
+
+    private static Value SameKindOf(Value given, ModelShape moved, Func<Kerf.Geometry.Point3D, Kerf.Geometry.Point3D> map) =>
+        given is SketchValue { Frame: var frame }
+            ? new SketchValue((Sketch)moved) { Frame = frame is { } f ? Planes.Carried(f, map) : null }
+            : new PartValue((Part)moved);
 
     // ----- Placing
 
     private static Operation Move() => new()
     {
         Id = "op.move", DisplayName = "Move", Category = "Placing", Icon = "move", NameStem = "moved",
-        Documentation = "Moves a solid or a sketch by a vector.",
+        Documentation = "Moves a solid, a sketch or a mesh by a vector.",
         Parameters =
         [
-            Shape("shape", "Shape") with { Verb = "move", Documentation = "The solid or the sketch to move." },
-            new Parameter("by", "By", ValueKind.Vector) { Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
+            Placed("shape", "Shape") with { Verb = "move", Documentation = "The solid, the sketch or the mesh to move." },
+            new Parameter("by", "By", ValueKind.Vector) { Grips = GripsOf.MoveBy, Documentation = "How far along X, Y and Z.", Default = new VectorValue(10, 0, 0) },
         ],
         Output = ValueKind.Any,
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => SameKind(i["shape"], new Location(i.Vector("by").ToVector()) * i.Shape("shape")),
-        Export = e => $"new Location({e["by"]}) * {e["shape"]}",
+        Evaluate = i => i["shape"] is MeshValue mesh
+            ? MeshPlaced(mesh, s => Placement.Translation(i.Vector("by").ToVector()) * s, p => Imports.MeshCheck.Moved(p, i.Vector("by").X, i.Vector("by").Y, i.Vector("by").Z))
+            : SameKind(i["shape"], Placement.Translation(i.Vector("by").ToVector()) * i.Shape("shape"), Planes.Moving(i.Vector("by").ToVector())),
+        Export = e => $"Placement.Translation({e["by"]}) * {e["shape"]}",
+        Rigid = ("shape", i => i.Vector("by") is var by ? RigidTransform.Translation(by.X, by.Y, by.Z) : null),
     };
 
     private static Operation Rotate() => new()
@@ -138,7 +177,7 @@ public static partial class BuiltIn
                         "face's axis (turn a part about a hole). " + Turning,
         Parameters =
         [
-            Shape("shape", "Shape") with { Verb = "rotate", Documentation = "The solid or the sketch to rotate." },
+            Placed("shape", "Shape") with { Verb = "rotate", Documentation = "The solid, the sketch or the mesh to rotate." },
             AxisInput("axis", "Axis", "Z") with
             {
                 Documentation = "The axis it turns about: X, Y or Z through the origin, an axis node, a straight edge, or a hole's or a cylinder's round face.",
@@ -146,6 +185,7 @@ public static partial class BuiltIn
             new Parameter("angle", "Angle", ValueKind.Number)
             {
                 Documentation = "How far it turns: positive is anticlockwise, seen from the axis's tip; negative, the other way.",
+                Grips = i => GripsOf.TurnAbout(i, "shape"),
                 Dimension = Dimension.Angle,
                 Default = new NumberValue(90, Dimension.Angle),
             },
@@ -153,8 +193,13 @@ public static partial class BuiltIn
         Output = ValueKind.Any,
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => SameKind(i["shape"], i.Shape("shape").Rotate(i.Axis("axis"), i.Number("angle"))),
-        Export = e => $"{e["shape"]}.Rotate({e["axis"]}, {e["angle"]})",
+        Evaluate = i => i["shape"] is MeshValue mesh
+            ? MeshPlaced(mesh, s => s.Rotated(i.Axis("axis"), Angle.FromDegrees(i.Number("angle"))), p => i.Axis("axis") is var a
+                ? Imports.MeshCheck.Turned(p, a.Origin.X, a.Origin.Y, a.Origin.Z, a.Direction.X, a.Direction.Y, a.Direction.Z, i.Number("angle")) : p)
+            : SameKind(i["shape"], i.Shape("shape").Rotated(i.Axis("axis"), Angle.FromDegrees(i.Number("angle"))), Planes.Turning(i.Axis("axis"), i.Number("angle"))),
+        Export = e => $"{e["shape"]}.Rotated({e["axis"]}, Angle.FromDegrees({e["angle"]}))",
+        Rigid = ("shape", i => i.Axis("axis") is var a
+            ? RigidTransform.Rotation((a.Origin.X, a.Origin.Y, a.Origin.Z), (a.Direction.X, a.Direction.Y, a.Direction.Z), i.Number("angle")) : null),
     };
 
     // ----- Join, Cut and Intersect: of solids or of sketches, the tool one shape or a list of them
@@ -177,22 +222,24 @@ public static partial class BuiltIn
             Shape("target", "Target") with
             {
                 Verb = verb,
+                MeshAsSolid = true,
                 Documentation = method switch
                 {
-                    "Add" => "The solid or sketch the tool is joined to.",
-                    "Subtract" => "The solid or sketch the tool is cut from.",
-                    _ => "One of the two; what they share is kept.",
+                    "Add" => "The solid or sketch the tool is joined to. A closed mesh is taken as the solid it bounds.",
+                    "Subtract" => "The solid or sketch the tool is cut from. A closed mesh is taken as the solid it bounds.",
+                    _ => "One of the two; what they share is kept. A closed mesh is taken as the solid it bounds.",
                 },
             },
             Shape("tool", "Tool") with
             {
                 AlsoAccepts = [ValueKind.Sketch, ValueKind.List],
+                MeshAsSolid = true,
                 Documentation = (method switch
                 {
                     "Add" => "The shape joined to the target",
                     "Subtract" => "The shape cut from the target",
                     _ => "The other shape",
-                }) + ", of the target's kind, or a list of them (a pattern's copies, a loop's holes).",
+                }) + ", of the target's kind, or a list of them (a pattern's copies, a loop's holes). A closed mesh is taken as the solid it bounds.",
             },
         ],
         Output = ValueKind.Any,
@@ -211,7 +258,7 @@ public static partial class BuiltIn
     /// </summary>
     private static Value Combine(string id, string display, Value target, Value given)
     {
-        const string hint = "Is the tool the right node, in the right place?";
+        var hint = Booleans.Hint("tool");
         var listed = given is ListValue;
         var tools = given is ListValue list ? list.Items : [given];
         var kind = target is SketchValue ? "sketch" : "solid";
@@ -219,7 +266,7 @@ public static partial class BuiltIn
         {
             if (tools[n].Kind != target.Kind)
             {
-                var which = listed ? $"item {n} of the tool" : "the tool";
+                var which = listed ? $"item {n} of the tool (numbered from 0)" : "the tool";
                 return new ErrorValue("swarf.wrong-argument", $"{display} takes two solids or two sketches: the target is a {kind}, and {which} is {Parameter.Describe(tools[n].Kind)}.")
                 {
                     Try = $"Give it a {kind}: {display} a sketch to a sketch, a solid to a solid. To make a sketch a solid, extrude it first.",
@@ -234,7 +281,12 @@ public static partial class BuiltIn
 
         if (target is SketchValue sketch)
         {
-            return CombineSketches(id, display, sketch.Sketch, [.. tools.Select(t => ((SketchValue)t).Sketch)], listed, hint);
+            // Sketches all on one plane keep it (the target's frame); on more than one, the result lies on no one plane, and
+            // has none (D10).
+            var combined = CombineSketches(id, display, sketch.Sketch, [.. tools.Select(t => ((SketchValue)t).Sketch)], listed, hint);
+            return combined is SketchValue made && sketch.Frame is { } frame && tools.All(t => t is SketchValue { Frame: { } other } && Planes.OnePlane(frame, other))
+                ? made with { Frame = frame }
+                : combined;
         }
 
         var start = ((PartValue)target).Part;
@@ -244,23 +296,20 @@ public static partial class BuiltIn
         for (var n = 0; n < tools.Count; n++)
         {
             var tool = ((PartValue)tools[n]).Part;
-            var step = Results.From(Apply(id, part, tool));
+            var step = Results.From(Warned.Kept(Apply(id, part, tool)));
             if (step is not PartValue next)
             {
                 return step;
             }
 
-            if (listed && Missed(id, part, tool, next.Part) is { } missed)
+            if (listed && Booleans.Missed(id, part, tool, next.Part, n, hint) is var (missed, error))
             {
-                if (missed.Error)
+                if (error)
                 {
-                    return new ErrorValue(EmptyIntersection, $"Item {n} of the tool doesn't overlap the target, so intersecting them leaves nothing.")
-                    {
-                        Try = hint + " An intersection keeps only what is inside the target and every item of the tool.",
-                    };
+                    return Failed(missed);
                 }
 
-                warnings.Add(new Notice(missed.Code, $"Item {n} of the tool {missed.Said}.") { Try = hint });
+                warnings.Add(Said(missed));
             }
 
             most = Math.Max(most, tool.Solids().Count);
@@ -269,49 +318,30 @@ public static partial class BuiltIn
 
         // A list's items are each said above; the checks of the whole still say what the whole did (a cut that left
         // pieces, or nothing at all), but not again that the tool missed.
-        var result = Checked(id, start, most, new PartValue(part), "tool", "target", hint);
+        var result = Checked(id, start, most, new PartValue(part) { Unrecorded = OneAtATime(display, tools.Count) }, "tool", "target", hint);
         return warnings.Count == 0 || result is ErrorValue ? result : result with
         {
-            Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is "swarf.cut-nothing" or "swarf.join-apart"))],
+            Warnings = [.. warnings, .. result.Warnings.Where(w => !(listed && w.Code is CutNothing or CutMissed or JoinNothing or IntersectNothing or JoinApart))],
         };
     }
+
+    // A list of tools is taken one at a time, each a Kerf operation of its own, so the record the result carries is of the
+    // last item's alone: what the node made can't be read from it (D5's made-by step, F14), and that is said.
+    private static string? OneAtATime(string display, int tools) =>
+        tools > 1 ? $"its tool is a list, taken one item at a time, and Kerf's record is of the last item's {display.ToLowerInvariant()} alone" : null;
 
     private static Result<Part> Apply(string id, Part a, Part b) => id switch
     {
         "op.join" => a.Add(b),
         "op.cut" => a.Subtract(b),
-        _ => a.Common(b),
+        _ => a.Intersect(b),
     };
-
-    // What an item of a list of tools did that a maker wouldn't mean: a cut that removed nothing, a join that touched
-    // nothing (each a warning), or an intersection that left nothing (the error, naming the item).
-    private static (string Code, string Said, bool Error)? Missed(string id, Part before, Part tool, Part after)
-    {
-        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
-        return id switch
-        {
-            "op.cut" when Same(after.Volume, before.Volume) => ("swarf.cut-nothing", "cut nothing: it doesn't touch what is left of the target", false),
-            "op.join" when after.Solids().Count >= before.Solids().Count + tool.Solids().Count && after.Solids().Count > 1 =>
-                ("swarf.join-apart", $"doesn't touch the target: the result is {after.Solids().Count} separate solids", false),
-            "op.intersect" when after.Solids().Count == 0 || Same(after.Volume, 0) => (EmptyIntersection, "", true),
-            _ => null,
-        };
-    }
 
     /// <summary>A Boolean whose tool is an empty list: usually a loop that ran no passes or a list that made nothing.
     /// Joined or cut, the target comes back as it was, with a warning. Intersected, the target would come back whole too,
     /// as nothing limits it, which is never what an intersection is for: an error, never the target passed through.</summary>
-    private static Value EmptyList(string id, Value target)
-    {
-        const string why = "The tool is an empty list";
-        const string fill = "A loop that ran no passes, or a list whose items made nothing, gives an empty list: check its count, or what it holds.";
-        return id switch
-        {
-            "op.intersect" => new ErrorValue("swarf.intersect-nothing", $"{why}: there is nothing to intersect the target with.") { Try = fill },
-            "op.cut" => target with { Warnings = [new Notice("swarf.cut-nothing", $"{why}: nothing was cut.") { Try = fill }] },
-            _ => target with { Warnings = [new Notice("swarf.join-nothing", $"{why}: nothing was joined.") { Try = fill }] },
-        };
-    }
+    private static Value EmptyList(string id, Value target) =>
+        Booleans.EmptyList(id) is var (said, error) && error ? Failed(said) : target with { Warnings = [Said(said)] };
 
     private static Value CombineSketches(string id, string display, Sketch target, IReadOnlyList<Sketch> tools, bool listed, string hint)
     {
@@ -320,7 +350,6 @@ public static partial class BuiltIn
             return inTarget;
         }
 
-        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
         var sketch = target;
         var warnings = new List<Notice>();
         for (var n = 0; n < tools.Count; n++)
@@ -330,99 +359,62 @@ public static partial class BuiltIn
                 return inTool;
             }
 
-            var step = From(id switch { "op.join" => sketch.Add(tools[n]), "op.cut" => sketch.Subtract(tools[n]), _ => sketch.Common(tools[n]) });
+            var step = From(Warned.Kept(id switch { "op.join" => sketch.Add(tools[n]), "op.cut" => sketch.Subtract(tools[n]), _ => sketch.Intersect(tools[n]) }));
             if (step is not SketchValue next)
             {
                 return step;
             }
 
-            if (listed && id == "op.intersect" && (next.Sketch.Faces().Count == 0 || Same(next.Sketch.Area, 0)))
+            // By area, as the whole is below: the same codes and words as an item of solids.
+            if (listed && SketchBooleans.Missed(id, sketch, next.Sketch, n, hint) is var (missed, error))
             {
-                return new ErrorValue(EmptyIntersection, $"Item {n} of the tool doesn't overlap the target, so intersecting them leaves nothing.")
+                if (error)
                 {
-                    Try = hint + " An intersection keeps only what is inside the target and every item of the tool.",
-                };
-            }
+                    return Failed(missed);
+                }
 
-            if (listed && id == "op.cut" && Same(next.Sketch.Area, sketch.Area))
-            {
-                warnings.Add(new Notice("swarf.cut-nothing", $"Item {n} of the tool cut nothing: it doesn't touch what is left of the target.") { Try = hint });
+                warnings.Add(Said(missed));
             }
 
             sketch = next.Sketch;
         }
 
         // Nothing left is an error, as for solids (D13).
-        if (sketch.Faces().Count == 0 || Same(sketch.Area, 0))
+        if (SketchBooleans.IsEmpty(sketch))
         {
             return Empty(id, "tool", "target", hint);
         }
 
         if (warnings.Count > 0)
         {
-            return new SketchValue(sketch) { Warnings = warnings };
+            return new SketchValue(sketch) { Warnings = warnings, Unrecorded = OneAtATime(display, tools.Count) };
         }
 
-        return id == "op.cut" && Same(sketch.Area, target.Area)
-            ? new SketchValue(sketch) { Warnings = [new Notice("swarf.cut-nothing", "The tool doesn't touch the target: nothing was cut.") { Try = hint }] }
-            : new SketchValue(sketch);
+        return SketchBooleans.Warning(id, target, sketch, hint) is not { } nothing
+            ? new SketchValue(sketch) { Unrecorded = OneAtATime(display, tools.Count) }
+            : new SketchValue(sketch) { Warnings = [Said(nothing)], Unrecorded = OneAtATime(display, tools.Count) };
     }
 
     /// <summary>The Boolean as C#: Kerf's own call on the target, the same for a solid and a sketch; a list of tools folded
     /// into it one at a time, as the graph does.</summary>
-    private static string BooleanCSharp(ExportInputs e, string method) => e.Kind("tool") == ValueKind.List
-        ? $"{e["tool"]}.Cast<{(e.Kind("target") == ValueKind.Sketch ? "Sketch" : "Part")}>().Aggregate({e["target"]}, (a, b) => a.{method}(b).Value)"
-        : $"{e["target"]}.{method}({e["tool"]}).Value";
-
-    // ----- Extrude: a sketch, or faces picked on a solid
-
-    /// <summary>How far an extrusion goes (D13), by key: the distance one way, or symmetric, the distance in all, half on
-    /// each side. The choice is named so that "through all" and "to a face", which Kerf has, can be further options.</summary>
-    public static ChoiceOption[] Extents => [new("distance", "One way"), new("symmetric", "Symmetric")];
-
-    private static Operation Extrude() => new()
+    private static string BooleanCSharp(ExportInputs e, string method)
     {
-        Id = "op.extrude", DisplayName = "Extrude", Category = "Features", Icon = "arrow-up-from-line", NameStem = "extrusion",
-        Documentation = "Extrudes a sketch along its plane's normal, or faces picked on a solid along theirs: a new solid, or joined to the target, " +
-                        "cut from it or intersected with it. Cutting or intersecting goes into the material; a negative distance goes the other " +
-                        "way. Symmetric goes half the distance each way, so the solid is the distance long.",
-        Parameters =
-        [
-            new Parameter("profile", "Profile", ValueKind.Sketch)
-            {
-                AlsoAccepts = [ValueKind.Faces], NothingChosen = "nothing is extruded",
-                Documentation = "What to extrude: a sketch, placed where the solid should start (on a plane or a face), or faces of a solid, picked in the view.",
-            },
-            SignedLength("distance", "Distance", 10) with
-            {
-                Documentation = "How far, along the normal; negative goes the other way. Cut and intersect go into the material. Symmetric, the whole length.",
-            },
-            ChoiceOf("extent", "Extent", Extents, "distance") with
-            {
-                Documentation = "One way, the distance from the profile; or symmetric, half the distance each side of it, so the solid is the distance long.",
-            },
-            .. Combining("extrusion"),
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("profile", carriesOn: null).OrCarriesOn("target"),
-        Evaluate = i =>
+        // Solids and sketches are checked apart, so a program carries only the half it uses; a target the code can't type
+        // before it runs is taken by what it is.
+        var verb = method switch { "Add" => "Join", "Subtract" => "Cut", _ => "Intersect" };
+        return e.Kind("target") switch
         {
-            var symmetric = i.Choice("extent") == "symmetric";
-            var distance = symmetric ? i.Number("distance") / 2 : Into(i) ? -i.Number("distance") : i.Number("distance");
-            var options = new Kerf.Modeling.Operations.ExtrudeOptions { Both = symmetric };
-            return NotZero(i, "distance") ?? i["profile"] switch
-            {
-                SketchValue s => NoFaces(s.Sketch, "extrude") ?? Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(s.Sketch, distance, options)),
-                var faces => Combined(i, "extrusion", Kerf.Modeling.Operations.Extrude(((FacesValue)faces).Faces, distance, options)),
-            };
-        },
-        Export = e =>
-        {
-            var symmetric = (e.Literal("extent") as ChoiceValue)?.Choice == "symmetric";
-            var distance = symmetric ? Halved(e["distance"]) : Into(e) ? Negated(e["distance"]) : e["distance"];
-            return Combined(e, $"Extrude({e["profile"]}, {distance}{(symmetric ? ", new ExtrudeOptions { Both = true }" : "")}).Value");
-        },
-    };
+            // One solid by another carries only that; a list of tools, the list's checks (Booleans.CutEach).
+            ValueKind.Part when e.Kind("tool") == ValueKind.Part => $"Booleans.{verb}({e["target"]}, {e["tool"]})",
+            ValueKind.Part when e.Kind("tool") == ValueKind.List => $"Booleans.{verb}Each({e["target"]}, {e["tool"]})",
+            // A solid's tool the code can't type: taken by what it is, the result a solid as the target is.
+            ValueKind.Part => $"(Part)Booleans.{verb}Any({e["target"]}, {e["tool"]})",
+            ValueKind.Sketch => $"SketchBooleans.{verb}({e["target"]}, {e["tool"]})",
+            _ => $"Booleans.{verb}Any({e["target"]}, {e["tool"]})",
+        };
+    }
+
+    // ----- Extrude: a sketch, or faces picked on a solid (BuiltIn.Extents.cs: how far it goes, and its taper)
 
     // ----- Offset: a sketch's boundary grown or shrunk (solids can be added, as another kind its shape takes)
 
@@ -433,12 +425,15 @@ public static partial class BuiltIn
         Parameters =
         [
             new Parameter("shape", "Shape", ValueKind.Sketch) { Documentation = "The sketch to grow or shrink." },
-            SignedLength("distance", "Distance", 2) with { Documentation = "How far outwards; negative shrinks it." },
+            SignedLength("distance", "Distance", 2) with { Grips = GripsOf.OffsetDistance, Documentation = "How far outwards; negative shrinks it." },
         ],
         Output = ValueKind.Any,
         OutputFollows = "shape",
         Chain = Chain.Leads("shape", carriesOn: "shape"),
-        Evaluate = i => From(Kerf.Modeling.Operations.Offset(i.Sketch("shape"), i.Number("distance"))),
-        Export = e => $"Offset({e["shape"]}, {e["distance"]}).Value",
+        // Grown where it lies, so its own plane is the sketch's (D10): a Revolve after it turns about its own vertical.
+        Evaluate = i => From(Kerf.Modeling.Operations.Offset(i.Sketch("shape"), i.Number("distance"))) is var made && made is SketchValue grown
+            ? grown with { Frame = (i["shape"] as SketchValue)?.Frame }
+            : made,
+        Export = e => $"Warned.Kept(Offset({e["shape"]}, {e["distance"]})).Value",
     };
 }

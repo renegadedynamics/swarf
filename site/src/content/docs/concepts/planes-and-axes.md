@@ -10,7 +10,9 @@ Several operations work about a plane or an axis: [Mirror](/swarf/reference/oper
 [Place](/swarf/reference/operations/sketches/sketch-place/) take a **plane**, and so do a [Sketch](/swarf/reference/operations/sketches/sketch-drawn/) and [Text](/swarf/reference/operations/sketches/sketch-text/), which are drawn on one;
 [Rotate](/swarf/reference/operations/placing/op-rotate/),
 [Revolve](/swarf/reference/operations/features/op-revolve/) and
-[Pattern round a circle](/swarf/reference/operations/patterns/op-pattern-circle/) take an **axis**.
+[Pattern round a circle](/swarf/reference/operations/patterns/op-pattern-circle/) take an **axis**, and
+[Pattern in a line](/swarf/reference/operations/patterns/op-pattern-line/) takes one as its **Direction**: only which
+way it points counts there. Every one of them takes every kind of plane or axis below, chosen the same way.
 
 ## What a plane can be
 
@@ -24,23 +26,43 @@ Several operations work about a plane or an axis: [Mirror](/swarf/reference/oper
   [Offset plane](/swarf/reference/operations/planes-and-axes/plane-offset/) is a plane moved along its normal;
   [Plane of a face](/swarf/reference/operations/planes-and-axes/plane-of-face/) is a face's plane, with its origin at
   the model's origin (as a face given directly has) or at the face's centre.
+- **Midway between two faces:** [Plane between two faces](/swarf/reference/operations/planes-and-axes/plane-between/)
+  takes two flat faces that are parallel, such as a plate's top and bottom or a slot's two sides, and gives the plane
+  halfway between them, facing as the first does. Pick both faces and choose **Plane between them** in the panel. Mirror
+  half a part about it to make it symmetric; it follows both faces as the part changes. Two faces that aren't parallel
+  are refused, saying how far apart they are.
+- **A sketch's plane:** [Plane of a sketch](/swarf/reference/operations/planes-and-axes/plane-of-sketch/) is the plane a
+  sketch is drawn on, carried with it when it is placed, moved or turned.
 
 ## What an axis can be
 
+- **The sketch's vertical or the sketch's horizontal,** for a Revolve, which turns a sketch: the up-and-down or the
+  across of the plane the sketch is drawn on, through the sketch's origin, the directions sketch mode's Vertical and
+  Horizontal hold lines to. A Revolve turns about the sketch's vertical unless you choose another axis, so it works
+  on any plane, a face at a slant too, and if you later put the sketch on another plane or face, the revolution goes
+  with it. Draw the profile to one side of it, touching it if you like.
 - **A standard axis:** X, Y or Z, through the origin. Positive turns are anticlockwise, seen from the axis's positive
-  end.
+  end. Unlike the sketch's own, it stays where it is when the sketch moves.
 - **A straight edge:** the line it lies on.
 - **A round face:** a cylinder's or a cone's, such as a hole's wall or a boss's side, stands for its axis. Turn a part
   about a hole, or pattern holes round a boss.
+- **A flat face:** its normal, the line square to it through its centre. As a Direction it runs a row of copies out
+  from a face, whichever way the face is; as an axis it turns copies round the middle of a round flat face, a disc's
+  top.
+- **A sketch's line:** pick the line of a sketch, as you would an edge.
 - **An axis node:** [Axis of an edge](/swarf/reference/operations/planes-and-axes/axis-of-edge/),
-  [Axis of a round face](/swarf/reference/operations/planes-and-axes/axis-of-face/), or
+  [Axis of a face](/swarf/reference/operations/planes-and-axes/axis-of-face/),
   [Axis through a point](/swarf/reference/operations/planes-and-axes/axis-through/), which moves an axis, keeping its
-  direction, to pass through a point.
+  direction, to pass through a point,
+  [Axis along a direction](/swarf/reference/operations/planes-and-axes/axis-along/), the line through a point along any
+  direction you give, such as (1, 1, 0), and
+  [Axis of a sketch](/swarf/reference/operations/planes-and-axes/axis-of-sketch/), a sketch's own vertical or horizontal,
+  for a pattern that should follow the sketch.
 
 ### Which way an axis points
 
 A turn about an axis goes anticlockwise, seen from the axis's tip, for a positive angle. X, Y and Z point along +X, +Y
-and +Z. An axis taken from an edge or a round face points by one rule, never by how the model happened to be built (a
+and +Z. An axis taken from an edge or a face points by one rule, never by how the model happened to be built (a
 hole drilled down and one drilled up have the same axis):
 
 - **up**, the way along the line that climbs (+Z);
@@ -48,10 +70,12 @@ hole drilled down and one drilled up have the same axis):
 - for a line along Y, **towards +Y**.
 
 The inspector says which way: "the axis of the cylinder face of bore, pointing up (+Z)". To turn the other way, give a
-negative angle: Rotate, Revolve and Pattern round a circle all take one.
+negative angle: Rotate, Revolve and Pattern round a circle all take one. For a row the other way, give Pattern in a
+line a negative Spacing.
 
 What can't stand for one is an error that says what it was given: a curved face where a plane goes, several faces, a
-circle's edge where an axis goes, a flat face where an axis goes.
+circle's edge where an axis goes, a ball's face where an axis goes. A face or an edge that a change further up removed
+is its selector's error, never quietly replaced by a standard plane or axis.
 
 ## How a face stands for a plane
 

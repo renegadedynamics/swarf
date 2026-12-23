@@ -1,0 +1,53 @@
+{
+  "1": {
+    "kind": "sketch",
+    "faces": 0,
+    "edges": 2,
+    "area": 0,
+    "bounds": [
+      0,
+      0,
+      0,
+      30,
+      9.999999999999998,
+      0
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 3,
+    "area": 14,
+    "bounds": [
+      -1.5,
+      -0.5,
+      0,
+      1.5,
+      0.5,
+      1
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 5,
+    "area": 22,
+    "bounds": [
+      -1.5,
+      -0.5,
+      0,
+      3.5,
+      0.5,
+      1
+    ],
+    "warnings": [
+      "swarf.copies-overlap"
+    ]
+  }
+}

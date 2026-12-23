@@ -1,0 +1,109 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "57nvt2dzyj",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "kk79qwrumc",
+              "name": "hole",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    10,
+                    0
+                  ]
+                },
+                "radius": {
+                  "number": 1,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "xpdrzmqxdb",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "kk79qwrumc"
+                }
+              }
+            },
+            {
+              "id": "9fnhvsyfzj",
+              "name": "ring",
+              "operation": "geometry.pattern-circle",
+              "arguments": {
+                "geometry": {
+                  "list": [
+                    {
+                      "node": "kk79qwrumc"
+                    }
+                  ]
+                },
+                "count": {
+                  "number": 4
+                }
+              }
+            },
+            {
+              "id": "b987ks3ciq",
+              "operation": "dimension.distance",
+              "arguments": {
+                "a": {
+                  "path": {
+                    "root": {
+                      "node": "9fnhvsyfzj"
+                    },
+                    "steps": [
+                      1,
+                      "hole",
+                      "center"
+                    ]
+                  }
+                },
+                "b": {
+                  "path": {
+                    "root": {
+                      "node": "kk79qwrumc"
+                    },
+                    "steps": [
+                      "center"
+                    ]
+                  }
+                },
+                "value": {
+                  "number": 20,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

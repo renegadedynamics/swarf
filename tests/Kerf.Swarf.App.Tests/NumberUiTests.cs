@@ -23,7 +23,7 @@ public sealed class NumberUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -110,7 +110,7 @@ public sealed class NumberUiTests
         await Settle(view);
         Assert.Equal("(wall × 2, 2.5 mm, 1 in)", Written(view, move, "by"));
         var moved = Assert.IsType<PartValue>(view.Store.State.ResultOf(move)).Part;
-        Assert.Equal(20 - 5, moved.Bounds().Min.X, 6); // wall is 10 mm; the box is 10 mm, centred
+        Assert.Equal(20 - 5, moved.Bounds().Value.Minimum.X, 6); // wall is 10 mm; the box is 10 mm, centred
 
         // What a box can't read is said, naming the box, and the vector stays as it was.
         var before = view.Store.State.Graph;

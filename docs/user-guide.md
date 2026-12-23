@@ -40,6 +40,9 @@ are under "Decided".*
 - **"Open in the guide"** on the inspector and **F1** for the selected row open that operation's page: in the
   desktop app the copy of the guide installed with it, in the browser (decided: offline, and always the installed
   version's); in the web app the hosted guide, in a new tab.
+- **Where the guide starts from inside Swarf** (*settled*, owner, 4 December 2026): F1 with nothing selected, the
+  welcome's Read the guide and About's The guide open the window's page (`start/the-window/`, `Guide.Start`), not the
+  site's front page, which is the website's landing page, written for someone who hasn't got Swarf yet.
 - **A welcome panel** the first time Swarf opens (and from the palette after): open an example, start the first
   tutorial, open the guide, set up Claude.
 - **The descriptions get a pass** for consistency and completeness first: one sentence that says what it makes, then

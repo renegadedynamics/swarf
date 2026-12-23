@@ -19,7 +19,7 @@ public sealed class PaletteUiTests
 {
     private static (Window Window, MainView View) Open(IPreferences? preferences = null)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         if (preferences is not null)
         {
             view.UsePreferences(preferences);
@@ -69,7 +69,7 @@ public sealed class PaletteUiTests
 
     [AvaloniaTheory]
     [InlineData("undo", "Undo", "Ctrl+Z")]
-    [InlineData("redo", "Redo", "Ctrl+Y")]
+    [InlineData("redo", "Redo", "Ctrl+Y or Ctrl+Shift+Z")]
     [InlineData("delete the node", "Delete the node", "Delete")]
     [InlineData("new graph", "New graph", "Ctrl+N")]
     [InlineData("open…", "Open…", "Ctrl+O")]
@@ -87,11 +87,11 @@ public sealed class PaletteUiTests
     [InlineData("expand the node", "Expand the node", "Right")]
     [InlineData("collapse the node", "Collapse the node", "Left")]
     [InlineData("open the guide", "Open the guide", "F1")]
-    [InlineData("previous view", "Previous view", "[")]
-    [InlineData("next view", "Next view", "]")]
+    [InlineData("previous view", "Previous view", "[ (US label)")]
+    [InlineData("next view", "Next view", "] (US label)")]
     [InlineData("orthographic", "Orthographic or perspective", "5")]
-    [InlineData("peel", "Peel the face under the cursor", "H")]
-    [InlineData("isolate", "Isolate the picked faces", "I")]
+    [InlineData("peel", "Peel the face under the cursor", "V")]
+    [InlineData("isolate", "Isolate the picked faces", ". (US label)")]
     [InlineData("show all", "Show all faces and shapes", "A")]
     [InlineData("focus", "Focus on the selected shape", "Q")]
     [InlineData("list everything", "List everything under the cursor", "L or Alt+wheel")]
@@ -120,11 +120,11 @@ public sealed class PaletteUiTests
     public void Something_Swarf_hasnt_got_is_said_plainly_above_the_ways_round_it()
     {
         var (window, view) = Open();
-        Search(window, view, "thread");
+        Search(window, view, "wavefront");
         var note = Find<TextBlock>(view, "PaletteNote");
         Assert.True(note.IsEffectivelyVisible);
-        Assert.StartsWith("Swarf has no thread operation.", note.Text, StringComparison.Ordinal);
-        Assert.Equal(["Helix", "Sweep", "Hole"], Rows(view).Select(r => r[0]));
+        Assert.StartsWith("Swarf imports STEP", note.Text, StringComparison.Ordinal);
+        Assert.Equal([MainView.ImportTitle], Rows(view).Select(r => r[0]));
 
         // A real word: no note.
         Search(window, view, "helix");

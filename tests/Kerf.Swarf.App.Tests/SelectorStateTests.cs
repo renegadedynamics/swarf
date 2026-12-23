@@ -64,6 +64,71 @@ public sealed class SelectorStateTests
         Assert.Same(store.State, Commands.Remember(store.State, fillet.Id, "edges")); // nothing more to remember
     }
 
+    [Fact]
+    public async Task A_pick_on_a_solid_inside_a_group_is_used_by_a_path_into_it_or_refused_saying_why()
+    {
+        // A pick on a solid inside a group, used for a node after the group, was ignored without a word (the roadmap's known
+        // faults): the node can't see into the group by name. It reaches it by a path now (parts.plate), and an unnamed
+        // solid there is named so a path can say it; a node that can't reach it at all says why.
+        var stock = Box("stock");
+        var early = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(stock))), ("radius", Mm(1))).WithName("first");
+        var plate = Box("plate");
+        var spare = N("part.box", ("length", Mm(40)), ("width", Mm(30)), ("height", Mm(10)));
+        var parts = Node.Create(Flow.Group, 1).WithName("parts").WithBlocks(Block.Of("nodes", plate, spare));
+        var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(parts))), ("radius", Mm(2))).WithName("eased");
+        var store = await Opened(stock, early, parts, fillet);
+        var top = SelectorSteps.Parse(".GroupBy(Axis.Z).Last()");
+
+        store.Dispatch(s => Commands.UseSelection(s, Registry, fillet.Id, "edges", Selects.Edges, top, TopEdges, plate.Id));
+        await store.Settle();
+        var path = Assert.IsType<PathReference>(Sel.In(Named(store.State, "eased")).Of);
+        Assert.Equal(Ref(parts), path.Root);
+        Assert.Equal("plate", Assert.IsType<NameStep>(Assert.Single(path.Steps)).Name);
+        var rounded = Assert.IsType<PartValue>(store.State.ResultOf(fillet.Id));
+        Assert.Empty(rounded.Warnings);
+        Assert.True(rounded.Part.Volume < 40 * 30 * 10);
+
+        // The unnamed box beside it is named in the same edit, so the path can say it.
+        store.Dispatch(s => Commands.UseSelection(s, Registry, fillet.Id, "edges", Selects.Edges, top, TopEdges, spare.Id));
+        await store.Settle();
+        var named = store.State.Graph[spare.Id].Name;
+        Assert.NotNull(named);
+        Assert.Equal(named, Assert.IsType<NameStep>(Assert.Single(Assert.IsType<PathReference>(Sel.In(Named(store.State, "eased")).Of).Steps)).Name);
+        Assert.IsType<PartValue>(store.State.ResultOf(fillet.Id));
+
+        // A node above the group can't use what is in it: refused, saying why, and nothing changed.
+        var refused = Commands.UseSelection(store.State, Registry, early.Id, "edges", Selects.Edges, top, TopEdges, plate.Id);
+        Assert.Same(store.State.Graph, refused.Graph);
+        Assert.Equal("first can't use what is picked on plate: it comes after first, and a node uses only what comes before it. Move first below " +
+                     "it (Alt+Down), or pick on a solid that comes before it.", refused.Refusal);
+
+        // An unnamed solid inside a loop's body: named by what it is and whose, and why is the loop's block.
+        var inner = N("part.box", ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10)));
+        var loop = Node.Create(Flow.Repeat, 1, ("from", Ref(stock)), ("count", new Literal(new NumberValue(2, Dimension.None)))).WithName("again")
+            .WithBlocks(Block.Of("body", inner));
+        var later = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(loop))), ("radius", Mm(1))).WithName("late");
+        var looped = AppState.Empty with { Graph = Graph.Of(stock, loop, later) };
+        var closed = Commands.UseSelection(looped, Registry, later.Id, "edges", Selects.Edges, top, TopEdges, inner.Id);
+        Assert.Equal("late can't use what is picked on the Box in again: it is inside again, whose blocks nothing outside can reach into. Pick it on " +
+                     "a solid late can see, or use what again gives.", closed.Refusal);
+    }
+
+    [Fact]
+    public void A_pick_on_a_solid_no_longer_in_the_model_is_refused_in_words_never_a_fault()
+    {
+        // Picks kept while an edit took their solid away (EveryView's walk deleted the picked solid while the picks panel was
+        // finding its rules, and Reach threw on the node gone): refused, saying so, for the node and for the solid alike.
+        var stock = Box("stock");
+        var fillet = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, null, Ref(stock))), ("radius", Mm(1))).WithName("eased");
+        var s = AppState.Empty with { Graph = Graph.Of(stock, fillet) };
+        var gone = new NodeId("gone");
+        Assert.Equal(Commands.Gone, Commands.Reach(s.Graph, Registry, fillet.Id, gone).Why);
+        Assert.Equal(Commands.Gone, Commands.Reach(s.Graph, Registry, gone, stock.Id).Why);
+        var refused = Commands.UseSelection(s, Registry, fillet.Id, "edges", Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"), TopEdges, gone);
+        Assert.Same(s.Graph, refused.Graph);
+        Assert.Equal("What was picked is no longer in the model: pick again.", refused.Refusal);
+    }
+
     // ----- A deleted shape, and a removed input: the selector keeps its rule, and its shape is a missing input
 
     [Fact]
@@ -101,7 +166,9 @@ public sealed class SelectorStateTests
     [Fact]
     public void Removing_a_functions_input_leaves_a_selector_of_it_missing_its_shape_and_keeping_its_rule()
     {
-        var round = N("op.fillet", ("edges", Selectors.Make(Selects.Edges, SelectorSteps.Parse(".ParallelTo(Axis.Z)"), new Input("shape"), TopEdges)), ("radius", Mm(1))).WithName("round");
+        // Inside a function, what it selected is remembered for each case (C14): here, its defaults previewed.
+        var round = N("op.fillet", ("edges", new Selector(Selects.Edges, new Input("shape"), SelectorSteps.Parse(".ParallelTo(Axis.Z)"), null,
+            CaseMap.Of([new("fn.ease", new CaseEntry(TopEdges))]))), ("radius", Mm(1))).WithName("round");
         var function = new Function("fn.ease", "Ease", [new FunctionInput("shape", ValueKind.Part), new FunctionInput("radius", ValueKind.Number, Dimension.Length, Mm(1))], [round]);
         var s = AppState.Empty with { Graph = Graph.Empty with { Functions = [function] } };
         s = Commands.SetFunction(s, function with { Inputs = [function.Inputs[1]] }, Registry);
@@ -109,7 +176,8 @@ public sealed class SelectorStateTests
         var missing = Assert.IsType<Missing>(edges.Of);
         Assert.Equal("the input shape", missing.Deleted);
         Assert.Equal(".ParallelTo(Axis.Z)", Selectors.Text(Graph.Empty, null, edges.Steps));
-        Assert.Equal(TopEdges, edges.Expect);
+        Assert.Equal(TopEdges, edges.Cases["fn.ease"]!.Expect);
+        Assert.Null(edges.Expect);
         GraphFile.Read(GraphFile.Write(s.Graph));
     }
 

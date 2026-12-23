@@ -191,10 +191,11 @@ public sealed class SketchModeTests
     }
 
     [Fact]
-    public async Task The_inspectors_cross_removes_one_constraint_by_its_id()
+    public async Task Deleting_one_constraint_selected_by_its_id_takes_only_it()
     {
         var store = await Sketching();
-        store.Dispatch(s => SketchCommands.Remove(s, Node0(s), "horizontal1"));
+        store.Dispatch(s => SketchCommands.Selecting(s, s.Sketching!, ["horizontal1"]));
+        store.Dispatch(s => SketchCommands.Delete(s, Registry));
         var text = Text(store.State);
         Assert.DoesNotContain("horizontal bottom", text);
         Assert.Contains("horizontal top", text);

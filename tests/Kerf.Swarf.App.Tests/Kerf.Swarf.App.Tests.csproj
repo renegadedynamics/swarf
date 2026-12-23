@@ -10,6 +10,8 @@
     <PackageReference Include="Avalonia.Headless.XUnit" />
     <!-- Real drawing (Skia) on the headless platform, so tests can capture frames -->
     <PackageReference Include="Avalonia.Skia" />
+    <!-- Compiling the exported C#, for the sweep that holds Group these to the model it was (ExportSweep, shared). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.App\Kerf.Swarf.App.csproj" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Assist\Kerf.Swarf.Assist.csproj" />
   </ItemGroup>
@@ -18,5 +20,21 @@
     <Compile Include="..\Kerf.Swarf.Assist.Tests\StandInApi.cs" Link="StandInApi.cs" />
     <!-- The pictures of the guide's reference pages, so a recipe that stops making its picture fails here. -->
     <Compile Include="..\..\tools\Kerf.Swarf.Docs\OperationPictures.cs" Link="OperationPictures.cs" />
+    <!-- What the export sweeps share: compiling and running exported C#, and measuring a value against what it gave. -->
+    <Compile Include="..\Kerf.Swarf.Core.Tests\ExportSweep.cs" Link="ExportSweep.cs" />
+    <!-- Kerf's own code stood in for, by namespace: a bug thrown "inside Kerf" (Report a problem's measure tests). -->
+    <Compile Include="..\Kerf.Swarf.Core.Tests\KerfInside.cs" Link="KerfInside.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Fails a test whose node's work began inside a scope it would inherit (InheritedScopeGuard.cs). -->
+    <Compile Include="../InheritedScopeGuard.cs" Link="InheritedScopeGuard.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Kerf's own switch that makes every confirmation fail, shared (KerfConfirmsNothing.cs). -->
+    <Compile Include="..\KerfConfirmsNothing.cs" Link="KerfConfirmsNothing.cs" />
+    <!-- A solid Kerf can't bound (a damaged face), for the view's tolerances, shared (DamagedShapes.cs). -->
+    <Compile Include="..\DamagedShapes.cs" Link="DamagedShapes.cs" />
+    <!-- Booleans on kernel shapes for fixtures, which Kerf 0.11 took off them, shared (KernelBooleans.cs). -->
+    <Compile Include="..\KernelBooleans.cs" Link="KernelBooleans.cs" />
   </ItemGroup>
 </Project>

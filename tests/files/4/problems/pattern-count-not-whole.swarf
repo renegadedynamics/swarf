@@ -1,0 +1,81 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "fwnub8x2g7",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "7p2vcytdm7",
+              "name": "hole",
+              "operation": "geometry.circle",
+              "arguments": {
+                "center": {
+                  "point": [
+                    10,
+                    10
+                  ]
+                },
+                "radius": {
+                  "number": 3,
+                  "unit": "mm"
+                }
+              }
+            },
+            {
+              "id": "hhmsbrfeu4",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "7p2vcytdm7"
+                }
+              }
+            },
+            {
+              "id": "nbec6zv9j5",
+              "name": "row",
+              "operation": "geometry.pattern-line",
+              "arguments": {
+                "geometry": {
+                  "list": [
+                    {
+                      "node": "7p2vcytdm7"
+                    }
+                  ]
+                },
+                "count": {
+                  "number": 2.5
+                },
+                "spacing": {
+                  "number": 10,
+                  "unit": "mm"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

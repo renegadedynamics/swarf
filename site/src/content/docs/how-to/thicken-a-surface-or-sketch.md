@@ -49,4 +49,13 @@ set Result to **New solid**: a cylinder of diameter 10 mm with its round face th
 - **"The faces couldn't be thickened by 6 mm":** thickening a curved face inwards, keep the thickness less than its
   radius. A cylinder 10 mm across thickened 6 mm in has nothing left to fill, so it fails, saying so.
 
+- **"The faces turn by 90° at …"** (a warning): each face is thickened square to itself, so two that meet at a corner
+  leave a gap on the outside of it: separate solids, a groove with Join, or a rib with Cut. Round the corner first with a
+  [Fillet](/swarf/reference/operations/features/op-fillet/), and pick its rounded face as well.
+  A turn of less than a degree leaves a gap too narrow to matter to most prints, and the warning says how wide. To grow
+  the sides of text without one, [Offset](/swarf/reference/operations/sketches/op-offset/) the text and extrude that.
+- **"The solid has a corner sharper than a right angle at …"** (a warning): the end of the thickness comes out through the
+  face beside it. Thickening in for a new solid, try **Intersect** for the Result, with the solid as its Target, to keep
+  only what is inside it; at a curved face, such as a slanted hole's, that may be refused.
+
 The [Thicken reference](/swarf/reference/operations/features/op-thicken/) lists every parameter.

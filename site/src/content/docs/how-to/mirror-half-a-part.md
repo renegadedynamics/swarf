@@ -18,7 +18,14 @@ mirror a block that sits on the +X side of the origin to make a block twice as l
    origin.
 4. If the half's flat side isn't on the plane, set the plane's distance along its normal to meet it, or, simpler, pick
    that flat side in the view and choose **Use for Mirror's Plane**: the half is mirrored about its own face, wherever
-   it is (see [planes and axes](/swarf/concepts/planes-and-axes/)).
+   it is, and follows it as the half changes (see [planes and axes](/swarf/concepts/planes-and-axes/)). Without a
+   Mirror yet, pick the flat side and choose **Mirror about it**: the solid is mirrored about that face and joined, in
+   one step.
+
+To mirror a feature to the other side of a part, such as a boss on a plate's top to its bottom, mirror about the plane
+midway between the two faces: pick both and choose **Plane between them**, then give that plane as the Mirror's Plane.
+A sketch's own plane ([Plane of a sketch](/swarf/reference/operations/planes-and-axes/plane-of-sketch/)) can be the
+plane too.
 
 ![A 10 × 20 × 8 mm half mirrored across the YZ plane and joined, a 20 mm block, the Mirror node selected.](../../../assets/generated/screens/mirrored-half.png)
 

@@ -1,0 +1,189 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "ty3tbykrxs",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "stgwgcii4g",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 10,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "hi994gfgni",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "stgwgcii4g"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 5,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 3,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "i8kb7vi9nv",
+      "operation": "op.cut",
+      "arguments": {
+        "target": {
+          "node": "ty3tbykrxs"
+        },
+        "tool": {
+          "node": "hi994gfgni"
+        }
+      }
+    },
+    {
+      "id": "pf94sbew7b",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 6,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 30,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "a72uyscgxm",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "pf94sbew7b"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 100,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "bh2vqvt8r4",
+      "operation": "op.place-against",
+      "arguments": {
+        "face": {
+          "select": "faces",
+          "of": {
+            "node": "a72uyscgxm"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cylinder"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cylinder"
+            ],
+            "shape": {"centre": [100, 0, 15], "size": [6, 6, 30], "mean": [103, 0, 15]},
+            "elements": [
+              {"type": "cylinder", "at": [103, 0, 15], "size": [6, 6, 30], "measure": 565.4867, "facing": [[1, 0, 0]]}
+            ]
+          }
+        },
+        "against": {
+          "select": "faces",
+          "of": {
+            "node": "i8kb7vi9nv"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cylinder"
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cylinder"
+            ],
+            "shape": {"centre": [0, 0, 5], "size": [40, 40, 10], "mean": [1.8, 0.6, 5]},
+            "elements": [
+              {"type": "cylinder", "at": [9, 3, 5], "size": [8, 8, 10], "measure": 251.3274, "facing": [[-1, 0, 0]]}
+            ]
+          }
+        },
+        "how": {
+          "choice": "axes"
+        },
+        "along": {
+          "number": -10,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

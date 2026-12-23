@@ -57,7 +57,8 @@ public sealed class TargetsInBlocksTests
 
         var settled = await Settled(s);
         Assert.Equal(volume, Volume(settled, loop), 6);
-        Assert.Empty(Assert.IsType<PartValue>(settled.ResultOf(loop)).Warnings);
+        // Each pass's selection is remembered as the run made it, which is noted, not warned (C14): no warning beside that.
+        Assert.DoesNotContain(Assert.IsType<PartValue>(settled.ResultOf(loop)).Warnings, w => !w.Note);
     }
 
     [Theory]
@@ -86,14 +87,14 @@ public sealed class TargetsInBlocksTests
     [Theory]
     [InlineData("op.extrude", "target")]
     [InlineData("op.revolve", "target")]
-    [InlineData("op.hole", "shape")]
+    [InlineData("op.hole", "target")]
     public void In_a_loop_a_node_made_from_a_sketch_on_the_running_results_face_targets_the_running_result(string operation, string target)
     {
         var (s, loop, placed) = PlacedInALoop();
         s = Commands.AddInto(s, Registry, operation, loop, "body");
         var node = s.Graph[s.Selected!.Value];
         Assert.Equal(operation, node.Operation);
-        Assert.Equal(Ref(placed), node.Arguments[operation == "op.extrude" ? "profile" : "sketch"]);
+        Assert.Equal(Ref(placed), node.Arguments[operation switch { "op.extrude" => "profile", "op.hole" => "at", _ => "sketch" }]);
         Assert.Equal(Ref(loop), node.Arguments[target]);
     }
 

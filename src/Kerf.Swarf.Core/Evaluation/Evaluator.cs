@@ -11,9 +11,13 @@ namespace Kerf.Swarf.Core.Evaluation;
 /// <summary>A node's result as it arrives (C12): the value, whether it came from the cache, and how long it took.</summary>
 public sealed record NodeResult(NodeId Node, Value Value, bool FromCache, TimeSpan Time);
 
-/// <summary>The inputs a call of one of the graph's functions was given (C8), for previewing the function with them. A
-/// call in a loop gives its last pass's.</summary>
-public sealed record CallInputs(NodeId Node, string Function, IReadOnlyDictionary<string, Value> Inputs);
+/// <summary>The inputs a call of one of the graph's functions was given (C8), for previewing the function with them: each
+/// call reached at any depth, each pass of a loop round it apart, by its way (C14).</summary>
+public sealed record CallInputs(NodeId Node, string Function, IReadOnlyDictionary<string, Value> Inputs)
+{
+    /// <summary>The call's way (<see cref="Graphs.Ways"/>): which instance it is, every pass and call round it.</summary>
+    public string Way { get; init; } = Node.Value;
+}
 
 /// <summary>
 /// What a selector gave where it is written (C14; D6 of docs/format-4.md): its selection, with whatever it warns of,
@@ -23,7 +27,21 @@ public sealed record CallInputs(NodeId Node, string Function, IReadOnlyDictionar
 /// stores it, and the app shows it, so none of them works a selector out a second time and gets another answer (a
 /// loop's first pass, say).
 /// </summary>
-public sealed record SelectorResult(SelectorPlace Place, Value Value);
+public sealed record SelectorResult(SelectorPlace Place, Value Value)
+{
+    /// <summary>Whether it is what the maker sees where the selector is written: the graph's own (a loop's last pass told
+    /// last), or the previewed instance of a function's body; not a call worked out inside another run (C14).</summary>
+    public bool Shown { get; init; } = true;
+}
+
+/// <summary>
+/// The snapshot a sketch that owes one gives where it is evaluated (D11, C20 of docs/format-4.md and docs/conventions.md;
+/// <see cref="Sketching.Snapshot"/>): the sketch with every geometry where its solve put it and every model edge's place
+/// where the model puts it, written whole. Told, as a selector's selection is (<see cref="SelectorResult"/>), for sketches
+/// whose results are the graph's, each pass of a loop in turn, so the last told is the last pass's: the one account of what
+/// a sketch is owed, which the graph it is owed by pays from, never worked out a second time.
+/// </summary>
+public sealed record SnapshotResult(NodeId Sketch, Node Snapshot);
 
 /// <summary>
 /// Where the evaluator runs an operation (C6): on the thread pool by default; one thread in a single-threaded browser
@@ -51,13 +69,19 @@ public sealed class Evaluator
     private readonly Dictionary<CacheKey, (Value Value, long Used)> _cache = [];
     private readonly Dictionary<CacheKey, Computation> _running = [];
     private long _computations;
+    private long _hits; // read and written under the lock
     private long _runs;
 
     public Evaluator(Registry? registry = null, Scheduler? scheduler = null)
     {
         _registry = registry ?? Registry.Default;
         _schedule = scheduler ?? ((work, token) => Task.Run(work, token));
+        OneThreaded = ReferenceEquals(scheduler, OneThread);
     }
+
+    /// <summary>Whether everything is worked out on the caller's thread (<see cref="OneThread"/>, the browser's
+    /// single-threaded build): there, a caller that must stay responsive works out no more than it needs.</summary>
+    public bool OneThreaded { get; }
 
     /// <summary>A scheduler that runs everything on the caller's thread, for a runtime with one thread (C12).</summary>
     public static Scheduler OneThread { get; } = (work, token) =>
@@ -66,8 +90,39 @@ public sealed class Evaluator
         return Task.FromResult(work());
     };
 
-    /// <summary>How many operations have been computed (not served from the cache) since this evaluator was made.</summary>
+    /// <summary>How many blocks (groups, lists, loops, ifs, switches, sketches) the evaluator works out inside each other,
+    /// a function's body counting its call as one: deeper is an error where it is met, and an edit is refused that
+    /// would make it (<see cref="Files.GraphFile.Fault"/>).</summary>
+    public const int MaxBlocks = 32;
+
+    /// <summary>The error of blocks nested more deeply than <see cref="MaxBlocks"/>, or functions calling each other so.</summary>
+    public const string TooDeep = "swarf.too-deep";
+
+    /// <summary>How many operations have been computed (not served from the cache) since this evaluator was made: a
+    /// sketch's solve and a selector's selection count as one each.</summary>
     public long Computations => Interlocked.Read(ref _computations);
+
+    /// <summary>
+    /// Whether results are cached (C12): always, but for tests, which compare against an evaluator that caches nothing at
+    /// all, so every operation, selection and solve is worked out every time it is asked for, within a run too.
+    /// </summary>
+    public bool Caches { get; init; } = true;
+
+    /// <summary>For tests: a fault to throw in a sketch's solve, for the sketch it is asked of (null for none), so as to
+    /// see a fault in Swarf's own code there reach the fault boundary, never cached.</summary>
+    internal Func<Node, Exception?>? SolveFault { get; init; }
+
+    /// <summary>How many results have been served from the cache since this evaluator was made.</summary>
+    public long CacheHits
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _hits;
+            }
+        }
+    }
 
     public int CachedResults
     {
@@ -102,12 +157,129 @@ public sealed class Evaluator
     /// </summary>
     public async Task<IReadOnlyDictionary<NodeId, Value>> Evaluate(Graph graph, CancellationToken cancellationToken = default,
                                                                    Action<NodeResult>? onResult = null, Action<CallInputs>? onCall = null,
-                                                                   Action<SelectorResult>? onSelection = null)
+                                                                   Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null,
+                                                                   Action<string>? onShown = null, string? showing = null, Action<NodeId, int>? onPasses = null,
+                                                                   Action<string, int>? onEnded = null)
     {
-        var run = new Run(this, graph, cancellationToken, onResult) { OnCall = onCall, OnSelection = onSelection };
+        var run = new Run(this, graph, cancellationToken, onResult)
+        {
+            OnCall = onCall, OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses, OnEnded = onEnded,
+        };
         await run.Block(new Scope { Nodes = graph.Nodes }).ConfigureAwait(false);
         Trim(run.Number);
-        return new Dictionary<NodeId, Value>(run.Results);
+        var results = new Dictionary<NodeId, Value>(run.Results);
+        PartsAgain(graph, results, onResult, run);
+        return results;
+    }
+
+    /// <summary>
+    /// An item of a List shown as the model that is an earlier item's part again (C8, the owner's ruling;
+    /// <see cref="PartAgain"/>): said on the item, once the run is done, as which Lists are shown is the model's end as it
+    /// ran (<see cref="ModelEnd.Shown"/>, the rule the view reads), never a guess before; a List in a function's body on
+    /// each of the graph's calls that shows it, each walked by its own run, after "In Pick's body:", as only a call's result is kept. What was said in
+    /// the run before, and carried over while this one ran (<see cref="_warned"/>), is confirmed, said anew, or taken away.
+    /// </summary>
+    private void PartsAgain(Graph graph, Dictionary<NodeId, Value> results, Action<NodeResult>? onResult, Run ran, Function? previewed = null)
+    {
+        var passes = new Dictionary<string, int>(ran.Passes, StringComparer.Ordinal);
+        var shown = ModelEnd.Shown(graph, _registry, results.GetValueOrDefault, Ran(ran.Ran), from: previewed?.Body,
+                                   passes: way => passes.TryGetValue(way, out var n) ? n : null);
+        var said = new Dictionary<NodeId, List<Notice>>();
+        foreach (var (tip, run) in PartAgain.In(graph, _registry, shown.Keys))
+        {
+            var warning = PartAgain.Warning(graph, _registry, run);
+            // On the item; for a List in a function's body, on every call that shows it, each by its own run. Where that
+            // node's result is the last pass's of a loop and that pass didn't take it ("not taken"), but an earlier pass's
+            // is shown, on the loop.
+            IEnumerable<(NodeId Node, Notice Notice)> Placed(ModelEnd.Showing showing)
+            {
+                var notice = showing.Functions.Count > 0 ? OnCall(graph, run, warning, showing.Functions) : warning;
+                var on = showing.Call ?? tip;
+                return results.GetValueOrDefault(on) is not (null or ErrorValue or OffValue) ? [(on, notice)]
+                    : showing.Earlier is { } loop && results.GetValueOrDefault(on) is null or ErrorValue { Code: "swarf.not-taken" } ? [(loop, InAPass(graph, run, notice, loop, on))]
+                    : [];
+            }
+
+            foreach (var (node, notice) in shown[run.List] is { Count: > 0 } showings ? showings.SelectMany(Placed) : [(tip, warning)])
+            {
+                if (results.GetValueOrDefault(node) is not (null or ErrorValue or OffValue) &&
+                    !(said.TryGetValue(node, out var list) ? list : said[node] = []).Contains(notice))
+                {
+                    said[node].Add(notice);
+                }
+            }
+        }
+
+        var warned = new Dictionary<NodeId, (Value Bare, IReadOnlyList<Notice> Said)>();
+        foreach (var node in results.Where(r => r.Value.Warnings.Any(w => w.Code == PartAgain.Code)).Select(r => r.Key).Union(said.Keys).ToList())
+        {
+            var value = results[node];
+            var bare = value.Warnings.Any(w => w.Code == PartAgain.Code) ? value with { Warnings = [.. value.Warnings.Where(w => w.Code != PartAgain.Code)] } : value;
+            var now = said.TryGetValue(node, out var notices) ? bare with { Warnings = [.. bare.Warnings, .. notices] } : bare;
+            if (notices is not null)
+            {
+                warned[node] = (bare, notices);
+            }
+
+            if (!value.Warnings.SequenceEqual(now.Warnings))
+            {
+                results[node] = now;
+                onResult?.Invoke(new NodeResult(node, now, false, TimeSpan.Zero));
+            }
+        }
+
+        // A preview's is its own: what a run of the graph said is carried over by the graph's runs alone.
+        if (previewed is null)
+        {
+            _warned = warned;
+        }
+    }
+
+    // The warning as a call says it: in the body of the function holding the List, through the functions between ("In
+    // Pick's body (through Top, then Outer): …"); answered there, as the answer changes every call of the function.
+    private static Notice OnCall(Graph graph, PartAgain.Run run, Notice warning, IReadOnlyList<string> functions)
+    {
+        string Name(string id) => graph.Function(id)?.Name ?? "a function";
+        var holder = Name(functions[^1]);
+        var through = functions.Count > 1 ? $" (through {string.Join(", then ", functions.Take(functions.Count - 1).Select(Name))})" : "";
+        var tip = graph[run.Tip].Name ?? "its item";
+        return warning.After($"In {holder}'s body{through}") with
+        {
+            Try = $"Open {holder} (edit the function) and answer it there, on {tip}: Edit it in place or Keep both. The List is in {holder}'s body, so " +
+                  $"the answer changes every call of {holder}.",
+        };
+    }
+
+    // The warning as a loop says it, where what shows it in an earlier pass (the item, or the call) has the last pass's
+    // result, one that pass didn't take: said on the loop, and answered where it would have been, on the item (for a call,
+    // in its function's body, as the call's words say).
+    private static Notice InAPass(Graph graph, PartAgain.Run run, Notice notice, NodeId loop, NodeId on)
+    {
+        var name = graph[loop].Name ?? "the loop";
+        var where = graph[on].Name ?? "its item";
+        var tip = graph[run.Tip].Name ?? "its item";
+        var why = $"{where} is in a branch of {name}'s body that its last pass didn't take, so it shows that pass's result, not this.";
+        return notice.After($"In an earlier pass of {name}") with
+        {
+            Try = on == run.Tip ? $"{why} Answer it on {tip}: Edit it in place or Keep both." : $"{why} {notice.Try}",
+        };
+    }
+
+    /// <summary>
+    /// What the last finished run said of a part twice in a List, by node: the result as it was without it, and what was
+    /// said. While the next run works the model out, a node whose result comes back the same carries it over, so the
+    /// warning and its answers don't vanish from the problems list and the inspector until the run is done; the pass after
+    /// the run confirms it or takes it away. Read while a run goes, replaced when it ends.
+    /// </summary>
+    private volatile IReadOnlyDictionary<NodeId, (Value Bare, IReadOnlyList<Notice> Said)> _warned = new Dictionary<NodeId, (Value, IReadOnlyList<Notice>)>();
+
+    // Which of a block's nodes ran, by the way it was worked out, a call or a loop's pass (ModelEnd.Shown's walk): null for
+    // a way none ran for (a call's result served whole from elsewhere), which is then walked from the graph, so a mistake
+    // is a false alarm.
+    private static Func<string, IReadOnlySet<NodeId>?> Ran(System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<NodeId, byte>> ran)
+    {
+        var byPath = ran.ToDictionary(r => r.Key, r => (IReadOnlySet<NodeId>)r.Value.Keys.ToHashSet(), StringComparer.Ordinal);
+        return path => byPath.GetValueOrDefault(path) is { Count: > 0 } done ? done : null;
     }
 
     /// <summary>
@@ -120,18 +292,32 @@ public sealed class Evaluator
 
     /// <summary>
     /// A preview of a function's body with given inputs (a call's, from <see cref="CallInputs"/>), and the defaults for
-    /// any not given.
+    /// any not given, as the instance <paramref name="way"/> names (null: the defaults' own), checked against what that
+    /// instance remembers and raising from it (C14).
     /// </summary>
     public async Task<IReadOnlyDictionary<NodeId, Value>> Preview(Graph graph, Function function, IReadOnlyDictionary<string, Value>? given,
                                                                   CancellationToken cancellationToken = default, Action<NodeResult>? onResult = null,
-                                                                  Action<SelectorResult>? onSelection = null)
+                                                                  Action<SelectorResult>? onSelection = null, Action<SnapshotResult>? onSnapshot = null,
+                                                                  string? way = null, Action<string>? onShown = null, string? showing = null,
+                                                                  Action<NodeId, int>? onPasses = null, Action<string, int>? onEnded = null)
     {
         var inputs = function.Inputs.ToDictionary(i => i.Name, i => given?.GetValueOrDefault(i.Name) ?? i.DefaultValue ?? new ErrorValue("swarf.no-preview",
             $"The input \"{i.Name}\" has no default to preview with; give it one, or preview with a call."), StringComparer.Ordinal);
-        var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection };
-        await run.Block(new Scope { Nodes = function.Body, Inputs = inputs }).ConfigureAwait(false);
+        var run = new Run(this, graph, cancellationToken, onResult) { OnSelection = onSelection, OnSnapshot = onSnapshot, OnShown = onShown, Showing = showing, OnPasses = onPasses, OnEnded = onEnded };
+        // The instance previewed (C14): a call's, checked against what that call remembers, or the function's defaults,
+        // under a way of their own; nested calls and passes are instances under it, as in the graph's run.
+        var previewed = way ?? Ways.Defaults(function.Id);
+        await run.Block(new Scope
+        {
+            Nodes = function.Body, Inputs = inputs, Way = previewed,
+            Within = way is null ? $" in {function.Name}, with its defaults" : $" in {function.Name}, {Ways.Named(graph, way)}",
+        }).ConfigureAwait(false);
         Trim(run.Number);
-        return new Dictionary<NodeId, Value>(run.Results);
+        // While a function is edited its body's own Lists are said on their items, where the maker answers them (a call
+        // says only where: the answer changes every call of the function).
+        var results = new Dictionary<NodeId, Value>(run.Results);
+        PartsAgain(graph, results, onResult, run, function);
+        return results;
     }
 
     /// <summary>
@@ -154,13 +340,39 @@ public sealed class Evaluator
         /// <summary>Whether its nodes' results are the graph's (not a function's body).</summary>
         public bool Reported { get; init; } = true;
 
+        /// <summary>Whether it is a loop's condition, worked out once more than its body where the loop stops: never an
+        /// instance of its own the maker is shown.</summary>
+        public bool Condition { get; init; }
+
+        /// <summary>Whether it is a pass after the one the maker chose to see: worked out, but not shown.</summary>
+        public bool Hidden { get; init; }
+
+        /// <summary>Whether its results are what the maker sees: the graph's own, or the previewed body's, and not a pass
+        /// after the one chosen.</summary>
+        public bool Shows => Reported && !Hidden;
+
+        /// <summary>Which instance of its block this is (C14, <see cref="Ways"/>): each call and each loop's pass round it,
+        /// from the graph; null for the graph's own nodes outside any loop. A selector in it is checked against, and
+        /// remembers, its case for this way.</summary>
+        public string? Way { get; init; }
+
+        /// <summary>For a function's body, how a node of it is named after its own name where what it raises is carried
+        /// out of it (" in Round, as rounded calls it"); null in the graph.</summary>
+        public string? Within { get; init; }
+
+        /// <summary>The way this block is worked out, from the graph: each call it is worked out through, and each pass
+        /// of a loop round it, by their ids ("c0/inner", "again#1/pick"); null for the graph's own nodes outside any loop.
+        /// Which of a block's nodes ran is kept by it (<see cref="Run.Ran"/>), so each pass of a loop and each call has its
+        /// own (<see cref="Graphs.ModelEnd.Shown"/>).</summary>
+        public string? Call { get; init; }
+
         public int Depth { get; init; }
     }
 
     /// <summary>One evaluation of one graph.</summary>
     private sealed class Run(Evaluator evaluator, Graph graph, CancellationToken token, Action<NodeResult>? onResult)
     {
-        private const int MaxDepth = 32;
+        private const int MaxDepth = MaxBlocks;
 
         /// <summary>This run's number, in the order runs start: the cache marks what each run uses with it.</summary>
         public long Number { get; } = Interlocked.Increment(ref evaluator._runs);
@@ -168,22 +380,65 @@ public sealed class Evaluator
         // Every node's latest result: for a node in a loop's block, the last pass's (C8).
         public System.Collections.Concurrent.ConcurrentDictionary<NodeId, Value> Results { get; } = new();
 
-        /// <summary>Told each call's inputs, for calls whose results are the graph's (not ones inside a function).</summary>
+        /// <summary>Each node that ran in a function's body or a loop's pass, by the way it was worked out
+        /// (<see cref="Scope.Call"/>): the branches each call and each pass took, as a body's results aren't kept, a loop's
+        /// are its last pass's, and two calls, or two passes, may take different ones.</summary>
+        public System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<NodeId, byte>> Ran { get; } = new();
+
+        /// <summary>How many passes each loop ran, by the way to it and its id ("c0/again"): which passes a loop's result
+        /// shows (its last; or, for a running list pushed to, every one).</summary>
+        public System.Collections.Concurrent.ConcurrentDictionary<string, int> Passes { get; } = new();
+
+        /// <summary>Told each call's inputs, every call reached at any depth, by its way.</summary>
         public Action<CallInputs>? OnCall { get; init; }
 
-        /// <summary>Told what each selector gave where it is written, for selectors whose nodes' results are the
-        /// graph's (not ones inside a function being called): each pass of a loop in turn, so the last told is the
-        /// last pass's.</summary>
+        /// <summary>Told what each selector gave where it is written, for every instance reached, by its way (C14): each
+        /// pass of a loop and each call has its own, and <see cref="SelectorResult.Shown"/> says which is what the maker
+        /// sees there (a loop's last pass, told last).</summary>
         public Action<SelectorResult>? OnSelection { get; init; }
 
-        // What a selector in a loop's body said at the pass it was remembered at (D6), for the passes after it to say: by
-        // the block the loop is in (one run of the loop), the loop, and where the selector is written.
-        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Scope Around, NodeId Loop, SelectorPlace Place), IReadOnlyList<Notice>> _saidAtPass = new();
+        /// <summary>Told the way of each instance of a loop's or a function's body the maker sees (C14), as it is begun:
+        /// for a loop, each pass in turn, so the last told is the last pass's.</summary>
+        public Action<string>? OnShown { get; init; }
+
+        /// <summary>Told how many passes each loop the maker sees ran, as it finishes: what choosing a pass chooses among.</summary>
+        public Action<NodeId, int>? OnPasses { get; init; }
+
+        /// <summary>Told each loop instance that ran to its end without failing, wherever it is (in a pass, a call, a preview),
+        /// by its way without its pass (<see cref="Ways.Within"/>), with how many passes it ran: what a settled run lets go
+        /// the passes beyond of (C14).</summary>
+        public Action<string, int>? OnEnded { get; init; }
+
+        /// <summary>The instance the maker chose to see (a way), or null for each loop's last pass.</summary>
+        public string? Showing { get; init; }
+
+        // The pass of a loop the maker chose to see, where the chosen way names it.
+        private int? Wanted(NodeId loop) =>
+            Showing is null ? null : Ways.Segments(Showing).Select(Ways.AsPass).FirstOrDefault(p => p is { } q && q.Loop == loop)?.Pass;
+
+        /// <summary>Told the snapshot each sketch that owes one gives (<see cref="SnapshotResult"/>), for sketches whose
+        /// nodes' results are the graph's, as <see cref="OnSelection"/> is told selections.</summary>
+        public Action<SnapshotResult>? OnSnapshot { get; init; }
+
+
+        // Whether each sketch's latest solve was served from the cache, for its node's result to say so.
+        // By the block it is in, as a function's body called twice at once, or a loop's passes, each have blocks of their own.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(Scope Block, NodeId Sketch), bool> _solvedFromCache = new();
+
+        // The snapshot last told for each sketch in this run, so that one served again from the cache isn't told again.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<NodeId, Node> _told = new();
 
         /// <summary>Evaluates a block's nodes, each as a task, and gives the block's result: its last node's, or what it
         /// works on if it has no nodes (an empty branch gives its owner's From).</summary>
         public async Task<Value> Block(Scope scope)
         {
+            // The instance the maker sees, where this is one (C14): a loop's passes are told in turn, so the last told is the
+            // last pass; a function's body only where it is previewed.
+            if (scope.Shows && !scope.Condition && scope.Way is { } shown)
+            {
+                OnShown?.Invoke(shown);
+            }
+
             scope.Tasks = new Task<Value>[scope.Nodes.Count];
             for (var i = 0; i < scope.Nodes.Count; i++)
             {
@@ -191,9 +446,32 @@ public sealed class Evaluator
             }
 
             await Task.WhenAll(scope.Tasks).ConfigureAwait(false);
-            if (scope.Nodes.Count > 0)
+            // Its last node's result. One that is off gives what it hands on, so a loop whose last step is suppressed gives
+            // what it worked on; one that hands nothing on (off with nothing, or a reference image: HandingOn.HandsNothingOn)
+            // is passed over, as a delete takes it away, and a block with every node so gives what an empty one does.
+            OffValue? firstOff = null;
+            for (var i = scope.Nodes.Count - 1; i >= 0; i--)
             {
-                return await scope.Tasks[^1].ConfigureAwait(false);
+                var value = await scope.Tasks[i].ConfigureAwait(false);
+                if (value is OffValue { Passed: { } passed })
+                {
+                    return passed;
+                }
+
+                if (HandingOn.HandsNothingOn(evaluator._registry.Find, scope.Nodes[i], value))
+                {
+                    firstOff = value as OffValue ?? firstOff;
+                    continue;
+                }
+
+                return value;
+            }
+
+            // Every node off with nothing, and nothing to work on: off with the first's root, as what it holds is (D2,
+            // "Suppress"), never an empty block's error. A block of nothing but pictures is an empty one.
+            if (scope.Seed is null && firstOff is not null)
+            {
+                return new OffValue(firstOff.Root, null);
             }
 
             return scope.Seed is { } seed
@@ -209,17 +487,94 @@ public sealed class Evaluator
             var node = scope.Nodes[index];
             var clock = Stopwatch.StartNew();
             (Value Value, bool FromCache) result;
-            if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
+            if (!InSketch(scope) && Offs.TryGetValue(node.Id, out var off))
+            {
+                // Off (D2, "Suppress"): suppressed, or off with a node that is, by the one rule (HandingOn.Offs). Not run,
+                // and what it holds is off with it. It hands on its base, the very value its base gave, so nothing above
+                // is worked out again; or, with nothing to hand on, nothing.
+                Mark(node.Blocks, new OffValue(off.Root, null));
+                result = (off.Passes ? await PassOn(node, scope, index, off.Root).ConfigureAwait(false) : new OffValue(off.Root, null), false);
+            }
+            else if (node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal))
             {
                 result = (await FunctionCall(node, scope, index).ConfigureAwait(false), false);
             }
             else if (evaluator._registry.Find(node.Operation) is { } flow && Flow.HasBlocks(flow))
             {
-                result = (await RunFlow(node, flow, scope, index).ConfigureAwait(false), false);
+                // A sketch's own work is its solve, which the cache may serve; any other flow node's is its blocks' nodes'.
+                var value = await RunFlow(node, flow, scope, index).ConfigureAwait(false);
+                result = (value, node.Operation == Flow.Sketch && _solvedFromCache.TryRemove((scope, node.Id), out var cached) && cached);
             }
             else
             {
                 result = await Operation(node.Operation, node.Version, node.Arguments, scope, index).ConfigureAwait(false);
+            }
+
+            // A grave warning (a check that met a bug in Kerf, Notice.Grave) travels with what is made from this node, as a
+            // warning raised to travel does (Notice.RaisedAt, C24): a part built on an unchecked result is never shown,
+            // exported or fit-checked as checked, and the problems list says it once, here (the review of kerf/offline-14).
+            if (result.Value is { Warnings.Count: > 0 } carrying && carrying.Warnings.Any(w => w.Grave && w.RaisedAt is null))
+            {
+                result = (carrying with { Warnings = [.. carrying.Warnings.Select(w => w.Grave && w.RaisedAt is null ? w with { RaisedAt = node.Id } : w)] }, result.FromCache);
+            }
+
+            // A changed selection travels too (C14, C24, 2 December 2026): what is made from this node's result may be wrong
+            // with it, so every step made from it says so, until the selection is remembered here or the selector changed. Each
+            // says where it came from and what clears it, never as its own fault; the problems list says it once, here.
+            // In every pass and every call, each checked against its own case (C14, 3 December 2026), and never at a call, whose
+            // body's own words it holds. A selection that can't be checked travels the same way, in words of its own.
+            if (!node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal) && result.Value is { Warnings.Count: > 0 } changed &&
+                changed.Warnings.Any(w => Travels.ContainsKey(w.Code) && w.RaisedAt is null))
+            {
+                result = (Raised(changed, node, scope), result.FromCache);
+            }
+
+            // What a node holds that was raised at another (a loop's, an if's or a call's body's last node's, a list's item's)
+            // is carried here: said in the words of a step made from it, never as this node's own fault, and each once,
+            // however many ways it came (a sketch's plane and a model edge of the same carrier).
+            if (result.Value is { Warnings.Count: > 0 } holding && holding.Warnings.Any(w => w.RaisedAt is { } at && at != node.Id) &&
+                holding.Warnings.Select(w => w.RaisedAt is { } at && at != node.Id ? w.Carried() : w).Distinct().ToList() is var carried &&
+                !carried.SequenceEqual(holding.Warnings))
+            {
+                result = (holding with { Warnings = [.. carried] }, result.FromCache);
+            }
+
+            // A list or a group holds its items' warnings on them, not its own: those raised to travel are said on it too, so
+            // its row and the inspector mark it as they mark what is made from it (the problems list says each once, where it
+            // was raised, as it does any that travel).
+            if (result.Value is ListValue or GroupValue && Travelling(result.Value).Where(w => w.RaisedAt != node.Id && !result.Value.Warnings.Contains(w)).Distinct().ToList() is { Count: > 0 } held)
+            {
+                result = (result.Value with { Warnings = [.. result.Value.Warnings, .. held] }, result.FromCache);
+            }
+
+            // The threads this node cut are named by it, so a mirror further on can say whose hand it turned: by its name, or
+            // by its place; in a function's body, an unnamed node's by what it is, and the call names the function (the
+            // review: "2 M3 threads of ycyze96j7e" named a node no maker sees).
+            if (result.Value is PartValue { Threads.Count: > 0 } marked && marked.Threads.Any(t => t.Node.Length == 0))
+            {
+                var name = node.Name ?? (scope.Reported ? $"node {index + 1}" : InBody + (evaluator._registry.Find(node.Operation)?.DisplayName ?? "a step"));
+                result = (Kept(marked with { Threads = [.. marked.Threads.Select(t => t.Node.Length == 0 ? t with { Node = name } : t)] }), result.FromCache);
+            }
+
+            // An input it uses was off in a way a delete wouldn't hand on: it is off with that input's root, and hands on
+            // its own base by the same rule, so what is off follows the chain down and no error is made of it.
+            if (result.Value is OffValue { Passed: null } lost && !node.Suppressed && !Offs.ContainsKey(node.Id))
+            {
+                result = (await PassOn(node, scope, index, lost.Root).ConfigureAwait(false), false);
+            }
+
+            // A loop's, an if's, a switch's or a call's result is made by the nodes inside it: marked so where it is made, so
+            // whatever later asks what made it (a made-by step, F14), by this node's name or through an input, a path or a
+            // list's item, hears the same (SwarfSteps.Problem). A group's and a list's own values are their nodes' results.
+            if (result.Value is PartValue or SketchValue && MadeInsideKind(node) is { } kind)
+            {
+                var mark = (node.Name ?? $"the {kind[(kind.IndexOf(' ', StringComparison.Ordinal) + 1)..]}", kind);
+                result = (result.Value switch
+                {
+                    PartValue p => p with { MadeInside = mark },
+                    SketchValue s => s with { MadeInside = mark },
+                    var other => other,
+                }, result.FromCache);
             }
 
             // A failure is this node's own until it is given to another (D17): what waits on it names it as the cause.
@@ -228,13 +583,79 @@ public sealed class Evaluator
                 result = (failed with { Cause = node.Id }, result.FromCache);
             }
 
-            if (scope.Reported)
+            // What the last run said of a part twice in a List, carried over while this one runs where the node's result
+            // is the same as then (or served from the cache): the pass after the run confirms it, or takes it away.
+            if (scope.Reported && evaluator._warned.TryGetValue(node.Id, out var warned) && result.Value is not (ErrorValue or OffValue) &&
+                !result.Value.Warnings.Any(w => w.Code == PartAgain.Code) && (result.FromCache || result.Value.Equals(warned.Bare)))
+            {
+                result = (result.Value with { Warnings = [.. result.Value.Warnings, .. warned.Said] }, result.FromCache);
+            }
+
+            if (scope.Call is { } call)
+            {
+                Ran.GetOrAdd(call, _ => new()).TryAdd(node.Id, 0);
+            }
+
+            if (scope.Shows)
             {
                 Results[node.Id] = result.Value;
                 onResult?.Invoke(new NodeResult(node.Id, result.Value, result.FromCache, clock.Elapsed));
             }
 
             return result.Value;
+        }
+
+        // What a node is whose result the nodes inside it made ("a Repeat", "a call of the function Ease"); null for any other.
+        private string? MadeInsideKind(Node node) =>
+            node.Operation.StartsWith(Function.Prefix, StringComparison.Ordinal)
+                ? $"a call of the function {graph.Function(node.Operation)?.Name ?? node.Operation}"
+                : evaluator._registry.Find(node.Operation) is { } op && Flow.TakesFrom(op.Id) ? Article(op.DisplayName) : null;
+
+        // What is off in this graph (HandingOn.Offs), worked out once for the run.
+        private IReadOnlyDictionary<NodeId, Off> Offs => _offs ??= HandingOn.Offs(graph, evaluator._registry);
+
+        private IReadOnlyDictionary<NodeId, Off>? _offs;
+
+        // Whether a block is a sketch's drawing, whose nodes are never suppressed (HandingOn.CanSuppress): the solve takes
+        // them whole.
+        private static bool InSketch(Scope scope) => scope.Parent is { } parent && parent.Nodes[scope.ParentIndex].Operation == Flow.Sketch;
+
+        /// <summary>
+        /// What a node that is off hands on (HandingOn, the one rule a delete shares): its base's value, as that base
+        /// gave it, as off with <paramref name="root"/>; where the base is itself off with nothing to hand on, nothing,
+        /// off with the base's root (the first suppressed node up the chain); and where it has no base, nothing.
+        /// </summary>
+        private async Task<Value> PassOn(Node node, Scope scope, int index, NodeId root)
+        {
+            if (HandingOn.BaseOf(graph, evaluator._registry, node) is not { } @base)
+            {
+                return new OffValue(root, null);
+            }
+
+            var (pending, _) = Resolve(@base.Reference, @base.Parameter, scope, index, @base.Parameter.Name);
+            var given = await pending.ConfigureAwait(false);
+            return given is OffValue off
+                ? off.Passed is { } passed ? new OffValue(root, passed) : new OffValue(off.Root, null)
+                : new OffValue(root, given);
+        }
+
+        /// <summary>
+        /// A value as an input takes it (HandingOn): what a node that is off hands on, which the input then checks as it
+        /// checks anything it is given; off with nothing, it stays off, and so is what takes it (the rule has made that
+        /// node off already, so this is only ever met where it is so). A list is given its items as a delete would leave
+        /// it, each off item handing on what it hands on, or left out where it has nothing. Anything else as it is.
+        /// </summary>
+        private static Value Handed(Value value, Parameter? parameter) => value switch
+        {
+            OffValue { Passed: { } passed } => Handed(passed, parameter),
+            ListValue list when list.Items.Any(i => i is OffValue or ListValue || i.HandsNothingOn) => Listed(list),
+            _ => value,
+        };
+
+        private static ListValue Listed(ListValue list)
+        {
+            var items = list.Items.Select(item => item is OffValue or ListValue ? Handed(item, null) : item).Where(item => item is not OffValue && !item.HandsNothingOn).ToSchematiqList();
+            return items.SequenceEqual(list.Items) ? list : list with { Items = items };
         }
 
         /// <summary>Gives every node in some blocks the same result: the nodes of a branch not taken, or of a loop that
@@ -251,6 +672,9 @@ public sealed class Evaluator
 
         // ----- Control flow (C8)
 
+        // What a block works on, as its nodes are given it: what an off From hands on, or off.
+        private static async Task<Value> HandedFrom(Task<Value> from, Parameter parameter) => Handed(await from.ConfigureAwait(false), parameter);
+
         private async Task<Value> RunFlow(Node node, Operation operation, Scope scope, int index)
         {
             // From isn't waited for with the node's own inputs: the nodes in its blocks that don't use it run at once, as
@@ -265,29 +689,47 @@ public sealed class Evaluator
                 failure = MissingInput(operation.Parameter(Flow.From)!, gone);
             }
 
-            if (failure is not null)
+            if (failure is OffValue)
             {
-                Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input", failure, node.Id));
+                Mark(node.Blocks, failure);
                 return failure;
+            }
+
+            if (failure is ErrorValue ownFailure)
+            {
+                Mark(node.Blocks, ErrorValue.NotRun($"{operation.DisplayName}'s own input", ownFailure, node.Id));
+                return ownFailure;
             }
 
             if (scope.Depth >= MaxDepth)
             {
-                return new ErrorValue("swarf.too-deep", $"Blocks nest more than {MaxDepth} deep.");
+                return new ErrorValue(TooDeep, $"Blocks nest more than {MaxDepth} deep here: Swarf works out groups, lists, loops, ifs, switches and sketches " +
+                                               $"at most {MaxDepth} inside each other (a function's body one fewer, as its call is one).")
+                {
+                    Try = "Take something out of the blocks round it.",
+                };
             }
 
             // What its blocks work on (D3 of docs/format-4.md): an if's, a switch's or a loop's From, said by the node
             // and never found by its place. A group, a list and a sketch give their nodes nothing: those refer to the
             // nodes outside directly.
             var seed = Flow.TakesFrom(operation.Id) && node.Arguments.TryGetValue(Flow.From, out var from)
-                ? Resolve(from, operation.Parameter(Flow.From)!, scope, index, Flow.From).Value
+                ? HandedFrom(Resolve(from, operation.Parameter(Flow.From)!, scope, index, Flow.From).Value, operation.Parameter(Flow.From)!)
                 : null;
 
             var loops = operation.Id is Flow.Repeat or Flow.While or Flow.Until;
-            Scope Inner(Block? block, Task<Value>? start, int pass = 0) => new()
+            // A loop's pass is a way of its own (ModelEnd.Pass), so what ran in each pass is kept apart: a running list
+            // shows every pass's result, not the last alone.
+            Scope Inner(Block? block, Task<Value>? start, int pass = 0, bool condition = false) => new()
             {
+                Condition = condition,
                 Nodes = block?.Nodes ?? SchematiqList.Empty<Node>(), Parent = scope, ParentIndex = index, Seed = start,
-                Loop = loops ? node.Id : null, Pass = pass, Reported = scope.Reported, Depth = scope.Depth + 1,
+                Loop = loops ? node.Id : null, Pass = pass, Reported = scope.Reported, Within = scope.Within,
+                // A pass after the one the maker chose to see isn't shown, so what is shown is that pass's (or the last,
+                // where the loop doesn't reach it): C14, the code review's MUST 1.
+                Hidden = scope.Hidden || (loops && Wanted(node.Id) is { } wanted && pass > wanted),
+                Way = loops ? Ways.Pass(scope.Way, node.Id, pass) : scope.Way,
+                Call = loops ? ModelEnd.Pass(scope.Call, node.Id, pass) : scope.Call, Depth = scope.Depth + 1,
             };
 
             switch (operation.Id)
@@ -306,9 +748,15 @@ public sealed class Evaluator
                         }
 
                         var value = await block.Tasks[i].ConfigureAwait(false);
+                        // A node whose kind hands nothing on (a reference image) is no member, as a delete would leave it.
+                        if (evaluator._registry.Find(block.Nodes[i].Operation)?.HandsNothingOn == true)
+                        {
+                            continue;
+                        }
+
                         if (value is ErrorValue e)
                         {
-                            return e with { Message = $"Its node \"{name}\" failed: {e.Message}" };
+                            return Within(e, $"Its node \"{name}\" failed: {e.Message}");
                         }
 
                         named = named.SetItem(name, value);
@@ -317,13 +765,15 @@ public sealed class Evaluator
                     // Its shape, its last node that makes one (Flow.ShapeOf): a failed one fails the group, as a failed
                     // named node does, so nothing using it quietly gets an earlier shape.
                     Value? shape = null;
-                    if (Flow.ShapeOf(node, evaluator._registry.Find) is { } made)
+                    // One off with nothing to hand on is passed over; one that hands something on gives that (D2, "Suppress").
+                    if (Flow.ShapeOf(node, evaluator._registry.Find, id => block.Nodes.ToList().FindIndex(n => n.Id == id) is var at &&
+                                                                           HandingOn.HandsNothingOn(evaluator._registry.Find, block.Nodes[at], block.Tasks[at].Result)) is { } made)
                     {
-                        shape = await block.Tasks[block.Nodes.ToList().FindIndex(n => n.Id == made.Id)].ConfigureAwait(false);
+                        shape = OffValue.Shown(await block.Tasks[block.Nodes.ToList().FindIndex(n => n.Id == made.Id)].ConfigureAwait(false));
                         shape = shape is GroupValue inner ? inner.Shape : shape; // a group ending in a group has that one's
                         if (shape is ErrorValue e)
                         {
-                            return e with { Message = $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Message}" };
+                            return Within(e, $"Its shape, {made.Name ?? "its last shape"}, failed: {e.Message}");
                         }
                     }
 
@@ -358,25 +808,100 @@ public sealed class Evaluator
                         var parameter = evaluator._registry.Find(block.Nodes[at].Operation)?.Parameter("value") ?? new Parameter("value", "Value", ValueKind.Number);
                         given[id] = problem is not null
                             ? new ErrorValue("swarf.sketch-value", $"It can't take its value: {problem}")
-                            : await Resolve(argument!, parameter, block, at, parameter.Name).Value.ConfigureAwait(false);
+                            : Handed(await Resolve(argument!, parameter, block, at, parameter.Name).Value.ConfigureAwait(false), parameter);
                     }
 
-                    var solved = Sketching.SketchNodes.Evaluate(node, given, id => graph.Find(id)?.Node.Name);
+                    // Each pattern's and offset's sizes that name something (C20): worked out before the solve, as a dimension's
+                    // value is; one worked out from the sketch's own solve would wait on itself, so it is refused.
+                    var sizes = new Dictionary<(NodeId, string), Value>();
+                    foreach (var (id, name, argument) in Sketching.SketchNodes.Sizes(node))
+                    {
+                        var at = Enumerable.Range(0, block.Nodes.Count).First(i => block.Nodes[i].Id == id);
+                        var parameter = evaluator._registry.Find(block.Nodes[at].Operation)?.Parameter(name) ?? new Parameter(name, name, ValueKind.Number);
+                        sizes[(id, name)] = Sketching.SketchNodes.DependsOnSolve(node, argument)
+                            ? new ErrorValue("swarf.sketch-value", $"It can't take its {name}: it is worked out from the sketch's own solved geometry, so the solve would depend on itself.")
+                            : Handed(await Resolve(argument, parameter, block, at, parameter.Name).Value.ConfigureAwait(false), parameter);
+                    }
+
+                    // Each model edge's edge (F11b): its selector worked out where it is written, as any selector is (so it is
+                    // owed, paid and checked against what it remembers), then projected onto the sketch's plane.
+                    var edges = new Dictionary<NodeId, Value>();
+                    for (var at = 0; at < block.Nodes.Count; at++)
+                    {
+                        if (!Sketching.ModelEdges.Is(block.Nodes[at]))
+                        {
+                            continue;
+                        }
+
+                        var parameter = evaluator._registry.Find(block.Nodes[at].Operation)!.Parameter(Sketching.ModelEdges.Of)!;
+                        Value selected;
+                        if (block.Nodes[at].Arguments.TryGetValue(parameter.Name, out var edge))
+                        {
+                            var (pending, source) = Resolve(edge, parameter, block, at, parameter.Name);
+                            selected = Handed(await pending.ConfigureAwait(false), parameter);
+                            selected = selected is ErrorValue notSelected && source != "" ? ErrorValue.NotRun(source, notSelected) : selected;
+                        }
+                        else
+                        {
+                            selected = new ErrorValue(Sketching.ModelEdges.NoEdge, "No edge chosen yet: a model edge is one edge of the model, seen on the sketch's plane.")
+                            {
+                                Try = "Pick the edge in the view, in sketch mode, with Model edge.",
+                            };
+                        }
+
+                        // A line's ends named by where they were when the sketch was last drawn, as its node stores it (D11).
+                        var modelEdge = block.Nodes[at];
+                        edges[modelEdge.Id] = selected is OffValue ? selected : Sketching.ModelEdges.Project(selected, (PlaneValue)values[0], Sketching.ModelEdges.Projection.Stored(modelEdge),
+                            modelEdge.Name ?? Sketching.SketchNodes.Names(node).GetValueOrDefault(modelEdge.Id));
+                    }
+
+                    // A dimension's value or a model edge off with nothing to hand on: the sketch is off with it, as the
+                    // line a model edge's delete would leave it missing (D2), and its drawing with it.
+                    if (given.Values.Concat(edges.Values).Concat(sizes.Values).OfType<OffValue>().FirstOrDefault() is { } offInside)
+                    {
+                        var off = new OffValue(offInside.Root, null);
+                        foreach (var (id, done) in waiting)
+                        {
+                            if (scope.Shows)
+                            {
+                                Results[id] = off;
+                                onResult?.Invoke(new NodeResult(id, off, false, TimeSpan.Zero));
+                            }
+
+                            done.SetResult(off);
+                        }
+
+                        await Task.WhenAll(block.Tasks).ConfigureAwait(false);
+                        return off;
+                    }
+
+                    var (solved, solvedFromCache) = await Solve(node, given, edges, values[0], sizes).ConfigureAwait(false);
+                    _solvedFromCache[(scope, node.Id)] = solvedFromCache;
+                    // Told once: a snapshot served again from the cache, the last told for this sketch in this run (a loop's
+                    // passes that all solve it alike), isn't told again. One another pass gave in between is, so the last
+                    // told is still the last pass's.
+                    // Never one worked out through a step that is off: it would remember the model without that step, and
+                    // switching the step back on would find the sketch moved (D2, "Suppress").
+                    if (solved.Snapshot is { } snapshot && scope.Shows && !HandingOn.Downstream(graph).Contains(node.Id) &&
+                        !(solvedFromCache && _told.TryGetValue(node.Id, out var last) && ReferenceEquals(last, snapshot)))
+                    {
+                        _told[node.Id] = snapshot;
+                        OnSnapshot?.Invoke(new SnapshotResult(node.Id, snapshot));
+                    }
                     foreach (var (id, done) in waiting)
                     {
                         var value = solved.Nodes.GetValueOrDefault(id) ?? ErrorValue.NotRun("the sketch's solve", null, node.Id);
-                        if (scope.Reported)
+                        if (scope.Shows)
                         {
                             Results[id] = value;
-                            onResult?.Invoke(new NodeResult(id, value, false, TimeSpan.Zero));
+                            onResult?.Invoke(new NodeResult(id, value, solvedFromCache, TimeSpan.Zero));
                         }
 
                         done.SetResult(value);
                     }
 
                     await Task.WhenAll(block.Tasks).ConfigureAwait(false);
-                    // Drawn in its own XY, then put on its plane (D11): its named values stay in its own coordinates.
-                    return solved.Result is SketchValue drawn && values[0] is PlaneValue plane ? BuiltIn.OnPlane(drawn, plane) : solved.Result;
+                    return solved.Result;
                 }
 
                 case Flow.List:
@@ -388,9 +913,15 @@ public sealed class Evaluator
                     for (var i = 0; i < block.Nodes.Count; i++)
                     {
                         var value = await block.Tasks[i].ConfigureAwait(false);
+                        // A node whose kind hands nothing on (a reference image) is no item, as a delete would leave it.
+                        if (evaluator._registry.Find(block.Nodes[i].Operation)?.HandsNothingOn == true)
+                        {
+                            continue;
+                        }
+
                         if (value is ErrorValue e)
                         {
-                            return e with { Message = $"Item {i} failed: {e.Message}" };
+                            return Within(e, $"Item {i} failed: {e.Message}");
                         }
 
                         items.Add(value);
@@ -423,10 +954,10 @@ public sealed class Evaluator
                 case Flow.Repeat:
                 {
                     var count = ((NumberValue)values[0]).Number;
-                    if (count < 0 || count != Math.Floor(count))
+                    if (Checks.BadPasses(count) is { } bad)
                     {
                         Mark(node.Blocks, ErrorValue.NotRun("the count", null, node.Id));
-                        return new ErrorValue("swarf.bad-count", $"A loop's count must be a whole number, 0 or more; it is {NumberValue.Format(count)}.");
+                        return new ErrorValue("swarf.bad-count", bad);
                     }
 
                     if (count == 0)
@@ -446,7 +977,15 @@ public sealed class Evaluator
                         current = Task.FromResult(result);
                     }
 
-                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : await current.ConfigureAwait(false);
+                    Passes[ModelEnd.Way(scope.Call, node.Id)] = (int)count;
+                    if (scope.Shows)
+                    {
+                        OnPasses?.Invoke(node.Id, (int)count);
+                    }
+
+                    OnEnded?.Invoke(Ways.Within(scope.Way, node.Id), (int)count);
+
+                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : LoopNoted(await current.ConfigureAwait(false), node, scope);
                 }
 
                 case Flow.While or Flow.Until:
@@ -459,7 +998,7 @@ public sealed class Evaluator
                     {
                         if (!until)
                         {
-                            if (await Condition(Inner(node.Block("condition"), current, passes)).ConfigureAwait(false) is { } stop)
+                            if (await Condition(Inner(node.Block("condition"), current, passes, condition: true)).ConfigureAwait(false) is { } stop)
                             {
                                 if (stop is ErrorValue e)
                                 {
@@ -489,7 +1028,7 @@ public sealed class Evaluator
                         passes++;
                         if (until)
                         {
-                            var done = await Condition(Inner(node.Block("condition"), current, passes - 1)).ConfigureAwait(false);
+                            var done = await Condition(Inner(node.Block("condition"), current, passes - 1, condition: true)).ConfigureAwait(false);
                             if (done is ErrorValue e)
                             {
                                 return Failed(e, passes - 1, "condition");
@@ -507,13 +1046,104 @@ public sealed class Evaluator
                         Mark(node.Blocks.Where(b => b.Name == "body"), new ErrorValue("swarf.no-passes", "Not run: the loop runs no passes."));
                     }
 
-                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : await current.ConfigureAwait(false);
+                    Passes[ModelEnd.Way(scope.Call, node.Id)] = passes;
+                    if (scope.Shows)
+                    {
+                        OnPasses?.Invoke(node.Id, passes);
+                    }
+
+                    OnEnded?.Invoke(Ways.Within(scope.Way, node.Id), passes);
+
+                    return current is null ? new ErrorValue("swarf.empty-block", "The loop runs no passes, and has no From to give.") : LoopNoted(await current.ConfigureAwait(false), node, scope);
                 }
 
                 default:
                     throw new UnreachableException($"A flow operation Swarf doesn't run: {operation.Id}.");
             }
         }
+
+        /// <summary>
+        /// A sketch's solve, and its result put on its plane, served from the cache as an operation's result is (C12), so
+        /// a sketch nothing above has changed gives the very value it gave before, and what takes it (an Extrude, and all
+        /// that follows) is served from the cache too. Its key is everything the solve reads: the sketch's node whole (its
+        /// geometry, constraints, dimensions as written, model edges with where they were stored, its plane as written),
+        /// each value a dimension takes from elsewhere, each model edge's projection with what it says, the names of the
+        /// nodes its dimensions refer to (which Kerf's messages use), and the plane it is put on.
+        /// </summary>
+        private async Task<(Sketching.SketchNodes.Solved Solved, bool FromCache)> Solve(Node node, IReadOnlyDictionary<NodeId, Value> given,
+                                                                                         IReadOnlyDictionary<NodeId, Value> edges, Value? plane,
+                                                                                         IReadOnlyDictionary<(NodeId, string), Value> sizes)
+        {
+            var nodes = Sketching.SketchNodes.NodesOf(node);
+            var names = new Dictionary<NodeId, string?>();
+            foreach (var id in nodes.SelectMany(n => References(n.Arguments.Values)))
+            {
+                names.TryAdd(id, graph.Find(id)?.Node.Name);
+            }
+
+            // The plane's warnings (a face's selection that changed) are the sketch's too, as BuiltIn.OnPlane puts them,
+            // but nothing in the solve reads them: added after it, so a selection remembered anew doesn't solve it again.
+            var bare = plane is PlaneValue { Warnings.Count: > 0 } warned ? warned with { Warnings = [] } : plane;
+            var key = new List<object?> { node, bare };
+            foreach (var inner in nodes)
+            {
+                if (given.TryGetValue(inner.Id, out var value))
+                {
+                    key.AddRange(["given", inner.Id, value]);
+                }
+
+                if (edges.TryGetValue(inner.Id, out var edge))
+                {
+                    key.AddRange(["edge", inner.Id, edge]);
+                }
+            }
+
+            // Each pattern's and offset's sizes worked out from elsewhere (C20), in a fixed order (by id, then parameter): a
+            // count driven from a Number is another key when the Number changes.
+            foreach (var ((id, parameter), value) in sizes.OrderBy(s => s.Key.Item1.Value, StringComparer.Ordinal).ThenBy(s => s.Key.Item2, StringComparer.Ordinal))
+            {
+                key.AddRange(["size", id, parameter, value]);
+            }
+
+            foreach (var (id, name) in names.OrderBy(n => n.Key.ToString(), StringComparer.Ordinal))
+            {
+                key.AddRange(["name", id, name]);
+            }
+
+            var (result, fromCache) = await evaluator.Compute(new CacheKey(Flow.Sketch, node.Version, [.. key]), "The sketch's solve", () =>
+            {
+                if (evaluator.SolveFault?.Invoke(node) is { } fault)
+                {
+                    throw fault;
+                }
+
+                var solved = Sketching.SketchNodes.Evaluate(node, given, id => names.TryGetValue(id, out var name) ? name : graph.Find(id)?.Node.Name, edges, sizes);
+                // Drawn in its own XY, then put on its plane (D11): its named values stay in its own coordinates.
+                return new SolvedSketch(solved.Result is SketchValue drawn && bare is PlaneValue on ? solved with { Result = BuiltIn.OnPlane(drawn, on) } : solved);
+            }, Number, token, own: true).ConfigureAwait(false);
+
+            // A fault in the solve isn't caught (own: it reaches the store's boundary, as it always did, and is never
+            // cached), so what comes back is always a solve.
+            var done = (SolvedSketch)result;
+            return done.Solved.Result is SketchValue placed && plane?.Warnings.Count > 0
+                ? (done.Solved with { Result = placed with { Warnings = [.. placed.Warnings, .. plane!.Warnings] } }, fromCache)
+                : (done.Solved, fromCache);
+
+            static IEnumerable<NodeId> References(IEnumerable<Argument> arguments) => arguments.SelectMany(argument => argument switch
+            {
+                NodeReference r => [r.Node],
+                PathReference p => References([p.Root]),
+                Call c => References(c.Arguments.Values),
+                Selector s => References(s.Arguments),
+                ArgumentList l => References(l.Items),
+                _ => [],
+            });
+        }
+
+        // A failure inside a group or a list, said by it as its own. But blocks nested too deeply are one fault, said once
+        // where they are too deep: each group round it giving it on as it is, its cause the node where it was met, so it is
+        // one sentence however many levels there are, never a sentence for each.
+        private static ErrorValue Within(ErrorValue e, string message) => e.Code == TooDeep ? e : e with { Message = message };
 
         // A loop's condition block: its last node's result, which must be true or false.
         private async Task<Value> Condition(Scope scope)
@@ -522,6 +1152,28 @@ public sealed class Evaluator
             return value is BooleanValue or ErrorValue
                 ? value
                 : new ErrorValue("swarf.bad-condition", $"A loop's condition must end in true or false, not {value.Summary}.");
+        }
+
+        // A loop's result with what its passes remember as they were made, and nobody has looked at since, said on it once,
+        // folded (C14): "2 passes not checked yet". Its own, never travelling.
+        private Value LoopNoted(Value value, Node node, Scope scope)
+        {
+            var under = NotCheckedUnder((scope.Way is null ? "" : scope.Way + "/") + node.Id.Value);
+            var passes = under.Select(w => Ways.Segments(w).Select(Ways.AsPass).First(p => p is { } q && q.Loop == node.Id)!.Value.Pass).Distinct().Count();
+            return passes == 0 || value is ErrorValue or OffValue ? value : value with
+            {
+                Warnings =
+                [
+                    // Said once, for the loop: what its last pass's step notes of itself is folded into it.
+                    .. value.Warnings.Where(w => !(w.Note && w.Code == BuiltIn.SelectionNotChecked)),
+                    new Notice(BuiltIn.SelectionNotChecked,
+                        $"Not checked yet: {(passes == 1 ? "1 pass" : $"{passes} passes")} of this loop remember what {(passes == 1 ? "it" : "they")} selected " +
+                        "when made. Look at each (Show pass, in the inspector), then choose Remember every pass.")
+                    {
+                        Note = true, Instances = under,
+                    },
+                ],
+            };
         }
 
         private static ErrorValue Failed(ErrorValue e, int pass, string what = "") =>
@@ -538,7 +1190,7 @@ public sealed class Evaluator
 
             if (scope.Depth >= MaxDepth)
             {
-                return new ErrorValue("swarf.too-deep", $"Functions call each other more than {MaxDepth} deep (a function calling itself?).");
+                return new ErrorValue(TooDeep, $"Functions call each other more than {MaxDepth} deep (a function calling itself?).");
             }
 
             var operation = Functions.AsOperation(function);
@@ -554,21 +1206,64 @@ public sealed class Evaluator
                 inputs[operation.Parameters[i].Name] = values[i];
             }
 
-            if (scope.Reported)
-            {
-                OnCall?.Invoke(new CallInputs(node.Id, function.Id, inputs));
-            }
+            // Every call reached, at any depth, by its way: what previews it, and what says which instances there are (only a
+            // run knows: C14).
+            OnCall?.Invoke(new CallInputs(node.Id, function.Id, inputs) { Way = Ways.Call(scope.Way, node.Id) });
 
             // A function's body sees its inputs, not the graph's nodes: what it uses comes in through its inputs.
-            var body = new Scope { Nodes = function.Body, Inputs = inputs, Reported = false, Depth = scope.Depth + 1 };
+            // Which of its body's nodes run is kept by the path of calls it is worked out through; run again (a loop's next
+            // pass), only this run's are kept, as its result is the one given on.
+            var path = ModelEnd.Way(scope.Call, node.Id);
+            Ran[path] = new();
+            // Each call is an instance of its own (C14, 3 December 2026): its body's selectors are checked against what they
+            // remember for it, and what changed there travels out of it, named by the call.
+            var callName = node.Name ?? Apart.Label(graph, node.Id);
+            var way = Ways.Call(scope.Way, node.Id);
+            var body = new Scope
+            {
+                Nodes = function.Body, Inputs = inputs, Reported = false, Call = path, Depth = scope.Depth + 1, Way = way,
+                Within = $" in {function.Name}, as {callName} calls it",
+            };
             var result = await Block(body).ConfigureAwait(false);
+            // What this call's body remembers as the call was made, and nobody has looked at since, said on the call once
+            // (C14): the maker looks at the call, and remembers there.
+            if (NotCheckedUnder(way) is { Count: > 0 } notChecked && result is not (ErrorValue or OffValue))
+            {
+                // Said once, for the call: what its body's last step notes of itself is folded into it.
+                result = result with
+                {
+                    Warnings =
+                    [
+                        .. result.Warnings.Where(w => !(w.Note && w.Code == BuiltIn.SelectionNotChecked)),
+                        new Notice(BuiltIn.SelectionNotChecked,
+                            $"Not checked yet: {function.Name}'s selectors remember what they selected when {callName} was made. Look at them (preview " +
+                            $"{function.Name} with {callName}), then choose Remember this call's selections.")
+                        {
+                            Note = true, Instances = notChecked,
+                        },
+                    ],
+                };
+            }
+
+            // The threads an unnamed step of the body cut are named by the function and the call, which the maker sees.
+            if (result is PartValue { Threads.Count: > 0 } marked && marked.Threads.Any(t => t.Node.StartsWith(InBody, StringComparison.Ordinal)))
+            {
+                var call = node.Name is { } named ? $", called by {named}" : scope.Reported ? $", called by node {index + 1}" : "";
+                result = Kept(marked with
+                {
+                    Threads = [.. marked.Threads.Select(t => t.Node.StartsWith(InBody, StringComparison.Ordinal)
+                        ? t with { Node = $"the {t.Node[InBody.Length..]} in {function.Name}{call}" } : t)],
+                });
+            }
+
             // A failure in the body is the call's own, as the body's nodes aren't the graph's (the call is the nearest
             // node the maker can see, and the message says "In …"); one that came in through an input keeps the graph's
             // node it started at. A call within its own function (recursion) is said once.
             return result is ErrorValue e
                 ? e with
                 {
-                    Message = e.Message.StartsWith($"In {function.Name}:", StringComparison.Ordinal) ? e.Message : $"In {function.Name}: {e.Message}",
+                    Message = e.Within == function.Id ? e.Message : $"In {function.Name}: {e.Message}",
+                    Within = function.Id,
                     Cause = e.Cause is { } c && graph.Contains(c) ? c : node.Id,
                 }
                 : result;
@@ -579,7 +1274,7 @@ public sealed class Evaluator
         // Evaluates an operation with its arguments, for a node or an inline call within the node at `index`. `within` is
         // the way to the call through the node's arguments (SelectorPlace), empty for the node itself.
         private async Task<(Value Value, bool FromCache)> Operation(string id, int version, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index,
-                                                                    string within = "")
+                                                                    string within = "", bool handing = true)
         {
             token.ThrowIfCancellationRequested();
             var operation = evaluator._registry.Find(id);
@@ -594,7 +1289,7 @@ public sealed class Evaluator
                     $"{operation.DisplayName} is at version {version} here, but this Swarf has only version {operation.Version}, and nothing converts between them."), false);
             }
 
-            var (values, failure) = await Arguments(operation, arguments, scope, index, within).ConfigureAwait(false);
+            var (values, failure) = await Arguments(operation, arguments, scope, index, within, handing).ConfigureAwait(false);
             if (failure is not null)
             {
                 return (failure, false);
@@ -613,10 +1308,11 @@ public sealed class Evaluator
                 values[operation.Parameters.ToList().IndexOf(@base)] is SelectionValue { NoRule: true, Of: Part unchanged } none)
             {
                 var what = none is EdgesValue ? "edges" : "faces";
-                return (new PartValue(unchanged)
+                // What its selection carries from above goes on with it, as it would with the rule chosen.
+                return (WithTravelling(Recorded(operation, values, new PartValue(unchanged)
                 {
                     Warnings = [new Notice(BuiltIn.NothingChosen, $"No {what} chosen yet: {@base.NothingChosen}.") { Try = "Pick them in the view, or choose a rule." }],
-                }, false);
+                }), values), false);
             }
 
             // No rule chosen yet for what an operation that carries another shape on works with (an Extrude or a Thicken of
@@ -628,15 +1324,43 @@ public sealed class Evaluator
                     if (values[p] is SelectionValue { NoRule: true } unchosen && Carried(operation, arguments, p))
                     {
                         var what = unchosen is EdgesValue ? "edges" : "faces";
-                        return (kept with
+                        return (WithTravelling(Recorded(operation, values, kept with
                         {
                             Warnings = [new Notice(BuiltIn.NothingChosen, $"No {what} chosen yet: {operation.Parameters[p].NothingChosen}.") { Try = "Pick them in the view, or choose a rule." }],
-                        }, false);
+                        }), values), false);
                     }
                 }
             }
 
-            var (value, fromCache) = await evaluator.Compute(operation, values, Number, token).ConfigureAwait(false);
+            // The operation is given its inputs without their warnings, but for one it passes on as its own (a Text's
+            // plane, Parameter.PassesWarnings): its work then reads nothing its cache key doesn't hold, and a warning
+            // changed elsewhere (a selection remembered anew) works nothing out again. What its inputs warn is said below.
+            var bare = new Value[values.Length];
+            for (var p = 0; p < values.Length; p++)
+            {
+                bare[p] = operation.Parameters[p].PassesWarnings ? values[p] : Bare(values[p]);
+            }
+
+            // A selection whose shape may not be made from another's (Place against's Against, apart from its Face): only the
+            // graph knows what a shape was made from, which the cached result doesn't hold, so it is refused here, naming both.
+            if (Graphs.Apart.Refusal(graph, operation, arguments) is { } cycle)
+            {
+                return (cycle, false);
+            }
+
+            var (value, fromCache) = await evaluator.Compute(operation, bare, Number, token).ConfigureAwait(false);
+            value = Recorded(operation, values, value);
+            value = MeshNodesNamed(operation, values, value);
+
+            // A Hole's sketch that comes before its target can't take the target's face as its Plane until it is moved
+            // below it: the advice says so first. Only the graph's order knows, which the cached result doesn't hold.
+            if (value is ErrorValue { Code: Holes.HolePoint } && arguments.GetValueOrDefault("at") is NodeReference at &&
+                arguments.GetValueOrDefault("target") is NodeReference target && Position(scope, at.Node) is { } atPlace && Position(scope, target.Node) is { } targetPlace && atPlace < targetPlace)
+            {
+                value = Holes.SketchFirst(value);
+            }
+
+            value = Threaded(operation, arguments, values, value);
 
             // An inline selector's warnings belong to the node it is written in, or nobody would see them (C14). One the
             // operation already passed on as it is (a Text's plane's, as a Sketch's) isn't said twice.
@@ -645,17 +1369,155 @@ public sealed class Evaluator
             {
                 if (values[p]?.Warnings.Count > 0 && arguments.TryGetValue(operation.Parameters[p].Name, out var a) && a is Call or Selector)
                 {
-                    inline.AddRange(values[p].Warnings.Where(w => !value.Warnings.Contains(w)).Select(w => w with { Message = $"{operation.Parameters[p].DisplayName}: {w.Message}" }));
+                    inline.AddRange(values[p].Warnings.Where(w => w.RaisedAt is null && !value.Warnings.Contains(w)).Select(w => w.After(operation.Parameters[p].DisplayName)));
                 }
             }
 
-            return inline.Count == 0 ? (value, fromCache) : (value with { Warnings = [.. value.Warnings, .. inline] }, fromCache);
+            // A warning raised to travel (a model edge's changed selection, Notice.RaisedAt) goes on with what is made from what
+            // carries it, since that may be wrong too: the problems list says it once, where it was raised (C24).
+            return (WithTravelling(value, values, inline), fromCache);
+        }
+
+        /// <summary>
+        /// What a step's selection says that may make what is made from it wrong, and how each step made from it carries it
+        /// (C14, C24): a changed selection, and one that can't be checked. Each carried under a code of its own, never as
+        /// the carrying step's own fault, and cleared at the step. Nothing a healthy loop or call says is in it.
+        /// </summary>
+        internal static readonly IReadOnlyDictionary<string, (string CarriedCode, string Why, string Clears)> Travels =
+            new Dictionary<string, (string, string, string)>(StringComparer.Ordinal)
+            {
+                [BuiltIn.SelectionChanged] = (BuiltIn.MadeFromChangedSelection, "whose selection changed",
+                    "its selector says what it selects now, unlike when it was made. Remember this selection there, if it's right, and this goes from every step " +
+                    "made from it; if it isn't, change {0}'s rule."),
+                [BuiltIn.CasesFull] = (BuiltIn.MadeFromUncheckedSelection, "whose selection can't be checked",
+                    "its selector keeps no more cases, so what it selects there isn't checked. Fewer passes or calls clear this from every step made from it."),
+            };
+
+        // A node's value with what travels from it raised (a changed selection, one that can't be checked), in the words a
+        // step made from it says them in, and where it was raised: the node, and the instance without its passes, so one
+        // call's passes say it once and two calls say it twice; once raised, without the same carried back to it (a loop's
+        // later pass is made from its earlier one's).
+        private Value Raised(Value value, Node node, Scope scope)
+        {
+            var name = (node.Name ?? (scope.Within is null ? Apart.Label(graph, node.Id) : $"a {evaluator._registry.Find(node.Operation)?.DisplayName ?? "step"}")) + scope.Within;
+            var raisedIn = scope.Way is { } way ? Ways.WithoutPasses(way) : null;
+            var raising = value.Warnings.Count(w => Travels.ContainsKey(w.Code) && w.RaisedAt is null);
+            var raised = value.Warnings.Select(w => Travels.TryGetValue(w.Code, out var travels) && w.RaisedAt is null
+                ? w with
+                {
+                    RaisedAt = node.Id,
+                    RaisedIn = raisedIn,
+                    RaisedInput = Which(w),
+                    Way = scope.Way,
+                    // Where one step has two raised, each carried says which (by the input it is put after).
+                    CarriedAs = $"Made from {name}, {travels.Why}{(raising > 1 && Which(w) is { } which ? $" ({which})" : "")}: check it there, and " +
+                                "remember the selection if it's what you meant.",
+                    CarriedTry = $"Choose {name}: " + string.Format(System.Globalization.CultureInfo.InvariantCulture, travels.Clears, name),
+                    CarriedCode = travels.CarriedCode,
+                }
+                : w).ToList();
+            var own = raised.Where(o => !o.IsCarried && o.RaisedAt == node.Id).Select(Key).ToHashSet();
+            return value with { Warnings = [.. raised.Where(w => !(w.IsCarried && own.Contains(Key(w))))] };
+        }
+
+        // The input a warning was put after ("Edges" of "Edges: This selector …"), where it was.
+        private static string? Which(Notice w) =>
+            w.Own is { } own && w.Message.Length > own.Length + 2 && w.Message.EndsWith(own, StringComparison.Ordinal) ? w.Message[..(w.Message.Length - own.Length - 2)] : null;
+
+        // The same warning raised at the same node, whatever words it is said in here.
+        private static bool Same(Notice a, Notice b) => Key(a) == Key(b);
+
+        // What makes a raised warning the one it is (C24): where it was raised, in which instance (without passes: a loop's
+        // passes raise one), its own code, and which input it was put after (two at one step stay two); never the rest of
+        // its words, which differ pass by pass. Hashed, so a loop of a thousand passes carries it in time in proportion.
+        private static (NodeId? At, string? In, string Code, string? Input, string? Own) Key(Notice w) =>
+            (w.RaisedAt, w.RaisedIn, w.OwnCode ?? w.Code, w.RaisedInput, w.RaisedIn is null ? w.Own ?? w.Message : null);
+
+        // A node's value with what it is given that travels (Notice.RaisedAt) added, each once, after what it says itself
+        // (`said`, its inline selectors' words): a warning raised to travel goes on with what is made from what carries it.
+        private static Value WithTravelling(Value value, Value[] values, List<Notice>? said = null)
+        {
+            var inline = said ?? [];
+            foreach (var given in values)
+            {
+                foreach (var travelling in Travelling(given))
+                {
+                    if (!value.Warnings.Contains(travelling) && !inline.Contains(travelling) && !inline.Any(w => Same(w, travelling) && w.RaisedAt is not null))
+                    {
+                        inline.Add(travelling);
+                    }
+                }
+            }
+
+            return inline.Count == 0 ? value : value with { Warnings = [.. value.Warnings, .. inline] };
+        }
+
+        // The warnings raised to travel (Notice.RaisedAt) a value carries: its own, and its list's items' and group's values'
+        // at any depth, as a list or a group keeps what it holds with its own warnings (the review of kerf/offline-14: a Join
+        // whose tool was a List of the faulted pattern's Move carried none).
+        internal static IEnumerable<Notice> Travelling(Value? value) => value switch
+        {
+            null => [],
+            ListValue l => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()).Concat(l.Items.SelectMany(Travelling)),
+            GroupValue g => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()).Concat(g.Named.Values.SelectMany(Travelling)).Concat(Travelling(g.Shape)),
+            _ => value.Warnings.Where(w => w.RaisedAt is not null).Select(w => w.Carried()),
+        };
+
+        // A value without its warnings, and so a list's items and a group's values: what an operation is given.
+        private static Value Bare(Value value) => value switch
+        {
+            null => null!,
+            ListValue l when l.Warnings.Count > 0 || l.Items.Any(i => i.Warnings.Count > 0 || i is ListValue or GroupValue) =>
+                l with { Items = l.Items.Select(Bare).ToSchematiqList(), Warnings = [] },
+            GroupValue g when g.Warnings.Count > 0 || g.Shape is not null || g.Named.Values.Any(v => v.Warnings.Count > 0 || v is ListValue or GroupValue) =>
+                g with
+                {
+                    Named = g.Named.ToSchematiqDictionary(p => p.Key, p => Bare(p.Value), StringComparer.Ordinal),
+                    Shape = g.Shape is null ? null : Bare(g.Shape),
+                    Warnings = [],
+                },
+            { Warnings.Count: > 0 } => value with { Warnings = [] },
+            _ => value,
+        };
+
+        /// <summary>
+        /// A result marked where the record of Kerf's it carries doesn't say what this operation made (D5's made-by step,
+        /// F14): where it is the very record of a shape the operation was given, the operation gave that shape back
+        /// (unchanged, or moved, as a Move does, whose copy shares its record), so the record says what some earlier
+        /// operation made, which a made-by step naming this node would take for its own. Found by what the result is,
+        /// never from a list of operations; the operations that know more say it themselves (a cut with a list of tools).
+        /// </summary>
+        private static Value Recorded(Operation operation, Value[] values, Value value)
+        {
+            var record = value switch { PartValue p => p.Part.History, SketchValue s => s.Sketch.History, _ => null };
+            if (record is null || SwarfSteps.Unrecorded(value) is not null || !values.Any(given => Shapes(given).Any(m => ReferenceEquals(m.History, record))))
+            {
+                return value;
+            }
+
+            var why = $"a {operation.DisplayName} gives back the shape it was given{(operation.Id is "op.move" or "op.rotate" ? ", moved" : "")}, so it made nothing of its own";
+            return value switch
+            {
+                PartValue p => p with { Unrecorded = why },
+                SketchValue s => s with { Unrecorded = why },
+                _ => value,
+            };
+
+            static IEnumerable<ModelShape> Shapes(Value? given) => given switch
+            {
+                PartValue p => [p.Part],
+                SketchValue s => [s.Sketch],
+                SelectionValue selection => [selection.Of],
+                ListValue list => list.Items.SelectMany(Shapes),
+                GroupValue { Shape: { } shape } => Shapes(shape),
+                _ => [],
+            };
         }
 
         /// <summary>Every argument's value, in the parameters' order, awaited together and checked; or the error that
         /// stops the operation running.</summary>
-        private async Task<(Value[] Values, ErrorValue? Failure)> Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index,
-                                                                            string within = "")
+        private async Task<(Value[] Values, Value? Failure)> Arguments(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Scope scope, int index,
+                                                                       string within = "", bool handing = true)
         {
             foreach (var name in arguments.Keys)
             {
@@ -665,13 +1527,30 @@ public sealed class Evaluator
                 }
             }
 
+            // A choice that decides which parameters are used, where it is driven (D15 of docs/format-4.md: a Choice node, a
+            // function's input), is worked out first: what is used follows its value, not its literal.
+            var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var deciding in operation.Parameters.Select(p => p.OnlyWhen?.Choice).OfType<string>().Distinct(StringComparer.Ordinal))
+            {
+                if (arguments.GetValueOrDefault(deciding) is { } driven and not Literal and not Missing && operation.Parameter(deciding) is { } decider)
+                {
+                    var (task, _) = Resolve(driven, decider, scope, index, SelectorPlace.Within(within, decider.Name));
+                    if (await task.ConfigureAwait(false) is ChoiceValue known)
+                    {
+                        chosen[deciding] = known.Choice;
+                    }
+                }
+            }
+
             var values = new Value[operation.Parameters.Count];
             var pending = new Task<Value>[operation.Parameters.Count];
             var sources = new string[operation.Parameters.Count];
+            // An axis that is one of the sketch's own (D10: a Revolve's vertical), worked out once that sketch is known.
+            var own = new SketchFrame?[operation.Parameters.Count];
             for (var p = 0; p < operation.Parameters.Count; p++)
             {
                 var parameter = operation.Parameters[p];
-                if (!operation.Uses(parameter, arguments))
+                if (!operation.Uses(parameter, arguments, chosen))
                 {
                     // Not needed for this node's choice (a new solid's target): left out, whatever it says.
                     (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
@@ -680,22 +1559,22 @@ public sealed class Evaluator
 
                 if (!arguments.TryGetValue(parameter.Name, out var argument))
                 {
-                    if (parameter.Default is null && parameter.Optional)
+                    if (!parameter.HasDefault && parameter.Optional)
                     {
                         // Left out, and the operation does without (a flow node's From): no value, as one not used.
                         (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
                         continue;
                     }
 
-                    if (parameter.Default is null)
+                    if (parameter.DefaultArgument is not { } fallback)
                     {
                         return ([], new ErrorValue("swarf.missing-argument", $"{operation.DisplayName} needs {parameter.DisplayName}.")
                         {
-                            Try = $"Choose its {parameter.DisplayName} in the inspector.",
+                            Try = parameter.WhenMissing ?? $"Choose its {parameter.DisplayName} in the inspector.",
                         });
                     }
 
-                    argument = new Literal(parameter.Default);
+                    argument = fallback;
                 }
 
                 // What it used was deleted (D2): the node's own error, whatever the parameter would accept or fall back to.
@@ -704,9 +1583,13 @@ public sealed class Evaluator
                     return ([], MissingInput(parameter, gone));
                 }
 
-                if (parameter.Kind == ValueKind.Choice && argument is not Literal)
+                // One of the sketch's own axes, where this parameter takes them: of the sketch the node is given, which is
+                // worked out beside it, so it is resolved below, once that is known.
+                if (argument is SketchFrame { IsAxis: true } frame && parameter.SketchAxesOf is not null)
                 {
-                    return ([], new ErrorValue("swarf.choice-not-literal", $"{parameter.DisplayName} must be chosen, not taken from another node."));
+                    own[p] = frame;
+                    (pending[p], sources[p]) = (Task.FromResult<Value>(null!), "");
+                    continue;
                 }
 
                 (pending[p], sources[p]) = Resolve(argument, parameter, scope, index, SelectorPlace.Within(within, parameter.Name));
@@ -715,6 +1598,31 @@ public sealed class Evaluator
             for (var p = 0; p < pending.Length; p++)
             {
                 values[p] = await pending[p].ConfigureAwait(false);
+            }
+
+            // An input that is off (D2, "Suppress"): handed what a delete would hand it; or, where a delete would leave it
+            // with nothing (and always in an expression, which is used whole), the node is off with it. Before anything
+            // else is said of its inputs: it doesn't run, so nothing it would have failed on is an error.
+            for (var p = 0; p < values.Length; p++)
+            {
+                if (values[p] is null)
+                {
+                    continue;
+                }
+
+                values[p] = handing ? Handed(values[p], operation.Parameters[p]) : values[p];
+                if (values[p] is OffValue off)
+                {
+                    return ([], new OffValue(off.Root, null));
+                }
+            }
+
+            for (var p = 0; p < own.Length; p++)
+            {
+                if (own[p] is { } frame)
+                {
+                    (values[p], sources[p]) = SketchAxis(operation, operation.Parameters[p], frame, values, sources);
+                }
             }
 
             for (var p = 0; p < values.Length; p++)
@@ -756,6 +1664,14 @@ public sealed class Evaluator
                     });
                 }
 
+                // A mesh goes where a solid goes, where the input takes one so, as the solid it bounds (C28, the owner's ruling
+                // of 4 December 2026), each mesh in a list too: made in the node's own work (Compute), under its cancellation
+                // and its protection, and cached by the mesh. Here it is only told the node it came from, to name it.
+                if (operation.Parameters[p].MeshAsSolid)
+                {
+                    values[p] = Tagged(values[p], sources[p]);
+                }
+
                 // A face goes where a plane goes as its frame, an edge or a round face where an axis goes as its axis (D10
                 // of docs/format-4.md); what can't stand for one is an error saying what was given.
                 if (Planes.Convert(values[p], operation.Parameters[p]) is var converted && !ReferenceEquals(converted, values[p]))
@@ -772,10 +1688,296 @@ public sealed class Evaluator
                 {
                     return ([], new ErrorValue("swarf.wrong-argument", problem));
                 }
+
+                // A choice that names a row of the document's table (a Hole's Size, D18): the row, as the document holds
+                // it, goes with it; one the document hasn't got is this node's error, naming it.
+                if (operation.Parameters[p] is { Table: { } table } rowed && values[p] is ChoiceValue named && rowed.Option(named.Choice) is null)
+                {
+                    if (graph.Row(table, named.Choice) is not { } row)
+                    {
+                        return ([], MissingRow(rowed, table, named.Choice));
+                    }
+
+                    values[p] = named with { Row = row, RowDoubts = table.Doubts(row, graph.Tables) };
+                }
             }
 
             return (values, null);
         }
+
+        // One of a sketch's own axes (D10 of docs/format-4.md; a Revolve's Axis by default, its sketch's vertical): from the
+        // plane of the sketch the node is given, as it is now, so the axis follows the sketch onto another plane. A sketch
+        // with no one plane of its own (sketches on different planes combined) has no vertical, and that is said, never
+        // another axis taken.
+        private static (Value Value, string Source) SketchAxis(Operation operation, Parameter parameter, SketchFrame frame, Value[] values, string[] sources)
+        {
+            var at = operation.Parameters.ToList().FindIndex(q => q.Name == parameter.SketchAxesOf);
+            var given = values[at];
+            if (given is ErrorValue)
+            {
+                return (given, sources[at]); // the sketch's own failure, said where the sketch is
+            }
+
+            var sketch = given is GroupValue { Shape: { } shape } ? shape : given;
+            if (sketch is SketchValue { Frame: { } plane })
+            {
+                return (new AxisValue(Planes.OwnAxis(plane, frame.Part)) { Said = frame.Words }, "");
+            }
+
+            var input = operation.Parameters[at].DisplayName;
+            var from = sources[at] is { Length: > 0 } named ? named : $"the {input}";
+            return sketch is SketchValue planeless
+                ? (BuiltIn.NoPlaneOfItsOwn(parameter.DisplayName, frame.Words, from, planeless), "")
+                : (new ErrorValue("swarf.wrong-argument", $"The {parameter.DisplayName} is {frame.Words}, and {from} isn't a sketch."), "");
+        }
+
+        // A size the document's table hasn't a row for (D18): said, with where to find one. Never Swarf's own row read in
+        // its place, which would make the file mean something else on a machine whose table differs.
+        // The threads of each solid a result holds, by the solid itself, so a selection of its edges or faces (which carries
+        // the solid, not its value) hands them on too: one rule for every operation, whatever it takes a solid by.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Part, IReadOnlyList<ThreadMark>> ThreadsOf = new();
+
+        // A result kept with its threads, for selections of it to find.
+        internal static PartValue Kept(PartValue part)
+        {
+            if (part.Threads.Count > 0)
+            {
+                ThreadsOf.AddOrUpdate(part.Part, part.Threads);
+            }
+
+            return part;
+        }
+
+        // The threads a result holds (PartValue.Threads), each with its place: what the operation cut itself (a threaded
+        // Hole's, a Thread's), and its inputs' carried on by this one rule. A rigid step (Operation.Rigid: a Move, a Rotate,
+        // a Place against, a Mirror or a Scale as a new solid) carries each by its own transform, which a mirror's turns the
+        // hand of and a scale's scales; a pattern carries each to every copy's place (PartValue.Copies); a Mirror joined to
+        // its target carries its shape's mirrored by the same transform. Two of one size and hand at one place are one
+        // thread. After any step that isn't rigid, each carried thread is kept only where it is still on the solid
+        // (ThreadsOnSolid). A Mirror says when it turns a thread that is there; a Scale other than 1, when it scales one.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Part, Judged> JudgedOf = new();
+
+        // What was judged on a solid, by the marks it was handed: a cached result is judged once.
+        private sealed record Judged(string Handed, IReadOnlyList<ThreadMark> Kept);
+
+        private static Value Threaded(Operation operation, IReadOnlyDictionary<string, Argument> arguments, Value[] values, Value value)
+        {
+            // A fillet or a chamfer Kerf couldn't make on a threaded hole's mouth (round 5 of the review: past a sixteenth of a
+            // pitch, Kerf's "too large for the circular edge"): said in Swarf's words, pointing to the Hole's lead-in.
+            if (value is ErrorValue failed && operation.Id is "op.fillet" or "op.chamfer" && Mouth(values) is { } mouth)
+            {
+                var deep = NumberValue.Format(mouth.Place.Pitch / 16);
+                return failed with
+                {
+                    Code = BuiltIn.ThreadMouth,
+                    Message = $"An edge chosen is the mouth of the {mouth.Size} thread of {mouth.Node}: with no lead-in, the hole opens a hair over the thread's " +
+                              $"major diameter for a sixteenth of its pitch, {deep} mm, so a {operation.DisplayName.ToLowerInvariant()} larger than that can't be cut there.",
+                    Try = $"Give the Hole its Lead-in chamfer, a 90° cone a quarter pitch wider than the thread, made with it; or make the {operation.DisplayName} " +
+                          $"no more than {deep} mm.",
+                    Detail = failed.Message,
+                };
+            }
+
+            if (value is not PartValue made)
+            {
+                return value;
+            }
+
+            // What the result is made from, by the rule delete and suppress hand on by: its base (a feature's target while it
+            // joins, cuts or intersects; a mirror's or a pattern's shape; a fillet's, a chamfer's, a shell's or a draft's
+            // selection, whose solid it reshapes); a Join, a Cut or an Intersect, every input; a Mirror, its shape and its
+            // target. A new solid an operation makes of its own (a Thicken's or an Extrude's, not joined) takes none.
+            var basis = operation.Base(arguments)?.Name;
+            var all = operation.Id is "op.join" or "op.cut" or "op.intersect";
+            var inputs = new Inputs(Enumerable.Range(0, values.Length).Where(p => values[p] is not null)
+                .ToDictionary(p => operation.Parameters[p].Name, p => values[p]!, StringComparer.Ordinal));
+            var rigid = operation.Rigid is var (shapeName, transformOf) ? (Shape: shapeName, Transform: Safely(() => transformOf(inputs))) : (Shape: (string?)null, Transform: null);
+            // What the operation cut of its own: the result's threads less those it was handed (an operation that gives back
+            // its input, a Scale by 1, a Move by nothing, a function returning its argument, already holds them, once).
+            var own = new List<ThreadMark>(made.Threads);
+            var handed = new List<ThreadMark>();
+            var moved = new List<ThreadMark>();
+            var scaling = rigid.Transform is { } scale && Math.Abs(scale.Factor - 1) > 1e-12 ? scale.Factor : (double?)null;
+            for (var p = 0; p < values.Length; p++)
+            {
+                var name = operation.Parameters[p].Name;
+                if (!all && name != basis && name != rigid.Shape && !(operation.Id == "op.mirror" && name is "shape" or "target"))
+                {
+                    continue;
+                }
+
+                var marks = Marks(values[p]).ToList();
+                foreach (var mark in marks)
+                {
+                    own.RemoveAll(m => m == mark);
+                }
+
+                handed.AddRange(marks);
+                if (marks.Count == 0)
+                {
+                    continue;
+                }
+
+                if (name == rigid.Shape && rigid.Transform is { } t)
+                {
+                    // The result is the shape moved, mirrored or scaled whole: each thread goes where it went.
+                    moved.AddRange(marks.Select(m => Scaled(m.Moved(t), scaling)));
+                }
+                else if (operation.Id == "op.mirror" && name == "shape" && Reflection(operation, inputs) is { } mirror)
+                {
+                    // Joined to its target, a mirror's copy is the shape reflected by the same transform.
+                    moved.AddRange(marks.Select(m => m.Moved(mirror)));
+                }
+                else if (name == "shape" && made.Copies.Count > 0)
+                {
+                    // A pattern: the shape where it is, and a copy at each place.
+                    moved.AddRange(marks);
+                    moved.AddRange(made.Copies.SelectMany(c => marks.Select(m => m.Moved(c))));
+                }
+                else
+                {
+                    moved.AddRange(marks);
+                }
+            }
+
+            if (handed.Count == 0 && made.Copies.Count == 0)
+            {
+                return Kept(made);
+            }
+
+            // One thread at one place, however it came: a part joined with itself, a list of a part and its own copy.
+            var carried = new List<ThreadMark>();
+            foreach (var mark in moved)
+            {
+                if (!carried.Any(c => c.IsSame(mark)) && !own.Any(c => c.IsSame(mark)))
+                {
+                    carried.Add(mark);
+                }
+            }
+
+            // A step that isn't rigid may have taken a thread away: what is left is judged from the solid, once for a result.
+            if (rigid.Transform is null && carried.Count > 0)
+            {
+                var key = string.Join("|", carried.Select(c => c.ToString()));
+                carried = JudgedOf.TryGetValue(made.Part, out var judged) && judged.Handed == key
+                    ? [.. judged.Kept]
+                    : ThreadsOnSolid.Kept(made.Part, carried);
+                JudgedOf.AddOrUpdate(made.Part, new Judged(key, carried));
+            }
+
+            var threads = (IReadOnlyList<ThreadMark>)[.. own, .. carried];
+            if (threads.Count == made.Threads.Count && threads.SequenceEqual(made.Threads))
+            {
+                return Kept(made);
+            }
+
+            var result = made with { Threads = threads };
+            // A mirror turns the hand of each thread of its shape that is on the result; a scale names each it scaled.
+            var turned = operation.Id == "op.mirror" ? carried.Where(c => !Marks(values[Index("target")]).Any(m => m.IsSame(c))).ToList() : [];
+            if (operation.Id == "op.mirror" && turned.Count > 0)
+            {
+                result = result with { Warnings = [.. result.Warnings, BuiltIn.MirroredThreads(operation.DisplayName, turned)] };
+            }
+
+            if (scaling is { } factor && carried.Count > 0)
+            {
+                var named = carried.GroupBy(t => (t.Node, t.Size)).Select(g => $"{(g.Count() == 1 ? "the" : $"{g.Count()}")} thread{(g.Count() == 1 ? "" : "s")} of {g.Key.Node}, now {g.Key.Size}").ToList();
+                result = result with
+                {
+                    Warnings = [.. result.Warnings, new Notice(BuiltIn.ScaleThread, $"Scaling makes {string.Join("; ", named)}: its diameter and its pitch both change, so it fits no standard screw or nut.")
+                    {
+                        Try = "Scale the part before its threads are cut, then cut them at the size meant; or, if a thread of this size is meant, keep it.",
+                    }],
+                };
+            }
+
+            return Kept(result);
+
+            int Index(string name) => Array.FindIndex(operation.Parameters.ToArray(), q => q.Name == name);
+
+            static ThreadMark Scaled(ThreadMark m, double? factor) =>
+                factor is { } f ? m with { Size = $"{m.Size} scaled by {NumberValue.Format(f)}" } : m;
+
+            static RigidTransform? Safely(Func<RigidTransform?> transform)
+            {
+                try
+                {
+                    return transform();
+                }
+                catch (Exception e) when (KerfFaults.Catches(e, asWas: e is KeyNotFoundException or InvalidCastException or ArgumentException, out var threw))
+                {
+                    // An input it can't be read from, or one Kerf refuses as a transform (a plane of no normal), carries no
+                    // threads; a bug in Kerf is said as Kerf's (C10).
+                    KerfFaults.Caught(e, threw, "the transform that carries the threads of its shape");
+                    return null;
+                }
+            }
+
+            // A Mirror's reflection whatever its Result: its own declared transform, asked as for a new solid.
+            static RigidTransform? Reflection(Operation mirror, Inputs given) =>
+                mirror.Rigid is var (_, of)
+                    ? Safely(() => of(new Inputs(given.All.Where(kv => kv.Key != "result").Append(new("result", new ChoiceValue("new")))
+                        .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal))))
+                    : null;
+
+            // A chosen edge that is a threaded hole's mouth: a circle a hair over the thread's major radius, on its axis.
+            static ThreadMark? Mouth(Value[] given)
+            {
+                foreach (var chosen in given.OfType<EdgesValue>())
+                {
+                    if (chosen.Of is not Part of || !ThreadsOf.TryGetValue(of, out var held))
+                    {
+                        continue;
+                    }
+
+                    foreach (var edge in chosen.Edges.Where(e => e.GeometryKind == Kerf.Modeling.GeometryKind.Circle))
+                    {
+                        if (edge.Radius is not { } r || edge.ArcCenter is not { } c)
+                        {
+                            continue;
+                        }
+
+                        foreach (var mark in held.Where(m => m.Place.Inside && Math.Abs(r - (m.Place.Major + Operations.Threads.Hair)) < 1e-4))
+                        {
+                            var (o, z) = (mark.Place.Origin, mark.Place.Axis);
+                            var d = (c.X - o.X, c.Y - o.Y, c.Z - o.Z);
+                            var along = d.Item1 * z.X + d.Item2 * z.Y + d.Item3 * z.Z;
+                            var off = Math.Sqrt(Math.Pow(d.Item1 - along * z.X, 2) + Math.Pow(d.Item2 - along * z.Y, 2) + Math.Pow(d.Item3 - along * z.Z, 2));
+                            if (off < 1e-4)
+                            {
+                                return mark;
+                            }
+                        }
+                    }
+                }
+
+                return null;
+            }
+
+            static IEnumerable<ThreadMark> Marks(Value? given) => given switch
+            {
+                PartValue p => p.Threads,
+                ListValue list => list.Items.SelectMany(Marks),
+                // A selection of a solid's edges or faces (a Fillet's, a Chamfer's, a Shell's openings, a Draft's faces): the
+                // solid's threads, as the operation reshapes that solid.
+                SelectionValue { Of: Part of } => ThreadsOf.TryGetValue(of, out var held) ? held : [],
+                GroupValue { Shape: { } shape } => Marks(shape),
+                _ => [],
+            };
+        }
+
+        private ErrorValue MissingRow(Parameter parameter, TableKind table, string key) =>
+            new(BuiltIn.NoRow, graph.Table(table) is null
+                ? $"{parameter.DisplayName} is {key}, and this document has no {table.Name}."
+                : $"{parameter.DisplayName} is {key}, which isn't a row of this document's {table.Name}.")
+            {
+                // What works: choosing the same size again changes nothing and copies nothing, so it isn't offered.
+                Try = TableLibrary.Swarf.Row(table, key) is not null
+                    ? $"Add {key} from Swarf's table: the button under the error in the inspector does it (an assistant: the table tool, given the size " +
+                      $"{key} alone). Or choose a size the document has."
+                    : $"Add a row for {key} to the document's {table.Name} (an assistant: the table tool, given the size {key}, every figure and where " +
+                      "they come from), or choose a size the document has.",
+            };
 
         // An argument's value, and how to name it if it failed ("" for an inline call, whose own error is shown). `path`
         // is the way to the argument through the node's arguments, by which a selector written there is known.
@@ -815,6 +2017,11 @@ public sealed class Evaluator
                     return (Select(selector, scope, index, path), "");
                 case Missing gone:
                     return (Task.FromResult<Value>(MissingInput(parameter, gone)), "");
+                case SketchFrame { IsAxis: true } axis:
+                    // A sketch's own axis where no sketch is taken to have one of (the check refuses it in a file; this is
+                    // for a graph made some other way): said, never resolved to some other axis (D10).
+                    return (Fail("swarf.sketch-axis", $"{parameter.DisplayName} is {axis.Words}, and only an axis of an operation that takes a sketch " +
+                                                      "(a Revolve's) can be one of a sketch's own.", $"Choose another {parameter.DisplayName} in the inspector."), "");
                 case SketchFrame:
                     // A sketch's origin is held to by its constraints in the solve, never worked out as a value (D11).
                     return (Fail("swarf.sketch-origin", $"{parameter.DisplayName} takes a value, and the sketch's origin is a point its constraints hold things to, not a value."), "");
@@ -897,13 +2104,27 @@ public sealed class Evaluator
                     return value;
                 }
 
+                // A path into a node that is off is lost, as a delete loses it (HandingOn): what it hands on is its base's
+                // shape, which hasn't the off node's own parts. Through a group to a node whole, the steps reach that
+                // node's own value, which is handed on where it is taken.
+                if (value is OffValue off)
+                {
+                    return new OffValue(off.Root, null);
+                }
+
                 switch (step, value)
                 {
                     case (NameStep p, GroupValue o):
                         if (!o.Named.TryGetValue(p.Name, out var next))
                         {
                             var has = o.Named.Count == 0 ? "none" : string.Join(", ", o.Named.Keys.Order(StringComparer.Ordinal));
-                            return new ErrorValue("swarf.no-property", $"There is nothing named \"{p.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.");
+                            // A node inside renamed since (a path names it by its name): either way back works.
+                            return new ErrorValue("swarf.no-property", $"There is nothing named \"{p.Name}\"{(at.Length > 0 ? $" in {at}" : "")}; it has {has}.")
+                            {
+                                Try = o.Named.Count == 0
+                                    ? $"Give the input a shape that has a node named \"{p.Name}\", or choose another."
+                                    : $"If one of them was \"{p.Name}\" and was renamed, rename it back to \"{p.Name}\"; or choose the input again, by the name it has now.",
+                            };
                         }
 
                         value = next;
@@ -930,7 +2151,7 @@ public sealed class Evaluator
         }
 
         private async Task<Value> Inline(Call call, Scope scope, int index, string path) =>
-            (await Operation(call.Operation, call.Version, call.Arguments, scope, index, path).ConfigureAwait(false)).Value;
+            (await Operation(call.Operation, call.Version, call.Arguments, scope, index, path, HandingOn.HandsInto(call)).ConfigureAwait(false)).Value;
 
         /// <summary>
         /// What a selector gives (C14; D4 of docs/format-4.md): the edges or faces its rule selects of its shape, as a
@@ -942,12 +2163,10 @@ public sealed class Evaluator
         private async Task<Value> Select(Selector selector, Scope scope, int index, string path)
         {
             var value = await WorkedOut(selector, scope, index, path).ConfigureAwait(false);
-            // Said where it is written, for what the graph shows (not inside a function being called): what the
-            // selector is owed, what Remember stores and what the app shows all come from this, and nowhere else.
-            if (scope.Reported)
-            {
-                OnSelection?.Invoke(new SelectorResult(new SelectorPlace(scope.Nodes[index].Id, path), value));
-            }
+            // Said where it is written, for every instance reached (C14: each pass and each call has its own), and whether it
+            // is what the maker sees there: what the selector is owed, what Remember stores and what the app shows all come
+            // from this, and nowhere else.
+            OnSelection?.Invoke(new SelectorResult(new SelectorPlace(scope.Nodes[index].Id, path, scope.Way), value) { Shown = scope.Shows });
 
             return value;
         }
@@ -955,7 +2174,17 @@ public sealed class Evaluator
         private async Task<Value> WorkedOut(Selector selector, Scope scope, int index, string path)
         {
             var (pending, source) = Resolve(selector.Of, SelectorShape, scope, index, path);
-            var shape = await pending.ConfigureAwait(false);
+            // Its shape off: handed what a delete would hand it, or off itself, and so is its node.
+            var shape = Handed(await pending.ConfigureAwait(false), SelectorShape);
+            // A warning raised to travel that the shape carries goes on with what is selected of it, and so with the node the
+            // selector is written in: a Fillet's or a Chamfer's shape reaches it only through its selection, and was lost there
+            // (a grave warning or a model edge's, above a fillet, said nothing below it).
+            var carried = Travelling(shape).Distinct().ToList();
+            if (shape is OffValue lost)
+            {
+                return new OffValue(lost.Root, null);
+            }
+
             if (shape is ErrorValue failed)
             {
                 return source == "" ? failed : ErrorValue.NotRun(source, failed);
@@ -984,7 +2213,7 @@ public sealed class Evaluator
 
             if (selector.Steps is not { } steps)
             {
-                return BuiltIn.Unchosen(model, selector.Selects);
+                return Carrying(BuiltIn.Unchosen(model, selector.Selects), carried);
             }
 
             // What a step takes from elsewhere (which group, from a number node or a loop's pass; an axis from a node; an
@@ -993,6 +2222,46 @@ public sealed class Evaluator
             // known by its own place, within this one's (SelectorPlace: "edges/steps/0/faces"), so it is owed, paid and
             // remembered as any selector is. The rule is then applied with everything written in, and cached by that.
             var inner = new List<Notice>();
+            // A made-by step names a node for what its operation made (F14). Each is judged here, by the one judge
+            // (SwarfSteps.Problem), against the node's own result as it was given (its warnings too), before anything is
+            // cached: whether the node can be named, and whether it is this selector's shape, are never part of what a
+            // cached selection shares with another selector. The step is told the node's name for what it says itself.
+            var makers = new Dictionary<Argument, (string Name, string? Inside)>(ReferenceEqualityComparer.Instance);
+            if (steps.Steps.Any(step => step is MadeByStep))
+            {
+                var named = new List<SelectorStep>();
+                foreach (var step in steps.Steps)
+                {
+                    if (step is MadeByStep { Node: Missing gone })
+                    {
+                        // Said as the step says it (Selectors.Describe), whichever way the node went.
+                        return new ErrorValue(MissingInputCode, $"These {what} are those made by {gone.Was}, which {gone.Gone}.")
+                        {
+                            Try = gone.Gone == Missing.WasDeleted ? $"Choose another rule for the {what}, or undo the delete." : $"Choose another rule for the {what}.",
+                        };
+                    }
+
+                    // The maker in whatever form the selector's shape may take (F14): a node, a path into a group to one
+                    // (judged by the node it reaches), or a function's input (judged by the shape given).
+                    if (step is MadeByStep made && made.Node is NodeReference or PathReference or Input)
+                    {
+                        var node = SwarfSteps.Reached(made.Node, id => Find(scope, id));
+                        var operation = node is null ? null : evaluator._registry.Find(node.Operation);
+                        var name = SwarfSteps.Called(made.Node, id => Find(scope, id)) ?? $"the {operation?.DisplayName ?? "node"}";
+                        var inside = node is null ? null
+                            : operation is null ? "a call of a function" : Flow.HasBlocks(operation) && operation.Id != Flow.Sketch ? Article(operation.DisplayName) : null;
+                        var stepNamed = made with { Name = name };
+                        makers[stepNamed.Node] = (name, inside);
+                        named.Add(stepNamed);
+                        continue;
+                    }
+
+                    named.Add(step);
+                }
+
+                steps = SelectorSteps.Of(named);
+            }
+
             if (!steps.IsWrittenIn)
             {
                 var taken = new Dictionary<Argument, (Task<Value> Value, string Source, Parameter Parameter)>(ReferenceEqualityComparer.Instance);
@@ -1012,7 +2281,13 @@ public sealed class Evaluator
                 var values = new Dictionary<Argument, Value>(ReferenceEqualityComparer.Instance);
                 foreach (var (argument, (value, from, parameter)) in taken)
                 {
-                    var given = await value.ConfigureAwait(false);
+                    // A made-by step's maker off is lost, never handed on: its base didn't make what it made (D2's delete).
+                    var given = makers.ContainsKey(argument) ? await value.ConfigureAwait(false) : Handed(await value.ConfigureAwait(false), parameter);
+                    if (given is OffValue lostStep)
+                    {
+                        return new OffValue(lostStep.Root, null);
+                    }
+
                     if (given is ErrorValue notGiven)
                     {
                         return from == "" ? notGiven : ErrorValue.NotRun(from, notGiven);
@@ -1047,7 +2322,17 @@ public sealed class Evaluator
                     // the node it is written in, or nobody would see it (C14).
                     if (given is SelectionValue && given.Warnings.Count > 0)
                     {
-                        inner.AddRange(given.Warnings.Select(w => w with { Message = $"Its faces: {w.Message}" }));
+                        inner.AddRange(given.Warnings.Select(w => w.RaisedAt is null ? w.After("Its faces") : w).Where(w => !inner.Contains(w)));
+                    }
+
+                    if (makers.TryGetValue(argument, out var maker))
+                    {
+                        var shapeName = SwarfSteps.Called(selector.Of, id => Find(scope, id));
+                        var here = scope.Nodes[index].Name;
+                        if (SwarfSteps.Problem(given, selector.Selects, maker.Name, model, shapeName, here, maker.Inside) is { } refused)
+                        {
+                            return BuiltIn.Refused(refused);
+                        }
                     }
 
                     values[argument] = given with { Warnings = [] };
@@ -1058,76 +2343,188 @@ public sealed class Evaluator
 
             var key = new CacheKey(selector.Selects == Selects.Edges ? "selector: edges" : "selector: faces", 1, [shape, steps]);
             var (selection, _) = await evaluator.Compute(key, $"The selector of {what}", () => BuiltIn.Select(model, selector.Selects, steps), Number, token).ConfigureAwait(false);
-            var remembered = Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path));
-            return inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] };
+            var remembered = Off(Checked(selection, selector, scope, new SelectorPlace(scope.Nodes[index].Id, path)), scope.Nodes[index].Id);
+            return Carrying(inner.Count == 0 || remembered is ErrorValue ? remembered : remembered with { Warnings = [.. remembered.Warnings, .. inner] }, carried);
+        }
+
+        // A selection with the warnings raised to travel that its shape carries, each once; an error or an off value is said
+        // as it is, carrying nothing.
+        private static Value Carrying(Value selection, List<Notice> carried) =>
+            selection is ErrorValue or OffValue || carried.All(selection.Warnings.Contains) ? selection
+                : selection with { Warnings = [.. selection.Warnings, .. carried.Where(w => !selection.Warnings.Contains(w))] };
+
+        /// <summary>
+        /// A selection whose shape may come through a suppressed step (D2, "Suppress"), with what it says of remembering
+        /// told so: what it selects now is of the model without that step, so remembering it now would remember that, and
+        /// switching the step back on would then warn, or pick something else. Said where a maker would accept it.
+        /// </summary>
+        private Value Off(Value selection, NodeId node)
+        {
+            if (HandingOn.SuppressedAbove(graph, node) is not { } root ||
+                !selection.Warnings.Any(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered))
+            {
+                return selection;
+            }
+
+            var name = graph.Find(root)?.Node is { } r ? r.Name ?? $"a {HandingOn.OperationOf(graph, evaluator._registry, r.Operation)?.DisplayName ?? "node"} with no name" : "a step";
+            return selection with
+            {
+                Warnings = [.. selection.Warnings.Select(w => w.Code is BuiltIn.SelectionChanged or BuiltIn.NotRemembered
+                    ? w with { Try = $"A step above, {name}, is suppressed: this is what it selects of the model without it. Switch {name} back on before remembering, or what is remembered is the model without it." }
+                    : w)],
+            };
         }
 
         /// <summary>
-        /// A selection checked against what its selector remembers (D6). In a loop's body the selection says which pass it
-        /// is of, and the selector is checked at the pass it was remembered at: a pass before that is checked in its own
-        /// right (it is the last the loop reaches, if the loop now runs fewer), that pass is checked, and every pass
-        /// after it says what that pass said, so the last pass, the one shown, does. One more pass is the commonest edit
-        /// a loop has, and compared with the old last pass, the new last pass's selection would warn by construction.
-        /// What is said names the pass. Anywhere else, the selection is checked as it is.
+        /// A selection checked against what its selector remembers (D6) for this instance (C14, the owner's decision of 3
+        /// December 2026): outside every loop and function body, its <c>expect</c>; inside one, its case for this way, so
+        /// each pass and each call is checked against what it gave itself, and a loop given more passes or fewer warns of
+        /// nothing that hasn't changed. An instance with nothing remembered is owed it, as an unset <c>expect</c> is. One
+        /// remembered as its instance was made and not yet looked at says so beside it, never in place of a change. One
+        /// beyond the most a selector keeps (<see cref="CaseMap.Most"/>) can't be checked, and says so: that travels.
         /// </summary>
         private Value Checked(Value selection, Selector selector, Scope scope, SelectorPlace place)
         {
-            var loop = InLoop(scope);
-            if (loop is { } passing && selection is SelectionValue { Now: { } now } chosen)
-            {
-                selection = chosen with { Now = now with { Pass = passing.Pass } };
-            }
-
-            if (loop is not { } at || selector.Expect is not { Pass: { } remembered } expect)
+            if (scope.Way is not { } way)
             {
                 return BuiltIn.Remembered(selection, selector.Expect, selector.Selects);
             }
 
-            var key = (at.Around, at.Loop, place);
-            if (at.Pass > remembered && _saidAtPass.TryGetValue(key, out var said))
+            var entry = selector.Cases[way];
+            // Full, and this instance after every one kept: beyond the most kept, so never paid, and said (it travels). One
+            // before the last kept is paid in its place (the lowest ways are kept, whatever the history), so is owed.
+            if (entry is null && selector.Steps is not null && selector.Cases.Count >= CaseMap.Most && selection is SelectionValue &&
+                CaseMap.WayOrder.Instance.Compare(way, selector.Cases.Last) > 0)
             {
-                // Its marks are of that pass's shape, not the one shown: the words alone are carried.
-                return said.Count == 0 || selection is ErrorValue ? selection : selection with { Warnings = [.. selection.Warnings, .. said.Select(w => w with { Where = [] })] };
-            }
-
-            var which = at.Pass == remembered ? $"In pass {remembered + 1}, where it was remembered, "
-                : at.Pass < remembered ? $"In pass {at.Pass + 1}, the last the loop runs (it was remembered in pass {remembered + 1}), "
-                : $"In pass {at.Pass + 1} (pass {remembered + 1}, where it was remembered, wasn't worked out), ";
-            var value = BuiltIn.Remembered(selection, expect, selector.Selects);
-            if (value is not ErrorValue && value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
-            {
-                value = value with
+                return selection with
                 {
-                    Warnings = [.. value.Warnings.Select(w => w.Code == BuiltIn.SelectionChanged ? w with { Message = which + char.ToLowerInvariant(w.Message[0]) + w.Message[1..] } : w)],
+                    Warnings =
+                    [
+                        .. selection.Warnings,
+                        new Notice(BuiltIn.CasesFull, Selection.Instance.CasesFullWords(Ways.Named(graph, way)))
+                        {
+                            Try = "Fewer passes or calls bring it within what is kept; or put the work in a function called fewer times.",
+                        },
+                    ],
                 };
             }
 
-            if (at.Pass == remembered)
+            var value = BuiltIn.Remembered(selection, entry?.Expect, selector.Selects);
+            if (entry is { AsMade: true } && value is SelectionValue { Now: { } } && !value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged))
             {
-                _saidAtPass[key] = [.. value.Warnings.Where(w => w.Code == BuiltIn.SelectionChanged)];
+                NotChecked(way);
+                value = value with
+                {
+                    Warnings =
+                    [
+                        .. value.Warnings,
+                        new Notice(BuiltIn.SelectionNotChecked,
+                            $"Not checked yet: this selector remembers what it selected when {Made(way)} was made ({entry.Expect.Count} " +
+                            $"{(selector.Selects == Selects.Edges ? entry.Expect.Count == 1 ? "edge" : "edges" : entry.Expect.Count == 1 ? "face" : "faces")}). " +
+                            "Check it, and choose Remember this selection.")
+                        {
+                            Note = true, Way = way,
+                        },
+                    ],
+                };
+            }
+            else if (entry is { AsMade: true })
+            {
+                NotChecked(way);
             }
 
             return value;
         }
 
-        // The innermost loop round a block, and which pass of it this is; null outside any loop.
-        private static (Scope Around, NodeId Loop, int Pass)? InLoop(Scope scope)
+        // The instance a way ends at, in words: the call's name, or the loop's pass.
+        private string Made(string way) =>
+            Ways.Segments(way)[^1] is var last && Ways.AsPass(last) is { } p
+                ? $"pass {p.Pass + 1} of {graph.Find(p.Loop)?.Node.Name ?? Apart.Label(graph, p.Loop)}"
+                : graph.Find(new NodeId(last))?.Node is { } call ? call.Name ?? Apart.Label(graph, call.Id) : "it";
+
+        // The instances whose selections were remembered as they were made and not yet looked at: by every call and loop
+        // they are under (a way up to a call, or up to a loop without its pass), so what a call's or a loop's own node says,
+        // folded (C14), is a look-up, never a scan.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Collections.Concurrent.ConcurrentDictionary<string, byte>> _notChecked =
+            new(StringComparer.Ordinal);
+
+        private void NotChecked(string way)
+        {
+            var segments = Ways.Segments(way);
+            for (var i = 0; i < segments.Length; i++)
+            {
+                var upTo = string.Join('/', segments[..i]);
+                var head = Ways.AsPass(segments[i]) is { } p ? p.Loop.Value : segments[i];
+                _notChecked.GetOrAdd(upTo.Length == 0 ? head : $"{upTo}/{head}", _ => new(StringComparer.Ordinal)).TryAdd(way, 0);
+                if (Ways.AsPass(segments[i]) is null)
+                {
+                    continue;
+                }
+
+                _notChecked.GetOrAdd(upTo.Length == 0 ? segments[i] : $"{upTo}/{segments[i]}", _ => new(StringComparer.Ordinal)).TryAdd(way, 0);
+            }
+        }
+
+        /// <summary>The instances under a call's way, or a loop's (its way without its pass), not checked yet, in way order.</summary>
+        public IReadOnlyList<string> NotCheckedUnder(string way) =>
+            _notChecked.TryGetValue(way, out var under) ? [.. under.Keys.Order(CaseMap.WayOrder.Instance)] : [];
+
+        // A node by its id, as a reference from this scope would reach it: in this block or an enclosing one. Null if
+        // there is none (the reference's own error says why).
+        private static Node? Find(Scope scope, NodeId id)
         {
             for (var s = scope; s is not null; s = s.Parent)
             {
-                if (s.Loop is { } loop)
+                foreach (var node in s.Nodes)
                 {
-                    return (s.Parent!, loop, s.Pass);
+                    if (node.Id == id)
+                    {
+                        return node;
+                    }
                 }
             }
 
             return null;
         }
 
+        private static string Article(string name) => (name.Length > 0 && "AEIOU".Contains(name[0], StringComparison.Ordinal) ? "an " : "a ") + name;
+
         // The shape a selector selects of, as an input: named in the errors of a reference that can't be followed.
         private static readonly Parameter SelectorShape = new("of", "The selector's shape", ValueKind.Part) { AlsoAccepts = [ValueKind.Sketch] };
 
+        // An unnamed step of a function's body, named by what it is until its call names the function.
+        private const string InBody = "\u0001";
+
         private static string Describe(Node node, int index) => node.Name is { } name ? $"\"{name}\"" : $"node {index + 1}";
+
+        // A mesh, or a list's meshes, told the node it came from (MeshValue.TakenFrom, never part of what it is, so the
+        // cache still knows it by its triangles alone).
+        private static Value Tagged(Value given, string source)
+        {
+            var node = source.Length == 0 ? null : source;
+            return given switch
+            {
+                MeshValue mesh => mesh with { TakenFrom = node },
+                ListValue list when list.Items.Any(v => v is MeshValue) =>
+                    list with { Items = SchematiqList.Create(list.Items.Select(v => v is MeshValue m ? m with { TakenFrom = node } : v).ToArray()) },
+                _ => given,
+            };
+        }
+
+        // Where a node is among the nodes of the block being run; null where it is in another (places compare only within
+        // one block).
+        private static int? Position(Scope scope, NodeId id)
+        {
+            for (var n = 0; n < scope.Nodes.Count; n++)
+            {
+                if (scope.Nodes[n].Id == id)
+                {
+                    return n;
+                }
+            }
+
+            return null;
+        }
 
         /// <summary>The error of an input whose source was deleted (D2 of docs/format-4.md): what it needs and what
         /// went, with what it was as the thing to go by. Never the parameter's default.</summary>
@@ -1160,21 +2557,169 @@ public sealed class Evaluator
     {
         var inputs = new Inputs(operation.Parameters.Select((p, i) => (p.Name, Value: values[i])).Where(x => x.Value is not null)
                                                .ToDictionary(x => x.Name, x => x.Value));
-        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => BuiltIn.WithVolume(operation, operation.Evaluate(inputs)), run, token,
+        return Compute(new CacheKey(operation.Id, operation.Version, values), operation.DisplayName, () => Warmed(BuiltIn.WithVolume(operation, WithMeshes(operation, inputs))), run, token,
             value => Explain.Value(operation.Id, operation.DisplayName, inputs, value));
+    }
+
+    /// <summary>
+    /// The operation's work with each mesh given where it takes one as a solid made that solid first (C28; <see
+    /// cref="Parameter.MeshAsSolid"/>), each mesh in a list too, in the node's own work: under its cancellation, inside its
+    /// protection, so a stop or a fault lands on this node. A mesh that bounds no solid is the node's error, naming the
+    /// mesh, its node and its file; what Kerf turned round is said on the node's result.
+    /// </summary>
+    private static Value WithMeshes(Operation operation, Inputs inputs)
+    {
+        if (!operation.Parameters.Any(q => q.MeshAsSolid) || !inputs.All.Any(kv => kv.Value is MeshValue || kv.Value is ListValue l && l.Items.Any(v => v is MeshValue)))
+        {
+            return operation.Evaluate(inputs);
+        }
+
+        var given = new Dictionary<string, Value>(StringComparer.Ordinal);
+        var said = new List<Notice>();
+        foreach (var (name, value) in inputs.All)
+        {
+            given[name] = value;
+            if (operation.Parameter(name) is not { MeshAsSolid: true })
+            {
+                continue;
+            }
+
+            if (value is MeshValue mesh)
+            {
+                var solid = Imports.MeshTaken.Of(mesh, MeshNodeMark(name), operation.DisplayName);
+                if (solid is ErrorValue error)
+                {
+                    return error with { Input = name };
+                }
+
+                said.AddRange(solid.Warnings.Where(w => !said.Contains(w)));
+                given[name] = solid;
+            }
+            else if (value is ListValue list && list.Items.Any(v => v is MeshValue))
+            {
+                var items = new List<Value>(list.Items.Count);
+                for (var n = 0; n < list.Items.Count; n++)
+                {
+                    if (list.Items[n] is not MeshValue item)
+                    {
+                        items.Add(list.Items[n]);
+                        continue;
+                    }
+
+                    var at = $"item {n} of {MeshNodeMark(name)} (numbered from 0)";
+                    var solid = Imports.MeshTaken.Of(item, at, operation.DisplayName);
+                    if (solid is ErrorValue error)
+                    {
+                        return error with { Input = name };
+                    }
+
+                    said.AddRange(solid.Warnings.Where(w => !said.Contains(w)));
+                    items.Add(solid);
+                }
+
+                given[name] = list with { Items = SchematiqList.Create(items.ToArray()) };
+            }
+        }
+
+        var made = operation.Evaluate(new Inputs(given));
+        return made is ErrorValue || said.Count == 0 ? made : made with { Warnings = [.. said, .. made.Warnings.Where(w => !said.Contains(w))] };
+    }
+
+    /// <summary>
+    /// Where the words of a mesh taken as a solid name its node: a mark for the input (never the node's name), as what is
+    /// worked out is cached by the mesh's triangles, which a rename or a second import of the same file leaves the same,
+    /// so a name read in the work would be another node's or an old one (the review of 4 December 2026). The node's name
+    /// is put in after, outside the cache (<see cref="MeshNodesNamed"/>).
+    /// </summary>
+    internal static string MeshNodeMark(string input) => $"\u0001{input}\u0002";
+
+    /// <summary>The node each mesh taken as a solid came from, put into the words where its mark is (<see cref="MeshNodeMark"/>):
+    /// its name, or where it has none (an inline call's), the words without it.</summary>
+    internal static Value MeshNodesNamed(Operation operation, Value?[] values, Value value)
+    {
+        string Named(string text)
+        {
+            if (!text.Contains('\u0001', StringComparison.Ordinal))
+            {
+                return text;
+            }
+
+            for (var p = 0; p < values.Length; p++)
+            {
+                var mark = MeshNodeMark(operation.Parameters[p].Name);
+                if (!text.Contains(mark, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var node = values[p] switch
+                {
+                    MeshValue mesh => mesh.TakenFrom,
+                    ListValue list => list.Items.OfType<MeshValue>().Select(m => m.TakenFrom).FirstOrDefault(),
+                    _ => null,
+                };
+                text = node is null
+                    ? text.Replace($" of {mark}", "", StringComparison.Ordinal).Replace($" {mark}", "", StringComparison.Ordinal).Replace(mark, "", StringComparison.Ordinal)
+                    : text.Replace(mark, node, StringComparison.Ordinal);
+            }
+
+            return text;
+        }
+
+        Notice Said(Notice w) => w.Message.Contains('\u0001', StringComparison.Ordinal) || w.Detail?.Contains('\u0001', StringComparison.Ordinal) == true
+            ? w with { Message = Named(w.Message), Detail = w.Detail is null ? null : Named(w.Detail) }
+            : w;
+
+        if (!operation.Parameters.Any(q => q.MeshAsSolid))
+        {
+            return value;
+        }
+
+        var said = value.Warnings.Any(w => w.Message.Contains('\u0001', StringComparison.Ordinal)) ? value with { Warnings = [.. value.Warnings.Select(Said)] } : value;
+        return said is ErrorValue error && error.Message.Contains('\u0001', StringComparison.Ordinal)
+            ? error with { Message = Named(error.Message), Try = error.Try is null ? null : Named(error.Try), Detail = error.Detail is null ? null : Named(error.Detail) }
+            : said;
+    }
+
+    // A solid with a face on an offset surface has its volume measured finely here, off the app's thread, waiting under the
+    // node's cancellation (in force as its work runs), before its result is given, so the app finds it measured and never
+    // measures it itself (Volumes).
+    private static Value Warmed(Value value)
+    {
+        if (value is PartValue part)
+        {
+            Volumes.Warm(part.Part);
+        }
+
+        return value;
     }
 
     // Serves a result from the cache, joins a computation in progress, or starts one: an operation's, or a selector's
     // selection, which is cached by its shape and its rule as an operation is by its inputs.
     private async Task<(Value Value, bool FromCache)> Compute(CacheKey key, string what, Func<Value> work, long run, CancellationToken token,
-                                                              Func<Value, Value>? explain = null)
+                                                              Func<Value, Value>? explain = null, bool own = false)
     {
+        if (!Caches)
+        {
+            // For tests: nothing kept, nothing shared, every time worked out.
+            var worked = await _schedule(() =>
+            {
+                Interlocked.Increment(ref _computations);
+                using (Cancellation.Use(token))
+                {
+                    return Safely(what, work, explain, own);
+                }
+            }, token).ConfigureAwait(false);
+            return (worked, false);
+        }
+
         Computation computation;
         lock (_lock)
         {
             if (_cache.TryGetValue(key, out var cached))
             {
                 _cache[key] = (cached.Value, Math.Max(cached.Used, run));
+                _hits++;
                 return (cached.Value, true);
             }
 
@@ -1188,7 +2733,7 @@ public sealed class Evaluator
             {
                 computation = new Computation();
                 _running[key] = computation;
-                computation.Task = Start(what, work, explain, key, computation, run);
+                computation.Task = Start(what, work, explain, key, computation, run, own);
             }
         }
 
@@ -1249,7 +2794,7 @@ public sealed class Evaluator
         }
     }
 
-    private async Task<Value> Start(string what, Func<Value> work, Func<Value, Value>? explain, CacheKey key, Computation computation, long run)
+    private async Task<Value> Start(string what, Func<Value> work, Func<Value, Value>? explain, CacheKey key, Computation computation, long run, bool own)
     {
         try
         {
@@ -1258,7 +2803,7 @@ public sealed class Evaluator
                 Interlocked.Increment(ref _computations);
                 using (Cancellation.Use(computation.Token))
                 {
-                    return Safely(what, work, explain);
+                    return Safely(what, work, explain, own);
                 }
             }, computation.Token).ConfigureAwait(false);
             lock (_lock)
@@ -1281,12 +2826,19 @@ public sealed class Evaluator
     }
 
     // An operation's result, with any failure as an error value rather than an exception (C10), and Kerf's codes said
-    // for the operation by Explain (D17): Kerf's words are the detail, never the message. Cancellation passes.
-    private static Value Safely(string what, Func<Value> work, Func<Value, Value>? explain)
+    // for the operation by Explain (D17): Kerf's words are the detail, never the message. Cancellation passes. Swarf's own
+    // work (a sketch's solve) is run as it always was: outside Kerf's warning scope (it says its own, from the solution),
+    // and a fault in it thrown, to reach the store's fault boundary (C23), never made an error value and cached.
+    private static Value Safely(string what, Func<Value> work, Func<Value, Value>? explain, bool own)
     {
-        // Kerf's warnings raised while it works are kept on what it gives, an error too (KerfWarnings), and said for the
-        // operation with the rest after the scope has closed, so describing its places adds nothing of Kerf's.
-        var value = KerfWarnings.Around(() =>
+        if (own)
+        {
+            return work();
+        }
+
+        // A node's own scope, setting aside one inherited from whoever started the computation (KerfWarnings.ForNode), so
+        // its warnings are its own, said once, and never said by a node that merely scheduled it.
+        var value = KerfWarnings.ForNode(() =>
         {
             try
             {
@@ -1296,21 +2848,92 @@ public sealed class Evaluator
             {
                 throw;
             }
-            catch (ModelingException e)
-            {
-                return ErrorValue.From(e.Diagnostics);
-            }
             catch (Exception e)
             {
-                return new ErrorValue("swarf.operation-failed", $"{what} failed in a way Swarf doesn't expect.")
-                {
-                    Detail = e.Message,
-                    Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
-                };
+                return Failure(e, what);
             }
         });
 
-        return explain is null ? value : explain(value);
+        return Bounded(explain is null ? value : explain(value));
+    }
+
+    /// <summary>
+    /// An operation's failure as its node's error (<see cref="Safely"/>'s catches, and a call evaluated in place inside an
+    /// argument's, <see cref="Operations.Literals"/>), cancellation apart: Kerf's own failure with its codes, a fault in Kerf
+    /// that ended a search of Swarf's, Swarf's own refusal, then Kerf's bug and Kerf's marked refusal thrown bare past
+    /// Kerf.Modeling, and anything else as a failure Swarf doesn't expect.
+    /// </summary>
+    internal static Value Failure(Exception e, string what)
+    {
+        switch (e)
+        {
+            case ModelingException m:
+                return ErrorValue.From(m.Diagnostics);
+            case KerfFaulted f:
+                // A fault in Kerf that ended a search or judgement of Swarf's (KerfFaults): said as Kerf's bug, never as a size.
+                return ErrorValue.Of(f);
+            case Refused r:
+                // Swarf's own refusal, from a check the exported code makes too (a point Kerf couldn't place inside or
+                // outside, Checks.Decided): the node's error in its own words, as the exported code throws it.
+                return ErrorValue.Of(r);
+        }
+
+        if (KerfFaults.Threw(e, asWas: true) == KerfThrew.Bug)
+        {
+            // A bug in Kerf thrown bare past Kerf.Modeling (a box read straight from the kernel): said as Kerf's, never as a
+            // fault Swarf doesn't expect. Marked by Kerf, or of a bug's kind (a null reference, a bad cast, an index, a
+            // division) thrown inside Kerf; only an argument exception Kerf doesn't mark is said below, as before: Kerf's
+            // upper layers refuse sizes with plain argument exceptions (KerfFaults.Threw).
+            return ErrorValue.Of(KerfFaults.Of(e, what, asked: true));
+        }
+
+        if (KerfFaults.Threw(e) == KerfThrew.Refusal && KerfMarks.Refusal(e))
+        {
+            // Kerf's refusal thrown bare, past Kerf.Modeling, and marked with its failure (from Kerf 0.10.0-offline.21 an
+            // approximation it wouldn't keep unwatched, geometry.conversion-inexact, among them): an error carrying
+            // Kerf's code, so Explain says it in Swarf's words. One Kerf doesn't mark carries no code worth saying
+            // (Kerf's diagnostic of it would call it a fault), so it is said below.
+            return ErrorValue.From(KerfMarks.DiagnosticOf(e));
+        }
+
+        return new ErrorValue(FaultCodes.OperationFailed, $"{what} failed in a way Swarf doesn't expect.")
+        {
+            Detail = e.Message,
+            Try = "This is likely a fault in Swarf or Kerf: please report it, with the file.",
+        };
+    }
+
+    // A part Kerf can't bound (a damaged face, C32) is said on its node's value, so every head that shows the node says it,
+    // whichever of its readers needs the box. Where Kerf says why (its measurement.box-fallback, from 0.10.0-offline.19,
+    // Swarf's request 66), its words are the detail, and any faces it names are where: the seam reads that warning as a
+    // result, so it reaches no scope by itself, and is said here, once, on the node whose part it is. The loose box is
+    // enough to tell (Kerf gives the whole space in both), and the seam keeps it for the part's other readers.
+    internal static Value Bounded(Value value)
+    {
+        if (value is not PartValue part || value.Warnings.Any(w => w.Code == Boxes.Code) || Boxes.Loose(part.Part) is not { IsKnown: false } loose)
+        {
+            return value;
+        }
+
+        return value with
+        {
+            Warnings =
+            [
+                .. value.Warnings,
+                new Notice(Boxes.Code, (loose.IsRefused ? loose.Words : Boxes.Words) + ".")
+                {
+                    Try = Boxes.TryThis, Detail = loose.Fallback?.Message, Where = loose.Fallback is { } said ? Place.Of(said.Shapes) : [],
+                },
+            ],
+        };
+    }
+
+    /// <summary>A sketch's solve as the cache keeps it (<see cref="Run"/>'s Solve): its result, its nodes' and the snapshot
+    /// it gives. Never a node's value.</summary>
+    private sealed record SolvedSketch(Sketching.SketchNodes.Solved Solved) : Value
+    {
+        public override ValueKind Kind => ValueKind.Sketch;
+        public override string Summary => "a sketch's solve";
     }
 
     /// <summary>A computation in progress, how many runs want it (read and written under the evaluator's lock), and
@@ -1336,7 +2959,7 @@ public sealed class Evaluator
 
         public bool Equals(CacheKey? other) =>
             other is not null && _hash == other._hash && operation == other.Operation && version == other.Version &&
-            values.SequenceEqual(other.Values);
+            values.Length == other.Values.Length && values.Zip(other.Values).All(p => Same(p.First, p.Second));
 
         public override bool Equals(object? obj) => Equals(obj as CacheKey);
         public override int GetHashCode() => _hash;
@@ -1344,6 +2967,29 @@ public sealed class Evaluator
         private string Operation => operation;
         private int Version => version;
         private object?[] Values => values;
+
+        // A key holds everything the work reads (C12), and warnings are read: two inputs are the same only if the work
+        // can't tell them apart. Equal values (shapes the same Kerf objects), saying the same warnings in the same order,
+        // each raised at the same node; a sketch on the same plane (what a Revolve checks its axis against) with the same
+        // named values; and a list's items and a group's values each so. Never looser than the values' own equality,
+        // which leaves warnings, planes and named values out. (An operation is given its inputs without their warnings,
+        // but for one it passes on: so for an operation it is that one's warnings that count; for a sketch's solve, its
+        // model edges' and its dimensions'.)
+        private static bool Same(object? a, object? b) => ReferenceEquals(a, b) || (a is Value x && b is Value y ? Alike(x, y) : Equals(a, b));
+
+        private static bool Alike(Value a, Value b) =>
+            ReferenceEquals(a, b) ||
+            a.Equals(b) &&
+            a.Warnings.Count == b.Warnings.Count && a.Warnings.Zip(b.Warnings).All(w => w.First.Equals(w.Second) && w.First.RaisedAt == w.Second.RaisedAt) &&
+            (a, b) switch
+            {
+                (SketchValue s, SketchValue t) => Equals(s.Frame, t.Frame) && s.Parts.Count == t.Parts.Count &&
+                                                  s.Parts.All(p => t.Parts.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),
+                (ListValue l, ListValue m) => l.Items.Zip(m.Items).All(p => Alike(p.First, p.Second)),
+                (GroupValue g, GroupValue h) => (g.Shape is null ? h.Shape is null : h.Shape is not null && Alike(g.Shape, h.Shape)) &&
+                                                g.Named.All(p => h.Named.TryGetValue(p.Key, out var v) && Alike(p.Value, v)),
+                _ => true,
+            };
 
         private static int Hash(string operation, int version, object?[] values)
         {

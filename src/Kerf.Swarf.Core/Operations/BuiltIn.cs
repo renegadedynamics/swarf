@@ -16,8 +16,8 @@ public static partial class BuiltIn
 {
     public static IReadOnlyList<Operation> All { get; } =
     [
-        Number(), YesOrNo(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
-        Extrude(), Shell(), Hole(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Sketches(), .. Program(), .. Expressions(), .. Flow.All(),
+        Number(), YesOrNo(), Choice(), Box(), Cylinder(), Sphere(), Cone(), Torus(), Wedge(), Move(), Rotate(), PlaceAgainstOperation(), Scale(), Join(), Cut(), Intersect(), Fillet(), Chamfer(),
+        Extrude(), Shell(), Hole(), Thread(), .. Shaping(), .. Patterns(), Edges(), Faces(), .. PlanesAndAxes(), .. Sketches(), .. ImportOperations(), .. Program(), .. Expressions(), .. Flow.All(),
     ];
 
     // Parameters, briefly.
@@ -106,6 +106,58 @@ public static partial class BuiltIn
         Export = e => e["value"],
     };
 
+    /// <summary>The Choice node's operation.</summary>
+    public const string ChoiceNode = "value.choice";
+
+    /// <summary>
+    /// A named choice (D15 of docs/format-4.md), as a Number node is a named number: one of a stated set of options, by
+    /// key, so that a parameter of the graph can drive any choice a node makes ("countersunk or plain", "M3 or M4"). A
+    /// node's choice given by reference to it must be one of that node's options, which the file checks; the value is
+    /// checked again where it arrives.
+    /// </summary>
+    private static Operation Choice() => new()
+    {
+        Id = ChoiceNode, DisplayName = "Choice", Category = "Values", Icon = "list", NameStem = "choice",
+        Documentation = "One of a set of options, such as M3 or M4, or plain or countersunk. Give it to a node's choice by name, and make it a " +
+                        "parameter of the graph, so one change sets every node that uses it.",
+        Parameters =
+        [
+            new Parameter("value", "Value", ValueKind.Choice)
+            {
+                Documentation = "Which option it holds, of the options it offers.",
+                Default = new ChoiceValue("yes") { Of = ["yes", "no"] },
+            },
+        ],
+        Output = ValueKind.Choice,
+        Chain = Chain.None,
+        // What it gives is the key alone: the options are the node's own, for checking what it drives.
+        Evaluate = i => i["value"] is ChoiceValue c ? new ChoiceValue(c.Choice) : i["value"],
+        Export = e => e.Literal("value") is ChoiceValue c ? Results.String(c.Choice) : e["value"],
+    };
+
+    /// <summary>Why a Choice node's options can't be its options, or null: at least one, each written, none twice, and the
+    /// one it holds among them.</summary>
+    public static string? ChoiceProblem(ChoiceValue value)
+    {
+        if (value.Of is not { Count: > 0 } of)
+        {
+            return "a Choice node needs at least one option (\"of\")";
+        }
+
+        // The one rule for keys, a row's and an option's alike (TableKind.KeyRule).
+        if (of.FirstOrDefault(k => Graphs.TableKind.KeyRule(k) is not null) is { } bad)
+        {
+            return $"the option \"{bad}\" can't be one: {Graphs.TableKind.KeyRule(bad)}";
+        }
+
+        if (of.GroupBy(k => k, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1) is { } twice)
+        {
+            return $"the option \"{twice.Key}\" is there twice";
+        }
+
+        return of.Contains(value.Choice, StringComparer.Ordinal) ? null : $"\"{value.Choice}\" isn't one of its options ({string.Join(", ", of)})";
+    }
+
 
     /// <summary>
     /// A Boolean that did nothing a maker would mean is right but worth a look (loud, not wrong): a cut that removed
@@ -123,39 +175,55 @@ public static partial class BuiltIn
             return result;
         }
 
-        static bool Same(double a, double b) => Math.Abs(a - b) <= 1e-9 * Math.Max(1, Math.Abs(b));
-
         // A Boolean that leaves nothing is an error, not an empty solid passed on (D13 of docs/format-4.md): a cut that
         // was silent was almost always a target that's the wrong solid, such as a pattern's copies cut from the solid
         // they copy (the guide's how-to pages found it, 16 November 2026), and an intersection of solids that don't
         // overlap gave an empty solid that every node below then failed on, far from the cause.
-        if (part.Solids().Count == 0 || Same(part.Volume, 0))
+        if (Booleans.IsEmpty(part))
         {
             return Empty(id, toolName, targetName, hint);
         }
 
-        var warning = id switch
-        {
-            "op.cut" when Same(part.Volume, target.Volume) =>
-                new Notice("swarf.cut-nothing", $"The {toolName} doesn't touch the {targetName}: nothing was cut."),
-            "op.join" when part.Solids().Count > Math.Max(target.Solids().Count, toolSolids) && part.Solids().Count > 1 =>
-                new Notice("swarf.join-apart", $"The {toolName} doesn't touch the {targetName}: the result is {part.Solids().Count} separate solids."),
-            // A cut or an intersection that leaves the target in pieces (F10's review: a default Cylinder cut from a
-            // default Box left 4 separate solids, without a word), as a join of solids that don't touch says so.
-            "op.cut" or "op.intersect" when part.Solids().Count > target.Solids().Count =>
-                new Notice(id == "op.cut" ? CutApart : IntersectApart,
-                    $"{(id == "op.cut" ? $"Cutting the {toolName} from" : $"Intersecting the {toolName} with")} the {targetName} leaves {part.Solids().Count} " +
-                    $"separate solids, where the {targetName} was {Solids(target.Solids().Count)}.")
-                {
-                    Try = $"If the {toolName} should make a hole or a notch, check its size and place: one that reaches right across the " +
-                          $"{targetName} divides it. If the pieces are meant, nothing is wrong.",
-                },
-            _ => null,
-        };
-        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning with { Try = warning.Try ?? hint }] };
+        // Each way a combining step can do nothing is said by its verb's code (the soak, 21 November 2026: a collar joined
+        // to a post grown round it added nothing, said nowhere), by the checks the exported code runs too (Booleans).
+        var warning = Booleans.Warning(id, target, toolSolids, part, toolName, targetName, hint) is { } found ? Said(found) : null;
+        return warning is null ? result : result with { Warnings = [.. result.Warnings, warning] };
     }
 
-    private static string Solids(int count) => count == 1 ? "one" : $"{count}";
+    /// <summary>A finding of the shared checks (Booleans), as the node's warning.</summary>
+    internal static Notice Said(Booleans.Finding found) => new(found.Code, found.Said) { Try = found.Try };
+
+    /// <summary>A finding of the shared checks (Booleans), as the node's error.</summary>
+    internal static ErrorValue Failed(Booleans.Finding found) => new(found.Code, found.Said) { Try = found.Try };
+
+    // One code, one meaning (the review of the family): *-nothing, a step, or an item or copy of it, that met the target
+    // and changed nothing (or an empty list); *-missed and join-apart, an item or copy that didn't meet the target.
+
+    /// <summary>The warning of a cut whose tool doesn't touch the target, so removes nothing; or of an empty list.</summary>
+    public const string CutNothing = "swarf.cut-nothing";
+
+    /// <summary>The warning of an item of a cut's list, or some of a pattern's count, that doesn't meet (what is left of)
+    /// the target, so cuts nothing.</summary>
+    public const string CutMissed = "swarf.cut-missed";
+
+    /// <summary>The warning of a join, an item of its list or some of a pattern's count, that adds nothing as it lies
+    /// wholly inside what it is joined to; or of an empty list.</summary>
+    public const string JoinNothing = "swarf.join-nothing";
+
+    /// <summary>The warning of copies of a pattern joined to its target that may add nothing: the join Kerf uses to tell
+    /// failed or gave a warning that leaves it in doubt, so it isn't said that they do (<see cref="JoinNothing"/>).</summary>
+    public const string JoinMayAddNothing = "swarf.join-unsure";
+
+    /// <summary>The warning of an intersection that changes nothing: its tool, or an item of its list, holds all of what
+    /// it is intersected with.</summary>
+    public const string IntersectNothing = "swarf.intersect-nothing";
+
+    /// <summary>The warning of some of a pattern's count that, intersected with the target, share nothing with it, so add
+    /// nothing to what is kept. (An item of a list that does so leaves nothing: <see cref="EmptyIntersection"/>.)</summary>
+    public const string IntersectMissed = "swarf.intersect-missed";
+
+    /// <summary>The warning of a join, an item of its list or some of a pattern's count, that doesn't touch the target.</summary>
+    public const string JoinApart = "swarf.join-apart";
 
     /// <summary>The warning of a cut that leaves the target in more pieces than it was.</summary>
     public const string CutApart = "swarf.cut-apart";
@@ -165,40 +233,59 @@ public static partial class BuiltIn
 
     /// <summary>The error of a Boolean, of solids or of sketches, whose result is empty: it says what didn't overlap, or
     /// what took everything away (D13).</summary>
-    private static ErrorValue Empty(string id, string toolName, string targetName, string hint) => id switch
-    {
-        "op.cut" => new ErrorValue(EmptyCut, $"Cutting the {toolName} from the {targetName} leaves nothing.") { Try = hint },
-        "op.intersect" => new ErrorValue(EmptyIntersection, $"The {targetName} and the {toolName} don't overlap, so intersecting them leaves nothing.")
-        {
-            Try = hint + " An intersection keeps only where the two overlap.",
-        },
-        _ => new ErrorValue("swarf.empty-join", $"Joining the {toolName} to the {targetName} leaves nothing: both are empty.") { Try = hint },
-    };
+    private static ErrorValue Empty(string id, string toolName, string targetName, string hint) => Failed(Booleans.Empty(id, toolName, targetName, hint));
 
     /// <summary>
     /// What an operation gave, unless it is a solid with no volume, which is an error (F10's review: a circle on XY
     /// revolved about Z gave a part of volume 0, shown as though it were one). Every operation's result passes here,
-    /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause.
+    /// so no flat or empty solid is passed on to fail, or worse to pass, far from its cause. Kerf's warnings in measuring
+    /// the figure are the node's where this measured it afresh (<see cref="Volumes.Usual"/>), and the refusal's where the
+    /// figure refuses it; a figure kept already (a Move's, of a shell measured before it) passes saying nothing, so a shell's
+    /// warning isn't said again by every Move after it.
     /// </summary>
-    public static Value WithVolume(Operation operation, Value value) =>
-        value is PartValue { Part: var part } && (part.Solids().Count == 0 || part.Volume < 1e-9)
-            ? new ErrorValue(NoVolume, $"{operation.DisplayName} made a solid with no volume.")
+    public static Value WithVolume(Operation operation, Value value)
+    {
+        if (value is not PartValue { Part: var part })
+        {
+            return value;
+        }
+
+        if (part.Solids().Count > 0)
+        {
+            var usual = Volumes.Usual(part, out var said);
+            if (usual.Value >= 1e-9)
+            {
+                return value;
+            }
+
+            if (!said)
+            {
+                Warned.KeepOnce(usual.Warnings);
+            }
+        }
+
+        return NoVolumeOf(operation);
+    }
+
+    private static ErrorValue NoVolumeOf(Operation operation) =>
+        new(NoVolume, $"{operation.DisplayName} made a solid with no volume.")
             {
                 Try = operation.Id == "op.revolve"
-                    ? "A sketch turned about an axis that isn't in its plane only turns within that plane, as a circle on XY does about Z. " +
-                      "Draw or place the sketch on a plane that holds the axis (XZ or YZ, for Z), to one side of it."
+                    ? "A sketch turned about an axis square to its plane only turns within that plane, as a circle on XY does about Z. " +
+                      "Choose the axis to turn round in the inspector: the sketch's vertical or horizontal, or another in the sketch's plane, " +
+                      "with the sketch to one side of it; or draw " +
+                      "the sketch on a plane that holds the axis (XZ or YZ, for Z)."
                     : "Check its sizes, and that what it works on has a volume.",
-            }
-            : value;
+            };
 
     /// <summary>The error of an operation whose solid has no volume.</summary>
     public const string NoVolume = "swarf.no-volume";
 
     /// <summary>The error of a cut that leaves nothing.</summary>
-    public const string EmptyCut = "swarf.empty-cut";
+    public const string EmptyCut = Booleans.EmptyCut;
 
     /// <summary>The error of an intersection of shapes that don't overlap (D13): never an empty shape passed on.</summary>
-    public const string EmptyIntersection = "swarf.empty-intersection";
+    public const string EmptyIntersection = Booleans.EmptyIntersection;
 
     // ----- Joining, cutting or intersecting what a feature makes (owner, 16 November 2026): Extrude, Extrude sketch and
     // Revolve make a new solid, or join it to a target, cut it from one, or intersect it with one, in the same node.
@@ -218,7 +305,8 @@ public static partial class BuiltIn
         Solid("target", "Target") with
         {
             OnlyWhen = new UsedWhen("result", [.. Combinations.Skip(1).Select(o => o.Key)]),
-            Documentation = $"The solid the {made} is joined to, cut from or intersected with.",
+            MeshAsSolid = true,
+            Documentation = $"The solid the {made} is joined to, cut from or intersected with. A closed mesh is taken as the solid it bounds.",
         },
     ];
 
@@ -254,9 +342,9 @@ public static partial class BuiltIn
         var target = i.Part("target");
         var (combined, doing, id) = choice switch
         {
-            "join" => (target.Add(part), "joining it to the target", "op.join"),
-            "cut" => (target.Subtract(part), "cutting it from the target", "op.cut"),
-            _ => (target.Common(part), "intersecting it with the target", "op.intersect"),
+            "join" => (Warned.Kept(target.Add(part)), "joining it to the target", "op.join"),
+            "cut" => (Warned.Kept(target.Subtract(part)), "cutting it from the target", "op.cut"),
+            _ => (Warned.Kept(target.Intersect(part)), "intersecting it with the target", "op.intersect"),
         };
         if (!combined.TryGetValue(out var result))
         {
@@ -270,18 +358,16 @@ public static partial class BuiltIn
             };
         }
 
-        var hint = made is "pattern" or "mirror"
-            ? $"Is the target the right solid? It must be another solid, not the one the {made} copies (a new {made} node starts with that one, to join)."
-            : "Is the target the right solid, and the distance the right way?";
-        return Checked(id, target, part, new PartValue(result), made, "target", hint);
+        return Checked(id, target, part, new PartValue(result), made, "target", Booleans.Hint(made));
     }
 
-    /// <summary>The feature's C# combined with the target's, as the node combines them.</summary>
-    private static string Combined(ExportInputs e, string feature) => (e.Literal("result") as ChoiceValue)?.Choice switch
+    /// <summary>The feature's C# combined with the target's, as the node combines them, by the checks the node runs
+    /// (Booleans): an empty result refused, one that does nothing kept as a warning.</summary>
+    private static string Combined(ExportInputs e, string made, string feature) => (e.Literal("result") as ChoiceValue)?.Choice switch
     {
-        "join" => $"{e["target"]}.Add({feature}).Value",
-        "cut" => $"{e["target"]}.Subtract({feature}).Value",
-        "intersect" => $"{e["target"]}.Common({feature}).Value",
+        "join" => $"Booleans.Join({e["target"]}, {feature}, made: \"{made}\")",
+        "cut" => $"Booleans.Cut({e["target"]}, {feature}, made: \"{made}\")",
+        "intersect" => $"Booleans.Intersect({e["target"]}, {feature}, made: \"{made}\")",
         _ => feature,
     };
 
@@ -291,7 +377,7 @@ public static partial class BuiltIn
         : expression.All(c => char.IsLetterOrDigit(c) || c is '.' or '_') ? "-" + expression : $"-({expression})";
 
     private static ErrorValue? NotZero(Inputs i, string name) =>
-        i.Number(name) == 0 ? new ErrorValue("swarf.zero-distance", "The distance can't be zero: nothing would be made.") : null;
+        i.Number(name) == 0 ? new ErrorValue("swarf.zero-distance", Checks.NoDistance) : null;
 
     // ----- Features
 
@@ -309,37 +395,16 @@ public static partial class BuiltIn
                 Verb = "round", NothingChosen = "nothing is rounded",
                 Documentation = "The edges to round, and so the solid: pick them in the view, or write a selector of the solid's edges.",
             },
-            Length("radius", "Radius", 1) with { Documentation = "The rounding's radius. Too large is an error that says the most that fits." },
+            Length("radius", "Radius", 1) with { Grips = i => GripsOf.AcrossEdges(i, rounded: true), Documentation = "The rounding's radius. Too large is an error that says the most that fits." },
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("edges", carriesOn: "edges"),
         Evaluate = i => OfSolid(i.Edges("edges"), "A fillet rounds",
             solid => Results.From(Kerf.Modeling.Operations.Fillet(solid, i.Edges("edges").Edges, i.Number("radius")))),
-        Export = e => $"Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]}).Value",
+        Export = e => $"Warned.Kept(Fillet({e.Of("edges")}, {e["edges"]}, {e["radius"]})).Value",
     };
 
-    private static Operation Chamfer() => new()
-    {
-        Id = "op.chamfer", DisplayName = "Chamfer", Category = "Features", Icon = "diamond", NameStem = "chamfer",
-        Documentation = "Bevels edges of a solid: the solid the edges are selected of.",
-        Parameters =
-        [
-            new Parameter("edges", "Edges", ValueKind.Edges)
-            {
-                Verb = "bevel", NothingChosen = "nothing is bevelled",
-                Documentation = "The edges to bevel, and so the solid: pick them in the view, or write a selector of the solid's edges.",
-            },
-            Length("length", "Length", 1) with
-            {
-                Documentation = "How far the bevel cuts back along each face from the edge. Too long is an error that says the most that fits.",
-            },
-        ],
-        Output = ValueKind.Part,
-        Chain = Chain.Leads("edges", carriesOn: "edges"),
-        Evaluate = i => OfSolid(i.Edges("edges"), "A chamfer bevels",
-            solid => Results.From(Kerf.Modeling.Operations.Chamfer(solid, i.Edges("edges").Edges, i.Number("length")))),
-        Export = e => $"Chamfer({e.Of("edges")}, {e["edges"]}, {e["length"]}).Value",
-    };
+    // Chamfer: BuiltIn.Chamfers.cs (one length, two lengths, or a length and an angle).
 
     /// <summary>What an operation makes of the solid a selection is of; a selection of a sketch's edges or faces is its
     /// error, saying so, since these operations reshape solids.</summary>
@@ -364,7 +429,7 @@ public static partial class BuiltIn
         [
             new Parameter("openings", "Openings", ValueKind.Faces)
             {
-                Verb = "hollow", NothingChosen = "nothing is hollowed",
+                Verb = "hollow", NothingChosen = "nothing is hollowed", Picking = "to leave open",
                 Documentation = "The faces left open, and so the solid to hollow: the solid's top by default.",
             },
             Length("thickness", "Thickness", 2) with { Documentation = "How thick the walls are." },
@@ -372,11 +437,15 @@ public static partial class BuiltIn
         ],
         Output = ValueKind.Part,
         Chain = Chain.Leads("openings", carriesOn: "openings"),
+        // An outward wall over a free-form face is warned, as Kerf extends it to the opening approximately (OffsetChecks);
+        // the volume of a solid with offset faces is measured finer wherever it is shown (Volumes).
         Evaluate = i => OfSolid(i.Faces("openings"), "A shell opens",
-            solid => Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
-                new Kerf.Modeling.Operations.OffsetOptions { Openings = [.. i.Faces("openings").Faces] }))),
-        Export = e => $"Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
-                      $"new OffsetOptions {{ Openings = [.. {e["openings"]}] }}).Value",
+            solid => OffsetChecks.Rim(
+                Results.From(Kerf.Modeling.Operations.Offset(solid, i.Choice("side") == "outside" ? i.Number("thickness") : -i.Number("thickness"),
+                    new Kerf.Modeling.ModelOffsetOptions { Openings = [.. i.Faces("openings").Faces] })),
+                solid, i.Faces("openings").Faces, i.Choice("side") == "outside")),
+        Export = e => $"Warned.Kept(Offset({e.Of("openings")}, {((e.Literal("side") as ChoiceValue)?.Choice == "outside" ? e["thickness"] : Negated(e["thickness"]))}, " +
+                      $"new ModelOffsetOptions {{ Openings = [.. {e["openings"]}] }})).Value",
     };
 
     // ----- Selectors (C14; D4 of docs/format-4.md). A selector is an argument of its own kind (Graphs.Selector), worked
@@ -439,10 +508,9 @@ public static partial class BuiltIn
 
             if (value.Count == 0)
             {
-                return new ErrorValue("swarf.selects-nothing", $"These {what} are none: the selector selects nothing.")
-                {
-                    Try = $"Check the steps against the solid as it is now (the shape above may have changed), or pick the {what} again in the view.",
-                };
+                // In the words the exported code refuses it in (one copy).
+                var nothing = NothingSelected.Of(what);
+                return new ErrorValue(nothing.Code, nothing.Said) { Try = nothing.Try };
             }
 
             if (steps.Numbers is not { } numbers)
@@ -468,7 +536,7 @@ public static partial class BuiltIn
     }
 
     // A rule that can't be applied, in Swarf's own words (a SelectorException's), with Kerf's kept as the detail.
-    private static ErrorValue Refused(SelectorException e) => new("swarf.bad-selector", e.Message) { Try = e.Try, Detail = e.Detail };
+    public static ErrorValue Refused(SelectorException e) => new(e.Code, e.Message) { Try = e.Try, Detail = e.Detail };
 
     /// <summary>
     /// A selection checked against what its selector selected when made (D6 of docs/format-4.md): a large difference is
@@ -486,7 +554,7 @@ public static partial class BuiltIn
         Notice? warning = null;
         if (expect is null)
         {
-            warning = new Notice(NotRemembered, $"What these {what} were when the selector was made isn't recorded, so it can't warn if they change.")
+            warning = new Notice(NotRemembered, Selection.Instance.NotRememberedWords(what))
             {
                 Try = "Check the selection, then remember it.",
             };
@@ -515,11 +583,27 @@ public static partial class BuiltIn
     public const string PickedByNumber = "swarf.picked-by-number";
 
     /// <summary>The warning on a selection unlike what it selected when made (C14): the inspector offers to remember it.</summary>
-    public const string SelectionChanged = "swarf.selection-changed";
+    public const string SelectionChanged = Selection.Expectation.SelectionChanged;
+
+    /// <summary>The code a changed selection is carried under on each step made from its step (C14, C24): what clears it is
+    /// at that step (remember its selection there, or change its rule), never here.</summary>
+    public const string MadeFromChangedSelection = "swarf.made-from-changed-selection";
 
     /// <summary>The warning on a selector that doesn't hold what it selected when made (<c>"expect": "unset"</c>, D6),
     /// until that is remembered.</summary>
-    public const string NotRemembered = "swarf.selection-not-remembered";
+    public const string NotRemembered = Selection.Instance.NotRemembered;
+
+    /// <summary>The warning on a selector inside a loop or a function at an instance beyond the most cases it keeps
+    /// (<see cref="Selection.CaseMap.Most"/>): nothing is remembered there, so it can't be checked. It travels, carried as
+    /// <see cref="MadeFromUncheckedSelection"/> (C14, C24).</summary>
+    public const string CasesFull = Selection.Instance.CasesFull;
+
+    /// <summary>The code a selection that can't be checked is carried under on each step made from its step.</summary>
+    public const string MadeFromUncheckedSelection = "swarf.made-from-unchecked-selection";
+
+    /// <summary>The note on a selection remembered as its call or pass was made and not yet looked at (C14, 3 December
+    /// 2026): cleared by Remember. A note, never a warning, and never in place of one.</summary>
+    public const string SelectionNotChecked = "swarf.selection-not-checked";
 
     /// <summary>The warning on a node whose selector has no rule yet (D7): it gives its shape unchanged.</summary>
     public const string NothingChosen = "swarf.nothing-chosen";

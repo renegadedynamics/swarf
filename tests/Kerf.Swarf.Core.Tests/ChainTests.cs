@@ -20,21 +20,24 @@ public sealed class ChainTests
     // cut from is carried on.)
     private static readonly Dictionary<string, (string Lead, string Base, string Combining)> Table = new(StringComparer.Ordinal)
     {
-        // Move, Rotate, Mirror, the patterns, Split, Offset, Round corners, Place: the same input; a mirror or pattern
+        // Move, Rotate, Scale, Mirror, the patterns, Split, Offset, Round corners, Place: the same input; a mirror or pattern
         // that combines, its target.
-        ["op.move"] = ("shape", "shape", "-"), ["op.rotate"] = ("shape", "shape", "-"), ["op.split"] = ("shape", "shape", "-"),
+        ["op.move"] = ("shape", "shape", "-"), ["op.rotate"] = ("shape", "shape", "-"), ["op.scale"] = ("shape", "shape", "-"), ["op.split"] = ("shape", "shape", "-"),
         ["op.mirror"] = ("shape", "shape", "target"), ["op.pattern-line"] = ("shape", "shape", "target"), ["op.pattern-circle"] = ("shape", "shape", "target"),
+        ["op.pattern-path"] = ("shape", "shape", "target"),
         ["op.offset"] = ("shape", "shape", "-"), ["sketch.round-corners"] = ("sketch", "sketch", "-"),
         ["sketch.place"] = ("sketch", "sketch", "-"),
         // Fillet, Chamfer, Shell, Draft.
         ["op.fillet"] = ("edges", "edges", "-"), ["op.chamfer"] = ("edges", "edges", "-"), ["op.shell"] = ("openings", "openings", "-"), ["op.draft"] = ("faces", "faces", "-"),
+        // Place against: its face is its lead and its base, the solid placed, as a fillet's edges are.
+        [BuiltIn.PlaceAgainst] = ("face", "face", "-"),
         // Join, Cut, Intersect, of solids or sketches (D12): the tool leads, the target is carried on.
         ["op.join"] = ("tool", "target", "-"), ["op.cut"] = ("tool", "target", "-"), ["op.intersect"] = ("tool", "target", "-"),
         // Extrude, Revolve, Loft, Sweep, Thicken: the target when Result isn't a new solid; else none.
         ["op.extrude"] = ("profile", "-", "target"), ["op.revolve"] = ("sketch", "-", "target"),
         ["op.loft"] = ("sections", "-", "target"), ["op.sweep"] = ("path", "-", "target"), ["op.thicken"] = ("faces", "-", "target"),
-        // Hole: the points lead, the solid is carried on.
-        ["op.hole"] = ("sketch", "shape", "-"),
+        // Hole: where it goes leads, the target is carried on (D1's table).
+        ["op.hole"] = ("at", "target", "-"), ["op.thread"] = ("face", "face", "-"),
         // If, Switch, the loops: From.
         ["flow.if"] = ("from", "from", "-"), ["flow.switch"] = ("from", "from", "-"), ["flow.repeat"] = ("from", "from", "-"),
         ["flow.while"] = ("from", "from", "-"), ["flow.until"] = ("from", "from", "-"),
@@ -46,11 +49,13 @@ public sealed class ChainTests
         // Primitives, Sketch, Text, Helix, Number, Vector, groups and lists: sources.
         ["part.box"] = ("-", "-", "-"), ["part.cylinder"] = ("-", "-", "-"), ["part.sphere"] = ("-", "-", "-"), ["part.cone"] = ("-", "-", "-"),
         ["part.torus"] = ("-", "-", "-"), ["part.wedge"] = ("-", "-", "-"), ["sketch.drawn"] = ("-", "-", "-"), ["sketch.text"] = ("-", "-", "-"),
-        ["curve.helix"] = ("-", "-", "-"), ["value.number"] = ("-", "-", "-"), ["value.boolean"] = ("-", "-", "-"), ["value.vector"] = ("-", "-", "-"),
+        ["import.step"] = ("-", "-", "-"), ["import.freecad"] = ("-", "-", "-"), ["import.mesh"] = ("-", "-", "-"), ["import.drawing"] = ("-", "-", "-"), ["mesh.solid"] = ("mesh", "-", "-"), ["import.image"] = ("-", "-", "-"),
+        ["curve.helix"] = ("-", "-", "-"), ["value.number"] = ("-", "-", "-"), ["value.boolean"] = ("-", "-", "-"), ["value.choice"] = ("-", "-", "-"), ["value.vector"] = ("-", "-", "-"),
         ["value.group"] = ("-", "-", "-"), ["value.list"] = ("-", "-", "-"),
         // Planes and axes (D10): sources too, though made of faces and edges.
         ["plane.offset"] = ("-", "-", "-"), ["plane.of-face"] = ("-", "-", "-"), ["axis.of-edge"] = ("-", "-", "-"),
-        ["axis.of-face"] = ("-", "-", "-"), ["axis.through"] = ("-", "-", "-"),
+        ["axis.of-face"] = ("-", "-", "-"), ["axis.through"] = ("-", "-", "-"), ["plane.between"] = ("-", "-", "-"), ["plane.of-sketch"] = ("-", "-", "-"),
+        ["axis.along"] = ("-", "-", "-"), ["axis.of-sketch"] = ("-", "-", "-"),
     };
 
     [Fact]

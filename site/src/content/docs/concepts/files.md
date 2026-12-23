@@ -28,11 +28,10 @@ missing, and a missing input is written as what it was (`"length": { "missing": 
 that isn't there (one edited by hand, say) is refused on opening, naming the node and the input. A file that starts
 with a byte-order mark, which some Windows editors add, opens as it should; Swarf never writes one.
 
-**The file is format 4, and Swarf won't open earlier files.** A file saved by Swarf 0.1 (whose sheets of rows are now
-graphs of nodes) or by an earlier 0.2 build (format 3) is refused with a message saying which format it is, never
-opened wrongly; nothing converts it. Format 4 is being settled so that it can hold steady to 1.0. Until it's settled, a
-file also records which development build's draft of format 4 it is, and another build refuses it rather than read it
-wrongly.
+**The file is format 4, and Swarf won't open earlier files.** A file from before 0.12.0 in an older format (1 to 3)
+is refused with a message saying which format it is, never opened wrongly; nothing converts it. Format 4 is still being
+settled, and is fixed at 1.0. Until then a file also records which draft of format 4 it is, and a version of Swarf that
+reads another draft refuses it rather than read it wrongly.
 
 **Swarf reads a file strictly.** Anything in it Swarf doesn't know, such as an operation or a setting from a newer
 Swarf, or a misspelt field in a file edited by hand, is refused with a message naming it and where it is. Nothing is
@@ -70,7 +69,7 @@ a plate's upright edges:
 The Fillet has no `"shape"`: it works on the solid its edges are of, the selector's `"of"`, so the two can't
 disagree. The steps are data, each an object (`type`, `parallel`, `group` or `numbered`), not text. `"expect"` is what
 the selector selected when made: how many, of which kinds, the box round the solid it selected of, and each edge or
-face, its kind, where it was (`"at"`, its centre) and its size, in millimetres, one to a line (beyond 64, only the
+face, its kind, where it was (`"at"`, its centre) and its size, in millimetres, one to a line (beyond 256, only the
 box round them all, `"box"`); for one flat face, its frame too.
 Neither `"steps"` nor `"expect"` is ever left out: a selector with no rule yet has `"steps": "unset"`, and one that
 remembers nothing has `"expect": "unset"`, which Swarf fills in as soon as it can work the selector out. Filling it
@@ -91,7 +90,7 @@ selector, with the steps as text and what it selected often empty:
   "radius": { "number": 6, "unit": "mm" } }
 ```
 
-A file written that way is from an earlier development build, and is refused as any other draft is.
+A file written that way is from before 0.12.0, and is refused as any other draft is.
 
 A file in a newer format than your Swarf reads says so, and asks you to update, rather than opening wrongly.
 
@@ -156,11 +155,12 @@ method; the graph's parameters are the method's arguments, with their values as 
 double width = 40.0;
 Part basePlate = new Box(width, 20.0, 10.0);
 ShapeList<Edge> topEdges = basePlate.Edges().GroupBy(Axis.Z).Last();
-Part rounded = Fillet(basePlate, topEdges, 2.0).Value;
+Part rounded = Warned.Kept(Fillet(basePlate, topEdges, 2.0)).Value;
 ```
 
 Kerf's `Fillet` takes the solid and its edges; the graph's Fillet takes only the edges, which know their solid, and
-the export writes that solid for it. Where a selection passes through a function, a list, a group, a branch of an If
+the export writes that solid for it. `Warned.Kept` keeps what Kerf warns of the fillet, as Swarf shows it on the node: a
+program's warnings, Swarf's own checks' and Kerf's, are in `Model.Warned.Said` once it has run. Where a selection passes through a function, a list, a group, a branch of an If
 or a loop, the code carries the solid with it, as a pair, `(ModelShape Of, ShapeList<Edge> Items)`.
 
 Numbers are in millimetres and degrees, as Kerf takes them, whatever unit you typed: a length typed as `2 in` is written
@@ -170,23 +170,33 @@ The code gives the same result as the graph, and a node that fails in the graph 
 to learn Kerf, to put a part into a program of your own, or to generate many variants. Swarf can't read C# back into a
 graph.
 
-## Exporting for printing and other CAD
+## Exporting for printing, cutting and other CAD
 
-The palette has three more exports. Each writes the **selected node's** solid (or, for STEP, its sketch), and a
+The palette has five more exports. A mesh or STEP writes the **selected node's** solid (or, for STEP, its sketch), and a
 selected group or list writes what the view shows for it; with no such node selected, it writes the **graph's
-result**, its last top-level node, as the C# export returns. The banner says which node it wrote.
+result**, its last top-level node, as the C# export returns. SVG and DXF write the selected sketch, or the one flat
+face picked. The banner says which node it wrote, and what the file holds. A body hidden in the view is left out, and
+that is said.
 
 | Export | For | What it holds |
 | --- | --- | --- |
-| **Export as STL…** | 3D printing | A mesh of triangles, in millimetres. Needs a solid. |
-| **Export as 3MF…** | 3D printing | A mesh with its units recorded, so a slicer can't mistake its size. Needs a solid. |
+| **Export as 3MF…** | 3D printing | A mesh, each body its own named object, with its units recorded. Needs a solid. |
+| **Export as STL…** | 3D printing | A mesh of triangles, all bodies together, in millimetres. Needs a solid. |
 | **Export as STEP…** | Other CAD programs | Exact geometry, curves and all. A solid or a sketch. |
+| **Export as SVG…** | Laser and vinyl cutters, templates | A sketch's or a flat face's outline at true size, in millimetres. |
+| **Export as DXF…** | Laser cutters, other CAD programs | The same outline as lines, arcs, circles, ellipses and splines. |
+
+On the desktop, **Open in slicer** exports a 3MF and opens it in your slicer. How fine a mesh is, and the rest, is in
+[Export for 3D printing and other CAD](/swarf/how-to/export-for-3d-printing-and-other-cad/).
 
 If the node failed, or is still being worked out, or isn't a shape the format takes (a number, say), the export
-says so in the banner and writes nothing. If Kerf warns while meshing, the banner says so in amber with the file's
-name. To export one part of a graph, select it first.
+says so in the banner and writes nothing. Whatever is worth knowing about a file written (a mesh Kerf had trouble with,
+a curve written as points) is said in amber with the file's name, each with its code. To export one part of a graph,
+select it first.
 
-Swarf can't import STEP or STL files.
+A STEP, STL, SVG or DXF file is brought in by **Import…** or by dropping it on the window: see
+[importing](/swarf/how-to/importing/). A document that imports a file keeps it in itself (up to 2 MB) or by its path
+beside it, and reads it from there each time it opens.
 
 ## Assistants' marks
 

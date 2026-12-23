@@ -4,20 +4,26 @@ using Kerf.Swarf.Scene;
 namespace Kerf.Swarf.Viewer;
 
 /// <summary>Where the camera is and which way it looks: yaw about Z (0 looks along +X) and pitch up from the horizontal;
-/// and, for an orthographic view, half the view's height in the scene's units (its zoom).</summary>
-public readonly record struct CameraPose(Vector3 Eye, float Yaw, float Pitch, float Half = 50)
+/// for an orthographic view, half the view's height in the scene's units (its zoom); and the roll about the line of
+/// sight (the roll ruling in C15), in radians, positive turning what is seen clockwise.</summary>
+public readonly record struct CameraPose(Vector3 Eye, float Yaw, float Pitch, float Half = 50, float Roll = 0)
 {
-    /// <summary>Between two poses, turning the shorter way round.</summary>
+    /// <summary>Between two poses, turning (and rolling) the shorter way round.</summary>
     public static CameraPose Lerp(CameraPose a, CameraPose b, float t)
     {
         var yaw = b.Yaw - a.Yaw;
         yaw -= MathF.Tau * MathF.Round(yaw / MathF.Tau);
-        return new CameraPose(Vector3.Lerp(a.Eye, b.Eye, t), a.Yaw + yaw * t, a.Pitch + (b.Pitch - a.Pitch) * t, a.Half + (b.Half - a.Half) * t);
+        var roll = b.Roll - a.Roll;
+        roll -= MathF.Tau * MathF.Round(roll / MathF.Tau);
+        return new CameraPose(Vector3.Lerp(a.Eye, b.Eye, t), a.Yaw + yaw * t, a.Pitch + (b.Pitch - a.Pitch) * t, a.Half + (b.Half - a.Half) * t,
+                              t >= 1 ? b.Roll : a.Roll + roll * t);
     }
 }
 
 /// <summary>
-/// The turntable camera (vision.md): Z stays up and the view never rolls. It orbits about any point (the point under
+/// The turntable camera (vision.md): orbiting keeps Z up, turning about it and tilting about the level horizontal; the
+/// view may roll about the line of sight on top of that (the roll ruling in C15, settled by the owner, 1 December 2026),
+/// and a drag is then read in the rolled screen's directions (<see cref="Level"/>). It orbits about any point (the point under
 /// the cursor), zooms towards a point without passing through it, pans, fits a box, and looks along any direction,
 /// straight down included. Perspective, or orthographic (parallel lines stay parallel, as drawings are), where a pixel
 /// is the same size at any depth and zooming changes the scale rather than moving the eye. Pixels are device pixels,
@@ -44,10 +50,34 @@ public sealed class Camera
     public Vector3 Eye => Pose.Eye;
     public Vector3 Forward => ForwardOf(Pose.Yaw, Pose.Pitch);
 
-    /// <summary>Always horizontal, from the yaw alone, so looking straight down still has a right and an up.</summary>
-    public Vector3 Right => new(MathF.Sin(Pose.Yaw), -MathF.Cos(Pose.Yaw), 0);
+    /// <summary>The level horizontal, from the yaw alone, so looking straight down still has a right and an up: the
+    /// screen's right with no roll, and the axis a tilt turns about.</summary>
+    public Vector3 LevelRight => new(MathF.Sin(Pose.Yaw), -MathF.Cos(Pose.Yaw), 0);
 
-    public Vector3 Up => Vector3.Cross(Right, Forward);
+    /// <summary>The screen's up with no roll.</summary>
+    public Vector3 LevelUp => Vector3.Cross(LevelRight, Forward);
+
+    /// <summary>The screen's right, rolled: what is seen turns clockwise as the roll grows.</summary>
+    public Vector3 Right => LevelRight * MathF.Cos(Pose.Roll) + LevelUp * MathF.Sin(Pose.Roll);
+
+    /// <summary>The screen's up, rolled.</summary>
+    public Vector3 Up => LevelUp * MathF.Cos(Pose.Roll) - LevelRight * MathF.Sin(Pose.Roll);
+
+    /// <summary>A movement on the rolled screen (pixels right and down) as it would be on the level one: what an orbit,
+    /// which turns about Z and tilts about the level horizontal, is given, so a drag turns the model the way the maker sees
+    /// it move.</summary>
+    public (double Dx, double Dy) Level(double dx, double dy)
+    {
+        var (c, s) = (Math.Cos(Pose.Roll), Math.Sin(Pose.Roll));
+        return (dx * c + dy * s, dy * c - dx * s);
+    }
+
+    /// <summary>The roll in whole turns' worth taken away: from −π (exclusive) to π.</summary>
+    public static float Normalised(float roll)
+    {
+        var r = roll - MathF.Tau * MathF.Round(roll / MathF.Tau);
+        return r <= -MathF.PI ? r + MathF.Tau : r;
+    }
 
     public static Vector3 ForwardOf(float yaw, float pitch) =>
         new(MathF.Cos(pitch) * MathF.Cos(yaw), MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch));
@@ -66,8 +96,8 @@ public sealed class Camera
     }
 
     /// <summary>The pose looking along the given yaw and pitch at a box's centre, from just far enough for the box's
-    /// bounding sphere to fit the view.</summary>
-    public static CameraPose Fitting(Bounds box, float yaw, float pitch, float aspect)
+    /// bounding sphere to fit the view, with the roll given (none by default: a standard view is upright).</summary>
+    public static CameraPose Fitting(Bounds box, float yaw, float pitch, float aspect, float roll = 0)
     {
         var centre = box.IsEmpty ? Vector3.Zero : box.Centre;
         var radius = MathF.Max(box.IsEmpty ? 1 : box.Diagonal / 2, 1e-3f);
@@ -76,7 +106,7 @@ public sealed class Camera
         var distance = radius / MathF.Sin(MathF.Min(halfX, halfY));
         // Orthographic: the sphere's diameter across the narrower of the view's width and height.
         var half = radius * MathF.Max(1, 1 / MathF.Max(aspect, 1e-3f));
-        return new CameraPose(centre - ForwardOf(yaw, pitch) * distance, yaw, pitch, half);
+        return new CameraPose(centre - ForwardOf(yaw, pitch) * distance, yaw, pitch, half, roll);
     }
 
     /// <summary>
@@ -198,14 +228,15 @@ public sealed class Camera
         ? new(pixels * 2 * Pose.Half / height, 0)
         : new(0, pixels * 2 * MathF.Tan(FieldOfView / 2) / height);
 
-    /// <summary>Turns the view about <paramref name="pivot"/>: yaw about world Z, pitch about the view's right axis,
-    /// stopping at straight up and straight down so the view never turns over.</summary>
+    /// <summary>Turns the view about <paramref name="pivot"/>: yaw about world Z, pitch about the level horizontal,
+    /// stopping at straight up and straight down so the view never turns over. The roll is kept.</summary>
     public void Orbit(Vector3 pivot, float yaw, float pitch)
     {
         pitch = Math.Clamp(Pose.Pitch + pitch, -HalfPi, HalfPi) - Pose.Pitch;
-        // System.Numerics applies the right-hand factor first: pitch about the current right axis, then yaw about Z.
-        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, yaw) * Quaternion.CreateFromAxisAngle(Right, pitch);
-        Pose = new CameraPose(pivot + Vector3.Transform(Eye - pivot, rotation), Pose.Yaw + yaw, Pose.Pitch + pitch);
+        // System.Numerics applies the right-hand factor first: pitch about the level right axis, then yaw about Z.
+        var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, yaw) * Quaternion.CreateFromAxisAngle(LevelRight, pitch);
+        // The orthographic scale kept: an orbit turns the view, it never zooms it.
+        Pose = Pose with { Eye = pivot + Vector3.Transform(Eye - pivot, rotation), Yaw = Pose.Yaw + yaw, Pitch = Pose.Pitch + pitch };
     }
 
     /// <summary>Moves the eye a fraction of the way to <paramref name="towards"/> (negative: away), but no nearer than

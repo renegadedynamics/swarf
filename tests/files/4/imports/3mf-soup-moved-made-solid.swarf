@@ -1,0 +1,105 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "cy7qv65dwx",
+      "operation": "import.mesh",
+      "arguments": {
+        "file": {
+          "file": {
+            "name": "soup.3mf",
+            "hash": "sha256:006486da05fd9868291b79414178457d4f2375a7c958a8c56d7741ecc331fa3a",
+            "size": 1131,
+            "base64": [
+              "UEsDBBQAAAAIAAAAIQAiPklNygAAAD4BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbISQzUrEQBCE",
+              "7z7F0FdJJiqISJI9uOsTrA/QTDo/ONMzzHSW9e3t7CqCCB6rq7o+qHZ3Dt6cKJclcgd3dQOG2MVh",
+              "4amDt+Nr9QS7/qY9fiQqRrNcOphF0rO1xc0UsNQxEaszxhxQVObJJnTvOJG9b5pH6yILsVSydUDf",
+              "7mnE1Ys5nPV85WbyBczLNbixOsCU/OJQ1LcnHn5Rqi9CrZ+XTJmXVG41APZPQogD+X8Q4af2YQjI",
+              "64hO1qxTVKq3gm+AvezRfwIAAP//AwBQSwMEFAAAAAgAAAAhAHcpAS+3AAAAAwEAAAsAAABfcmVs",
+              "cy8ucmVsc2SPzQrCMBCE7z5F2bvd1oKINOlFBK9SHyCk2x9sfkhS0bd3FQTFy8IyM98wdXM3c3aj",
+              "ECdnBZR5ARlZ7brJDgIu7XG9g0au6jPNKrEljpOPGWdsFDCm5PeIUY9kVMydJ8tK74JRid8woFf6",
+              "qgbCTVFsMXwzQP4ws1MngA1c36owUBKA1QGrzriO5vx9WXp4+qs1kw4uuj7l2plXQtmlVzotgTdw",
+              "c1lhUX5IgLLGnzHyCQAA//8DAFBLAwQUAAAACAAAACEAwspDKpQBAADJBgAAEAAAADNELzNkbW9k",
+              "ZWwubW9kZWysld9ugyAUxu/3FIT7FZHaP4vauz3B9gBWacsi0igau6cfyknmgnV27oZgvt85HD7w",
+              "EB5amaOGl5VQRYTpysOIF6nKRHGO8Pvb6/MOH+KnUKqM58iwRRXhi9bXF0Kq9MJlUq2kSEtVqZNe",
+              "pUoSlsmkqE9JquvSJCGpKjnxPRoQz8eoLoSOsBR5LiTXvMRxWPJK1WXKqzhUxw+eaiQyUwlG+nbl",
+              "hu1WxqhIpPk4qtZESF5d4tAUrUUf1s14i9oIm+pv/fjZjWQoUavRKXFU+1WaTDkuDnPSqVruiHRc",
+              "XRo5I+0Dxk1u5D/iJp37w/Hf2f78tAuO8oGbNWfJxZGTF+TRP2RZyhl3lXw3A12KpDjnwylqaB/V",
+              "+H1faViE/S7qh86svrZ64Ogbq2+tvnP0PeT3LECpQ1AfEAbI2kUCQDaAbF1kB8geduI5iE8t4vuA",
+              "MBdZAxIAsnGRLSA7QPauZ2AqA1fZiK3gKwNjWe8sGZwSse2c2OZvJoMH4ViLPItDoblEVrdvQ5cC",
+              "NNI/EPEXAAAA//8DAFBLAQIUAxQAAAAIAAAAIQAiPklNygAAAD4BAAATAAAAAAAAAAAAAACkgQAA",
+              "AABbQ29udGVudF9UeXBlc10ueG1sUEsBAhQDFAAAAAgAAAAhAHcpAS+3AAAAAwEAAAsAAAAAAAAA",
+              "AAAAAKSB+wAAAF9yZWxzLy5yZWxzUEsBAhQDFAAAAAgAAAAhAMLKQyqUAQAAyQYAABAAAAAAAAAA",
+              "AAAAAKSB2wEAADNELzNkbW9kZWwubW9kZWxQSwUGAAAAAAMAAwC4AAAAnQMAAAAA"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "z77x5x7x8c",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "cy7qv65dwx"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 3.3,
+              "unit": "mm"
+            },
+            "y": {
+              "number": -1.7,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0.1,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "gnu4hrsski",
+      "operation": "op.rotate",
+      "arguments": {
+        "shape": {
+          "node": "z77x5x7x8c"
+        },
+        "angle": {
+          "number": 33,
+          "unit": "deg"
+        }
+      }
+    },
+    {
+      "id": "rnjex8ahfr",
+      "operation": "mesh.solid",
+      "arguments": {
+        "mesh": {
+          "node": "gnu4hrsski"
+        }
+      }
+    }
+  ]
+}

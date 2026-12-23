@@ -4,6 +4,7 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
+using Kerf.Swarf.Core.Evaluation;
 using Xunit;
 
 namespace Kerf.Swarf.App.Tests;
@@ -18,16 +19,19 @@ internal sealed class PumpedStore
     /// <param name="registry">The operations, if not the usual ones.</param>
     /// <param name="time">The store's clock: by default one that never moves, so that nothing the store times (how
     /// long it waits for an earlier graph's evaluation) happens unless a test makes it.</param>
-    public PumpedStore(Registry? registry = null, ManualTime? time = null) => Store = new AppStore(action =>
+    /// <param name="strict">Whether the store throws a fault on, as every test's does (<see cref="AppStore.StrictByDefault"/>),
+    /// or catches and says it, as the app's does: false only for the tests of that net.</param>
+    /// <param name="evaluator">The evaluator, where a test needs its own (to clear its cache).</param>
+    public PumpedStore(Registry? registry = null, ManualTime? time = null, bool strict = true, Evaluator? evaluator = null) => Store = new AppStore(action =>
     {
         _queue.Enqueue(action);
         _posted.Release();
-    }, registry, time: time ?? new ManualTime());
+    }, registry, evaluator, time: time ?? new ManualTime()) { Strict = strict };
 
     public AppStore Store { get; }
     public AppState State => Store.State;
 
-    public void Dispatch(Func<AppState, AppState> command) => Store.Dispatch(command);
+    public SwarfFault? Dispatch(Func<AppState, AppState> command) => Store.Dispatch(command);
 
     /// <summary>How many posted actions are waiting to be run: results that have arrived and not yet been taken.</summary>
     public int Waiting => _queue.Count;
@@ -248,11 +252,11 @@ public sealed class CommandsTests
         s = Commands.SetArgument(s, s.Graph.Nodes[2].Id, "plane",
             Selectors.Make(Kerf.Swarf.Core.Selection.Selects.Faces, Selectors.Top, new NodeReference(box)));
         var hole = Add(s, "op.hole").Graph.Nodes[^1];
-        Assert.Equal(new NodeReference(box), hole.Arguments["shape"]);
-        Assert.Equal(new NodeReference(s.Graph.Nodes[2].Id), hole.Arguments["sketch"]); // its lead: the placed sketch before it
+        Assert.Equal(new NodeReference(box), hole.Arguments["target"]);
+        Assert.Equal(new NodeReference(s.Graph.Nodes[2].Id), hole.Arguments["at"]); // its lead: the placed sketch before it
 
         var free = Add(AppState.Empty, "part.box", "sketch.drawn", "op.hole").Graph.Nodes[^1];
-        Assert.False(free.Arguments.ContainsKey("shape"));
+        Assert.False(free.Arguments.ContainsKey("target"));
     }
 
     [Fact]

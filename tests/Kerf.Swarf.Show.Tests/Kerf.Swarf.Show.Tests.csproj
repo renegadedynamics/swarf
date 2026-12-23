@@ -11,5 +11,7 @@
     <PackageReference Include="Avalonia.Skia" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Show\Kerf.Swarf.Show.csproj" />
     <ProjectReference Include="..\..\src\Kerf.Swarf.Show.View\Kerf.Swarf.Show.View.csproj" />
+    <!-- A solid Kerf can't bound (a damaged face), for the view's tolerances, shared (DamagedShapes.cs). -->
+    <Compile Include="..\DamagedShapes.cs" Link="DamagedShapes.cs" />
   </ItemGroup>
 </Project>

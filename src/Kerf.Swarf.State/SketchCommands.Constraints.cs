@@ -29,26 +29,29 @@ public static partial class SketchCommands
 
     /// <summary>
     /// Every constraint and dimension the solver supports that a sketch's drawing can say, in the order the toolbar offers
-    /// them: each with every selection it applies to, so none is reachable only by typing the drawing. (Kerf's ellipse
-    /// radii and its references to a face aren't here, as a drawing has no ellipses or faces.)
+    /// them: each with every selection it applies to, so none is reachable only by typing the drawing. An ellipse's major
+    /// axis is a line from its centre wherever Kerf takes a line's direction (horizontal, parallel, angle, symmetric about
+    /// it); a spline is tangent only at its ends, by the end points. (Kerf's references to a face aren't here, as a drawing
+    /// has no faces.)
     /// </summary>
     public static IReadOnlyList<SketchRelation> Relations { get; } =
     [
         new("coincident", "Coincident", "●", false, [["point", "point"]], "two points"),
-        new("horizontal", "Horizontal", "H", false, [["line"], ["point", "point"]], "a line, or two points to put level"),
-        new("vertical", "Vertical", "V", false, [["line"], ["point", "point"]], "a line, or two points to put one above the other"),
-        new("parallel", "Parallel", "∥", false, [["line", "line"]], "two lines"),
-        new("perpendicular", "Perpendicular", "⊥", false, [["line", "line"]], "two lines"),
-        new("collinear", "Collinear", "—", false, [["line", "line"]], "two lines"),
+        new("horizontal", "Horizontal", "H", false, [["line"], ["point", "point"], ["ellipse"]], "a line or an ellipse (its major axis), or two points to put level"),
+        new("vertical", "Vertical", "V", false, [["line"], ["point", "point"], ["ellipse"]], "a line or an ellipse (its major axis), or two points to put one above the other"),
+        new("parallel", "Parallel", "∥", false, [["line", "line"], ["line", "ellipse"], ["ellipse", "ellipse"]], "two lines or ellipses (their major axes)"),
+        new("perpendicular", "Perpendicular", "⊥", false, [["line", "line"], ["line", "ellipse"], ["ellipse", "ellipse"]], "two lines or ellipses (their major axes)"),
+        new("collinear", "Collinear", "—", false, [["line", "line"], ["line", "ellipse"], ["ellipse", "ellipse"]], "two lines or ellipses (their major axes)"),
         new("equal", "Equal", "=", false, [["line", "line"], ["curve", "curve"]], "two lines, or two circles or arcs"),
-        new("tangent", "Tangent", "T", false, [["line", "curve"], ["curve", "curve"]], "a line and a circle or an arc, or two circles or arcs"),
-        new("concentric", "Concentric", "○", false, [["curve", "curve"]], "two circles or arcs"),
-        new("on", "On", "·", false, [["point", "line"], ["point", "curve"]], "a point and a line, a circle or an arc"),
+        new("tangent", "Tangent", "T", false, [["line", "curve"], ["curve", "curve"], ["line", "ellipse"], ["ellipse", "curve"], ["ellipse", "ellipse"], ["point", "point"]],
+            "a line and a circle, an arc or an ellipse, two circles, arcs or ellipses, or a spline's end and the end of a line, an arc or another spline"),
+        new("concentric", "Concentric", "○", false, [["curve", "curve"], ["ellipse", "curve"], ["ellipse", "ellipse"]], "two circles, arcs or ellipses"),
+        new("on", "On", "·", false, [["point", "line"], ["point", "curve"], ["point", "ellipse"], ["point", "spline"]], "a point and a line, a circle, an arc, an ellipse or a spline"),
         new("on-within", "On, within its ends", "·", false, [["point", "line"], ["point", "arc"]], "a point and a line or an arc"),
         new("midpoint", "Midpoint", "M", false, [["point", "line"], ["point", "arc"]], "a point and a line or an arc"),
-        new("symmetric", "Symmetric", "S", false, [["point", "point", "line"], ["point", "point", "point"]],
-            "two points, then the line or the point to mirror them about"),
-        new("fix", "Fix", "·", false, [["point"], ["line"], ["curve"]], "one point, line, circle or arc"),
+        new("symmetric", "Symmetric", "S", false, [["point", "point", "line"], ["point", "point", "point"], ["point", "point", "ellipse"]],
+            "two points, then the line, the ellipse (its major axis) or the point to mirror them about"),
+        new("fix", "Fix", "·", false, [["point"], ["line"], ["curve"], ["ellipse"], ["spline"]], "one point, line, circle, arc, ellipse or spline"),
         new("length", "Length", "↔", true, [["line"]], "a line"),
         new("distance", "Distance", "↔", true, [["point", "point"], ["point", "line"], ["line", "line"]],
             "two points, a point and a line, or two parallel lines (the gap between them)"),
@@ -56,7 +59,9 @@ public static partial class SketchCommands
         new("vdistance", "Vertical distance", "↕", true, [["point", "point"]], "two points"),
         new("radius", "Radius", "R", true, [["curve"]], "a circle or an arc"),
         new("diameter", "Diameter", "Ø", true, [["curve"]], "a circle or an arc"),
-        new("angle", "Angle", "°", true, [["line", "line"]], "two lines"),
+        new("major-radius", "Major radius", "R", true, [["ellipse"]], "an ellipse"),
+        new("minor-radius", "Minor radius", "R", true, [["ellipse"]], "an ellipse"),
+        new("angle", "Angle", "°", true, [["line", "line"], ["line", "ellipse"], ["ellipse", "ellipse"]], "two lines or ellipses (their major axes)"),
         new("arc-angle", "Arc angle", "°", true, [["arc"]], "an arc"),
     ];
 
@@ -72,7 +77,7 @@ public static partial class SketchCommands
             if (fit.Length == 3)
             {
                 // Two points and what they mirror about: a line wherever it was picked, else the last point picked.
-                var axis = kinds.Select((k, i) => (k, i)).Where(x => x.k == "line").Select(x => x.i).DefaultIfEmpty(2).First();
+                var axis = kinds.Select((k, i) => (k, i)).Where(x => x.k is "line" or "ellipse").Select(x => x.i).DefaultIfEmpty(2).First();
                 var rest = Enumerable.Range(0, 3).Where(i => i != axis).ToList();
                 if (rest.All(i => kinds[i] == "point") && Is(kinds[axis], fit[2]))
                 {
@@ -121,13 +126,73 @@ public static partial class SketchCommands
         var offers = Relations.Where(r => Ordered(r, m.Selected, kinds) is { } ordered && Unfit(view, r, ordered) is null).Select(r => (r.Id, r.Label)).ToList();
 
         // A point entity can be construction (a helper, not a point of the sketch where a hole goes); a line's end can't.
-        if (kinds.Count == 1 && (kinds[0] != "point" || !m.Selected[0].Contains('.', StringComparison.Ordinal)))
+        // A model edge is never part of the faces, so is neither (F11b).
+        if (kinds.Count == 1 && (kinds[0] != "point" || !m.Selected[0].Contains('.', StringComparison.Ordinal)) &&
+            !view.Drawing.Lines.Any(l => l.Kind == ModelEdges.Kind && l.Words[0] == m.Selected[0]))
         {
             offers.Add(("construction", view.Drawing.IsConstruction(m.Selected[0]) ? "Not construction" : "Construction"));
         }
 
         offers.Add(("delete", "Delete"));
         return offers;
+    }
+
+    /// <summary>
+    /// The dimension that fits what's selected (D, as Fusion's and Onshape's dimension does): a line's length, an arc's
+    /// radius, a circle's diameter, an ellipse's major radius, two points' or two parallel lines' distance, two lines'
+    /// angle; else the first dimension that fits, in the order the bar offers them. With it, the words that say which was
+    /// chosen and what else would fit, as it is a guess: "Distance (straight line) added; Horizontal distance or Vertical
+    /// distance from the menu instead". Null where none fits.
+    /// </summary>
+    public static (string Relation, string Said)? Dimensioning(AppState s)
+    {
+        var offered = Offers(s).Select(o => o.Id).Where(id => Relations.Any(r => r.Id == id && r.IsDimension)).ToList();
+        if (offered.Count == 0)
+        {
+            return null;
+        }
+
+        var chosen = offered.Contains("arc-angle") && offered.Contains("radius")
+            ? "radius" // an arc: sized by its radius, as drawings size one
+            : new[] { "length", "diameter", "major-radius", "distance", "angle" }.FirstOrDefault(offered.Contains) ?? offered[0];
+        string Name(string id) => Relations.First(r => r.Id == id).Name;
+        var others = offered.Where(id => id != chosen).Select(Name).ToList();
+        var name = chosen == "distance" && (offered.Contains("hdistance") || offered.Contains("vdistance")) ? "Distance (straight line)" : Name(chosen);
+        var instead = others.Count == 0 ? "" : $"; {(others.Count == 1 ? others[0] : string.Join(", ", others.Take(others.Count - 1)) + " or " + others[^1])} from the menu instead";
+        return (chosen, $"{name} added{instead}.");
+    }
+
+    /// <summary>Why Construction (Q) can't make what's selected construction, or null where it can: nothing selected (it
+    /// then switches the bar's Construction for what's drawn next), or one line, curve or point of the sketch.</summary>
+    public static string? ConstructionWhyNot(AppState s)
+    {
+        if (s.Sketching is not { } m)
+        {
+            return "Construction is for a sketch: draw one in the view first.";
+        }
+
+        if (m.Selected.Count == 0 || Offers(s).Any(o => o.Id == "construction"))
+        {
+            return null;
+        }
+
+        if (SketchView.Of(s, m.Node) is not { } view)
+        {
+            return "Construction can't be changed while the sketch can't be read: its node says why.";
+        }
+
+        if (m.Selected.Count > 1)
+        {
+            return "Construction makes one thing at a time: select just one line, curve or point.";
+        }
+
+        var id = m.Selected[0];
+        return KindOf(view, id) switch
+        {
+            "constraint" or "other" => "A constraint or a dimension can't be construction: select a line, a curve or a point.",
+            "point" => "A line's end is part of its line: select the line itself to make it construction.",
+            _ => "A model edge is never part of the sketch's faces, so it can't be construction: it's there to hold the sketch to.",
+        };
     }
 
     /// <summary>
@@ -169,11 +234,23 @@ public static partial class SketchCommands
     /// within the solver's tolerance; held so or not (<see cref="Dimension"/> holds them so if nothing does).
     /// </summary>
     private static string? Unfit(SketchView view, SketchRelation r, IReadOnlyList<string> ordered) =>
-        r.Id == "distance" && ordered is [var a, var b] && view.Solution.Entities.FirstOrDefault(e => e.Id == a) is SketchLine l1 &&
-        view.Solution.Entities.FirstOrDefault(e => e.Id == b) is SketchLine l2 && !Parallel(l1, l2)
+        r.Id == "distance" && ordered is [var a, var b] && Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == a) is SketchLine l1 &&
+        Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == b) is SketchLine l2 && !Parallel(l1, l2)
             ? $"Distance between two lines is the gap between parallel lines, and {a} and {b} aren't parallel. Make them parallel first " +
               "(select both and choose Parallel), or select an end of one line and the other line for the distance from that end."
+            : r.Id == "tangent" && ordered is [var p, var q] && p.Contains('.', StringComparison.Ordinal) && !TangentEnds(view, p, q)
+            ? $"Tangent between two points is a spline's end held along the end of a line, an arc or another spline, and {p} and {q} aren't such " +
+              "ends. Select a spline's start or end and the end of what it should leave or arrive along; for a line and a curve, select the two."
             : null;
+
+    // Whether two points are ends a tangency can be written at: a spline's start or end, and a line's, an arc's or another
+    // spline's (Kerf holds a spline tangent at its ends only, along its end leg).
+    private static bool TangentEnds(SketchView view, string p, string q)
+    {
+        Kerf.Sketching.SketchEntity? End(string reference) =>
+            reference.Split('.') is [var id, "start" or "end"] && Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == id) is { } e && e is SketchLine or SketchArc or SketchSpline ? e : null;
+        return End(p) is { } a && End(q) is { } b && a.Id != b.Id && (a is SketchSpline || b is SketchSpline);
+    }
 
     // Whether two lines are parallel within the solver's tolerance: each one's far end is no further from the other's line,
     // measured from its own start, than Kerf counts as the same place.
@@ -187,7 +264,7 @@ public static partial class SketchCommands
     // What's selected, in words: "a line", "a line and a point", "3 points".
     private static string Said(IReadOnlyList<string> kinds)
     {
-        static string A(string kind) => kind switch { "arc" => "an arc", "constraint" => "a constraint", "other" => "a number", _ => "a " + kind };
+        static string A(string kind) => kind switch { "arc" or "ellipse" or "elliptical arc" => "an " + kind, "constraint" => "a constraint", "other" => "a number", _ => "a " + kind };
         if (kinds.Count > 3)
         {
             return $"{kinds.Count} things";
@@ -204,13 +281,10 @@ public static partial class SketchCommands
     // for where it is, which throws.
     private static string KindOf(SketchView view, string id) =>
         id.Contains('.', StringComparison.Ordinal) ? (Points(view).Any(p => p.Reference == id) ? "point" : "other")
-        : view.Solution.Entities.FirstOrDefault(e => e.Id == id) switch
+        : Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == id) switch
         {
-            SketchLine => "line",
-            SketchCircle => "circle",
-            SketchArc => "arc",
             null => view.Solution.Sketch.Constraints.Any(c => c.Id == id) ? "constraint" : "other",
-            _ => "point",
+            var e => SketchGeometry.Kind(e),
         };
 
     /// <summary>The entities and points whose places put the toolbar beside what's selected: each entity or point itself,
@@ -242,6 +316,13 @@ public static partial class SketchCommands
             };
         }
 
+        if (offer == "delete")
+        {
+            // As a delete in the graph is (DeletionOf): what used what goes is handed on or left missing, never left
+            // referring to nothing. Where something uses it, the app asks first (MainView), as for any delete.
+            return Delete(s, registry);
+        }
+
         if (m.Selected.Count == 0)
         {
             // Nothing to put it on (the palette lists every constraint): said, so choosing it doesn't quietly do nothing.
@@ -249,15 +330,6 @@ public static partial class SketchCommands
         }
 
         var selected = m.Selected;
-
-        if (offer == "delete")
-        {
-            // An entity's point can't go by itself, so its entity goes, as in other CAD programs. Taking away only the
-            // constraints on the point would quietly unjoin it, with nothing to see.
-            var entities = selected.Select(id => id.Split('.')[0]).Distinct(StringComparer.Ordinal).ToList();
-            var deleted = Edit(s, m.Node, (sketch, ids) => entities.Aggregate(sketch, (k, id) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(k, gone) : k));
-            return Selecting(deleted, deleted.Sketching ?? m, []);
-        }
 
         if (offer == "construction")
         {
@@ -350,6 +422,8 @@ public static partial class SketchCommands
             (SketchConstraintKind.On, 2) => $"{r[0]} on {r[1]}",
             (SketchConstraintKind.Midpoint, 2) => $"{r[0]} at the middle of {r[1]}",
             (SketchConstraintKind.Symmetric, 3) => $"{r[0]} and {r[1]} about {r[2]}",
+            // A pattern's or an offset's copy held to what it copies (request 36): made by its node, never taken away alone.
+            (SketchConstraintKind.Translated or SketchConstraintKind.Rotated or SketchConstraintKind.Offset, _) => $"{r[0]}, a copy of {r[1]}",
             _ => string.Join(" and ", r),
         };
         return $"{Named(c)}: {what}";
@@ -474,10 +548,8 @@ public static partial class SketchCommands
     private const string LeavesWarning = "it would leave a warning";
     private const string CantCount = "Kerf can't count the freedoms here for certain";
 
-    private const string AmbiguousCode = "sketching.ambiguous";
-
     // Kerf's words where it says it can't count a solve's freedoms for certain (curves that only just touch), or null.
-    private static string? Ambiguous(SketchView v) => v.Solution.Issues.FirstOrDefault(i => i.Code.Value == AmbiguousCode)?.Message;
+    private static string? Ambiguous(SketchView v) => v.Solution.Diagnostics.FirstOrDefault(i => i.Code == SketchingDiagnostics.Ambiguous)?.Message;
 
     // Whether Kerf says so of either solve, the sketch before a change or after it.
     private static bool Uncertain(SketchView before, SketchView after) => Ambiguous(before) is not null || Ambiguous(after) is not null;
@@ -496,7 +568,7 @@ public static partial class SketchCommands
 
     // How many of each kind of warning a solve has.
     private static Dictionary<string, int> Warnings(SketchView v) =>
-        v.Solution.Issues.GroupBy(i => i.Code.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        v.Solution.Diagnostics.GroupBy(i => i.Code.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
 
     /// <summary>
     /// A sketch before and after a change, compared (<see cref="Judge"/>, and a dimension's value typed over): why the change
@@ -527,10 +599,10 @@ public static partial class SketchCommands
     }
 
     // The redundancies Kerf finds after a change that it didn't before, and the last of them (the one to quote).
-    private static (IReadOnlyList<SketchIssue> All, SketchIssue Last) NewRedundancies(SketchView before, SketchView after)
+    private static (IReadOnlyList<Kerf.Diagnostic> All, Kerf.Diagnostic Last) NewRedundancies(SketchView before, SketchView after)
     {
-        var issues = after.Solution.Issues.Where(i => i.Code.Value == Redundancy && !before.Solution.Issues.Contains(i)).ToList();
-        return (issues, issues.LastOrDefault() ?? after.Solution.Issues.Last(i => i.Code.Value == Redundancy));
+        var issues = after.Solution.Diagnostics.Where(i => i.Code == SketchingDiagnostics.Redundant && !before.Solution.Diagnostics.Contains(i)).ToList();
+        return (issues, issues.LastOrDefault() ?? after.Solution.Diagnostics.Last(i => i.Code == SketchingDiagnostics.Redundant));
     }
 
     /// <summary>What adding a constraint does (<see cref="Judge"/>): why it's refused, or the lines to add, the constraints
@@ -538,15 +610,13 @@ public static partial class SketchCommands
     /// and what was taken away, by what it held, to be put back.</summary>
     private sealed record Judged(string? Refused, IReadOnlyList<string> Lines, IReadOnlyList<string> Removed, string? Said, IReadOnlyList<SketchTaken> Taken);
 
-    private const string Redundancy = "sketching.redundant";
-
     // How a refusal starts when what's added would only repeat what holds the sketch already.
     private const string AlreadyHolds = "it already holds";
 
     // How a refusal starts when the sketch with the change wouldn't solve; Kerf's words follow.
     private const string CantSolve = "the sketch couldn't be solved with it. ";
 
-    private static int Redundant(SketchView v) => v.Solution.Issues.Count(i => i.Code.Value == Redundancy);
+    private static int Redundant(SketchView v) => v.Solution.Diagnostics.Count(i => i.Code == SketchingDiagnostics.Redundant);
 
     // The part of a constraint that isn't redundant where part of it is, as a constraint of its own, and why: Collinear on
     // lines that already share a point is Parallel, as a line through that point parallel to the other is in line with
@@ -581,7 +651,9 @@ public static partial class SketchCommands
     {
         SketchConstraintKind.HorizontalDistance => "hdistance",
         SketchConstraintKind.VerticalDistance => "vdistance",
-        SketchConstraintKind.Sweep => "arc-angle",
+        SketchConstraintKind.SweepAngle => "arc-angle",
+        // A copy's hold is its pattern's or offset's (request 36), not a word of a drawing.
+        SketchConstraintKind.Translated or SketchConstraintKind.Rotated or SketchConstraintKind.Offset => "copy",
         _ => kind.ToString().ToLowerInvariant(),
     };
 
@@ -613,6 +685,14 @@ public static partial class SketchCommands
     // A dimension of what's selected, at what it measures now (so nothing moves), as a new dimension at the end of the
     // sketch: the maker changes its value there, or makes it refer to a node. One that the sketch already holds is added
     // driven (it measures, shown in brackets), said, rather than as a second, redundant hold on the same size.
+    // The way a line runs, or an ellipse's major axis, as Kerf's Angle reads them; null for anything else.
+    private static Vector2? Direction(Kerf.Sketching.SketchEntity e) => e switch
+    {
+        SketchLine l => new Vector2((float)(l.End.X - l.Start.X), (float)(l.End.Y - l.Start.Y)),
+        SketchEllipse el => new Vector2((float)(el.MajorAxisEnd.X - el.Center.X), (float)(el.MajorAxisEnd.Y - el.Center.Y)),
+        _ => null,
+    };
+
     private static AppState Dimension(AppState s, Registry registry, NodeId node, SketchView view, SketchRelation relation, IReadOnlyList<string> r)
     {
         Point2D At(string id) => view.Solution.Position(id); // a point entity, or an entity's point (bottom.end)
@@ -644,13 +724,18 @@ public static partial class SketchCommands
             case "vdistance" when b is not null:
                 value = Math.Abs(At(b).Y - At(a).Y);
                 break;
-            case "angle" when b is not null && view.Solution.Entity(a) is SketchLine l1 && view.Solution.Entity(b) is SketchLine l2:
-                var u = new Vector2((float)(l1.End.X - l1.Start.X), (float)(l1.End.Y - l1.Start.Y));
-                var v = new Vector2((float)(l2.End.X - l2.Start.X), (float)(l2.End.Y - l2.Start.Y));
+            case "angle" when b is not null && Direction(view.Solution.Entity(a)) is { } u && Direction(view.Solution.Entity(b)) is { } v:
+                // Between two lines, or an ellipse's major axis (from its centre to its end) and a line or another's.
                 value = Math.Atan2(u.X * v.Y - u.Y * v.X, Vector2.Dot(u, v)) * 180 / Math.PI;
                 break;
+            case "major-radius" when view.Solution.Entity(a) is SketchEllipse major:
+                value = major.MajorRadius;
+                break;
+            case "minor-radius" when view.Solution.Entity(a) is SketchEllipse minor:
+                value = minor.MinorRadius;
+                break;
             case "arc-angle" when view.Solution.Entity(a) is SketchArc arc:
-                value = arc.SweepAngle;
+                value = arc.SweepAngle.Degrees;
                 break;
             default:
                 return s;
@@ -715,16 +800,16 @@ public static partial class SketchCommands
             : driven;
     }
 
-    /// <summary>Removes a constraint or dimension (by its id) or an entity (with what refers to it): the inspector's ×.</summary>
-    public static AppState Remove(AppState s, NodeId node, string id) =>
-        Edit(s, node, (sketch, ids) => ids.TryGetValue(id, out var gone) ? SketchNodes.Without(sketch, gone) : sketch);
-
     // ----- Edits to the sketch's nodes (docs/sketch-nodes.md, part 2): made to the nodes directly, each one undo step.
 
+    // The drawing as its text, knowing the names of the sketch's other nodes too, so an id a tool gives is free among
+    // everything in the sketch (its Numbers as well as its geometry and constraints).
     private static SketchDrawing DrawingOf(AppState s, NodeId node) =>
-        SketchDrawing.Read(SketchText.Of(s.Graph, s.Graph[node]).Text).Drawing ?? SketchDrawing.Read("").Drawing!;
+        (SketchDrawing.Read(SketchText.Of(s.Graph, s.Graph[node]).Text).Drawing ?? SketchDrawing.Read("").Drawing!)
+        .Taking(Core.Sketching.SketchNodes.NodesOf(s.Graph[node]).Select(n => n.Name));
 
-    // An edit to a sketch's nodes, given Kerf's ids for them: one undo step.
+    // An edit to a sketch's nodes, given Kerf's ids for them, made through the one way a sketch is written (Redrawn, so its
+    // drawing and its model edges are stored of one moment): one undo step. One that can't be stored now is said in the bar.
     private static AppState Edit(AppState s, NodeId node, Func<Node, IReadOnlyDictionary<string, NodeId>, Node> change)
     {
         if (s.Graph.Find(node) is not { } place)
@@ -732,7 +817,12 @@ public static partial class SketchCommands
             return s;
         }
 
-        var edited = change(place.Node, SketchText.Ids(s.Graph, place.Node));
+        var (edited, problem) = Redrawn(s, node, change);
+        if (edited is null)
+        {
+            return s.Sketching is { } m ? s with { Sketching = m with { Said = new SketchSaid(problem!, Problem: true) } } : s with { Refusal = problem };
+        }
+
         return ReferenceEquals(edited, place.Node) ? s : Commands.Edit(s, s.Graph.Replace(edited), s.Selected);
     }
 

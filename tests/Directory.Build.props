@@ -1,0 +1,14 @@
+<Project>
+  <!-- The repository's settings, then what every test project shares. -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <ItemGroup>
+    <!-- Ends a test process whose test host has gone, so none is left running on its own (OrphanGuard.cs). -->
+    <Compile Include="$(MSBuildThisFileDirectory)OrphanGuard.cs" Link="OrphanGuard.cs" />
+    <!-- Starts the slow test classes first, so the run never ends on one of them alone (LongFirst.cs). -->
+    <Compile Include="$(MSBuildThisFileDirectory)LongFirst.cs" Link="LongFirst.cs" />
+    <!-- Warns of a slow test class not marked RunsLong (SlowClasses.cs). -->
+    <Compile Include="$(MSBuildThisFileDirectory)SlowClasses.cs" Link="SlowClasses.cs" />
+    <!-- How much longer a time limit is on GitHub's machines (Machine.cs). -->
+    <Compile Include="$(MSBuildThisFileDirectory)Machine.cs" Link="Machine.cs" />
+  </ItemGroup>
+</Project>

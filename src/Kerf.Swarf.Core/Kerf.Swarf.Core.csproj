@@ -2,8 +2,43 @@
   <!-- The graph, values, the operation registry, the evaluator, saving and loading, C# export (C6). No Avalonia, so it
        runs anywhere: the desktop, multithreaded WebAssembly, or one thread in VS Code (C12). -->
   <ItemGroup>
+    <!-- The one place Swarf reads a box from Kerf (C32), shared with Scene, which Core mayn't reference (C6). -->
+    <Compile Include="..\Kerf.Swarf.Scene\Boxes.cs" Link="Values\Boxes.cs" />
     <PackageReference Include="Kerf.Modeling" />
     <PackageReference Include="Kerf.Sketching" />
     <PackageReference Include="Schematiq.Collections" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- For tests only: a sketch's solve made to fail (Evaluator.SolveFault), to see a fault in it reach the boundary. -->
+    <InternalsVisibleTo Include="Kerf.Swarf.Core.Tests" />
+    <InternalsVisibleTo Include="Kerf.Swarf.App.Tests" />
+    <InternalsVisibleTo Include="Kerf.Swarf.Assist.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Swarf's own tables (D18 of docs/format-4.md): data, not code, copied into a document as it uses a row. Embedded,
+         so the browser has them as the desktop does. -->
+    <EmbeddedResource Include="Tables/tables.json" LogicalName="Kerf.Swarf.Core.Tables.tables.json" />
+    <!-- How a sketch keeps its sides (C20): compiled here, and its own text written into exported C# (C9), so the two run
+         the same code. -->
+    <EmbeddedResource Include="Sketching/SketchFollow.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchFollow.cs" />
+    <EmbeddedResource Include="Sketching/SketchDerived.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchDerived.cs" />
+    <EmbeddedResource Include="Sketching/SketchFaces.cs" LogicalName="Kerf.Swarf.Core.Sketching.SketchFaces.cs" />
+    <EmbeddedResource Include="Operations/FeatureDepth.cs" LogicalName="Kerf.Swarf.Core.Operations.FeatureDepth.cs" />
+    <EmbeddedResource Include="Operations/ThickenedFaces.cs" LogicalName="Kerf.Swarf.Core.Operations.ThickenedFaces.cs" />
+    <EmbeddedResource Include="Operations/AlongAPath.cs" LogicalName="Kerf.Swarf.Core.Operations.AlongAPath.cs" />
+    <EmbeddedResource Include="Operations/Placing.cs" LogicalName="Kerf.Swarf.Core.Operations.Placing.cs" />
+    <EmbeddedResource Include="Refused.cs" LogicalName="Kerf.Swarf.Core.Refused.cs" />
+    <EmbeddedResource Include="..\Kerf.Swarf.Scene\Boxes.cs" LogicalName="Kerf.Swarf.Core.Values.Boxes.cs" />
+    <EmbeddedResource Include="Imports/MeshCheck.cs" LogicalName="Kerf.Swarf.Core.Imports.MeshCheck.cs" />
+    <EmbeddedResource Include="Imports/MeshSolids.cs" LogicalName="Kerf.Swarf.Core.Imports.MeshSolids.cs" />
+    <EmbeddedResource Include="Imports/FreeCadDocument.cs" LogicalName="Kerf.Swarf.Core.Imports.FreeCadDocument.cs" />
+    <EmbeddedResource Include="Imports/ImportNames.cs" LogicalName="Kerf.Swarf.Core.Imports.ImportNames.cs" />
+    <EmbeddedResource Include="Operations/Booleans.cs" LogicalName="Kerf.Swarf.Core.Operations.Booleans.cs" />
+    <EmbeddedResource Include="Operations/SketchBooleans.cs" LogicalName="Kerf.Swarf.Core.Operations.SketchBooleans.cs" />
+    <EmbeddedResource Include="Operations/Checks.cs" LogicalName="Kerf.Swarf.Core.Operations.Checks.cs" />
+    <EmbeddedResource Include="Operations/Threads.cs" LogicalName="Kerf.Swarf.Core.Operations.Threads.cs" />
+    <EmbeddedResource Include="Operations/NutTraps.cs" LogicalName="Kerf.Swarf.Core.Operations.NutTraps.cs" />
+    <EmbeddedResource Include="Selection/Expectation.cs" LogicalName="Kerf.Swarf.Core.Selection.Expectation.cs" />
+    <EmbeddedResource Include="Selection/Instance.cs" LogicalName="Kerf.Swarf.Core.Selection.Instance.cs" />
   </ItemGroup>
 </Project>

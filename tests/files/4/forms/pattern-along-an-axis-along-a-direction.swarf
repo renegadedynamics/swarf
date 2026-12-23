@@ -1,0 +1,99 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "q4smfdtn9g",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 2,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 2,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "xg22nhqcfq",
+      "operation": "axis.along",
+      "arguments": {
+        "point": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        },
+        "direction": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 3,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 4,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 0,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "kdjr46rfzp",
+      "operation": "op.pattern-line",
+      "arguments": {
+        "shape": {
+          "node": "q4smfdtn9g"
+        },
+        "count": {
+          "number": 4
+        },
+        "direction": {
+          "node": "xg22nhqcfq"
+        },
+        "spacing": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

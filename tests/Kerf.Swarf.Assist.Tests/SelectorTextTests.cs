@@ -48,7 +48,7 @@ public sealed class SelectorTextTests
         await tools.Add("sketch.place", Args(("sketch", "@disc"), ("plane", top)), name: "placed", cancellationToken: Token);
         await tools.Add("op.split", Args(("shape", "@block"), ("plane", top + " - 2 mm")), name: "halved", cancellationToken: Token);
         await tools.Add("op.rotate", Args(("shape", "@block"), ("axis", "faces(@bore: .Where(GeomType.Cylinder))")), name: "turned", cancellationToken: Token);
-        await tools.Add("op.sweep", Args(("profile", "@disc"), ("path", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last())")),
+        await tools.Add("op.sweep", Args(("sketch", "@disc"), ("path", "edges(@block: .ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(Axis.Y).Last())")),
             name: "swept", cancellationToken: Token);
         await tools.Add("select.edges", Args(("select", upright)), name: "uprights", cancellationToken: Token);
         await tools.Add("select.faces", Args(("select", top)), name: "lid", cancellationToken: Token);
@@ -120,6 +120,13 @@ public sealed class SelectorTextTests
         { "rounded", "edges", "edges(@block: .Near(15, 0, 5))", "edges(@block: .Near(15 mm, 0 mm, 5 mm))" },
         { "rounded", "edges", "edges(@block: .Near(0 mm, 0 mm, 5 mm, 2))", "edges(@block: .Near(0 mm, 0 mm, 5 mm, 2))" },
         { "eased", "edges", "edges(@stepped: .ParallelTo(@pivot))", "edges(@stepped: .ParallelTo(@pivot))" },
+        // What a node made (F14), the node by name, before another step and after one.
+        { "rounded", "edges", "edges(@block: .MadeBy(@block))", "edges(@block: .MadeBy(@block))" },
+        { "rounded", "edges", "edges(@block: .MadeBy( @block ).ParallelTo(Axis.Z))", "edges(@block: .MadeBy(@block).ParallelTo(Axis.Z))" },
+        { "hollow", "openings", "faces(@block: .GroupBy(Axis.Z).Last().MadeBy(@block))", "faces(@block: .GroupBy(Axis.Z).Last().MadeBy(@block))" },
+        // In whatever form the shape takes: a path into a group, a function's input.
+        { "rounded", "edges", "edges(@design.body: .MadeBy(@design.body))", "edges(@design.body: .MadeBy(@design.body))" },
+        { "softened", "edges", "edges(input(shape): .MadeBy(input(shape)))", "edges(input(shape): .MadeBy(input(shape)))" },
         // No steps, which is all of them; and no rule yet, which is none, and never the same thing.
         { "rounded", "edges", "edges(@block)", "edges(@block)" },
         { "rounded", "edges", "edges(@block:)", "edges(@block)" },
@@ -187,7 +194,7 @@ public sealed class SelectorTextTests
         Assert.Equal(Selects.Edges, selector.Selects);
         Assert.Equal(new NodeReference(Named(w, "block").Id), selector.Of);
         Assert.Equal(
-            [new TypeStep(GeomType.Line), new ParallelStep(SelectorStep.Axis("Z")), GroupStep.ByMeasure(ShapeKey.Length, -2)],
+            [new TypeStep(GeometryKind.Line), new ParallelStep(SelectorStep.Axis("Z")), GroupStep.ByMeasure(ShapeKey.Length, -2)],
             selector.Steps!.Steps);
 
         // A path, a loop from inside it, a function's input and a selector node's own: each the argument it says.
@@ -271,7 +278,19 @@ public sealed class SelectorTextTests
         Assert.Contains("Radius", await Refused("rounded", "radius", "edges(@block: .ParallelTo(Axis.Z))"));
         // An Edges node holds a selector, not another node's selection.
         Assert.Contains("holds a selector", await Refused("uprights", "select", "@block"));
+        // A made-by step names what made them as the selector names its shape (F14): never a value.
+        Assert.Contains("Made by takes a solid", await Refused("rounded", "edges", "edges(@block: .MadeBy(5 mm))"));
         Assert.Same(before, w.State.Graph);
+    }
+
+    [Fact]
+    public async Task What_a_made_by_step_can_t_say_is_the_node_s_error_in_the_tools_reply()
+    {
+        // Of the block, naming the bore: another shape, which Swarf can't yet follow, said as the node's error.
+        var (_, tools) = await Scene(NumberUnit.Millimetre);
+        var said = await tools.Set("rounded", Args(("edges", "edges(@block: .MadeBy(@bore))")), Token);
+        Assert.Contains("swarf.made-by-elsewhere", await tools.Check(Token), StringComparison.Ordinal);
+        Assert.Contains("Swarf can't yet follow the edges bore made", said + await tools.Check(Token), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -440,6 +459,8 @@ public sealed class SelectorTextTests
 
         public AppState State => inner.State;
 
+        public IPreferences? Makers => inner.Makers;
+
         public void Apply(Func<AppState, AppState> command)
         {
             if (!_done)
@@ -526,47 +547,66 @@ public sealed class SelectorTextTests
     }
 
     [Fact]
-    public async Task In_a_loops_body_a_selector_is_filled_and_remembered_from_its_last_pass()
+    public async Task Remember_on_a_loop_accepts_only_the_changes_it_said_and_says_again_where_an_edit_came_between()
     {
-        // The confirmed fault: a selector in a loop's body, of the loop's running result, was filled from the first
-        // pass and remembered anew from the first pass (both worked it out again from the loop's From), whatever the
-        // last pass, the one the maker sees, selected. Here each pass bevels the top edges, so the top face is 2 mm
+        // The re-review's SHOULD 3: case "all" accepts what was said; an edit between makes what changed another set, said.
+        var w = new FileWorkspace(Graph.Empty);
+        var tools = new AssistantTools(w);
+        await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "block", cancellationToken: Token);
+        await tools.Add("flow.repeat", Args(("count", "3"), ("from", "@block")), name: "stepped", cancellationToken: Token);
+        await tools.Add("op.fillet", Args(("edges", "edges(@block: .GroupBy(ShapeKey.Length).Last())"), ("radius", "1 mm")), into: "stepped.body", name: "eased", cancellationToken: Token);
+        await tools.Remember("stepped", cancellationToken: Token);
+        await tools.Set("block", Args(("width", "40 mm")), Token); // every pass's longest edges another set
+        var first = await Assert.ThrowsAsync<AssistException>(() => tools.Remember("stepped", cancellationToken: Token));
+        Assert.Contains("3 of 3 changed", first.Message, StringComparison.Ordinal);
+        await tools.Set("stepped", Args(("count", "4")), Token); // an edit between: four passes now, the fourth new
+        var again = await Assert.ThrowsAsync<AssistException>(() => tools.Remember("stepped", @case: "all", cancellationToken: Token));
+        Assert.Contains("of 4", again.Message, StringComparison.Ordinal);
+        Assert.Contains("remembered anew under it", await tools.Remember("stepped", @case: "all", cancellationToken: Token), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task In_a_loops_body_each_pass_is_filled_and_remembered_as_its_own()
+    {
+        // Each pass remembers its own (C14, 3 December 2026). Here each pass bevels the top edges, so the top face is 2 mm
         // smaller each way every pass: 30 × 20 before the first, 28 × 18 before the second, 26 × 16 before a third.
         var w = new FileWorkspace(Graph.Empty);
         var tools = new AssistantTools(w);
         await tools.Add("Box", Args(("length", "30 mm"), ("width", "20 mm"), ("height", "10 mm")), name: "block", cancellationToken: Token);
         await tools.Add("flow.repeat", Args(("count", "2"), ("from", "@block")), name: "stepped", cancellationToken: Token);
         var said = await tools.Add("op.chamfer", Args(("edges", "edges(@stepped: .GroupBy(Axis.Z).Last())"), ("length", "1 mm")), into: "stepped.body", name: "eased", cancellationToken: Token);
-        Assert.Contains("edges selects 4 edges, and remembers them.", said, StringComparison.Ordinal);
         Assert.Contains("No errors or warnings", said, StringComparison.Ordinal);
-        Assert.Equal([28, 18, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size); // the last pass's, not the first's 30 × 20
+        Selector Eased() => Assert.IsType<Selector>(Stored(w, "eased", "edges"));
+        var loop = w.State.Graph.Named("stepped")!.Id;
+        string Pass(int n) => Ways.Pass(null, loop, n);
+        Assert.Null(Eased().Expect);
+        Assert.Equal([Pass(0), Pass(1)], Eased().Cases.Ways);
+        Assert.Equal([30, 20, 0], Eased().Cases[Pass(0)]!.Expect.Around.Size);
+        Assert.Equal([28, 18, 0], Eased().Cases[Pass(1)]!.Expect.Around.Size);
+        Assert.Contains("NOTES", said, StringComparison.Ordinal); // remembered as made: not checked yet, a note
 
-        Assert.Equal(1, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass); // the second pass, counted from 0
+        // One more pass, the commonest edit a loop has: the new pass is its own, filled, and nothing warns.
+        var more = await tools.Set("stepped", Args(("count", "3")), Token);
+        Assert.Contains("No errors or warnings", more, StringComparison.Ordinal);
+        Assert.Equal([26, 16, 0], Eased().Cases[Pass(2)]!.Expect.Around.Size);
 
-        // One more pass, the commonest edit a loop has: the selector is checked at the pass it was remembered at, the
-        // second, which selects what it did. Quiet (compared with the new last pass's edges, it warned by construction).
+        // Fewer passes: each that runs is checked against its own, and nothing is said (the soak's case, by construction).
+        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "1")), Token), StringComparison.Ordinal);
         Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
-        // Remembering anew takes the pass shown, the last, and says so.
-        Assert.Contains("edges: remembered anew: 4 edges where it remembered the same number", await tools.Remember("eased", cancellationToken: Token), StringComparison.Ordinal);
-        Assert.Equal([26, 16, 0], Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Around.Size);
-        Assert.Equal(2, Assert.IsType<Selector>(Stored(w, "eased", "edges")).Expect!.Pass);
 
-        // Fewer passes than the one remembered at: checked at the last the loop runs, and warning or not as the selection
-        // there deserves, saying which pass it speaks of. With two passes, the second's top edges lie between the top and
-        // the first bevel, at 45°; the third's, remembered, lay between the top and a bevel of that bevel, at 22.5°.
-        // They face otherwise, so they are other edges: it warns.
-        Assert.Contains("In pass 2, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "2")), Token),
-            StringComparison.Ordinal);
-        // With one, the first pass's top edges lie between the top and the upright sides: it warns too.
-        Assert.Contains("In pass 1, the last the loop runs (it was remembered in pass 3), this selector now selects", await tools.Set("stepped", Args(("count", "1")), Token),
-            StringComparison.Ordinal);
+        // Inside a loop, remember names its case, or is refused saying so; the loop's own node remembers them all.
+        await Assert.ThrowsAsync<AssistException>(() => tools.Remember("eased", cancellationToken: Token));
+        Assert.Contains("remembered anew under it", await tools.Remember("stepped", cancellationToken: Token), StringComparison.Ordinal);
+        Assert.All(Eased().Cases.Entries, e => Assert.False(e.Value.AsMade));
+        Assert.DoesNotContain("NOTES", await tools.Check(Token), StringComparison.Ordinal);
 
-        // A change that alters what the remembered pass selects: a hole through the block, whose rim joins the top edges
-        // at every pass. It warns at the third pass, and says so.
-        Assert.Contains("No errors or warnings", await tools.Set("stepped", Args(("count", "3")), Token), StringComparison.Ordinal);
+        // A change that alters what every pass selects: a hole through the block, whose rim joins the top edges at every
+        // pass. Each pass warns of its own, and what is made from the loop says it once.
         await tools.Add("part.cylinder", Args(("diameter", "4 mm"), ("height", "30 mm")), name: "bore", after: "block", cancellationToken: Token);
         await tools.Add("op.cut", Args(("tool", "@bore"), ("target", "@block")), name: "drilled", after: "bore", cancellationToken: Token);
-        Assert.Contains("In pass 3, where it was remembered, this selector now selects 5 edges instead of 4", await tools.Check(Token), StringComparison.Ordinal);
+        Assert.Contains("selector now selects 5 edges instead of 4", await tools.Check(Token), StringComparison.Ordinal);
+        var one = await tools.Remember("eased", @case: "stepped", cancellationToken: Token);
+        Assert.Contains("remembered anew in pass 1 of stepped", one, StringComparison.Ordinal);
     }
 
     [Fact]

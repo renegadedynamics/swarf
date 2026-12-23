@@ -69,8 +69,10 @@ public sealed partial class Inspector
             Argument? of = chosen is { Node: { } root, Path: { Count: > 0 } steps } ? new PathReference(new NodeReference(root), steps.ToSchematiqList()) : chosen.Make?.Invoke();
             if (of is not null)
             {
-                var updated = Selectors.OfAnother(selector, of);
-                _store.Dispatch(s => s.Graph.Find(node.Id) is { } place && Selectors.With(place.Node, parameter, updated) is { } changed
+                // Of another shape, from the selector as the state the change is made to holds it: steps picked in the view
+                // since this editor was built are kept, never written back over by the ones it showed then.
+                _store.Dispatch(s => s.Graph.Find(node.Id) is { } place && Selectors.In(place.Node, parameter) is { } now &&
+                                     Selectors.With(place.Node, parameter, Selectors.OfAnother(now, of)) is { } changed
                     ? Commands.SetArgument(s, node.Id, holder, changed.Arguments[holder], Registry)
                     : s);
             }
@@ -92,6 +94,38 @@ public sealed partial class Inspector
         // editor never works a selector out a second time and risks another answer.
         var selection = Selectors.Selection(S, node.Id, parameter);
         panel.Children.Add(StepsEditor(node, parameter, selector, selection));
+        if (selector.Of is not Missing)
+        {
+            // Picking in the view (D7), with a rule or without: with one, the picks begin as what it selects now, so an
+            // edge forgotten can be added; the rules above stay, for those who prefer them. Where nothing can be picked
+            // (a shape no node's result, as a function's input is), why is said in its place.
+            var choosing = S.Choosing is { } c && c.Node == node.Id && c.Parameter == parameter;
+            var cannot = choosing ? null : Choose.CannotStart(S, node.Id, parameter);
+            var choose = new Button
+            {
+                Name = $"Choose.{holder}", Padding = new Thickness(8, 4), CornerRadius = new CornerRadius(Tokens.RadiusS), IsEnabled = !choosing && cannot is null,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs,
+                    Children = { Icons.Create(Icons.MousePointerClick, 14), Ui.Text(choosing ? $"Choosing in the view…" : "Choose in the view") },
+                },
+            };
+            ToolTip.SetTip(choose, cannot ?? (selector.Steps is null
+                ? $"Pick the {what} on the solid in the view; Swarf keeps the rule they make"
+                : $"Pick in the view, beginning with the {what} the rule selects now; Swarf keeps the rule the picks make"));
+            Named(choose, $"{Label(node, parameter)}: choose the {what} in the view");
+            choose.Click += (_, _) => Ui.Run(() => _store.Dispatch(s => Choose.Start(s, Registry, node.Id, parameter)));
+            panel.Children.Add(choose);
+            if (cannot is not null)
+            {
+                var why = Ui.Text(cannot, Tokens.TextSmall, Tokens.Muted);
+                why.TextWrapping = TextWrapping.Wrap;
+                why.Name = $"Choose.{holder}.why";
+                panel.Children.Add(why);
+            }
+        }
+
         Remembered(panel, node, parameter, selector, selection);
 
         if (parameter is null)
@@ -166,28 +200,38 @@ public sealed partial class Inspector
     /// </summary>
     private void Remembered(StackPanel panel, Node node, string? parameter, Selector selector, Value? selection)
     {
+        // Only what this selector says of itself: a warning carried with its shape from above (raised to travel) is another
+        // node's to remember. A step's changed selection is carried under a code of its own, but a model edge's is carried
+        // as swarf.selection-changed, so the code alone can't tell (C14, C24).
         if (selection is not SelectionValue { NoRule: false } selected ||
-            selected.Warnings.FirstOrDefault(w => w.Code is Core.Operations.BuiltIn.SelectionChanged or Core.Operations.BuiltIn.NotRemembered) is not { } warning)
+            selected.Warnings.FirstOrDefault(w => w.RaisedAt is null && w.Code is Core.Operations.BuiltIn.SelectionChanged or Core.Operations.BuiltIn.NotRemembered
+                                                      or Core.Operations.BuiltIn.SelectionNotChecked) is not { } warning)
         {
             return;
         }
 
         var name = parameter ?? "steps";
-        var note = Ui.Text(warning.Message, Tokens.TextSmall, Tokens.Warning);
+        // A note (not checked yet) is quieter than a warning, never in a warning's colour (C14, C24).
+        var note = Ui.Text(warning.Message, Tokens.TextSmall, warning.Note ? Tokens.Muted : Tokens.Warning);
         note.TextWrapping = TextWrapping.Wrap;
         note.Name = $"Remembered.{name}";
         panel.Children.Add(note);
 
-        var remember = Ui.Button("Remember this selection", () => _store.Dispatch(s => Commands.Remember(s, node.Id, parameter)));
+        // A step above suppressed (D2, "Suppress"): still offered, as a maker may mean it, but said for what it is.
+        var above = HandingOn.SuppressedAbove(S.Graph, node.Id) is { } root ? Telling.Name(S.Graph, root) : null;
+        var words = above is null ? "Remember this selection" : $"Remember this selection, of the model without {above}";
+        var remember = Ui.Button(words, () => _store.Dispatch(s => Commands.Remember(s, node.Id, parameter)));
         remember.Name = $"Remember.{name}";
         remember.HorizontalAlignment = HorizontalAlignment.Left;
-        ToolTip.SetTip(remember, "Accept what the selector selects now, so it warns only if it changes again.");
-        Named(remember, $"{Label(node, parameter)}: remember this selection");
+        ToolTip.SetTip(remember, above is null
+            ? "Accept what the selector selects now, so it warns only if it changes again."
+            : $"{above} is suppressed, so this is what the selector selects of the model without it. Remembered now, switching {above} back on will warn, as what it selects then differs.");
+        Named(remember, $"{Label(node, parameter)}: {char.ToLowerInvariant(words[0])}{words[1..]}");
         panel.Children.Add(remember);
         if (Commands.RememberedFrom(S, node.Id, parameter) is { } from)
         {
-            // Another call is previewed: what is remembered is the reference case's (D6), and that is said.
-            var whence = Ui.Text($"It remembers what it selects {from}, whichever call is previewed.", Tokens.TextSmall, Tokens.Muted);
+            // Inside a loop or a function: which pass or call it remembers for, as each remembers its own (C14).
+            var whence = Ui.Text($"It remembers what it selects {from}; each pass and call remembers its own.", Tokens.TextSmall, Tokens.Muted);
             whence.TextWrapping = TextWrapping.Wrap;
             whence.Name = $"Remember.{name}.from";
             panel.Children.Add(whence);
@@ -219,7 +263,7 @@ public sealed partial class Inspector
     // it or the picture on it).
     private static T Named<T>(T control, string name) where T : Control
     {
-        Avalonia.Automation.AutomationProperties.SetName(control, name);
+        Avalonia.Automation.AutomationProperties.SetName(control, Ui.Spoken(name));
         return control;
     }
 
@@ -254,9 +298,16 @@ public sealed partial class Inspector
                 return null;
             }
 
+            // A made-by step whose node can't be named counts nothing here: the graph says why.
+            if (candidate.Steps.Any(step => step is MadeByStep { Node: NodeReference maker } && (Selectors.Naming(S, maker.Node, of) is not ({ } result, null) ||
+                                                                                                !ReferenceEquals(Shown.ShapeOf(result), shape))))
+            {
+                return null;
+            }
+
             try
             {
-                return Selectors.Count(shape, of, candidate);
+                return Selectors.Count(shape, of, candidate, selector.Of);
             }
             catch (SelectorException)
             {
@@ -286,7 +337,7 @@ public sealed partial class Inspector
             };
         }
 
-        var count = Ui.Text(summary, Tokens.TextBody, colour, FontWeight.SemiBold);
+        var count = Ui.Text(summary, Tokens.TextBody, colour, FontWeight.SemiBold).Note(); // the selector's help (C26)
         count.TextWrapping = TextWrapping.Wrap;
         count.Name = $"Count.{name}";
         panel.Children.Add(count);
@@ -309,13 +360,13 @@ public sealed partial class Inspector
                 var n = 0;
                 foreach (var rule in Selectors.Suggestions(parameterOf, of, selector.Of))
                 {
-                    var selects = shape is null ? null : Selectors.Count(shape, of, rule);
+                    var selects = shape is null ? null : Selectors.Count(shape, of, rule, selector.Of);
                     if (selects is 0)
                     {
                         continue; // a rule that would select nothing here isn't offered
                     }
 
-                    var words = Selectors.Describe(rule, of);
+                    var words = Selectors.Describe(rule, of, S.Graph);
                     var label = (char.ToUpperInvariant(words[0]) + words[1..]) + (selects is { } k ? $" · {k}" : "");
                     var chosen = rule;
                     var offer = Ui.Button(label, () => Set(chosen));
@@ -341,16 +392,20 @@ public sealed partial class Inspector
                 var at = i;
                 var line = new DockPanel();
                 var remove = Ui.IconButton(Icons.X, "Remove this step", () => Set(SelectorSteps.Of(start.Steps.Where((_, j) => j != at))), $"Remove.{name}.{i + 1}");
-                Named(remove, $"Remove step {i + 1}: {Selectors.Describe(start.Steps[i])}");
+                Named(remove, $"Remove step {i + 1}: {Selectors.Describe(start.Steps[i], S.Graph)}");
                 DockPanel.SetDock(remove, Dock.Right);
                 line.Children.Add(remove);
-                line.Children.Add(Ui.Text($"{i + 1}. {Selectors.Describe(start.Steps[i])}"));
+                line.Children.Add(Ui.Text($"{i + 1}. {Selectors.Describe(start.Steps[i], S.Graph)}"));
                 ToolTip.SetTip(line, Selectors.Text(S.Graph, node.Id, SelectorSteps.Of([start.Steps[i]])));
                 panel.Children.Add(line);
             }
 
             // Steps to add, with how many each would leave; none that would leave nothing.
-            var candidates = Candidates(of).Select(c => new StepChoice(c, Count(start.Then(c)))).Where(c => c.Count is null or > 0).ToList();
+            // Made by the selector's own shape's node is offered only where the graph will give it (F14), judged as the
+            // evaluator judges it, on the very shape counted here.
+            var nameable = selector.Of is NodeReference own && shape is not null && Selectors.Naming(S, own.Node, of) is ({ } ownResult, null) &&
+                           ReferenceEquals(Shown.ShapeOf(ownResult), shape);
+            var candidates = Candidates(of, nameable ? selector.Of : null).Select(c => new StepChoice(c, Count(start.Then(c)), Selectors.Describe(c, S.Graph))).Where(c => c.Count is null or > 0).ToList();
             var add = new ComboBox
             {
                 ItemsSource = candidates, PlaceholderText = steps is null ? "Choose a first step…" : "Add a step…", HorizontalAlignment = HorizontalAlignment.Stretch,
@@ -427,22 +482,29 @@ public sealed partial class Inspector
     }
 
     /// <summary>A step the wizard offers, with how many it would leave.</summary>
-    private sealed record StepChoice(SelectorStep Step, int? Count)
+    private sealed record StepChoice(SelectorStep Step, int? Count, string Words)
     {
-        public override string ToString() => Count is { } n ? $"{Selectors.Describe(Step)}  (→ {n})" : Selectors.Describe(Step);
+        public override string ToString() => Count is { } n ? $"{Words}  (→ {n})" : Words;
     }
 
-    private static IEnumerable<SelectorStep> Candidates(Selects of)
+    // The steps offered to add. What the selector's own shape's operation made comes first, where that shape is a node
+    // (F14): the one rule that names no place or size; its count says whether that node made any.
+    private static IEnumerable<SelectorStep> Candidates(Selects of, Argument? shape)
     {
+        if (shape is NodeReference)
+        {
+            yield return new MadeByStep(shape with { }); // its own object, never the shape's: traversals tell them apart by reference
+        }
+
         if (of == Selects.Edges)
         {
-            yield return new TypeStep(GeomType.Line);
-            yield return new TypeStep(GeomType.Circle);
+            yield return new TypeStep(GeometryKind.Line);
+            yield return new TypeStep(GeometryKind.Circle);
         }
         else
         {
-            yield return new TypeStep(GeomType.Plane);
-            yield return new TypeStep(GeomType.Cylinder);
+            yield return new TypeStep(GeometryKind.Plane);
+            yield return new TypeStep(GeometryKind.Cylinder);
         }
 
         foreach (var axis in new[] { "Z", "X", "Y" })

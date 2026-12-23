@@ -100,7 +100,7 @@ public sealed class FocusAndExplodeTests
 
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -151,7 +151,8 @@ public sealed class FocusAndExplodeTests
         Assert.Equal(big.Id, view.Store.State.Selected);
         Assert.Equal(list.Id, view.Store.State.View.Focus);
         Assert.Equal(2, session.Scene.Items.Count); // the small one still there, ghosted in grey
-        var (ghost, grey) = Assert.Single(session.Ghosts);
+        var (ghost, look) = Assert.Single(session.Ghosts);
+        var grey = look.Tint;
         Assert.Equal(small.Id.Value, ghost);
         Assert.True(MathF.Abs(grey.X - grey.Y) < 0.05f && MathF.Abs(grey.Y - grey.Z) < 0.05f);
         Assert.True(Find<Button>(view, "ShowAll").IsVisible);

@@ -1,0 +1,77 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "8agsp9tzsv",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 30,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 20,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "x5jit5zwg9",
+      "operation": "op.extrude",
+      "arguments": {
+        "profile": {
+          "select": "faces",
+          "of": {
+            "node": "8agsp9tzsv"
+          },
+          "steps": [],
+          "expect": {
+            "count": 6,
+            "types": [
+              "plane"
+            ],
+            "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+            "elements": [
+              {"type": "plane", "at": [-20, 0, 10], "size": [0, 30, 20], "measure": 600, "facing": [[-1, 0, 0]]},
+              {"type": "plane", "at": [20, 0, 10], "size": [0, 30, 20], "measure": 600, "facing": [[1, 0, 0]]},
+              {"type": "plane", "at": [0, -15, 10], "size": [40, 0, 20], "measure": 800, "facing": [[0, -1, 0]]},
+              {"type": "plane", "at": [0, 15, 10], "size": [40, 0, 20], "measure": 800, "facing": [[0, 1, 0]]},
+              {"type": "plane", "at": [0, 0, 0], "size": [40, 30, 0], "measure": 1200, "facing": [[0, 0, -1]]},
+              {"type": "plane", "at": [0, 0, 20], "size": [40, 30, 0], "measure": 1200, "facing": [[0, 0, 1]]}
+            ]
+          }
+        },
+        "extent": {
+          "choice": "through"
+        },
+        "result": {
+          "choice": "cut"
+        },
+        "target": {
+          "node": "8agsp9tzsv"
+        }
+      }
+    }
+  ]
+}

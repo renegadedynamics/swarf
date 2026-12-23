@@ -1,4 +1,5 @@
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Files;
@@ -42,9 +43,9 @@ public sealed class SketchTakesTests
         // XY written in, or no plane at all, leaves the solve's own sketch as it is: not moved by nothing.
         var plain = Assert.IsType<SketchValue>(await Last(Square()));
         var onXY = Assert.IsType<SketchValue>(await Last(Square(PlaneOf("XY"))));
-        Assert.Equal(plain.Sketch.Bounds().Min.X, onXY.Sketch.Bounds().Min.X);
-        Assert.Equal(0, onXY.Sketch.Bounds().Max.Z);
-        Assert.True(BuiltIn.IsXY(onXY.Frame!));
+        Assert.Equal(plain.Sketch.Bounds().Value.Minimum.X, onXY.Sketch.Bounds().Value.Minimum.X);
+        Assert.Equal(0, onXY.Sketch.Bounds().Value.Maximum.Z);
+        Assert.True(BuiltIn.IsXY(onXY.Frame!.Value));
     }
 
     private static void Near((double X, double Y, double Z) expected, Point3D actual) =>
@@ -58,10 +59,10 @@ public sealed class SketchTakesTests
     {
         // XZ's normal is −Y and YZ's +X, as Kerf has them; moved 5 mm along it.
         var sketch = SketchOf(await Last(Square(PlaneOf(key, 5))));
-        var b = sketch.Bounds();
+        var b = sketch.Bounds().Value;
         Assert.Equal(100, sketch.Area, 6);
-        Assert.Equal(5, b.Min.X * nx + b.Min.Y * ny + b.Min.Z * nz, 9);
-        Assert.Equal(5, b.Max.X * nx + b.Max.Y * ny + b.Max.Z * nz, 9);
+        Assert.Equal(5, b.Minimum.X * nx + b.Minimum.Y * ny + b.Minimum.Z * nz, 9);
+        Assert.Equal(5, b.Maximum.X * nx + b.Maximum.Y * ny + b.Maximum.Z * nz, 9);
     }
 
     [Fact]
@@ -72,10 +73,10 @@ public sealed class SketchTakesTests
         var box = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
         var square = Square(TopOf("select.faces", Ref(box)));
         var value = Assert.IsType<SketchValue>(await Last(box, square));
-        var b = value.Sketch.Bounds();
-        Near((-5, -5, 10), b.Min);
-        Near((5, 5, 10), b.Max);
-        Near((0, 0, 10), value.Frame!.Origin);
+        var b = value.Sketch.Bounds().Value;
+        Near((-5, -5, 10), b.Minimum);
+        Near((5, 5, 10), b.Maximum);
+        Near((0, 0, 10), value.Frame!.Value.Origin);
 
         // Its named points, read from outside it, are where they are in the model: the bottom line starts 10 mm up.
         var bottom = Assert.IsType<GroupValue>(value.Parts["bottom"]);
@@ -84,9 +85,9 @@ public sealed class SketchTakesTests
         // The front face, upright (its normal −Y): Y up the model's Z and X along the model's X, its origin the model's
         // dropped onto it, so the square stands centred on (0, −10, 0), half of it below the bed.
         var front = Square(Select("select.faces", Ref(box), ".GroupBy(Axis.Y).First()"));
-        var upright = SketchOf(await Last(box, front)).Bounds();
-        Near((-5, -10, -5), upright.Min);
-        Near((5, -10, 5), upright.Max);
+        var upright = SketchOf(await Last(box, front)).Bounds().Value;
+        Near((-5, -10, -5), upright.Minimum);
+        Near((5, -10, 5), upright.Maximum);
     }
 
     [Fact]
@@ -97,7 +98,7 @@ public sealed class SketchTakesTests
         var raised = Node("op.extrude", ("profile", Up), ("distance", Mm(4)), ("result", Choice("join")), ("target", Ref(box)));
         var part = Assert.IsType<PartValue>(await Last(box, square, raised)).Part;
         Assert.Equal(40 * 20 * 10 + 10 * 10 * 4, part.Volume, 6);
-        Assert.Equal(14, part.Shape.Bounds().Max.Z, 9);
+        Assert.Equal(14, part.Shape.Bounds().Value.Maximum.Z, 9);
     }
 
     [Fact]
@@ -178,8 +179,11 @@ public sealed class SketchTakesTests
         var refused = Assert.Throws<GraphFileException>(() => GraphFile.Read(old));
         Assert.Contains("{\"sketch\": \"origin\"} now", refused.Message, StringComparison.Ordinal);
 
-        // The sketch's own axes aren't in this version's files; nor is anything else by that word, or another field beside it.
-        Assert.Contains("the only one is \"origin\"", Assert.Throws<GraphFileException>(() => GraphFile.Read(written.Replace(form, "{\"sketch\": \"x\"}", StringComparison.Ordinal))).Message,
+        // The sketch's own axes (F9b) are an axis of an operation that takes a sketch, and (draft 37) a line its own
+        // constraints and dimensions can name, so the file reads one there (it's the solve that says a coincident can't
+        // take a line); nothing else is by that word, and no other field goes beside it.
+        GraphFile.Read(written.Replace(form, "{\"sketch\": \"x\"}", StringComparison.Ordinal));
+        Assert.Contains("not \"middle\"", Assert.Throws<GraphFileException>(() => GraphFile.Read(written.Replace(form, "{\"sketch\": \"middle\"}", StringComparison.Ordinal))).Message,
             StringComparison.Ordinal);
         Assert.Throws<GraphFileException>(() => GraphFile.Read(written.Replace(form, "{\"sketch\": \"origin\", \"node\": \"a\"}", StringComparison.Ordinal)));
 
@@ -223,8 +227,8 @@ public sealed class SketchTakesTests
         Assert.DoesNotContain("fix", text, StringComparison.Ordinal);
         var value = Assert.IsType<SketchValue>(await Last(Sketch(text)));
         Assert.Empty(value.Warnings);
-        var b = value.Sketch.Bounds();
-        Assert.Equal(0, (b.Min.X + b.Max.X) / 2, 9);
+        var b = value.Sketch.Bounds().Value;
+        Assert.Equal(0, (b.Minimum.X + b.Maximum.X) / 2, 9);
     }
 
     [Theory]
@@ -244,11 +248,11 @@ public sealed class SketchTakesTests
     {
         var box = Node("part.box", ("length", Mm(40)), ("width", Mm(20)), ("height", Mm(10)));
         var text = Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6)), ("plane", TopOf("select.faces", Ref(box))));
-        var on = SketchOf(await Last(box, text)).Bounds();
-        Assert.Equal(10, on.Min.Z, 9);
-        Assert.Equal(10, on.Max.Z, 9);
-        var flat = SketchOf(await Last(Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6))))).Bounds();
-        Assert.Equal(flat.Max.X - flat.Min.X, on.Max.X - on.Min.X, 9);
+        var on = SketchOf(await Last(box, text)).Bounds().Value;
+        Assert.Equal(10, on.Minimum.Z, 9);
+        Assert.Equal(10, on.Maximum.Z, 9);
+        var flat = SketchOf(await Last(Node("sketch.text", ("text", new Literal(new TextValue("F11"))), ("size", Mm(6))))).Bounds().Value;
+        Assert.Equal(flat.Maximum.X - flat.Minimum.X, on.Maximum.X - on.Minimum.X, 9);
     }
 
     private static PathReference PathOf(Node node, params string[] steps) =>
@@ -273,8 +277,8 @@ public sealed class SketchTakesTests
         var radius = Node("value.number", ("value", PathOf(sketch, "c", "radius")));
         var graph = Linked(box, sketch, pin, moved, radius);
         var results = await Results(graph);
-        var b = Assert.IsType<PartValue>(results[moved.Id]).Part.Shape.Bounds();
-        Near((x, y, z), new Point3D((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2));
+        var b = Assert.IsType<PartValue>(results[moved.Id]).Part.Shape.Bounds().Value;
+        Near((x, y, z), new Point3D((b.Minimum.X + b.Maximum.X) / 2, (b.Minimum.Y + b.Maximum.Y) / 2, (b.Minimum.Z + b.Maximum.Z) / 2));
         // Sizes are what they are, on any plane.
         Assert.Equal(2, Assert.IsType<NumberValue>(results[radius.Id]).Number, 9);
 

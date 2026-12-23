@@ -1,10 +1,20 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 11,
+  "draft": 39,
   "settings": {
     "units": {
       "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
     }
   },
   "nodes": [
@@ -290,7 +300,7 @@
           "node": "fc3f522umt"
         },
         "axis": {
-          "axis": "Z"
+          "sketch": "y"
         },
         "angle": {
           "number": 360,

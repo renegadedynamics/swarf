@@ -171,6 +171,36 @@ A node that something uses is **asked about first**, naming each node that uses 
 Tick **Don't ask again** if you'd rather not be asked: the same is then said after the delete instead. **Ask again
 before surprises** in the palette turns the question back on. Either way it's one undo step.
 
+## Suppressing a node
+
+To try a design without a step, to find which step breaks a model, or to keep a heavy model quick while you work
+elsewhere, **suppress** the step: tick **Suppressed** in the inspector, press **Ctrl+E** (**Cmd+E** on a Mac), or
+choose **Suppress the node** in the palette. Nothing is deleted: the node keeps every value it has, and you can still
+change them. Switch it back on the same way (**Unsuppress the node**) and the model is as it was.
+
+While it's suppressed, the model is worked out as if the node were deleted, by the same rule as a delete:
+
+- What used it is handed **what it worked on**: suppress a Fillet and the next step works on the solid before it was
+  rounded; suppress a Cut and the plate goes on without the hole.
+- What would be left with nothing (whatever uses a suppressed Box, Sketch or Number, or a value of it) isn't an
+  error: it is **off with** the suppressed node, and hands on what it worked on in turn. Suppress the sketch of a boss
+  joined to a plate, and the boss's Extrude is off with the sketch and the plate goes on as it was; an Extrude that
+  made a new solid of that sketch gives nothing, and what uses it is off with the sketch too.
+- A suppressed loop, if, group or sketch takes everything inside it with it. A sketch's own lines can't be suppressed
+  on their own: suppress the sketch, or delete the line.
+
+A suppressed node's row is dimmed, with a switch's mark and the word *suppressed*; a node off with one is dimmed less,
+with a dashed mark and the name of the node that was suppressed (*off with boss*). The view's bar says how many are
+off ("1 node suppressed, 2 off with it"): press it to select each suppressed node in turn. Selected, a node that is off
+shows the model without it. Nothing that is off is listed as a problem, but every export says which nodes were
+suppressed, and the C# export leaves them out with a comment saying so.
+
+What a selector remembers is never overwritten while a step above it is off, so switching the step back on doesn't
+change which edges a fillet rounds. If a selector warns that what it selects has changed while a step above is off,
+its advice names that step: **Remember this selection, of the model without pin** still remembers if you mean it,
+and switching the step back on then warns. Suppressing and switching back on are each one undo step, and cost nothing to work
+out: the model without the step is what the step was given.
+
 ## Duplicating a node
 
 **Ctrl+D** (**Cmd+D** on a Mac), or **Duplicate the node** in the palette, puts a copy directly below the node, with
@@ -287,6 +317,40 @@ No move ever leaves a node using something it can't see: a node below it, a node
 count outside that loop. Such a move is refused, saying why, whichever keys you use, and a file holding such a
 reference is refused on opening.
 
+## Several nodes at once
+
+To tidy a model, select several steps and act on them together. **Ctrl+click** (**Cmd+click** on a Mac) a row to add
+it to the selection, or to take it out; **Shift+click** selects every row from the one you clicked first to this one;
+**Shift+Up** and **Shift+Down** do the same from the keyboard; and **Ctrl+A** (**Cmd+A**) selects every node in the
+block, or every top node. **Esc** keeps only one again, as does a plain click on any row; a further **Esc** lets go of
+that one too, leaving nothing selected (the view then shows the last node, and an export takes the model).
+
+Nodes selected together are side by side in one block, or all at the top, as everything below works on neighbours: a
+Ctrl+click or Shift+click on a node inside another block starts a new selection there, and Swarf says so. One of them,
+the one you clicked last, is the one the view shows and the inspector edits, exactly as when one is selected; its row
+is outlined, and the inspector says how many are selected and which, with buttons for what acts on them all. The view's
+status line says how many too.
+
+- **Delete** deletes them all, asking once if anything else uses them. What each hands on is worked out for them all
+  together: delete a Fillet and the Cut after it, and what used the Cut is handed the solid the Fillet worked on, never
+  the Fillet.
+- **Ctrl+E** suppresses them all if any is on, and otherwise switches them all back on.
+- **Ctrl+D** copies them together below the last of them: what they used of each other, their copies use of each other,
+  so a copy of a plate and its Fillet is a plate and a Fillet of that plate. **Ctrl+C** and **Ctrl+X** copy or cut them
+  all, and **Ctrl+V** pastes them together, here or into another graph, below the last of those selected there.
+- **Dragging** any of them moves them all, each with its run (with **Ctrl+Shift**, as they are); nodes that aren't side
+  by side are first gathered round the one you grabbed, bringing along what must come with them. **Alt+Up** and the
+  other move keys move them while they're side by side. A splice takes one node, so with several selected it's refused,
+  saying so.
+
+- **Ctrl+G** (**Cmd+G**) puts them in a new group in their place, and **Ctrl+Shift+G** takes a group's nodes out again
+  ([putting nodes in a group](/swarf/concepts/names-and-groups/#putting-nodes-in-a-group-and-taking-them-out)).
+- A **value they all share**, such as three Boxes' Height, is shown once in the inspector, *mixed* where they differ, and
+  a figure typed there is written to them all.
+
+Each of these is one step: one **Ctrl+Z** puts them all back. Naming (**F2**), drawing in a sketch and expanding act on
+the one the view shows, as do the inspector's other values.
+
 ## Names and references
 
 Any node can have a **name**, such as `plate` or `boss`. Another node can then use that node's result by name, wherever
@@ -312,8 +376,9 @@ area, a number with its unit. The inspector gives the result's properties in ful
 area, size, how many separate solids it is (a part that looks like one but is several pieces that don't touch prints
 as loose pieces), and its faces, edges and vertices.
 
-The graph's result is its **last node's**: that's what you export for printing, unless you select another solid node
-to export that instead.
+The graph's result is its **last node's**. What you export for printing is **the model**: the last node that makes a
+part (an imported mesh counts), which is the last node unless the graph ends in a sketch begun for the next feature, a
+plane or a number. Select another solid node to export that instead.
 
 ## Errors and warnings on nodes
 

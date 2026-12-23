@@ -8,6 +8,7 @@ using Kerf.Swarf.Core.Selection;
 using Kerf.Swarf.Core.Values;
 using Xunit;
 using static Kerf.Swarf.Core.Tests.S;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.Core.Tests;
 
@@ -69,13 +70,13 @@ public sealed class NewStepTests
             part = part.Subtract(new Kerf.Modeling.Cylinder(3, 20)).Value;
         }
 
-        var top = part.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
-        var side = part.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().X - 20) < 1e-6);
+        var top = part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+        var side = part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().X - 20) < 1e-6);
         var faces = new FacesValue(new ShapeList<Kerf.Topology.Face>([top, side]), part);
         var edges = SwarfSteps.EdgesRound(part, new ShapeList<Kerf.Topology.Shape>(part.Edges().Select(e => e.AsShape())), new OfStep(new Literal(faces), loop));
         Assert.Equal(count, edges.Count);
-        Assert.Equal(circles, edges.Count(e => e.GeomType == GeomType.Circle));
-        var shared = part.Edges().Single(e => e.GeomType == GeomType.Line && Math.Abs(e.Center().X - 20) < 1e-6 && Math.Abs(e.Center().Z - 5) < 1e-6);
+        Assert.Equal(circles, edges.Count(e => e.GeometryKind == GeometryKind.Circle));
+        var shared = part.Edges().Single(e => e.GeometryKind == GeometryKind.Line && Math.Abs(e.Center().X - 20) < 1e-6 && Math.Abs(e.Center().Z - 5) < 1e-6);
         Assert.Equal(loop == EdgeLoop.All, edges.Any(e => e.IsSame(shared)));
     }
 
@@ -86,18 +87,18 @@ public sealed class NewStepTests
         // (or one face with the gap as a hole, if Kerf merges them). Either way the gap's four edges are the region's
         // opening and every edge of its outside is on the frame's outer square. And a cylinder's side, whose two rims
         // are both its outer boundary (its seam inside it), has both outside and no opening.
-        Part frame = new Location(new Kerf.Geometry.Point3D(0, 15, 0)) * new Kerf.Modeling.Box(40, 10, 4);
-        frame = frame.Add(new Location(new Kerf.Geometry.Point3D(0, -15, 0)) * new Kerf.Modeling.Box(40, 10, 4)).Value
-            .Add(new Location(new Kerf.Geometry.Point3D(15, 0, 0)) * new Kerf.Modeling.Box(10, 20, 4)).Value
-            .Add(new Location(new Kerf.Geometry.Point3D(-15, 0, 0)) * new Kerf.Modeling.Box(10, 20, 4)).Value;
-        var tops = frame.Faces().Where(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 2) < 1e-6).ToList();
+        Part frame = Placement.At(new Kerf.Geometry.Point3D(0, 15, 0)) * new Kerf.Modeling.Box(40, 10, 4);
+        frame = frame.Add(Placement.At(new Kerf.Geometry.Point3D(0, -15, 0)) * new Kerf.Modeling.Box(40, 10, 4)).Value
+            .Add(Placement.At(new Kerf.Geometry.Point3D(15, 0, 0)) * new Kerf.Modeling.Box(10, 20, 4)).Value
+            .Add(Placement.At(new Kerf.Geometry.Point3D(-15, 0, 0)) * new Kerf.Modeling.Box(10, 20, 4)).Value;
+        var tops = frame.Faces().Where(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 2) < 1e-6).ToList();
         var opening = SwarfSteps.Region(tops, EdgeLoop.Holes);
         Assert.Equal(4, opening.Count);
         Assert.All(opening, e => Assert.True(Math.Abs(e.Center().X) <= 10 + 1e-6 && Math.Abs(e.Center().Y) <= 10 + 1e-6));
         Assert.All(SwarfSteps.Region(tops, EdgeLoop.Outer), e => Assert.True(Math.Abs(Math.Abs(e.Center().X) - 20) < 1e-6 || Math.Abs(Math.Abs(e.Center().Y) - 20) < 1e-6));
 
         Part cylinder = new Kerf.Modeling.Cylinder(5, 10);
-        var round = cylinder.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var round = cylinder.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
         Assert.Equal(2, SwarfSteps.Region([round], EdgeLoop.Outer).Count);
         Assert.Empty(SwarfSteps.Region([round], EdgeLoop.Holes));
         Assert.Equal(3, SwarfSteps.Region([round], EdgeLoop.All).Count); // its seam too
@@ -111,9 +112,9 @@ public sealed class NewStepTests
         // split where the corner touches), its hole's four. Joined by shared end points, the two became one loop and the
         // hole was outside; the face's own wires keep them apart at the corner where they touch.
         Part plate = new Kerf.Modeling.Box(40, 40, 5);
-        var diamond = new Location(new Kerf.Geometry.Point3D(10, 0, 0)) * ((Part)new Kerf.Modeling.Box(10 * Math.Sqrt(2), 10 * Math.Sqrt(2), 20)).Rotate(Kerf.Modeling.Axis.Z, 45);
+        var diamond = Placement.At(new Kerf.Geometry.Point3D(10, 0, 0)) * ((Part)new Kerf.Modeling.Box(10 * Math.Sqrt(2), 10 * Math.Sqrt(2), 20)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(45));
         var touched = plate.Subtract(diamond).Value;
-        var top = touched.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 2.5) < 1e-6);
+        var top = touched.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 2.5) < 1e-6);
         Assert.Equal(2, top.Wires().Count);
         var outer = SwarfSteps.Region([top], EdgeLoop.Outer);
         Assert.Equal(5, outer.Count);
@@ -135,11 +136,11 @@ public sealed class NewStepTests
         // at the bottom, lay inside no other loop's (the top's is flat at z = 5), so it was outside. The loop of greatest
         // extent is the outside, and the rest openings, on a region that isn't flat as on one that is.
         Part part = ((Part)new Kerf.Modeling.Box(40, 30, 10)).Subtract(new Kerf.Modeling.Cylinder(3, 20)).Value;
-        var top = part.Faces().Single(f => f.GeomType == GeomType.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
-        var wall = part.Faces().Single(f => f.GeomType == GeomType.Cylinder);
+        var top = part.Faces().Single(f => f.GeometryKind == GeometryKind.Plane && Math.Abs(f.Center().Z - 5) < 1e-6);
+        var wall = part.Faces().Single(f => f.GeometryKind == GeometryKind.Cylinder);
         var edges = SwarfSteps.Region([top, wall], loop);
         Assert.Equal(count, edges.Count);
-        Assert.Equal(circles, edges.Count(e => e.GeomType == GeomType.Circle));
+        Assert.Equal(circles, edges.Count(e => e.GeometryKind == GeometryKind.Circle));
         if (loop == EdgeLoop.Holes)
         {
             Assert.Equal(-5, edges[0].Center().Z, 6);
@@ -250,7 +251,7 @@ public sealed class NewStepTests
     [MemberData(nameof(Refused))]
     public void A_step_the_app_and_the_tools_could_not_have_made_is_refused_saying_where(string selector, string expected)
     {
-        var file = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "operation": "{{(selector.Contains("\"faces\", \"of\"", StringComparison.Ordinal) && selector.StartsWith("{ \"select\": \"faces\"", StringComparison.Ordinal) ? "select.faces" : "select.edges")}}", "arguments": { "select": {{selector}} } } ] }""";
+        var file = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, { "id": "b", "operation": "{{(selector.Contains("\"faces\", \"of\"", StringComparison.Ordinal) && selector.StartsWith("{ \"select\": \"faces\"", StringComparison.Ordinal) ? "select.faces" : "select.edges")}}", "arguments": { "select": {{selector}} } } ] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(file));
         Assert.Contains(expected, e.Message, StringComparison.Ordinal);
     }
@@ -269,7 +270,7 @@ public sealed class NewStepTests
 
         // A rounded top outline, picked whole: one of its edges' rule, chained.
         Part box = new Kerf.Modeling.Box(40, 30, 10);
-        Part rounded = Kerf.Modeling.Operations.Fillet(box, box.Edges().ParallelTo(Kerf.Modeling.Axis.Z), 3).Value;
+        Part rounded = Kerf.Modeling.Operations.Fillet(box, box.Edges().ParallelTo(Axis3D.ZAxis), 3).Value;
         var outline = SelectorSearch.Selected(rounded, Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last()"));
         Assert.Contains(SelectorSearch.Suggest(rounded, Selects.Edges, outline), s => s.Steps[^1] is ChainStep);
 
@@ -331,7 +332,7 @@ public sealed class NewStepTests
         Assert.Equal(expected.Part.Faces().Count, part.Faces().Count);
         if (step != "axis")
         {
-            Assert.Contains(step switch { "of" => "private static ShapeList<Edge> OuterEdgesOf(", "chain" => "private static ShapeList<Edge> Chain(", _ => "private static ShapeList<T> Near<T>(" }, code);
+            Assert.Contains(step switch { "of" => "public static ShapeList<Edge> OuterEdgesOf(", "chain" => "public static ShapeList<Edge> Chain(", _ => "public static ShapeList<T> Near<T>(" }, code);
         }
     }
 }

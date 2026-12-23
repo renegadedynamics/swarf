@@ -33,7 +33,7 @@ public sealed class StarterTests
         Assert.Empty(value.Warnings);
         var k = ((SketchValue)value).Sketch;
         Assert.Equal(area, k.Area, 6);
-        var box = k.Bounds();
-        Assert.Equal(0, (box.Min.X + box.Max.X) / 2, 6);
+        var box = k.Bounds().Value;
+        Assert.Equal(0, (box.Minimum.X + box.Maximum.X) / 2, 6);
     }
 }

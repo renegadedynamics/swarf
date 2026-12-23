@@ -32,7 +32,13 @@ internal static class GraphCheck
         // Every node there is, by id, with its operation: what a reference may name.
         var nodes = graph.EveryNode().GroupBy(n => n.Id.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Operation, StringComparer.Ordinal);
         var called = graph.EveryNode().GroupBy(n => n.Id.Value, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
-        var check = new Checker(registry, functions, nodes, called);
+        // What a Choice node offers, by its id: what a choice given by reference to it must fit (D15).
+        var offers = graph.EveryNode().Where(n => n.Operation == BuiltIn.ChoiceNode).GroupBy(n => n.Id.Value, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => (g.First().Arguments.GetValueOrDefault("value") as Literal)?.Value is ChoiceValue { Of: { } of } ? of : (IReadOnlyList<string>)[],
+                StringComparer.Ordinal);
+        CheckSettings(graph.Settings);
+        CheckTables(graph);
+        var check = new Checker(registry, functions, nodes, called, offers);
         for (var i = 0; i < graph.Functions.Count; i++)
         {
             var f = graph.Functions[i];
@@ -80,28 +86,169 @@ internal static class GraphCheck
             var inputs = graph.Functions[i].Inputs.Select(input => input.Name).ToHashSet(StringComparer.Ordinal);
             check.Nodes(graph.Functions[i].Body, Places.Function(graph.Functions[i].Name, i + 1) + ", ", inSketch: false, inputs, Scope.Top);
         }
+
+        Cases(graph);
+    }
+
+    /// <summary>
+    /// Where a selector remembers (C14, the owner's decision of 3 December 2026): outside every loop and function body, in
+    /// <c>"expect"</c>; inside one, for each pass and call, in <c>"cases"</c>, by a way that leads where it is written.
+    /// Refused, never dropped or filled again: a draft-34 body's <c>expect</c> meant another case, and one read now as
+    /// something else would be wrong in silence.
+    /// </summary>
+    private static void Cases(Graph graph)
+    {
+        // Where each call and loop is: what every way is checked against. A selector's cases checked before against the
+        // same, and unchanged since (the very map, at the same node), aren't checked again, so an edit checks only what it
+        // changed, or what it moved a call or a loop round (the code review: thousands of passes, edited a hundred times).
+        var skeleton = Skeleton(graph);
+        foreach (var node in graph.EveryNode())
+        {
+            foreach (var (path, selector) in SelectorPlace.In(node))
+            {
+                if (selector.Expect is null && selector.Cases.IsEmpty)
+                {
+                    continue;
+                }
+
+                var where = $"{node.Name ?? node.Id.Value}, its selector at {path}";
+                var inside = Ways.Container(graph, node.Id);
+                if (inside is not null && selector.Expect is not null)
+                {
+                    throw new GraphFileException($"{where}: inside a loop or a function, a selector remembers each pass and call under \"cases\"; " +
+                                                 "\"expect\" is only for one outside them, and must be \"unset\" here.");
+                }
+
+                if (inside is null && !selector.Cases.IsEmpty)
+                {
+                    throw new GraphFileException($"{where}: only a selector inside a loop or a function remembers \"cases\"; outside them it remembers \"expect\".");
+                }
+
+                if (selector.Cases.Count > Selection.CaseMap.Most)
+                {
+                    throw new GraphFileException($"{where}: it holds {selector.Cases.Count} cases, more than the {Selection.CaseMap.Most} a selector keeps.");
+                }
+
+                if (Verified.TryGetValue(selector.Cases, out var was) && was.Skeleton == skeleton && was.Node == node.Id && was.Inside == inside)
+                {
+                    continue;
+                }
+
+                foreach (var way in selector.Cases.Ways)
+                {
+                    if (Ways.Problem(graph, way, node.Id) is { } problem)
+                    {
+                        throw new GraphFileException($"{where}: {problem}.");
+                    }
+                }
+
+                Verified.AddOrUpdate(selector.Cases, new Checked(skeleton, node.Id, inside));
+            }
+        }
+    }
+
+    // What an export is made to (D18): a tolerance and an angle, each with its unit, of a size a mesh can be made to.
+    private static void CheckSettings(Settings settings)
+    {
+        foreach (var (name, value) in new[] { ("tolerance", settings.Export.Tolerance), ("angle", settings.Export.Angle) })
+        {
+            if (ExportSettings.Unreadable(name, value) is { } problem)
+            {
+                throw new GraphFileException($"settings, export, \"{name}\": {problem}.");
+            }
+        }
+    }
+
+    // The document's tables (D18), as the reader holds them: kinds Swarf knows, once each; rows with keys a maker can
+    // choose by, once each, and every column of their kind, a number of the column's kind more than nothing.
+    private static void CheckTables(Graph graph)
+    {
+        foreach (var group in graph.Tables.GroupBy(t => t.Kind))
+        {
+            var where = $"the file's tables, \"{group.Key.Key}\"";
+            if (group.Count() > 1)
+            {
+                throw new GraphFileException($"{where}: the table is there twice.");
+            }
+
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var row in group.First().Rows)
+            {
+                if (TableKind.KeyProblem(row.Key) is { } problem)
+                {
+                    throw new GraphFileException($"{where}: {problem}.");
+                }
+
+                if (!keys.Add(row.Key))
+                {
+                    throw new GraphFileException($"{where}, row \"{row.Key}\": given twice.");
+                }
+
+                foreach (var column in group.Key.Columns)
+                {
+                    if (row.Values.GetValueOrDefault(column.Key) is not { Value: NumberValue n } || n.Dimension != column.Dimension || !(n.Number > 0) ||
+                        !double.IsFinite(n.Number) || column.Dimension == Dimension.Angle && n.Number >= 180)
+                    {
+                        throw new GraphFileException($"{where}, row \"{row.Key}\", \"{column.Key}\": it is {Parameter.Describe(column.Dimension)} more than nothing, written in with its unit.");
+                    }
+                }
+
+                if (row.Values.Keys.FirstOrDefault(k => group.Key.Column(k) is null) is { } extra)
+                {
+                    throw new GraphFileException($"{where}, row \"{row.Key}\": unknown field \"{extra}\".");
+                }
+            }
+        }
     }
 
     /// <summary>What a block's nodes can see from outside it (C7): the nodes above each block around them, those blocks'
     /// owners, and which of the owners are loops, whose variables they may take.</summary>
-    private sealed record Scope(IReadOnlySet<string> Seen, IReadOnlySet<string> Loops)
+    /// <remarks>Kept as the chain of blocks round them, each block's nodes above (<paramref name="Above"/>) and its owner,
+    /// rather than copied into one set for each block: copied, a block's nodes cost the square of its size to check.
+    /// <paramref name="Above"/> is the outer block's own set as its check goes on, which is right while the inner block
+    /// is checked, as it is checked before the outer check moves on.</remarks>
+    private sealed record Scope(Scope? Outer, IReadOnlySet<string> Above, string? Owner, IReadOnlySet<string> Loops)
     {
-        public static Scope Top { get; } = new(new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+        public static Scope Top { get; } = new(null, new HashSet<string>(StringComparer.Ordinal), null, new HashSet<string>(StringComparer.Ordinal));
+
+        /// <summary>Whether a node of the block can see the node with this id from outside its block.</summary>
+        public bool Sees(string id)
+        {
+            for (var scope = this; scope is not null; scope = scope.Outer)
+            {
+                Work.Add(WorkKind.Checked);
+                if (scope.Owner == id || scope.Above.Contains(id))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
-    private sealed class Checker(Registry registry, Dictionary<string, Operation> functions, Dictionary<string, string> all, Dictionary<string, string?> names)
+    private sealed class Checker(Registry registry, Dictionary<string, Operation> functions, Dictionary<string, string> all, Dictionary<string, string?> names,
+                                 Dictionary<string, IReadOnlyList<string>> offers)
     {
         private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
 
         // What the node whose arguments are being checked can see, and the loops round it; null for a function's
         // input's default, which refers to nothing.
         private HashSet<string>? _visible;
+        private Scope _outside = Scope.Top;
         private IReadOnlySet<string> _loops = Scope.Top.Loops;
 
         // The sketch whose block is being checked, if it is one's; and whether the node being checked is one of its
         // geometry, constraints or dimensions, the only nodes that name its origin.
         private string? _sketch;
         private bool _constraint;
+
+        // Whether it is one of the sketch's constraints or dimensions, not its geometry: the only nodes that name its own
+        // axes (draft 37), as lines.
+        private bool _holds;
+
+        // The ids of the nodes of the sketch's block being checked.
+        private IReadOnlySet<string> _inSketch = new HashSet<string>(StringComparer.Ordinal);
 
         /// <param name="nodes">The nodes of one block.</param>
         /// <param name="prefix">Where the block is, for messages.</param>
@@ -110,7 +257,8 @@ internal static class GraphCheck
         /// <param name="scope">What the block's nodes see from outside it.</param>
         public void Nodes(IReadOnlyList<Node> nodes, string prefix, bool inSketch, IReadOnlySet<string>? inputs, Scope scope)
         {
-            var above = new HashSet<string>(scope.Seen, StringComparer.Ordinal);
+            // The block's own nodes above the one being checked; what is outside the block, the scope says.
+            var above = new HashSet<string>(StringComparer.Ordinal);
             for (var n = 0; n < nodes.Count; n++)
             {
                 var node = nodes[n];
@@ -131,10 +279,17 @@ internal static class GraphCheck
                     throw new GraphFileException($"{where}: {operation.DisplayName} ({operation.Id}) goes only in a sketch.");
                 }
 
-                // Only a number can be a graph's parameter: it becomes an argument of the exported method (C8).
-                if (node.IsParameter && operation.Id != "value.number")
+                // Only a step of the model is suppressed (D2): a sketch's nodes are its drawing, which the solve takes whole.
+                if (node.Suppressed && inSketch)
                 {
-                    throw new GraphFileException($"{where}: only a Number node can be a parameter, not {operation.DisplayName}.");
+                    throw new GraphFileException($"{where}: only a step of the model can be suppressed, and this is part of a sketch's drawing.");
+                }
+
+                // A graph's parameter becomes an argument of the exported method (C8): a number, or a choice (D15), which a
+                // customiser offers as a list.
+                if (node.IsParameter && operation.Id is not ("value.number" or BuiltIn.ChoiceNode))
+                {
+                    throw new GraphFileException($"{where}: only a Number or a Choice node can be a parameter, not {operation.DisplayName}.");
                 }
 
                 // The sketch's own origin has the name (D11): a point of the maker's called origin would be two things by
@@ -145,11 +300,28 @@ internal static class GraphCheck
                                                  $"no {operation.DisplayName.ToLowerInvariant()} in a sketch can be called that.");
                 }
 
-                (_visible, _loops) = (above, scope.Loops);
+                // Its own axes have theirs too (draft 37): the text form names them x-axis and y-axis.
+                if (inSketch && SketchNodes.IsGeometry(node) && node.Name is { } named && SketchNodes.IsAxis(named))
+                {
+                    throw new GraphFileException($"{where}: \"{named}\" is the sketch's own {(named == SketchNodes.XAxis ? "X" : "Y")} axis, a line through its origin: " +
+                                                 $"no {operation.DisplayName.ToLowerInvariant()} in a sketch can be called that.");
+                }
+
+                // A model edge (F11b) has one spelling of "no edge chosen yet", as every selector has: its "of" is there, and is a
+                // selector, whose rule may be unset. A bare node, or nothing, would be two more ways of saying the same.
+                if (inSketch && ModelEdges.Is(node) && node.Arguments.GetValueOrDefault(ModelEdges.Of) is not Selector)
+                {
+                    throw new GraphFileException($"{Places.Argument(where, ModelEdges.Of)}: a model edge holds a selector of one edge of a shape before the " +
+                                                 $"sketch ({{\"select\": \"edges\", \"of\": …, \"steps\": …, \"expect\": …}}), with \"steps\": \"unset\" while no edge " +
+                                                 $"is chosen yet; {(node.Arguments.ContainsKey(ModelEdges.Of) ? "this isn't one" : "it has none")}.");
+                }
+
+                (_visible, _outside, _loops) = (above, scope, scope.Loops);
                 _constraint = inSketch && SketchNodes.InSketchOnly(operation.Id);
+                _holds = _constraint && !operation.Id.StartsWith(SketchNodes.GeometryPrefix, StringComparison.Ordinal);
                 Arguments(operation, node.Arguments, where, inSketch, inputs);
                 _visible = null;
-                var inside = new Scope(new HashSet<string>(above, StringComparer.Ordinal) { node.Id.Value },
+                var inside = new Scope(scope, above, node.Id.Value,
                     operation.Id is Flow.Repeat or Flow.While or Flow.Until ? new HashSet<string>(scope.Loops, StringComparer.Ordinal) { node.Id.Value } : scope.Loops);
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var block in node.Blocks)
@@ -166,15 +338,24 @@ internal static class GraphCheck
                         throw new GraphFileException($"{where}: the block \"{block.Name}\" is there twice.");
                     }
 
-                    var outer = _sketch;
+                    var (outer, outerNodes) = (_sketch, _inSketch);
                     _sketch = operation.Id == Flow.Sketch ? node.Id.Value : null;
+                    _inSketch = operation.Id == Flow.Sketch ? block.Nodes.Select(b => b.Id.Value).ToHashSet(StringComparer.Ordinal) : new HashSet<string>(StringComparer.Ordinal);
                     Nodes(block.Nodes, $"{Places.Block(where, block.Name)}, ", inSketch: operation.Id == Flow.Sketch, inputs, inside);
-                    _sketch = outer;
+                    (_sketch, _inSketch) = (outer, outerNodes);
                 }
 
                 above.Add(node.Id.Value);
             }
         }
+
+        // The node a selector's shape refers to, through a path to its root; null for anything else.
+        private static string? Root(Argument argument) => argument switch
+        {
+            NodeReference r => r.Node.Value,
+            PathReference p => Root(p.Root),
+            _ => null,
+        };
 
         // A node as a message names it: by name, or by its id where it has none (its place isn't known here).
         private string Named(string id) => names.GetValueOrDefault(id) is { Length: > 0 } name ? $"\"{name}\"" : $"the node \"{id}\"";
@@ -222,6 +403,14 @@ internal static class GraphCheck
 
         public void Argument(Argument argument, Parameter? parameter, string where, bool builtIn, bool inSketch, IReadOnlySet<string>? inputs)
         {
+            // A file (D19) is written in where an import takes one, and only there: no node gives one.
+            if (builtIn && parameter is not null && (parameter.Kind == ValueKind.File) != argument is Literal { Value: FileValue })
+            {
+                throw new GraphFileException(parameter.Kind == ValueKind.File
+                    ? $"{where}: {parameter.DisplayName} is a file, written in: {{\"file\": {{\"name\": …, \"hash\": …, \"size\": …, and \"path\", \"text\" or \"base64\"}}}}."
+                    : $"{where}: a file is written in only where an import takes one; {parameter.DisplayName} isn't a file.");
+            }
+
             switch (argument)
             {
                 case Literal { Value: var value }:
@@ -235,15 +424,49 @@ internal static class GraphCheck
                             : $"{where}: a vector is written as three numbers, an inline \"value.vector\" call, not as one value.");
                     }
 
+                    // A list written in is a spline's control points, and only that: in a sketch, each a point on its plane.
+                    if (value is ListValue points && (!inSketch || points.Items.Any(p => p is not VectorValue { Z: 0 })))
+                    {
+                        throw new GraphFileException(inSketch
+                            ? $"{where}: a spline's control points are each a point on the sketch's plane, [x, y]."
+                            : $"{where}: a list of points is written in only as a spline's control points, inside a sketch.");
+                    }
+
                     if (parameter is null)
                     {
                         break;
                     }
 
+                    if (value is ChoiceValue offered && (offered.Of is not null) != (builtIn && parameter.Kind == ValueKind.Choice && parameter.Choices is null && parameter.Table is null))
+                    {
+                        // A choice's options are said only by a Choice node, whose own they are (D15): anywhere else they
+                        // are the parameter's.
+                        throw new GraphFileException(offered.Of is null
+                            ? $"{where}: a Choice node's value says the options it offers: {{\"choice\": \"{offered.Choice}\", \"of\": [\"{offered.Choice}\", …]}}."
+                            : $"{where}: only a Choice node's value says the options it offers (\"of\"); {parameter.DisplayName} has its own.");
+                    }
+
+                    if (value is ChoiceValue own && own.Of is not null && BuiltIn.ChoiceProblem(own) is { } wrong)
+                    {
+                        throw new GraphFileException($"{where}: {wrong}.");
+                    }
+
                     if (value is ChoiceValue c && parameter.Choices is { } choices && parameter.Option(c.Choice) is null)
                     {
-                        throw new GraphFileException(
-                            $"{where}: \"{c.Choice}\" isn't one of {parameter.DisplayName}'s choices ({string.Join(", ", choices.Select(o => o.Key))}).");
+                        // A row of the document's table (a Hole's size, D18) is checked when the node runs, where a row it
+                        // hasn't got is its error, naming it; here only that it could name one.
+                        if (parameter.Table is { } table)
+                        {
+                            if (TableKind.KeyProblem(c.Choice) is { } problem)
+                            {
+                                throw new GraphFileException($"{where}: \"{c.Choice}\" can't be a row of the {table.Name}: {problem}.");
+                            }
+                        }
+                        else
+                        {
+                            throw new GraphFileException(
+                                $"{where}: \"{c.Choice}\" isn't one of {parameter.DisplayName}'s choices ({string.Join(", ", choices.Select(o => o.Key))}).");
+                        }
                     }
 
                     // A number written in of another kind than the parameter's (a plain 20 for a sketch's length) would be
@@ -265,6 +488,11 @@ internal static class GraphCheck
                 case PathReference path:
                     Argument(path.Root, null, $"{where}, the path's root", builtIn, inSketch, inputs);
                     break;
+                // A choice taken from elsewhere (D15): from a Choice node, whose options must all be the parameter's, or from
+                // what can only be known when it runs (a function's input, a group's node), checked then. Nothing else
+                // gives a choice.
+                case Call or LoopVariable when builtIn && parameter is { Kind: ValueKind.Choice }:
+                    throw new GraphFileException($"{where}: {parameter.DisplayName} is a choice: one of its options, written in, or a Choice node by name.");
                 case Call call:
                     // A selector is an argument of its own kind (D4), with one form: never a call of a selector node's
                     // operation, which is how format 4's earlier drafts wrote one.
@@ -278,6 +506,30 @@ internal static class GraphCheck
                     break;
                 case Selector selector:
                     CheckSelector(selector, parameter, where, builtIn, inputs);
+                    break;
+                // Several references, in order (C20): only where a parameter takes several, a pattern's or an offset's
+                // geometry, each item a reference to the sketch's geometry (or what a delete left of one).
+                case ArgumentList list:
+                    if (parameter is not { TakesSeveral: true })
+                    {
+                        throw new GraphFileException($"{where}: a list of references goes only where several things are taken by reference (a pattern's or an offset's geometry).");
+                    }
+
+                    if (list.Items.Count == 0)
+                    {
+                        throw new GraphFileException($"{where}: the list is empty: give at least one thing to copy.");
+                    }
+
+                    for (var i = 0; i < list.Items.Count; i++)
+                    {
+                        if (list.Items[i] is not (NodeReference or PathReference or Missing))
+                        {
+                            throw new GraphFileException($"{where}, item {i}: each is a reference to the sketch's geometry ({{\"node\": …}} or a path).");
+                        }
+
+                        Argument(list.Items[i], null, $"{where}, item {i}", builtIn, inSketch, inputs);
+                    }
+
                     break;
                 // What a reference names must exist (D2): no edit leaves one that doesn't, so a file holding one was
                 // made some other way, and would open as a model with a part of it gone.
@@ -295,10 +547,26 @@ internal static class GraphCheck
                                                      "not as a reference to the sketch.");
                     }
 
-                    if (_visible is not null && !_visible.Contains(reference.Node.Value))
+                    if (_visible is not null && !_visible.Contains(reference.Node.Value) && !_outside.Sees(reference.Node.Value))
                     {
                         throw new GraphFileException(
                             $"{where}: it refers to {Named(reference.Node.Value)}, which it can't see: only nodes before it, and before the blocks it is in, and those blocks' owners.");
+                    }
+
+                    if (builtIn && parameter is { Kind: ValueKind.Choice } choosing)
+                    {
+                        if (!offers.TryGetValue(reference.Node.Value, out var options))
+                        {
+                            throw new GraphFileException(
+                                $"{where}: {choosing.DisplayName} is a choice, and {Named(reference.Node.Value)} isn't a Choice node: a choice is taken from one by name.");
+                        }
+
+                        if (choosing.Table is null && choosing.Choices is { } fixedOptions && options.FirstOrDefault(o => choosing.Option(o) is null) is { } stray)
+                        {
+                            throw new GraphFileException(
+                                $"{where}: {Named(reference.Node.Value)} offers \"{stray}\", which isn't one of {choosing.DisplayName}'s choices " +
+                                $"({string.Join(", ", fixedOptions.Select(o => o.Key))}).");
+                        }
                     }
 
                     break;
@@ -328,6 +596,18 @@ internal static class GraphCheck
                     if (!inputs.Contains(input.Name))
                     {
                         throw new GraphFileException($"{where}: it takes the input \"{input.Name}\", which its function doesn't have.");
+                    }
+
+                    break;
+                case SketchFrame { IsAxis: true } axis:
+                    // The sketch's own vertical or horizontal (D10) is an axis of the sketch a node takes, so only an axis of
+                    // an operation that takes a sketch can name one (a Revolve's), or (draft 37) a constraint or dimension in
+                    // the sketch itself, as a line fixed through its origin (angle x-axis line1): anywhere else there is no
+                    // sketch to take it from, and it is refused, never read as some other axis.
+                    if (parameter?.SketchAxesOf is null && !(inSketch && _holds))
+                    {
+                        throw new GraphFileException($"{where}: it names {axis.Words}, which only an axis of an operation that takes a sketch " +
+                                                     "(a Revolve's Axis), or a constraint or dimension in the sketch, can: there is no sketch here to take it from.");
                     }
 
                     break;
@@ -374,6 +654,15 @@ internal static class GraphCheck
                 throw new GraphFileException($"{of}: a selector selects of another node's result, by reference, not of a value written in.");
             }
 
+            // In a sketch's block, a selector (at any depth: a model edge's, or one an "of" step takes) selects of a shape
+            // before the sketch: never the sketch, whose result it would be part of, nor a node in it, which has no edges
+            // or faces of the model. Each selector inside another comes through here, so none is passed over.
+            if (_sketch is not null && Root(selector.Of) is { } root && (root == _sketch || _inSketch.Contains(root)))
+            {
+                throw new GraphFileException($"{of}: in a sketch, a selector selects of a shape before the sketch, and " +
+                                             $"{(root == _sketch ? "this is the sketch itself" : $"{Named(root)} is in the sketch")}.");
+            }
+
             Argument(selector.Of, null, of, builtIn, inSketch: false, inputs);
             if (selector.Steps is not { } steps)
             {
@@ -415,6 +704,24 @@ internal static class GraphCheck
                             // A point is a vector (D9): three lengths written in, or what gives one.
                             Argument(argument, Selection.SelectorStep.PointParameter, here, builtIn: true, inSketch: false, inputs);
                             continue;
+                        case "node":
+                            // The node a made-by step names (F14) is the selector's own shape, so it takes exactly the forms a
+                            // selector's shape takes, checked exactly as that is: a reference, a path into a group or a list,
+                            // a function's input, or a missing input; never a value written in; in a sketch, before it.
+                            if (argument is not (NodeReference or PathReference or Input or Missing))
+                            {
+                                throw new GraphFileException($"{here}: a \"made-by\" step names what made them as a selector names its shape: a node by reference " +
+                                                             "({\"node\": \"…\"}), a path into one, or a function's input.");
+                            }
+
+                            if (_sketch is not null && Root(argument) is { } makerRoot && (makerRoot == _sketch || _inSketch.Contains(makerRoot)))
+                            {
+                                throw new GraphFileException($"{here}: in a sketch, a made-by step names a node before the sketch, and " +
+                                                             $"{(makerRoot == _sketch ? "this is the sketch itself" : $"{Named(makerRoot)} is in the sketch")}.");
+                            }
+
+                            Argument(argument, null, here, builtIn, inSketch: false, inputs);
+                            continue;
                         case "count":
                             if (argument is Literal { Value: NumberValue { Dimension: Dimension.None } } && Selection.SelectorStep.PlaceOf(argument) is not > 0)
                             {
@@ -450,12 +757,31 @@ internal static class GraphCheck
                 }
             }
 
-            if (selector.Expect is not { } expect)
+            if (selector.Expect is { } expect)
             {
-                return;
+                Remembered(expect, selector.Selects, $"{where}, what it selected when made");
             }
 
-            var remembered = $"{where}, what it selected when made";
+            // Each case checked whole, once for a map: an edit keeps the maps it doesn't change, which aren't checked again.
+            if (!EntriesChecked.TryGetValue(selector.Cases, out var checkedFor) || checkedFor.Selects != selector.Selects)
+            {
+                foreach (var (way, entry) in selector.Cases.Entries)
+                {
+                    Remembered(entry.Expect, selector.Selects, $"{where}, what it selected for \"{way}\"");
+                }
+
+                EntriesChecked.AddOrUpdate(selector.Cases, selector);
+            }
+
+            if (selector.Steps is null && !selector.Cases.IsEmpty)
+            {
+                throw new GraphFileException($"{where}: a selector with no rule yet (\"steps\": \"unset\") has selected nothing anywhere: it has no \"cases\".");
+            }
+        }
+
+        // What a selector selected (D6), "expect" or one of its cases, checked whole: nothing written that isn't read.
+        static void Remembered(Selection.Expectation expect, Selection.Selects selects, string remembered)
+        {
             if (expect.Count < 1)
             {
                 throw new GraphFileException($"{remembered}: its count must be 1 or more: a selector that selected nothing was never made.");
@@ -477,12 +803,6 @@ internal static class GraphCheck
             {
                 throw new GraphFileException($"{remembered}: its shape is the box round the shape it was of (centre, three finite numbers, and size, three from 0) " +
                                              "and the mean of the shape's vertices (mean, three finite numbers).");
-            }
-
-            // In a loop's body, the pass it was remembered at: a pass of a loop, counted from 0.
-            if (expect.Pass is < 0)
-            {
-                throw new GraphFileException($"{remembered}: the pass it was remembered at is a whole number from 0 (the first pass).");
             }
 
             // Element by element, up to the most kept: as many as it selected, each of a type it says it selected. Beyond
@@ -531,7 +851,7 @@ internal static class GraphCheck
                     throw new GraphFileException($"{here}: its facing is a list of directions, each a direction of length 1 (three finite numbers).");
                 }
 
-                if (selector.Selects == Selection.Selects.Faces && element.Facing.Count != 1)
+                if (selects == Selection.Selects.Faces && element.Facing.Count != 1)
                 {
                     throw new GraphFileException($"{here}: a face faces one way: its facing is one direction, its outward normal, not {element.Facing.Count}.");
                 }
@@ -542,6 +862,16 @@ internal static class GraphCheck
         static bool Box(Selection.Extent e) => Three(e.Centre) && Three(e.Size) && e.Size.All(x => x >= 0);
     }
 
+    // Maps whose every case was checked whole (Remembered).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Selection.CaseMap, Selector> EntriesChecked = new();
+
+    // Cases already checked: against which skeleton, at which node, inside what.
+    private sealed record Checked(string Skeleton, NodeId Node, string? Inside);
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Selection.CaseMap, Checked> Verified = new();
+
+    private static string Skeleton(Graph graph) => Ways.Skeleton(graph);
+
     /// <summary>A literal a file can hold: a finite number, a yes or no, text, a choice or a sketch's point; never a result.</summary>
     private static void Literal(Value value, string where)
     {
@@ -551,9 +881,13 @@ internal static class GraphCheck
                 throw new GraphFileException($"{where}: the number is too large to hold (or not a number).");
             case VectorValue v when !double.IsFinite(v.X) || !double.IsFinite(v.Y) || !double.IsFinite(v.Z):
                 throw new GraphFileException($"{where}: a vector's numbers must be finite.");
-            case NumberValue or BooleanValue or TextValue or ChoiceValue or VectorValue:
+            case ListValue { Items: var items } when items.Any(i => i is not VectorValue p || !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)):
+                throw new GraphFileException($"{where}: a list written in is of points, each two finite numbers.");
+            case NumberValue or BooleanValue or TextValue or ChoiceValue or VectorValue or ListValue:
             // A standard plane or axis, by its key (D10); a worked-out one is a result.
             case PlaneValue { Key: not null } or AxisValue { Key: not null }:
+            // A file brought in (D19): written in, by path or with its content.
+            case FileValue:
                 break;
             default:
                 // Shapes, selections and errors are results, recalculated, never saved (C13).

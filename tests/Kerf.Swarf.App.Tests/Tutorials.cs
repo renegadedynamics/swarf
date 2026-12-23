@@ -180,15 +180,31 @@ internal static class Tutorials
         Assert.Equal(s.Graph.Nodes.Count - 1, Place(s.Graph, cut.Arguments["tool"]));
         page.Node(Place(s.Graph, cut.Arguments["target"]));
 
-        // Step 12: a Fillet after the cut, with no edges chosen (D7); the first rule offered is chosen, the outer edges
-        // of the top faces: the boss's top edge, not the bore's mouth beside it.
-        s = Add(s, "op.fillet", null, ("radius", "1.5"));
+        // Step 12: a Fillet after the cut, from the palette, with no edges chosen (D7): the view goes straight to choosing
+        // them, on the cut's solid, in the fillet's own words.
+        var cutPart = Assert.IsType<PartValue>((await Evaluate(s.Graph))[cut.Id]).Part;
+        s = Choose.Added(s, Commands.AddNode(s, Registry, "op.fillet"), Registry);
         var rounding = s.Selected!.Value;
         Assert.Null(Sel.In(s.Graph[rounding]).Steps);
+        Assert.Equal(rounding, s.Choosing?.Node);
+        Assert.Equal(cut.Id, Choose.Source(s, s.Choosing!));
+        page.States("the bar above the view says " + Choose.Prompt(s.Graph, Registry, s.Choosing!).TrimEnd('.'));
+        // The boss's top rim clicked: of the top edges, the longest (the bore's mouth is the other).
+        var rim = SelectorSearch.Selected(cutPart, Selects.Edges, SelectorSteps.Parse(".GroupBy(Axis.Z).Last().GroupBy(ShapeKey.Length).Last()"));
+        // The rule the picks make, found with the click on the shape the view shows, and kept: the outer edges of the top
+        // faces, so not the bore's mouth, which the top edges would round too.
+        s = Choose.Click(s, Assert.Single(Edges(cut.Id, rim)), cutPart);
+        var found = SelectorSearch.Suggest(cutPart, Selects.Edges, rim);
+        Assert.Equal("outer edges of the top faces", Selectors.Describe(found[0], Selects.Edges));
+        Assert.Equal(found[0], s.Choosing!.Rule);
+        page.States("a rule, the " + Selectors.Describe(s.Choosing!.Rule, Selects.Edges) + ", which still finds the rim");
+        s = Choose.Finish(s);
+        Assert.Null(s.Choosing);
+        Assert.Equal(rim, SelectorSearch.Selected(cutPart, Selects.Edges, found[0]));
+        s = Type(s, rounding, "radius", "1.5");
         var offered = Selectors.Suggestions(Registry.Find("op.fillet")!.Parameter("edges"), Selects.Edges, Sel.Of(s.Graph[rounding]));
         Assert.Equal("outer edges of the top faces", Selectors.Describe(offered[0], Selects.Edges));
-        s = Commands.SetSteps(s, rounding, "edges", offered[0]);
-        page.States("choose Outer edges of the top faces");
+        page.States("it offers Outer edges of the top faces first");
         at["12"] = s;
 
         // Steps 13 to 15: the slot, moved, and a Cut from the rounded bracket, named bracket.
@@ -248,8 +264,8 @@ internal static class Tutorials
 
         s = Commands.Select(s, outline);
         at["2"] = s;
-        var bounds = (await SketchOf(s.Graph, outline)).Bounds();
-        page.States($"The slot is now 50 mm between its ends' centres and {Mm(Math.Round(bounds.Max.Y - bounds.Min.Y, 9))} wide");
+        var bounds = (await SketchOf(s.Graph, outline)).Bounds().Value;
+        page.States($"The slot is now 50 mm between its ends' centres and {Mm(Math.Round(bounds.Maximum.Y - bounds.Minimum.Y, 9))} wide");
         page.Figure(await Area(s.Graph), "mm²");
 
         // Steps 3 to 5: a Circle, moved to the right end's centre, cut from the outline.
@@ -286,9 +302,9 @@ internal static class Tutorials
         s = Commands.SetArgument(s, boss, "plane", new NodeReference(selector));
         at["9"] = s;
         page.Node(Place(s.Graph, s.Graph[boss].Arguments["plane"]));
-        var onTop = (await SketchOf(s.Graph, boss)).Bounds();
-        Assert.Equal(8, onTop.Min.Z, 9);
-        Assert.Equal(0, (onTop.Min.X + onTop.Max.X) / 2, 9);
+        var onTop = (await SketchOf(s.Graph, boss)).Bounds().Value;
+        Assert.Equal(8, onTop.Minimum.Z, 9);
+        Assert.Equal(0, (onTop.Minimum.X + onTop.Maximum.X) / 2, 9);
         page.States("The sketch is now drawn on the top face, its origin over the model's origin");
         s = Add(s, "op.extrude", "part", ("distance", "4"));
         at["10"] = s;
@@ -322,8 +338,8 @@ internal static class Tutorials
         var sketch = s.Selected!.Value;
         at["2"] = s;
         Assert.Empty(await Warnings(s.Graph, sketch));
-        var bounds = (await SketchOf(s.Graph, sketch)).Bounds();
-        var (width, height) = (bounds.Max.X - bounds.Min.X, bounds.Max.Y - bounds.Min.Y);
+        var bounds = (await SketchOf(s.Graph, sketch)).Bounds().Value;
+        var (width, height) = (bounds.Maximum.X - bounds.Minimum.X, bounds.Maximum.Y - bounds.Minimum.Y);
         page.States($"Add a Rectangle from the palette: a sketch of a {Math.Round(width, 9)} × {Mm(Math.Round(height, 9))} rectangle, already finished");
 
         // Step 3: Draw in the view.
@@ -371,8 +387,8 @@ internal static class Tutorials
         Assert.Equal(length, Assert.IsType<NodeReference>(s.Graph[dimension.Id].Arguments["value"]).Node);
         page.States("Type length and press Enter. The sketch is now");
         at["6"] = s;
-        bounds = (await SketchOf(s.Graph, sketch)).Bounds();
-        page.States($"The sketch is now {Mm(Math.Round(bounds.Max.X - bounds.Min.X, 9))} wide.");
+        bounds = (await SketchOf(s.Graph, sketch)).Bounds().Value;
+        page.States($"The sketch is now {Mm(Math.Round(bounds.Maximum.X - bounds.Minimum.X, 9))} wide.");
 
         // Step 7: Finish, and an Extrude. Then length changed: the sketch and the solid follow.
         s = SketchCommands.Exit(Commands.Select(s, sketch));
@@ -380,8 +396,8 @@ internal static class Tutorials
         at["7"] = s;
         var before = await Volume(s.Graph);
         s = Type(Commands.Select(s, length), length, "value", "70");
-        bounds = (await SketchOf(s.Graph, sketch)).Bounds();
-        Assert.Equal(70, bounds.Max.X - bounds.Min.X, 6);
+        bounds = (await SketchOf(s.Graph, sketch)).Bounds().Value;
+        Assert.Equal(70, bounds.Maximum.X - bounds.Minimum.X, 6);
         Assert.Equal(before * 70 / 50, await Volume(s.Graph), 6);
         page.States("Now select length, at the top, and change it to 70: the sketch and the solid follow.");
 
@@ -507,7 +523,7 @@ internal static class Tutorials
         at["3"] = s;
         s = Add(s, "op.pattern-line", null, ("count", "5"));
         var pattern = s.Selected!.Value;
-        s = Commands.SetArgument(s, pattern, "step", Literals.Vector(18, 0, 0));
+        s = Commands.SetArgument(s, pattern, "spacing", new Literal(new NumberValue(18, Dimension.Length)));
         var cutOption = Registry["op.pattern-line"].Parameter("result")!.OptionNamed("Cut")!;
         s = Commands.SetArgument(s, pattern, "result", new Literal(new ChoiceValue(cutOption.Key)));
         s = Commands.SetArgument(s, pattern, "target", new NodeReference(plate));

@@ -17,4 +17,8 @@ public sealed record SketchGrab(NodeId Node, SketchDrawing Drawing, IReadOnlyLis
 
     /// <summary>The solution the grab started from, to tell on letting go whether anything moved.</summary>
     public SketchSolution First { get; init; } = Solution;
+
+    /// <summary>Why this grab moves nothing, where it can't (the sketch doesn't solve as it now is): said when it is let go
+    /// having moved, so a press that can't drag is never quiet.</summary>
+    public string? Refused { get; init; }
 }

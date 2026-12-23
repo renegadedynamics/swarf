@@ -31,6 +31,12 @@ public sealed class Registry
 
         CheckChoices(operation);
         CheckOutput(operation);
+        // A tucked option is left out of a new node, so it must mean something when it is.
+        if (operation.Parameters.FirstOrDefault(p => p.Tucked && !p.HasDefault) is { } bare)
+        {
+            throw new ArgumentException($"{operation.Id}, {bare.Name}: a tucked parameter must have a default.", nameof(operation));
+        }
+
         if (!_operations.TryAdd(operation.Id, operation))
         {
             throw new ArgumentException($"{operation.Id} is registered already.", nameof(operation));
@@ -111,7 +117,7 @@ public sealed class Registry
                     throw new ArgumentException($"{operation.Id}, {p.Name}: the name \"{clash.Name}\" is another option's key.", nameof(operation));
                 }
 
-                if (p.Default is Values.ChoiceValue d && p.Option(d.Choice) is null)
+                if (p.Default is Values.ChoiceValue d && p.Option(d.Choice) is null && p.Table is null)
                 {
                     throw new ArgumentException($"{operation.Id}, {p.Name}: the default \"{d.Choice}\" isn't one of its keys.", nameof(operation));
                 }
@@ -120,6 +126,28 @@ public sealed class Registry
             if (p.OnlyWhen is { } when && (operation.Parameter(when.Choice) is not { Choices: not null } choice || when.Options.Any(k => choice.Option(k) is null)))
             {
                 throw new ArgumentException($"{operation.Id}, {p.Name}: used only when {when.Choice} is an option it doesn't have.", nameof(operation));
+            }
+
+            // A choice not used decides nothing (Operation.Uses follows the chain), so the chain must end.
+            var seen = new HashSet<string>(StringComparer.Ordinal) { p.Name };
+            for (var at = p.OnlyWhen; at is not null; at = operation.Parameter(at.Choice)?.OnlyWhen)
+            {
+                if (!seen.Add(at.Choice))
+                {
+                    throw new ArgumentException($"{operation.Id}, {p.Name}: what it is used when goes round in a circle, through {at.Choice}.", nameof(operation));
+                }
+            }
+
+            // A sketch's own axes go only in an axis, of a sketch the same operation takes (D10 of docs/format-4.md); a
+            // default of one stands in for a default value, never beside one.
+            if (p.SketchAxesOf is { } sketch && (p.Kind != Values.ValueKind.Axis || operation.Parameter(sketch) is not { Kind: Values.ValueKind.Sketch }))
+            {
+                throw new ArgumentException($"{operation.Id}, {p.Name}: the sketch's own axes go only in an axis, of a sketch the operation takes.", nameof(operation));
+            }
+
+            if (p.DefaultFrame is { } frame && (p.SketchAxesOf is null || !frame.IsAxis || p.Default is not null))
+            {
+                throw new ArgumentException($"{operation.Id}, {p.Name}: a default that is one of the sketch's own axes needs SketchAxesOf, and no default value.", nameof(operation));
             }
         }
     }

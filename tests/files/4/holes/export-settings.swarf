@@ -1,0 +1,40 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.004,
+        "unit": "in"
+      },
+      "angle": {
+        "number": 10,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "24fybiwafk",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

@@ -162,6 +162,11 @@ Four pull requests, each after the one before is merged, each leaving `main` wor
    sketch's open curves (not construction, enclosing nothing) stay in its result as edges, beside its faces, as its
    points already do. Sweep's path then takes a sketch, its open curves joined end to end.
    - A sketch whose curves enclose nothing at all is a path sketch: no warning, and its output says "path, 3 curves".
+     *Changed, proposed* (fix/sketch-loud-fixes, 21 November 2026, for the owner's eye; C20; *settled*, owner, 6 December
+     2026, conventions.md's triage, choice 8 (a), decision 2 holding for a path that is genuinely open): unless it looks meant to
+     close and doesn't: curves that cross where neither ends, ends that nearly meet, or an end lying on another curve,
+     which warn `swarf.sketch-no-face`, naming each. A path whose ends are far apart and that crosses and rests on
+     nothing still says nothing.
    - One with faces *and* loose curves still warns, since that's most often a gap in an outline. Its loose curves are
      kept, so a path drawn beside a profile still works.
    - Helix stays, giving an outline as now.
@@ -260,7 +265,8 @@ document of its own, after the Sketch work).
 - **Paths** (decision 2): `Drawing.Loose` finds the lines and arcs that enclose nothing, from the drawing alone (ends
   joined by coincident, on, or drawn in the same place; then those with an end joined to nothing taken away, again and
   again), so the C# export makes the same sketch. They stay in the result as edges; a sketch of nothing else is a path
-  (its summary says *path, 3 curves*, with no warning), beside faces they're kept and Kerf's warning stands. Sweep's
+  (its summary says *path, 3 curves*, with no warning, unless it looks meant to close: decision 2's change, settled 6 December 2026),
+  beside faces they're kept and Kerf's warning stands. Sweep's
   path takes a sketch, following its open curves (`Paths.LooseOf`); sketch Booleans and rounded corners refuse open
   curves, saying so, and extruding a path says it has no faces.
 
@@ -296,3 +302,35 @@ their construction point `centre`; a click on the origin in sketch mode does the
 from outside it (`base.bottom.end`) are where they are in the model, its plane applied; its sizes are what they are;
 inside it, everything is in its own XY, as above. A new sketch starts empty, and a starter chosen while a sketch is open
 is drawn into it.
+
+*Model edges (format 4's F11b, [format-4.md](format-4.md) D11, 21 November 2026):* a sketch's block may hold
+`geometry.model-edge` nodes, each holding `of`, a selector of one edge of a shape before the sketch, and where that edge
+was when the sketch was last drawn, as the drawn geometry's nodes store where they were drawn: a line's `start` and
+`end`; a circle's `center` and `radius`; an arc's `center`, `start` and `end` (its radius is the centre's distance from
+its start). The
+evaluator works the selector out where it is written and projects its edge onto the sketch's plane; the reading of the
+nodes (`SketchInput`) gives it to the solve as a fixed line, circle or arc, Kerf's reference geometry, by its name, so
+constraints and dimensions refer to it and its points as to any entity's. A line's `start` is the end that keeps it
+running within a quarter turn of the way it ran from its stored `start` to its stored `end`, or, with nothing stored,
+its end with the smaller x (the smaller y where it is upright), whichever way the model's edge runs; turned more than
+45° it warns that its ends may have changed places, and that anything held to or measured from it may now be at its
+other end or on its other side; turned by more than 135° it can't tell at all (a turn of 150° looks
+like one of 30° the other way, a half turn like none), and Kerf 0.9.0 gives nothing that could (D11). Where it was is
+half of the sketch's snapshot, written only with the drawing's positions, of one moment, by one function
+(`SketchNodes.WithPositions`). An edit reaches it by one of two paths: every edit that writes a stored position on
+purpose goes through `SketchCommands.Redrawn`, which brings the whole snapshot up to date first; and under every edit,
+`SketchCommands.InStep` (from `Commands.Edit`) does the same for an edit that wrote a sketch's positions any other way
+(a node of it duplicated, pasted, moved or added from the palette), laying what the edit changed over the snapshot
+brought up to date. A sketch whose model edges have no place stored at all (a file written by an assistant, by hand or
+by Swarf's own tools) owes its snapshot, and is filled at the first evaluation in which it solves, as a selector's
+`expect` is, both halves together; until then it warns that its model edges have no remembered place
+(`swarf.model-edges-not-remembered`; D11). Where a model edge is now somewhere else than the snapshot has it, the sketch follows it there step
+by step, as it follows a drag, its dimensions' values going evenly with it from what the drawing gives them to what they
+now are (one change, one path), each step's solve started where the steps before predict (but what Kerf reports free,
+which starts where the last step left it), and says what it met on the
+way that might be wrong (a side gone across, a part turned over on an unbroken path); where it can't get there, the
+sketch has no answer, which is its error (`SketchFollow`; C20).
+It is no part of
+the faces, never construction, and never moved, trimmed, extended or filleted.
+The text form writes `model-edge edge1` and keeps it by name; it can't make one, as the edge is the graph's selector.
+Sketch mode makes one with Model edge (N), a click on an edge of the model shown behind the sketch.

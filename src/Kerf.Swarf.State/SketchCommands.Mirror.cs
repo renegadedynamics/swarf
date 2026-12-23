@@ -14,14 +14,14 @@ public static partial class SketchCommands
     {
         var view = SketchView.Of(s, m.Node);
         var entities = view is null ? [] : m.Selected.Select(id => id.Split('.')[0]).Distinct(StringComparer.Ordinal)
-                                               .Where(id => view.Solution.Entities.Any(e => e.Id == id)).ToList();
+                                               .Where(id => Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e.Id == id)).ToList();
         if (entities.Count == 0)
         {
             return s with
             {
                 Sketching = m with
                 {
-                    Said = new SketchSaid("Mirror copies what's selected: select the lines, circles, arcs and points to mirror with Select (S), Shift adding " +
+                    Said = new SketchSaid("Mirror copies what's selected: select the lines, circles, arcs and points to mirror with Select" + KeyText.Hint("sketch.select") + ", Shift adding " +
                                           "to the selection, then choose Mirror.", Problem: true),
                 },
             };
@@ -82,23 +82,13 @@ public static partial class SketchCommands
             return new Point2D(2 * foot.X - p.X, 2 * foot.Y - p.Y);
         }
 
-        var drawing = DrawingOf(s, m.Node);
-        var taken = new HashSet<string>(StringComparer.Ordinal) { axis };
-        string Id(string stem)
-        {
-            var id = drawing.NewId(stem);
-            var n = int.Parse(id[stem.Length..], System.Globalization.CultureInfo.InvariantCulture);
-            while (!taken.Add(id))
-            {
-                id = $"{stem}{++n}";
-            }
-
-            return id;
-        }
+        // New ids, each free among everything the sketch has, the axis (drawn first, with them) and every one given here.
+        var naming = DrawingOf(s, m.Node).Namer([axis]);
+        string Id(string stem) => naming.Next(stem);
 
         // Only what the sketch has now (sketch mode keeps its choice true of the sketch, Kept; this is the last guard, as
         // asking Kerf for an entity it hasn't got throws).
-        var copies = m.Chosen.Where(id => id != axis && view.Solution.Entities.Any(e => e.Id == id)).ToList();
+        var copies = m.Chosen.Where(id => id != axis && Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e.Id == id)).ToList();
         if (copies.Count == 0)
         {
             return Refuse(s, m, $"{axis} is the only thing selected, and a line can't be mirrored about itself: select what to mirror as well.");
@@ -107,11 +97,12 @@ public static partial class SketchCommands
         var entities = new List<string>(axisLines);
         var held = new List<string>(axisHeld ?? []);
         var arcs = new List<(string Original, string Copy)>();
+        var ellipses = new List<(string Original, string Copy)>();
         var made = new List<string>();
         foreach (var id in copies)
         {
             var construction = view.Drawing.IsConstruction(id) ? " construction" : "";
-            switch (view.Solution.Entities.First(e => e.Id == id))
+            switch (Core.Sketching.SketchGeometry.Drawn(view.Solution).First(e => e.Id == id))
             {
                 case SketchPoint p:
                 {
@@ -148,6 +139,33 @@ public static partial class SketchCommands
                     made.Add(copy);
                     break;
                 }
+
+                case SketchEllipse e:
+                {
+                    // Its centre and its major axis's end mirrored; its minor radius drawn as the original's, but free, as Kerf
+                    // has no Equal for ellipses (said below).
+                    var copy = Id("ellipse");
+                    entities.Add($"ellipse {copy} {P(Reflect(e.Center))} {P(Reflect(e.MajorAxisEnd))} {N(e.MinorRadius)}{construction}");
+                    held.AddRange([$"symmetric {id}.center {copy}.center about {axis}", $"symmetric {id}.major {copy}.major about {axis}"]);
+                    ellipses.Add((id, copy));
+                    made.Add(copy);
+                    break;
+                }
+
+                case SketchSpline spline:
+                {
+                    // Each control point mirrored, in the same order: the copy runs the same way along its points.
+                    var copy = Id("spline");
+                    entities.Add($"spline {copy} {string.Join(' ', spline.ControlPoints.Select(q => P(Reflect(q))))}{construction}");
+                    for (var i = 0; i < spline.ControlPoints.Length; i++)
+                    {
+                        var name = Core.Sketching.SketchGeometry.ControlPoint(i, spline.ControlPoints.Length);
+                        held.Add($"symmetric {id}.{name} {copy}.{name} about {axis}");
+                    }
+
+                    made.Add(copy);
+                    break;
+                }
             }
         }
 
@@ -169,6 +187,12 @@ public static partial class SketchCommands
             {
                 said += $" {(arcs.Count == 1 ? $"The copy of {arcs[0].Original} is" : "The arcs' copies are")} held by the centre and one end only, and free to change " +
                         "how far round they go: Kerf can't hold the whole of an arc's mirror copy here without holding part of it twice. Hold that with a constraint if it matters.";
+            }
+
+            if (ellipses.Count > 0)
+            {
+                said += $" {(ellipses.Count == 1 ? $"The copy of {ellipses[0].Original}'s" : "The ellipses' copies'")} minor radius is drawn as the original's but " +
+                        "free to change: Kerf has no Equal for ellipses. Give both the same Minor radius dimension if it matters.";
             }
 
             var done = Commit(s, m, "Mirror", new Rewrite { Entities = entities, Constraints = lines }, said, [], after);

@@ -28,7 +28,7 @@ public static partial class SketchCommands
 
         // Nothing drawn but points held where they are (the origin's, say): nothing for a newcomer to constrain yet, so not
         // "fully constrained", which would read as done.
-        if (n == 0 && !view.Solution.Entities.Any(e => e is SketchLine or SketchCircle or SketchArc))
+        if (n == 0 && !Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e is not SketchPoint))
         {
             return new("Nothing drawn yet", "Nothing drawn yet: draw with Line, Rectangle, Circle or another tool, then hold it with constraints and dimensions.", false, 0);
         }
@@ -98,7 +98,7 @@ public static partial class SketchCommands
     // The entities in conflict where a failed solve stopped: those Kerf names, and those the constraints it names hold.
     private static IReadOnlyList<string> Conflicting(SketchView view)
     {
-        var named = view.Solution.Issues.Where(i => i.Severity == Kerf.Severity.Error).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
+        var named = Core.Sketching.ConstrainedSketches.InConflict(view.Solution.Diagnostics).ToHashSet(StringComparer.Ordinal);
         var held = view.Solution.Sketch.Constraints.Where(c => named.Contains(c.Id)).SelectMany(c => c.References).Select(r => r.Split('.')[0]);
         var entities = view.Entities.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         return [.. named.Concat(held).Where(entities.Contains).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
@@ -135,10 +135,19 @@ public static partial class SketchCommands
                         };
                         // Out from the centre, at the arc's middle or a circle's top right, where the radius would grow.
                         var angle = view.Solution.Entity(free.Id) is SketchArc arc
-                            ? Math.Atan2(arc.Start.Y - arc.Center.Y, arc.Start.X - arc.Center.X) + arc.SweepAngle * Math.PI / 360
+                            ? Math.Atan2(arc.Start.Y - arc.Center.Y, arc.Start.X - arc.Center.X) + arc.SweepAngle.Degrees * Math.PI / 360
                             : Math.PI / 4;
                         var d = new Point2D(Math.Cos(angle), Math.Sin(angle));
                         ways.Add(new SketchFreeWay(new Point2D(centre.X + d.X * radius, centre.Y + d.Y * radius), d, coordinate));
+                        break;
+                    }
+
+                    case "minor" when view.Solution.Entity(free.Id) is SketchEllipse ellipse && Core.Sketching.SketchGeometry.Quadrants(ellipse) is [_, _, var rim, _]:
+                    {
+                        // Out from the centre along the minor axis, at its end, where the minor radius would grow.
+                        var (dx, dy) = (rim.X - ellipse.Center.X, rim.Y - ellipse.Center.Y);
+                        var length = Math.Sqrt(dx * dx + dy * dy);
+                        ways.Add(new SketchFreeWay(rim, length > 0 ? new Point2D(dx / length, dy / length) : new Point2D(0, 1), coordinate));
                         break;
                     }
                 }

@@ -50,7 +50,7 @@ public static partial class SketchCommands
             : null;
 
         // What it starts from: the line whose end it joins, or the arc it would carry on from smoothly.
-        if (start is { Relation: null, Reference: { } joined } && view.Solution.Entities.FirstOrDefault(e => e.Id == joined.Split('.')[0]) is { } from)
+        if (start is { Relation: null, Reference: { } joined } && Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == joined.Split('.')[0]) is { } from)
         {
             if (from is SketchLine line && Relative(line) is { } relative)
             {
@@ -65,7 +65,7 @@ public static partial class SketchCommands
 
         // A line nearby: the nearest to the end within a few tolerances.
         var near = (tolerance ?? double.PositiveInfinity) * Nearby;
-        return view.Solution.Entities.OfType<SketchLine>()
+        return Core.Sketching.SketchGeometry.Drawn(view.Solution).OfType<SketchLine>()
                    .Where(l => start.Reference?.Split('.')[0] != l.Id && ToSegment(end, l.Start, l.End) <= near)
                    .OrderBy(l => ToSegment(end, l.Start, l.End))
                    .Select(Relative).FirstOrDefault(r => r is not null);
@@ -148,7 +148,8 @@ public static partial class SketchCommands
         var needed = Needed(m.Tool);
         var said = new List<(string, Point2D)>();
         if (clicks.Count < needed || m.Tool == SketchTool.TangentArc && (clicks.Count < 2 || TangentArcTo(view, clicks[0], clicks[1].At) is null) ||
-            m.Tool == SketchTool.ThreePointArc && ThreePoint(clicks[0].At, clicks[1].At, clicks[2].At) is null)
+            m.Tool == SketchTool.ThreePointArc && ThreePoint(clicks[0].At, clicks[1].At, clicks[2].At) is null ||
+            m.Tool == SketchTool.Ellipse && EllipseOf(clicks[0].At, clicks[1].At, clicks[2].At) is null)
         {
             // Not finished by this click: what it's on, to be asked when the shape is finished.
             if (Word(click) is { } word)
@@ -159,7 +160,7 @@ public static partial class SketchCommands
             return said;
         }
 
-        var (lines, inferred, _) = Shape(s, m, clicks, snapping, tolerance);
+        var (lines, inferred, _, _) = Shape(s, m, clicks, snapping, tolerance);
         var admitted = Admitted(s, m.Node, lines, inferred).Where(inferred.Contains).ToList();
         foreach (var line in admitted)
         {

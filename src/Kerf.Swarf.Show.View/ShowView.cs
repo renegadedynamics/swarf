@@ -8,6 +8,7 @@ using Avalonia.Media;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.Viewer;
+using Kerf.Swarf.Viewer.Drawing;
 
 namespace Kerf.Swarf.Show.View;
 
@@ -137,12 +138,19 @@ public sealed class ShowView : UserControl
             Session.Highlighted = picked;
             ShowStatus();
         };
-        Session.BoxPicked += (box, _) =>
+        Session.BoxPicked += (box, keys) =>
         {
-            Session.Highlighted = Session.Highlighted.Concat(box).ToHashSet();
+            Session.Highlighted = BoxPicks.Apply(Session.Highlighted, box, keys).ToHashSet();
             ShowStatus();
         };
         Session.Failed += _ => ShowStatus();
+        Session.CameraChanged += () =>
+        {
+            if ((Session.Rolled ? Session.RollDegrees : (int?)null) != _shownRoll)
+            {
+                ShowStatus(); // only as the roll changes: an orbit changes the camera every frame
+            }
+        };
         ActualThemeVariantChanged += (_, _) =>
         {
             Session.Colours = Tokens.ViewerColours(ActualThemeVariant);
@@ -154,8 +162,95 @@ public sealed class ShowView : UserControl
 
     public ViewerSession Session { get; }
 
+    // The roll the status line says now, or null while the view is level.
+    private int? _shownRoll;
+
     /// <summary>The bodies of the scene shown, in the program's order.</summary>
     public IReadOnlyList<SceneBody> Bodies => _bodies;
+
+    /// <summary>
+    /// How the mouse moves the view, from VS Code's settings (<c>swarf.viewer.navigation</c> and <c>swarf.viewer.trackpad</c>):
+    /// a preset by its key, and whether scrolling is a trackpad's. A preset this viewer hasn't got is said (the returned
+    /// words, for the extension to show) and Swarf's own used, never quietly.
+    /// </summary>
+    public string? Steer(string? preset, bool trackpad)
+    {
+        var found = Navigation.Find(preset);
+        Session.Navigation = new NavigationSettings(found ?? Navigation.Swarf, Trackpad: trackpad);
+        return found is null
+            ? $"The setting swarf.viewer.navigation is “{preset}”, which isn't a way of moving the view this viewer has, so Swarf's own is used. " +
+              $"It may be one of: {string.Join(", ", Navigation.All.Select(n => n.Key))}."
+            : null;
+    }
+
+    /// <summary>
+    /// The view's commands VS Code's keys reach (Keys 5): the extension contributes keybindings for them, active only while
+    /// this viewer is focused, so VS Code's own Keyboard Shortcuts changes them (the "your own" layer there), and sends the
+    /// command's id; the page handles no key itself, as VS Code is sent every key the viewer gets. Returns what to tell
+    /// the maker where it did nothing (an id this viewer hasn't got, or nothing to level), else null.
+    /// </summary>
+    public string? Command(string id)
+    {
+        switch (id)
+        {
+            case "view.roll-left":
+                Session.Roll(-RollStep);
+                break;
+            case "view.roll-right":
+                Session.Roll(RollStep);
+                break;
+            case "view.roll-left-90":
+                Session.Roll(-90);
+                break;
+            case "view.roll-right-90":
+                Session.Roll(90);
+                break;
+            case "view.level":
+                if (!Session.Level())
+                {
+                    // Said where the maker is looking, on the viewer's own status line, as the app says it: not a VS Code
+                    // warning at every press.
+                    Say("The view isn't rolled, so there's nothing to level.");
+                    return null;
+                }
+
+                break;
+            default:
+                return $"The Swarf viewer has no command “{id}”.";
+        }
+
+        ShowStatus();
+        return null;
+    }
+
+    // A passing note on the status line (nothing to level), and what takes it away.
+    private string? _note;
+    private Avalonia.Threading.DispatcherTimer? _noteTimer;
+
+    /// <summary>The passing note on the status line, if any (for tests).</summary>
+    public string? Note => _note;
+
+    private void Say(string text)
+    {
+        _note = text;
+        _noteTimer?.Stop();
+        _noteTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _noteTimer.Tick += (_, _) =>
+        {
+            _noteTimer?.Stop();
+            _note = null;
+            ShowStatus();
+        };
+        _noteTimer.Start();
+        ShowStatus();
+    }
+
+    /// <summary>The view's commands VS Code's keys reach, by their ids, as Swarf's own keys name them (a test holds the
+    /// extension's keybindings to Swarf's own rows for these).</summary>
+    public static IReadOnlyList<string> Commands { get; } = ["view.roll-left", "view.roll-right", "view.roll-left-90", "view.roll-right-90", "view.level"];
+
+    // A small roll, as the app's Alt+Left gives (the roll ruling in C15).
+    private const float RollStep = 15;
 
     /// <summary>
     /// Shows a scene as <c>Kerf.Swarf.Show</c> sends it, replacing the last and keeping the camera (the first is fitted).
@@ -232,8 +327,8 @@ public sealed class ShowView : UserControl
         var c = Session.Colours;
         var grey = Vector3.Lerp(c.CubeText, c.Background, 0.35f);
         Session.Ghosts = _focus is { } f && !_hidden.Contains(f)
-            ? shown.Where(i => i.Id != f).ToDictionary(i => i.Id, _ => grey)
-            : new Dictionary<string, Vector3>();
+            ? shown.Where(i => i.Id != f).ToDictionary(i => i.Id, _ => (Ghost)grey)
+            : new Dictionary<string, Ghost>();
     }
 
     private void Section(int index)
@@ -294,15 +389,35 @@ public sealed class ShowView : UserControl
             row.Children.Add(shown);
             row.Children.Add(name);
             _list.Children.Add(row);
+            if (body.Warning is { } warning)
+            {
+                // What can't be trusted as drawn (a shape Kerf can't bound, C32), under its row.
+                var warned = Ui.Text(warning, Tokens.TextSmall, Tokens.Warning);
+                warned.TextWrapping = TextWrapping.Wrap;
+                warned.Name = $"Warning.{item.Id}";
+                _list.Children.Add(warned);
+            }
         }
     }
 
     private void ShowStatus()
     {
         var parts = new List<string>();
+        if (_note is { } note)
+        {
+            parts.Add(note);
+        }
+
         if (Session.Failure is { } failure)
         {
             parts.Add(failure);
+        }
+
+        // The roll, while there is one, as the app's status line says it.
+        _shownRoll = Session.Rolled ? Session.RollDegrees : null;
+        if (_shownRoll is { } roll)
+        {
+            parts.Add(ViewerSession.RolledWords(roll));
         }
 
         var failed = _bodies.Count(b => b.Item is null);

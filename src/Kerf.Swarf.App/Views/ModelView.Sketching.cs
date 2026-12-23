@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.Viewer;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.App.Views;
 
@@ -22,16 +23,16 @@ public sealed partial class ModelView
     // put in the model where the sketch is drawn. The viewer has only the model's coordinates, so every point goes through
     // here on its way in or out.
 
-    private Kerf.Modeling.Plane _frame = Kerf.Modeling.Plane.XY;
+    private global::Kerf.Geometry.Frame3D _frame = Frame3D.XY;
     private System.Numerics.Vector3 _frameOrigin, _frameX = System.Numerics.Vector3.UnitX, _frameY = System.Numerics.Vector3.UnitY, _frameZ = System.Numerics.Vector3.UnitZ;
 
     /// <summary>Draws the sketch shown, and reads what's clicked, on this plane.</summary>
-    private void OnFrame(Kerf.Modeling.Plane frame)
+    private void OnFrame(global::Kerf.Geometry.Frame3D frame)
     {
         _frame = frame;
         static System.Numerics.Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);
-        (_frameOrigin, _frameX, _frameY, _frameZ) = (V(frame.Origin.X, frame.Origin.Y, frame.Origin.Z), V(frame.XDir.X, frame.XDir.Y, frame.XDir.Z),
-                                                      V(frame.YDir.X, frame.YDir.Y, frame.YDir.Z), V(frame.ZDir.X, frame.ZDir.Y, frame.ZDir.Z));
+        (_frameOrigin, _frameX, _frameY, _frameZ) = (V(frame.Origin.X, frame.Origin.Y, frame.Origin.Z), V(frame.XDirection.X, frame.XDirection.Y, frame.XDirection.Z),
+                                                      V(frame.YDirection.X, frame.YDirection.Y, frame.YDirection.Z), V(frame.ZDirection.X, frame.ZDirection.Y, frame.ZDirection.Z));
     }
 
     /// <summary>A point of the sketch's own XY in the model.</summary>
@@ -120,7 +121,7 @@ public sealed partial class ModelView
 
     /// <summary>
     /// The text box a dimension's value or a size is typed into: a real one, so it takes every key a text box takes and
-    /// the window's shortcuts that it has no use for still work (MainView.OnKey, Ui.KeysOf), out of sight in sketch mode's
+    /// the window's shortcuts that it has no use for still work (MainView.OnKey, Ui.Keeps), out of sight in sketch mode's
     /// bar (not over the view, where the browser's canvas would cover it), the viewer drawing what it holds. Named for a
     /// screen reader by what it's for.
     /// </summary>
@@ -132,6 +133,8 @@ public sealed partial class ModelView
             BorderThickness = new Avalonia.Thickness(0), Opacity = 0, IsTabStop = false, AcceptsReturn = false, AcceptsTab = false,
             IsHitTestVisible = false, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         };
+        // Until a dimension or a size is typed (which names it by what it's for, below): what it's for in general.
+        Avalonia.Automation.AutomationProperties.SetName(box, "A size typed in the view");
         box.TextChanged += (_, _) => EntryTyped();
         box.PropertyChanged += (_, e) =>
         {
@@ -310,8 +313,9 @@ public sealed partial class ModelView
 
     /// <summary>
     /// A key while the focus is in the box being typed in: the few the box doesn't take as a text box would. Enter keeps
-    /// what's typed (a dimension's value, or the shape at its size); Esc leaves it; Tab keeps a rectangle's width for its
-    /// height; Backspace in a height left empty goes back to the width; undo and redo close the box first, then undo or
+    /// what's typed (a dimension's value, or the shape at its size); Esc leaves it; Tab keeps what's typed for the next
+    /// (a rectangle's width for its height, a point's X for its Y, a line's length for its angle); Backspace in one left
+    /// empty goes back to the one before; undo and redo close the box first, then undo or
     /// redo. False for every other key, which is the box's, or (a chord it has no use for: save, the palette) the window's.
     /// </summary>
     public bool EntryKey(KeyEventArgs e)
@@ -338,6 +342,14 @@ public sealed partial class ModelView
             return false;
         }
 
+        // Shift+Tab leaves the box, the way back out of it as Tab is the way in where single letters are off: the focus
+        // goes back to the view, which closes the box, keeping nothing typed (said in the bar, as any way out is).
+        if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.Shift)
+        {
+            FocusView();
+            return true;
+        }
+
         Func<AppState, AppState>? act = (m.Editing, e.Key) switch
         {
             (not null, Key.Enter) => st => SketchCommands.EditApply(st, _store.Registry),
@@ -359,14 +371,31 @@ public sealed partial class ModelView
     }
 
     /// <summary>
-    /// A key while a shape is drawn and the view has the keys: a figure (or a decimal point) starts a size (the line's
-    /// length, the rectangle's width then its height, the circle's diameter, the arc's radius), shown beside the pointer,
-    /// and the text box takes the keys from there (<see cref="EntryKey"/>), so a tool's letter can't fire while a size is
-    /// typed (25 mm, 1 in). False for any other key, for it to do what it does in sketch mode.
+    /// A key while a shape is drawn and the view has the keys: a figure (or a decimal point) starts a size (before the
+    /// shape's first point, its X, then Y; the line's length, then angle; the rectangle's width then its height, the
+    /// circle's diameter, the arc's radius), shown beside the pointer, and the text box takes the keys from there
+    /// (<see cref="EntryKey"/>), so a tool's letter can't fire while a size is typed (25 mm, 1 in); a minus starts a point's
+    /// X (left of the origin); + and − step a polygon's sides or a pattern's count. Those are keys of one character, so they
+    /// act only where <paramref name="characters"/> says (the model focused, the Single-letter keys switch on, D1). Where
+    /// they can't (the switch off), Tab with the view focused starts a size empty (<paramref name="tab"/>), so a size can
+    /// always be typed; with the switch on, Tab is as it always was, moving the focus. A modal owner, ahead of the key table: false for any other key, for the table to look it up (a tool's
+    /// letter is a row in its sketching context).
     /// </summary>
-    public bool SketchKey(KeyEventArgs e)
+    public bool SketchKey(KeyEventArgs e, bool characters, bool tab)
     {
         if (_store.State.Sketching is not { Editing: null, Size: null } m || Ui.Ctrl(e) || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        {
+            return false;
+        }
+
+        // Tab where a size can be typed: its box, empty, as Tab opens a handle's.
+        if (tab && e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None && SketchCommands.StartsSize(m, "0"))
+        {
+            _store.Dispatch(st => SketchCommands.SizeType(st, ""));
+            return true;
+        }
+
+        if (!characters)
         {
             return false;
         }
@@ -378,53 +407,65 @@ public sealed partial class ModelView
             return true;
         }
 
-        // A tool's letter (C15): only here, where no size is being typed, so a letter in "25 mm" is never a tool.
-        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
-        if (SketchTools.FirstOrDefault(t => t.Key == e.Key && t.Shift == shift) is { Label: not null } chosen)
+        // A polygon's sides, one more or one fewer, before its centre is placed.
+        if (m is { Tool: SketchTool.Polygon, Clicks.Count: 0 } && Step(e) is { } sides)
         {
-            _store.Dispatch(st => SketchCommands.Tool(st, chosen.Tool));
+            _store.Dispatch(st => SketchCommands.StepSides(st, sides));
             return true;
         }
 
-        // A polygon's sides, one more or one fewer, before its centre is placed.
-        if (m is { Tool: SketchTool.Polygon, Clicks.Count: 0 } && e.Key is Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract)
+        // A pattern's count, one more or one fewer, before its click.
+        if (m is { Tool: SketchTool.PatternLine or SketchTool.PatternCircle } && Step(e) is { } count)
         {
-            _store.Dispatch(st => SketchCommands.StepSides(st, e.Key is Key.OemPlus or Key.Add ? 1 : -1));
+            _store.Dispatch(st => SketchCommands.Count(st, (st.Sketching?.Count ?? 3) + count));
             return true;
         }
 
         return false;
     }
 
-    /// <summary>Sketch mode's tools, in the order the bar has them: what each is called, its key (with Shift or not), and
-    /// the key as the tip and the guide write it. A letter is the tool's first, else one in its name; a second way to draw
-    /// a shape is its letter with Shift (C15). The palette names each too, with the words other programs use.</summary>
-    public static readonly IReadOnlyList<(SketchTool Tool, string Label, Key Key, bool Shift, string Keys)> SketchTools =
+    /// <summary>Sketch mode's tools, in the order the bar has them, and what each is called. Their keys are rows of the key
+    /// table in the sketching context (C15's keys and navigation, D1), so each can be changed or turned off; the palette
+    /// names each too, with the words other programs use.</summary>
+    public static readonly IReadOnlyList<(SketchTool Tool, string Label)> SketchTools =
     [
-        (SketchTool.Select, "Select", Key.S, false, "S"),
-        (SketchTool.Line, "Line", Key.L, false, "L"),
-        (SketchTool.Rectangle, "Rectangle", Key.R, false, "R"),
-        (SketchTool.CentreRectangle, "Centre rectangle", Key.R, true, "Shift+R"),
-        (SketchTool.Circle, "Circle", Key.C, false, "C"),
-        (SketchTool.Arc, "Arc", Key.A, false, "A"),
-        (SketchTool.ThreePointArc, "Three-point arc", Key.A, true, "Shift+A"),
-        (SketchTool.TangentArc, "Tangent arc", Key.T, false, "T"),
-        (SketchTool.Point, "Point", Key.P, false, "P"),
-        (SketchTool.Polygon, "Polygon", Key.G, false, "G"),
-        (SketchTool.Slot, "Slot", Key.O, false, "O"),
-        (SketchTool.RoundedRectangle, "Rounded rectangle", Key.U, false, "U"),
-        (SketchTool.Fillet, "Fillet", Key.E, false, "E"),
-        (SketchTool.Mirror, "Mirror", Key.I, false, "I"),
-        (SketchTool.Trim, "Trim", Key.X, false, "X"),
-        (SketchTool.Extend, "Extend", Key.D, false, "D"),
+        (SketchTool.Select, "Select"),
+        (SketchTool.Line, "Line"),
+        (SketchTool.Spline, "Spline"),
+        (SketchTool.Rectangle, "Rectangle"),
+        (SketchTool.CentreRectangle, "Centre rectangle"),
+        (SketchTool.Circle, "Circle"),
+        (SketchTool.Ellipse, "Ellipse"),
+        (SketchTool.Arc, "Arc"),
+        (SketchTool.ThreePointArc, "Three-point arc"),
+        (SketchTool.TangentArc, "Tangent arc"),
+        (SketchTool.Point, "Point"),
+        (SketchTool.Polygon, "Polygon"),
+        (SketchTool.Slot, "Slot"),
+        (SketchTool.RoundedRectangle, "Rounded rectangle"),
+        (SketchTool.Fillet, "Fillet"),
+        (SketchTool.Mirror, "Mirror"),
+        (SketchTool.Trim, "Trim"),
+        (SketchTool.Extend, "Extend"),
+        (SketchTool.ModelEdge, "Model edge"),
+    ];
+
+    /// <summary>The tools that copy what's selected as a node of their own (C20, 22 November 2026): on the bar after the
+    /// others and in the palette, with no letter of their own (every letter of their names is taken), each with what it
+    /// does. Pattern in a line has Shift+I, a row of the key table as the tools' letters are.</summary>
+    public static readonly IReadOnlyList<(SketchTool Tool, string Label, string Tip)> CopyingTools =
+    [
+        (SketchTool.PatternLine, "Pattern in a line", "Copy what's selected in a line, the count kept as a value: click where the first copy goes"),
+        (SketchTool.PatternCircle, "Pattern round a circle", "Copy what's selected round a point, all the way round, the count kept as a value: click the point"),
+        (SketchTool.Offset, "Offset", "The chain selected, moved out to one side and held there by its distance: click the side, as far out as it is to go"),
     ];
 
     // ----- A tool's own choices, in the bar's second row: a polygon's sides and which way round its circle; the axis to
-    // mirror about.
+    // mirror about; a pattern's count; an offset's distance and corners.
 
-    private NumericUpDown? _sides;
-    private ToggleButton? _round;
-    private StackPanel? _polygonOptions, _mirrorOptions;
+    private NumericUpDown? _sides, _copies, _distance;
+    private ToggleButton? _round, _roundCorners;
+    private StackPanel? _polygonOptions, _mirrorOptions, _patternOptions, _offsetOptions;
 
     private Control ToolOptions()
     {
@@ -452,7 +493,41 @@ public sealed partial class ModelView
         var yAxis = Ui.Button("About the Y axis", () => _store.Dispatch(st => SketchCommands.MirrorAboutAxis(st, horizontal: false)));
         yAxis.Name = "SketchMirrorY";
         _mirrorOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, 0, 0), IsVisible = false, Children = { xAxis, yAxis } };
-        return new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _polygonOptions, _mirrorOptions } };
+
+        // A pattern's count, typed or stepped before its click, kept from one pattern to the next.
+        _copies = new NumericUpDown
+        {
+            Name = "SketchCount", Minimum = 1, Maximum = Core.Sketching.SketchDerived.Most, Increment = 1, FormatString = "0", Value = 3,
+            FontSize = Tokens.TextSmall, MinWidth = 0, Width = 96, VerticalAlignment = VerticalAlignment.Center,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(_copies, "Count");
+        ToolTip.SetTip(_copies, "How many in all, what's copied included: type a number, or press + or −, before clicking");
+        _copies.ValueChanged += (_, e) =>
+        {
+            if (e.NewValue is { } n && _store.State.Sketching is { } m && (int)n != m.Count)
+            {
+                _store.Dispatch(st => SketchCommands.Count(st, (int)n));
+            }
+        };
+        var countLabel = Ui.Text("Count", Tokens.TextSmall, Tokens.Muted);
+        countLabel.VerticalAlignment = VerticalAlignment.Center;
+        _patternOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, 0, 0), IsVisible = false, Children = { countLabel, _copies } };
+
+        // An offset's distance (empty: how far the click is) and whether the corners it opens are rounded.
+        _distance = new NumericUpDown
+        {
+            Name = "SketchOffsetDistance", Minimum = 0, Increment = 0.5m, FormatString = "0.###", Value = null,
+            FontSize = Tokens.TextSmall, MinWidth = 0, Width = 110, VerticalAlignment = VerticalAlignment.Center,
+        };
+        Avalonia.Automation.AutomationProperties.SetName(_distance, "Distance");
+        ToolTip.SetTip(_distance, "How far the offset is, in millimetres; left empty, it is as far as the click");
+        _distance.ValueChanged += (_, e) => _store.Dispatch(st => SketchCommands.OffsetDistance(st, e.NewValue is { } d ? (double)d : null));
+        _roundCorners = Toggle("SketchOffsetRound", "Round corners", "Round the corners the offset opens, about each corner; off, they are sharp, the sides carried on until they meet");
+        _roundCorners.Click += (_, _) => _store.Dispatch(st => SketchCommands.RoundCorners(st, _roundCorners.IsChecked == true));
+        var distanceLabel = Ui.Text("Distance", Tokens.TextSmall, Tokens.Muted);
+        distanceLabel.VerticalAlignment = VerticalAlignment.Center;
+        _offsetOptions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, 0, 0), IsVisible = false, Children = { distanceLabel, _distance, _roundCorners } };
+        return new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _polygonOptions, _mirrorOptions, _patternOptions, _offsetOptions } };
     }
 
     private void ShowToolOptions(SketchMode mode)
@@ -469,10 +544,30 @@ public sealed partial class ModelView
             _sides.Value = mode.Sides;
         }
 
+        if (_patternOptions is not null && _copies is not null && _offsetOptions is not null && _roundCorners is not null)
+        {
+            _patternOptions.IsVisible = mode.Tool is SketchTool.PatternLine or SketchTool.PatternCircle;
+            _offsetOptions.IsVisible = mode.Tool == SketchTool.Offset;
+            if (_copies.Value != mode.Count)
+            {
+                _copies.Value = mode.Count;
+            }
+
+            _roundCorners.IsChecked = mode.RoundCorners;
+        }
+
         _round.IsChecked = mode.Circumscribed;
     }
 
     // The text a key types, if it types any: not a control character.
+    // One more (+) or one fewer (−): the key a US keyboard calls = and -, the keypad's, or whatever key types + or - on the
+    // maker's layout (a French keyboard's - is its 6 key, its + Shift with =; a German's + has a key of its own), so the
+    // step is where the maker sees it (Keys 5's layouts).
+    private static int? Step(KeyEventArgs e) =>
+        e.KeySymbol is "+" || e.Key is Key.OemPlus or Key.Add ? 1
+        : e.KeySymbol is "-" or "−" || e.Key is Key.OemMinus or Key.Subtract ? -1
+        : null;
+
     private static string? Printable(string? symbol) =>
         symbol is { Length: > 0 } s && s.All(c => !char.IsControl(c)) ? s : null;
 
@@ -491,7 +586,7 @@ public sealed partial class ModelView
             // of the shape it draws.
             Session.Entry = new EntryBox(pointer, size.Text, false)
             {
-                Label = SketchCommands.SizeLabel(sizing), Suffix = SketchCommands.SizeUnit(s, size.Text), Problem = size.Problem,
+                Label = SketchCommands.SizeLabel(sizing), Suffix = SketchCommands.SizeUnit(s, sizing), Problem = size.Problem,
                 Warning = size.Problem is null ? SketchCommands.SizeWarning(s, sizing, _surroundings.Bed ? Math.Max(_surroundings.Printer.Width, _surroundings.Printer.Depth) : null) : null,
                 Offset = new System.Numerics.Vector2(18, 22), Caret = caret, Selection = selection,
             };
@@ -501,6 +596,11 @@ public sealed partial class ModelView
         if (s.Sketching is not { Editing: { } edit } m ||
             _sketchNoteSources.FirstOrDefault(n => n.Dimension == edit.Dimension) is not { } note)
         {
+            if (s.Sketching is null && ShowHandleEntry())
+            {
+                return; // a handle's value being typed (ModelView.Handles)
+            }
+
             Session.Entry = null;
             return;
         }
@@ -539,6 +639,11 @@ public sealed partial class ModelView
         SketchMark.Selected => (4, 0),
         SketchMark.Preview => (2, 3),
         SketchMark.Dimension => (1.25f, 0),
+        // A model edge (F11b): long dashes over a weight between free and held, so it reads as the model's, not
+        // the maker's line, and never as construction's finer, shorter dashes.
+        SketchMark.ModelEdge => (2.5f, 14),
+        // A spline's control polygon: fine and finely dashed, as no line of the sketch is, so it reads as a guide to its points.
+        SketchMark.ControlPolygon => (1, 2.5f),
         _ => (2, 0),
     };
 
@@ -609,9 +714,11 @@ public sealed partial class ModelView
         (SketchMark.Fixed, "Held in place: fully constrained"),
         (SketchMark.Free, "Free: can still move, so not yet held"),
         (SketchMark.Construction, "Construction: helps, not part of the faces"),
+        (SketchMark.ModelEdge, "Model edge: an edge of the model, held where the model puts it"),
         (SketchMark.Conflict, "In conflict, or where the solve stopped"),
         (SketchMark.Warning, "Worth a look: redundant, or flipped"),
         (SketchMark.Selected, "Selected"),
+        (SketchMark.ControlPolygon, "A spline's control points, which steer it, joined"),
         (SketchMark.Dimension, "A dimension's lines, with its value"),
         (SketchMark.Preview, "What the next click makes"),
     ];

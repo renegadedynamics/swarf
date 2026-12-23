@@ -1,10 +1,17 @@
-using System.Globalization;
-using System.Runtime.CompilerServices;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Operations;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Selection;
 
+// This file is compiled into Swarf, and what lies between the two markers below is also written, as it is, into the C# a
+// graph is exported as (C9) wherever the program selects edges or faces that their selector remembers: so the node and the
+// exported code compare a selection with what was remembered by the very same code, element by element (D6), and warn with
+// one code and the same words. Between the markers only Kerf, System and LINQ are used, with names written in full where
+// the exported file has no using for them.
+
+// <exported>
 /// <summary>
 /// What a selector selected when it was made (C14; D6 of docs/format-4.md): how many, of which geometry types, the shape
 /// it was of (its box, and the mean of its vertices), and each element by itself (<see cref="Elements"/>): what it is,
@@ -28,7 +35,7 @@ namespace Kerf.Swarf.Core.Selection;
 /// </summary>
 /// <param name="Count">How many edges or faces.</param>
 /// <param name="Types">Their geometry types, by key (<see cref="SelectorKeys"/>), each once, in order.</param>
-public sealed record Expectation(int Count, IReadOnlyList<string> Types)
+public sealed record Expectation(int Count, System.Collections.Generic.IReadOnlyList<string> Types)
 {
     /// <summary>The most elements remembered one by one. A larger selection is remembered by its count, its types and
     /// the box round it all (<see cref="Box"/>). (Raised from 64 with the second review of F7: comparing 256 against a
@@ -50,15 +57,11 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
     /// <summary>Each element as it was (D6), in the solid's order, for a selection of up to
     /// <see cref="MostElements"/>; null for a larger one, which holds <see cref="Box"/> instead.</summary>
-    public IReadOnlyList<Element>? Elements { get; init; }
+    public System.Collections.Generic.IReadOnlyList<Element>? Elements { get; init; }
 
     /// <summary>The box round the whole selection, held only for one of more than <see cref="MostElements"/>, where no
     /// element is held by itself.</summary>
     public Extent? Box { get; init; }
-
-    /// <summary>In a loop's body, the pass (counted from 0, as a loop's own pass is) whose selection this is: the selector
-    /// is checked at that pass, or at the last where the loop now runs fewer (D6). Null anywhere else.</summary>
-    public int? Pass { get; init; }
 
     /// <summary>The box round the whole selection as remembered: <see cref="Box"/>, or, from the elements, the box round
     /// each element's box laid about the point remembered on it (exact for straight lines and flat faces about their
@@ -82,16 +85,16 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     {
         var shapes = selection.Select(s => s.AsShape()).ToList();
         var types = shapes.Select(TypeOf).Distinct().Order(StringComparer.Ordinal).ToArray();
-        var frame = Operations.Planes.FrameDirections(selection);
+        var frame = FrameDirections(selection);
         var many = shapes.Count > MostElements;
         var faces = typeof(T) == typeof(Face);
         var measures = Measures.For(shape, faces);
         var expect = new Expectation(shapes.Count, types)
         {
-            Shape = Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()).Rounded(),
+            Shape = Extent.Of(shape.IsEmpty ? null : Boxes.Of(shape).Known).Rounded(),
             Mean = measures.Mean is { } mean ? [.. mean.Select(Round)] : null,
             Elements = many ? null : [.. shapes.Select(s => measures.Of(s).Rounded())],
-            Box = many ? Extent.Round(shapes.Select(s => s.Bounds())).Rounded() : null,
+            Box = many ? Extent.Round(shapes.Select(s => Boxes.Of(s).Known).OfType<Kerf.Geometry.BoundingBox>()).Rounded() : null,
             FrameX = frame is { } f ? [.. f.X.Select(Round)] : null,
             FrameNormal = frame is { } g ? [.. g.Normal.Select(Round)] : null,
         };
@@ -99,15 +102,143 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         return expect;
     }
 
+    /// <summary>A geometry type's key, as a selector's steps and a remembered element name it ("line", "plane"):
+    /// <see cref="SelectorKeys.Of(GeometryKind)"/> is this.</summary>
+    public static string Key(GeometryKind type) => type.ToString().ToLowerInvariant();
+
+    /// <summary>The warning on a selection unlike what it selected when made (C14, D6), in the graph and the exported code.</summary>
+    public const string SelectionChanged = "swarf.selection-changed";
+
+    /// <summary>
+    /// A selection checked against what its selector selected when made (D6), as the node checks it: where it now differs,
+    /// the node's warning, its code and words, is kept (<see cref="Warned"/>), and the selection is given back as it is. One of
+    /// nothing is refused, as the node refuses it (<see cref="NothingSelected"/>). What the exported code calls where it
+    /// selects (C9).
+    /// </summary>
+    public static ShapeList<T> Checked<T>(ShapeList<T> selection, ModelShape shape, Expectation then, string what) where T : IShape
+    {
+        if (selection.Count == 0)
+        {
+            throw NothingSelected.Of(what);
+        }
+
+        if (then.Differences(Of(selection, shape), what) is { } difference)
+        {
+            Warned.Add(SelectionChanged, difference);
+        }
+
+        return selection;
+    }
+
+    /// <summary>The X and normal of the frame (D10) of a selection of one flat face, remembered so a frame that turns warns;
+    /// null for anything else. The frame is <see cref="FrameXOf"/>'s, the one rule a flat face stands for a plane by.</summary>
+    public static (double[] X, double[] Normal)? FrameDirections<T>(ShapeList<T> selection) where T : IShape
+    {
+        if (selection.Count != 1 || (object)selection[0] is not Face face)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (!face.TryGetPlane(out _))
+            {
+                return null;
+            }
+
+            var n = face.NormalAt(); // with the face's orientation: out of the solid
+            var length = Math.Sqrt(n.X * n.X + n.Y * n.Y + n.Z * n.Z);
+            var (nx, ny, nz) = (n.X / length, n.Y / length, n.Z / length);
+            var (xx, xy, xz) = FrameXOf(nx, ny, nz);
+            return ([xx, xy, xz], [nx, ny, nz]);
+        }
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
+        {
+            KerfFaults.Caught(e, threw, "a flat face's normal, to remember its frame");
+            return null; // a face with no normal to speak of: nothing to remember
+        }
+    }
+
+    /// <summary>
+    /// The X of a flat face's frame (D10) for its unit normal: a face nearer flat than upright (|n · Z| at least cos 45°, to
+    /// a hair) has the model's X dropped onto its plane; any other, Y the model's Z dropped onto it and X = Y × n. The rule
+    /// <c>Planes.Frame</c> gives a face's frame by, kept here so the exported check of a remembered face turns as the app's.
+    /// </summary>
+    public static (double X, double Y, double Z) FrameXOf(double nx, double ny, double nz)
+    {
+        double xx, xy, xz;
+        // A 45° face is taken as nearer flat, whatever its last bit: an exact test would turn a chamfer's frame by a right
+        // angle as its size changed. Neither branch can drop its direction to nothing: on the flat side |nx| ≤ cos 45°, on
+        // the upright side |nz| < cos 45°, so the dropped direction is at least cos 45° long.
+        if (Math.Abs(nz) >= Math.Sqrt(0.5) - 1e-9)
+        {
+            (xx, xy, xz) = (1 - nx * nx, -nx * ny, -nx * nz);
+        }
+        else
+        {
+            var (yx, yy, yz) = (-nz * nx, -nz * ny, 1 - nz * nz);
+            (xx, xy, xz) = (yy * nz - yz * ny, yz * nx - yx * nz, yx * ny - yy * nx);
+        }
+
+        var x = Math.Sqrt(xx * xx + xy * xy + xz * xz);
+        return (xx / x, xy / x, xz / x);
+    }
+
+    /// <summary>
+    /// How far a frame's X has turned in its plane (degrees) between what was remembered and now, after the old frame is
+    /// carried onto the new normal by the smallest turn (D10): a part turned about Z carries its side face's frame with
+    /// it, and doesn't count; a face that crosses 45°, where the frame changes rule, does. A face that now faces another
+    /// way is <see cref="Faced"/>'s to catch: a half turn has no one smallest turn, so here X is compared as it stands.
+    /// </summary>
+    public static double Turned(double[] oldX, double[] oldNormal, double[] newX, double[] newNormal)
+    {
+        // The smallest turn taking the old normal to the new: about their cross product, by the angle between them.
+        var (ax, ay, az) = (oldNormal[1] * newNormal[2] - oldNormal[2] * newNormal[1], oldNormal[2] * newNormal[0] - oldNormal[0] * newNormal[2],
+                            oldNormal[0] * newNormal[1] - oldNormal[1] * newNormal[0]);
+        var sin = Math.Sqrt(ax * ax + ay * ay + az * az);
+        var cos = oldNormal[0] * newNormal[0] + oldNormal[1] * newNormal[1] + oldNormal[2] * newNormal[2];
+        double[] carried;
+        if (sin < 1e-9)
+        {
+            // Parallel, to rounding: no turn, or a half turn about any axis square to it, which flips the face (Faced says
+            // so); either way X is compared as it stands.
+            carried = oldX;
+        }
+        else
+        {
+            // Rodrigues' formula: v cos θ + (k × v) sin θ + k (k · v)(1 − cos θ), with k the unit axis.
+            var (kx, ky, kz) = (ax / sin, ay / sin, az / sin);
+            var (vx, vy, vz) = (oldX[0], oldX[1], oldX[2]);
+            var (cx, cy, cz) = (ky * vz - kz * vy, kz * vx - kx * vz, kx * vy - ky * vx);
+            var dot = kx * vx + ky * vy + kz * vz;
+            carried = [vx * cos + cx * sin + kx * dot * (1 - cos), vy * cos + cy * sin + ky * dot * (1 - cos), vz * cos + cz * sin + kz * dot * (1 - cos)];
+        }
+
+        var c = Math.Clamp(carried[0] * newX[0] + carried[1] * newX[1] + carried[2] * newX[2], -1, 1);
+        return Math.Acos(c) * 180 / Math.PI;
+    }
+
+    /// <summary>How far a face's normal has turned (degrees) between what was remembered and now: a face that now faces
+    /// another way, which turns a plane or a sketch on it over and changes which side Split keeps (D10).</summary>
+    public static double Faced(double[] oldNormal, double[] newNormal)
+    {
+        var c = Math.Clamp(oldNormal[0] * newNormal[0] + oldNormal[1] * newNormal[1] + oldNormal[2] * newNormal[2], -1, 1);
+        return Math.Acos(c) * 180 / Math.PI;
+    }
+
+    /// <summary>How far a frame's X, or a face's normal, may turn before what it was made on warns (D10).</summary>
+    public const double TurnAllowed = 30;
+
     internal static string TypeOf(Shape s)
     {
         try
         {
-            return SelectorKeys.Of(s.GeomType);
+            return Key(s.GeometryKind);
         }
-        catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException)
+        catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException, out var threw))
         {
-            return SelectorKeys.Of(GeomType.Other);
+            KerfFaults.Caught(e, threw, "an element's kind of geometry, to remember the selection by");
+            return Key(GeometryKind.Other);
         }
     }
 
@@ -118,9 +249,9 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     public override string ToString() =>
         $"n={Count};t={string.Join("+", Types)}" + (Shape is { } shape ? $";shape={shape}" : "") + (Mean is { } mean ? $";mean={Join(mean)}" : "") +
         (Box is { } box ? $";box={box}" : "") + (FrameX is { } x && FrameNormal is { } n ? $";fx={Join(x)};fn={Join(n)}" : "") +
-        (Elements is { } elements ? $";e={elements.Count}" : "") + (Pass is { } pass ? $";pass={pass}" : "");
+        (Elements is { } elements ? $";e={elements.Count}" : "");
 
-    internal static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", CultureInfo.InvariantCulture)));
+    internal static string Join(double[] xs) => string.Join(",", xs.Select(x => x.ToString("R", System.Globalization.CultureInfo.InvariantCulture)));
 
     /// <summary>
     /// Why a selection now differs from what was remembered, or null if it doesn't (see <see cref="Changes"/>). Where the
@@ -150,9 +281,9 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     /// <see cref="MostElements"/>, when the box round it isn't what it was in any frame; or when one flat face's frame
     /// has turned.
     /// </summary>
-    public IReadOnlyList<string> Changes(Expectation now, string what)
+    public System.Collections.Generic.IReadOnlyList<string> Changes(Expectation now, string what)
     {
-        var changes = new List<string>();
+        var changes = new System.Collections.Generic.List<string>();
         if (now.Count != Count)
         {
             changes.Add($"{now.Count} {what} instead of {Count}");
@@ -184,12 +315,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         // plane once the old frame is carried onto the new normal by the smallest turn.
         if (FrameX is { } oldX && FrameNormal is { } oldN && now.FrameX is { } newX && now.FrameNormal is { } newN)
         {
-            if (Operations.Planes.Faced(oldN, newN) is var faced && faced > Operations.Planes.TurnAllowed)
+            if (Faced(oldN, newN) is var faced && faced > TurnAllowed)
             {
                 changes.Add($"a face that now faces another way, its normal turned by {Math.Round(faced)}° (a plane or a sketch on it turns over with it, " +
                             "and a Split on it keeps another side)");
             }
-            else if (Operations.Planes.Turned(oldX, oldN, newX, newN) is var turned && turned > Operations.Planes.TurnAllowed)
+            else if (Turned(oldX, oldN, newX, newN) is var turned && turned > TurnAllowed)
             {
                 changes.Add($"a face whose frame has turned by {Math.Round(turned)}° in its plane (a plane or a sketch on it turns with it)");
             }
@@ -198,6 +329,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         return changes;
     }
 
+    // <not-exported>
     /// <summary>
     /// Where a selection now differs from what was remembered, for the view to mark (D6): for each remembered element
     /// the shape as it is now doesn't give back, where it was when the selector was made (the point remembered on it, in
@@ -208,7 +340,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     /// <param name="now">What the selection is now.</param>
     /// <param name="selected">The selection's own edges or faces, in its order.</param>
     /// <param name="what">"edges" or "faces".</param>
-    public IReadOnlyList<Values.Place> Where(Expectation now, IReadOnlyList<Shape> selected, string what)
+    public System.Collections.Generic.IReadOnlyList<Values.Place> Where(Expectation now, System.Collections.Generic.IReadOnlyList<Shape> selected, string what)
     {
         if (now.Count != Count || !now.Types.SequenceEqual(Types) || Elements is null || Compared(now) is not { } verdict)
         {
@@ -216,7 +348,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         }
 
         var kind = what[..^1];
-        var places = new List<Values.Place>();
+        var places = new System.Collections.Generic.List<Values.Place>();
         var present = now.PresentOrOwn();
         foreach (var (was, could) in verdict.Ambiguous)
         {
@@ -252,6 +384,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             Kind = kind, At = new Kerf.Geometry.Point3D(was.At[0], was.At[1], was.At[2]), Source = Values.PlaceSource.WasSelected,
         };
     }
+    // </not-exported>
 
     // What is now, as the comparison needs it: the shape's every element of the kind where the selection was worked out
     // of a shape; else (one built in code) only the selection's own.
@@ -276,7 +409,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         return present.Cached(this, () => Verdict.Of(this, present, Frames.Of(Shape, now.Shape ?? present.Shape, Mean, now.Mean ?? present.Mean)));
     }
 
-    private static string Describe(IReadOnlyList<string> types) => types.Count == 0 ? "nothing" : string.Join(" and ", types);
+    private static string Describe(System.Collections.Generic.IReadOnlyList<string> types) => types.Count == 0 ? "nothing" : string.Join(" and ", types);
 
     // Where an element is, in words, by the point remembered on it: "through (12, 0, 2.5) mm".
     private static string Where(Element e) => $"through {Point(e.At)} mm";
@@ -285,15 +418,40 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     private static string Sized(Element e, Element other, double tolerance) =>
         Distance(e.Size, other.Size) > tolerance ? $" of {Point(e.Size, " × ")} mm" : "";
 
+    // How an element changed, said where it did, with a colon before it: ": it is now 26 × 26 × 0 mm, where it was 26 × 13
+    // × 0 mm; its area is now 530.93 mm², where it was 376.99 mm²". A face's measure is its area and an edge's its length;
+    // where its type doesn't say which (a B-spline may be either), only its size is said.
+    private static string Changed(Element e, Element was, double tolerance)
+    {
+        var parts = new System.Collections.Generic.List<string>();
+        if (Distance(e.Size, was.Size) > tolerance)
+        {
+            parts.Add($"it is now {Point(e.Size, " × ")} mm, where it was {Point(was.Size, " × ")} mm");
+        }
+
+        var measure = e.Type switch
+        {
+            "plane" or "cylinder" or "cone" or "sphere" or "torus" or "revolution" or "extrusion" => ("area", "mm²"),
+            "line" or "circle" or "ellipse" or "hyperbola" or "parabola" => ("length", "mm"),
+            _ => default,
+        };
+        if (measure.Item1 is { } word && Math.Abs(e.Measure - was.Measure) > tolerance * (1 + Math.Sqrt(Math.Abs(was.Measure))))
+        {
+            parts.Add($"its {word} is now {Point([e.Measure], "")} {measure.Item2}, where it was {Point([was.Measure], "")} {measure.Item2}");
+        }
+
+        return parts.Count == 0 ? "" : ": " + string.Join("; ", parts);
+    }
+
     internal static double Distance(double[] a, double[] b) => Math.Sqrt(Enumerable.Range(0, 3).Sum(i => (a[i] - b[i]) * (a[i] - b[i])));
 
     internal static string Point(double[] p, string separator = ", ") =>
-        (separator == ", " ? "(" : "") + string.Join(separator, p.Select(x => (Math.Round(x, 2) is var r && r == 0 ? 0 : r).ToString(CultureInfo.InvariantCulture))) +
+        (separator == ", " ? "(" : "") + string.Join(separator, p.Select(x => (Math.Round(x, 2) is var r && r == 0 ? 0 : r).ToString(System.Globalization.CultureInfo.InvariantCulture))) +
         (separator == ", " ? ")" : "");
 
     public bool Equals(Expectation? other) =>
         other is not null && Count == other.Count && Types.SequenceEqual(other.Types) && Equals(Shape, other.Shape) && Equals(Box, other.Box) &&
-        (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) && Pass == other.Pass &&
+        (Mean is null) == (other.Mean is null) && (Mean ?? []).SequenceEqual(other.Mean ?? []) &&
         (FrameX ?? []).SequenceEqual(other.FrameX ?? []) && (FrameNormal ?? []).SequenceEqual(other.FrameNormal ?? []) &&
         (Elements is null) == (other.Elements is null) && (Elements ?? []).SequenceEqual(other.Elements ?? []);
 
@@ -314,29 +472,29 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     /// </summary>
     private sealed class Measures
     {
-        private static readonly ConditionalWeakTable<ModelShape, Measures> EdgesOf = [], FacesOf = [];
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelShape, Measures> EdgesOf = [], FacesOf = [];
 
         private readonly ModelShape _shape;
         private readonly bool _faces;
-        private readonly Lock _gate = new();
+        private readonly System.Threading.Lock _gate = new();
         private readonly Lazy<Shape[]> _all;
-        private readonly Lazy<Dictionary<Shape, int>> _index;
+        private readonly Lazy<System.Collections.Generic.Dictionary<Shape, int>> _index;
         private readonly Lazy<ShapeGraph?> _graph;
         private readonly Lazy<double[]?> _mean;
         private readonly Lazy<Extent> _box;
-        private readonly Dictionary<string, Typed> _ofType = [];
+        private readonly System.Collections.Generic.Dictionary<string, Typed> _ofType = [];
         private double[]?[]? _points;
         private Element?[]? _elements;
 
         private Measures(ModelShape shape, bool faces)
         {
             (_shape, _faces) = (shape, faces);
-            _all = new(() => shape.IsEmpty ? [] : [.. (faces ? shape.Faces().Upcast() : shape.Edges().Upcast())]);
+            _all = new(() => shape.IsEmpty ? [] : [.. (faces ? shape.Faces().AsShapes() : shape.Edges().AsShapes())]);
             _index = new(() => _all.Value.Select((s, i) => (s, i)).GroupBy(p => p.s, ShapeComparer.Same).ToDictionary(g => g.Key, g => g.First().i, ShapeComparer.Same));
             // An edge's faces, from the shape's own topology: built once for the shape.
-            _graph = new(() => faces || shape.IsEmpty ? null : ShapeGraph.Build(shape.AsShape()));
+            _graph = new(() => faces || shape.IsEmpty ? null : ShapeGraph.Of(shape.Shape));
             _mean = new(() => MeanOf(shape));
-            _box = new(() => Extent.Of(shape.IsEmpty ? null : shape.AsShape().Bounds()));
+            _box = new(() => Extent.Of(shape.IsEmpty ? null : Boxes.Of(shape).Known));
         }
 
         public static Measures For(ModelShape shape, bool faces) => (faces ? FacesOf : EdgesOf).GetValue(shape, s => new Measures(s, faces));
@@ -423,10 +581,10 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         // there of a face, or of the faces an edge lies between, each once, in order.
         private Element Measured(Shape s, double[] at)
         {
-            var size = Extent.Of(s.Bounds()).Size;
+            var size = Extent.Of(Boxes.Of(s).Known).Size;
             var point = new Kerf.Geometry.Point3D(at[0], at[1], at[2]);
             double measure = 0;
-            var facing = new List<double[]>();
+            var facing = new System.Collections.Generic.List<double[]>();
             try
             {
                 if (_faces)
@@ -438,16 +596,17 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 else
                 {
                     measure = s.As<Edge>().Length;
-                    foreach (var f in _graph.Value?.Ancestors(s, ShapeType.Face) ?? [])
+                    foreach (var f in _graph.Value?.Ancestors(s, ShapeKind.Face) ?? [])
                     {
                         facing.Add(NormalOf(f.As<Face>(), point));
                     }
                 }
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException)
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException, out var threw))
             {
                 // An element Kerf can't measure (a degenerate edge) is remembered by what could be: it faces no way, so
-                // nothing is like it, and a change near it warns rather than passes.
+                // nothing is like it, and a change near it warns rather than passes. A bug in Kerf is said as Kerf's (C10).
+                KerfFaults.Caught(e, threw, "an element's measure and the way it faces, to remember the selection by");
                 facing.Clear();
             }
 
@@ -460,12 +619,18 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         {
             try
             {
-                var p = faces ? s.ClosestPoints(s.Bounds().Center()).OnThis : s.As<Edge>().PositionAt(0.5);
+                // Kerf's distance itself, not the shorthand, which would raise its warning of a nearest it couldn't prove
+                // into the node's scope: any point of the face Kerf finds will do to remember it by.
+                var p = !faces ? s.As<Edge>().PositionAt(0.5)
+                    : Checks.Hinted(s, Kerf.Construction.ShapeFactory.VertexAt((Boxes.Of(s).Known ?? throw new InvalidOperationException("Kerf can't bound the face.")).Center)).TryGetValue(out var near) && near.Solutions.Length > 0
+                        ? near.Solutions[0].PointOnA
+                        : throw new InvalidOperationException("Kerf found no point on the face.");
                 return [p.X, p.Y, p.Z];
             }
-            catch (Exception e) when (e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException)
+            catch (Exception e) when (KerfFaults.Catches(e, asWas: e is InvalidOperationException or ArgumentException or NotSupportedException or ArithmeticException, out var threw))
             {
-                return Extent.Of(s.Bounds()).Centre;
+                KerfFaults.Caught(e, threw, "a point on an element, to remember the selection by");
+                return Extent.Of(Boxes.Of(s).Known).Centre;
             }
         }
 
@@ -488,7 +653,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
         // A face's outward normal at a point on it: a flat face's is the same everywhere, so it needn't be found by
         // projecting the point onto the face, which is most of what measuring an element costs.
-        private static double[] NormalOf(Face face, Kerf.Geometry.Point3D at) => Unit(face.GeomType == GeomType.Plane ? face.NormalAt(0.5, 0.5) : face.NormalAt(at));
+        private static double[] NormalOf(Face face, Kerf.Geometry.Point3D at) => Unit(face.GeometryKind == GeometryKind.Plane ? face.NormalAt(0.5, 0.5) : face.NormalAt(at));
 
         private static double[] Unit(Kerf.Geometry.Vector3D v)
         {
@@ -501,12 +666,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     private sealed record Typed(int[] Index, double[][] Points);
 
     // Directions in order: by x, then y, then z, so an edge's facings read the same however its faces were found.
-    private sealed class Lexical : IComparer<double[]>
+    private sealed class Lexical : System.Collections.Generic.IComparer<double[]>
     {
         public static Lexical Instance { get; } = new();
 
         public int Compare(double[]? a, double[]? b) =>
-            a is null || b is null ? Comparer<object?>.Default.Compare(a, b)
+            a is null || b is null ? System.Collections.Generic.Comparer<object?>.Default.Compare(a, b)
             : a[0] != b[0] ? a[0].CompareTo(b[0]) : a[1] != b[1] ? a[1].CompareTo(b[1]) : a[2].CompareTo(b[2]);
     }
 
@@ -515,9 +680,9 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     private sealed class Present
     {
         private readonly Measures? _measures;
-        private readonly IReadOnlyList<Element> _own;
+        private readonly System.Collections.Generic.IReadOnlyList<Element> _own;
 
-        private Present(Measures? measures, IReadOnlyList<Element> own, int[] selected, Extent shape, double[]? mean) =>
+        private Present(Measures? measures, System.Collections.Generic.IReadOnlyList<Element> own, int[] selected, Extent shape, double[]? mean) =>
             (_measures, _own, Selected, Shape, Mean) = (measures, own, selected, shape, mean);
 
         // For each selected element, in the selection's order, its place among the shape's.
@@ -549,7 +714,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         public Shape? ShapeOf(int j) => j < Count ? _measures!.ShapeOf(j) : null;
 
         private (Expectation Then, Verdict? Verdict)? _last;
-        private readonly Lock _gate = new();
+        private readonly System.Threading.Lock _gate = new();
 
         // A selection is compared twice over (its warning, then its marks): worked out once.
         public Verdict? Cached(Expectation then, Func<Verdict?> work)
@@ -571,9 +736,9 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             return verdict;
         }
 
-        public static Present Of(IReadOnlyList<Shape> selected, Measures measures)
+        public static Present Of(System.Collections.Generic.IReadOnlyList<Shape> selected, Measures measures)
         {
-            var own = new List<Element>();
+            var own = new System.Collections.Generic.List<Element>();
             var at = new int[selected.Count];
             for (var k = 0; k < selected.Count; k++)
             {
@@ -599,20 +764,20 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     // What the comparison found where the selection isn't plainly the same: what to say, the pairs to mark (each remembered
     // element not given back, and what is selected in its place), and, where the change fits more than one reading, each
     // remembered element with the elements it could now be (Ambiguous).
-    private sealed record Verdict(IReadOnlyList<string> Said, IReadOnlyList<(Element Was, int? InPlace)> Pairs)
+    private sealed record Verdict(System.Collections.Generic.IReadOnlyList<string> Said, System.Collections.Generic.IReadOnlyList<(Element Was, int? InPlace)> Pairs)
     {
         /// <summary>Where frames that each explain the change name different elements: each remembered element they
         /// disagree on, with every element of the shape now that one of them names for it. Empty otherwise.</summary>
-        public IReadOnlyList<(Element Was, IReadOnlyList<int> Could)> Ambiguous { get; init; } = [];
+        public System.Collections.Generic.IReadOnlyList<(Element Was, System.Collections.Generic.IReadOnlyList<int> Could)> Ambiguous { get; init; } = [];
 
-        public static Verdict? Of(Expectation then, Present now, IReadOnlyList<Frame> frames)
+        public static Verdict? Of(Expectation then, Present now, System.Collections.Generic.IReadOnlyList<Frame> frames)
         {
             var remembered = then.Elements!;
             var selected = now.Selected.ToHashSet();
             var tolerance = frames[0].Tolerance;
             // Every frame is worked out, not just the first that agrees (D6, as changed with the second review of F7):
             // "any one frame will do" resolved an ambiguous change to silence.
-            var outcomes = new List<Outcome>();
+            var outcomes = new System.Collections.Generic.List<Outcome>();
             foreach (var frame in frames)
             {
                 // Null for a frame that must give every element back exactly, and doesn't.
@@ -638,7 +803,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             }
 
             // Several readings, naming different elements: which was meant can't be told, so it is said, never chosen.
-            var could = new List<(Element Was, IReadOnlyList<int> Could)>();
+            var could = new System.Collections.Generic.List<(Element Was, System.Collections.Generic.IReadOnlyList<int> Could)>();
             for (var i = 0; i < remembered.Count; i++)
             {
                 var named = explaining.Select(o => o.Matches[i].Best).Distinct().ToList();
@@ -666,9 +831,9 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         public int Kept => Good.Count(g => g);
 
         /// <summary>The elements this frame names, one for each remembered element.</summary>
-        public HashSet<int> Names { get; } = [.. Matches.Select(m => m.Best)];
+        public System.Collections.Generic.HashSet<int> Names { get; } = [.. Matches.Select(m => m.Best)];
 
-        public static Outcome? In(Frame frame, IReadOnlyList<Element> remembered, Present now, HashSet<int> selected, double tolerance)
+        public static Outcome? In(Frame frame, System.Collections.Generic.IReadOnlyList<Element> remembered, Present now, System.Collections.Generic.HashSet<int> selected, double tolerance)
         {
             var matches = new Match[remembered.Count];
             for (var i = 0; i < remembered.Count; i++)
@@ -690,12 +855,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
         // In words, each remembered element not given back, with what is selected in its place: a selected element no
         // element given back is matched to, the nearest the place it maps to first.
-        public Verdict Said(IReadOnlyList<Element> remembered, Present now)
+        public Verdict Said(System.Collections.Generic.IReadOnlyList<Element> remembered, Present now)
         {
             var claimed = Matches.Where((m, i) => Good[i]).Select(m => m.Best).ToHashSet();
             var free = Enumerable.Range(0, now.Selected.Length).Where(k => !claimed.Contains(now.Selected[k])).ToList();
-            var pairs = new List<(Element Was, int? InPlace)>();
-            var said = new List<string>();
+            var pairs = new System.Collections.Generic.List<(Element Was, int? InPlace)>();
+            var said = new System.Collections.Generic.List<string>();
             foreach (var i in Enumerable.Range(0, remembered.Count).Where(i => !Good[i])
                          .OrderBy(i => free.Count == 0 ? 0 : free.Min(k => Distance(now.At(now.Selected[k]), Matches[i].Place))))
             {
@@ -714,10 +879,20 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 }
 
                 var e = now.Element(now.Selected[j]);
-                if (Matches[i].Best == now.Selected[j])
+                if (Matches[i].Best == now.Selected[j] && Matches[i].Rival >= 0 && AsNear(Matches[i].Place, e, was, now.Element(Matches[i].Rival)))
                 {
                     // Its best match is selected, but isn't plainly the nearest: another like it is about as near.
-                    said.Add($"the {e.Type} {Where(e)}, which may not be the one that was {Where(was)} (another like it is about as near)");
+                    said.Add($"the {e.Type} {Where(e)}, which may not be the one that was {Where(was)} (another like it, " +
+                             $"{Where(now.Element(Matches[i].Rival))}, is about as near)");
+                }
+                else if (Matches[i].Best == now.Selected[j])
+                {
+                    // Its best match is selected, and nothing else like it is near: it is unclear for what changed in
+                    // it, which is said (the soak, 21 November 2026: a boss's top, a ring, filled in to a disc when its
+                    // bore no longer reached it, was said to have another like it about as near, and had none).
+                    said.Add(Changed(e, was, Frame.Tolerance) is { Length: > 0 } changed
+                        ? $"the {e.Type} {Where(e)}, which has changed since it was {Where(was)}{changed}"
+                        : $"the {e.Type} {Where(e)}, which may not be the one that was {Where(was)}");
                 }
                 else if (Distance(e.At, was.At) <= Frame.Tolerance)
                 {
@@ -732,6 +907,15 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
             return new Verdict(said.Count <= 3 ? said : [.. said.Take(3), $"and {said.Count - 3} more"], pairs);
         }
+
+        // Whether a rival may be said to be "another like it … about as near" (the words, not whether to warn, which the
+        // match decides): within twice the selected one's distance of the place, and its size within a quarter of the
+        // remembered one's (or no further from it than the selected one's). A plate's top along the line from a boss's
+        // top, 80 × 50 to its 26 × 26, isn't; a 7 mm hole beside a 6 mm one remembered is (the review).
+        private bool AsNear(double[] place, Element best, Element was, Element rival) =>
+            Distance(rival.At, place) <= 2 * Distance(best.At, place) + Frame.Tolerance &&
+            (Distance(rival.Size, was.Size) <= 0.25 * Math.Sqrt(was.Size.Sum(x => x * x)) + Frame.Tolerance ||
+             Distance(rival.Size, was.Size) <= Distance(best.Size, was.Size) + Frame.Tolerance);
     }
 
     /// <summary>
@@ -746,7 +930,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
     /// </summary>
     private sealed record Match(double[] Place, int Best, bool Exact, bool Clear)
     {
-        public static Match Of(Frame frame, Element was, Present now, HashSet<int> selected, double tolerance)
+        public static Match Of(Frame frame, Element was, Present now, System.Collections.Generic.HashSet<int> selected, double tolerance)
         {
             var place = frame.Place(was.At);
             var facing = frame.Turn(was.Facing);
@@ -762,7 +946,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             // Those like it, nearest first, as far as could matter: beyond four times the nearest like one's distance, no
             // other can make it unclear (along any line, the place is then plainly the nearest's), so nothing further
             // need be measured. A frame that must give it back exactly looks only at its place.
-            var like = new List<(int j, double Distance)>();
+            var like = new System.Collections.Generic.List<(int j, double Distance)>();
             var reach = frame.Exact ? tolerance : 4 * nearest + 4 * tolerance;
             while (true)
             {
@@ -816,21 +1000,30 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 .First().j;
             var at = now.At(best);
             var clear = true;
+            var rival = -1;
             foreach (var (j, _) in like.Where(c => c.j != best))
             {
                 var other = now.At(j);
                 var apart = Distance(other, at);
+                bool plain;
                 if (apart <= tolerance)
                 {
                     // At one place: the measure tells them apart, if plainly.
                     var (mine, theirs) = (Math.Abs(now.Element(best).Measure - was.Measure), Math.Abs(now.Element(j).Measure - was.Measure));
-                    clear &= 2 * mine + tolerance + 1e-6 * was.Measure < theirs;
-                    continue;
+                    plain = 2 * mine + tolerance + 1e-6 * was.Measure < theirs;
+                }
+                else
+                {
+                    // How far along the line from the best to the other the place lies, from the best.
+                    var along = Enumerable.Range(0, 3).Sum(i => (place[i] - at[i]) * (other[i] - at[i])) / apart;
+                    plain = 2 * Math.Abs(along) + tolerance < Math.Abs(apart - along);
                 }
 
-                // How far along the line from the best to the other the place lies, from the best.
-                var along = Enumerable.Range(0, 3).Sum(i => (place[i] - at[i]) * (other[i] - at[i])) / apart;
-                clear &= 2 * Math.Abs(along) + tolerance < Math.Abs(apart - along);
+                if (!plain)
+                {
+                    clear = false;
+                    rival = rival < 0 ? j : rival;
+                }
             }
 
             // The fractions' frame reads the part as stretched only where its box was: an element whose extent changed
@@ -842,11 +1035,15 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
                 clear = false;
             }
 
-            return new Match(place, best, Distance(at, place) <= tolerance, clear);
+            return new Match(place, best, Distance(at, place) <= tolerance, clear) { Rival = rival };
         }
 
+        /// <summary>The first other element like it that makes the best not plainly the nearest, or -1 where none does (it
+        /// is unclear for its own change of size, or plainly the nearest).</summary>
+        public int Rival { get; init; } = -1;
+
         // Whether two elements' facings are the same: as many directions, each within FacingAllowed of one of the other's.
-        private static bool Alike(IReadOnlyList<double[]> a, IReadOnlyList<double[]> b)
+        private static bool Alike(System.Collections.Generic.IReadOnlyList<double[]> a, System.Collections.Generic.IReadOnlyList<double[]> b)
         {
             if (a.Count != b.Count)
             {
@@ -920,12 +1117,12 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             }
 
             var length = Math.Sqrt(was.Size.Sum(s => s * s));
-            if (was.Type == SelectorKeys.Of(GeomType.Line) && length > tolerance)
+            if (was.Type == Key(GeometryKind.Line) && length > tolerance)
             {
                 return was.Measure * Math.Sqrt(Size(was.Size).Sum(s => s * s)) / length;
             }
 
-            if (was.Type == SelectorKeys.Of(GeomType.Plane) && was.Facing.Count == 1 && k.All(x => x > 1e-9))
+            if (was.Type == Key(GeometryKind.Plane) && was.Facing.Count == 1 && k.All(x => x > 1e-9))
             {
                 // A flat face of normal n under a stretch K: its area times det K and the length of n divided by K.
                 var n = was.Facing[0];
@@ -935,7 +1132,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             return null;
         }
 
-        public IReadOnlyList<double[]> Turn(IReadOnlyList<double[]> facing) =>
+        public System.Collections.Generic.IReadOnlyList<double[]> Turn(System.Collections.Generic.IReadOnlyList<double[]> facing) =>
             [.. facing.Select(n => Enumerable.Range(0, 3).Select(i => Math.Sign(A[i, 0]) * n[0] + Math.Sign(A[i, 1]) * n[1] + Math.Sign(A[i, 2]) * n[2]).ToArray())];
 
         /// <summary>Whether a selection's box as it was is carried onto the box it is now: each side within a hundredth
@@ -967,7 +1164,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         /// about its centre carries them so and the mean of the part's vertices too, the part was turned as a whole, and
         /// the turns that fit are the only frames.
         /// </summary>
-        public static IReadOnlyList<Frame> Of(Extent? then, Extent? now, double[]? meanThen, double[]? meanNow)
+        public static System.Collections.Generic.IReadOnlyList<Frame> Of(Extent? then, Extent? now, double[]? meanThen, double[]? meanNow)
         {
             var tolerance = Fine + 1e-6 * Math.Max(Length(then?.Size), Length(now?.Size));
             if (then is null || now is null)
@@ -993,7 +1190,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             }
 
             var options = Enumerable.Range(0, 3).Select(i => Along(then, now, i, tolerance)).ToArray();
-            var frames = new List<Frame> { Kept(tolerance) with { Slack = slack } };
+            var frames = new System.Collections.Generic.List<Frame> { Kept(tolerance) with { Slack = slack } };
             var scaled = options.Select(o => o[^1]).ToArray();
             frames.Add(Diagonal(scaled, false, tolerance) with { Slack = slack, Held = [.. scaled.Select(a => Math.Abs(a.K - 1) < 1e-9)] });
             foreach (var x in options[0])
@@ -1021,9 +1218,9 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         public static Frame Kept(double tolerance) => new(Identity(), [0, 0, 0], false, tolerance);
 
         // Where the box's sizes are those it had in another order, each quarter turn about its centre that carries them so.
-        private static List<Frame> Turned(Extent then, Extent now, double tolerance, double[] slack)
+        private static System.Collections.Generic.List<Frame> Turned(Extent then, Extent now, double tolerance, double[] slack)
         {
-            var turns = new List<Frame>();
+            var turns = new System.Collections.Generic.List<Frame>();
             var ordered = Enumerable.Range(0, 3).All(i => Math.Abs(then.Size[i] - now.Size[i]) <= tolerance);
             foreach (var turn in ordered ? [] : QuarterTurns)
             {
@@ -1041,11 +1238,11 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
 
         // Along one axis, the ways a place there may be carried: kept, its low end's, its centre's or its high end's offset,
         // and last its fraction of the box (scaled about the low end); each once.
-        private static List<(double K, double O)> Along(Extent then, Extent now, int i, double tolerance)
+        private static System.Collections.Generic.List<(double K, double O)> Along(Extent then, Extent now, int i, double tolerance)
         {
             var (low0, high0, low1, high1) = (then.Centre[i] - then.Size[i] / 2, then.Centre[i] + then.Size[i] / 2, now.Centre[i] - now.Size[i] / 2, now.Centre[i] + now.Size[i] / 2);
             var k = then.Size[i] > tolerance ? now.Size[i] / then.Size[i] : 1;
-            var options = new List<(double K, double O)>();
+            var options = new System.Collections.Generic.List<(double K, double O)>();
             foreach (var option in new[] { (1.0, 0.0), (1.0, low1 - low0), (1.0, now.Centre[i] - then.Centre[i]), (1.0, high1 - high0) })
             {
                 if (!options.Any(o => Math.Abs(o.K - option.Item1) < 1e-9 && Math.Abs(o.O - option.Item2) <= tolerance))
@@ -1067,7 +1264,7 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
             return options;
         }
 
-        private static Frame Diagonal(IReadOnlyList<(double K, double O)> axes, bool exact, double tolerance)
+        private static Frame Diagonal(System.Collections.Generic.IReadOnlyList<(double K, double O)> axes, bool exact, double tolerance)
         {
             var a = new double[3, 3];
             for (var i = 0; i < 3; i++)
@@ -1083,9 +1280,9 @@ public sealed record Expectation(int Count, IReadOnlyList<string> Types)
         private static double Length(double[]? v) => v is null ? 0 : Math.Sqrt(v.Sum(x => x * x));
 
         // The 23 quarter turns but none: each signed permutation of the axes that turns, not mirrors.
-        private static readonly IReadOnlyList<double[,]> QuarterTurns = [.. Turns()];
+        private static readonly System.Collections.Generic.IReadOnlyList<double[,]> QuarterTurns = [.. Turns()];
 
-        private static IEnumerable<double[,]> Turns()
+        private static System.Collections.Generic.IEnumerable<double[,]> Turns()
         {
             int[][] permutations = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
             foreach (var p in permutations)
@@ -1121,14 +1318,14 @@ public sealed record Extent(double[] Centre, double[] Size)
     public static Extent Of(Kerf.Geometry.BoundingBox? box) =>
         box is not { IsEmpty: false } b
             ? new Extent([0, 0, 0], [0, 0, 0])
-            : new Extent([(b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2], [b.Max.X - b.Min.X, b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z]);
+            : new Extent([b.Center.X, b.Center.Y, b.Center.Z], [b.Maximum.X - b.Minimum.X, b.Maximum.Y - b.Minimum.Y, b.Maximum.Z - b.Minimum.Z]);
 
     /// <summary>The box round several.</summary>
-    public static Extent Round(IEnumerable<Kerf.Geometry.BoundingBox> boxes) =>
-        Spanning(boxes.Where(b => !b.IsEmpty).SelectMany(b => new[] { new[] { b.Min.X, b.Min.Y, b.Min.Z }, new[] { b.Max.X, b.Max.Y, b.Max.Z } }));
+    public static Extent Round(System.Collections.Generic.IEnumerable<Kerf.Geometry.BoundingBox> boxes) =>
+        Spanning(boxes.Where(b => !b.IsEmpty).SelectMany(b => new[] { new[] { b.Minimum.X, b.Minimum.Y, b.Minimum.Z }, new[] { b.Maximum.X, b.Maximum.Y, b.Maximum.Z } }));
 
     /// <summary>The box round some points; nothing at the origin round none.</summary>
-    public static Extent Spanning(IEnumerable<double[]> points)
+    public static Extent Spanning(System.Collections.Generic.IEnumerable<double[]> points)
     {
         double[] min = [double.MaxValue, double.MaxValue, double.MaxValue], max = [double.MinValue, double.MinValue, double.MinValue];
         var any = false;
@@ -1163,7 +1360,7 @@ public sealed record Extent(double[] Centre, double[] Size)
 /// order. Facing is what tells the line where a fillet meets the top from the one where it meets the side, whatever the
 /// radius. <c>{"type": "line", "at": [0, -10, 5], "size": [30, 0, 0], "measure": 30, "facing": [[0, -1, 0], [0, 0, 1]]}</c>.
 /// </summary>
-public sealed record Element(string Type, double[] At, double[] Size, double Measure, IReadOnlyList<double[]> Facing)
+public sealed record Element(string Type, double[] At, double[] Size, double Measure, System.Collections.Generic.IReadOnlyList<double[]> Facing)
 {
     /// <summary>As it is remembered: to a ten-thousandth (of a millimetre, a square millimetre, or of a direction's
     /// length).</summary>
@@ -1176,3 +1373,17 @@ public sealed record Element(string Type, double[] At, double[] Size, double Mea
 
     public override int GetHashCode() => HashCode.Combine(Type, At.Length > 0 ? At[0] : 0, Measure);
 }
+
+/// <summary>A selection of nothing, refused as Swarf refuses it (C14): the node's error, and the exported code's, in the same
+/// words.</summary>
+public static class NothingSelected
+{
+    /// <summary>Its code.</summary>
+    public const string Code = "swarf.selects-nothing";
+
+    /// <summary>The refusal of a selection of nothing: "edges" or "faces".</summary>
+    public static Refused Of(string what) =>
+        new(Code, $"These {what} are none: the selector selects nothing.",
+            $"Check the steps against the solid as it is now (the shape above may have changed), or pick the {what} again in the view.");
+}
+// </exported>

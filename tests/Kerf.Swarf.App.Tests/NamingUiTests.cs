@@ -29,7 +29,7 @@ public sealed class NamingUiTests
 
     private static (MainView View, Window Window) Open()
     {
-        var view = new MainView(new AppStore(a => Avalonia.Threading.Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (view, window);
@@ -55,7 +55,7 @@ public sealed class NamingUiTests
 
         // Double-click the second node's name column.
         var row = Find<Border>(view, "Node2")!;
-        var point = Avalonia.VisualExtensions.TranslatePoint(row, new Avalonia.Point(80, row.Bounds.Height / 2), window)!.Value;
+        var point = Pointing.On(window, row, new Avalonia.Point(80, row.Bounds.Height / 2), "the second node's name");
         HeadlessWindowExtensions.MouseDown(window, point, MouseButton.Left, RawInputModifiers.None);
         HeadlessWindowExtensions.MouseUp(window, point, MouseButton.Left, RawInputModifiers.None);
         await Settle(view);
@@ -100,4 +100,35 @@ public sealed class NamingUiTests
         Assert.Equal("width", view.Store.State.Graph[id].Name);
         window.Close();
     }
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public async Task F2_on_a_node_inside_a_group_renames_it_and_the_path_outside_follows_and_its_name_cant_be_cleared()
+    {
+        // A group feature holding a box drilled; outside, a node that moves feature.drilled (C7: a path names it).
+        var (view, window) = Open();
+        var box = Core.Graphs.Node.Create("part.box", 1, ("length", Mm(10)), ("width", Mm(10)), ("height", Mm(10))).WithName("drilled");
+        var feature = Core.Graphs.Node.Create(Core.Operations.Flow.Group, 1).WithBlocks(Core.Graphs.Block.Of("nodes", box)).WithName("feature");
+        var path = new Core.Graphs.PathReference(new Core.Graphs.NodeReference(feature.Id),
+            Schematiq.Collections.SchematiqList.Create<Core.Graphs.PathStep>(new Core.Graphs.NameStep("drilled")));
+        var moved = Core.Graphs.Node.Create("op.move", 1, ("shape", path), ("by", Core.Operations.Literals.Vector(1, 0, 0))).WithName("moved");
+        view.Store.Dispatch(s => Commands.Select(Commands.Expand(Commands.Edit(s, Core.Graphs.Graph.Of(feature, moved)), feature.Id, true), box.Id));
+        await Settle(view);
+
+        HeadlessWindowExtensions.KeyPress(window, Key.F2, RawInputModifiers.None, PhysicalKey.F2, null);
+        await Settle(view);
+        Type(window, Find<TextBox>(view, "NameBox1.nodes.1")!, "");
+        await Settle(view);
+        Assert.Contains("can't be taken away: moved reaches this node by its name", Find<TextBlock>(view, "NameError1.nodes.1")!.Text);
+        Assert.Equal("drilled", view.Store.State.Graph[box.Id].Name);
+
+        Type(window, Find<TextBox>(view, "NameBox1.nodes.1")!, "bored");
+        await Settle(view);
+        Assert.Equal("bored", view.Store.State.Graph[box.Id].Name);
+        var shape = Assert.IsType<Core.Graphs.PathReference>(view.Store.State.Graph[moved.Id].Arguments["shape"]);
+        Assert.Equal(new Core.Graphs.NameStep("bored"), Assert.Single(shape.Steps));
+        Assert.IsType<Core.Values.PartValue>(view.Store.State.ResultOf(moved.Id));
+        window.Close();
+    }
+
+    private static Core.Graphs.Literal Mm(double x) => new(new Core.Values.NumberValue(x, Core.Values.Dimension.Length));
 }

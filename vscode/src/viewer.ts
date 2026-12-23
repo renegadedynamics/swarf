@@ -41,6 +41,7 @@ export class ViewerPanel {
     panel.webview.onDidReceiveMessage((m: { type?: string; message?: string }) => {
       if (m?.type === 'ready') {
         this.ready = true;
+        this.steer();
         this.flush();
       } else if (m?.type === 'problem' && m.message) {
         // Loud, where the maker is looking: a scene that couldn't be shown isn't left as a quiet line in a log.
@@ -57,6 +58,28 @@ export class ViewerPanel {
 
   dispose(): void {
     this.panel?.dispose();
+  }
+
+  /**
+   * Tells the viewer how the mouse moves the view, from the settings swarf.viewer.navigation and swarf.viewer.trackpad:
+   * on opening and whenever they change. A preset it hasn't got comes back as a problem, shown as a warning.
+   */
+  steer(): void {
+    if (this.panel && this.ready) {
+      const settings = vscode.workspace.getConfiguration('swarf.viewer');
+      void this.panel.webview.postMessage({
+        type: 'navigation',
+        preset: settings.get<string>('navigation', 'swarf'),
+        trackpad: settings.get<boolean>('trackpad', false),
+      });
+    }
+  }
+
+  /** Runs one of the view's commands (a key VS Code reached it by): sent to the viewer, if it's open and ready. */
+  command(id: string): void {
+    if (this.panel && this.ready) {
+      void this.panel.webview.postMessage({ type: 'view', command: id });
+    }
   }
 
   private flush(): void {

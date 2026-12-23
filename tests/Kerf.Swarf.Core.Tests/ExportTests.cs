@@ -23,6 +23,9 @@ public sealed class ExportTests
     {
         "primitives and Booleans", "features and selectors", "placing", "everything named", "picked by number", "planes and axes", "a sketch on a tilted face",
         "a chamfer's face and a hole drilled down", "a sketch drawn on a face, held to its origin", "an empty sketch and text on planes",
+        "a hole held to the plate's edges", "a ring held round a boss's rim",
+        "a boss up to a slanted face", "a pocket up to a face", "a cut through, tapered", "faces cut through", "a tapered boss, symmetric",
+        "a chamfer of two lengths", "a chamfer of a length and an angle", "a solid scaled about a point", "a sketch scaled and extruded",
     };
 
     private static Graph Build(string name)
@@ -145,6 +148,103 @@ public sealed class ExportTests
                 return Linked(box, marks, pin, placed, Node("op.cut", ("target", Ref(box)), ("tool", Up)));
             }
 
+            case "a hole held to the plate's edges":
+            {
+                // F11b: a sketch on the plate's top face, its hole 10 mm in from the plate's left and front edges, each a
+                // reference projected by Kerf's Project in the sketch's own coordinates; the hole cut through.
+                var plate = Node("part.box", ("length", Mm(60)), ("width", Mm(40)), ("height", Mm(10))).Named("plate");
+                var sketch = Node(Operations.Flow.Sketch, ("plane", TopOf("select.faces", Ref(plate)))).WithBlocks(Block.Of(Sketching.SketchNodes.Nodes));
+                sketch = Sketching.ModelEdges.Add(sketch, Select("select.edges", Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
+                sketch = Sketching.ModelEdges.Add(sketch, Select("select.edges", Ref(plate), ".ParallelTo(Axis.X).GroupBy(Axis.Z).Last().GroupBy(Axis.Y).First()"), "front").Sketch;
+                sketch = Sketching.SketchNodes.Add(sketch, ["circle hole (-18, -12) 3", "distance hole.center left = 10 mm", "distance hole.center front = 10 mm",
+                                                           "radius hole = 3 mm"]).Sketch!.Named("holes");
+                return Linked(plate, sketch, Node("op.extrude", ("profile", Up), ("distance", Mm(30)), ("extent", Choice("symmetric")),
+                                                  ("result", Choice("cut")), ("target", Ref(plate))));
+            }
+
+            case "a ring held round a boss's rim":
+            {
+                // On XY written in: the edge as it is, its rim a circle about the boss's axis, the ring concentric with it.
+                var boss = Node("part.cylinder", ("diameter", Mm(12)), ("height", Mm(20)));
+                var moved = Node("op.move", ("shape", Ref(boss)), ("by", Vector(5, 3, 0))).Named("boss");
+                var sketch = Node(Operations.Flow.Sketch).WithBlocks(Block.Of(Sketching.SketchNodes.Nodes));
+                sketch = Sketching.ModelEdges.Add(sketch, Select("select.edges", Ref(moved), ".Where(GeomType.Circle).GroupBy(Axis.Z).Last()"), "rim").Sketch;
+                sketch = Sketching.SketchNodes.Add(sketch, ["circle ring (4, 4) 9", "concentric ring rim", "diameter ring = 20 mm"]).Sketch!;
+                return Linked(boss, moved, sketch, Node("op.extrude", ("profile", Up), ("distance", Mm(2))));
+            }
+
+            // How far an Extrude goes, and its taper (phase 3's feature depth), at values other than the kept files'.
+            case "a boss up to a slanted face":
+            {
+                var box = Box(50, 50, 3);
+                var tilted = Node("op.rotate", ("shape", Ref(box)), ("axis", AxisOf("Y")), ("angle", Deg(25)));
+                var slab = Node("op.move", ("shape", Ref(tilted)), ("by", Vector(2, 1, 24)));
+                var square = Rect(12, 8);
+                return Linked(box, tilted, slab, square, Node("op.extrude", ("profile", Ref(square)), ("extent", Choice("up-to-face")),
+                    ("face", Select("select.faces", Ref(slab), ".Near(0, 0, 10)")), ("result", Choice("join")), ("target", Ref(slab))));
+            }
+
+            case "a pocket up to a face":
+            {
+                var block = Box(40, 30, 16).Named("block");
+                var square = Rect(10, 6).WithArgument("plane", PlaneOf("XY", 8));
+                return Linked(block, square, Node("op.extrude", ("profile", Ref(square)), ("extent", Choice("up-to-face")),
+                    ("face", Select("select.faces", Ref(block), ".GroupBy(Axis.Z).First()")), ("result", Choice("cut")), ("target", Ref(block))));
+            }
+
+            case "a cut through, tapered":
+            {
+                var block = Box(40, 30, 16).Named("block");
+                var disc = Disc(6).WithArgument("plane", PlaneOf("XY", 8));
+                return Linked(block, disc, Node("op.extrude", ("profile", Ref(disc)), ("extent", Choice("through")), ("taper", Deg(4)),
+                    ("result", Choice("cut")), ("target", Ref(block))));
+            }
+
+            case "faces cut through":
+            {
+                var block = Box(40, 30, 16).Named("block");
+                var pin = Node("part.box", ("length", Mm(6)), ("width", Mm(6)), ("height", Mm(30)), ("align", Choice("centre")));
+                var top = Node("select.faces", ("select", Select("select.faces", Ref(pin), ".GroupBy(Axis.Z).Last()")));
+                return Linked(block, pin, top, Node("op.extrude", ("profile", Ref(top)), ("extent", Choice("through")),
+                    ("result", Choice("cut")), ("target", Ref(block))));
+            }
+
+            case "a tapered boss, symmetric":
+            {
+                var square = Rect(20, 14);
+                return Linked(square, Node("op.extrude", ("profile", Ref(square)), ("distance", Mm(12)), ("extent", Choice("symmetric")), ("taper", Deg(-6))));
+            }
+
+            // A Chamfer's two lengths and Scale (phase 3's feature depth), at values other than the kept files'.
+            case "a chamfer of two lengths":
+            {
+                var block = Box(30, 24, 12);
+                return Linked(block, Node("op.chamfer", ("edges", Select("select.edges", Ref(block), ".GroupBy(Axis.Z).Last()")), ("kind", Choice("two-lengths")),
+                    ("length", Mm(1.5)), ("second", Mm(3.5)), ("face", Select("select.faces", Ref(block), ".GroupBy(Axis.Z).Last()"))));
+            }
+
+            case "a chamfer of a length and an angle":
+            {
+                var block = Box(30, 24, 12);
+                return Linked(block, Node("op.chamfer", ("edges", Select("select.edges", Ref(block), ".GroupBy(Axis.X).First()")), ("kind", Choice("angle")),
+                    ("length", Mm(2)), ("angle", Deg(35)), ("face", Select("select.faces", Ref(block), ".GroupBy(Axis.X).First()"))));
+            }
+
+            case "a solid scaled about a point":
+            {
+                var block = Box(30, 24, 12);
+                var pin = Node("part.cylinder", ("diameter", Mm(5)), ("height", Mm(30)), ("align", Choice("centre")));
+                var drilled = Node("op.cut", ("target", Ref(block)), ("tool", Ref(pin)));
+                return Linked(block, pin, drilled, Node("op.scale", ("shape", Ref(drilled)), ("factor", Plain(1.75)), ("about", Vector(-15, -12, -6))));
+            }
+
+            case "a sketch scaled and extruded":
+            {
+                var square = Rect(10, 6).WithArgument("plane", PlaneOf("XY", 3));
+                var scaled = Node("op.scale", ("shape", Ref(square)), ("factor", Plain(0.6)), ("about", Vector(2, 1, 0)));
+                return Linked(square, scaled, Node("op.extrude", ("profile", Ref(scaled)), ("distance", Mm(4))));
+            }
+
             default:
                 throw new ArgumentOutOfRangeException(nameof(name));
         }
@@ -195,9 +295,10 @@ public sealed class ExportTests
     {
         var code = CSharpExport.Export(Build("everything named"));
         Assert.Contains("double width = 40.0;", code);
-        Assert.Contains("Part basePlate = new Box(width, 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Min));", code);
-        Assert.Contains("ShapeList<Edge> topEdges = basePlate.Edges().GroupBy(Axis.Z).Last();", code);
-        Assert.Contains("Part @class = Fillet(basePlate, topEdges, 2.0).Value;", code);
+        Assert.Contains("Part basePlate = new Box(Checks.Number(width, \"Length\", moreThan: 0, unit: \" mm\"), 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Minimum));", code);
+        // It remembers nothing, so it warns as it runs, as Swarf does (C9): Kerf's call is inside that.
+        Assert.Contains("ShapeList<Edge> topEdges = Instance.NothingRemembered(basePlate.Edges().GroupBy(Axis3D.ZAxis).Last(), \"edges\");", code);
+        Assert.Contains("Part @class = Warned.Kept(Fillet(basePlate, topEdges, 2.0)).Value;", code);
         Assert.Contains("return @class;", code);
     }
 
@@ -207,7 +308,7 @@ public sealed class ExportTests
         var code = CSharpExport.Export(Build("primitives and Booleans"));
         Assert.Contains("Part cylinder1 = new Cylinder(4.0, 40.0, align: new Alignment(Align.Center, Align.Center, Align.Center));", code);
         Assert.Contains("Part box1 = new Box(30.0, 20.0, 10.0, align: new Alignment(Align.Center, Align.Center, Align.Center));", code);
-        Assert.Contains("Part cut1 = box1.Subtract(cylinder1).Value;", code);
+        Assert.Contains("Part cut1 = Booleans.Cut(box1, cylinder1);", code);
     }
 
     [Theory]
@@ -228,14 +329,19 @@ public sealed class ExportTests
         Assert.Throws<ExportException>(() => CSharpExport.Export(Graph.Empty));
     }
 
-    /// <summary>Compiles exported code against this process's assemblies (Kerf.Modeling among them) and runs Build().</summary>
+    /// <summary>Compiles exported code against .NET and Kerf alone (<see cref="Compile"/>) and runs Build().</summary>
     internal static object Run(string code)
     {
+        var build = Compile(code).GetType("Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
+        // Parameters (C8) take their defaults: the graph's own values.
+        return build.Invoke(null, BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null)!;
+    }
+
+    /// <summary>Compiles exported code against .NET and Kerf alone, as whoever runs it would (never Swarf's own assemblies), loaded.</summary>
+    internal static System.Reflection.Assembly Compile(string code)
+    {
         var tree = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.Latest));
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(p => MetadataReference.CreateFromFile(p));
-        var compilation = CSharpCompilation.Create($"Exported{Guid.NewGuid():N}", [tree], references,
+        var compilation = CSharpCompilation.Create($"Exported{Guid.NewGuid():N}", [tree], ExportSweep.References.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable));
         using var stream = new MemoryStream();
         var emitted = compilation.Emit(stream);
@@ -246,9 +352,6 @@ public sealed class ExportTests
         }
 
         stream.Position = 0;
-        var assembly = AssemblyLoadContext.Default.LoadFromStream(stream);
-        var build = assembly.GetType("Model")!.GetMethod("Build", BindingFlags.Public | BindingFlags.Static)!;
-        // Parameters (C8) take their defaults: the graph's own values.
-        return build.Invoke(null, BindingFlags.OptionalParamBinding, null, [.. build.GetParameters().Select(_ => Type.Missing)], null)!;
+        return AssemblyLoadContext.Default.LoadFromStream(stream);
     }
 }

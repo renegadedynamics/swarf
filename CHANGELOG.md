@@ -3,7 +3,50 @@
 What's new in each release of Swarf, newest first. The [user guide](https://renegadedynamics.github.io/swarf/) says
 how to use it all.
 
-## 0.2.0 (not yet released)
+## 0.12.0 (not yet released)
+
+The first release, built on Kerf 0.12.1. Swarf's version follows Kerf's: Swarf 0.12 is built on Kerf 0.12, and a later
+Swarf 0.12.x is a fix on the same Kerf. 0.1.0, 0.2.0 and 0.11.0 were never released, so this one holds what they were
+to: what Kerf 0.12 changed first, then 0.11.0's and 0.2.0's work, then what the 0.1.0 candidates had. "Before" below
+means a development build or one of those candidates.
+
+### Kerf 0.12: changed since development builds on Kerf 0.11
+
+- **Sweep: Turn with the path is gone.** Kerf 0.12 has no Frenet frame for a sweep. For a thread's or a spring's
+  profile on a helix, set the new **Keep facing** to the helix's axis (Z), and the profile keeps facing it. Left
+  unset, the profile twists as little as it can. A file that still sets Turn with the path shows an error on the node.
+- **Sweep: the Transformed corner is gone.** Kerf found it lost volume without saying so (half of it at a right
+  angle). Corners are now **Round** (the default) or **Mitred**. A file that asks for Transformed shows an error on the
+  node rather than being given another corner.
+- **Loft: Kerf's new loft.** A loft of circles has two side faces where it had one, some lofts twist differently, and
+  selections on a loft may need remembering again.
+
+### Kerf 0.12: new
+
+- **Loft: Join corners.** By shape (the default) joins each section's corners to the ones most like them, whichever
+  corner each section was drawn from; In drawing order joins them from the corner each was drawn from, as before.
+- **Notes from Kerf.** What Kerf says is worth knowing but needs no attention (its new "info") is shown as a note,
+  never a warning: first, a Boolean Kerf made a second way and checked sound.
+- Messages for Kerf 0.12's new refusals: a profile too large for a bend or corner of its path, a closed path with
+  sharp corners, an axis to keep facing that runs along the path, a split that can't say which side a piece is on.
+  New warnings: a profile tilted to its path by Keep facing, and a loft that bulges past its sections.
+- A loft refused because a section lies edge on says which section.
+
+### Kerf 0.12: changed
+
+- **A shelled turned part may say Kerf measured its box.** Kerf 0.12 no longer calls a box known where it can't prove
+  it, and a shell of a turned spline profile is such a case: the shell is right, and Swarf says what Kerf says about
+  its box. Kerf has been asked to prove these boxes.
+- **A chamfer or fillet wider than a face beside its edge is made** where it was refused: it runs past the face's end,
+  cut where the part is, and says so, with the most that keeps the face. One wider than a wall cuts through it, and
+  says so too.
+- A colour or size Kerf refuses is said as Kerf refusing it, as Kerf now says, not as a bug in Kerf.
+
+### Kerf 0.12: fixed
+
+- **Up to a face** says Kerf's own refusal where splitting by the face fails, instead of saying the face doesn't lie
+  across the profile's path.
+- **A hole into a bore's wall** on a Mac no longer says it couldn't check what lies behind it.
 
 ### Where it runs
 
@@ -33,6 +76,20 @@ how to use it all.
   is said in the offer to try it again.
 - **On Linux, Use Swarf in Claude Code** gives the command for the `swarf` released on its own, as the one inside the
   AppImage moves each time it starts.
+
+### Kerf 0.11.0
+
+- **Swarf is built on Kerf 0.11.0,** Kerf's one rename before 1.0. The C# Swarf exports uses its names (`Angle` for
+  every angle, `Placement`, `Axis3D`, `GeometryKind`, `Text.Make` with `ModelTextOptions`, …), so a program exported by
+  an earlier Swarf needs those changes to build against it.
+- **A chamfer by a length and an angle is at that angle** to its first face wherever the faces meet, or Kerf says it
+  can't be made. Before, it was at that angle only where the faces met square, and Swarf warned elsewhere; the warning
+  has gone.
+- **Kerf's warnings travel with the shapes they're about,** so each is said once, by the node that met it, however the
+  shape is used after.
+- **Check fit trusts a Boolean Kerf made again and says is exact,** where before it called the pair not checked.
+- **Placing a part says the overlap isn't known where Kerf's Boolean warns,** as it now passes those warnings on: a box
+  placed flush on the outside floor of a shelled bowl was said to overlap 1% less than it did.
 
 ### Kerf 0.9.0
 
@@ -204,6 +261,53 @@ how to use it all.
   left pointing at nothing), and a dimension sized from outside the sketch keeps its place. A point, line, circle or
   arc whose name has a space, `#`, `=`, `:` or a bracket in it still can't be solved, and now says why.
 
+### Holes, screw tables and choices a parameter drives
+
+- **A Choice node:** a named choice, as a Number is a named number: "M3 or M4", "plain or countersunk". Give it to a
+  node's choice from the list ("From screw"), make it a parameter of the graph, and one change sets every node that
+  uses it; the exported C# takes it as an argument and switches on it. A Choice can drive only a choice that has every
+  one of its options, and one that arrives as something else is the node's error. Its options, like a size's name,
+  can't hold a comma or " of ", and typing matches them in any case (`m3, m4` is M3, M4).
+- **The screw sizes are in your document.** A Hole's size is a row of the document's own screw table, copied in when
+  you first choose it (from your own rows if you've kept one, else Swarf's), so a file makes the same holes on every
+  machine whatever a later Swarf ships. A size given to a function's call, or by a Choice, copies its row in the same
+  way. Swarf's table has M2 to M12 and #4-40 to 3/8-16, each figure checked against the standard or chart it cites
+  (#4-40's free-fit clearance is #30, 0.1285 in; inch counterbores are a 64th of an inch deeper than the head). A
+  Hole's inspector shows its size's figures, and changing one changes every hole of that size (open every M3 by a
+  tenth for a printer that prints tight); the row's source then says it was edited, and from what. A figure that looks
+  like a slip, a clearance wider than its counterbore, warns. **Keep as my own row** offers your figures in later
+  documents too, and to Claude and the command line on this computer; **Forget my own row** takes that back. A size the
+  document has no row for is the Hole's error, with **Add M5 from Swarf's table** under it. A row Swarf copied in goes
+  again once nothing uses it; one you edited stays until you remove it from the document's table. A new Hole starts at
+  M3, or #8-32 in an inch document.
+- **Pasting holes brings their rows.** Holes pasted into another document bring the rows they use. Where that document
+  has the size already with other figures, its own stand, and the message after the paste names each figure that
+  differs, with a button to keep the copied figures for the pasted holes.
+- **A Hole's inputs are At and Target:** where the holes go (a sketch's points, a point, or a list of points) and the
+  solid it drills. **Fit** gives a tapping hole, the drill for a thread, as well as a clearance hole. How far it goes
+  is its **Extent**, as an Extrude's is (it was called Ends): **Through** or **To a depth**.
+- **A hole that cuts behind where it starts says so.** The Kerf Swarf is built on cuts a hole as far behind its start
+  as in front: a through hole into the inside of one arm of a U goes through the other arm too, and a cross-hole beside
+  a shoulder notches the shoulder. The Hole warns (`swarf.hole-cuts-behind`), saying how much it cut there; the next
+  Kerf cuts one way, and your file won't need to change.
+- **Exports are made to the document's own settings:** an STL's or a 3MF's facets stand no further than 0.02 mm off the
+  true surface, and turn no more than 15° from one to the next along a curve, where Swarf used Kerf's coarser
+  defaults. Both are in the document, set with nothing selected in the inspector, so the same file exports the same
+  mesh from the app, the command line and Claude. The Kerf Swarf is built on can't take a tolerance in millimetres, so
+  small holes on a large part are meshed much finer than they need, and the file can be five to ten times larger: the
+  guide's export page says so, and raising the tolerance makes it smaller.
+- **With nothing selected, exporting writes the model you see.** Where the graph ends in a sketch begun for the next
+  feature, a plane or a number, an export, the print checks, Check fit and `check` take the last node that makes a part,
+  the one the view shows as the model, where an export used to refuse the last node as not a solid; and they say which
+  node they took (`swarf.model-end-taken`). The same from the command line and Claude. An imported mesh counts as a
+  part of the model. A selected node is exported as before, and one the format can't take (a sketch, for an STL) is
+  refused, saying so, where it used to export the last node instead: **Esc** clears the selection to export the model.
+  An SVG or DXF still takes a sketch drawn last.
+- **A file opens with nothing selected,** where it selected its last node: the view shows what it did, and exporting
+  takes the model. **Esc** now ends by clearing the selection, after the picks, several selected and focus.
+- **For assistants:** `settings` and `table` tools (and `swarf settings`, `swarf table`, with `mine=keep|forget`);
+  `parameter` takes a Choice.
+
 ### Planes and axes
 
 - **Planes and axes are values.** Where an operation takes a plane, it takes XY, XZ or YZ, moved along its normal
@@ -213,6 +317,15 @@ how to use it all.
   drafted about its bottom face. Mirror, Split, Draft, Place, Rotate, Revolve and Pattern round a circle each take one
   plane or axis, where they took a choice of three through the origin and an offset. Kerf's normals stand: XY's is +Z,
   XZ's is −Y and YZ's is +X.
+- **A Revolve turns about its sketch's own vertical,** the up-and-down of the plane the sketch is drawn on, through the
+  sketch's origin, unless you choose another axis: so a Revolve straight after a new sketch makes a solid, on XY, on a
+  face, or on a face at a slant, and when the sketch is put on another plane, or moved, turned, placed, offset or
+  made into regions, the revolution goes with it. A fixed axis that isn't in the sketch's plane is still used, and the
+  Revolve warns that the sketch is swept round a line outside it. The
+  inspector's Axis list offers The sketch's vertical and The sketch's horizontal first; X, Y, Z and the rest stay
+  where they are. A sketch across the axis, or on both sides of it turned more than half a turn, is said before the
+  solid is made, with the axes it could turn about. Files from an earlier development build aren't opened (draft 14
+  of format 4: a Revolve with no axis turned about Z).
 - **Work planes and axes:** five new operations, under Planes and axes in the palette: Offset plane (a plane moved along
   its normal), Plane of a face (its origin the model's, or the face's centre), Axis of an edge, Axis of a round face,
   and Axis through a point. Name one to use it in several nodes.
@@ -239,6 +352,17 @@ how to use it all.
   pick, rather than starting with a guess that is at once an error. The C# export
   writes Kerf's planes and axes, and the face's rule as a helper only where it is used. Files from an earlier development
   build aren't opened.
+- **Patterns and mirrors about the model, and along a path.** A plane can be **midway between two faces** (Plane
+  between two faces: a plate's top and bottom; pick both and choose **Plane between them**) or **a sketch's own
+  plane** (Plane of a sketch); an axis can be **a flat face's normal**, through its centre, **a line along any
+  direction** (Axis along a direction) or **a sketch's own vertical or horizontal** (Axis of a sketch), and a sketch's
+  line as an edge. Every operation that takes a plane or an axis takes them all. A picked flat face offers **Mirror
+  about it**. **Pattern in a line runs along any direction** (an edge, a face's normal, an axis node), its **Spacing**
+  between copies or first to last, as a sketch's pattern's; its Step is gone. **Pattern along a path** is new: copies
+  along a sketch's path (open, or a closed loop), a helix or a solid's edges, spread over the whole path or a set
+  spacing apart (or as many as fit), measured along its true length, keeping their orientation or turning with the
+  path; the solid itself stays where it is, the first. A path too short, a loop the copies come round onto, turning at a
+  sharp corner, and copies that cross are each said. Files from an earlier development build aren't opened (draft 24).
 
 ### One operation per idea, and defaults that don't surprise
 
@@ -346,6 +470,18 @@ how to use it all.
   example's second fillet now rounds the boss's outer edge only, as it always meant to. An Extrude or a Thicken added after a sketch
   takes the sketch; after a solid it chooses none of its faces, offers the top ones first, and, joined to its
   target with nothing chosen, gives the target unchanged and says so.
+- **The view goes straight to choosing them.** Add a Fillet (or anything else with edges or faces still to choose)
+  and the view shows the solid with a bar above it: "Click the edges to round." Each click picks an edge, a second
+  click takes it away, and the bar shows the rule Swarf will keep, in words ("2 edges picked, kept as the rule: top
+  edges"), with any other rule that fits to choose instead; **Enter** keeps it, **Esc** puts its edges back as they
+  were (redo brings back the rule last shown), and undo takes the whole choice back in one step. The rule is found
+  with each click, so the node holds what the bar shows from the moment you pick. Edges picked before you add the
+  node are its first picks; **Choose in the view** in the inspector chooses again, from what the
+  rule selects now. The node's other values can be set while you pick. You can click straight after adding the node;
+  a click on a face's middle while choosing edges says to click an edge; picks kept by number say whether no rule
+  fits or Swarf failed to find one.
+- **Shift+click in the view adds to the picks, as the guide said.** It picked nothing: Shift held as the button went
+  down began a box, and a box that didn't move selected nothing. Only a Shift+drag is a box now.
 - **Three new kinds of step:** the edges round some faces (`.OuterEdgesOf(faces(@plate: .GroupBy(Axis.Z).Last()))`:
   the top's outer edges and not a hole's rim; `.EdgesOf(…)`, `.HoleEdgesOf(…)`; several faces taken together, so an
   edge between two of them is neither outer nor a hole's, and the loop that reaches furthest is the outside, even
@@ -353,6 +489,12 @@ how to use it all.
   carried on along those that run smoothly into it) and the nearest a point (`.Near(10 mm, 0 mm, 5 mm)`, a tie being an
   error; its point stays where it is in space while the part moves). A step's axis can come from an axis node
   (`.ParallelTo(@pivot)`). Suggestions from picks try the new rules first, and the nearest a point after the rest.
+- **Made by:** a step that keeps what one node made (`.MadeBy(@drilled)`, "made by drilled"): the wall and rims a
+  cut or a hole made, the faces a fillet made, a boss's walls and top, by Kerf's own record of the operation, so it
+  finds them however the plate is resized or moved. Pick exactly what one node made, or some of it one more step tells
+  apart, and it is offered first. For now the node must be the one the selector selects of; another, a move (which
+  makes nothing), an operation Kerf keeps no record of (a shell, a split, a sweep), a loop, or a cut with a list of
+  tools is the node's error, saying why, never a guess.
 - **A selector remembers each edge or face it selected,** what kind, a point on it, how big and how long (or its
   area), and which ways the faces at it face, and is checked against the solid as it is now: each one it remembers
   must still be best matched, among all the solid's edges or faces like it, by one it selects. So a pick that slips to
@@ -440,6 +582,44 @@ how to use it all.
 - **A node that didn't run says what it waits on, by name** ("Not run: waits on round"), in its row and the inspector,
   with **Go to round** to select it. Messages wrap and can be selected and copied, and **Copy** takes the whole of one,
   Kerf's words and its code too, for a bug report. Kerf's words fold away under their label.
+- **What did nothing, after a change of size, is said.** A counterbore or countersink that reaches the far side of the
+  part is an error, where it gave plain holes as wide as the head; less than 1 mm under the head, or a head reaching
+  past the side of the part, warns. A pattern's copies that cut nothing, add nothing or don't touch the target are said
+  by number ("1 of the pattern's 5 cuts nothing …: the last, number 5, clear of the target"), solid by solid in a
+  pattern of a pattern, and a copy only touching the target cuts nothing. A Join whose tool lies wholly inside the
+  target, and an Intersect that keeps all of it, warn. A selector in a loop remembered at a pass the loop no longer
+  runs says it can't be checked. A changed selection says another like it is about as near only where one is, and
+  names it.
+- **A pattern's copies that overlap each other warn,** in a line and round a circle as along a path, whatever the
+  Result: "The pattern's copies overlap each other: numbers 1 and 2, 2 and 3, 3 and 4 by 5 mm along the Direction",
+  with the least Spacing that stands them apart (10 mm, for 10 mm cubes), or a turn between them that does and how many
+  fit round, each checked against the copies before it is given. Copies that only touch say nothing. Where they're meant to overlap (a star of six from one box), the new
+  switch **Meant to overlap**, under More options and saved in the file, says nothing of it; the warning's **They're
+  meant to overlap** button switches it on. Files from an earlier development build aren't opened (draft 33).
+- **A warning Kerf gives in measuring a volume stays with the figure,** for whoever reads it later, rather than being
+  not only by the node that measured it, and never by a node that only happened to start the measure for another. The
+  node that measured it says it, and so do a part placed into another and a hole's cut where their figures rest on it,
+  once each; a Move after a shell doesn't say the shell's again.
+- **Every place that measures or checks outside a node says Kerf's warnings,** where before they were lost: Measure, the
+  inspector's figures, Check fit, the print checks and the way up, an export (with the file's other warnings), and the
+  assistants' describe and check, each once, in Swarf's words with Kerf's code and words. A volume Kerf warned in
+  measuring reads "(Kerf warned)" where it is summarised, and a graph row's figure so is marked, with Kerf's words on
+  hover, though its node said nothing.
+- **Thicken says where a corner comes out wrong.** Faces that meet at a corner are each thickened square to themselves.
+  On the outside of the corner that leaves a gap: separate solids that only touch, a groove when joined, or a rib when
+  cut. At a corner sharper than a right angle, a face's thickness comes out through the face beside it. Both were made
+  without a word, and are now warnings, in the exported C# too. No model changes: the solids are what they were.
+- **A STEP keeps a list's sketches and curves when a body is hidden or the export is turned for printing.** Only the
+  solids were written then, and nothing said so. The sketches and curves are now written beside the solids, turned and
+  set down with them, and one that ends up below the bed is said; it no longer makes the solids be said to miss the
+  bed. A sketch or a curve hidden in the view is left out, and that is said too, where before it was written. With
+  every solid hidden, the sketches still shown are written; a list of curves alone is no longer called hidden. An
+  export to be turned with every solid hidden, but a mesh shown, is written as drawn, and says so, where it failed.
+- **A STEP turned for printing is set down by its solids, as an STL is.** An imported mesh beside them was counted too, so
+  one reaching lower left the solids in the air, though the message said they rested on the bed. A mesh that ends up
+  below the bed is now said in a STEP too.
+- **Hiding one of two bodies that show the very same shape leaves the other in the file.** A step switched off hands on the
+  shape it was given, so a list may hold both; an export and the print checks left out the two together.
 
 ### Editing a sketch in the view
 
@@ -519,6 +699,14 @@ how to use it all.
   why, and keeps the last good one. Two windows, or two browser tabs, never write over each other's copies. The web
   app's copy in the browser now works the same way.
 - **Closing with unsaved changes asks** whether to save them, not save them, or cancel.
+- **A fault in Swarf no longer takes your work with it.** If something in Swarf's own code goes wrong while you edit,
+  what you were doing doesn't happen, your model is left exactly as it was, and Swarf says so in the banner: that it's
+  Swarf's fault, not yours, and how to report it, with the technical details folded away to copy. Before, the app
+  closed (or the web page stopped), losing what wasn't saved. Faults are written to `faults.log` in Swarf's folder, to
+  attach to a report; if Swarf closes because of one anyway, it keeps your unsaved changes as a recovery copy and says
+  so the next time it starts. An assistant whose change meets such a fault is told what it left, and on a file
+  without Swarf open (the `swarf` command, or `swarf mcp`), that the file wasn't written: a fault never leaves your
+  file overwritten.
 - **Recent files:** the last ten opened or saved, in the palette ("Open recent: bracket.swarf", with its folder) and on
   the welcome panel; a file that's gone is marked missing and can be taken off the list.
 - **Swarf remembers** the theme, the window's size and place (if it still fits a screen), and the sidebar's width and
@@ -642,12 +830,12 @@ how to use it all.
   for rebuilding Swarf with a changed Kerf, and the licences. The web app now serves the LGPL 2.1 and the Open CASCADE
   exception, which cover Kerf's kernel, beside Swarf's licence and NOTICE.
 
-## 0.1.0 (not yet released)
+### What the 0.1.0 candidates had
 
-The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the first with every file attached.
-`v0.1.0-rc.1` was published empty and can't be filled, so ignore it.
+What the release candidates `v0.1.0-rc.1` and `v0.1.0-rc.2` (November 2026) held, all of it in 0.12.0 too, as changed
+above. `v0.1.0-rc.1` was published empty and can't be filled, so ignore it.
 
-### Where it runs
+#### Where it runs
 
 - **Windows x64**, with an installer. It installs just for you, with no administrator's prompt, and opens `.swarf`
   files when you double-click them. It isn't signed yet, so Windows SmartScreen warns the first time it runs:
@@ -662,7 +850,7 @@ The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the f
 - **The `swarf` command line**, for Windows, macOS and Linux. It comes with the desktop app, and is also on each
   release as its own download.
 
-### Modelling
+#### Modelling
 
 - **The sheet:** a model is a list of rows that reads from top to bottom. Every row's result is kept, so you can look
   at the model as it was at any row, and an edit works out again only the rows that depend on it.
@@ -681,7 +869,7 @@ The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the f
 - **Errors are loud:** a row that fails says why in red, and so do the rows that couldn't run after it. For example,
   a fillet too large for its edges says the most that fits, and a cut that leaves nothing is an error.
 
-### Files
+#### Files
 
 - **`.swarf` sheets** are plain text, so they work in Git. Sheets saved by 0.1 open in every 0.1 release. Swarf 0.2
   changes the file format (sheets become graphs, rows become nodes) and won't open 0.1's files.
@@ -689,7 +877,7 @@ The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the f
   Kerf.Modeling.
 - Swarf doesn't import STEP, STL or other CAD files yet.
 
-### Designing with Claude
+#### Designing with Claude
 
 - **The chat panel** on the desktop. It uses your own Anthropic API key, kept in the system's credential store, and
   you can change or forget the key. You can attach pictures and PDFs, and the selection follows what Claude is working
@@ -698,7 +886,7 @@ The first release. Release candidates: `v0.1.0-rc.2` (17 November 2026) is the f
   remove it, from the palette.
 - **The Swarf skill** for Claude Code, on each release.
 
-### Help
+#### Help
 
 - **The user guide:** getting started, six tutorials, how-to pages, concepts, a reference generated from the code, and
   help pages. The desktop app carries the guide, so **F1** works offline.

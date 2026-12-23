@@ -17,6 +17,7 @@ public sealed class SwarfApp : Application
         Tokens.Install(this, fluent);
         Styles.Add(fluent);
         Styles.Add(Tokens.Styles());
+        Styles.Add(Ui.NameStyles());
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -27,16 +28,22 @@ public sealed class SwarfApp : Application
                 var window = MainWindow(desktop.Args?.FirstOrDefault(IsGraph));
                 desktop.MainWindow = window;
                 OpenWhatTheSystemOpens(window);
+                Protect((MainView)window.Content!);
                 break;
             case ISingleViewApplicationLifetime single:
                 var view = new MainView();
                 single.MainView = view;
                 Browser?.Invoke(view);
+                Protect(view);
                 break;
         }
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    /// <summary>The last line of defence (<see cref="FaultNet"/>), for the whole run: here, in both heads, and never in
+    /// the tests, whose headless app has neither lifetime.</summary>
+    private static void Protect(MainView view) => _ = new FaultNet(view).Install();
 
     private static bool IsGraph(string path) => path.EndsWith(".swarf", StringComparison.OrdinalIgnoreCase);
 
@@ -72,11 +79,11 @@ public sealed class SwarfApp : Application
             // At start-up the event can come before the window is shown; the graph then opens as the window does.
             if (window.IsVisible)
             {
-                _ = view.OpenFromSystemAsync(paths[0]);
+                Ui.Observe(view.OpenFromSystemAsync(paths[0]));
             }
             else
             {
-                window.Opened += (_, _) => _ = view.OpenFromSystemAsync(paths[0]);
+                window.Opened += (_, _) => Ui.Observe(view.OpenFromSystemAsync(paths[0]));
             }
         };
     }
@@ -105,7 +112,7 @@ public sealed class SwarfApp : Application
         WindowPlacement.Restore(window, view.Preferences);
         if (open is not null)
         {
-            window.Opened += (_, _) => _ = view.OpenPathAsync(open);
+            window.Opened += (_, _) => Ui.Observe(view.OpenPathAsync(open));
         }
 
         var confirmed = false;
@@ -118,7 +125,7 @@ public sealed class SwarfApp : Application
 
             if (!view.Store.State.Dirty)
             {
-                _ = view.ConfirmCloseAsync(); // nothing to ask: any recovery copy goes
+                Ui.Observe(view.ConfirmCloseAsync()); // nothing to ask: any recovery copy goes
                 return;
             }
 

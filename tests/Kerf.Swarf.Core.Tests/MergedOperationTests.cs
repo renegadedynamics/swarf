@@ -1,3 +1,4 @@
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Export;
@@ -42,10 +43,10 @@ public sealed class MergedOperationTests
     {
         var moved = SketchOf(await Last(Rect(20, 10), Node("op.move", ("shape", Up), ("by", Vector(30, 0, 0)))));
         Assert.Equal(200, moved.Area, 6);
-        Assert.Equal(20, moved.Bounds().Min.X, 6);
+        Assert.Equal(20, moved.Bounds().Value.Minimum.X, 6);
 
         var turned = SketchOf(await Last(Rect(20, 10), Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Deg(90)))));
-        Assert.Equal(10, turned.Bounds().Max.X - turned.Bounds().Min.X, 6);
+        Assert.Equal(10, turned.Bounds().Value.Maximum.X - turned.Bounds().Value.Minimum.X, 6);
 
         Assert.Equal(6000, PartOf(await Last(Box(30, 20, 10), Node("op.move", ("shape", Up), ("by", Vector(5, 0, 0))))).Volume, 6);
     }
@@ -77,7 +78,9 @@ public sealed class MergedOperationTests
     }
 
     [Theory]
-    [InlineData("op.intersect", "swarf.intersect-nothing", true)]
+    // An intersection with nothing has nothing to keep: the error of an empty intersection (swarf.intersect-nothing is
+    // the warning of one that changes nothing, since the soak's review of the family, 21 November 2026).
+    [InlineData("op.intersect", "swarf.empty-intersection", true)]
     [InlineData("op.join", "swarf.join-nothing", false)]
     [InlineData("op.cut", "swarf.cut-nothing", false)]
     public async Task An_empty_list_as_the_tool_is_said(string operation, string code, bool error)
@@ -112,15 +115,15 @@ public sealed class MergedOperationTests
         var cut = await Last(plate, pin, pins, Node("op.cut", ("target", Ref(plate)), ("tool", Ref(pins))));
         Assert.Equal(8000 - 2 * Math.PI * 4 * 10, PartOf(cut).Volume, 6);
         var missed = Assert.Single(cut.Warnings);
-        Assert.Equal(("swarf.cut-nothing", "Item 1 of the tool cut nothing: it doesn't touch what is left of the target."), (missed.Code, missed.Message));
+        Assert.Equal(("swarf.cut-missed", "Item 1 of the tool (numbered from 0) cut nothing: it doesn't touch what is left of the target."), (missed.Code, missed.Message));
 
         var joined = await Last(plate, pin, pins, Node("op.join", ("target", Ref(plate)), ("tool", Ref(pins))));
         var apart = Assert.Single(joined.Warnings);
-        Assert.Equal(("swarf.join-apart", "Item 1 of the tool doesn't touch the target: the result is 2 separate solids."), (apart.Code, apart.Message));
+        Assert.Equal(("swarf.join-apart", "Item 1 of the tool (numbered from 0) doesn't touch the target: the result is 2 separate solids."), (apart.Code, apart.Message));
 
         var common = Assert.IsType<ErrorValue>(await Last(plate, pin, pins, Node("op.intersect", ("target", Ref(plate)), ("tool", Ref(pins)))));
         Assert.Equal(BuiltIn.EmptyIntersection, common.Code);
-        Assert.Equal("Item 1 of the tool doesn't overlap the target, so intersecting them leaves nothing.", common.Message);
+        Assert.Equal("Item 1 of the tool (numbered from 0) doesn't overlap the target, so intersecting them leaves nothing.", common.Message);
 
         // Of sketches too: the circle far off cut nothing from the outline.
         var outline = Rect(40, 20);
@@ -128,7 +131,49 @@ public sealed class MergedOperationTests
         Node Over(double x) => Node("op.move", ("shape", Ref(hole)), ("by", Vector(x, 0, 0)));
         var holes = Node("value.list").WithBlocks(Block.Of("items", Over(-10), Over(100)));
         var cutOut = await Last(outline, hole, holes, Node("op.cut", ("target", Ref(outline)), ("tool", Ref(holes))));
-        Assert.Equal("Item 1 of the tool cut nothing: it doesn't touch what is left of the target.", Assert.Single(cutOut.Warnings).Message);
+        Assert.Equal("Item 1 of the tool (numbered from 0) cut nothing: it doesn't touch what is left of the target.", Assert.Single(cutOut.Warnings).Message);
+    }
+
+    [Fact]
+    public async Task A_join_that_adds_nothing_and_an_intersection_that_changes_nothing_are_said()
+    {
+        // The soak's collar: a 16 mm ring joined round a 10 mm post adds to it; with the post's diameter doubled, the
+        // collar lies wholly inside it, and the join added nothing, said nowhere.
+        Node Post(double diameter) => Node("part.cylinder", ("diameter", Mm(diameter)), ("height", Mm(20)));
+        var collar = Node("part.cylinder", ("diameter", Mm(16)), ("height", Mm(2)));
+        var raised = Node("op.move", ("shape", Up), ("by", Vector(0, 0, 9)));
+        var thin = Post(10);
+        Assert.Empty((await Last(thin, collar, raised, Node("op.join", ("target", Ref(thin)), ("tool", Ref(raised))))).Warnings);
+        var thick = Post(20);
+        var joined = await Last(thick, collar, raised, Node("op.join", ("target", Ref(thick)), ("tool", Ref(raised))));
+        Assert.Equal(Math.PI * 100 * 20, PartOf(joined).Volume, 6);
+        var nothing = Assert.Single(joined.Warnings);
+        Assert.Equal(BuiltIn.JoinNothing, nothing.Code);
+        Assert.Equal("The tool lies wholly inside the target: joining it adds nothing.", nothing.Message);
+        Assert.Equal("Is the tool the right node, in the right place?", nothing.Try);
+
+        // Intersected the other way round, the post holds the whole collar: nothing changes.
+        var common = await Last(thick, collar, raised, Node("op.intersect", ("target", Ref(raised)), ("tool", Ref(thick))));
+        Assert.Equal((BuiltIn.IntersectNothing, "The tool holds the whole target: intersecting them keeps all of the target, so nothing changes."),
+            (Assert.Single(common.Warnings).Code, Assert.Single(common.Warnings).Message));
+
+        // A feature's own join: an Extrude joined to the post, going down into it, adds nothing either.
+        var placed = Node("sketch.place", ("sketch", Up), ("plane", TopOf("select.faces", Ref(thick))));
+        var down = await Last(thick, Disc(3), placed, Node("op.extrude", ("profile", Up), ("distance", Mm(-5)), ("result", Choice("join")), ("target", Ref(thick))));
+        Assert.Equal("The extrusion lies wholly inside the target: joining it adds nothing.", Assert.Single(down.Warnings).Message);
+
+        // An item of a list, by the same code.
+        var list = Node("value.list").WithBlocks(Block.Of("items", Node("op.move", ("shape", Ref(collar)), ("by", Vector(0, 0, 25))),
+            Node("op.move", ("shape", Ref(collar)), ("by", Vector(0, 0, 9)))));
+        var listed = await Last(thick, collar, list, Node("op.join", ("target", Ref(thick)), ("tool", Ref(list))));
+        Assert.Contains(listed.Warnings, w => w.Code == BuiltIn.JoinNothing &&
+                                              w.Message == "Item 1 of the tool (numbered from 0) adds nothing: it lies wholly inside the target and what is joined to it before it.");
+
+        // Of sketches, by area.
+        var big = Disc(10);
+        var small = Disc(3);
+        Assert.Equal(BuiltIn.JoinNothing, Assert.Single((await Last(big, small, Node("op.join", ("target", Ref(big)), ("tool", Ref(small))))).Warnings).Code);
+        Assert.Equal(BuiltIn.IntersectNothing, Assert.Single((await Last(big, small, Node("op.intersect", ("target", Ref(small)), ("tool", Ref(big))))).Warnings).Code);
     }
 
     [Fact]
@@ -156,12 +201,12 @@ public sealed class MergedOperationTests
     {
         var oneWay = PartOf(await Last(Rect(20, 10), Node("op.extrude", ("profile", Up), ("distance", Mm(6)))));
         Assert.Equal(1200, oneWay.Volume, 6);
-        Assert.Equal(0, oneWay.Shape.Bounds().Min.Z, 6);
+        Assert.Equal(0, oneWay.Shape.Bounds().Value.Minimum.Z, 6);
 
         var symmetric = PartOf(await Last(Rect(20, 10), Node("op.extrude", ("profile", Up), ("distance", Mm(6)), ("extent", Choice("symmetric")))));
         Assert.Equal(1200, symmetric.Volume, 6); // the distance in all, not twice it
-        Assert.Equal(-3, symmetric.Shape.Bounds().Min.Z, 6);
-        Assert.Equal(3, symmetric.Shape.Bounds().Max.Z, 6);
+        Assert.Equal(-3, symmetric.Shape.Bounds().Value.Minimum.Z, 6);
+        Assert.Equal(3, symmetric.Shape.Bounds().Value.Maximum.Z, 6);
 
         var box = Box(30, 20, 10);
         var raised = PartOf(await Last(box, Node("op.extrude", ("profile", TopOf("select.faces", Ref(box))), ("distance", Mm(4)))));
@@ -222,7 +267,7 @@ public sealed class MergedOperationTests
         var code = CSharpExport.Export(graph);
         Assert.Contains("Sketch moved1 = ", code);
         Assert.Contains("Sketch cut1 = ", code);
-        Assert.Contains("new ExtrudeOptions { Both = true }", code);
+        Assert.Contains("new ModelExtrudeOptions { BothDirections = true }", code);
 
         var (exported, value) = await Both(a, b, moved, cut, Node("op.extrude", ("profile", Ref(cut)), ("distance", Mm(4)), ("extent", Choice("symmetric"))));
         Assert.Equal(PartOf(value).Volume, Assert.IsAssignableFrom<Part>(exported).Volume, 9);
@@ -247,7 +292,7 @@ public sealed class MergedOperationTests
     [InlineData("sketch.offset", "Offset", "op.offset")]
     public void A_file_holding_an_operation_that_went_is_refused_naming_the_one_that_stayed(string old, string name, string now)
     {
-        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "{{old}}", "arguments": {} } ] }""";
+        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "{{old}}", "arguments": {} } ] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
         Assert.Equal($"node 1: the operation \"{old}\" is gone: {name} (\"{now}\") does its work now.", e.Message);
     }
@@ -259,11 +304,12 @@ public sealed class MergedOperationTests
     [InlineData("part.cylinder", "radius", "radius is now diameter: the diameter, twice the radius.")]
     [InlineData("part.box", "origin", "origin is now align: how it sits against the origin: base, standing on the XY plane centred over the origin, or centre, centred on it.")]
     [InlineData("part.wedge", "origin", "origin is now align: how it sits against the origin")]
+    [InlineData("op.hole", "ends", "ends is now extent: how far the hole goes, as an Extrude's Extent says how far it goes: through, or to-depth, as deep as the Depth.")]
     public void A_file_holding_a_parameter_renamed_is_refused_saying_what_it_is_now(string operation, string old, string said)
     {
         // A size that changed its meaning changed its name (F10's review), so a file or text holding the old one is
         // refused, never read as half the size.
-        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "{{operation}}", "arguments": { "{{old}}": { "number": 10, "unit": "mm" } } } ] }""";
+        var json = $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "{{operation}}", "arguments": { "{{old}}": { "number": 10, "unit": "mm" } } } ] }""";
         var e = Assert.Throws<GraphFileException>(() => GraphFile.Read(json));
         Assert.Contains($"has no parameter \"{old}\". {said}", e.Message, StringComparison.Ordinal);
     }

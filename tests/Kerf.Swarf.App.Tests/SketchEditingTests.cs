@@ -88,7 +88,7 @@ public sealed class SketchEditingTests
         Assert.Equal(length.Id, Assert.IsType<NodeReference>(ValueOf(store.State, "length bottom")).Node);
         await Type(store, "length bottom", "length / 2");
         Assert.True(Expressions.Is(ValueOf(store.State, "length bottom")));
-        Assert.Equal(25, SketchView.Of(store.State, store.State.Sketching!.Node)!.Solution.Measure(Id(store.State, "length bottom")), 9);
+        Assert.Equal(25, SketchView.Of(store.State, store.State.Sketching!.Node)!.Solution.Measure(Id(store.State, "length bottom")).Distance!.Value, 9);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed class SketchEditingTests
         Assert.Contains("right", free);
         Assert.DoesNotContain("left", free);
         Assert.False(m.Said!.Problem);
-        Assert.StartsWith("1 degree of freedom left:", m.Said.Text);
+        Assert.StartsWith("1 degree of freedom left:", m.Said.Text.ToString());
         // Each free coordinate a way to move, at its point: here only across (x), never up and down.
         var ways = SketchCommands.FreeWays(view);
         Assert.NotEmpty(ways);
@@ -262,7 +262,7 @@ public sealed class SketchEditingTests
         Assert.Contains("length a = 25 mm", SketchNodes.Text(Sketch(store.State)).Text);
         var said = Assert.IsType<SketchSaid>(store.State.Sketching.Said);
         Assert.False(said.Problem);
-        Assert.Contains("now drives the sketch", said.Text, StringComparison.Ordinal);
+        Assert.Contains("now drives the sketch", said.Text.ToString(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -310,7 +310,7 @@ public sealed class SketchEditingTests
         var freedom = SketchCommands.Freedom(SketchView.Of(store.State, store.State.Sketching!.Node)!);
         Assert.Equal(("Nothing drawn yet", false), (freedom.Label, freedom.Problem));
         store.Dispatch(SketchCommands.ShowFree);
-        Assert.StartsWith("Nothing drawn yet: draw with Line", store.State.Sketching!.Said!.Text);
+        Assert.StartsWith("Nothing drawn yet: draw with Line", store.State.Sketching!.Said!.Text.ToString());
     }
 
     /// <summary>Esc doesn't spend a press on a passing notice: it goes with the next step back. A refusal (why something

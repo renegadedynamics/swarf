@@ -19,9 +19,13 @@ public sealed class MeasurePanel : UserControl
     private readonly StackPanel _panel = new() { Spacing = Tokens.SpaceXs };
     private TextBlock _copied = new();
 
-    public MeasurePanel(ViewMeasures measures)
+    private readonly Func<Action?> _report;
+
+    /// <param name="report">Report a problem…, offered beside a figure a fault kept from being measured (C23).</param>
+    public MeasurePanel(ViewMeasures measures, Func<Action?>? report = null)
     {
         _measures = measures;
+        _report = report ?? (() => null);
         Name = "Measure";
         Content = new Border
         {
@@ -54,6 +58,14 @@ public sealed class MeasurePanel : UserControl
             {
                 // Being measured is no fault: said quietly. Anything else that stops a number is a warning.
                 _panel.Children.Add(Wrapped(problem, m.Pending ? Tokens.Muted : Tokens.Warning, "Measure.problem"));
+                if (Core.Values.FaultCodes.In(problem) is not null && _report() is { } report)
+                {
+                    // Not measured for a bug in Kerf or a fault in Swarf: reported, never a refusal of the shape (C23).
+                    var button = Ui.Button("Report a problem…", report);
+                    button.Name = "Measure.report";
+                    button.HorizontalAlignment = HorizontalAlignment.Left;
+                    _panel.Children.Add(button);
+                }
             }
 
             for (var i = 0; i < m.Readings.Count; i++)
@@ -61,22 +73,29 @@ public sealed class MeasurePanel : UserControl
                 _panel.Children.Add(Row(m.Readings[i], $"Measure.{i}"));
             }
 
-            if (m.Note is { } note)
+            if (_measures.Keys.Fill(m.Note) is { } note)
             {
                 _panel.Children.Add(Wrapped(note, Tokens.Muted, "Measure.note"));
+            }
+
+            // Kerf's warnings on what was measured, styled as warnings, as a problem is.
+            for (var i = 0; i < m.Warnings.Count; i++)
+            {
+                _panel.Children.Add(Wrapped(m.Warnings[i], Tokens.Warning, $"Measure.warning.{i}"));
             }
 
             // Offered whenever M would pin it: what's picked, or with nothing picked the node's overall size.
             if (m.Problem is null && _measures.CurrentOf is { } of)
             {
-                var keep = SmallButton($"Pin ({Ui.Keys("M")})", "Measure.pin", () =>
+                var pinKeys = _measures.Keys.Of("measure.pin");
+                var keep = SmallButton(pinKeys is null ? "Pin" : $"Pin ({pinKeys})", "Measure.pin", () =>
                 {
                     if (_measures.Pin() is { } why)
                     {
                         _copied.Text = why;
                         _copied.IsVisible = true;
                     }
-                });
+                }).Named("Pin", pinKeys); // the key, shown in brackets, is its accelerator key, not its name
                 ToolTip.SetTip(keep, of.Picks.Count == 0
                     ? "Keep this size in the sidebar while you pick things; it's measured again when the model changes"
                     : "Keep this measurement in the view while you pick other things; it's measured again when the model changes");
@@ -101,13 +120,14 @@ public sealed class MeasurePanel : UserControl
                 _panel.Children.Add(PinRow(pin));
             }
 
-            var clear = SmallButton($"Clear them ({Ui.Keys("Shift+M")})", "Measure.clear", _measures.Clear);
+            var clearKeys = _measures.Keys.Of("measure.clear");
+            var clear = SmallButton(clearKeys is null ? "Clear them" : $"Clear them ({clearKeys})", "Measure.clear", _measures.Clear).Named("Clear the pinned measurements", clearKeys);
             _panel.Children.Add(clear);
         }
     }
 
     /// <summary>A reading: its label, its figures as buttons that copy, and its note.</summary>
-    private Control Row(Reading reading, string name)
+    private Control Row(Reading reading, string name, string? of = null)
     {
         var row = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceXs, Name = name };
         var label = Ui.Text(reading.Label, Tokens.TextSmall, Tokens.Muted);
@@ -126,7 +146,11 @@ public sealed class MeasurePanel : UserControl
                 row.Children.Add(Ui.Text(prefix, Tokens.TextSmall, Tokens.Muted));
             }
 
-            row.Children.Add(FigureButton(figure, $"{name}.{i}"));
+            // Called by the figure, then what it is (the reading's label, its prefix, which of several), and whose, for a pin:
+            // the figures of one view are told apart by ear as by eye.
+            var which = string.Join(", ", new[] { reading.Label, Said(figure.Prefix), reading.Figures.Count > 1 && figure.Prefix is null ? $"{i + 1} of {reading.Figures.Count}" : null, of }
+                .Where(w => !string.IsNullOrEmpty(w)));
+            row.Children.Add(FigureButton(figure, $"{name}.{i}").Named($"{figure.Text}: {which}"));
         }
 
         if (reading.Note is { } note)
@@ -134,8 +158,26 @@ public sealed class MeasurePanel : UserControl
             row.Children.Add(Ui.Text(note, Tokens.TextSmall, Tokens.Muted));
         }
 
+        if (reading.Fault && _report() is { } report)
+        {
+            // Not measured for a bug in Kerf or a fault in Swarf: reported, never a refusal of the shape.
+            var button = Ui.Button("Report a problem…", report);
+            button.Name = $"{name}.report";
+            row.Children.Add(button);
+        }
+
         return row;
     }
+
+    // A figure's prefix as words, for assistive technology: a size's L, W and H, and an axis's letter, say what they are.
+    private static string? Said(string? prefix) => prefix?.Trim() switch
+    {
+        "L" => "length, along X",
+        "W" => "width, along Y",
+        "H" => "height, along Z",
+        "X" or "Y" or "Z" => $"along {prefix.Trim()}",
+        var other => other,
+    };
 
     /// <summary>A figure as a flat button showing it; a click copies it, with its unit, as the app's other copies do.</summary>
     private Button FigureButton(Figure figure, string name)
@@ -176,7 +218,7 @@ public sealed class MeasurePanel : UserControl
         var m = pin.Measured;
         if (pin.State == PinState.Current && m.Readings.Count > 0)
         {
-            body.Children.Add(Row(m.Readings[0], $"Measure.pin.{pin.Number}"));
+            body.Children.Add(Row(m.Readings[0], $"Measure.pin.{pin.Number}", $"pinned measurement {pin.Number}"));
         }
         else
         {

@@ -41,9 +41,12 @@ with). Spike write-ups go in `docs/spikes/`.
   An agent never merges its own. Nothing merges with a conflict or a failed check. The one exception is a check that
   timed out because no runner was free (most often macOS), and only when the same change passed on the other
   platforms and touches nothing particular to that one. Tags and releases stay the owner's.
-- **Release branches** (owner, 17 November 2026): `main` is the next version (0.2.0 now); `release/0.1` is 0.1.x,
-  fixes only, and nothing from "Closing the gap" is taken back to it (owner, 19 November 2026). Each version's tags
-  (`v0.1.0-rc.3`, `v0.1.0`, `v0.1.1`) are made on its release branch.
+- **Versions follow Kerf's** (owner, 12 December 2026): Swarf's major and minor are Kerf's, so Swarf 0.12 is built on
+  Kerf 0.12; the patch is Swarf's own, so a fix ships without waiting for Kerf. 0.1.0, 0.2.0 and 0.11.0 are never
+  released; the first release is 0.12.0 (owner, 21 December 2026), and `release/0.1` is retired.
+- **Release branches** (owner, 17 November 2026): `main` is the next version (0.12.0 now; `integration/offline` while
+  GitHub is away); `release/0.12` will be 0.12.x, fixes only. Each version's tags (`v0.12.0-rc.1`, `v0.12.0`,
+  `v0.12.1`) are made on its release branch.
   - A fix for a release branches from the release branch (`fix/…`), and its pull request targets that branch. Once it's
     merged, merge the release branch into `main` with a pull request of its own, so `main` has every fix. Never
     cherry-pick from `main` into a release.

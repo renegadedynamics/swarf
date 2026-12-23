@@ -28,8 +28,9 @@ Swarf says why in its own words, with Kerf's own beneath, marked "Kerf:".
 
 ## Can I import STEP or STL files?
 
-No. Swarf exports STL, 3MF and STEP, but it can't open them: a part has to be made in Swarf. See
-[importing](/swarf/how-to/importing/).
+Yes: **Import…** in the palette, or drop the file on the window. STEP comes in as solids you can cut and fillet; STL as
+a mesh, shown with a report of its health, which is cut and joined as the solid it bounds where it is closed; SVG and DXF as a
+sketch to extrude. See [importing](/swarf/how-to/importing/).
 
 ## Where are my files?
 

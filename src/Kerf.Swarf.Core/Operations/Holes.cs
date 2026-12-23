@@ -1,40 +1,95 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
+using Kerf.Swarf.Core.Values;
 
 namespace Kerf.Swarf.Core.Operations;
 
-/// <summary>A standard screw's holes, in millimetres: see <see cref="Holes.Screws"/> for where each figure comes from.</summary>
-public sealed record ScrewSize(double Clearance, double CounterboreDiameter, double CounterboreDepth, double CountersinkDiameter);
-
 /// <summary>
-/// What the Hole node needs besides Kerf's hole operations: the standard screw sizes, a sketch's points, and where each
-/// hole goes on the solid. The C# export writes the same logic as <see cref="ExportedCode"/>, beside it here so the two
-/// are changed together; a test runs the export and compares.
+/// What the Hole node needs besides Kerf's hole operations: where its points are, and where each hole goes on the solid.
+/// The screw sizes are data, not code (D18 of docs/format-4.md): Swarf's own are in <c>Tables/tables.json</c>, and a
+/// document reads only the rows copied into it. The C# export writes the same logic as <see cref="ExportedCode"/>,
+/// beside it here so the two are changed together; a test runs the export and compares.
 /// </summary>
 public static class Holes
 {
-    /// <summary>
-    /// The standard sizes, in one place so each figure has one source. Clearance holes are ISO 273's medium (normal)
-    /// series. Counterbores fit ISO 4762 socket head cap screws: the diameters and depths of DIN 974-1, which are the
-    /// head's diameter and height with room to spare, so the head sits just below the surface. Countersinks fit ISO 10642
-    /// countersunk socket head screws: 90°, to the head's theoretical largest diameter, so the head sits flush.
-    /// </summary>
-    public static IReadOnlyDictionary<string, ScrewSize> Screws { get; } = new Dictionary<string, ScrewSize>(StringComparer.Ordinal)
-    {
-        ["M3"] = new(3.4, 6.5, 3.4, 6.72),
-        ["M4"] = new(4.5, 8, 4.4, 8.96),
-        ["M5"] = new(5.5, 10, 5.4, 11.2),
-        ["M6"] = new(6.6, 11, 6.4, 13.44),
-        ["M8"] = new(9, 15, 8.6, 17.92),
-    };
-
     /// <summary>The countersink's included angle for metric countersunk screws (ISO 10642), in degrees.</summary>
     public const double CountersinkAngle = 90;
 
     /// <summary>How far a point may be from a face and still be on it, in millimetres: a solved, placed sketch's points
     /// are within a hair of the face; a point visibly off it isn't on it.</summary>
     public const double OnFace = 1e-5;
+
+    /// <summary>The error of a point that can't take a hole.</summary>
+    public const string HolePoint = "swarf.hole-point";
+
+    // How a maker puts a sketch of points on the face to drill, in the words on screen, by a way that works: with the
+    // sketch selected the view shows only the sketch, so the face is picked with the solid selected, made a Faces node
+    // there (the picks panel's "Selector node"), and chosen in the sketch's Plane list (HoleAdviceUiTests follows it).
+    private const string Steps = "select the target, click that face in the view and choose Selector node; then select the sketch and " +
+                                 "choose the new Faces node in its Plane list.";
+
+    private const string OnTheFace = "Put the sketch on the face to drill: " + Steps;
+
+    /// <summary>
+    /// The advice for a sketch's point off the target where the sketch comes before the target in the graph: a node uses
+    /// only what is above it, so the target's Faces node, made after the target, can't be the sketch's Plane until the
+    /// sketch is moved below the target, by the palette's Move the node down (a plain move, which changes no input). Put
+    /// in by the evaluator, which knows the order (<see cref="SketchFirst"/>).
+    /// </summary>
+    public const string SketchBeforeTarget = "The sketch comes before the target in the graph, so the target's faces can't be its Plane " +
+                                             "yet: first select the sketch and move it below the target (Move the node down, Alt+Down, " +
+                                             "until it is after the target). Then " + Steps + " Or move the point onto the face.";
+
+    /// <summary>A Hole's error about a sketch's point off the target, with the advice for a sketch that comes before the
+    /// target; any other result as it is.</summary>
+    public static Value SketchFirst(Value result) =>
+        result is ErrorValue { Code: HolePoint, Try: OnTheFace + " Or move the point onto the face." } refused ? refused with { Try = SketchBeforeTarget } : result;
+
+    /// <summary>
+    /// Where a Hole's points are, from what its At was given: a sketch's points, a point, or a list of points; or the
+    /// node's error, saying what it was given that has none.
+    /// </summary>
+    public static (IReadOnlyList<Point3D> Points, ErrorValue? None) PointsOf(Value at)
+    {
+        switch (at)
+        {
+            case SketchValue sketch:
+                var points = PointsOf(sketch.Sketch);
+                return points.Count > 0 ? (points, null)
+                    : ([], new ErrorValue("swarf.no-points", "The sketch has no points to put holes at.")
+                    {
+                        Try = "Draw them in the sketch with the Point tool (points that aren't construction).",
+                    });
+            case VectorValue v:
+                return ([new Point3D(v.X, v.Y, v.Z)], null);
+            case ListValue list:
+                var found = new List<Point3D>();
+                for (var n = 0; n < list.Items.Count; n++)
+                {
+                    if (list.Items[n] is not VectorValue p)
+                    {
+                        return ([], new ErrorValue("swarf.no-points", $"Item {n + 1} of At is {Parameter.Describe(list.Items[n].Kind)}, not a point.")
+                        {
+                            Try = "Give At a list of points (vectors), a point, or a sketch with points.",
+                        });
+                    }
+
+                    found.Add(new Point3D(p.X, p.Y, p.Z));
+                }
+
+                return found.Count > 0 ? (found, null)
+                    : ([], new ErrorValue("swarf.no-points", "At is an empty list, so there are no points to put holes at.")
+                    {
+                        Try = "Check what makes the list: a loop that ran no passes makes none.",
+                    });
+            default:
+                return ([], new ErrorValue("swarf.no-points", $"At is {Parameter.Describe(at.Kind)}, which has no points to put holes at.")
+                {
+                    Try = "Give At a sketch with points, a point, or a list of points.",
+                });
+        }
+    }
 
     /// <summary>
     /// A sketch's points: its vertices that aren't the ends of any of its edges. A sketch keeps its points so
@@ -53,78 +108,105 @@ public static class Holes
     /// <summary>
     /// Where each hole goes: at the point, on the face of the solid it's on, Z out of the solid, so a hole (which Kerf
     /// cuts down its own -Z) goes in. Or why a point can't take one: it isn't on the solid's surface, or it's on an edge
-    /// between faces, so which way to drill isn't clear. Points are numbered from 1, as the maker counts them.
+    /// between faces, so which way to drill isn't clear. Points are numbered from 1, as the maker counts them. The words
+    /// are the inspector's: the Target, and a Sketch's Plane, which is where a sketch goes on a face since F11.
     /// </summary>
-    public static (IReadOnlyList<Location>? Locations, string? Problem) Locations(Part shape, IReadOnlyList<Point3D> points)
+    /// <param name="shape">The solid drilled.</param>
+    /// <param name="points">Where the holes go.</param>
+    /// <param name="at">What At was given, so the advice fits it: a sketch is put on the face, a point or a list's item
+    /// moved.</param>
+    public static (IReadOnlyList<Placement>? Locations, ErrorValue? Problem) Locations(Part shape, IReadOnlyList<Point3D> points, Value? at = null)
     {
         var faces = shape.Faces();
-        var locations = new List<Location>();
+        var locations = new List<Placement>();
         for (var n = 0; n < points.Count; n++)
         {
             var point = points[n];
-            var on = faces.Where(f => f.IsInside(point, OnFace)).ToList();
+            var on = faces.Where(f => Checks.Decided(q => f.IsInside(q, OnFace), point)).ToList();
             if (on.Count == 0)
             {
-                return (null, $"Point {n + 1}, at {Describe(point)}, isn't on the solid's surface, so it can't take a hole. Place the sketch on the face " +
-                              "to drill (Place, with the face as its plane), or move the point onto it.");
+                return (null, new ErrorValue(HolePoint, $"Point {n + 1}, at {Describe(point)}, isn't on the target's surface, so it can't take a hole.")
+                {
+                    Try = at switch
+                    {
+                        VectorValue => "Give At a point on the target's surface, on the face to drill.",
+                        ListValue => $"Check item {n + 1} of At, and what makes the list: each point must be on the target's surface.",
+                        _ => OnTheFace + " Or move the point onto the face.",
+                    },
+                });
             }
 
             var normal = on[0].NormalAt(point);
             if (on.Skip(1).Any(f => f.NormalAt(point).Dot(normal) < 1 - 1e-9))
             {
-                return (null, $"Point {n + 1}, at {Describe(point)}, is on an edge between faces, so which way to drill isn't clear. Move it onto one face.");
+                return (null, new ErrorValue(HolePoint, $"Point {n + 1}, at {Describe(point)}, is on an edge between faces, so which way to drill isn't clear.")
+                {
+                    Try = "Move it onto one face, clear of the edge.",
+                });
             }
 
-            locations.Add(on[0].LocationAt(point));
+            locations.Add(on[0].PlacementAt(point));
         }
 
         return (locations, null);
     }
 
     /// <summary>A depth that goes right through the solid from any point on it: more than its bounding box's diagonal.</summary>
-    public static double ThroughDepth(Part shape) => shape.Shape.Bounds().Diagonal + 1;
+    public static double ThroughDepth(Part shape) => Boxes.Enclosure(shape).Holding.Diagonal + 1;
 
     private static string Describe(Point3D p) =>
         $"({Values.NumberValue.Format(p.X)}, {Values.NumberValue.Format(p.Y)}, {Values.NumberValue.Format(p.Z)})";
 
     /// <summary>
-    /// The same as <see cref="PointsOf"/>, <see cref="Locations"/> and <see cref="ThroughDepth"/>, as C# for an exported
+    /// The same as <see cref="PointsOf(Value)"/>, <see cref="Locations"/> and <see cref="ThroughDepth"/>, as C# for an exported
     /// graph that has a Hole node (C9: it runs without Swarf). A point that can't take a hole throws, as the node's error.
     /// </summary>
     public const string ExportedCode = """
 
-            /// <summary>Where a hole goes at each of a sketch's points (Swarf's Hole node): on the face of the solid the point is
-            /// on, Z out of the solid, so the hole, which Kerf cuts down its own -Z, goes in.</summary>
-            private static Location[] HoleLocations(Part shape, Sketch sketch)
+            /// <summary>A hole's tool cut from the target at each place (Swarf's Hole node), the tool made once as the node makes it:
+            /// what Kerf warns of the cut kept (Warned.Said), as the node keeps it.</summary>
+            private static Part Drilled(Part target, Placement[] at, Part tool) =>
+                Warned.Kept(target.Subtract(at.Select(l => (Shape)(l * tool).Shape))).Value;
+
+            /// <summary>Where a hole goes at each point (Swarf's Hole node): a sketch's points, a point, or a list of points; on
+            /// the face of the solid the point is on, Z out of the solid, so the hole, which Kerf cuts down its own -Z, goes in.</summary>
+            private static Placement[] HoleLocations(Part shape, object at)
             {
-                var ends = sketch.Edges().SelectMany(e => e.Vertices()).ToList();
-                var points = sketch.Vertices().Where(v => !ends.Any(e => e.IsSame(v))).Select(v => v.Center()).ToList();
+                System.Collections.Generic.List<Point3D> points = at switch
+                {
+                    Sketch sketch => sketch.Vertices().Where(v => !sketch.Edges().SelectMany(e => e.Vertices()).Any(e => e.IsSame(v))).Select(v => v.Center()).ToList(),
+                    Vector3D p => [new Point3D(p.X, p.Y, p.Z)],
+                    System.Collections.Generic.IEnumerable<object> items => items.Select((item, n) => item is Vector3D p
+                        ? new Point3D(p.X, p.Y, p.Z)
+                        : throw new Refused("swarf.no-points", $"Item {n + 1} of the hole's points isn't a point.")).ToList(),
+                    _ => throw new Refused("swarf.no-points", "A hole's points are a sketch's, a point, or a list of points."),
+                };
                 if (points.Count == 0)
                 {
-                    throw new InvalidOperationException("The sketch has no points to put holes at.");
+                    throw new Refused("swarf.no-points", "There are no points to put holes at.");
                 }
 
                 var faces = shape.Faces();
                 return points.Select((point, n) =>
                 {
-                    var on = faces.Where(f => f.IsInside(point, 1e-5)).ToList();
+                    var on = faces.Where(f => Checks.Decided(q => f.IsInside(q, 1e-5), point)).ToList();
                     if (on.Count == 0)
                     {
-                        throw new InvalidOperationException($"Point {n + 1}, at {point}, isn't on the solid's surface, so it can't take a hole.");
+                        throw new Refused("swarf.hole-point", $"Point {n + 1}, at {point}, isn't on the solid's surface, so it can't take a hole.");
                     }
 
                     var normal = on[0].NormalAt(point);
                     if (on.Skip(1).Any(f => f.NormalAt(point).Dot(normal) < 1 - 1e-9))
                     {
-                        throw new InvalidOperationException($"Point {n + 1}, at {point}, is on an edge between faces, so which way to drill isn't clear.");
+                        throw new Refused("swarf.hole-point", $"Point {n + 1}, at {point}, is on an edge between faces, so which way to drill isn't clear.");
                     }
 
-                    return on[0].LocationAt(point);
+                    return on[0].PlacementAt(point);
                 }).ToArray();
             }
 
             /// <summary>A depth that goes right through the solid from any point on it: more than its bounding box's diagonal.</summary>
-            private static double ThroughDepth(Part shape) => shape.Shape.Bounds().Diagonal + 1;
+            private static double ThroughDepth(Part shape) => Boxes.Enclosure(shape).Holding.Diagonal + 1;
 
         """;
 }

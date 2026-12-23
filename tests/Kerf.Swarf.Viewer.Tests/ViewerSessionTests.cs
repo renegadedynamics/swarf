@@ -62,7 +62,7 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
-    public void A_click_picks_and_a_drag_orbits_instead()
+    public void A_click_picks_and_a_right_drag_orbits()
     {
         var picks = new List<(PickResult, Modifiers)>();
         _session.Picked += (p, m) => picks.Add((p, m));
@@ -75,9 +75,9 @@ public sealed class ViewerSessionTests
         var before = _session.Camera.Pose;
         var cameraMoves = 0;
         _session.CameraChanged += () => cameraMoves++;
-        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Right);
         _session.PointerMove(OnTop.X + 40, OnTop.Y + 10);
-        _session.PointerUp(OnTop.X + 40, OnTop.Y + 10, PointerButton.Left, Modifiers.None);
+        _session.PointerUp(OnTop.X + 40, OnTop.Y + 10, PointerButton.Right, Modifiers.None);
         Assert.Single(picks); // no second pick
         Assert.True(cameraMoves > 0);
         Assert.NotEqual(before, _session.Camera.Pose);
@@ -88,24 +88,26 @@ public sealed class ViewerSessionTests
     {
         var pivot = new Vector3(2, 3, 5);
         var start = At(pivot);
-        _session.PointerDown(start.X, start.Y, PointerButton.Left);
+        var yaw = _session.Camera.Pose.Yaw;
+        _session.PointerDown(start.X, start.Y, PointerButton.Right);
         for (var i = 1; i <= 10; i++)
         {
             _session.PointerMove(start.X + i * 8, start.Y - i * 3);
         }
 
+        Assert.NotEqual(yaw, _session.Camera.Pose.Yaw);
         Assert.True(Vector2.Distance(start, At(pivot)) < 0.5f);
-        _session.PointerUp(start.X + 80, start.Y - 30, PointerButton.Left, Modifiers.None);
+        _session.PointerUp(start.X + 80, start.Y - 30, PointerButton.Right, Modifiers.None);
     }
 
     [Fact]
-    public void A_right_drag_pans()
+    public void A_middle_drag_pans()
     {
         var point = new Vector3(2, 3, 5);
         var start = At(point);
-        _session.PointerDown(start.X, start.Y, PointerButton.Right);
+        _session.PointerDown(start.X, start.Y, PointerButton.Middle);
         _session.PointerMove(start.X + 50, start.Y + 20);
-        _session.PointerUp(start.X + 50, start.Y + 20, PointerButton.Right, Modifiers.None);
+        _session.PointerUp(start.X + 50, start.Y + 20, PointerButton.Middle, Modifiers.None);
         Assert.True(Vector2.Distance(start + new Vector2(50, 20), At(point)) < 0.5f);
     }
 
@@ -417,6 +419,55 @@ public sealed class ViewerSessionTests
     }
 
     [Fact]
+    public void A_double_clicks_second_click_never_presses_a_toolbar_the_first_made_appear()
+    {
+        // The host shows the toolbar beside what a click picked, as Swarf does: a double-click where its first button then
+        // appears is a double-click (the face is faced), never a press of the button; once the double-click's time has
+        // passed, a click on the button presses it at once, and so does a click on it straight after a click elsewhere.
+        var clicked = new List<string>();
+        var picks = 0;
+        _session.ToolbarClicked += clicked.Add;
+        var anchor = new Vector3(2, 3, 5);
+        _session.SetToolbar([new("extrude", "Extrude")], anchor);
+        var button = Assert.NotNull(_session.ToolbarLayout()).Buttons[0];
+        var (x, y) = (button.X + button.Width / 2, button.Y + button.Height / 2);
+        Assert.Equal(ElementKind.Face, _session.PickAt(x, y, ElementKinds.All).Top?.Element.Kind); // the model is there too
+        _session.SetToolbar([], null);
+        _session.Picked += (_, _) =>
+        {
+            picks++;
+            _session.SetToolbar([new("extrude", "Extrude")], anchor);
+        };
+
+        var before = _session.Camera.Pose;
+        for (var i = 0; i < 2; i++)
+        {
+            _session.PointerDown(x, y, PointerButton.Left);
+            _session.PointerUp(x, y, PointerButton.Left, Modifiers.None);
+        }
+
+        Assert.Empty(clicked);
+        Assert.Equal(1, picks);
+        Assert.NotEqual(before, _session.Destination); // faced
+
+        _time.Advance(ViewerSession.DoubleClick + TimeSpan.FromMilliseconds(1));
+        var at = Assert.NotNull(_session.ToolbarLayout()).Buttons[0];
+        _session.PointerDown(at.X + 2, at.Y + 2, PointerButton.Left);
+        _session.PointerUp(at.X + 2, at.Y + 2, PointerButton.Left, Modifiers.None);
+        Assert.Equal(["extrude"], clicked);
+
+        // A click on the model away from it, then straight away a click on the button: pressed, no wait.
+        var away = At(new Vector3(-12, -7, 5));
+        Assert.False(at.Contains(away.X, away.Y));
+        _session.PointerDown(away.X, away.Y, PointerButton.Left);
+        _session.PointerUp(away.X, away.Y, PointerButton.Left, Modifiers.None);
+        at = Assert.NotNull(_session.ToolbarLayout()).Buttons[0];
+        _session.PointerDown(at.X + 2, at.Y + 2, PointerButton.Left);
+        _session.PointerUp(at.X + 2, at.Y + 2, PointerButton.Left, Modifiers.None);
+        Assert.Equal(["extrude", "extrude"], clicked);
+    }
+
+    [Fact]
     public void The_toolbar_sits_beside_its_point_inside_the_view_and_is_drawn()
     {
         var anchor = new Vector3(2, 3, 5);
@@ -478,6 +529,82 @@ public sealed class ViewerSessionTests
         Assert.Equal(before, _session.Camera.Pose);
         var all = Assert.Single(picks);
         Assert.Equal(6 + 12 + 8, all.Count); // left to right over everything: every face, edge and vertex
+    }
+
+    [Fact]
+    public void Shift_held_from_the_press_and_let_go_without_moving_is_a_click_with_shift_not_a_box()
+    {
+        // As a hand does it: Shift goes down first, then the button. The guide's "Shift+click adds or removes" needs a
+        // click, every time; only a Shift+drag is a box.
+        var picks = new List<(PickResult, Modifiers)>();
+        var boxes = 0;
+        _session.Picked += (p, m) => picks.Add((p, m));
+        _session.BoxPicked += (_, _) => boxes++;
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.Shift);
+        _session.PointerUp(OnTop.X + 1, OnTop.Y, PointerButton.Left, Modifiers.Shift);
+        var (pick, modifiers) = Assert.Single(picks);
+        Assert.Equal(ElementKind.Face, pick.Top!.Value.Element.Kind);
+        Assert.Equal(Modifiers.Shift, modifiers);
+        Assert.Equal(0, boxes);
+
+        // A second Shift+click straight after is a click again, never half of a double-click.
+        _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.Shift);
+        _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.Shift);
+        Assert.Equal(2, picks.Count);
+    }
+
+    [Fact]
+    public void A_double_click_the_host_takes_doesnt_turn_the_view_and_one_it_leaves_faces_the_surface()
+    {
+        // The host is asked first, with what is under the pointer (Swarf enters sketch mode on a sketch's lines); only
+        // where it doesn't take it does the view face the surface, as a double-click always has.
+        var asked = new List<PickResult>();
+        var take = true;
+        _session.DoubleClickTaken = pick =>
+        {
+            asked.Add(pick);
+            return take;
+        };
+        var picks = 0;
+        _session.Picked += (_, _) => picks++;
+        var before = _session.Camera.Pose;
+        void DoubleClick()
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+                _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.None);
+            }
+        }
+
+        DoubleClick();
+        Assert.Equal(1, picks); // the first click picked; the second was the double-click's
+        Assert.Equal(ElementKind.Face, Assert.Single(asked).Top!.Value.Element.Kind);
+        Assert.Equal(before, _session.Camera.Pose);
+
+        take = false;
+        _time.Advance(ViewerSession.DoubleClick + TimeSpan.FromMilliseconds(1));
+        DoubleClick();
+        Assert.Equal(2, asked.Count);
+        Assert.NotEqual(before, _session.Destination);
+    }
+
+    [Fact]
+    public void With_double_clicks_off_a_quick_second_click_picks_again_and_doesnt_turn_the_view()
+    {
+        // Choosing edges in the app turns double-clicks off: a second click on one picked takes it away.
+        _session.DoubleClickFaces = false;
+        var picks = new List<PickResult>();
+        _session.Picked += (p, _) => picks.Add(p);
+        var before = _session.Camera.Pose;
+        for (var i = 0; i < 2; i++)
+        {
+            _session.PointerDown(OnTop.X, OnTop.Y, PointerButton.Left);
+            _session.PointerUp(OnTop.X, OnTop.Y, PointerButton.Left, Modifiers.None);
+        }
+
+        Assert.Equal(2, picks.Count);
+        Assert.Equal(before, _session.Camera.Pose);
     }
 
     [Fact]
@@ -562,7 +689,7 @@ public sealed class ViewerSessionTests
     [Fact]
     public void Ghosted_items_are_drawn_blended_and_cant_be_picked()
     {
-        _session.Ghosts = new Dictionary<string, Vector3> { ["box"] = new(1, 0, 0) };
+        _session.Ghosts = new Dictionary<string, Drawing.Ghost> { ["box"] = new Vector3(1, 0, 0) };
         Assert.Null(_session.PickAt(OnTop.X, OnTop.Y, ElementKinds.All).Top);
         _gl.Calls.Clear();
         _session.Render();
@@ -694,7 +821,7 @@ public sealed class ViewerSessionTests
     public void Back_and_forward_step_through_the_views_as_a_browser_does()
     {
         var start = _session.Camera.Pose;
-        Drag(PointerButton.Left, 80, 0); // an orbit
+        Drag(PointerButton.Right, 80, 0); // an orbit
         var orbited = _session.Camera.Pose;
         _session.Wheel(400, 300, 1);
         _time.Advance(TimeSpan.FromMilliseconds(100));

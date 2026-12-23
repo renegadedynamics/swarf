@@ -12,7 +12,7 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
     /// <summary>The plane the sketch is drawn on, as sketch mode last knew it (D11 of docs/format-4.md): kept while the
     /// results are of an older graph, so the drawing plane, the marks and every click stay where the sketch is rather than
     /// falling back to a guess (<see cref="SketchCommands.Frame"/>). Null until it is first known.</summary>
-    public Kerf.Modeling.Plane? Frame { get; init; }
+    public global::Kerf.Geometry.Frame3D? Frame { get; init; }
 
     /// <summary>A dimension's value being typed over in the view (double-click it, or Enter with it selected), or none.</summary>
     public SketchEdit? Editing { get; init; }
@@ -45,6 +45,16 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
     /// it was chosen), or the two lines of the corner Fillet rounds.</summary>
     public IReadOnlyList<string> Chosen { get; init; } = [];
 
+    /// <summary>How many a pattern makes, what it copies included (1 to 1000), typed or stepped in the bar; kept from one
+    /// pattern to the next.</summary>
+    public int Count { get; init; } = 3;
+
+    /// <summary>The offset's distance typed in the bar, in millimetres; none, it is how far the click is.</summary>
+    public double? Distance { get; init; }
+
+    /// <summary>Whether the Offset tool rounds the corners the offset opens, rather than meeting them sharp.</summary>
+    public bool RoundCorners { get; init; }
+
     /// <summary>What to do next, in words, for the view's hint.</summary>
     public string Hint => (Tool, Clicks.Count) switch
     {
@@ -72,6 +82,12 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
         (SketchTool.ThreePointArc, 0) => "Click where the arc starts.",
         (SketchTool.ThreePointArc, 1) => "Click where it ends.",
         (SketchTool.ThreePointArc, _) => "Click a point it passes through, or type its radius.",
+        (SketchTool.Ellipse, 0) => "Click the centre of the ellipse.",
+        (SketchTool.Ellipse, 1) => "Click the end of its major axis, or type its major radius.",
+        (SketchTool.Ellipse, _) => "Click how far its other axis reaches, or type its minor radius.",
+        (SketchTool.Spline, 0) => "Click the spline's first control point.",
+        (SketchTool.Spline, < SketchCommands.FewestSplinePoints) => "Click its next control point: the curve is drawn towards each, from the first to the last.",
+        (SketchTool.Spline, _) => "Click its next control point; press Enter or double-click to finish, or click the first point to close it.",
         (SketchTool.CentreRectangle, 0) => "Click the centre.",
         (SketchTool.CentreRectangle, _) => "Click a corner, or type its width.",
         (SketchTool.Fillet, _) when Chosen.Count == 2 => "Click to set the radius (how far from the corner shows it), or type it.",
@@ -80,6 +96,11 @@ public sealed record SketchMode(NodeId Node, SketchTool Tool, IReadOnlyList<Sket
         (SketchTool.Mirror, _) => $"Click the line to mirror {(Chosen.Count == 1 ? "it" : $"the {Chosen.Count} selected")} about, or choose an axis.",
         (SketchTool.Trim, _) => "Click the piece of a line, arc or circle to take away, up to where it crosses others.",
         (SketchTool.Extend, _) => "Click near the end of a line or an arc to carry it on to what it meets.",
+        (SketchTool.ModelEdge, _) => SketchCommands.ModelEdgeHint,
+        (SketchTool.PatternLine, _) => $"Click where the first copy goes: {Count} in all, that far apart, that way. Type a number, or press + or −, for another count.",
+        (SketchTool.PatternCircle, _) => $"Click the point to turn about (a point, an end, a centre or the origin): {Count} in all, all the way round. Type a number, or + or −, for another count.",
+        (SketchTool.Offset, _) => Distance is { } d ? $"Click the side to offset to: {d.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} mm from the chain."
+                                                    : "Click the side to offset to, as far from the chain as the offset is to be; or type its distance in the bar.",
         _ => "Click where the point goes.",
     } + " Esc steps back.";
 }
@@ -94,7 +115,7 @@ public sealed record SketchEdit(string Dimension, string Text, bool Whole, strin
 
 /// <summary>Something sketch mode says in its bar: the words, and whether it's a problem (said in the error colour, with
 /// its icon) or only telling.</summary>
-public sealed record SketchSaid(string Text, bool Problem)
+public sealed record SketchSaid(Words Text, bool Problem)
 {
     /// <summary>Whether it outlasts the next click on the view: it was said because of the press that click began with (a
     /// press on the view closing the dimension's box, "Nothing was changed"), so the click mustn't take it away at once.</summary>

@@ -1,0 +1,93 @@
+using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
+using Kerf.Swarf.Core.Files;
+using Kerf.Swarf.Core.Graphs;
+using Kerf.Swarf.Core.Values;
+using Xunit;
+
+namespace Kerf.Swarf.Core.Tests;
+
+/// <summary>
+/// The exported C# with a step off builds what the graph gives (D2 of docs/format-4.md, "Suppress"), for every kept file
+/// and every node in it that can be suppressed, measured as <see cref="ExportSweepTests"/> measures it (a failure by its
+/// code). All of one run's code is compiled at once, each in a namespace of its own. The ordinary run takes the kept
+/// files of suppressed forms and every eighth of the rest; <c>SWARF_EXPORT_ALL=1</c> takes every kept file. A file whose
+/// export with nothing off is listed by <see cref="ExportSweepTests"/> (a known fault, or a graph the export can't write)
+/// is named in the output and its steps off aren't compared: that is the export's own fault, not a step off's.
+/// </summary>
+public sealed class SuppressExportSweepTests(ITestOutputHelper output)
+{
+    public const string AllSwitch = "SWARF_EXPORT_ALL";
+
+    private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
+
+    private sealed record Case(string File, string Off, string Code, Value? Expected, IReadOnlySet<string> Warned);
+
+    /// <summary>Known faults of a step off, by file and step, each with its date; one mended fails the test (with the
+    /// switch, where every file is swept) until it is taken off.</summary>
+    private static readonly IReadOnlyDictionary<string, string> KnownSteps = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        // Reached once the file's export with nothing off refused with the graph's code, and so was swept.
+        ["problems/made-by-a-step-before.swarf, op.fillet off"] =
+            "22 November 2026: the export refuses a made-by step whose selector is of a step off, which the graph follows through it",
+    };
+
+    [Fact]
+    public async Task Each_step_off_the_exported_code_builds_what_the_graph_gives()
+    {
+        var root = ExportSweep.Root();
+        var all = Environment.GetEnvironmentVariable(AllSwitch) == "1";
+        var files = ExportSweep.KeptFiles(root);
+        files = all ? files : [.. files.Where((f, i) => f.StartsWith("suppressed/", StringComparison.Ordinal) || i % 8 == 0)];
+        var listed = files.Where(f => ExportSweepTests.KnownFaults.ContainsKey(f) || ExportSweepTests.Unwritable.ContainsKey(f)).ToList();
+        files = [.. files.Except(listed)];
+
+        var cases = new List<Case>();
+        var failures = new List<(string Step, string Why)>();
+        foreach (var file in files)
+        {
+            var graph = GraphFile.Read(await File.ReadAllTextAsync(Path.Combine(root, file), Token));
+            var evaluator = new Evaluator();
+            foreach (var node in graph.EveryNode().Where(n => HandingOn.CanSuppress(graph, n.Id)).ToList())
+            {
+                var off = graph.Replace(node with { Suppressed = !node.Suppressed });
+                var results = await evaluator.Evaluate(off, Token);
+                var label = $"{node.Name ?? node.Operation} {(node.Suppressed ? "on" : "off")}";
+                var expected = ExportSweep.Expected(off, results);
+                try
+                {
+                    cases.Add(new Case(file, label, CSharpExport.Export(off), expected, ExportSweep.Warned(results)));
+                }
+                catch (ExportException e)
+                {
+                    // Every node off with nothing is said, by the export and the graph alike; a refusal where the graph fails
+                    // (a Move of a group whose every shape is off) is the same answer where its code is the graph's.
+                    var same = expected is ErrorValue failed ? failed.Code == e.Code
+                        : expected is null && e.Code == ExportException.Nothing;
+                    if (!same)
+                    {
+                        failures.Add(($"{file}, {label}", $"refused ({e.Code}), where the graph gives {expected?.Summary ?? "nothing"}: {e.Message}"));
+                    }
+                }
+            }
+        }
+
+        var built = ExportSweep.Build([.. cases.Select(c => c.Code)]);
+        for (var i = 0; i < cases.Count; i++)
+        {
+            if (!ExportSweep.Same(cases[i].Expected, built[i], out var why, cases[i].Warned))
+            {
+                failures.Add(($"{cases[i].File}, {cases[i].Off}", why));
+            }
+        }
+
+        var known = failures.Where(f => KnownSteps.ContainsKey(f.Step)).ToList();
+        var unlisted = failures.Except(known).Select(f => $"{f.Step}: {f.Why}").ToList();
+        var steps = cases.Select(c => $"{c.File}, {c.Off}").ToHashSet(StringComparer.Ordinal);
+        var mended = KnownSteps.Keys.Where(k => steps.Contains(k) && known.All(f => f.Step != k)).ToList();
+        output.WriteLine($"{files.Count} kept files, {cases.Count} steps off compared by building their exported code; {known.Count} known faults, " +
+                         $"{unlisted.Count} others. Not compared, as their export with nothing off is listed by ExportSweepTests: {string.Join(", ", listed)}.");
+        Assert.True(unlisted.Count == 0, $"{unlisted.Count} of {cases.Count}:\n{string.Join("\n", unlisted.Take(30))}");
+        Assert.True(mended.Count == 0, $"Known faults now mended: take them off the list: {string.Join("; ", mended)}");
+    }
+}

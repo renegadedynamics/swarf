@@ -49,7 +49,7 @@ public sealed class SafetyNetTests : IDisposable
     private static (Window Window, MainView View, FakeFiles Files) Open(FakeFiles? files = null)
     {
         files ??= new FakeFiles();
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), files);
+        var view = new MainView(new AppStore(OnUi.Post()), files);
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view, files);
@@ -186,6 +186,62 @@ public sealed class SafetyNetTests : IDisposable
         Assert.Equal("untitled", view.RecoveryKey);
         await view.SaveAsync(false);
         Assert.Empty(Copies());
+    }
+
+    [AvaloniaFact]
+    public async Task Restoring_a_copy_straight_after_a_pick_asks_first_then_restores_the_copy_whole()
+    {
+        var crashed = Run();
+        crashed.Write(crashed.Claim("untitled"), new RecoveryCopy(GraphFile.Write(Examples.Bracket()), null, null, DateTimeOffset.Now, null).ToJson());
+        crashed.Dispose();
+
+        // A box, and a fillet choosing its edges: one picked, its rule in with the pick (D7).
+        var (_, view, _) = Open();
+        view.UseRecovery(Run(), new ManualTimer());
+        var registry = view.Store.Registry;
+        AddBox(view);
+        await Idle(view);
+        view.Store.Dispatch(s => Choose.Added(s, Commands.AddNode(s, registry, "op.fillet"), registry));
+        await Idle(view);
+        var box = view.Store.State.Graph.Nodes[0].Id;
+        var fillet = view.Store.State.Choosing!.Node;
+        view.Store.Dispatch(s => Choose.Click(s, new Scene.ElementRef(box.Value, Scene.ElementKind.Edge, 0), search: view.Store.Search));
+        Assert.NotNull(Assert.IsType<Core.Graphs.Selector>(view.Store.State.Graph[fillet].Arguments["edges"]).Steps);
+        await Idle(view);
+        var document = view.Store.State.Document;
+        var seen = new List<AppState>();
+        view.Store.Changed += (_, after) => seen.Add(after);
+
+        // Restore asks first (the pick changed the graph), then the copy comes in whole.
+        Click(Find<Button>(view, "RecoveryRestore"));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(seen);
+        Click(view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
+        Dispatcher.UIThread.RunJobs();
+
+        // The copy, straight away, kept under its own key: nothing of the choice came first.
+        Assert.NotSame(document, seen[0].Document);
+        var s = view.Store.State;
+        Assert.NotSame(document, s.Document);
+        Assert.Null(s.Choosing);
+        Assert.Equal(Examples.Bracket().Nodes.Select(n => n.Name), s.Graph.Nodes.Select(n => n.Name));
+        Assert.Null(s.Graph.Find(fillet));
+        Assert.True(s.Dirty);
+        Assert.Equal("untitled", view.RecoveryKey);
+        Assert.NotEmpty(Copies());
+    }
+
+    // The store idle, with the UI thread's work done, in rounds, not by a clock.
+    private static async Task Idle(MainView view)
+    {
+        for (var i = 0; !view.Store.Idle.IsCompleted || i < 2; i++)
+        {
+            Assert.True(i < 10_000, "The store didn't settle.");
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Dispatcher.UIThread.RunJobs();
     }
 
     [AvaloniaFact]
@@ -547,7 +603,7 @@ public sealed class SafetyNetTests : IDisposable
     }
 
     [Fact]
-    public void Preferences_that_cant_be_saved_are_said_once()
+    public void Preferences_that_cant_be_saved_last_for_the_run_and_are_left_for_the_window_to_say()
     {
         Directory.CreateDirectory(_folder);
         // A folder where the file should be: it can't be written.
@@ -557,7 +613,49 @@ public sealed class SafetyNetTests : IDisposable
         preferences.Set("theme", "dark");
         preferences.Set("theme", "light");
         Assert.Equal("light", preferences.Get("theme")); // kept for this run
-        Assert.Contains("couldn't be saved", Assert.Single(told));
+        // Said by the window, which alone knows whether everything is saved (its keys too): the store says why.
+        Assert.Empty(told);
+        Assert.True(preferences.Pending);
+        Assert.Contains("couldn't be saved", preferences.Unsaved);
+    }
+
+    [Fact]
+    public void Set_unless_reads_the_file_afresh_so_another_swarfs_answer_isnt_put_back()
+    {
+        // Two Swarfs running at once, each reading the file once as it starts: one answers, the other then puts off. The
+        // second's own copy still says put off, so only the file, read again under the lock, can tell it not to write.
+        Directory.CreateDirectory(_folder);
+        var first = new FilePreferences(_folder);
+        var second = new FilePreferences(_folder);
+        first.Set("first-run.program", "later");
+        second.Set("theme", "dark"); // takes up the first's "later"
+        first.Set("first-run.program", "answered");
+        Assert.Equal("later", second.Get("first-run.program")); // its copy, stale
+
+        Assert.False(second.SetUnless("first-run.program", "later", "answered"));
+        Assert.Equal("answered", new FilePreferences(_folder).Get("first-run.program"));
+        Assert.Equal("answered", second.Get("first-run.program")); // taken up
+
+        // Where the file holds something else, it is set; and a key with no value at all is set.
+        Assert.True(first.SetUnless("theme", "light", "answered"));
+        Assert.Equal("light", new FilePreferences(_folder).Get("theme"));
+        Assert.True(first.SetUnless("first-run.pointer", "later", "answered"));
+        Assert.Equal("later", new FilePreferences(_folder).Get("first-run.pointer"));
+    }
+
+    [Fact]
+    public void Set_unless_with_a_file_that_cant_be_written_decides_by_this_runs_own_value()
+    {
+        Directory.CreateDirectory(_folder);
+        Directory.CreateDirectory(Path.Combine(_folder, "preferences.json"));
+        var told = new List<string>();
+        var preferences = new FilePreferences(_folder) { Report = told.Add };
+        Assert.True(preferences.SetUnless("first-run.program", "later", "answered"));
+        preferences.Set("first-run.program", "answered");
+        Assert.False(preferences.SetUnless("first-run.program", "later", "answered"));
+        Assert.Equal("answered", preferences.Get("first-run.program"));
+        Assert.Empty(told);
+        Assert.Contains("couldn't be saved", preferences.Unsaved);
     }
 
     // ----- Screenshots

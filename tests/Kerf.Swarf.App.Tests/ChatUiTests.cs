@@ -27,7 +27,7 @@ public sealed class ChatUiTests : IDisposable
 
     private (Window Window, MainView View) Open(IKeyStore keys)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles())
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles())
         {
             KeyStore = keys,
             EnvironmentKey = () => null, // not this machine's own key
@@ -58,6 +58,69 @@ public sealed class ChatUiTests : IDisposable
             if (DateTime.UtcNow > deadline)
             {
                 throw new TimeoutException("It didn't happen.");
+            }
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task A_fault_as_the_panel_finishes_is_said_once_and_the_panel_comes_back_to_rest()
+    {
+        var keys = new MemoryKeyStore();
+        keys.Save("sk-ant-test-key");
+        // Claude adds a box after the first node, above the one the maker has selected: when it finishes, the selection
+        // goes back to the maker's node, and that change is made to meet a fault.
+        _api.Reply(StandInApi.Message("tool_use", """{"type":"tool_use","id":"toolu_1","name":"add","input":{"operation":"Box","after":"1"}}"""));
+        _api.Reply(StandInApi.Message("end_turn", """{"type":"text","text":"Done."}"""));
+        var view = new MainView(new AppStore(OnUi.Post()) { Strict = false }, new FakeFiles())
+        {
+            KeyStore = keys,
+            EnvironmentKey = () => null,
+            ChatClient = key => new AnthropicClient { ApiKey = key, BaseUrl = _api.Url, MaxRetries = 0 },
+        };
+        var folder = Path.Combine(Path.GetTempPath(), "swarf-tests", Guid.NewGuid().ToString("N"));
+        var log = new FileFaultLog(folder);
+        view.UseFaultLog(log);
+        var window = new Window { Width = 1440, Height = 900, Content = view };
+        window.Show();
+        try
+        {
+            view.Store.Dispatch(s => Commands.AddNode(s, Kerf.Swarf.Core.Operations.Registry.Default, "part.box"));
+            view.Store.Dispatch(s => Commands.AddNode(s, Kerf.Swarf.Core.Operations.Registry.Default, "part.box"));
+            var mine = view.Store.State.Graph.Nodes[1].Id;
+            view.Store.Dispatch(s => Commands.Select(s, mine));
+            view.Store.Changed += (before, after) =>
+            {
+                if (after.Selected == mine && before.Selected != mine)
+                {
+                    throw new InvalidOperationException("a seam made to throw");
+                }
+            };
+
+            using (new FaultNet(view).Install(unobserved: false)) // only what this test does: FaultNetTests has why
+            {
+                Click(Find<Button>(view, "ChatToggle"));
+                await Until(() => Maybe<TextBox>(view, "ChatInput")?.IsEffectivelyVisible == true);
+                Find<TextBox>(view, "ChatInput").Text = "A box, please.";
+                Click(Find<Button>(view, "ChatSend"));
+                await Until(() => _api.Requests.Count == 2 && !view.Chat!.IsWorking);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            // At rest: not working, ready for the next message. And said once, by the store, not again by the net (which
+            // would write it a second time, in other words).
+            Assert.False(view.Chat!.IsWorking);
+            Assert.False(Find<DockPanel>(view, "ChatWorking").IsVisible);
+            var written = File.ReadAllText(log.Path);
+            Assert.Equal(1, written.Split("a seam made to throw").Length - 1);
+            Assert.Contains("During: just after a change", written, StringComparison.Ordinal);
+            Assert.Equal(3, view.Store.State.Graph.Nodes.Count); // Claude's box was made
+        }
+        finally
+        {
+            window.Close();
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, recursive: true);
             }
         }
     }
@@ -223,6 +286,38 @@ public sealed class ChatUiTests : IDisposable
         Assert.All(s.Graph.Nodes, r => Assert.True(r.ByAssistant));
     }
 
+    [AvaloniaFact]
+    public async Task The_showcase_straight_after_a_pick_asks_first_then_starts_anew_as_asked()
+    {
+        // A box, and a fillet choosing its edges: one picked, its rule in with the pick.
+        var (_, view) = Open(new MemoryKeyStore());
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, "part.box"));
+        await Until(() => view.Store.Idle.IsCompleted);
+        view.Store.Dispatch(s => Choose.Added(s, Commands.AddNode(s, registry, "op.fillet"), registry));
+        await Until(() => view.Store.Idle.IsCompleted);
+        var box = view.Store.State.Graph.Nodes[0].Id;
+        var fillet = view.Store.State.Choosing!.Node;
+        view.Store.Dispatch(s => Choose.Click(s, new Kerf.Swarf.Scene.ElementRef(box.Value, Kerf.Swarf.Scene.ElementKind.Edge, 0), search: view.Store.Search));
+        Assert.NotNull(Assert.IsType<Kerf.Swarf.Core.Graphs.Selector>(view.Store.State.Graph[fillet].Arguments["edges"]).Steps);
+        Assert.True(view.Store.State.Dirty);
+        var document = view.Store.State.Document;
+        var seen = new List<AppState>();
+        view.Store.Changed += (_, after) => seen.Add(after);
+
+        // Asked first, as of any unsaved change; discarded: the new document straight away, nothing of the choice first.
+        var playing = view.ShowcaseAsync(TimeSpan.Zero);
+        await Until(() => view.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
+        Assert.Empty(seen);
+        Click(view.GetVisualDescendants().OfType<Button>().First(b => Equals(b.Content, "Discard") && b.IsEffectivelyVisible));
+        await Until(() => playing.IsCompleted);
+        await playing;
+        Assert.NotSame(document, seen[0].Document);
+        Assert.NotSame(document, view.Store.State.Document);
+        Assert.Null(view.Store.State.Graph.Find(fillet));
+        Assert.All(view.Store.State.Graph.Nodes, r => Assert.True(r.ByAssistant)); // the showcase's link, built anew
+    }
+
     /// <summary>
     /// A real conversation through the panel, with Opus 5.5 and the key in the environment: opt-in, as it costs a little
     /// (about ten cents), with SWARF_LIVE_CLAUDE=1. Headless: nothing on screen. Saves a screenshot.
@@ -238,7 +333,7 @@ public sealed class ChatUiTests : IDisposable
 
         var keys = new MemoryKeyStore();
         keys.Save(key);
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()) { KeyStore = keys, EnvironmentKey = () => null };
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles()) { KeyStore = keys, EnvironmentKey = () => null };
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         Click(Find<Button>(view, "ChatToggle"));

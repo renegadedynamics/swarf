@@ -1,7 +1,8 @@
 # Assemblies: a plan
 
-*Written 19 November 2026, for release 0.3.0, whose big feature assemblies are (owner, 18 November 2026). The owner
-settled the four main decisions the same day (below). The rest are recommendations, for when 0.3.0 starts.*
+*Written 19 November 2026, for release 0.3.0, whose big feature assemblies were to be (owner, 18 November 2026). The
+owner settled the four main decisions the same day (below). The rest are recommendations, for when the work starts.
+**When** (*settled*, owner, 4 December 2026): soon after 1.0, once one part is right, not in 0.3.0. (Swarf's version follows Kerf's from 0.11, owner, 12 December 2026, so there is no 0.3.0.)*
 
 ## What's agreed
 
@@ -125,7 +126,7 @@ the larger assembly) later, with the solver.
 
 ## Decisions to come
 
-Recommendations, for when 0.3.0 starts:
+Recommendations, for when the work starts (soon after 1.0):
 
 1. **The first part is grounded,** unless another is set. *Recommended:* it's Fusion's default and what a maker
    expects of the first thing placed.
@@ -139,7 +140,7 @@ Recommendations, for when 0.3.0 starts:
 
 ## The order of work
 
-For 0.3.0, each a pull request after the one before is merged:
+When the work starts, each a pull request after the one before is merged:
 
 1. **The assembly node and its parts:** grounded and rigid placement by an offset and a turn, the Assembly value, one
    view item per part, STEP and C# export.

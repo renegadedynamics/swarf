@@ -34,6 +34,7 @@ public static class PaletteSynonyms
         // The old names of the operations merged with D12 (docs/format-4.md), so a maker who types one still finds it.
         ["op.move"] = ["translate", "position", "shift", "nudge", "place", "move sketch", "translate sketch", "position sketch"],
         ["op.rotate"] = ["turn", "orient", "angle", "tilt"],
+        ["op.scale"] = ["resize", "enlarge", "shrink", "bigger", "smaller", "scale up", "scale down", "size up", "magnify"],
 
         // ----- Booleans
         ["op.join"] = ["union", "combine", "merge", "add", "fuse", "weld", "group", "boolean add", "union all", "sketch union", "combine sketches", "merge sketches", "many"],
@@ -42,10 +43,11 @@ public static class PaletteSynonyms
 
         // ----- Features
         ["op.fillet"] = ["round", "rounded edge", "round over", "smooth edges", "radius edges"],
-        ["op.chamfer"] = ["bevel", "angled edge", "edge break"],
+        ["op.chamfer"] = ["bevel", "angled edge", "edge break", "two distances", "distance and angle"],
         ["op.shell"] = ["hollow", "wall thickness", "enclosure", "case", "container"],
-        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch"],
-        ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole"],
+        ["op.extrude"] = ["pad", "boss", "pocket", "linear extrude", "linear_extrude", "press pull", "push pull", "raise", "extrude cut", "offset face", "extrude sketch", "extrude to face", "up to face", "through all", "tapered extrude", "taper angle of the sides"],
+        ["op.hole"] = ["drill", "bore", "counterbore", "countersink", "screw hole", "bolt hole", "clearance hole", "tapped", "tapped hole", "threaded hole", "thread a hole", "heat-set insert", "insert", "brass insert", "nut trap", "captive nut", "hex nut", "nut pocket", "hex pocket", "nut"],
+        ["op.thread"] = ["bolt", "external thread", "stud", "threaded rod", "screw thread", "threads", "threaded"],
         ["op.draft"] = ["taper", "draft angle", "mould", "mold", "demould"],
         ["op.thicken"] = ["solidify", "plate", "skin", "offset surface"],
         ["op.split"] = ["slice", "divide", "separate", "bisect", "lid", "in half"],
@@ -56,7 +58,8 @@ public static class PaletteSynonyms
         // ----- Patterns
         ["op.mirror"] = ["flip", "reflect", "symmetry", "mirror image"],
         ["op.pattern-line"] = ["array", "linear array", "linear pattern", "rectangular pattern", "repeat", "copy", "duplicate", "grid", "row"],
-        ["op.pattern-circle"] = ["array", "circular array", "circular pattern", "polar array", "polar pattern", "repeat", "copy", "duplicate", "bolt circle"],
+        ["op.pattern-circle"] = ["array", "circular array", "circular pattern", "polar pattern", "repeat", "copy", "duplicate", "bolt circle"],
+        ["op.pattern-path"] = ["array", "curve pattern", "path pattern", "curve driven pattern", "along a curve", "repeat", "copy", "duplicate"],
 
         // ----- Curves
         ["curve.helix"] = ["spiral", "coil", "spring", "corkscrew"],
@@ -77,6 +80,10 @@ public static class PaletteSynonyms
         ["axis.of-edge"] = ["datum axis", "construction axis", "edge axis", "line"],
         ["axis.of-face"] = ["datum axis", "hole axis", "cylinder axis", "centre line", "center line"],
         ["axis.through"] = ["datum axis", "axis through point", "pivot", "hinge"],
+        ["plane.between"] = ["mid plane", "midplane", "middle plane", "symmetry plane", "datum plane", "centre plane", "center plane"],
+        ["plane.of-sketch"] = ["sketch plane", "datum plane", "work plane"],
+        ["axis.along"] = ["datum axis", "construction axis", "direction", "vector axis", "diagonal"],
+        ["axis.of-sketch"] = ["datum axis", "sketch axis", "centre line", "center line"],
         ["Rectangle"] = ["square", "rect"],
         ["Circle"] = ["disc", "disk"],
         ["Polygon"] = ["hexagon", "hex", "triangle", "octagon", "pentagon", "nut"],
@@ -85,12 +92,18 @@ public static class PaletteSynonyms
 
         // ----- Sketch mode's tools
         ["Sketch: Three-point arc"] = ["3 point arc", "3-point arc", "arc through points"],
+        ["Sketch: Ellipse"] = ["oval", "ellipses", "centre ellipse", "center ellipse"],
+        ["Sketch: Spline"] = ["splines", "bezier", "curve", "control point spline", "nurbs", "freeform", "free-form curve"],
         ["Sketch: Centre rectangle"] = ["center rectangle", "center point rectangle", "centered rectangle", "rectangle from centre"],
         ["Sketch: Polygon"] = ["regular polygon", "inscribed polygon", "circumscribed polygon", "hexagon sketch"],
         ["Sketch: Fillet"] = ["sketch fillet", "2d fillet", "corner radius", "radius a corner"],
         ["Sketch: Mirror"] = ["sketch mirror", "mirror entities", "symmetric copy"],
+        ["Sketch: Pattern in a line"] = ["linear pattern", "linear sketch pattern", "rectangular pattern", "step and repeat", "sketch pattern"],
+        ["Sketch: Pattern round a circle"] = ["circular pattern", "circular sketch pattern", "radial pattern", "bolt circle"],
+        ["Sketch: Offset"] = ["offset entities", "sketch offset", "offset curve", "parallel copy", "inset", "outset", "wall"],
         ["Sketch: Trim"] = ["power trim", "trim curves", "cut back", "delete segment"],
         ["Sketch: Extend"] = ["extend line", "lengthen"],
+        ["Sketch: Model edge"] = ["project", "project edge", "convert entities", "use", "use edge", "external geometry", "include", "reference"],
 
         // ----- In a sketch only
         ["geometry.point"] = ["dot", "vertex", "hole centre"],
@@ -134,20 +147,30 @@ public static class PaletteSynonyms
         // ----- Commands
         ["Undo"] = ["revert", "step back"],
         ["Delete the node"] = ["remove", "erase", "trash"],
+        ["Suppress the node"] = ["disable", "turn off", "switch off", "deactivate", "skip", "bypass", "comment out", "exclude"],
+        ["Unsuppress the node"] = ["enable", "turn on", "switch on", "activate", "restore", "include"],
+        [MainView.GroupTheseTitle] = ["wrap", "group selection", "nest", "put in a group"],
+        [MainView.UngroupTitle] = ["unwrap", "flatten", "dissolve", "explode group", "take out of group", "unnest"],
         ["New graph"] = ["new file", "new document", "new design", "new part", "from scratch"],
         ["Open…"] = ["load", "open file"],
+        [MainView.ImportTitle] = ["bring in", "open step", "open stl", "open 3mf", "open freecad", "fcstd", "stp", "logo", "laser file", "supplier", "thingiverse", "printables"],
+        [MainView.PictureTitle] = ["picture", "photo", "photograph", "image", "underlay", "background", "blueprint", "scan", "canvas", "png", "jpeg", "jpg"],
+        [State.Editable.Command] = ["explode", "convert to sketch", "edit drawing", "unlink", "break link", "edit svg", "edit dxf", "make sketch"],
+        [State.ReferenceImages.ScaleCommand] = ["calibrate", "two points", "scale picture", "scale image", "scale photo"],
         ["Save"] = ["store", "write"],
         ["Export as C#…"] = ["code", "csharp", "c sharp", "program"],
         ["Export as STL… (for 3D printing)"] = ["print", "slicer", "download", "mesh", "cura", "prusa", "bambu"],
         ["Export as 3MF… (for 3D printing)"] = ["print", "slicer", "download", "prusa", "bambu", "orca"],
         ["Export as STEP… (for other CAD programs)"] = ["download", "fusion", "freecad", "onshape", "solidworks", "stp", "cad"],
         ["Draw the selected sketch in the view"] = ["edit sketch", "sketch mode", "enter sketch"],
+        ["Move in the view"] = ["triad", "gizmo", "manipulator", "turn in the view", "rotate in the view", "drag to move", "drag to rotate"],
         ["Fit the model in the view"] = ["zoom to fit", "zoom all", "zoom extents", "home", "frame"],
         ["Expand every node"] = ["unfold", "open all", "show blocks"],
         ["Collapse every node"] = ["fold", "close all", "hide blocks"],
         ["Open the guide"] = ["help", "docs", "documentation", "manual", "tutorial", "how to"],
         ["Welcome"] = ["getting started", "start", "begin", "first steps"],
-        ["About Swarf"] = ["version", "report a problem", "bug"],
+        ["About Swarf"] = ["version", "licence"],
+        [MainView.ReportTitle] = ["bug", "report", "fault", "crash", "email", "feedback"],
         ["Section box"] = ["clip", "cross section", "clipping box"],
         ["Section across X"] = ["clip", "cross section", "section plane"],
         ["Section across Y"] = ["clip", "cross section", "section plane"],
@@ -159,6 +182,8 @@ public static class PaletteSynonyms
         ["Show all faces and shapes"] = ["unhide", "show hidden", "reveal"],
         ["Focus on the selected shape"] = ["solo", "ghost the rest"],
         ["Pin the measurement"] = ["measure", "ruler", "inspect", "distance"],
+        // Check fit: the words other programs use for it (Fusion's and SolidWorks' interference, OrcaSlicer's), and a maker's own.
+        ["Check fit: do the parts overlap or touch?"] = ["interference", "check interference", "clearance", "collision", "clash", "intersecting parts", "parts fit", "gap between parts"],
         ["List everything under the cursor"] = ["pick behind", "cycle selection", "select other"],
         ["Select similar"] = ["select same", "select like", "matching"],
         ["Dark theme"] = ["dark mode", "night"],

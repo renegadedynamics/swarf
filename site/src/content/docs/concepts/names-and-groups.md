@@ -57,6 +57,41 @@ showing an earlier shape. To see several parts together, put them in a **List**.
 A **[List](/swarf/reference/operations/structure/value-list/)** is the same idea without names: each node is an item,
 reached by its position from 0, as `holes[0]`, `holes[1]`.
 
+### Putting nodes in a group, and taking them out
+
+To gather steps you've already made, select them, side by side ([several nodes at once](/swarf/concepts/the-graph/#several-nodes-at-once)),
+and press **Ctrl+G** (**Cmd+G** on a Mac), or choose **Group these** in the palette or the row's menu. They go into a
+new group in their place, named `group1` (rename it with **F2**), selected and open. It is one step: **Ctrl+Z** puts
+them back.
+
+The model doesn't change. What used them from below still uses the same nodes, reached in the group:
+
+- a node that used the **last** of them that makes a shape now uses the **group**, whose shape that is: plate, pin and
+  cut grouped, the Move after them works on `group1`;
+- a node that used **another** of them, or used one as something other than a shape, reaches it **by a path**:
+  `group1.plate`. A node a path must reach and that had no name is named, as any node others use is, and Swarf says so.
+
+Some selections can't be grouped, and Swarf says why rather than group them differently: nodes that aren't side by
+side (select those between too, or drag them together first); the last node of an If's branch, a loop or a function,
+whose owner gives that node; a node in a List that something uses whole (in a List, a group is one item, so the List
+would hold fewer); a named node that fails (a group fails with any node it holds by name); a parameter of the graph;
+and a sketch's own lines. The graph's last node can be grouped: the group is then the graph's result, and gives its
+shape, the same shape, to the view, every export and the exported C#.
+
+**Ungroup** (**Ctrl+Shift+G**, **Cmd+Shift+G** on a Mac, or the group's menu) lets a group's nodes out into its place
+and takes the group away, again as one step. What used the group as a shape uses its shape's node; a path into it,
+the node it reached. Where something uses the group as a whole (an If given it, a function's group input), it isn't
+ungrouped, and Swarf says what uses it. A name inside the group that's taken outside it is given its next number
+(`body2`), and said. Group these, then Ungroup, gives back exactly what you had, but for a name given on the way.
+
+### Changing a value several nodes share
+
+With several nodes selected, a value they all have, a figure or a choice of the same name and kind, is shown once in
+the inspector: three Boxes' **Height**, or a Box's and a Cylinder's. Where they hold different values it says **mixed**,
+and lists them. A figure typed there is written to all of them in one step. Only plain figures and choices are shared:
+a value worked out from a name or an expression, a choice read from a table (a Hole's size), and planes, vectors and
+selections are each node's own, and the inspector shows the one the view shows.
+
 ## The inputs and derived habit
 
 A design with more than a couple of sizes is easier to follow, and to change, when the sizes are gathered at the top

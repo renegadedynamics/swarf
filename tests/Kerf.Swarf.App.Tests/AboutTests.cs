@@ -20,10 +20,28 @@ public sealed class AboutTests
     public void A_version_shows_its_commit_short()
     {
         // The version Directory.Build.props gives every build (a release's tag replaces it), and no raw "+commit".
-        Assert.StartsWith("0.2.0", About.Version, StringComparison.Ordinal);
+        Assert.StartsWith("0.12.0", About.Version, StringComparison.Ordinal);
         Assert.StartsWith("Swarf ", About.Text, StringComparison.Ordinal);
-        Assert.Contains("on Kerf 0.9.0", About.Text, StringComparison.Ordinal);
+        // The Kerf the build was restored with, as Directory.Packages.props names it (a published version, or for the
+        // offline period an offline build, C5), so the test needn't change with each Kerf.
+        Assert.Contains($"on Kerf {KerfInPackages()}.", About.Text, StringComparison.Ordinal);
         Assert.DoesNotContain("+", About.Version, StringComparison.Ordinal);
+    }
+
+    private static string KerfInPackages()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var props = Path.Combine(dir.FullName, "Directory.Packages.props");
+            if (File.Exists(props))
+            {
+                var named = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(props), @"Include=""Kerf\.Modeling"" Version=""([^""]+)""");
+                Assert.True(named.Success, "Directory.Packages.props names no Kerf.Modeling version");
+                return named.Groups[1].Value;
+            }
+        }
+
+        throw new InvalidOperationException("No Directory.Packages.props above the test's folder.");
     }
 
     [Fact]
@@ -121,7 +139,7 @@ public sealed class AboutTests
 
     private static MainView Shown(out Window window)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), null);
+        var view = new MainView(new AppStore(OnUi.Post()), null);
         window = new Window { Width = 1280, Height = 800, Content = view };
         window.Show();
         return view;

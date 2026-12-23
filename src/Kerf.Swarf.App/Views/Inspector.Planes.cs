@@ -29,7 +29,7 @@ public sealed partial class Inspector
     private Control PlaneEditor(Node node, Parameter p, Argument? argument)
     {
         var plane = p.Kind == ValueKind.Plane;
-        var (start, distance) = PlaneArguments.Split(argument ?? (p.Default is { } d ? new Literal(d) : null));
+        var (start, distance) = PlaneArguments.Split(argument ?? p.DefaultArgument);
         var panel = new StackPanel { Spacing = Tokens.SpaceXs };
 
         var isSelector = start is Selector;
@@ -45,24 +45,36 @@ public sealed partial class Inspector
         words.Name = $"Words.{p.Name}";
         panel.Children.Add(words);
 
-        // Where it comes from: a standard one, a picked face or edge, or a node that gives one (a work plane).
-        Argument? Keep(Argument chosen) => plane ? PlaneArguments.Join(chosen, distance) : chosen;
+        // Where it comes from: a standard one, a picked face or edge, or a node that gives one (a work plane). A plane keeps
+        // the distance it is moved by as the state the change is made to holds it, never as this editor was built with.
+        Argument Keep(AppState s, Argument chosen) => plane ? PlaneArguments.Join(chosen, Now(s, node.Id, p.Name).Distance) : chosen;
         var sources = new List<Source>();
+        // The sketch's own axes first, where the operation takes a sketch (a Revolve's: D10), by the names the messages
+        // use: they follow the sketch onto any plane, and the vertical is the default.
+        if (p.SketchAxesOf is not null)
+        {
+            foreach (var own in new[] { SketchFrame.Vertical, SketchFrame.Horizontal })
+            {
+                sources.Add(new Source(char.ToUpperInvariant(own.Words[0]) + own.Words[1..], () => own, null, null, own));
+            }
+        }
+
         var keys = plane ? PlaneValue.Standard.Select(s => s.Key) : AxisValue.Standard.Select(s => s.Key);
         foreach (var key in keys)
         {
             Value standard = plane ? PlaneValue.Named(key)! : AxisValue.Named(key)!;
-            sources.Add(new Source(key, () => Keep(new Literal(standard)), null, null, new Literal(standard)));
+            sources.Add(new Source(key, () => new Literal(standard), null, null, new Literal(standard)));
         }
 
         // Picking starts with nothing picked: the input waits for the maker's pick, given from the picks panel.
-        var picking = new Source(plane ? "A face, picked in the view" : "An edge or a round face, picked in the view", null, null);
+        var picking = new Source(plane ? "A face, picked in the view" : "An edge or a face, picked in the view", null, null);
         sources.Add(picking);
         sources.AddRange(Sources(node, p.Kind, plane ? [ValueKind.Faces] : [ValueKind.Edges, ValueKind.Faces]));
         var current = start switch
         {
             _ when isSelector || waiting => picking,
             Literal l => sources.FirstOrDefault(x => Equals(x.Is, l)),
+            SketchFrame f => sources.FirstOrDefault(x => Equals(x.Is, f)),
             NodeReference r => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is null),
             PathReference { Root: NodeReference r } path => sources.FirstOrDefault(x => x.Node == r.Node && x.Path is { } steps && steps.SequenceEqual(path.Steps)),
             _ => null,
@@ -88,9 +100,9 @@ public sealed partial class Inspector
 
             _picking.Remove((node.Id, p.Name));
             Argument made = chosen.Node is { } target
-                ? Keep(chosen.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target))!
+                ? chosen.Path is { Count: > 0 } path ? new PathReference(new NodeReference(target), path.ToSchematiqList()) : new NodeReference(target)
                 : chosen.Make!()!;
-            _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, made, _store.Registry));
+            _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, Keep(s, made), _store.Registry));
         };
         panel.Children.Add(combo);
 
@@ -105,11 +117,25 @@ public sealed partial class Inspector
             panel.Children.Add(DistanceEditor(node, p, start, distance));
         }
 
-        var use = $"Use for {Commands.OperationOf(S.Graph, Registry, node.Operation)?.DisplayName}'s {p.DisplayName}";
-        var hint = Ui.Text(waiting
-            ? plane ? $"Pick a flat face in the view, then {use}." : $"Pick a straight edge or a round face in the view, then {use}."
+        var operation = Commands.OperationOf(S.Graph, Registry, node.Operation);
+        var use = $"Use for {operation?.DisplayName}'s {p.DisplayName}";
+        // A node that makes a sketch (a Sketch, a Text, a Place) shows only its sketch while it is selected, so no face of
+        // the solid can be picked then: the hint says the way that works, with the solid selected, in the words on screen.
+        var onlyItsSketch = plane && operation?.Output == ValueKind.Sketch;
+        // A node uses only what is above it: with no solid above, the Faces node made from one would be below, out of
+        // this list, so the hint says to move the sketch first.
+        var solidAbove = Tree.Visible(S.Graph, node.Id).Any(v => !v.Owner && Gives(v.Node, ValueKind.Part));
+        const string route = "select the solid, click the face in the view and choose Selector node, then choose that node here. " +
+                             "Or, with the solid selected, click the face and choose Sketch here, for a new sketch there.";
+        var hint = Ui.Text(onlyItsSketch
+            ? solidAbove
+                ? "To draw it on a face: " + route
+                : "To draw it on a face, the solid must come before it: move the sketch below the solid (Move the node down, Alt+Down). " +
+                  "Then " + route
+            : waiting
+            ? plane ? $"Pick a flat face in the view, then {use}." : $"Pick a straight edge, or a round face (its axis) or a flat face (its normal), in the view, then {use}."
             : plane ? $"Or pick one flat face in the view, then {use}."
-            : $"Or pick one straight edge, or a hole's or a cylinder's round face, in the view, then {use}.",
+            : $"Or pick one straight edge, a hole's or a cylinder's round face, or a flat face (its normal), in the view, then {use}.",
             Tokens.TextSmall, waiting ? Tokens.Text : Tokens.Muted);
         hint.TextWrapping = TextWrapping.Wrap;
         hint.Name = $"Hint.{p.Name}";
@@ -118,7 +144,9 @@ public sealed partial class Inspector
         // What it refuses: a curved face for a plane, a curved edge for an axis, several faces. The node's own error says
         // it; it is said here too, under the input it is about.
         var refused = Editors.Problem($"Refused.{p.Name}");
-        if (S.ResultOf(node.Id) is ErrorValue { Code: "swarf.not-a-plane" or "swarf.not-an-axis" } error && error.Message.StartsWith(p.DisplayName, StringComparison.Ordinal))
+        if (S.ResultOf(node.Id) is ErrorValue error &&
+            (error.Code is "swarf.not-a-plane" or "swarf.not-an-axis" && error.Input == p.Name ||
+             error.Code == BuiltIn.NoSketchPlane && p.SketchAxesOf is not null))
         {
             Say(refused, error.Message + (error.Try is { } tryThis ? $" {tryThis}" : ""));
         }
@@ -126,6 +154,10 @@ public sealed partial class Inspector
         panel.Children.Add(refused);
         return panel;
     }
+
+    // A plane or an axis input as a state holds it: what it starts from, and the distance a plane is moved by.
+    private static (Argument? Base, Argument? Distance) Now(AppState s, NodeId node, string parameter) =>
+        PlaneArguments.Split(s.Graph.Find(node)?.Node.Arguments.GetValueOrDefault(parameter));
 
     /// <summary>A plane's distance along its normal: a length, a name or an expression, as a number's box takes it; nought
     /// leaves the plane as it starts.</summary>
@@ -136,8 +168,8 @@ public sealed partial class Inspector
         {
             Text = shown, Name = $"Edit.{p.Name}.distance", MinWidth = 80, PlaceholderText = "0: on the plane itself",
             InnerLeftContent = Ui.Text("along its normal", Tokens.TextSmall, Tokens.Muted).Also(t => t.Margin = new Avalonia.Thickness(Tokens.SpaceS, 0, Tokens.SpaceXs, 0)),
-        };
-        var problem = Editors.Problem($"Problem.{p.Name}.distance");
+        }.Part("distance along its normal");
+        var problem = Editors.About(Editors.Problem($"Problem.{p.Name}.distance"), box);
         Ui.OnCommit(box, () =>
         {
             if ((box.Text ?? "") == shown || start is null)
@@ -155,7 +187,10 @@ public sealed partial class Inspector
             Say(problem, null);
             if (distance is null || !Literals.Same(typed, distance))
             {
-                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, PlaneArguments.Join(start, typed), _store.Registry));
+                // Moved from what the plane starts from as the state the change is made to holds it (its default where
+                // none is written): a face chosen in the view since this box was built is kept, never written back over
+                // by the one it showed then.
+                _store.Dispatch(s => Commands.SetArgument(s, node.Id, p.Name, PlaneArguments.Join(Now(s, node.Id, p.Name).Base ?? start, typed), _store.Registry));
             }
         });
         return new StackPanel { Spacing = 2, Children = { box, problem } };

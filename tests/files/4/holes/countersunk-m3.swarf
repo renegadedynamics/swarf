@@ -1,0 +1,103 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "screws": {
+      "M3": {
+        "clearance": {
+          "number": 3.4,
+          "unit": "mm"
+        },
+        "tap": {
+          "number": 2.5,
+          "unit": "mm"
+        },
+        "counterbore": {
+          "number": 6.5,
+          "unit": "mm"
+        },
+        "counterbore-depth": {
+          "number": 3.4,
+          "unit": "mm"
+        },
+        "countersink": {
+          "number": 6.72,
+          "unit": "mm"
+        },
+        "countersink-angle": {
+          "number": 90,
+          "unit": "deg"
+        },
+        "source": "ISO 273 medium clearance; ISO 2306 tapping drill; DIN 974-1 counterbore and its depth, for ISO 4762; ISO 10642 countersink, the head's theoretical sharp diameter"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "agfq34apex",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 40,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 20,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 8,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "zhqyfbi2fa",
+      "operation": "op.hole",
+      "arguments": {
+        "at": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": -10,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 8,
+              "unit": "mm"
+            }
+          }
+        },
+        "target": {
+          "node": "agfq34apex"
+        },
+        "kind": {
+          "choice": "countersunk"
+        },
+        "size": {
+          "choice": "M3"
+        }
+      }
+    }
+  ]
+}

@@ -4,6 +4,7 @@ using Kerf.Modeling;
 using Kerf.Topology;
 using Kerf.Swarf.State;
 using Xunit;
+using Kerf.Geometry;
 
 namespace Kerf.Swarf.App.Tests;
 
@@ -32,7 +33,7 @@ public sealed class SketchSymbolTests
     public void The_measure_tools_words_are_in_the_apps_typeface()
     {
         var inter = new Typeface(new FontFamily("avares://Avalonia.Fonts.Inter/Assets#Inter")).GlyphTypeface;
-        Part pin = new Cylinder(6, 10), quarter = new Cylinder(10, 5, arcSize: 90);
+        Part pin = new Cylinder(6, 10), quarter = new Cylinder(10, 5, sweepAngle: Angle.FromDegrees(90));
         foreach (var (part, name) in new[] { (pin, "pin"), (quarter, "quarter") })
         {
             ModelShape shape = part;
@@ -54,7 +55,7 @@ public sealed class SketchSymbolTests
         }
 
         ModelShape cylinder = pin;
-        var rim = Enumerable.Range(0, cylinder.Edges().Count).First(i => cylinder.Edges()[i].GeomType == GeomType.Circle);
+        var rim = Enumerable.Range(0, cylinder.Edges().Count).First(i => cylinder.Edges()[i].GeometryKind == GeometryKind.Circle);
         var headline = Measuring.Picks(pin, [new Kerf.Swarf.Scene.ElementRef("x", Kerf.Swarf.Scene.ElementKind.Edge, rim)], Kerf.Swarf.Core.Values.Settings.Default, "pin").Headline;
         Assert.Contains(Kerf.Swarf.State.SketchView.DiameterMark, headline, StringComparison.Ordinal);
     }
@@ -77,8 +78,9 @@ public sealed class SketchSymbolTests
     public void Every_tools_name_key_and_hint_is_in_the_apps_typeface()
     {
         var inter = new Typeface(new FontFamily("avares://Avalonia.Fonts.Inter/Assets#Inter")).GlyphTypeface;
-        foreach (var (tool, label, _, _, keys) in Views.ModelView.SketchTools)
+        foreach (var (tool, label) in Views.ModelView.SketchTools)
         {
+            var keys = KeyTable.Defaults.Shown(SwarfKeys.Tool(tool));
             Shown(inter, $"{label} ({keys})", "A tool's button");
             foreach (var round in new[] { false, true })
             {

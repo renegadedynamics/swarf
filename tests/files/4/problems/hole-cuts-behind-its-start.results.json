@@ -1,0 +1,89 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 12000,
+    "area": 3200,
+    "bounds": [
+      -15,
+      -10,
+      0,
+      15,
+      10,
+      20
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 7999.999999999999,
+    "area": 2400,
+    "bounds": [
+      -10,
+      -10,
+      0,
+      10,
+      10,
+      20
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 7999.999999999999,
+    "area": 2400,
+    "bounds": [
+      -10,
+      -10,
+      5,
+      10,
+      10,
+      25
+    ],
+    "warnings": []
+  },
+  "4": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 10,
+    "edges": 24,
+    "volume": 5999.999999999999,
+    "area": 3200,
+    "bounds": [
+      -15,
+      -10,
+      0,
+      15,
+      10,
+      20
+    ],
+    "warnings": []
+  },
+  "5": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 12,
+    "edges": 30,
+    "volume": 5909.207972311255,
+    "area": 3270.497339146555,
+    "bounds": [
+      -15,
+      -10,
+      0,
+      15,
+      10,
+      20
+    ],
+    "warnings": [
+      "swarf.hole-cuts-behind"
+    ]
+  }
+}

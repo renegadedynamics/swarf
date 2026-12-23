@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kerf.Modeling;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Selection;
@@ -14,7 +15,7 @@ namespace Kerf.Swarf.State;
 /// that changes nothing returns the same state, so the store can tell. Nodes can be anywhere in the tree: in blocks
 /// (C8), or in a function's body.
 /// </summary>
-public static class Commands
+public static partial class Commands
 {
     /// <summary>How many graphs undo keeps.</summary>
     public const int UndoDepth = 500;
@@ -31,6 +32,66 @@ public static class Commands
             ? s
             : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Length = unit } }, s.Selected);
 
+    /// <summary>
+    /// Sets what the document's exports are made to (D18 of docs/format-4.md): an edit to the document, undone as any is,
+    /// and never a side effect of exporting. A setting that can't be one (<see cref="ExportSettings.Problem"/>) changes
+    /// nothing; the caller says why.
+    /// </summary>
+    public static AppState SetExport(AppState s, ExportSettings export) =>
+        s.Graph.Settings.Export.Equals(export) || ExportSettings.Problem("tolerance", export.Tolerance) is not null ||
+        ExportSettings.Problem("angle", export.Angle) is not null
+            ? s
+            // Set with nothing selected (the inspector shows them then), and left so: a setting isn't a node to select.
+            : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Export = export } }, s.Selected) with { Selection = s.Selection };
+
+    /// <summary>
+    /// Sets which way up the part prints, and whether exports turn it so (draft 27): an edit to the document, undone as
+    /// any is. It changes no node and no result, only what the print checks measure against and what an export writes.
+    /// </summary>
+    public static AppState SetPrint(AppState s, PrintSettings print) =>
+        s.Graph.Settings.Print.Equals(print)
+            ? s
+            : Edit(s, s.Graph with { Settings = s.Graph.Settings with { Print = print } }, s.Selected) with { Selection = s.Selection };
+
+
+    /// <summary>
+    /// Puts a row into the document's table (D18): one of the maker's own, or a row of the app's changed. An ordinary
+    /// edit, undoable, and it changes every node that reads the row: one place to open every M3 hole by a tenth for a
+    /// printer that prints tight.
+    /// </summary>
+    /// <remarks>A figure changed and the source left as it was makes the source say the row was edited, and from what
+    /// (<see cref="Rows.Marked"/>), in the same step.</remarks>
+    public static AppState SetRow(AppState s, TableKind kind, TableRow row)
+    {
+        if ((s.Graph.Row(kind, row.Key) ?? s.Library.Row(kind, row.Key)) is { } was)
+        {
+            row = Rows.Marked(was, row);
+        }
+
+        return Equals(s.Graph.Row(kind, row.Key), row) ? s : Edit(s, s.Graph.WithRow(kind, row), s.Selected);
+    }
+
+    /// <summary>Takes a row out of the document's table (D18): one nothing names, which the maker removes from the
+    /// document's table; a row a node names is left, since its holes would fail. An edit, undoable.</summary>
+    public static AppState RemoveRow(AppState s, TableKind kind, string key) =>
+        s.Graph.Row(kind, key) is null || Rows.Named(s.Graph, Registry.Default).Contains((kind, key)) ? s : Edit(s, s.Graph.WithoutRow(kind, key), s.Selected);
+
+    /// <summary>Copies the app's row of this key into the document's table, where the document hasn't one (a file that
+    /// names a size it has no row for: D18's "Add M5 from Swarf's table"). Nothing if the app hasn't it either.</summary>
+    public static AppState AddRow(AppState s, TableKind kind, string key) =>
+        s.Graph.Row(kind, key) is null && s.Library.Row(kind, key) is { } row ? Edit(s, s.Graph.WithRow(kind, row), s.Selected) : s;
+
+    /// <summary>
+    /// What a command says, refusing, where a graph holds one id twice (<see cref="Graph.HeldTwice"/>), naming the node; null
+    /// where it doesn't. No file can hold such a graph, so only a fault in Swarf can have made it: said as one, never as the
+    /// maker's mistake.
+    /// </summary>
+    public static string? HeldTwice(Graph graph) => graph.HeldTwice() is { } id
+        ? $"Swarf didn't make that change: the graph holds two nodes with one id ({Tree.Label(graph, id)}), which no file can hold, " +
+          "so nothing that finds a node by its id can be trusted in it. This is a fault in Swarf, not something you did; please report it, and undo " +
+          $"the last change. ({Core.Values.FaultCodes.HeldTwice})"
+        : null;
+
     /// <summary>A new graph, one undo step later; the selection kept if its node survives. What the edit changed
     /// besides the node it was about (<see cref="Told"/>) replaces what was said before; an edit that says nothing
     /// leaves what was said, so an account on screen isn't lost to the next click (each of its changes says, when put
@@ -42,9 +103,49 @@ public static class Commands
             return s;
         }
 
+        // A graph holding an id twice, before the edit or after it, can't be edited soundly: every table keyed by id, and
+        // every question of where a node is, would answer for one of the two. It is Swarf's fault, never the maker's, as
+        // no file can hold one: refused, saying so, rather than thrown or made.
+        if ((HeldTwice(s.Graph) ?? HeldTwice(graph)) is { } twice)
+        {
+            return s with { Refusal = twice };
+        }
+
+        // A sketch's drawing and its model edges are stored of one moment (D11, C20): an edit that wrote positions into a
+        // sketch any other way than through SketchCommands.Redrawn has its snapshot brought up to date under it, or, where
+        // it can't be (the model above the sketch still being worked out), isn't made, saying why.
+        var (inStep, refused) = SketchCommands.InStep(s, graph);
+        if (inStep is null)
+        {
+            return s with { Refusal = refused };
+        }
+
+        graph = inStep;
+
+        // A sketch the edit stored afresh against the model as it now is (it didn't follow its model edges there, so its
+        // drawing is stored as it was beside them where they now are) is said, once, by this edit (D11, C20).
+        if (SketchCommands.Afresh(s, graph) is { Count: > 0 } afresh)
+        {
+            told = (told ?? new Told()) with { Afresh = afresh };
+        }
+
         // A maker's edit touches the nodes it changes: they lose the assistant's mark (C21). The assistant tools mark
         // the nodes they change after this, in the same undo step.
         graph = Marks.Touched(s.Graph, graph);
+
+        // Every selector's memory where it belongs (C14, 3 December 2026): expect outside every loop and function, a case
+        // for each pass and call inside one, each way leading where it is written; moved with what an edit moved, dropped
+        // with what it took away, in this undo step (Cases.Kept: one pass, for every edit, present and to come).
+        // The instances the maker sees, as last worked out (while a choice is made the results are a click behind, but the
+        // instance seen is the same; each way is checked against the graph as it now stands).
+        graph = Cases.Kept(graph, shown: s.ShownInstances);
+        told = Accounted(told, graph);
+
+        // A size the edit names for the first time (a Hole given M5, a Choice node offering M3 or M4) is copied into the
+        // document from the app's table, in the same step (D18), so the document holds every figure it reads.
+        graph = Rows.CopiedIn(s.Graph, graph, s.Library, Registry.Default);
+        // And an unedited row it leaves named by nothing goes, in the same step: undo brings it back (D18).
+        graph = Rows.Dropped(s.Graph, graph, Registry.Default);
 
         // The exported method takes the graph's parameters as its arguments, in the graph's order (CSharpExport): an edit
         // that puts them in another order changes what the export means, so it is said (the review of F4: moving holes
@@ -63,14 +164,22 @@ public static class Commands
         }
 
         var editing = s.Editing is { } f && graph.Function(f) is null ? null : s.Editing;
+        // Choosing in the view goes on through an edit of the same node's other inputs (its radius, typed beside the
+        // picks), and ends with any other, keeping the rule shown (Choose.AfterEdit); the choice's own puts it back
+        // (Choose.Rule).
+        var choosing = Choose.AfterEdit(s, graph);
         return s with
         {
             Graph = graph,
             History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
-            Selected = Keep(graph, select ?? s.Selected, editing),
-            Picked = new HashSet<ElementRef>(),
+            // The selection kept, what is gone dropped (Selecting.Kept); a command that selects another node selects it alone.
+            Selection = select is null || select == s.Selected ? Kept(graph, s.Selection, editing) : NodeSelection.Of(Keep(graph, select, editing)),
+            Picked = choosing is null ? new HashSet<ElementRef>() : s.Picked,
+            Choosing = choosing,
             Editing = editing,
-            Told = told ?? s.Told,
+            // An edit that says nothing leaves what the last said, but never that a choice's picks were kept by number:
+            // that is said once, by the step that kept them (Choose.Failed).
+            Told = told ?? s.Told?.Inherited,
             // What sketch mode holds by Kerf's ids is checked against the sketch as the edit left it.
             Sketching = SketchCommands.Kept(s.Graph, graph, s.Sketching),
         };
@@ -112,12 +221,63 @@ public static class Commands
         var graph = s.Graph;
         var lead = Chains.Lead(graph, registry, op, spot);
         var arguments = new List<(string Name, Argument Argument)>();
+        // A closed shape is a profile, never a path (a Sweep after a sketch of faces): it fills the profile, and the lead is
+        // left for the maker, saying what it needs.
+        var profile = lead is { Gives: ValueKind.Sketch } && op.Parameters.FirstOrDefault(p => p.TakesClosedSketch && !p.Lead) is { } closed &&
+                      ClosedOnly(s, lead.Node) ? closed : null;
+        if (profile is not null)
+        {
+            arguments.Add((profile.Name, lead!.Reference));
+            lead = null;
+        }
+
         foreach (var p in op.Parameters)
         {
-            if (DefaultArgument(op, p, lead) is { } argument)
+            if (ReferenceEquals(p, profile))
+            {
+                continue;
+            }
+
+            // An option kept out of the way (an Extrude's Taper) is left out, and means its default; and a selection
+            // another choice reveals (the face an Extrude goes up to) is left for the maker, since nothing chooses which
+            // shape it is of, and the node says what it needs once it is used.
+            if (p.Tucked || p.OnlyWhen is not null && Chain.IsSelection(p.Kind))
+            {
+                continue;
+            }
+
+            // A figure a choice reveals that the new node's own choice doesn't use (a Chamfer's Second length and Angle,
+            // while it is Equal lengths) is left out too: written in, it would be a number in the file that does nothing.
+            // Its default is given when the choice comes to use it. (A Hole writes its screw's figures as it always has; a
+            // thread's or an insert's, which its Kind reveals, only when it is of that kind.)
+            var given = arguments.ToDictionary(a => a.Name, a => a.Argument, StringComparer.Ordinal);
+            if (p.OnlyWhen is not null && (op.Id != "op.hole" ? !op.Uses(p, given) : KindDecides(op, p) is { } decided && !op.Uses(decided, given)))
+            {
+                continue;
+            }
+
+            if (p.Table == TableKind.Screws && p.Default is ChoiceValue)
+            {
+                // A new Hole's first size suits the document's unit: an inch screw in an inch document (D18).
+                arguments.Add((p.Name, new Literal(new ChoiceValue(Rows.FirstSize(graph.Settings)))));
+            }
+            else if (DefaultArgument(op, p, lead) is { } argument)
             {
                 arguments.Add((p.Name, ThroughMiddle(s, p, lead) ?? argument));
             }
+        }
+
+        // A model edge (F11b), in a sketch: a selector of the solid the sketch is drawn on (or, on a plane, the nearest
+        // solid above it, else the nearest node above it), with no rule (D7): nothing is chosen for the maker, and it says
+        // so until an edge is picked or a rule chosen. Never of a node in the sketch, which has no edges of the model. With
+        // nothing above the sketch at all there is nothing to take an edge of, and none is made (AddInto).
+        if (op.Id == Core.Sketching.ModelEdges.Operation && spot.Owners is [.., (var sketch, _)] && sketch.Operation == Flow.Sketch &&
+            (SketchCommands.Behind(s, sketch.Id).FirstOrDefault()?.Node ??
+             (sketch.Arguments.GetValueOrDefault("plane") is Selector { Of: NodeReference on } ? on.Node : (NodeId?)null) ??
+             Tree.Visible(s.Graph, sketch.Id).Where(v => !v.Owner).Select(v => (NodeId?)v.Node.Id).FirstOrDefault()) is { } solid)
+        {
+            arguments.RemoveAll(a => a.Name == Core.Sketching.ModelEdges.Of);
+            arguments.Add((Core.Sketching.ModelEdges.Of, Selectors.Make(Core.Selection.Selects.Edges, null, new NodeReference(solid))));
         }
 
         // A Boolean's target (rule 2): its lead is its tool, and its base the solid, or sketch, of the same kind that
@@ -133,6 +293,23 @@ public static class Commands
         // A new sketch starts empty (D11 of docs/format-4.md): nothing is drawn for the maker, and sketch mode says what to
         // do first. (It started as a 40 × 20 rectangle, to delete.)
         return Flow.BlocksOf(op.Id) is { Count: > 0 } blocks ? node.WithBlocks([.. blocks.Select(b => Block.Of(b))]) : node;
+    }
+
+    // Whether a node gives a sketch of faces and no open curves: read from a Sketch's own nodes (where its curves join, as
+    // its result is made, so known before it is worked out), else from its result as shown. Unknown is no.
+    private static bool ClosedOnly(AppState s, NodeId? node)
+    {
+        if (node is not { } id)
+        {
+            return false;
+        }
+
+        if (s.Graph.Find(id)?.Node is { Operation: Flow.Sketch } sketch)
+        {
+            return Core.Sketching.SketchInput.Of(sketch).Input is { } input && input.Profile.Count > 0 && input.Loose.Count == 0;
+        }
+
+        return s.ResultOf(id) is SketchValue { Sketch: var made } && made.Faces().Count > 0 && Core.Operations.Paths.LooseOf(made).Count == 0;
     }
 
     /// <summary>
@@ -153,6 +330,21 @@ public static class Commands
         return PlaneArguments.Join(new Literal(plane), new Literal(new NumberValue(Math.Round(along, 2), Dimension.Length)));
     }
 
+    // Of a Hole's parameter, the one its Kind reveals that it depends on (itself, or the choice it hangs from: a thread's
+    // Pitch hangs from its Thread), or null for one the Kind doesn't decide (a screw's figures from its Size, the Depth).
+    private static Parameter? KindDecides(Operation op, Parameter p)
+    {
+        for (var at = p; at?.OnlyWhen is { } when; at = op.Parameter(when.Choice))
+        {
+            if (when.Choice == "kind")
+            {
+                return at;
+            }
+        }
+
+        return null;
+    }
+
     private static Argument? DefaultArgument(Operation op, Parameter p, Chains.Candidate? lead)
     {
         switch (p.Kind)
@@ -171,6 +363,10 @@ public static class Commands
                 return Selectors.Make(Core.Selection.Selects.Faces, null, lead.Reference);
             case var _ when p.Lead:
                 return lead?.Reference ?? (p.Default is { } value ? Literals.Of(value) : null);
+            // One of the sketch's own axes (a Revolve's Axis: the sketch's vertical, D10) is written as it is, so the file
+            // says what it means and the axis follows the sketch wherever its plane goes.
+            case var _ when p.DefaultFrame is { } frame:
+                return frame;
             default:
                 return p.Default is { } d ? Literals.Of(d) : null;
         }
@@ -187,10 +383,11 @@ public static class Commands
     public static AppState AddNode(AppState s, Registry registry, string operation, bool settle = true, string? stem = null)
     {
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
-        if (s.SelectedNode is { } selected && s.Graph.Find(selected.Id) is { } place)
+        // With several selected, below the last of them (Below).
+        if (Below(s) is { } place)
         {
             var node = NewNode(s, registry, op, Spot.AfterNode(place));
-            return Added(s, registry, s.Graph.InsertAfter(selected.Id, node), node, settle, stem);
+            return Added(s, registry, s.Graph.InsertAfter(place.Node.Id, node), node, settle, stem);
         }
 
         var nodes = Tree.Nodes(s);
@@ -294,6 +491,29 @@ public static class Commands
         left = left with { Unused = left.Node is { } added && left.Changes.Count == 0 && Deleting.Unused(graph, registry, added) ? [added] : left.Unused };
         var edited = Edit(s, graph, s.Selected, left);
         return left.Any ? edited : edited with { Told = null };
+    }
+
+    // An account is worked out before Cases.Kept puts each selector's memory where it belongs (its expect moved into a
+    // case on entering a block, a case back into expect on leaving one, a copy's cases given it): a change it names
+    // whose selector is now the same but for what it remembers names it as it now is, or the account would say an input
+    // is what it isn't, and putting the change back would be refused as given something else since.
+    private static Told? Accounted(Told? told, Graph graph)
+    {
+        if (told is null)
+        {
+            return null;
+        }
+
+        InputChange Now(InputChange change) =>
+            graph.Find(change.Node)?.Node.Arguments.GetValueOrDefault(change.Parameter) is { } now && !Equals(now, change.Now) &&
+            Selectors.SameButRemembered(now, change.Now)
+                ? change with { Now = now }
+                : change;
+
+        IReadOnlyList<InputChange> All(IReadOnlyList<InputChange> changes) =>
+            changes.Select(Now).ToList() is var mapped && mapped.SequenceEqual(changes) ? changes : mapped;
+
+        return told with { Changes = All(told.Changes), Missing = All(told.Missing), Restored = All(told.Restored) };
     }
 
     /// <summary>Whether a change an account names is still as the account left it, so putting it back undoes just that
@@ -426,13 +646,23 @@ public static class Commands
         var op = OperationOf(s.Graph, registry, operation) ?? throw new ArgumentException($"No operation {operation}.", nameof(operation));
         if (s.Graph.Find(owner) is not { } place)
         {
-            return s;
+            return s with { Refusal = "Nothing was added: the node it was to go into is no longer in the graph." };
         }
 
         // What is above the new node: the block's nodes; then, from an empty block or one with nothing that fits, what
         // the block works on (an if, a switch or a loop: D3), or the nodes before the owner (a group, a list).
         var nodes = place.Node.Block(block)?.Nodes ?? SchematiqList.Empty<Node>();
         var node = NewNode(s, registry, op, new Spot(nodes, nodes.Count - 1, [.. place.Owners, (place.Node, block)], place.Function));
+        // A model edge is always of a shape (its "of" is a selector, D11): with nothing above the sketch, there is none.
+        if (op.Id == Core.Sketching.ModelEdges.Operation && !node.Arguments.ContainsKey(Core.Sketching.ModelEdges.Of))
+        {
+            return s with
+            {
+                Refusal = "No model edge was added: a model edge is an edge of a shape made before the sketch, and there is none above it. Make the " +
+                          "part first, then pick its edge in sketch mode with Model edge.",
+            };
+        }
+
         return Added(s, registry, s.Graph.InsertInto(owner, block, nodes.Count, node), node, settle, stem);
     }
 
@@ -483,11 +713,14 @@ public static class Commands
         }
 
         var taken = s.Graph.NameNeighbours(id).Select(n => n.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var (copy, _) = CopyOf(place.Node, name => NextFree(name, taken), taken);
+        var (copy, ids) = CopyOf(place.Node, name => NextFree(name, taken), taken);
         var graph = s.Graph.InsertAfter(id, copy);
+        // What the copied calls and loops remembered, given to the copies as it was (C14): a copy doesn't nag.
+        graph = Cases.Kept(graph, ids, s.Graph);
         if (place.Owners.Count > 0 && place.Owners[^1].Owner.Operation == Flow.List)
         {
             graph = References.Rewrite(s.Graph, graph).Graph; // the items after it are one further down
+            graph = KeptAsCopies(graph, registry, new Dictionary<NodeId, NodeId> { [copy.Id] = id });
         }
 
         var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
@@ -529,6 +762,8 @@ public static class Commands
         return node with
         {
             Id = ids[node.Id], Name = node.Name is { } name && rename is not null ? rename(name) : node.Name, ByAssistant = false,
+            // A copy mark naming a node copied with it names that one's copy, as a reference does.
+            CopyOf = node.CopyOf is { } of && ids.TryGetValue(of, out var copiedOf) ? copiedOf : node.CopyOf,
             Arguments = node.Arguments.ToSchematiqDictionary(a => a.Key, a => Mapped(a.Value), StringComparer.Ordinal),
             Blocks = node.Blocks.Select(b => b with { Nodes = b.Nodes.Select(n => Copied(n, ids, inner)).ToSchematiqList() }).ToSchematiqList(),
         };
@@ -538,7 +773,7 @@ public static class Commands
             NodeReference r when ids.TryGetValue(r.Node, out var now) => new NodeReference(now),
             LoopVariable v when ids.TryGetValue(v.Loop, out var now) => new LoopVariable(now),
             PathReference p => p with { Root = Mapped(p.Root) },
-            Call or Selector => Nested.With(argument, Mapped),
+            Call or Selector or ArgumentList => Nested.With(argument, Mapped),
             _ => argument,
         };
     }
@@ -564,7 +799,8 @@ public static class Commands
         static string Written(Function f)
         {
             var k = 0;
-            var body = CopiedBody(f.Body, () => new NodeId($"n{k++}"));
+            // What its selectors remember for each call and pass is memory, not what the function is (C14): left out.
+            var body = CopiedBody(f.Body, () => new NodeId($"n{k++}")).Select(Cases.Forgotten).ToSchematiqList();
             return GraphFile.Write(Graph.Of() with { Functions = [new Function(Function.Prefix + "f", "f", f.Inputs, body)] });
         }
 
@@ -591,7 +827,15 @@ public static class Commands
         var calls = new Dictionary<string, string>(StringComparer.Ordinal);
         var brought = new List<Function>();
         var broughtSaid = new List<BroughtFunction>();
-        foreach (var called in Deleting.Inside(clip.Node).Select(id => FindIn(clip.Node, id).Operation).Distinct())
+        // The clip's nodes by id, once, each the first of its id in the tree's order (as a walk finds it): looked for one by
+        // one, a group of n nodes pasted would be walked about n times over.
+        var copied = new Dictionary<NodeId, Node>();
+        foreach (var n in Tree.Flatten(clip.Nodes))
+        {
+            copied.TryAdd(n.Id, n);
+        }
+
+        foreach (var called in Tree.Flatten(clip.Nodes).Select(n => n.Operation).Distinct())
         {
             if (called.StartsWith(Function.Prefix, StringComparison.Ordinal) && Bring(called) is null)
             {
@@ -599,22 +843,25 @@ public static class Commands
             }
         }
 
-        // Where it goes: after the selected node, or at the end of the graph or the function being edited.
+        // Where it goes: after the selected node (with several selected, the last of them), or at the end of the graph or
+        // the function being edited. Several copied land together, in their order.
         var nodes = Tree.Nodes(s);
-        var after = s.SelectedNode is { } selected && s.Graph.Find(selected.Id) is { } place ? place : null;
+        var after = Below(s);
         var neighbour = after?.Node.Id ?? (nodes.Count > 0 ? nodes[^1].Id : (NodeId?)null);
         var taken = neighbour is { } at ? s.Graph.NameNeighbours(at).Select(x => x.Name).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase)
             : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var (copy, ids) = CopyOf(clip.Node, name => taken.Contains(name) ? NextFree(name, taken) : name, taken);
-        copy = Calling(copy, calls);
+        var free = new FreeNames(taken);
+        var (copies, ids) = CopiesOf(clip.Nodes, name => taken.Contains(name) ? (clip.Nodes.Count > 1 ? free.Next(name) : NextFree(name, taken)) : name, taken);
+        copies = [.. copies.Select(c => Calling(c, calls))];
+        var copy = copies[^1];
         var graph = s.Graph;
         foreach (var function in brought)
         {
             graph = graph.WithFunction(function);
         }
 
-        graph = after is not null ? graph.InsertAfter(after.Node.Id, copy)
-            : s.Editing is { } f ? graph.InsertIntoFunction(f, nodes.Count, copy) : graph.Append(copy);
+        graph = after is not null ? graph.InsertAllAfter(after.Node.Id, copies)
+            : s.Editing is { } f ? copies.Aggregate(graph, (g, c) => g.InsertIntoFunction(f, g.Function(f)!.Body.Count, c)) : copies.Aggregate(graph, (g, c) => g.Append(c));
         if (Moves.SketchProblem(graph) is { } sketch)
         {
             return (s, $"It can't be pasted here: {sketch}.");
@@ -623,6 +870,26 @@ public static class Commands
         if (after is { Owners: [.., var (owner, _)] } && owner.Operation == Flow.List)
         {
             graph = References.Rewrite(s.Graph, graph).Graph; // the items after it are one further down
+        }
+
+        // A path out of the pasted nodes says the names of the graph it was copied from: a node it reached there and
+        // renamed since is reached by the name it has now, as a rename rewrites every path that names it (C7).
+        foreach (var pasted in ids.Values)
+        {
+            var node = graph[pasted];
+            var arguments = node.Arguments;
+            foreach (var (parameter, argument) in node.Arguments)
+            {
+                if (AsNow(argument) is var now && !ReferenceEquals(now, argument))
+                {
+                    arguments = arguments.SetItem(parameter, now);
+                }
+            }
+
+            if (!ReferenceEquals(arguments, node.Arguments))
+            {
+                graph = graph.Replace(node with { Arguments = arguments });
+            }
         }
 
         // What the pasted nodes use from outside them, written again from where they are now (inside the group it reached
@@ -638,10 +905,13 @@ public static class Commands
         var inside = ids.Values.ToHashSet();
         var back = ids.ToDictionary(e => e.Value, e => e.Key);
         var missing = new List<InputChange>();
+        // What each pasted node can see, asked of one table made once for the graph (C7's walk, without listing it for
+        // every node: a group of n nodes pasted would list about n² nodes seen). Only arguments change below, never where
+        // a node stands, so the one table answers for the graph as it is changed.
+        var sight = new Tree.Sight(graph);
         foreach (var id in inside)
         {
             var node = graph[id];
-            var visible = Tree.Visible(graph, id).Select(v => v.Node.Id).ToHashSet();
             var function = Tree.FunctionOf(graph, id);
             var operation = OperationOf(graph, registry, node.Operation);
             var arguments = node.Arguments;
@@ -653,7 +923,7 @@ public static class Commands
                 }
 
                 var parameter = operation?.Parameter(name);
-                var original = FindIn(clip.Node, back[id]);
+                var original = copied[back[id]];
                 var was = original.Arguments.GetValueOrDefault(name) ?? argument;
                 // A selector keeps its steps and what it selected (D4), as at a delete: whatever it referred to that
                 // can't be seen here (its shape, a number a step takes) becomes the missing input that says why; and a
@@ -691,11 +961,11 @@ public static class Commands
             // Whether everything an argument refers to outside the pasted nodes can be seen from this one.
             bool Seen(Argument argument) => argument switch
             {
-                NodeReference r => inside.Contains(r.Node) || visible.Contains(r.Node) && References.Holds(graph, r.Node, id) == Held(r.Node),
+                NodeReference r => inside.Contains(r.Node) || sight.Sees(id, r.Node, owners: true) && References.Holds(graph, r.Node, id) == Held(r.Node),
                 PathReference p => Seen(p.Root),
                 LoopVariable v => inside.Contains(v.Loop) || References.Holds(graph, v.Loop, id),
                 Input i => function?.Inputs.Any(x => x.Name == i.Name) == true,
-                Call or Selector => Nested.In(argument).All(Seen), // a call's own arguments, a selector's shape and what its steps take
+                Call or Selector or ArgumentList => Nested.In(argument).All(Seen), // a call's own arguments, a selector's shape and what its steps take
                 _ => true,
             };
 
@@ -703,13 +973,26 @@ public static class Commands
             bool Held(NodeId owner) => References.Holds(clip.From, owner, back[id]);
         }
 
-        var (settled, told) = Settled(graph, registry, copy.Id, copy: true);
-        if (missing.Count > 0 || broughtSaid.Count > 0)
+        // The rows the pasted nodes name come with them, as they were where they were copied (D18); where this document
+        // has the size with other figures, its own stands, and that is said.
+        (graph, var differ) = Rows.Brought(graph, registry, [.. inside, .. brought.SelectMany(f => Tree.Flatten(f.Body)).Select(n => n.Id)], clip.From);
+        // A copy pasted into a List is as much a copy as Duplicate's, so kept as one where it is an earlier item's part
+        // again; what was cut is the node moved, and is said as any item is.
+        if (!clip.Cut)
         {
-            told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid };
+            graph = KeptAsCopies(graph, registry, clip.Nodes.ToDictionary(o => ids[o.Id], o => o.Id));
         }
 
-        return (ExpandNew(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copy), null);
+        // What the copied calls and loops remembered, given to the copies (C14): from where it was copied, so a cut pasted is
+        // a move. From another document, no body or loop here holds the same nodes, so nothing is given.
+        graph = Cases.Kept(graph, ids, clip.From);
+        var (settled, told) = copies.Count == 1 ? Settled(graph, registry, copy.Id, copy: true) : SettledCopies(graph, registry, copies);
+        if (missing.Count > 0 || broughtSaid.Count > 0 || differ.Count > 0)
+        {
+            told = (told ?? new Told { Node = copy.Id, Copy = true }) with { Pasted = true, Missing = missing, Functions = broughtSaid, Rows = differ };
+        }
+
+        return (Selected(Edit(s, Names.OnDemand(settled, registry), copy.Id, told), copies), null);
 
         // What a call of a function in the clip's graph calls here: the same function, brought if this graph hasn't it,
         // or brought under a free name if this graph's of that name is another; null if the clip's graph hasn't it either.
@@ -728,7 +1011,7 @@ public static class Commands
             }
 
             calls[id] = id; // what it calls is settled first, and a function can't call itself round again
-            foreach (var inner in source.Body.SelectMany(Deleting.Inside).Select(n => FindIn(source.Body, n).Operation).Distinct())
+            foreach (var inner in Tree.Flatten(source.Body).Select(n => n.Operation).Distinct())
             {
                 if (inner.StartsWith(Function.Prefix, StringComparison.Ordinal) && Bring(inner) is null)
                 {
@@ -748,7 +1031,7 @@ public static class Commands
                                                 s.Graph.Functions.Any(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase))); n++)
             {
                 name = source.Name + n.ToString(CultureInfo.InvariantCulture);
-                bringing = Function.Prefix + new string([.. name.ToLowerInvariant().Where(char.IsLetterOrDigit)]);
+                bringing = NewFunctionId(s.Graph);
             }
 
             calls[id] = bringing;
@@ -756,6 +1039,14 @@ public static class Commands
             broughtSaid.Add(new BroughtFunction(bringing, here?.Name));
             return bringing;
         }
+
+        // An argument of a pasted node with its paths' names as they are here now.
+        Argument AsNow(Argument argument) => argument switch
+        {
+            PathReference path => References.NamedAsNow(clip.From, graph, path),
+            Call or Selector or ArgumentList => Nested.With(argument, AsNow),
+            _ => argument,
+        };
 
         // What a reference that was taken away named, as the clip's graph called it.
         string What(Argument argument)
@@ -773,13 +1064,6 @@ public static class Commands
                 : argument is Input i ? $"the input {i.Name}" : "what it used";
         }
     }
-
-    // A node among some, or one inside them, by id.
-    private static Node FindIn(IReadOnlyList<Node> nodes, NodeId id) => nodes.Select(n => Deleting.Inside(n).Contains(id) ? FindIn(n, id) : null).First(n => n is not null)!;
-
-    // A node, or one inside it, by id.
-    private static Node FindIn(Node node, NodeId id) =>
-        node.Id == id ? node : node.Blocks.SelectMany(b => b.Nodes).Select(n => Deleting.Inside(n).Contains(id) ? FindIn(n, id) : null).First(n => n is not null)!;
 
     // A name's next free number: plate, plate2, plate3; fillet1, fillet2.
     private static string NextFree(string name, HashSet<string> taken)
@@ -808,7 +1092,12 @@ public static class Commands
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            return null; // no name
+            // No name: but a node reached by its name from outside its group or sketch keeps one, since a path can name a
+            // node only by its name, and taking it away would leave that path nothing to say (C7).
+            return References.ByName(graph, id) is [var (user, _, path), ..] && graph.Find(id)?.Node.Name is { } was
+                ? $"\"{was}\" can't be taken away: {Telling.Name(graph, user)} reaches this node by its name, as " +
+                  $"{NodeText.Argument(graph, Registry.Default, user, path)}. Give it another name instead, or choose {Telling.Name(graph, user)}'s input again first."
+                : null;
         }
 
         var clash = graph.NameNeighbours(id).FirstOrDefault(r => r.Id != id && string.Equals(r.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -837,18 +1126,42 @@ public static class Commands
             return $"\"{name.Trim()}\" can't be a name in a sketch: it's the sketch's own origin, the point (0, 0) on its plane, which its constraints hold things to.";
         }
 
-        return name.Contains('.') || name.Contains('[') ? "A name can't have a dot or a bracket: they reach into groups and lists." : null;
+        // Inside a sketch, an unnamed point, line, circle or arc goes by a name its text form gives it (circle_…), which its
+        // constraints use: a node given that name would be two things by one name.
+        if (graph.Find(id) is { Owners: [.., var (sketch, _)] } && sketch.Operation == Flow.Sketch &&
+            Core.Sketching.SketchNodes.Names(sketch).FirstOrDefault(n => n.Key != id && string.Equals(n.Value, name.Trim(), StringComparison.OrdinalIgnoreCase)) is
+                { Value: { } taken })
+        {
+            return $"\"{name.Trim()}\" can't be a name here: it's the name another of the sketch's points, lines, circles or arcs goes by in its drawing ({taken}).";
+        }
+
+        // A / or a closing bracket names a pattern's copy or an offset's curve in a sketch (row[2]/hole, C20), so no name has one.
+        return name.Contains('.') || name.Contains('[') || name.Contains(']') || name.Contains('/')
+            ? $"\"{name.Trim()}\" can't be a name: a dot, a / or a bracket reaches into a group, a list or a sketch's pattern (row[2]/hole)."
+            : null;
     }
 
     public static AppState Rename(AppState s, NodeId id, string? name)
     {
+        // A name that can't be changes nothing here: what asks for a rename (the graph's box, the assistants' tools) says why
+        // from CheckName, which gives the words for every rule, a / or a bracket included.
         if (s.Graph.Find(id) is not { } place || CheckName(s.Graph, id, name) is not null)
         {
             return s;
         }
 
         var trimmed = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-        return place.Node.Name == trimmed ? s : Edit(s, s.Graph.Replace(place.Node.WithName(trimmed)));
+        if (place.Node.Name == trimmed)
+        {
+            return s;
+        }
+
+        // References to the node are by id and don't change; a path that reaches it by its name, into its group or its
+        // sketch, is written again with the new one, in this one step (C7). What may name it where Swarf can't follow is
+        // said (Told.Unfollowed).
+        var (graph, _, unfollowed) = References.Renaming(s.Graph, id, trimmed);
+        var told = unfollowed.Count > 0 && place.Node.Name is { } was ? new Told { Renamed = (id, was), Unfollowed = unfollowed } : null;
+        return Edit(s, graph, told: told);
     }
 
     /// <summary>Sets one of a node's arguments (null removes it, so the parameter's default or a "missing" error shows).
@@ -870,6 +1183,34 @@ public static class Commands
         if (Equals(current, argument))
         {
             return s;
+        }
+
+        // One of a sketch's geometry (the inspector, the assistants' set): written through the one way a sketch is written,
+        // so its drawing and its model edges are stored of one moment (D11); a model edge's stored place is never typed.
+        // Refused, the graph is left as it is, and why is said (AppState.Refusal).
+        if (place.Owners is [.., (var owner, Core.Sketching.SketchNodes.Nodes)] && owner.Operation == Flow.Sketch && Core.Sketching.SketchNodes.IsGeometry(node))
+        {
+            if (SketchCommands.ArgumentRefused(s, id, parameter, argument) is { } refused)
+            {
+                return s with { Refusal = refused };
+            }
+
+            // A line pattern's spacing (C20, draft 38): emptied, it is driven, and its step is stored from the spacing as it
+            // is now, so nothing moves; given, the stored step goes, as nothing starts from it.
+            double? step = null;
+            if (parameter == "spacing" && Core.Sketching.SketchNodes.KindOf(node.Operation) == Core.Sketching.SketchNodes.PatternLine && argument is null &&
+                node.Name is { } rule && SketchView.Of(s, owner.Id)?.Solution is { } now)
+            {
+                step = Core.Sketching.SketchDerived.StepOf(now, rule);
+            }
+
+            var (sketch, problem) = SketchCommands.Redrawn(s, owner.Id, (k, _) => Core.Sketching.SketchNodes.With(k, id, n =>
+            {
+                var changed = argument is null ? n with { Arguments = n.Arguments.Remove(parameter) } : n.WithArgument(parameter, argument);
+                return parameter == "spacing" && Core.Sketching.SketchNodes.KindOf(n.Operation) == Core.Sketching.SketchNodes.PatternLine
+                    ? Core.Sketching.SketchNodes.WithStep(changed, argument is null ? step : null) : changed;
+            }));
+            return sketch is null ? s with { Refusal = problem } : Edit(s, s.Graph.Replace(sketch));
         }
 
         var changed = argument is null
@@ -900,7 +1241,7 @@ public static class Commands
         }
 
         // The faces or sketch it is made from; for a copy of a solid (mirror, pattern), the solid itself: joined to its copies.
-        var from = (node.Arguments.GetValueOrDefault("profile") is { } profile and not Literal ? profile : null) ?? node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("shape");
+        var from = (node.Arguments.GetValueOrDefault("profile") is { } profile and not Literal ? profile : null) ?? node.Arguments.GetValueOrDefault("faces") ?? node.Arguments.GetValueOrDefault("sketch") ?? node.Arguments.GetValueOrDefault("at") ?? node.Arguments.GetValueOrDefault("shape");
         // The solid may be an if, a switch or a loop the node is in: a reference to it means what its block works on, so
         // the target follows a later change of From and, in a loop, is each pass's running result.
         if (from is null || SolidBehind(graph, registry, id, from, 0) is not { } solid ||
@@ -1067,6 +1408,29 @@ public static class Commands
 
     // ----- Parameters, cases and functions (C8)
 
+    /// <summary>
+    /// Suppresses a node, or switches it back on (D2 of docs/format-4.md, "Suppress"): an ordinary edit, one undo step,
+    /// which changes nothing but the node's switch, so switching it back on gives the graph it was. The model is then
+    /// worked out without it, as a delete would leave it (<see cref="Suppressing"/>). A sketch's own geometry,
+    /// constraints and dimensions can't be: refused, saying why, as the whole sketch can be.
+    /// </summary>
+    public static AppState Suppress(AppState s, NodeId id, bool suppressed)
+    {
+        if (HandingOn.WhyNot(s.Graph, id) is { } why)
+        {
+            return s with { Refusal = why };
+        }
+
+        // Already so: nothing to do, and that is said (a palette entry pressed twice), never done in silence.
+        var place = s.Graph.Find(id)!;
+        if (place.Node.Suppressed == suppressed)
+        {
+            return s with { Refusal = $"{Telling.Name(s.Graph, id)} is already {(suppressed ? "suppressed" : "on")}." };
+        }
+
+        return Edit(s, s.Graph.Replace(place.Node with { Suppressed = suppressed }));
+    }
+
     /// <summary>Marks a number node as one of the graph's parameters, or not.</summary>
     public static AppState SetParameter(AppState s, NodeId id, bool parameter) =>
         s.Graph.Find(id) is { } place && place.Node.IsParameter != parameter ? Edit(s, s.Graph.Replace(place.Node with { IsParameter = parameter })) : s;
@@ -1110,26 +1474,83 @@ public static class Commands
     /// <summary>A new function (C8), with one input, a solid, and no nodes yet; editing it starts.</summary>
     public static AppState NewFunction(AppState s, string name)
     {
-        var stem = new string([.. name.ToLowerInvariant().Where(char.IsLetterOrDigit)]);
-        stem = stem.Length == 0 ? "function" : stem;
-        var id = Function.Prefix + stem;
-        for (var n = 2; s.Graph.Function(id) is not null; n++)
-        {
-            id = Function.Prefix + stem + n.ToString(CultureInfo.InvariantCulture);
-        }
+        var id = NewFunctionId(s.Graph);
 
         var function = new Function(id, name, SchematiqList.Create(new FunctionInput("shape", ValueKind.Part)), SchematiqList.Empty<Node>());
         return Edit(s, s.Graph.WithFunction(function)) with { Editing = id, Selected = null };
     }
 
+    /// <summary>
+    /// A function's id, unique for the document's life as a node's is (C14, the second review of 3 December 2026): never
+    /// made from its name, so a function deleted and another made with the same name can't take up what the first's
+    /// calls and passes remembered (a selector's ways start with a function's id where its defaults are previewed).
+    /// </summary>
+    public static string NewFunctionId(Graph graph)
+    {
+        string id;
+        do
+        {
+            id = Function.Prefix + NodeId.New().Value;
+        }
+        while (graph.Function(id) is not null);
+
+        return id;
+    }
+
+    /// <summary>
+    /// Shows one instance of a loop's or a function's body (C14, the code review's MUST 1): a pass ("pass 3 of 5"), a call,
+    /// or a call in a pass, by its way; null for each loop's last pass. Not an edit: the view, worked out again. A call's
+    /// way previews its function with that call.
+    /// </summary>
+    public static AppState Show(AppState s, string? way)
+    {
+        if (s.Showing == way)
+        {
+            return s;
+        }
+
+        var call = way is null ? null : Ways.Segments(way)[^1] is var last && Ways.AsPass(last) is null && s.Graph.Find(new NodeId(last)) is { Node: var n } &&
+                   s.Graph.Function(n.Operation) is not null ? n.Id : (NodeId?)null;
+        return s with { Showing = way, PreviewWith = call ?? s.PreviewWith, Choosing = null, Picked = new HashSet<ElementRef>() };
+    }
+
+    /// <summary>The pass after, or before, the one shown of the loop a node is in (or is), within those it ran; the same
+    /// state at either end. What the inspector's Show pass buttons and the palette's do.</summary>
+    public static AppState ShowPass(AppState s, NodeId node, int by)
+    {
+        var loop = s.Graph.Find(node) is { } place && Ways.IsLoop(place.Node.Operation) ? node
+            : Ways.Container(s.Graph, node) is { } c && s.Graph.Find(new NodeId(c)) is { Node: var l } && Ways.IsLoop(l.Operation) ? l.Id : (NodeId?)null;
+        if (loop is not { } id || !s.Passes.TryGetValue(id, out var count) || count == 0)
+        {
+            return s;
+        }
+
+        var shown = ShownPass(s, id) ?? count - 1;
+        var next = Math.Clamp(shown + by, 0, count - 1);
+        if (next == shown)
+        {
+            return s;
+        }
+
+        var around = s.ShownWay(id) is { } outer ? outer + "/" : "";
+        return Show(s, $"{around}{Ways.Pass(null, id, next)}");
+    }
+
+    /// <summary>The pass of a loop shown: the one chosen, else the last it ran; null where it isn't worked out.</summary>
+    public static int? ShownPass(AppState s, NodeId loop) =>
+        s.ShownInstances.TryGetValue(loop.Value, out var way) && Ways.Segments(way)[^1] is var last && Ways.AsPass(last) is { } p ? p.Pass : null;
+
     /// <summary>Edits a function's body (or the graph again, with null), previewed with its first call.</summary>
     public static AppState EditFunction(AppState s, string? id) =>
         s.Editing == id || (id is not null && s.Graph.Function(id) is null)
             ? s
-            : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), PreviewWith = null };
+            : s with { Editing = id, Selected = null, Picked = new HashSet<ElementRef>(), Choosing = null, PreviewWith = null };
 
-    /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>.</summary>
-    public static AppState PreviewWith(AppState s, NodeId? choice) => s.PreviewWith == choice ? s : s with { PreviewWith = choice };
+    /// <summary>Previews the function being edited with a call's inputs, or with <see cref="Tree.Defaults"/>. Choosing in
+    /// the view ends, keeping the rule shown, as an edit elsewhere ends it: the shape it picks on is the preview's, and
+    /// another preview shows another (D7). The picks go with it, as they were on that shape.</summary>
+    public static AppState PreviewWith(AppState s, NodeId? choice) =>
+        s.PreviewWith == choice ? s : s with { PreviewWith = choice, Choosing = null, Picked = new HashSet<ElementRef>() };
 
     /// <summary>
     /// Renames a function, or changes its inputs. Inputs' names are how calls give them and the body uses them, so they
@@ -1211,7 +1632,7 @@ public static class Commands
         {
             Input i => !kept.Contains(i.Name),
             PathReference p => Uses(p.Root),
-            Call or Selector => Nested.In(a).Any(Uses),
+            Call or Selector or ArgumentList => Nested.In(a).Any(Uses),
             _ => false,
         };
 
@@ -1219,7 +1640,7 @@ public static class Commands
         {
             Input i => i.Name,
             PathReference p => Removed(p.Root),
-            Call or Selector => Nested.In(a).Where(Uses).Select(Removed).First(),
+            Call or Selector or ArgumentList => Nested.In(a).Where(Uses).Select(Removed).First(),
             _ => "",
         };
 
@@ -1251,7 +1672,7 @@ public static class Commands
                 {
                     now = call with { Arguments = Without(node, Registry.Default.Find(call.Operation), call.Arguments, top: false) };
                 }
-                else if (top ? !Deleting.Keeps(node, operation?.Parameter(name)) : operation?.Parameter(name) is null or { Default: null, Optional: false })
+                else if (top ? !Deleting.Keeps(node, operation?.Parameter(name)) : operation?.Parameter(name) is null or { HasDefault: false, Optional: false })
                 {
                     now = null;
                 }
@@ -1283,7 +1704,7 @@ public static class Commands
         {
             Input i when renamed.TryGetValue(i.Name, out var name) => new Input(name),
             PathReference p => p with { Root = Renamed(p.Root) },
-            Call or Selector => Nested.With(a, Renamed),
+            Call or Selector or ArgumentList => Nested.With(a, Renamed),
             _ => a,
         };
 
@@ -1306,8 +1727,9 @@ public static class Commands
             Graph = graph,
             Saved = graph,
             History = new History(Pushed(s.History.Undo, new Step(s.Graph, s.Told)), SchematiqList.Empty<Step>()),
-            Selected = Keep(graph, s.Selected, editing),
+            Selection = Kept(graph, s.Selection, editing),
             Picked = new HashSet<ElementRef>(),
+            Choosing = null,
             Editing = editing,
             Told = null,
             Sketching = SketchCommands.Kept(s.Graph, graph, s.Sketching),
@@ -1341,8 +1763,9 @@ public static class Commands
         {
             Graph = previous.Graph,
             History = new History(s.History.Undo.RemoveAt(s.History.Undo.Count - 1), s.History.Redo.Push(new Step(s.Graph, s.Told))),
-            Selected = Keep(previous.Graph, s.Selected, editing),
+            Selection = Kept(previous.Graph, s.Selection, editing),
             Picked = new HashSet<ElementRef>(),
+            Choosing = null,
             Editing = editing,
             Told = previous.Told,
             Sketching = SketchCommands.Kept(s.Graph, previous.Graph, s.Sketching),
@@ -1362,8 +1785,9 @@ public static class Commands
         {
             Graph = next.Graph,
             History = new History(s.History.Undo.Push(new Step(s.Graph, s.Told)), s.History.Redo.RemoveAt(s.History.Redo.Count - 1)),
-            Selected = Keep(next.Graph, s.Selected, editing),
+            Selection = Kept(next.Graph, s.Selection, editing),
             Picked = new HashSet<ElementRef>(),
+            Choosing = null,
             Editing = editing,
             Told = next.Told,
             Sketching = SketchCommands.Kept(s.Graph, next.Graph, s.Sketching),
@@ -1374,12 +1798,15 @@ public static class Commands
 
     // Selecting a node outside the sketch leaves sketch mode; the sketch, or one of its nodes, keeps it (selected in the
     // view too).
+    // With several selected, selecting the primary selects it alone, as a plain click on it does.
     public static AppState Select(AppState s, NodeId? id) =>
-        s.Selected == id || (id is { } i && s.Graph.Find(i) is null)
+        (s.Selected == id && !s.Selection.Several) || (id is { } i && s.Graph.Find(i) is null)
             ? s
+            // Selecting another node leaves choosing in the view, keeping the rule shown (D7).
             : s with
             {
                 Selected = id, Picked = new HashSet<ElementRef>(), Inspecting = null, Sketching = SketchCommands.Selected(s, id),
+                Choosing = null,
                 View = s.View with
                 {
                     Focus = s.View.Focus is { } focus && !Inside(s.Graph, id, focus) ? null : s.View.Focus,
@@ -1395,7 +1822,10 @@ public static class Commands
     public static AppState Unfocus(AppState s) => s.View.Focus is { } among ? Select(View(s, v => v with { Focus = null }), among) : s;
 
     /// <summary>Shows what one of the selected node's inline selectors selects (null: the node's result again).</summary>
-    public static AppState Inspect(AppState s, string? parameter) => s.Inspecting == parameter ? s : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>() };
+    public static AppState Inspect(AppState s, string? parameter) =>
+        s.Inspecting == parameter
+            ? s
+            : s with { Inspecting = parameter, Picked = new HashSet<ElementRef>(), Choosing = null };
 
     /// <summary>Selects the node a number of places away from the selected one, in reading order, the nodes of expanded
     /// blocks included (the first or last if none is selected).</summary>
@@ -1449,7 +1879,7 @@ public static class Commands
 
         set.Remove(id);
         var folded = s with { Expanded = set };
-        return Inside(s.Graph, s.Selected, id) ? Select(folded, id) : folded;
+        return Hidden(s, id) is var hid && hid > 0 ? Select(folded, id) with { Selection = NodeSelection.Folded(id, hid) } : folded;
     }
 
     public static AppState Toggle(AppState s, NodeId id) => Expand(s, id, !s.Expanded.Contains(id));
@@ -1466,8 +1896,13 @@ public static class Commands
     public static AppState CollapseAll(AppState s)
     {
         var folded = s.Expanded.Count == 0 ? s : s with { Expanded = new HashSet<NodeId>() };
-        return s.Selected is { } id && s.Graph.Find(id) is { Owners.Count: > 0 } place ? Select(folded, place.Owners[0].Owner.Id) : folded;
+        return s.Selected is { } id && s.Graph.Find(id) is { Owners.Count: > 0 } place
+            ? Select(folded, place.Owners[0].Owner.Id) with { Selection = NodeSelection.Folded(place.Owners[0].Owner.Id, Hidden(s, place.Owners[0].Owner.Id)) }
+            : folded;
     }
+
+    // How many selected nodes are inside a node's blocks, which folding it hides (C15).
+    private static int Hidden(AppState s, NodeId owner) => s.Selection.Nodes.Count(n => Inside(s.Graph, n, owner));
 
     /// <summary>The Left key in the graph, as in a tree: collapses the selected node if it's expanded, or else selects
     /// the node holding it.</summary>
@@ -1531,6 +1966,8 @@ public static class Commands
             return s;
         }
 
+        // Picked inside a loop or a function: what the rule selects is remembered for the instance shown, the one picked on
+        // (C14; Cases.Kept puts it there).
         // A suggestion's faces (an "of" step) are of the picks' solid, which is this node's.
         var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
         Node node;
@@ -1555,6 +1992,10 @@ public static class Commands
                 {
                     arguments.Add((p.Name, selector));
                 }
+                else if (p.DefaultFrame is { } frame)
+                {
+                    arguments.Add((p.Name, frame)); // a Revolve's Axis: the sketch's vertical, written in as every new one's is (D10)
+                }
                 else if (p.Default is { } d)
                 {
                     arguments.Add((p.Name, Literals.Of(d)));
@@ -1567,20 +2008,129 @@ public static class Commands
         return Added(s, registry, s.Graph.InsertAfter(source, node), node, settle: true, stem: null);
     }
 
+    /// <summary>
+    /// A Mirror of the solid the picks were made on, about the flat face picked: added after that solid's node as any
+    /// new Mirror is (joined to the solid it mirrors), its Plane the face's selector, so half a part is made whole about
+    /// its own side in one step, and the mirror follows the face as the part changes.
+    /// </summary>
+    public static AppState MirrorAbout(AppState s, Registry registry, SelectorSteps steps, Expectation? expect, NodeId source)
+    {
+        if (s.Graph.Find(source) is null)
+        {
+            return s;
+        }
+
+        // Made as Add makes a Mirror below the solid (its shape, joined to it), then given the face, in one undo step.
+        var selected = Select(s, source);
+        if (Below(selected) is not { } place || OperationOf(selected.Graph, registry, "op.mirror") is not { } op)
+        {
+            return s;
+        }
+
+        var face = Selectors.Make(Selects.Faces, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
+        var node = NewNode(selected, registry, op, Spot.AfterNode(place)).WithArgument("plane", face);
+        return Added(selected, registry, selected.Graph.InsertAfter(place.Node.Id, node), node, settle: true, stem: null);
+    }
+
     /// <summary>Uses a selection for one of a node's parameters: a selector of the solid the picks were made on, holding
     /// what it selects now (<paramref name="expect"/>), or, where the caller gives none, owed it and paid by the graph
     /// this makes, from that graph's own evaluation (D6). Nothing is worked out here.</summary>
     public static AppState UseSelection(AppState s, Registry registry, NodeId node, string parameter, Selects of, SelectorSteps steps, Expectation? expect, NodeId source)
     {
-        if (s.Graph.Find(node) is null || !Tree.Visible(s.Graph, node).Any(v => v.Node.Id == source && !v.Owner))
+        if (s.Graph.Find(node) is null || s.Graph.Find(source) is null)
         {
-            return s; // a node can only use a solid it can see (C7)
+            return s with { Refusal = Gone };
         }
 
+        // A node uses a solid it can see (C7) by name, and one inside a group or a list by a path into it (the roadmap's
+        // known faults: a pick on a solid inside a group was ignored without a word); where nothing can reach it, said.
+        var (graph, shape, why) = Reach(s.Graph, registry, node, source);
+        if (shape is null)
+        {
+            return s with { Refusal = why };
+        }
+
+
         // A plane moved along its normal keeps its distance when its face is picked again (D10).
-        var selector = Selectors.Make(of, steps.Bound(new NodeReference(source)), new NodeReference(source), expect);
-        var changed = s.Graph[node].WithArgument(parameter, PlaneArguments.WithSelector(s.Graph[node].Arguments.GetValueOrDefault(parameter), selector));
-        return Edit(s, Names.OnDemand(s.Graph.Replace(changed), registry));
+        var selector = Selectors.Make(of, steps.Bound(shape), shape, expect);
+        var changed = graph[node].WithArgument(parameter, PlaneArguments.WithSelector(graph[node].Arguments.GetValueOrDefault(parameter), selector));
+        return Edit(s, Names.OnDemand(graph.Replace(changed), registry));
+    }
+
+    /// <summary>
+    /// How a node reaches a solid picked on, to select of it: by reference where it can see it (C7); by a path through the
+    /// groups and lists that hold it where it can't (<c>parts.plate</c>, <c>kit[2]</c>), each node the path steps to by
+    /// name named first where it has none (the graph given back holds the names, to be used in the same edit); or nothing,
+    /// with why in words for the maker, where no path can reach it: inside an if, a switch, a loop or a function the node
+    /// isn't in, or below it.
+    /// </summary>
+    public static (Graph Graph, Argument? Shape, string? Why) Reach(Graph graph, Registry registry, NodeId node, NodeId source)
+    {
+        // Picks or a selection kept from a graph an edit has since changed (the picked solid deleted while its rules were
+        // being found): refused in words, never a fault.
+        if (graph.Find(node) is null || graph.Find(source) is null)
+        {
+            return (graph, null, Gone);
+        }
+
+        if (Tree.Visible(graph, node).Any(v => v.Node.Id == source && !v.Owner))
+        {
+            return (graph, new NodeReference(source), null);
+        }
+
+        // A group's node is reached by its name: those on the way out that have none are named, as a path needs them.
+        var named = graph;
+        for (var at = named.Find(source); at is { Owners.Count: > 0 } && !Tree.Visible(named, node).Any(v => v.Node.Id == at.Node.Id && !v.Owner);)
+        {
+            var owner = at.Owners[^1].Owner;
+            if (owner.Operation == Flow.Group && at.Node.Name is null)
+            {
+                named = named.EnsureNamed(at.Node.Id, OperationOf(named, registry, at.Node.Operation)?.NameStem ?? "node");
+            }
+
+            if (owner.Operation is not (Flow.Group or Flow.List))
+            {
+                break;
+            }
+
+            at = named.Find(owner.Id);
+        }
+
+        if (References.Express(named, node, source, []) is { } path)
+        {
+            return (named, path, null);
+        }
+
+        // Why, of the two there are: inside a block no path reaches into (an if, a switch, a loop, a function's body), or after
+        // the node, or inside a group or a list that is.
+        var (user, picked) = (Called(graph, registry, node), Called(graph, registry, source));
+        var closed = graph.Find(source)!.Owners.Select(o => o.Owner).LastOrDefault(o => o.Operation is not (Flow.Group or Flow.List));
+        return (graph, null, closed is not null
+            ? $"{user} can't use what is picked on {picked}: it is inside {Called(graph, registry, closed.Id)}, whose blocks nothing outside can reach into. " +
+              $"Pick it on a solid {user} can see, or use what {Called(graph, registry, closed.Id)} gives."
+            : $"{user} can't use what is picked on {picked}: it comes after {user}, and a node uses only what comes before it. Move {user} below it " +
+              "(Alt+Down), or pick on a solid that comes before it.");
+    }
+
+    /// <summary>What a pick, or the node it is for, says once an edit has taken it out of the model.</summary>
+    public const string Gone = "What was picked is no longer in the model: pick again.";
+
+    // A node as a refusal names it: its name, else what it is and, inside a block, whose: "the Box in parts", never its
+    // place among a block's nodes ("node 3, nodes 1"), which reads as nothing a maker sees.
+    private static string Called(Graph graph, Registry registry, NodeId id)
+    {
+        if (graph.Find(id) is not { } place)
+        {
+            return "a node no longer in the model";
+        }
+
+        if (place.Node.Name is { } name)
+        {
+            return name;
+        }
+
+        var what = OperationOf(graph, registry, place.Node.Operation)?.DisplayName ?? "node";
+        return place.Owners is [.., (var owner, _)] ? $"the {what} in {Called(graph, registry, owner.Id)}" : $"{what} ({Tree.Label(graph, id)})";
     }
 
     /// <summary>
@@ -1629,28 +2179,87 @@ public static class Commands
     {
         var graph = s.Graph;
         var done = new List<Remembering>();
+        // Inside a loop or a function, each instance's case, by node and way, set in one map per selector (C14): a
+        // thousand passes remembered at once build one map, not a thousand.
+        var cases = new Dictionary<SelectorPlace, List<KeyValuePair<string, CaseEntry>>>();
         foreach (var at in places)
         {
             var selector = s.Graph.Find(at.Node) is { } place ? SelectorPlace.In(place.Node).FirstOrDefault(found => found.Path == at.Path).Selector : null;
-            var (selection, from, why) = selector is null ? (null, null, null) : Remembered(s, at);
+            var (selection, way, why) = selector is null ? (null, null, null) : Remembered(s, at);
+            var from = way is null ? null : Ways.Named(s.Graph, way);
             if (selector is not null && why is not null)
             {
                 done.Add(new Remembering(at, selector, null, null) { Why = why, From = from });
                 continue;
             }
 
-            if (selector is not null && selection is SelectionValue { NoRule: false, Now: { } now } && !Equals(now, selector.Expect))
+            if (selector is not null && selection is SelectionValue { NoRule: false, Now: { } now } &&
+                (way is null ? !Equals(now, selector.Expect) : selector.Cases[way] is not { AsMade: false } entry || !Equals(entry.Expect, now)))
             {
-                graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Expect = now }));
-                done.Add(new Remembering(at, selector, selection, now) { From = from });
+                if (way is null)
+                {
+                    graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Expect = now }));
+                }
+                else
+                {
+                    (cases.TryGetValue(at.Written, out var list) ? list : cases[at.Written] = []).Add(new(way, new CaseEntry(now)));
+                }
+
+                done.Add(new Remembering(at with { Way = way }, selector, selection, now) { From = from, WasCase = way is null ? null : selector.Cases[way]?.Expect });
             }
             else
             {
-                done.Add(new Remembering(at, selector, selection, null) { From = from });
+                done.Add(new Remembering(at with { Way = way }, selector, selection, null) { From = from });
             }
         }
 
+        foreach (var (at, entries) in cases)
+        {
+            // Remembering anew replaces what it remembered there (the deliberate act, C14 rule 5): a new map, another memory.
+            graph = graph.Replace(SelectorPlace.With(graph[at.Node], at.Path, remembered => remembered with { Cases = remembered.Cases.WithMany(entries) }));
+        }
+
         return (ReferenceEquals(graph, s.Graph) ? s : Edit(s, graph), done);
+    }
+
+    /// <summary>
+    /// Remember this selection for every instance under a call or a loop (C14): every pass of a loop, every call's body,
+    /// and every call and pass within them, as the graph's own run gave them, in one undo step. What the problems list's
+    /// "Remember all" and Remember on a call's or a loop's own node do, once the maker has looked.
+    /// </summary>
+    public static (AppState State, IReadOnlyList<Remembering> Done) RememberUnder(AppState s, NodeId instance)
+    {
+        var places = ReferenceEquals(s.ResultsOf, s.Graph)
+            ? s.Selections.Keys.Where(k => k.Way is { } way && Ways.Through(way, instance)).OrderBy(k => k.Way, CaseMap.WayOrder.Instance).ToList()
+            : [];
+        return places.Count == 0 ? (s, []) : Remember(s, places);
+    }
+
+    /// <summary>
+    /// What remembering every instance under a call or a loop would do, before it is done (C14, the code review's MUST 1):
+    /// how many instances, and those whose selection changed, each said ("pass 2 of again: Edges: This selector now selects
+    /// 5 edges …"), so a maker who remembers them all knows what is accepted. Where none changed, it can be done at once;
+    /// where any did, it is asked first.
+    /// </summary>
+    public sealed record RememberingAll(int Instances, IReadOnlyList<(string Way, string Said)> Changed)
+    {
+        /// <summary>What the confirmation says: "3 of 12 changed: …".</summary>
+        public string Words(Graph graph) => Changed.Count == 0
+            ? $"Every one of the {Instances} selects what it remembers, or isn't checked yet."
+            : $"{Changed.Count} of {Instances} changed: " + string.Join("; ", Changed.Take(6).Select(c => $"{Ways.Named(graph, c.Way)}: {c.Said}")) +
+              (Changed.Count > 6 ? $"; and {Changed.Count - 6} more" : "") + ". Remembering them all accepts these too.";
+    }
+
+    /// <summary>What <see cref="RememberUnder"/> would do there, said before it is done.</summary>
+    public static RememberingAll RememberingUnder(AppState s, NodeId instance)
+    {
+        var under = ReferenceEquals(s.ResultsOf, s.Graph)
+            ? s.Selections.Where(k => k.Key.Way is { } way && Ways.Through(way, instance)).ToList()
+            : [];
+        var changed = under.Where(k => k.Value.Warnings.Any(w => w.Code == BuiltIn.SelectionChanged && !w.IsCarried))
+            .Select(k => (k.Key.Way!, k.Value.Warnings.First(w => w.Code == BuiltIn.SelectionChanged).Message))
+            .OrderBy(c => c.Item1, CaseMap.WayOrder.Instance).ToList();
+        return new RememberingAll(under.Count, changed);
     }
 
     /// <summary>What remembering a place anew did: the selector there before, what it selected (null where that isn't
@@ -1661,49 +2270,36 @@ public static class Commands
         /// <summary>Why nothing was remembered there, where that isn't plain from the rest.</summary>
         public string? Why { get; init; }
 
-        /// <summary>Where a function's body was previewed with another call: the case what it remembers is from,
-        /// as it is said ("with Ease's defaults"); null anywhere else.</summary>
+        /// <summary>Inside a loop or a function, the instance remembered, in words ("as big calls it", "in pass 3 of
+        /// again"); null outside them.</summary>
         public string? From { get; init; }
+
+        /// <summary>Inside a loop or a function, what that instance remembered before; null where it had nothing, or
+        /// outside them (see <see cref="Was"/>'s expect).</summary>
+        public Expectation? WasCase { get; init; }
     }
 
-    // What remembering a place stores (D6, as changed with the review of F7): what it selects, as the graph's own
-    // evaluation said. A selector in a function's body is remembered from the function's reference case whichever call
-    // is previewed: while another is, what the reference case selected there (SelectionValue.ReferenceCase), with the
-    // case named, so that what is said of it is what was done; where the reference case gave no selection, why not.
-    private static (Value? Selection, string? From, string? Why) Remembered(AppState s, SelectorPlace at)
+    // What remembering a place stores (D6; C14, 3 December 2026): what it selects, as the graph's own evaluation said, for
+    // the instance given, or, given none, the instance shown there (a loop's last pass, the call previewed).
+    private static (Value? Selection, string? Way, string? Why) Remembered(AppState s, SelectorPlace at)
     {
-        var shown = s.SelectionAt(at);
-        // A body previewed while its reference case can't be worked out (D6): said, whether the preview selected or failed.
-        if (shown is SelectionValue { Unreached: { } unreached })
+        if (at.Way is { } given)
         {
-            return (null, null, $"{unreached}, so nothing can be remembered from it.");
+            return (s.SelectionAt(at), given, null);
         }
 
-        if (shown?.Warnings.FirstOrDefault(w => w.Code == Selectors.Unchecked) is { } notChecked)
+        if (Ways.Container(s.Graph, at.Node) is null)
         {
-            return (null, null, notChecked.Message);
+            return (s.SelectionAt(at), null, null);
         }
 
-        if (Tree.FunctionOf(s.Graph, at.Node) is not { } function || Tree.PreviewsReference(s.Graph, function.Id, s.Editing, s.PreviewWith))
-        {
-            return (shown, null, null);
-        }
-
-        var from = Selectors.ReferenceCase(s.Graph, function);
-        from = char.ToLowerInvariant(from[0]) + from[1..];
-        return shown switch
-        {
-            null => (null, from, null),
-            SelectionValue { ReferenceCase: { } reference } => (reference, from, null),
-            _ => (null, from, $"This selector remembers what it selects {from}, which isn't known while this call is shown: preview {function.Name} that way to see it."),
-        };
+        return s.ShownWay(at) is { } way ? (s.SelectionAt(at with { Way = way }), way, null) : (null, null, null);
     }
 
-    /// <summary>Where a function's body is previewed with another call than its reference case (D6): the case
-    /// <i>Remember this selection</i> remembers from, as said beside it ("with Ease's defaults"); null anywhere
-    /// else.</summary>
+    /// <summary>Inside a loop or a function, the instance <i>Remember this selection</i> remembers, as said beside it
+    /// ("as big calls it", "in pass 3 of again"); null outside them.</summary>
     public static string? RememberedFrom(AppState s, NodeId node, string? parameter) =>
-        s.Graph.Find(node) is { } place && Selectors.PlaceOf(place.Node, parameter) is { } at ? Remembered(s, at).From : null;
+        s.Graph.Find(node) is { } place && Selectors.PlaceOf(place.Node, parameter) is { } at && Remembered(s, at).Way is { } way ? Ways.Named(s.Graph, way) : null;
 
     /// <summary>
     /// Why a selector can't be remembered anew just now, as the inspector says it beside the button; null when it can
@@ -1779,24 +2375,30 @@ public static class Commands
         return View(s, v => v with { Peeled = peeled });
     }
 
-    /// <summary>Shows everything again: every face peeled away, and the shapes ghosted round a focused one.</summary>
+    /// <summary>Shows everything again: every face peeled away, every body and reference image hidden, and the shapes
+    /// ghosted round a focused one.</summary>
     public static AppState ShowAll(AppState s) =>
-        s.View.Peeled.Count == 0 && s.View.Focus is null ? s : Unfocus(View(s, v => v with { Peeled = new HashSet<ElementRef>() }));
+        s.View.Peeled.Count == 0 && s.View.Focus is null && s.View.HiddenBodies.Count == 0 && s.View.HiddenPictures.Count == 0
+            ? s
+            : Unfocus(View(s, v => v with { Peeled = new HashSet<ElementRef>(), HiddenBodies = [], HiddenPictures = new HashSet<NodeId>() }));
 
     // ----- Files
 
-    /// <summary>A new, empty graph. Undo doesn't reach back into another document.</summary>
-    public static AppState New() => AppState.Empty with { Document = new object() };
+    /// <summary>A new, empty graph. Undo doesn't reach back into another document. The app's tables
+    /// (<paramref name="library"/>) are kept: they are the app's, not the document's.</summary>
+    public static AppState New(TableLibrary? library = null) => AppState.Empty with { Document = new object(), Library = library ?? TableLibrary.Swarf };
 
     /// <summary>A graph opened, with its nodes expanded as they were when it was last looked at (<see cref="Folding"/>);
-    /// collapsed otherwise.</summary>
-    public static AppState Opened(Graph graph, string fileName, IReadOnlySet<NodeId>? expanded = null) => AppState.Empty with
+    /// collapsed otherwise. The app's tables (<paramref name="library"/>) are kept. **Nothing is selected** (the owner's
+    /// ruling of 7 December 2026, C15): the view shows the last node, as it did with the last node selected, the model's
+    /// end ghosted behind a sketch drawn last; and an export takes the model (C27), where a sketch selected last refused.</summary>
+    public static AppState Opened(Graph graph, string fileName, IReadOnlySet<NodeId>? expanded = null, TableLibrary? library = null) => AppState.Empty with
     {
+        Library = library ?? TableLibrary.Swarf,
         Document = new object(),
         Graph = graph,
         Saved = graph,
         FileName = fileName,
-        Selected = graph.Nodes.Count > 0 ? graph.Nodes[^1].Id : null,
         Expanded = expanded ?? new HashSet<NodeId>(),
     };
 
@@ -1804,22 +2406,47 @@ public static class Commands
 
     // ----- Results, from the store's evaluation
 
-    /// <summary>Results for a graph; ignored if the graph has changed since (a newer evaluation is on its way).</summary>
+    /// <summary>Results for a graph; ignored if the graph has changed since (a newer evaluation is on its way). A choice
+    /// in the view is told what they answer for the shape it picks on (<see cref="Choose.Answer"/>).</summary>
     /// <param name="s">The state.</param>
     /// <param name="graph">The graph the results are of.</param>
     /// <param name="results">Each node's result so far.</param>
     /// <param name="evaluating">Whether more are still to come.</param>
     /// <param name="selections">What each selector gave so far (<see cref="AppState.Selections"/>); null keeps what
     /// there was for this graph.</param>
+    /// <param name="stale">Whether they are still, in part, those of before a change being worked out (<see cref="AppState.Stale"/>).</param>
     public static AppState WithResults(AppState s, Graph graph, IReadOnlyDictionary<NodeId, Value> results, bool evaluating,
-                                       IReadOnlyDictionary<SelectorPlace, Value>? selections = null) =>
+                                       IReadOnlyDictionary<SelectorPlace, Value>? selections = null, bool stale = false,
+                                       IReadOnlyDictionary<string, string>? shown = null, IReadOnlyDictionary<NodeId, int>? passes = null) =>
         ReferenceEquals(graph, s.Graph)
-            ? SketchCommands.KeepingFrame(s with
+            ? Choose.Answer(SketchCommands.KeepingFrame(s with
             {
-                Results = results, ResultsOf = graph, Evaluating = evaluating,
+                // Settled only by an evaluation that finished of this graph, whose results are all its own (not stale).
+                Results = results, ResultsOf = graph, Evaluating = evaluating, Stale = stale, Settled = evaluating || stale ? s.Settled : (graph, results),
                 Selections = selections ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Selections : new Dictionary<SelectorPlace, Value>()),
-            }) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
+                // The instance of each block the maker sees stays what it was until a run says otherwise: a choice's clicks
+                // edit the graph faster than it is worked out, and each must be remembered for the instance seen.
+                ShownInstances = shown is null || shown.Count == 0 ? s.ShownInstances : Overlaid(s.ShownInstances, shown),
+                Passes = passes ?? (ReferenceEquals(s.ResultsOf, graph) ? s.Passes : new Dictionary<NodeId, int>()),
+            })) // sketch mode keeps its plane as the results show it, for while the next ones are worked out
             : s;
+
+    // One map over another: what the newer says, and the rest of the older.
+    private static IReadOnlyDictionary<string, string> Overlaid(IReadOnlyDictionary<string, string> older, IReadOnlyDictionary<string, string> newer)
+    {
+        var merged = new Dictionary<string, string>(older, StringComparer.Ordinal);
+        foreach (var (key, value) in newer)
+        {
+            merged[key] = value;
+        }
+
+        return merged;
+    }
+
+    // The selection through a change of graph: Selecting.Kept, falling back where nothing of it is left as one node's
+    // always did (Keep).
+    private static NodeSelection Kept(Graph graph, NodeSelection selection, string? editing) =>
+        Selecting.Kept(graph, selection, editing, () => Keep(graph, null, editing));
 
     private static NodeId? Keep(Graph graph, NodeId? id, string? editing)
     {
@@ -1840,6 +2467,27 @@ public static class Commands
 /// </summary>
 public sealed record Clip(Node Node, Graph From)
 {
+    /// <summary>Every node copied, in their order (several selected copied at once, side by side in one block): the one
+    /// node, where one was copied. A paste puts them in together, references among them kept among the copies.</summary>
+    public IReadOnlyList<Node> Nodes { get; init; } = [Node];
+
+    /// <summary>Whether it was cut, not copied: pasted, it is the node moved, not a copy of it, so a paste of it into a List
+    /// isn't kept as a copy (C8's "The same part twice in a List") and is warned of where it is the part again.</summary>
+    public bool Cut { get; init; }
+
     /// <summary>A node of a graph, copied; null if it isn't there.</summary>
     public static Clip? Of(Graph graph, NodeId id) => graph.Find(id) is { } place ? new Clip(place.Node, graph) : null;
+
+    /// <summary>Several nodes of a graph, copied together, in the order given (their block's); one copied alone where one
+    /// is given; null if any isn't there.</summary>
+    public static Clip? Of(Graph graph, IReadOnlyList<NodeId> ids)
+    {
+        if (ids.Count == 0 || ids.Any(i => graph.Find(i) is null))
+        {
+            return null;
+        }
+
+        var nodes = ids.Select(i => graph[i]).ToList();
+        return new Clip(nodes[^1], graph) { Nodes = nodes };
+    }
 }

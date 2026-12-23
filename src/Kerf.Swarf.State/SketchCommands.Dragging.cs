@@ -15,31 +15,37 @@ public static partial class SketchCommands
     /// <summary>
     /// What a press at a point grabs, in sketch mode with the select tool: the nearest point within the tolerance (a
     /// line's end, a centre, a point), else the nearest entity's points (a line's two ends; a circle's centre; an
-    /// arc's centre and ends), which move together. Null if there's nothing there.
+    /// arc's centre and ends), which move together. Null if there's nothing there. Where the sketch doesn't solve as it now
+    /// is, nothing can be dragged (Kerf drags from an answer): a press on something is a grab that moves nothing, and
+    /// letting it go having moved says why (<see cref="SketchGrab.Refused"/>), never a press that does nothing and says
+    /// nothing.
     /// </summary>
     public static SketchGrab? Grab(AppState s, Point2D at, double tolerance)
     {
         // Nothing to grab on a plane that isn't known yet: the press couldn't be read on it (Click).
-        if (s.Sketching is not { Tool: SketchTool.Select } m || Frame(s, m.Node) is null || SketchView.Of(s, m.Node) is not { } view ||
-            view.State.StartsWith("Not solved", StringComparison.Ordinal))
+        if (s.Sketching is not { Tool: SketchTool.Select } m || Frame(s, m.Node) is null || SketchView.Of(s, m.Node) is not { } view)
         {
             return null;
         }
 
         var point = Points(view).Where(p => Distance(p.At, at) <= tolerance).OrderBy(p => Distance(p.At, at)).Select(p => p.Reference).FirstOrDefault();
         IReadOnlyList<string> points = point is not null ? [point]
-            : EntityAt(view, at, tolerance) is { } entity ? view.Solution.Entity(entity) switch
-            {
-                SketchLine => [$"{entity}.start", $"{entity}.end"],
-                SketchCircle => [$"{entity}.center"],
-                SketchArc => [$"{entity}.center", $"{entity}.start", $"{entity}.end"],
-                _ => [entity],
-            }
+            // An entity's points, every one, as Kerf names them: a spline's control points, an ellipse's centre and the end
+            // of its major axis (so it moves whole, its minor radius as it was).
+            : EntityAt(view, at, tolerance) is { } entity ? [.. SketchGeometry.Points(view.Solution.Entity(entity)).Select(p => p.Reference)]
             : [];
         return points.Count == 0
             ? null
-            : new SketchGrab(m.Node, view.Drawing, points, [.. points.Select(view.Solution.Position)], at, view.Solution.Sketch, view.Solution);
+            : new SketchGrab(m.Node, view.Drawing, points, [.. points.Select(view.Solution.Position)], at, view.Solution.Sketch, view.Solution)
+            {
+                Refused = view.Failed ? NotDragged : null,
+            };
     }
+
+    /// <summary>What letting go of a drag in a sketch that doesn't solve says: why nothing moved, and what to do.</summary>
+    public const string NotDragged = "Nothing was dragged: the sketch doesn't solve as it now is, and a drag moves the sketch from an answer, which it hasn't got. " +
+                                     "Draw, add or delete something, or type a value: that edit solves it afresh against the model as it now is, and where it then " +
+                                     "solves it can be dragged; or put right what its error says (the line under the sketch).";
 
     /// <summary>
     /// One step of a drag: the grabbed points pulled after the pointer, from the last step's solution (as Kerf's drag is
@@ -48,10 +54,25 @@ public static partial class SketchCommands
     /// </summary>
     public static SketchGrab DragTo(SketchGrab grab, Point2D to)
     {
+        if (grab.Refused is not null)
+        {
+            return grab;
+        }
+
         var (dx, dy) = (to.X - grab.At.X, to.Y - grab.At.Y);
-        var drags = grab.Points.Select((p, i) => new SketchDrag(p, new Point2D(grab.Starts[i].X + dx, grab.Starts[i].Y + dy))).ToList();
-        var solved = grab.Last.Solve(new SketchSolveOptions { Drag = [.. drags] });
-        return solved.TryGetValue(out var solution) ? grab with { Last = solution.Sketch, Solution = solution } : grab;
+        // Each target from where the grab began (its first solution), as a drag's always is. A pattern's copy or an offset's
+        // curve is dragged itself (C20, request 36): it is in the solve, held to what it copies, so what is free moves with it
+        // (its original, or a driven spacing).
+        var drags = grab.Points.Select((p, i) => new SketchDrag(p, new Point2D(grab.Starts[i].X + dx, grab.Starts[i].Y + dy)))
+            .GroupBy(d => d.Point, StringComparer.Ordinal).Select(g => g.First()).ToList();
+        var solved = grab.Last.Solve(new SketchSolveOptions { Drags = [.. drags] });
+        if (!solved.TryGetValue(out var solution))
+        {
+            return grab;
+        }
+
+        // Checked against its patterns' and offsets' rules, an offset built again where the step changed its corners.
+        return SketchDerived.Again(solution, grab.Solution) is { } again ? grab with { Last = again.Sketch, Solution = again } : grab;
     }
 
     /// <summary>
@@ -62,18 +83,40 @@ public static partial class SketchCommands
     /// </summary>
     public static AppState Drop(AppState s, SketchGrab grab, Point2D? at = null, double tolerance = 0, bool snapping = false)
     {
+        if (grab.Refused is { } why)
+        {
+            return s.Sketching is { } m ? Said(s, m, why, problem: true) : s with { Refusal = why };
+        }
+
         if (Unmoved(grab.First, grab.Solution))
         {
             return s;
         }
 
         var join = at is { } point ? DropJoin(s, grab, point, tolerance, snapping) : null;
-        return Edit(s, grab.Node, (sketch, ids) =>
+        string? unjoined = null;
+        var done = Edit(s, grab.Node, (sketch, ids) =>
         {
             var moved = SketchNodes.WithPositions(sketch, grab.Solution, ids);
-            return join is not { Line: { } line } ? moved
-                : SketchNodes.Add(moved, [line], SketchText.Reader(s.Graph, grab.Node), s.Graph.Settings.Length).Sketch ?? moved;
+            if (join is not { Line: { } line })
+            {
+                return moved;
+            }
+
+            var added = SketchNodes.Add(moved, [line], SketchText.Reader(s.Graph, grab.Node), s.Graph.Settings.Length);
+            unjoined = added.Sketch is null ? added.Problem ?? "the sketch wouldn't take it as it is" : null;
+            return added.Sketch ?? moved;
         });
+
+        // A join the sketch won't take (a file's point called origin, two things of one name) is never dropped in silence:
+        // the move is kept, and why it isn't joined is said, as a shape that isn't drawn is (AddHeld).
+        if (unjoined is { } refusal && done.Sketching is { } mode && !ReferenceEquals(done.Graph, s.Graph))
+        {
+            var cause = System.Text.RegularExpressions.Regex.Replace(refusal, @"^Line \d+: ", "").TrimEnd('.');
+            return Said(done, mode, $"Moved, but not joined: {cause}.", problem: true);
+        }
+
+        return done;
     }
 
     /// <summary>What letting a dragged point go at a point would join it to, a mark and a word, as a click shows it; or,
@@ -174,14 +217,12 @@ public static partial class SketchCommands
         const double tolerance = 1e-6;
         static bool Near(Point2D a, Point2D b) => Math.Abs(a.X - b.X) <= tolerance && Math.Abs(a.Y - b.Y) <= tolerance;
         var was = before.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
-        return after.Entities.All(e => was.TryGetValue(e.Id, out var w) && (e, w) switch
-        {
-            (SketchPoint a, SketchPoint b) => Near(a.Position, b.Position),
-            (SketchLine a, SketchLine b) => Near(a.Start, b.Start) && Near(a.End, b.End),
-            (SketchCircle a, SketchCircle b) => Near(a.Center, b.Center) && Math.Abs(a.Radius - b.Radius) <= tolerance,
-            (SketchArc a, SketchArc b) => Near(a.Center, b.Center) && Near(a.Start, b.Start) && Near(a.End, b.End),
-            _ => false,
-        });
+        // Every point of each, as Kerf names them, and its size where it has one of its own.
+        static double? Size(SketchEntity e) => e switch { SketchCircle c => c.Radius, SketchEllipse el => el.MinorRadius, _ => null };
+        return after.Entities.All(e => was.TryGetValue(e.Id, out var w) && e.GetType() == w.GetType() &&
+                                       SketchGeometry.Points(e).Zip(SketchGeometry.Points(w)).All(p => Near(p.First.At, p.Second.At)) &&
+                                       SketchGeometry.Points(e).Count() == SketchGeometry.Points(w).Count() &&
+                                       (Size(e) is not { } r || Math.Abs(r - Size(w)!.Value) <= tolerance));
     }
 
     // ----- Placing a dimension's label by hand: dragged with the select tool, kept in the drawing as "label (dx, dy)".
@@ -270,9 +311,31 @@ public static partial class SketchCommands
                 strokes.AddRange(Outline(Shape(s, m, [.. c, at], snapping, tolerance).Lines));
                 break;
             case SketchTool.ThreePointArc when c.Count == 1:
+            case SketchTool.Ellipse when c.Count == 1:
                 strokes.Add(new(V(c[0].At), V(at.At), SketchMark.Preview));
                 break;
-            case SketchTool.Fillet or SketchTool.Mirror or SketchTool.Trim or SketchTool.Extend:
+            case SketchTool.Ellipse when c.Count == 2 && EllipseOf(c[0].At, c[1].At, at.At) is not null:
+                strokes.AddRange(Outline(Shape(s, m, [.. c, at], snapping, tolerance).Lines));
+                break;
+            case SketchTool.Spline when c.Count > 0:
+            {
+                // The control polygon so far, out to the pointer, and the spline it steers once it has enough points; on the
+                // first point, the spline closed, as the click will close it.
+                var closing = c.Count >= FewestSplinePoints && Distance(c[0].At, pointer) <= tolerance;
+                List<SketchClick> points = closing ? [.. c, at with { Relation = ClosingClick }] : [.. c, at];
+                for (var i = 0; i + 1 < points.Count; i++)
+                {
+                    strokes.Add(new(V(points[i].At), V(closing && i + 2 == points.Count ? c[0].At : points[i + 1].At), SketchMark.Preview));
+                }
+
+                if (points.Count(p => p.Relation != ClosingClick) >= FewestSplinePoints)
+                {
+                    strokes.AddRange(Outline(Shape(s, m, points, snapping, tolerance).Lines.Where(l => l.StartsWith("spline ", StringComparison.Ordinal))));
+                }
+
+                break;
+            }
+            case SketchTool.Fillet or SketchTool.Mirror or SketchTool.Trim or SketchTool.Extend or SketchTool.PatternLine or SketchTool.PatternCircle or SketchTool.Offset:
                 strokes.AddRange(EditPreview(s, m, view, pointer, tolerance));
                 if (m.Tool == SketchTool.Extend && view is not null && ExtendStop(view, pointer, tolerance) is var (stop, words))
                 {

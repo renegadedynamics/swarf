@@ -1,6 +1,7 @@
 using System.Numerics;
 using Kerf.Modeling;
 using Kerf.Swarf.Scene;
+using Kerf.Swarf.Viewer.Drawing;
 using Xunit;
 
 namespace Kerf.Swarf.Viewer.Tests;
@@ -346,7 +347,7 @@ public sealed class SurroundingsTests
         var tool = SceneItem.FromShape("tool", new Box(100, 5, 5));
         _session.Scene = new SceneModel([.. _session.Scene.Items, tool]);
         Assert.NotNull(_session.BedFit.Problem); // shown solid, it's part of the model
-        _session.Ghosts = new Dictionary<string, Vector3> { ["tool"] = Vector3.One };
+        _session.Ghosts = new Dictionary<string, Ghost> { ["tool"] = Vector3.One };
         Assert.Equal(BedFit.Fits, _session.BedFit); // ghosted, it isn't
         _session.Bed = new PrinterBed("tiny", "Tiny", 10, 10, 10);
         Assert.NotNull(_session.BedFit.Problem); // worked out again for the new bed

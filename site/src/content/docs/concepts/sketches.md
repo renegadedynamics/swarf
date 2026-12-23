@@ -40,14 +40,36 @@ Lines and arcs in a sketch that enclose nothing stay in it as **open curves**. A
 (its output says *sketch, 3 open curves*) is a path a [Sweep](/swarf/reference/operations/features/op-sweep/) follows. Open
 curves beside faces are kept too, but warned about, as they're most often a gap in an outline.
 
+A sketch with curves and **no face**, where one looks meant, says why, naming the curves and where: curves that cross
+where neither ends (four lines like a #), ends that nearly meet, or an end lying on another curve without being joined
+to it. Join ends that are apart (drag one onto the other); trim back to a crossing (Trim, T) so the ends meet; or add
+a Regions node, below, to take the areas the curves enclose as they are.
+
+**Curves that cross where they aren't joined**, in a sketch with faces, are warned about too: a sketch's faces are the
+areas its curves enclose between the crossings (where only an open helper line crosses, they're as drawn), so an outline
+dragged through itself becomes those pieces. If that's
+what you want, leave it; else move the curves apart, make a helper line Construction, or trim away the piece you don't
+want. Construction lines may cross anything, and curves that only touch say nothing.
+
 [Regions](/swarf/reference/operations/curves/sketch-regions/) makes a face of every region some sketches' curves
 enclose, crossing or dividing each other, largest first. Curves that enclose nothing are named in a warning.
+
+**Faces from**, under the sketch's More options, chooses which of those areas are its faces. **Every region**, the
+default: each one, so a circle drawn inside a rectangle is a disc, and the rectangle round it a second face with a hole.
+**Every closed path**: a closed curve inside another is a hole, and one inside that a face again, as a laser cutter reads
+an outline. Choose it to draw a plate with its holes in one sketch and extrude it whole. Open lines and construction are
+never faces. Under Every region an open line across a face divides it in two; under Every closed path a face bounded
+by an open line, even one whose ends are held on the outline, is refused, saying which line. Each curve's end must meet exactly one other: where
+three or more meet (a line joined across the middle of a rectangle, two squares sharing a side), which side is inside
+means nothing, so the sketch says where and which curves, and Every region is the choice for it. Every face must be
+bounded by closed paths: an outline left open, even by a thousandth of a millimetre, is said with its gap, never quietly
+left out.
 
 ## A sketch's plane and origin
 
 Every sketch is drawn on a **Plane**: XY unless you choose another, XZ or YZ, a plane moved along its normal
 (`XY + 5 mm`), a work plane, or a flat face of a solid. Pick one flat face of a solid and add a **Sketch** (or choose
-**Sketch on it** beside the pick, offered for one flat face), and the sketch is drawn on that face from the start. On a face, the sketch's origin is
+**Sketch here** beside the pick, offered for one flat face), and the sketch is drawn on that face from the start. On a face, the sketch's origin is
 the model's origin dropped onto the face, and it stands upright on a side face; see
 [planes and axes](/swarf/concepts/planes-and-axes/) for the rule. Extrude a sketch on a face and Swarf joins the result
 to that solid, or cuts it in if you choose Cut (see
@@ -67,11 +89,54 @@ face, a point on that face. Its sizes (`base.width`, a line's length) are the sa
 everything is in its own XY.
 
 **On a face, the sketch is placed from the model's origin.** A sketch on a face has its origin where the model's
-origin drops onto the face, not at a corner or an edge of the face. So a hole drawn "10 mm from the corner" is really
-drawn a distance from that dropped origin, and doesn't stay 10 mm from the corner when the part grows. Holding a
-sketch to the face's edges is planned, and not built yet. Meanwhile, if a hole should keep its place on a face as the
-part changes size, sketch on a [Plane of a face](/swarf/reference/operations/planes-and-axes/plane-of-face/) with its
-**Origin** at the face's **centre**, and draw from there.
+origin drops onto the face, not at a corner or an edge of the face. So a hole held only to that origin, though drawn
+10 mm from the corner, doesn't stay 10 mm from the corner when the part grows. To keep it there, hold it to the part's
+edges, below.
+
+**Model edges.** While you draw, the rest of the model is shown behind the sketch, ghosted, so you can see it through
+what stands in front of the sketch's plane; the sketch is always drawn over it. **Model** in the bar, or **Shift+G**,
+switches it between **Ghosted** and **Hidden**, a setting of its own apart from the rest of the model's outside sketch
+mode (**G** is the Polygon tool here). Choose
+**Model edge** (N) and the model is drawn solid: click one of its edges and it becomes a model edge of the sketch, as
+**edge1**, a line, circle or arc drawn in long dashes in a colour of its own, where the model puts it. Click a face to
+take each edge round its outside (a hole's rim you click on its own). Then draw as usual: a click near a model edge's
+end or middle, or on it, is held there, and a dimension from it is a dimension from the model's edge. When the part
+changes, the model edge moves with the edge and what you held to it moves with it, so a hole dimensioned 10 mm from
+the plate's left and front edges stays 10 mm inside them when the plate grows, shrinks or moves. A model edge isn't
+part of the sketch's faces.
+
+When the part changes, the sketch doesn't jump to where the model edges now are: it follows them there in steps, as
+it follows your pointer when you drag something, so everything held to them comes along the way you'd expect, on the
+side you drew it. If the same change also changes the sketch's own sizes (a parameter that makes the plate longer and
+a rib on it longer with it), the sizes go along with the edges, as one change. If something you measured goes across
+what you measured it from on the way, or a circle you drew inside another is now round it, or part of the sketch turns
+over on the way (a rib held between two edges that come closer than its length now runs the other way, its start past
+its end), the sketch warns, and names what and where it now is. If it can't get there at all (something held where it
+can't be), the sketch has no answer: its error says how far it got and what it was following. Open the sketch and draw,
+add or delete something, or type a value (you can't drag in a sketch with no answer): that solves it afresh against the
+part as it now is, and says so; then look at where things landed, as what you held to a model edge may have landed on
+another side of it. Any change you make there stores the sketch as it then is.
+
+Following can't tell apart two places closer together than a hundredth of a millimetre, and it watches only for what
+it names above. A hole held by its distance from a point has two places it could be, one either side, and so has a
+point held on a circle where it crosses something else; nothing tells which but following itself. If a sketch's two
+places are that close, or a part moves a long way under such a hole, look.
+
+A line's **start** is, when you make it, its end further left on the sketch (the lower end, if it runs straight up the
+sketch); after that, it's the end that keeps the edge running the way it ran when you last drew in the sketch,
+whichever way the part's edge happens to run, so `edge1.start` stays the same end when you add a fillet elsewhere or
+the part moves. An edge can't tell a small turn from a large one the other way, so if the part turns the edge by more
+than 45°, the edge says its ends may have changed places, and that anything held to it or measured from it may now
+be at its other end or on its other side, until you next draw in the sketch. Turned by more than
+135°, nothing can tell at all: a turn of 150° looks like one of 30° the other way, and a half turn like none, so the
+ends are taken the other way round, and only the selector says anything (where it now selects an edge that has
+moved). If you turn a part a long way under a sketch held to the ends of its edges, look at the sketch.
+
+A model edge remembers the edge it is, as every selector does: if a change to the part makes it select another edge,
+it says so once, on the model edge, and the sketch and what you made from it are listed under it. One the sketch can't
+hold is refused, saying why and what would work: an edge that runs straight towards the sketch's plane (seen on it,
+it's only a point), and a circle at an angle to the plane (seen on it, it's an ellipse, which a sketch can't hold yet)
+or edge-on to it. If nothing in the sketch is held to it, that's a warning, and the sketch carries on without it.
 
 ## Sketches with constraints
 
@@ -86,12 +151,18 @@ sketch", with nothing wrong (extrude it and the Extrude says it's empty, and to 
 constraint says it holds, or is red if it can't. Select a node in the graph and it's marked in the view; select
 something in the view and its node is selected in the graph.
 
-Click **Draw in the view** in the inspector. The view looks square at the sketch's plane (straight down, on XY), and
-gives you back the view you had when you click **Finish**. A bar above it has the
-tools: Select (S), Line (L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Arc (A), Three-point arc
-(Shift+A), Tangent arc (T), Point (P), Polygon (G), Slot (O) and Rounded rectangle (U), then the tools that change
-what's drawn, Fillet (E), Mirror (I), Trim (X) and Extend (D), with Construction for helper lines that aren't part of
-the faces, and **Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
+Click **Draw in the view** in the inspector, or double-click the sketch's lines in the view, or its row in the graph
+(away from its name, which double-clicking names). Double-clicked in the view, what you double-clicked is selected to
+work on: a line, or a point near where you clicked. (A double-click on a solid's face, one made from a sketch too,
+turns the view to face it, as it always does.) The view looks square at the sketch's plane (straight down, on XY), and
+gives you back the view you had when you click **Finish**, or press **Esc** until you're out. A bar above it has the
+tools: Select (S), Line (L), Spline (Shift+L), Rectangle (R), Centre rectangle (Shift+R), Circle (C), Ellipse
+(Shift+C), Arc (A), Three-point arc, Tangent arc (Shift+A), Point (P), Polygon (G), Slot and Rounded rectangle
+(U), then the tools that change
+what's drawn, Fillet (Shift+F), Mirror (M), Trim (T) and Extend (X), and Model edge (N) for the model's edges, then
+Pattern in a line (Shift+I), Pattern round a circle and Offset (O), with
+Construction (Q) for helper lines that aren't part of the faces, Model to show or hide the model behind the sketch, and
+**Finish**. [The tools](#the-drawing-and-editing-tools) below says what each does. Every tool is in the
 palette too, as **Sketch: Fillet** and so on. The starters' shapes are drawn where you click, held in shape (a slot's
 arcs tangent, a polygon's sides equal) for you to size and place. Points that aren't construction stay in the sketch
 beside its faces: they're where a [Hole](/swarf/how-to/make-holes-for-screws/) node puts holes, and extruding ignores
@@ -185,6 +256,36 @@ Its ends join what they snap to, as a line's do. (**Arc**, A, is the other way: 
 
 ![A rectangle in sketch mode, a three-point arc from its top left corner to its top right drawn dotted over the top.](../../../assets/generated/screens/sketch-three-point-arc.png)
 
+### Ellipse
+
+Click the centre, then the end of one axis (how far it reaches, and which way), then how far the other reaches: its
+distance from the first axis is the other radius. Whichever reaches further is the **major** axis, so an ellipse's
+**Major radius** is always its larger. Type the major radius after the centre and press **Enter**, then the minor radius;
+each is held by its dimension. Its two axes are drawn as construction lines through its centre, held there, so their four
+ends are the ellipse's quadrant points, to snap to, join to and dimension from; they take away none of its five freedoms
+(where it is, which way it points, its two radii). Select an ellipse for **Major radius** and **Minor radius**, for
+**Horizontal**, **Vertical**, **Parallel** or an **Angle** of its major axis, for **Tangent** to a line, or **Concentric**
+with a circle or an arc. Tangent to a circle, an arc or another ellipse holds only where a point is held on both (an end
+joined, or a point **On** both): Kerf's solver can't otherwise say where they touch, and says so.
+Deleting an ellipse deletes its axes with it, unless something else holds one (a dimension of it), which then stays.
+
+![An ellipse being drawn, its axes dotted as construction lines.](../../../assets/generated/screens/sketch-ellipse.png)
+
+### Spline
+
+Click its control points, one after another; press **Enter**, double-click, or click the last point again to finish,
+with three or more. Click the first point to close it: it closes smoothly, held so by a construction line across the
+join, whose middle it passes through. A spline is a smooth curve **steered** by its control points: it starts at the first
+and ends at the last, leaving and arriving along the first and last legs between them (drawn finely dashed, its control
+polygon), and is drawn towards the points between, which it doesn't pass through. Each control point is a point like
+any other: drag it, join it, hold it with **Fix** or a distance. Select a spline's start or end and the end of a line,
+an arc or another spline for **Tangent**, which holds the way it leaves or arrives along that. It's a cubic (a quadratic
+with three points). A spline that passes through the points you click isn't built: Kerf's splines are steered by their
+control points only. Deleting a spline deletes its closing line with it; deleting the closing line alone leaves it closed
+with a corner where it began.
+
+![A spline being drawn, its control polygon dotted to the pointer.](../../../assets/generated/screens/sketch-spline.png)
+
 ### Centre rectangle
 
 Click the centre, then a corner. The rectangle is held symmetric about a construction point at its centre, so a width
@@ -267,10 +368,60 @@ that, or quietly move what hangs on it: take that away first.
 
 ![A line about to be extended to a wall, the extension dotted.](../../../assets/generated/screens/sketch-extend.png)
 
+### Ellipses and splines with the other tools
+
+**Trim** cuts a line, an arc or a circle where an ellipse or a spline crosses it, joining the new end **On** it, but
+won't take a piece of an ellipse or a spline that something crosses, saying why: what's left of an ellipse would be an
+elliptical arc, which a sketch can't draw yet, and a spline ends at its first and last control points. An ellipse or a
+spline crossed by nothing goes whole. **Extend** carries a line or an arc on to an ellipse or a spline it meets, and
+won't carry a spline on. **Mirror** copies a spline point by point, and an ellipse by its centre and its axis's end, its
+minor radius drawn the same but free (Kerf has no Equal for ellipses), which the bar says. **Fillet** rounds a corner of
+two lines only, and says what else ends there. Extrude, Revolve, Sweep (an open spline is a path), Loft, Offset, Round
+corners and the sketch Booleans take ellipses and splines as they take circles and arcs.
+
+### Pattern in a line, Pattern round a circle and Offset
+
+Select what to copy (a hole, a slot's four curves, a whole profile), choose **Pattern in a line**, **Pattern round a
+circle** or **Offset** on the bar, in the palette or in the menu a right-click on what's selected opens (**Shift+I**
+chooses Pattern in a line, a key you can change on the keys page), then click once; the preview shows what the click will make before
+you make it, and **Esc** leaves nothing behind.
+
+- **Pattern in a line:** click where the first copy goes. How far that is from what you selected is the spacing, and the
+  way to it is the way the copies run (level or upright within 4°). **Count**, how many in all with the original, is in
+  the bar: type it before you click, or press + and −.
+- **Pattern round a circle:** click the point the copies turn about (a point, an end, a centre, or the sketch's origin).
+  They go all the way round, evenly, **Count** in all.
+- **Offset:** click on the side the offset is to go, as far out as it is to go, or type its **Distance** first. Its
+  corners are sharp, the sides carried on until they meet, or rounded about each corner with **Round corners**. Corners
+  that close up are cut where the curves meet. Lines, arcs and a circle can be offset; an ellipse or a spline can't.
+
+Each becomes a node of its own in the sketch, so its **count, spacing, angle and distance stay values**: change them in
+the inspector, type a sum, or take them from a Number or a table, and the copies come and go. The copies are worked out
+from what they copy every time the sketch is solved, so they follow it when you edit or drag it. They're real geometry:
+they cut the plate, make faces to extrude, cross what they cross (which is said), and take part in the sketch's solve,
+each held to what it copies (copy 2 of `hole` is `row[2]/hole`). So you can hold and dimension a copy as any geometry,
+and it works both ways: drag a copy and its original moves with it; dimension a copy from an edge and the original
+moves to suit. To place a row by dimensioning its last copy from the plate's far edge while its first hole is
+dimensioned from the near one, clear **Spacing** in the inspector (or leave `spacing` out of the drawing): the spacing
+is then **driven**, set by the solve as a dimension without a value is, and dragging a copy changes it. A pattern round
+a circle's angle and an offset's distance are values you set: a dimension that would need one of them to change is a
+conflict that names the pattern or the offset, and says which value can't move. A pattern can copy a pattern, which makes a grid. Something held to copy 5 when the count drops to 4
+is an error that says which copies there are. An offset inside past a corner smaller than its distance (a small chamfer,
+a fillet) drops that corner, its neighbours meeting, as a wall thicker than a box's corner radius should; one that would
+collapse altogether or cross itself is refused, saying how far would work. With round corners, a notch smaller than the
+distance is rounded past in the same way. An open chain's offset keeps both its ends: if one end piece would have
+nothing left, it's refused, saying how far would work. Every offset is measured against the whole chain before it's
+shown, and one that would come nearer than its distance anywhere is refused. If the sketch's own dimensions change the
+offset's shape as it solves (a chamfer dimensioned smaller than the offset's distance, so that piece drops out), the
+offset is worked out again from there; if it still can't settle on one shape, that's said, naming the pieces. An arc
+offset inside by more than the radius it solves to would pass its centre, and that's said, naming the copy. A name with `/` or a bracket is refused,
+saying why, whether you type it in the name box or an assistant asks for it, because those name a pattern's copies.
+
 ### What sketch mode hasn't got
 
-A sketch has no ellipses or splines, and sketch mode no offset or pattern tool. To offset a whole sketch's faces, or
-repeat a solid, use the **Offset sketch**, **Pattern in a line** and **Pattern round a circle** nodes.
+Sketch mode has no elliptical arc and no spline through the points you click, and a pattern's sizes aren't shown as
+dimensions in the view (change them in the inspector). To offset a whole sketch's faces, or repeat a solid, use the
+**Offset sketch**, **Pattern in a line** and **Pattern round a circle** nodes.
 
 ## Degrees of freedom: what's free
 

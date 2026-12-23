@@ -1,0 +1,136 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "t3imd5cmaa",
+      "operation": "sketch.drawn",
+      "arguments": {},
+      "blocks": [
+        {
+          "name": "nodes",
+          "nodes": [
+            {
+              "id": "i9rn8zxvke",
+              "name": "a",
+              "operation": "geometry.line",
+              "arguments": {
+                "start": {
+                  "point": [
+                    0,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    20,
+                    0
+                  ]
+                }
+              }
+            },
+            {
+              "id": "t9wzjdkw2i",
+              "name": "r",
+              "operation": "geometry.arc",
+              "arguments": {
+                "center": {
+                  "point": [
+                    20,
+                    10
+                  ]
+                },
+                "start": {
+                  "point": [
+                    20,
+                    0
+                  ]
+                },
+                "end": {
+                  "point": [
+                    30,
+                    10
+                  ]
+                }
+              }
+            },
+            {
+              "id": "srkwgk8ier",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "i9rn8zxvke"
+                }
+              }
+            },
+            {
+              "id": "f5fa3ze9es",
+              "operation": "constraint.fix",
+              "arguments": {
+                "target": {
+                  "node": "t9wzjdkw2i"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "uvy9sdjhsa",
+      "operation": "part.box",
+      "arguments": {
+        "length": {
+          "number": 3,
+          "unit": "mm"
+        },
+        "width": {
+          "number": 1,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "ad9c25he44",
+      "operation": "op.pattern-path",
+      "arguments": {
+        "shape": {
+          "node": "uvy9sdjhsa"
+        },
+        "path": {
+          "node": "t3imd5cmaa"
+        },
+        "spacing-is": {
+          "choice": "between"
+        },
+        "count": {
+          "number": 3
+        },
+        "spacing": {
+          "number": 1,
+          "unit": "mm"
+        }
+      }
+    }
+  ]
+}

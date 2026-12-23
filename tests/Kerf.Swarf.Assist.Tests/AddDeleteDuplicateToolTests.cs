@@ -215,4 +215,28 @@ public sealed class AddDeleteDuplicateToolTests
         w.Apply(Commands.Undo);
         Assert.Equal(["plate", "rounded", "moved"], w.State.Graph.Nodes.Select(n => n.Name));
     }
+
+    [Fact]
+    public async Task On_a_graph_holding_an_id_twice_an_edit_is_refused_as_a_fault_in_swarf()
+    {
+        // No file holds one id twice, but code can build such a graph: the tools refuse plainly, never throw or loop.
+        var box = Node.Create("part.box", 1).WithName("plate");
+        var step = Node.Create("op.move", 1, ("shape", new NodeReference(box.Id))).WithName("moved");
+        var group = Node.Create(Core.Operations.Flow.Group, 1).WithName("parts").WithBlocks(Block.Of("nodes", step with { Name = "copy" }));
+        var w = new FileWorkspace(Graph.Of(group, box, step));
+        var tools = new AssistantTools(w);
+        var before = w.State.Graph;
+        foreach (var call in new Func<Task<string>>[]
+                 {
+                     () => tools.Set("plate", Args(("length", "30 mm")), Token),
+                     () => tools.Move("plate", "up", Token),
+                     () => tools.Delete("plate", Token),
+                 })
+        {
+            var refused = await Assert.ThrowsAsync<AssistException>(call);
+            Assert.Contains("holds two nodes with one id", refused.Message, StringComparison.Ordinal);
+            Assert.Contains("fault in Swarf", refused.Message, StringComparison.Ordinal);
+            Assert.Same(before, w.State.Graph);
+        }
+    }
 }

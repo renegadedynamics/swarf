@@ -20,6 +20,7 @@ namespace Kerf.Swarf.App.Tests;
 /// nodes must still give them. The text form must describe the same sketch: nodes to text to nodes gives the same nodes,
 /// and Kerf's ids from the text are the solve's.
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(25, "Every sketch of the examples and kept files solved several ways: 37 s in all on a quiet machine, 65 s on a loaded one, up to 25 s a case (24 November 2026).")]
 public sealed partial class SketchSolveTests
 {
     private static readonly CancellationToken Token = TestContext.Current.CancellationToken;
@@ -273,7 +274,8 @@ public sealed partial class SketchSolveTests
     [
         ("example bracket", State.Examples.Bracket()), ("example sketched-link", State.Examples.SketchedLink()),
         ("example constrained-link", State.Examples.ConstrainedLink()), ("example hole-plate", State.Examples.HolePlate()),
-        ("example spacer", State.Examples.Spacer()),
+        ("example spacer", State.Examples.Spacer()), ("example gridfinity-bin", State.Examples.GridfinityBin()),
+        ("example insert-mount", State.Examples.InsertMount()),
     ];
 
     private static IEnumerable<(string Name, Graph Graph)> KeptFiles()
@@ -303,7 +305,8 @@ public sealed partial class SketchSolveTests
 
     // ----- Solving one sketch as the evaluator does, given what its dimensions' values came to
 
-    private sealed record Case(string Name, Graph Graph, Node Sketch, IReadOnlyDictionary<NodeId, Value> Given);
+    // References (F11b): each reference's edge where the evaluation put it, as the evaluator gives the solve.
+    private sealed record Case(string Name, Graph Graph, Node Sketch, IReadOnlyDictionary<NodeId, Value> Given, IReadOnlyDictionary<NodeId, Value> References);
 
     private static async Task<List<Case>> Cases()
     {
@@ -314,6 +317,14 @@ public sealed partial class SketchSolveTests
             var k = 0;
             foreach (var sketch in graph.EveryNode().Where(n => n.Operation == Flow.Sketch))
             {
+                // A sketch in a function's body (the Gridfinity bin's Outline) has no one set of values: its dimensions are
+                // sums of the function's inputs, solved anew at each call, whose results the kept files hold. Only the
+                // graph's own sketches have values here to solve them with.
+                if (graph.Find(sketch.Id)?.Function is not null)
+                {
+                    continue;
+                }
+
                 k++;
                 var given = new Dictionary<NodeId, Value>();
                 foreach (var (id, (argument, problem)) in SketchNodes.Values(sketch))
@@ -323,7 +334,9 @@ public sealed partial class SketchSolveTests
                         : Of(results, argument!) ?? throw new Xunit.Sdk.XunitException($"{name}: the value of a dimension in {sketch.Name} wasn't worked out.");
                 }
 
-                cases.Add(new Case($"{name}: {sketch.Name ?? $"sketch {k}"}", graph, sketch, given));
+                var references = SketchNodes.NodesOf(sketch).Where(ModelEdges.Is)
+                    .ToDictionary(n => n.Id, n => results.GetValueOrDefault(n.Id) ?? throw new Xunit.Sdk.XunitException($"{name}: a reference wasn't worked out."));
+                cases.Add(new Case($"{name}: {sketch.Name ?? $"sketch {k}"}", graph, sketch, given, references));
             }
         }
 
@@ -357,7 +370,7 @@ public sealed partial class SketchSolveTests
         }
     }
 
-    private static SketchNodes.Solved FromNodes(Case c) => SketchNodes.Evaluate(c.Sketch, c.Given, id => c.Graph.Find(id)?.Node.Name);
+    private static SketchNodes.Solved FromNodes(Case c) => SketchNodes.Evaluate(c.Sketch, c.Given, id => c.Graph.Find(id)?.Node.Name, c.References);
 
     // ----- The comparison
 
@@ -369,6 +382,43 @@ public sealed partial class SketchSolveTests
     // polygons: held to the origin by coincident, the solver lands their corners a few units in the last place away,
     // so the triangle's area is 519.6152422706632 where it was 519.6152422706633 and a corner at y = -10 is
     // -10.000000000000002. Well within what the kept files are held to, and recorded as it is now.)
+    // (F11b added the kept files with model edges, which the text form can't solve: each recorded from the nodes, its
+    // model edge given as the evaluator gives it (renamed from references before the format froze, and two added: a rim
+    // gone that nothing is held to, and a hole left on the other side of an edge, at (-30, 0) with the edge at x = -20), and checked by hand: the hole 10 mm in from a 60 × 30 plate's left and
+    // front edges at (-20, -5); the ring about the boss's rim at (5, 3); the circle 10 mm from the box's left bottom edge
+    // at x = -10; and each failure by its code.)
+    // (21 November 2026: Kerf's warning that curves enclose nothing, in a drawn sketch, is said in Swarf's words with what
+    // to do; the three cases holding it were given those words by hand, nothing else changed.)
+    // (22 November 2026, ellipses and splines: four kept files added, each checked by hand: the ellipse of radii 20 and 5,
+    // area π · 100; the closed spline, area 260 as an independent integration of its B-spline gives (Kerf.Swarf.Core.Tests);
+    // an ellipse with no axis and a spline of two points, each by its words. The words of "nothing drawn" and of a model
+    // edge that is an ellipse were changed by hand, as sketches now hold ellipses and splines.)
+    // (22 November 2026, patterns and offsets: nine kept files added, recorded from the nodes, each checked by hand: the
+    // plate of 60 × 20 and its five holes, seven faces of a rim and six holes, area 900π; the rectangle and its offset,
+    // 44 × 24 in all; and the six refusals, each by its words.)
+    // (22 November 2026, patterns and mirrors about anything: eleven kept files added, recorded from the nodes, each checked by
+    // hand: a 40 × 20 rectangle, 800 mm²; circles of radius 20 (400π) and 5 (25π); two circles of 10 and 5 (125π); a 20 mm
+    // square about the origin, 400 mm²; and the path of a 20 mm line and a quarter arc of radius 10 about (20, 10), open.)
+    // (25 November 2026, Kerf 0.10.0-offline.4's K4: the two solves that don't converge, "conflicting" and "angles",
+    // recorded again from the nodes, each checked by hand: still not converged, with the same code and Swarf's words; Kerf's
+    // detail no longer names the fewest constraints it suspects can't hold together, which are its warning beside the
+    // error now (sketching.suspected-conflict, in Swarf's words, saying it isn't certain), each of them given the failure
+    // as its error naming those suspected alone (the review: one named only by the warning had named five unmet others);
+    // and "angles" retried from the drawing, as K4's solve does where an angle was drawn far from holding, so more steps
+    // are counted.)
+    // (4 December 2026, a sketch's copies in the solve, Kerf request 36, draft 38: the kept file of a copy held to its own
+    // source moved from problems to forms, as it now solves, recorded again from the nodes and checked by hand: the hole's x
+    // still free (one freedom, the distance to its copy always true, said to repeat); and three kept files added: a row of
+    // five holes of radius 3 dimensioned from both edges of a 100 × 40 plate, its spacing driven, solved to 20 (the plate's
+    // 4000 mm² in six faces); a ring's copy held where the ring's angle would have to move, a conflict naming the ring; and a
+    // circle's offset past its centre as it solves, said naming the copy.)
+    // (5 December 2026, the sample models: the board mount's three sketches, as an example and as a kept file, recorded from
+    // the nodes and checked by hand: four circles of diameter 8 fixed at (±29, ±24.5), four points there, and two at
+    // (±34, 0). The Gridfinity bin's one sketch is in its function's body, solved per call, and not among these.)
+    // (5 December 2026, the samples' first review: the board mount's three sketches held by their spacing, not fixed points, so
+    // a different board is a change to its inputs: each centred on the origin by a construction point and symmetric about
+    // it, level and upright, its spacing an hdistance and a vdistance driven by the inputs. Recorded again from the nodes and
+    // checked by hand: the same circles and points to the last digit, (±29, ±24.5) and (±34, 0), 58, 49 and 68 mm apart.)
     private static string RecordPath() => Path.Combine(FilesRoot(), "..", "Kerf.Swarf.App.Tests", "SketchSolves.recorded.txt");
 
     private static Dictionary<string, string> Recorded() =>
@@ -390,7 +440,7 @@ public sealed partial class SketchSolveTests
             var after = Print(c, FromNodes(c));
             if (!recorded.TryGetValue(c.Name, out var want))
             {
-                differences.Add($"{c.Name}: not recorded");
+                differences.Add($"{c.Name}: not recorded; from the nodes:\n== {c.Name}\n{after}");
             }
             else if (!Close(want, after))
             {
@@ -441,7 +491,7 @@ public sealed partial class SketchSolveTests
                 for (var i = 0; i < drawing.Lines.Count; i++)
                 {
                     var line = drawing.Lines[i];
-                    fromText[Core.Sketching.Drawing.Entities.Contains(line.Kind) ? line.Words[0] : drawing.IdOf(line)] = written.Lines[i];
+                    fromText[Core.Sketching.Drawing.Named(line.Kind) ? line.Words[0] : drawing.IdOf(line)] = written.Lines[i];
                 }
             }
 

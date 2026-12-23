@@ -28,8 +28,26 @@ public sealed class LoudResultsTests
         var turned = Node("op.revolve", ("sketch", Ref(circle)), ("axis", AxisOf("Z")), ("angle", Deg(360)));
         var error = Assert.IsType<ErrorValue>(await Last(circle, turned));
         Assert.Equal(BuiltIn.NoVolume, error.Code);
-        Assert.Equal("Revolve made a solid with no volume.", error.Message);
-        Assert.Contains("on a plane that holds the axis", error.Try, StringComparison.Ordinal);
+        // Said before Kerf is asked, in the inspector's words, with the axes that would work: never a fault that reads
+        // like the maker's mistake.
+        Assert.Equal("The Axis, Z, is square to the sketch's plane (XY), so turning the sketch about it makes no solid.", error.Message);
+        Assert.Equal("Choose another Axis in the inspector: the sketch's vertical, which lies in the sketch's plane, once the sketch is to one side of it.", error.Try);
+    }
+
+    [Theory]
+    // The rounded-rectangle starter whose corners can't fit (the soak, 21 November 2026): 14 × 5 with a 3 mm radius, or
+    // 14 × 10 with 6 mm. What Kerf 0.9.0 reports, by code: a solve that didn't converge, whose places are every
+    // constraint still unmet, not the few that can't hold together, so Swarf can't say which values can't both be true.
+    // A copy drawn otherwise (the tutorial's) is reported as solved with its tangents on the wrong side instead
+    // (sketching.unsatisfied). Asked of Kerf (the soak's report, "Requests for Kerf"): when Kerf says more, this changes.
+    [InlineData(14, 5, 3)]
+    [InlineData(14, 10, 6)]
+    public async Task A_rounded_rectangle_whose_corners_cant_fit_is_the_sketchs_error(double width, double height, double radius)
+    {
+        var sketch = Sketch(Sketching.Starters.RoundedRectangle(width, height, radius));
+        var error = Assert.IsType<ErrorValue>(await Last(sketch));
+        Assert.Equal("sketching.not-converged", error.Code);
+        Assert.Equal("The sketch couldn't be solved from where it's drawn.", error.Message);
     }
 
     [Fact]

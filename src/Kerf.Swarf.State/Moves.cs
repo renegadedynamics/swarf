@@ -35,7 +35,16 @@ public enum MoveMode
 /// and the owners of blocks whose result a move changes. Shown amber while dragging.</param>
 public sealed record MoveOutcome(AppState State, string? Refused, IReadOnlyList<NodeId> Changed)
 {
-    public bool Moved => Refused is null;
+    /// <summary>Whether it moved: not refused, and something did move (a drop where the drag began, or nodes already
+    /// gathered, move nothing, and say so).</summary>
+    public bool Moved => Refused is null && !Unmoved;
+
+    /// <summary>Whether nothing moved, though nothing was refused: <see cref="State"/> is the state given.</summary>
+    public bool Unmoved { get; init; }
+
+    /// <summary>After a gather (<see cref="Moves.Gather"/>): the nodes now side by side, in their order, those held and
+    /// what had to come between them; what a drag then holds.</summary>
+    public IReadOnlyList<NodeId> Gathered { get; init; } = [];
 
     /// <summary>Something to say although it moved: what was carried with it, or a carry that stopped short of where it
     /// was dropped.</summary>
@@ -76,6 +85,11 @@ public static class Moves
     /// run the node is in now.</summary>
     public static MoveOutcome Step(AppState s, NodeId id, int by, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         if (s.Graph.Find(id) is not { } place || by is not (-1 or 1))
         {
             return new MoveOutcome(s, "There's no such node to move.", []);
@@ -107,7 +121,7 @@ public static class Moves
         var (moved, refused, carried) = CarryStep(s.Graph, place, from, last, by, held.Count > 1, mode == MoveMode.Run);
         return moved is null
             ? new MoveOutcome(s, $"{Who(s.Graph, id, held)} {refused}.", [])
-            : Said(Finish(s, moved, id, "there", held), id, held, mode == MoveMode.Run ? carried : []);
+            : Said(Finish(s, moved, id, "there", held), id, held, mode == MoveMode.Run || held.Count > 1 ? carried : [], s.Graph);
     }
 
     /// <summary>
@@ -118,6 +132,11 @@ public static class Moves
     /// </summary>
     public static MoveOutcome To(AppState s, NodeId id, int to, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         if (s.Graph.Find(id) is not { } place)
         {
             return new MoveOutcome(s, "There's no such node to move.", []);
@@ -172,6 +191,13 @@ public static class Moves
                 break;
             }
 
+            // Each step must take it a place nearer: one that doesn't (a fault, as a graph holding its id twice would make
+            // it, Find answering with the copy that didn't move) would step for ever. Refused, saying so.
+            if (next.Find(id) is not { } then || then.Index == now.Index)
+            {
+                return new MoveOutcome(s, $"{Who(s.Graph, id, held)} couldn't be carried there: a step of the move didn't move it. This is a fault in Swarf; please report it. ({Core.Values.FaultCodes.MoveStuck})", []);
+            }
+
             carried.AddRange(with.Where(c => !carried.Contains(c)));
             graph = next;
         }
@@ -183,7 +209,7 @@ public static class Moves
 
         // Said of "it", the node moved: by its place, a note would number it where it stopped, not where the maker
         // took it from (the review of F4).
-        var outcome = Said(Finish(s, graph, id, "there", held), id, held, mode == MoveMode.Run ? carried : []);
+        var outcome = Said(Finish(s, graph, id, "there", held), id, held, mode == MoveMode.Run || held.Count > 1 ? carried : [], s.Graph);
         if (stopped is null || !outcome.Moved)
         {
             return outcome;
@@ -202,6 +228,11 @@ public static class Moves
     /// </summary>
     public static MoveOutcome Dropped(AppState start, NodeId id, Graph preview, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if ((Commands.HeldTwice(start.Graph) ?? Commands.HeldTwice(preview)) is { } twice)
+        {
+            return new MoveOutcome(start, twice, []);
+        }
+
         if (preview.Find(id) is null)
         {
             return new MoveOutcome(start, "There's no such node to move.", []);
@@ -212,8 +243,14 @@ public static class Moves
             return Into(start, id, SlotOf(start.Graph, id, preview), mode);
         }
 
+        // Let go where it began: nothing moved, and that is what is said.
+        if (ReferenceEquals(preview, start.Graph) || Arrangement(preview) == Arrangement(start.Graph))
+        {
+            return new MoveOutcome(start, null, []) { Unmoved = true };
+        }
+
         held = Holding(start.Graph, id, mode, held);
-        return Said(Finish(start, preview, id, "there", held), id, held, mode == MoveMode.Run ? CarriedBetween(start.Graph, preview, held) : []);
+        return Said(Finish(start, preview, id, "there", held), id, held, mode == MoveMode.Run || held.Count > 1 ? CarriedBetween(start.Graph, preview, held) : [], start.Graph);
     }
 
     /// <summary>
@@ -275,6 +312,99 @@ public static class Moves
         return new Slot(owner, block, index);
     }
 
+    /// <summary>
+    /// Several nodes held that aren't side by side, gathered round one of them (D2, "Several selected"): what a drag of a
+    /// scattered selection starts from, so the rest of the drag moves them as one, as it moves a run. Those above the
+    /// node move down to just above it, and those below it up to just below it, in their order; what uses one moving
+    /// down, between it and the node, comes down with it, and what one moving up uses comes up with it, so no reference
+    /// changes and none is left below what it uses. Refused, saying why, where that can't be done.
+    /// </summary>
+    public static MoveOutcome Gather(AppState s, NodeId id, IReadOnlyList<NodeId> held)
+    {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
+        if (s.Graph.Find(id) is not { } place || !held.Contains(id) || held.Any(h => s.Graph.Find(h) is not { } p || !ReferenceEquals(p.Nodes, place.Nodes)))
+        {
+            return new MoveOutcome(s, "Those nodes can't be gathered: they aren't all in one block.", []);
+        }
+
+        if (Span(place, held) is not null)
+        {
+            return new MoveOutcome(s, null, []) { Unmoved = true, Gathered = held }; // side by side already
+        }
+
+        var nodes = place.Nodes;
+        var index = nodes.Select((n, i) => (n.Id, i)).ToDictionary(e => e.Id, e => e.i);
+        var dependencies = new Dependencies(s.Graph);
+        // Which of the block's nodes each uses, a node counted with everything in its blocks (as CarryStep counts it).
+        var positions = new Dictionary<NodeId, int>();
+        for (var v = 0; v < nodes.Count; v++)
+        {
+            foreach (var inner in Subtree(nodes[v]))
+            {
+                positions.TryAdd(inner, v);
+            }
+        }
+
+        var uses = new HashSet<int>[nodes.Count];
+        var usedBy = new List<int>[nodes.Count];
+        for (var u = 0; u < nodes.Count; u++)
+        {
+            usedBy[u] = [];
+        }
+
+        for (var u = 0; u < nodes.Count; u++)
+        {
+            uses[u] = [.. Subtree(nodes[u]).SelectMany(dependencies.Uses).Select(g => positions.TryGetValue(g, out var v) ? v : -1).Where(v => v >= 0 && v != u)];
+            foreach (var v in uses[u])
+            {
+                usedBy[v].Add(u);
+            }
+        }
+
+        var at = index[id];
+        var heldAt = held.Select(h => index[h]).ToHashSet();
+        var moving = new HashSet<int>(heldAt);
+        // Down to the node: between the first above it and it, what uses something moving down moves down too.
+        for (var v = heldAt.Min() + 1; v < at; v++)
+        {
+            if (!moving.Contains(v) && uses[v].Any(u => u < at && moving.Contains(u)))
+            {
+                moving.Add(v);
+            }
+        }
+
+        // Up to it: between it and the last below it, what something moving up uses moves up too.
+        for (var v = heldAt.Max() - 1; v > at; v--)
+        {
+            if (!moving.Contains(v) && usedBy[v].Any(u => u > at && moving.Contains(u)))
+            {
+                moving.Add(v);
+            }
+        }
+
+        var order = Enumerable.Range(0, nodes.Count).Where(v => v < heldAt.Min() || (v < at && !moving.Contains(v)))
+            .Concat(Enumerable.Range(0, nodes.Count).Where(moving.Contains))
+            .Concat(Enumerable.Range(0, nodes.Count).Where(v => v > heldAt.Max() || (v > at && !moving.Contains(v))))
+            .ToList();
+        // What comes between them is carried with them, and held with them from now on: they are side by side with it.
+        var gathered = moving.Order().Select(v => nodes[v].Id).ToList();
+        var carried = moving.Where(v => !heldAt.Contains(v)).Order().Select(v => nodes[v].Id).ToList();
+        if (order.SequenceEqual(Enumerable.Range(0, nodes.Count)))
+        {
+            // Nothing to move: what lies between them has to (it uses one above or is used by one below), so they are as
+            // gathered as they can be, with it.
+            return new MoveOutcome(s, null, []) { Unmoved = true, Gathered = gathered, Carried = carried };
+        }
+
+        var moved = References.Rewrite(s.Graph, s.Graph.Arrange(id, [.. order.Select(v => nodes[v].Id)])).Graph;
+        var outcome = Finish(s, moved, id, "together", held);
+        return outcome.Moved ? outcome with { Carried = carried, Gathered = gathered } : outcome;
+    }
+
     // ----- Into and out of blocks, and to any place
 
     /// <summary>Moves a node into the last block of the node above it, at its end (Alt+Right). References to it, and
@@ -283,6 +413,11 @@ public static class Moves
     /// no path to it, so a node outside using it is refused, saying why; spliced, what uses it is handed its base.</summary>
     public static MoveOutcome In(AppState s, NodeId id, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         // Its run moved, the block is the one above the run's head, not above the node held.
         var head = s.Graph.Find(id) is { } at && mode != MoveMode.Splice && Span(at, Holding(s.Graph, id, mode, held)) is (int first, _) ? first : (int?)null;
         if (s.Graph.Find(id) is not { } place || (head ?? place.Index) == 0 || place.Nodes[(head ?? place.Index) - 1] is not { Blocks.Count: > 0 } owner)
@@ -298,6 +433,11 @@ public static class Moves
     /// again to keep working, as <see cref="In"/>. Carried, what uses it in the block comes out after it.</summary>
     public static MoveOutcome Out(AppState s, NodeId id, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         if (s.Graph.Find(id) is not { Owners.Count: > 0 } place)
         {
             return new MoveOutcome(s, $"{Capital(Called(s.Graph, id))} isn't in a block.", []);
@@ -319,6 +459,11 @@ public static class Moves
     /// </summary>
     public static MoveOutcome Into(AppState s, NodeId id, Slot slot, MoveMode mode, IReadOnlyList<NodeId>? held = null)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         if (s.Graph.Find(id) is not { } place)
         {
             return new MoveOutcome(s, "There's no such node to move.", []);
@@ -420,7 +565,7 @@ public static class Moves
                                       (target == id ? Hint(graph, id, moved) : ""), []);
         }
 
-        return Said(Finish(s, rewritten, id, where, held), id, held, [.. moving.Where(m => !held.Contains(m))]);
+        return Said(Finish(s, rewritten, id, where, held), id, held, [.. moving.Where(m => !held.Contains(m))], s.Graph);
     }
 
     /// <summary>
@@ -428,7 +573,7 @@ public static class Moves
     /// it ("Moved with it: size."); and where its whole run went, how many nodes moved and which, and how to move the node
     /// without its run, as it is or spliced (owner, 20 November 2026: the app says what an edit changed).
     /// </summary>
-    private static MoveOutcome Said(MoveOutcome outcome, NodeId id, IReadOnlyList<NodeId> held, IReadOnlyList<NodeId> carried)
+    private static MoveOutcome Said(MoveOutcome outcome, NodeId id, IReadOnlyList<NodeId> held, IReadOnlyList<NodeId> carried, Graph? before = null)
     {
         var run = held.Count > 1 ? held : [];
         var rest = carried.Where(c => !held.Contains(c)).ToList();
@@ -448,6 +593,15 @@ public static class Moves
         }
 
         var it = Called(now, id);
+        if (before is not null && !IsRun(before, id, held))
+        {
+            // Several selected, moved together (D2, "Several selected"): said as them, with what came along.
+            var together = rest.Count == 0
+                ? $"Moved {run.Count} nodes together: {Names(run)}{numbered}."
+                : $"Moved {run.Count + rest.Count} nodes: the {run.Count} held ({Names(run)}) and, with them, {Names(rest)}{numbered}.";
+            return outcome with { Carried = others, Note = together };
+        }
+
         var note = rest.Count == 0
             ? $"Moved {run.Count} nodes, the whole run {it} is in: {Names(run)}{numbered}."
             : $"Moved {run.Count + rest.Count} nodes: the run {it} is in ({Names(run)}) and, with it, {Names(rest)}{numbered}.";
@@ -462,12 +616,18 @@ public static class Moves
     private static bool CanSplice(Graph graph, NodeId id) =>
         graph.Find(id) is { } place && Chains.BaseOf(graph, Registry, place.Node) is var (_, @base) && Chains.WithBase(graph, Registry, place.Node, @base) is not null;
 
-    /// <summary>What a plain move holds: the run the node is in, moving its run (as picked up, if given and still all
-    /// there), else the node alone.</summary>
+    /// <summary>What a plain move holds: the nodes given, if still all there (the run as picked up; several selected,
+    /// with their runs or, as they are, alone: D2, "Several selected"); else, moving its run, the run the node is in;
+    /// else the node alone. A splice is always of the node alone.</summary>
     private static IReadOnlyList<NodeId> Holding(Graph graph, NodeId id, MoveMode mode, IReadOnlyList<NodeId>? held) =>
-        mode != MoveMode.Run ? [id]
+        mode == MoveMode.Splice ? [id]
         : held is { Count: > 0 } h && h.Contains(id) && h.All(n => graph.Find(n) is not null) ? h
-        : Run(graph, id);
+        : mode == MoveMode.Run ? Run(graph, id)
+        : [id];
+
+    /// <summary>Whether what is held is the run the node is in, as messages name it ("the whole run eased is in"), rather
+    /// than nodes selected together ("the 3 nodes held").</summary>
+    private static bool IsRun(Graph graph, NodeId id, IReadOnlyList<NodeId> held) => held.Count > 1 && Run(graph, id).SequenceEqual(held);
 
     /// <summary>Where the nodes held are in their block, first to last, or null if they aren't side by side there in
     /// that order (as a run picked up stays, being moved as one).</summary>
@@ -499,9 +659,12 @@ public static class Moves
         return (from, from + held.Count - 1);
     }
 
-    /// <summary>The node held, as a refusal names it: with its run, where the run moves.</summary>
+    /// <summary>The node held, as a refusal names it: with its run, where the run moves; the nodes, where several
+    /// selected move together.</summary>
     private static string Who(Graph graph, NodeId id, IReadOnlyList<NodeId> held) =>
-        held.Count > 1 ? $"{Capital(Called(graph, id))} and its run" : Capital(Called(graph, id));
+        held.Count <= 1 ? Capital(Called(graph, id))
+        : IsRun(graph, id, held) ? $"{Capital(Called(graph, id))} and its run"
+        : $"The {held.Count} nodes held ({string.Join(", ", held.Take(5).Select(h => Called(graph, h)))}{(held.Count > 5 ? ", …" : "")})";
 
     /// <summary>Nodes put in a block, or among the top nodes or a function's, just before a node there (or at the end).</summary>
     private static Graph Put(Graph graph, IReadOnlyList<Node> nodes, NodeId? owner, string? block, NodeId? before, string? function)
@@ -706,7 +869,7 @@ public static class Moves
         {
             // A run moving is asked about as the run, how many nodes go and which, as the maker is answering for them all.
             Question = told is null ? null
-                : $"Move {(held is { Count: > 1 } ? $"{held.Count} nodes, the whole run {Called(graph, id)} is in ({string.Join(", ", held.Take(5).Select(h => Called(graph, h)))}{(held.Count > 5 ? ", …" : "")})" : Called(graph, id))}? " +
+                : $"Move {(held is { Count: > 1 } ? $"{held.Count} nodes, {(IsRun(s.Graph, id, held) ? $"the whole run {Called(graph, id)} is in" : "those held")} ({string.Join(", ", held.Take(5).Select(h => Called(graph, h)))}{(held.Count > 5 ? ", …" : "")})" : Called(graph, id))}? " +
                   $"{string.Join("; ", Telling.Will(graph, Registry, told, instead: false))}.",
         };
     }
@@ -787,18 +950,50 @@ public static class Moves
             return (top, end);
         }
 
+        // Which of the block's nodes each uses, a node counted with everything in its blocks: from what each node in a
+        // subtree uses, looked up to the subtree it is in, rather than every pair of subtrees compared (the square of the
+        // block's size).
         var dependencies = new Dependencies(graph);
         var subtrees = nodes.Select(Subtree).ToList();
+        var position = new Dictionary<NodeId, List<int>>();
+        for (var v = 0; v < nodes.Count; v++)
+        {
+            foreach (var inner in subtrees[v])
+            {
+                (position.TryGetValue(inner, out var at) ? at : position[inner] = []).Add(v);
+            }
+        }
+
         var uses = new HashSet<int>[nodes.Count];
+        var usedBy = new List<int>[nodes.Count];
         for (var u = 0; u < nodes.Count; u++)
         {
-            uses[u] = [];
-            for (var v = 0; v < nodes.Count; v++)
+            (uses[u], usedBy[u]) = ([], []);
+        }
+
+        for (var u = 0; u < nodes.Count; u++)
+        {
+            foreach (var f in subtrees[u])
             {
-                if (u != v && Uses(dependencies, subtrees[u], subtrees[v]))
+                foreach (var g in dependencies.Uses(f))
                 {
-                    uses[u].Add(v);
+                    foreach (var v in position.GetValueOrDefault(g) ?? [])
+                    {
+                        if (u != v)
+                        {
+                            uses[u].Add(v);
+                        }
+                    }
                 }
+            }
+        }
+
+        // And the other way, each list in the block's order, as a walk down the block would find them.
+        for (var v = 0; v < nodes.Count; v++)
+        {
+            foreach (var u in uses[v])
+            {
+                usedBy[u].Add(v);
             }
         }
 
@@ -830,7 +1025,7 @@ public static class Moves
         else
         {
             // Down: past the nearest node below that doesn't need them; what needs them between comes too.
-            var needing = Closure(mine, u => Enumerable.Range(0, nodes.Count).Where(v => uses[v].Contains(u)));
+            var needing = Closure(mine, u => usedBy[u]);
             needing.ExceptWith(mine);
             var past = Enumerable.Range(last + 1, nodes.Count - last - 1).FirstOrDefault(u => !needing.Contains(u), -1);
             if (past < 0)
@@ -876,6 +1071,11 @@ public static class Moves
     /// </summary>
     public static MoveOutcome Splice(AppState s, NodeId id, NodeId? owner, string? block, NodeId? before, string where)
     {
+        if (Commands.HeldTwice(s.Graph) is { } twice)
+        {
+            return new MoveOutcome(s, twice, []);
+        }
+
         var graph = s.Graph;
         if (graph.Find(id) is not { } place)
         {
@@ -913,7 +1113,7 @@ public static class Moves
         }
 
         // Out, as a delete would take it: its users handed its base.
-        var plan = Deleting.Plan(graph, Registry, id)!;
+        var plan = Deleting.Plan(graph, Registry, id, moving: true)!;
         var put = Put(plan.After, [held], owner, block, before, place.Function?.Id);
         var (moved, lost) = References.Rewrite(graph, put);
         if (lost.Count > 0)
@@ -1103,12 +1303,13 @@ public static class Moves
             return sketch;
         }
 
+        // What each node can see, asked of one Sight: a list of it made for every node cost the square of a block's size.
+        var sight = new Tree.Sight(graph);
         foreach (var node in Tree.AllNodes(graph))
         {
-            var visible = Tree.Visible(graph, node.Id).Select(v => v.Node.Id).ToHashSet();
             foreach (var target in Named(node.Arguments.Values))
             {
-                if (!visible.Contains(target) && graph.Find(target) is not null)
+                if (!sight.Sees(node.Id, target, owners: true) && graph.Find(target) is not null)
                 {
                     return $"{Called(names, node.Id)} uses {Called(names, target)}, which would be {(Below(graph, node.Id, target) ? "below it" : "out of its sight")}";
                 }
@@ -1154,7 +1355,7 @@ public static class Moves
                     }
 
                     break;
-                case Call or Selector:
+                case Call or Selector or ArgumentList:
                     foreach (var n in Named(Nested.In(a))) // a call's own arguments, a selector's shape
                     {
                         yield return n;
@@ -1174,7 +1375,7 @@ public static class Moves
                 case LoopVariable v:
                     yield return v.Loop;
                     break;
-                case Call or Selector:
+                case Call or Selector or ArgumentList:
                     foreach (var n in Variables(Nested.In(a)))
                     {
                         yield return n;
@@ -1216,6 +1417,75 @@ public static class Moves
     }
 
     /// <summary>
+    /// Several siblings with the whole run each is in (D2, "Several selected": the plain move of a selection takes each
+    /// one's run, as it takes one node's), in their block's order, each once. The block's runs are found once, in one pass
+    /// down it, never once per node.
+    /// </summary>
+    public static IReadOnlyList<NodeId> WithRuns(Graph graph, IReadOnlyList<NodeId> ids)
+    {
+        if (ids.Count == 0 || graph.Find(ids[0]) is not { } place)
+        {
+            return ids;
+        }
+
+        var nodes = place.Nodes;
+        var chosen = ids.ToHashSet();
+        var taken = new List<NodeId>();
+        for (var from = 0; from < nodes.Count;)
+        {
+            var to = from;
+            while (to + 1 < nodes.Count && Joined(graph, nodes, to + 1))
+            {
+                to++;
+            }
+
+            var run = Enumerable.Range(from, to - from + 1).Select(i => nodes[i].Id).ToList();
+            if (run.Any(chosen.Contains))
+            {
+                taken.AddRange(run);
+            }
+
+            from = to + 1;
+        }
+
+        return taken;
+    }
+
+    // Where every node is, as one text: each id, its blocks' nodes inside brackets, and each function's body; a move
+    // changes it, an edit of an input doesn't.
+    private static string Arrangement(Graph graph)
+    {
+        var text = new System.Text.StringBuilder();
+        void Walk(IEnumerable<Node> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                text.Append(node.Id).Append(' ');
+                foreach (var block in node.Blocks)
+                {
+                    text.Append('[').Append(block.Name).Append(':');
+                    Walk(block.Nodes);
+                    text.Append(']');
+                }
+            }
+        }
+
+        Walk(graph.Nodes);
+        foreach (var function in graph.Functions)
+        {
+            text.Append('{').Append(function.Id).Append(':');
+            Walk(function.Body);
+            text.Append('}');
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>Whether nodes are side by side in their block, in the order given, so that they can be moved as one.</summary>
+    public static bool SideBySide(Graph graph, IReadOnlyList<NodeId> held) =>
+        held.Count > 0 && graph.Find(held[0]) is { } place && Span(place, held) is not null;
+
+    /// <summary>
     /// Whether the node at a place in a block works on the node before it (<see cref="Tree.Joined"/>): the one before
     /// it in the block, or, for the block's first node, what the block starts from (<see cref="Tree.Before"/>). Such
     /// nodes make a run, which the list joins by its rail.
@@ -1233,9 +1503,6 @@ public static class Moves
 
         return ids;
     }
-
-    /// <summary>Whether any node in one subtree uses any in another.</summary>
-    private static bool Uses(Dependencies d, HashSet<NodeId> from, HashSet<NodeId> to) => from.Any(f => d.Uses(f).Overlaps(to));
 
     private static HashSet<int> Closure(IEnumerable<int> starts, Func<int, IEnumerable<int>> next)
     {

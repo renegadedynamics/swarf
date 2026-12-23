@@ -14,29 +14,22 @@ public static class PaletteAbsent
 {
     public static readonly IReadOnlyList<PaletteAbsence> Table =
     [
-        new(["thread", "threads", "threaded", "tapped"],
-            "Swarf has no thread operation. You can model a thread by sweeping its profile along a Helix (the guide's " +
-            "“Sweep a pipe or a spring” shows how); for a screw's clearance hole, use Hole.",
-            ["curve.helix", "op.sweep", "op.hole"]),
-        new(["import", "stl import", "step import", "dxf", "svg"],
-            "Swarf can't import STEP, STL, DXF, SVG or other files; every part is made from its nodes. Open… opens " +
-            "Swarf's own graphs. The guide's “Importing” page says what you can do with a file from elsewhere.",
-            ["Open…", "Open the guide"]),
-        new(["spline", "splines", "bezier", "nurbs"],
-            "Swarf's sketches have no splines: lines, arcs and circles only. Loft makes a smooth solid through " +
-            "several sketches.",
-            ["op.loft"]),
-        new(["ellipse", "ellipses", "oval"],
-            "Swarf's sketches have no ellipses: lines, arcs and circles only. A Slot is the nearest shape.",
-            ["Slot"]),
+        new(["wavefront", "obj file"],
+            "Swarf imports STEP, FreeCAD documents, STL, 3MF, SVG and DXF, not OBJ. A mesh saved again as STL or 3MF from the program that made it imports.",
+            [MainView.ImportTitle]),
+        new(["trace a picture", "auto trace", "autotrace", "vectorise", "vectorize"],
+            "Swarf doesn't trace a picture into curves by itself. A reference image lays a picture on a plane, scaled by two points, " +
+            "for you to draw over in a sketch.",
+            [MainView.PictureTitle]),
         new(["assembly", "assemble", "joint", "joints", "mate", "component", "components"],
             "Swarf models parts, not assemblies: there are no joints or mates. A List or a Group holds several parts " +
             "side by side, and the view can explode them apart.",
             ["value.list", "value.group"]),
-        new(["scale", "resize", "stretch"],
-            "Swarf has no scale operation. Change the sizes the part is made from instead: give them names in Number " +
-            "nodes, and everything after them follows.",
-            ["value.number"]),
+        new(["stretch", "squash"],
+            "Swarf's Scale is the same in every direction: it can't stretch a part along one axis, which would turn its " +
+            "round holes oval and no longer round to any selector. Change the sizes the part is made from instead: give " +
+            "them names in Number nodes, and everything after them follows.",
+            ["op.scale", "value.number"]),
         new(["hull", "minkowski"],
             "Swarf has no hull or Minkowski sum. Loft makes a solid through sketches; Offset grows a sketch.",
             ["op.loft", "op.offset"]),
@@ -73,5 +66,5 @@ public static class PaletteAbsent
         || (typed.Length >= 4 && word.StartsWith(typed, StringComparison.Ordinal));
 
     private static bool Contains(string[] typed, string[] words) =>
-        Enumerable.Range(0, typed.Length - words.Length + 1).Any(i => typed.Skip(i).Take(words.Length).SequenceEqual(words));
+        typed.Length >= words.Length && Enumerable.Range(0, typed.Length - words.Length + 1).Any(i => typed.Skip(i).Take(words.Length).SequenceEqual(words));
 }

@@ -70,7 +70,7 @@ public sealed class SelectorTests
     }
 
     private static string File(string nodes) =>
-        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, {{nodes}} ] }""";
+        $$"""{ "format": "swarf", "version": 4, "draft": {{GraphFile.Draft}}, {{FileSettings.Json}} "nodes": [ { "id": "a", "operation": "part.box", "arguments": {} }, {{nodes}} ] }""";
 
     private static string Fillet(string edges) => $$"""{ "id": "b", "operation": "op.fillet", "arguments": { "edges": {{edges}} } }""";
 
@@ -475,7 +475,7 @@ public sealed class SelectorTests
     [Fact]
     public void Steps_and_selectors_are_equal_by_value()
     {
-        Assert.Equal(new TypeStep(GeomType.Line), new TypeStep(GeomType.Line));
+        Assert.Equal(new TypeStep(GeometryKind.Line), new TypeStep(GeometryKind.Line));
         Assert.Equal(new ParallelStep(SelectorStep.Axis("Z")), new ParallelStep(SelectorStep.Axis("Z")));
         Assert.NotEqual(new ParallelStep(SelectorStep.Axis("Z")), new ParallelStep(SelectorStep.Axis("X")));
         Assert.Equal(GroupStep.AlongAxis(SelectorStep.Axis("Z"), -1), GroupStep.AlongAxis(SelectorStep.Axis("Z"), -1));
@@ -498,20 +498,20 @@ public sealed class SelectorTests
     [Fact]
     public void Kerfs_suggested_steps_become_Swarfs_own_and_one_Swarf_cant_write_is_passed_over()
     {
-        var kerf = new Kerf.Modeling.Selector.Step[]
+        var kerf = new Kerf.Modeling.Selector.Stage[]
         {
-            new Kerf.Modeling.Selector.OfGeomType(GeomType.Line), new Kerf.Modeling.Selector.ParallelTo(Axis.Z),
-            new Kerf.Modeling.Selector.GroupByAxis(Axis.X, -1), new Kerf.Modeling.Selector.GroupByKey(ShapeKey.Length, 1),
+            new Kerf.Modeling.Selector.OfGeometryKind(GeometryKind.Line), new Kerf.Modeling.Selector.ParallelTo(Axis3D.ZAxis),
+            new Kerf.Modeling.Selector.GroupByAxis(Axis3D.XAxis, -1), new Kerf.Modeling.Selector.GroupByKey(ShapeKey.Length, 1),
         };
         Assert.Equal(SelectorSteps.Parse(".Where(GeomType.Line).ParallelTo(Axis.Z).GroupBy(Axis.X).Last().GroupBy(ShapeKey.Length)[1]"), SelectorSteps.From(kerf));
         // An axis that isn't X, Y or Z through the origin has no key to be stored by.
-        Assert.Null(SelectorSteps.From([new Kerf.Modeling.Selector.ParallelTo(new Axis(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)))]));
+        Assert.Null(SelectorSteps.From([new Kerf.Modeling.Selector.ParallelTo(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(1, 1, 0)))]));
     }
 
     [Fact]
     public void The_keys_of_types_and_measures_are_lower_case_and_read_back()
     {
-        foreach (var type in Enum.GetValues<GeomType>())
+        foreach (var type in Enum.GetValues<GeometryKind>())
         {
             Assert.Equal(type, SelectorKeys.Type(SelectorKeys.Of(type)));
             Assert.Equal(SelectorKeys.Of(type), SelectorKeys.Of(type).ToLowerInvariant());
@@ -539,12 +539,13 @@ public sealed class SelectorTests
         var chamfer = Node("op.chamfer", ("edges", Select("select.edges", Ref(draft), ".GroupBy(Axis.Z).First()")), ("length", Mm(0.5))).Named("eased");
         var code = CSharpExport.Export(Linked(box, inline, top, shell, sides, draft, chamfer));
 
-        Assert.Contains("Part rounded = Fillet(plate, plate.Edges().ParallelTo(Axis.Z), 2.0).Value;", code);
-        Assert.Contains("ShapeList<Face> top = rounded.Faces().GroupBy(Axis.Z).Last();", code);
-        Assert.Contains("Part hollow = Offset(rounded, -1.0, new OffsetOptions { Openings = [.. top] }).Value;", code);
-        Assert.Contains("ShapeList<Face> sides = hollow.Faces().Where((_, i) => i is 1 or 2).ToShapeList();", code);
-        Assert.Contains("Part drafted = Draft(hollow, sides, Plane.XY, 2.0).Value;", code);
-        Assert.Contains("Part eased = Chamfer(drafted, drafted.Edges().GroupBy(Axis.Z).First(), 0.5).Value;", code);
+        // Each selection here remembers nothing, so it warns as it runs, as Swarf does (C9): Kerf's call, as before, inside that.
+        Assert.Contains("Part rounded = Warned.Kept(Fillet(plate, Instance.NothingRemembered(plate.Edges().ParallelTo(Axis3D.ZAxis), \"edges\"), 2.0)).Value;", code);
+        Assert.Contains("ShapeList<Face> top = Instance.NothingRemembered(rounded.Faces().GroupBy(Axis3D.ZAxis).Last(), \"faces\");", code);
+        Assert.Contains("Part hollow = Warned.Kept(Offset(rounded, -1.0, new ModelOffsetOptions { Openings = [.. top] })).Value;", code);
+        Assert.Contains("ShapeList<Face> sides = Instance.NothingRemembered(hollow.Faces().Where((_, i) => i is 1 or 2).ToShapeList(), \"faces\");", code);
+        Assert.Contains("Part drafted = Checks.Draft(hollow, sides, Frame3D.XY, 2.0);", code);
+        Assert.Contains("Part eased = Warned.Kept(Chamfer(drafted, Instance.NothingRemembered(drafted.Edges().GroupBy(Axis3D.ZAxis).First(), \"edges\"), 0.5)).Value;", code);
         Assert.DoesNotContain("Items", code, StringComparison.Ordinal); // nothing needed carrying
     }
 
@@ -654,13 +655,14 @@ public sealed class SelectorTests
     {
         var code = CSharpExport.Export(Carrying("into a function"));
         Assert.Contains("public static Part Round((ModelShape Of, ShapeList<Edge> Items) edges, double radius)", code);
-        Assert.Contains("Fillet((Part)edges.Of, edges.Items, radius).Value", code);
-        Assert.Contains("Round(((ModelShape)plate, plate.Edges().GroupBy(Axis.Z).Last()), 2.0)", code);
+        Assert.Contains("Warned.Kept(Fillet((Part)edges.Of, edges.Items, Checks.Number(radius, \"Radius\", moreThan: 0, unit: \" mm\"))).Value", code);
+        Assert.Contains("Round(((ModelShape)plate, Instance.NothingRemembered(plate.Edges().GroupBy(Axis3D.ZAxis).Last(), \"edges\")), 2.0)", code);
 
         var returned = CSharpExport.Export(Carrying("out of a function"));
         Assert.Contains("public static (ModelShape Of, ShapeList<Edge> Items) Tops(Part shape)", returned);
-        Assert.Contains("(ModelShape Of, ShapeList<Edge> Items) chosen = Tops(plate);", returned);
-        Assert.Contains("Fillet((Part)chosen.Of, chosen.Items, 2.0).Value", returned);
+        // Tops' body selects, so its call runs as its own instance (C14), where that selection is checked.
+        Assert.Matches(@"\(ModelShape Of, ShapeList<Edge> Items\) chosen = Instance\.Call\(""\w+"", ""chosen"", \(\) => Tops\(plate\)\);", returned);
+        Assert.Contains("Warned.Kept(Fillet((Part)chosen.Of, chosen.Items, 2.0)).Value", returned);
     }
 
     [Fact]

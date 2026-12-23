@@ -1,0 +1,143 @@
+{
+  "format": "swarf",
+  "version": 4,
+  "draft": 39,
+  "settings": {
+    "units": {
+      "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
+    }
+  },
+  "tables": {
+    "threads": {
+      "M8": {
+        "major": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "pitch": {
+          "number": 1.25,
+          "unit": "mm"
+        },
+        "source": "ISO 261 coarse pitch; ISO 68-1 basic profile"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "6vbp4y8c7i",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 16,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 5,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "xujxkp26dg",
+      "operation": "part.cylinder",
+      "arguments": {
+        "diameter": {
+          "number": 8,
+          "unit": "mm"
+        },
+        "height": {
+          "number": 16,
+          "unit": "mm"
+        }
+      }
+    },
+    {
+      "id": "n5syxhcwf8",
+      "operation": "op.move",
+      "arguments": {
+        "shape": {
+          "node": "xujxkp26dg"
+        },
+        "by": {
+          "call": "value.vector",
+          "arguments": {
+            "x": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "y": {
+              "number": 0,
+              "unit": "mm"
+            },
+            "z": {
+              "number": 5,
+              "unit": "mm"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "5pnwmhu99i",
+      "operation": "op.join",
+      "arguments": {
+        "target": {
+          "node": "6vbp4y8c7i"
+        },
+        "tool": {
+          "node": "n5syxhcwf8"
+        }
+      }
+    },
+    {
+      "id": "zp9eqwcv29",
+      "operation": "op.thread",
+      "arguments": {
+        "face": {
+          "select": "faces",
+          "of": {
+            "node": "5pnwmhu99i"
+          },
+          "steps": [
+            {
+              "step": "type",
+              "is": "cylinder"
+            },
+            {
+              "step": "group",
+              "along": {
+                "axis": "Z"
+              },
+              "take": {
+                "number": -1
+              }
+            }
+          ],
+          "expect": {
+            "count": 1,
+            "types": [
+              "cylinder"
+            ],
+            "shape": {"centre": [0, 0, 10.5], "size": [16, 16, 21], "mean": [6, 0, 7.75]},
+            "elements": [
+              {"type": "cylinder", "at": [4, 0, 13], "size": [8, 8, 16], "measure": 402.1239, "facing": [[1, 0, 0]]}
+            ]
+          }
+        },
+        "thread": {
+          "choice": "M8"
+        }
+      }
+    }
+  ]
+}

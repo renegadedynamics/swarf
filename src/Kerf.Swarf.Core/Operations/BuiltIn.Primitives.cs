@@ -1,6 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Values;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Core.Operations;
 
@@ -34,10 +35,10 @@ public static partial class BuiltIn
 
     // Kerf's alignment: centred on every axis, or centred across and standing on the least Z.
     private static Alignment AlignmentOf(bool centred) =>
-        centred ? new Alignment(Align.Center, Align.Center, Align.Center) : new Alignment(Align.Center, Align.Center, Align.Min);
+        centred ? new Alignment(Align.Center, Align.Center, Align.Center) : new Alignment(Align.Center, Align.Center, Align.Minimum);
 
     private static string AlignmentOf(ExportInputs e) =>
-        Centred(e) ? "new Alignment(Align.Center, Align.Center, Align.Center)" : "new Alignment(Align.Center, Align.Center, Align.Min)";
+        Centred(e) ? "new Alignment(Align.Center, Align.Center, Align.Center)" : "new Alignment(Align.Center, Align.Center, Align.Minimum)";
 
     private static Operation Box() => new()
     {
@@ -45,9 +46,9 @@ public static partial class BuiltIn
         Documentation = "A box, standing on the XY plane and centred over the origin, or centred on it.",
         Parameters =
         [
-            Length("length", "Length", 10) with { Documentation = "The size along X." },
-            Length("width", "Width", 10) with { Documentation = "The size along Y." },
-            Length("height", "Height", 10) with { Documentation = "The size along Z." },
+            Length("length", "Length", 10) with { Documentation = "The size along X.", Grips = i => GripsOf.BoxSize(i, "length") },
+            Length("width", "Width", 10) with { Documentation = "The size along Y.", Grips = i => GripsOf.BoxSize(i, "width") },
+            Length("height", "Height", 10) with { Documentation = "The size along Z.", Grips = i => GripsOf.BoxSize(i, "height") },
             AlignInput(),
         ],
         Output = ValueKind.Part,
@@ -165,10 +166,10 @@ public static partial class BuiltIn
         Chain = Chain.None,
         Evaluate = i => i.Number("top") > i.Number("length")
             ? new ErrorValue("swarf.wrong-argument", "The top can't be longer than the length.")
-            : new PartValue(new Kerf.Modeling.Wedge(i.Number("length"), i.Number("height"), i.Number("width"), 0, 0, i.Number("top"), i.Number("width"),
-                new Rotation(90, 0, 0), Centred(i) ? AlignmentOf(true) : new Alignment(Align.Center, Align.Min, Align.Center))),
-        Export = e => $"new Wedge({e["length"]}, {e["height"]}, {e["width"]}, 0, 0, {e["top"]}, {e["width"]}, new Rotation(90, 0, 0), " +
-                      $"{(Centred(e) ? AlignmentOf(e) : "new Alignment(Align.Center, Align.Min, Align.Center)")})",
+            : new PartValue(new Kerf.Modeling.Wedge(i.Number("length"), i.Number("height"), i.Number("width"), (0, 0), (i.Number("top"), i.Number("width")),
+                Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)), Centred(i) ? AlignmentOf(true) : new Alignment(Align.Center, Align.Minimum, Align.Center))),
+        Export = e => $"new Wedge({e["length"]}, {e["height"]}, {e["width"]}, (0, 0), ({e["top"]}, {e["width"]}), Placement.Rotation(Angle.FromDegrees(90), Angle.FromDegrees(0), Angle.FromDegrees(0)), " +
+                      $"{(Centred(e) ? AlignmentOf(e) : "new Alignment(Align.Center, Align.Minimum, Align.Center)")})",
     };
 
     /// <summary>Half a C# expression, readably: the radius Kerf takes, from a diameter.</summary>

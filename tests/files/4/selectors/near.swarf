@@ -1,10 +1,20 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 11,
+  "draft": 39,
   "settings": {
     "units": {
       "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
     }
   },
   "nodes": [
@@ -50,7 +60,7 @@
                     "unit": "mm"
                   },
                   "z": {
-                    "number": 5,
+                    "number": 8,
                     "unit": "mm"
                   }
                 }
@@ -60,7 +70,16 @@
               }
             }
           ],
-          "expect": "unset"
+          "expect": {
+            "count": 1,
+            "types": [
+              "line"
+            ],
+            "shape": {"centre": [0, 0, 5], "size": [30, 20, 10], "mean": [0, 0, 5]},
+            "elements": [
+              {"type": "line", "at": [15, 0, 10], "size": [0, 20, 0], "measure": 20, "facing": [[0, 0, 1], [1, 0, 0]]}
+            ]
+          }
         },
         "radius": {
           "number": 2,

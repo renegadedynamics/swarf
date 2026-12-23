@@ -1,11 +1,13 @@
 using Kerf;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
 using Kerf.Swarf.Core.Values;
 using Xunit;
+using Dimension = Kerf.Swarf.Core.Values.Dimension;
 using static Kerf.Swarf.Core.Tests.S;
 
 namespace Kerf.Swarf.Core.Tests;
@@ -32,7 +34,30 @@ public sealed class OperationTests
         {
             foreach (var p in op.Parameters.Where(p => p.Kind == ValueKind.Choice))
             {
-                Assert.True(p.Choices is { Count: > 0 }, $"{op.Id}'s {p.Name} has no choices");
+                // A Choice node's options are its own (D15), said in its value; a screw size's are the rows of the
+                // document's table and Custom (D18), and its default is a row of Swarf's.
+                if (op.Id == "value.choice")
+                {
+                    Assert.Null(p.Choices);
+                    Assert.Null(Kerf.Swarf.Core.Operations.BuiltIn.ChoiceProblem((ChoiceValue)p.Default!));
+                    continue;
+                }
+
+                Assert.True(p.Choices is { Count: > 0 } || p.Table is not null, $"{op.Id}'s {p.Name} has no choices");
+                if (p.Default is null)
+                {
+                    // Only a choice that may be left out, saying what that means (an STL's Unit: not given, millimetres,
+                    // warned), has no default.
+                    Assert.True(p.Optional && p.NotGiven is not null, $"{op.Id}'s {p.Name} has no default, and isn't optional with what not given means");
+                    continue;
+                }
+
+                if (p.Table is { } table)
+                {
+                    Assert.NotNull(Kerf.Swarf.Core.Graphs.TableLibrary.Swarf.Row(table, ((ChoiceValue)p.Default!).Choice));
+                    continue;
+                }
+
                 Assert.NotNull(p.Option(((ChoiceValue)p.Default!).Choice));
             }
         }
@@ -109,13 +134,13 @@ public sealed class OperationTests
     {
         var box = Box(30, 20, 10);
         var moved = PartOf(await Last(box, Node("op.move", ("shape", Up), ("by", Vector(10, 0, 5)))));
-        Assert.Equal(-5, moved.Shape.Bounds().Min.X, 6);
-        Assert.Equal(0, moved.Shape.Bounds().Min.Z, 6);
+        Assert.Equal(-5, moved.Shape.Bounds().Value.Minimum.X, 6);
+        Assert.Equal(0, moved.Shape.Bounds().Value.Minimum.Z, 6);
 
         var rotated = PartOf(await Last(box, Node("op.rotate", ("shape", Up), ("axis", AxisOf("Z")), ("angle", Deg(90)))));
-        var b = rotated.Shape.Bounds();
-        Assert.Equal(20, b.Max.X - b.Min.X, 6);
-        Assert.Equal(30, b.Max.Y - b.Min.Y, 6);
+        var b = rotated.Shape.Bounds().Value;
+        Assert.Equal(20, b.Maximum.X - b.Minimum.X, 6);
+        Assert.Equal(30, b.Maximum.Y - b.Minimum.Y, 6);
     }
 
     [Fact]
@@ -166,7 +191,7 @@ public sealed class OperationTests
     {
         var box = Box(30, 20, 10);
         Part kBox = new Box(30, 20, 10);
-        var top = kBox.Edges().GroupBy(Axis.Z).Last();
+        var top = kBox.Edges().GroupBy(Axis3D.ZAxis).Last();
 
         var fillet = PartOf(await Last(box, Node("op.fillet", ("edges", TopOf("select.edges", Up)), ("radius", Mm(2)))));
         var chamfer = PartOf(await Last(box, Node("op.chamfer", ("edges", TopOf("select.edges", Up)), ("length", Mm(2)))));
@@ -183,7 +208,7 @@ public sealed class OperationTests
         var top = Node("select.faces", ("select", Select("select.faces", Up, ".GroupBy(Axis.Z).Last()")));
         var extrusion = PartOf(await Last(box, top, Node("op.extrude", ("profile", Up), ("distance", Mm(5)))));
         Assert.Equal(30 * 20 * 5, extrusion.Volume, 6);
-        Assert.Equal(5, extrusion.Shape.Bounds().Min.Z, 6);
+        Assert.Equal(5, extrusion.Shape.Bounds().Value.Minimum.Z, 6);
     }
 
     [Theory]

@@ -2,6 +2,7 @@ using System.Numerics;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Xunit;
+using Kerf.Topology;
 
 namespace Kerf.Swarf.Scene.Tests;
 
@@ -10,7 +11,7 @@ namespace Kerf.Swarf.Scene.Tests;
 public sealed class ExplodingTests
 {
     private static SceneItem Cube(string id, double x, double y = 0, double z = 0, double size = 10) =>
-        SceneItem.FromShape(id, new Location(new Point3D(x, y, z)) * new Box(size, size, size));
+        SceneItem.FromShape(id, Placement.At(new Point3D(x, y, z)) * new Box(size, size, size));
 
     [Fact]
     public void Bodies_move_straight_out_from_the_middle_by_the_largest_bodys_size_at_one()

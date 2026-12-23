@@ -153,7 +153,7 @@ public sealed class ProblemsTests
         var after = Named(w, "after").Id;
         Assert.Equal(Named(w, "call").Id, Problems.RootOf(w.State, after));
         var list = Problems.Of(w.State);
-        var call = Assert.Single(list.Items, p => p.Node == Named(w, "call").Id);
+        var call = Assert.Single(list.Items, p => p.Node == Named(w, "call").Id && p.Kind == ProblemKind.Error);
         Assert.Equal([after], call.Waiting);
         Assert.All(list.Items, p => Assert.False(p.Orphan));
     }
@@ -179,6 +179,7 @@ public sealed class ProblemsTests
         var lines = check.Split('\n');
         Assert.Equal(list.Errors, lines.Count(l => l.StartsWith("ERROR at", StringComparison.Ordinal)));
         Assert.Equal(list.Warnings, lines.Count(l => l.StartsWith("WARNING at", StringComparison.Ordinal)));
+        Assert.Equal(list.Notes, lines.Count(l => l.StartsWith("NOTE at", StringComparison.Ordinal)));
         Assert.Contains(list.Errors == 0 && list.Warnings == 0 ? "No errors or warnings." : $"{list.Errors} error{(list.Errors == 1 ? "" : "s")}, " +
                         $"{list.Warnings} warning{(list.Warnings == 1 ? "" : "s")}.", check, StringComparison.Ordinal);
         return check;

@@ -8,11 +8,14 @@ import type { SwarfApi } from '../../extension';
 // An empty scene, as Kerf.Swarf.Show writes one: "SWSC", format 1, no bodies.
 const empty = new Uint8Array([0x53, 0x57, 0x53, 0x43, 1, 0, 0, 0, 0, 0]);
 
+// What a program says it uses: the extension's own version, as it takes a scene from the same one alone.
+const version = (): string => vscode.extensions.getExtension('renegadedynamics.swarf')!.packageJSON.version;
+
 function post(address: string, body: Uint8Array): Promise<number> {
   const url = new URL(address);
   return new Promise((resolve, reject) => {
     const r = request({ host: url.hostname, port: url.port, path: url.pathname, method: 'POST',
-                        headers: { 'Content-Type': 'application/x-swarf-scene', 'X-Swarf-Show': '0.2.0' } }, response => {
+                        headers: { 'Content-Type': 'application/x-swarf-scene', 'X-Swarf-Show': version() } }, response => {
       response.resume();
       response.on('end', () => resolve(response.statusCode ?? 0));
     });

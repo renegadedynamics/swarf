@@ -1,10 +1,20 @@
 {
   "format": "swarf",
   "version": 4,
-  "draft": 11,
+  "draft": 39,
   "settings": {
     "units": {
       "length": "mm"
+    },
+    "export": {
+      "tolerance": {
+        "number": 0.01,
+        "unit": "mm"
+      },
+      "angle": {
+        "number": 15,
+        "unit": "deg"
+      }
     }
   },
   "nodes": [
@@ -51,27 +61,29 @@
                     "node": "a9dkqejw6u"
                   },
                   "steps": [],
-                  "expect": {
-                    "count": 12,
-                    "types": [
-                      "line"
-                    ],
-                    "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
-                    "elements": [
-                      {"type": "line", "at": [-20, -15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, -1, 0]]},
-                      {"type": "line", "at": [-20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, 1]]},
-                      {"type": "line", "at": [-20, 15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, 1, 0]]},
-                      {"type": "line", "at": [-20, 0, 0], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, -1]]},
-                      {"type": "line", "at": [20, -15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[0, -1, 0], [1, 0, 0]]},
-                      {"type": "line", "at": [20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[0, 0, 1], [1, 0, 0]]},
-                      {"type": "line", "at": [20, 15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[0, 1, 0], [1, 0, 0]]},
-                      {"type": "line", "at": [20, 0, 0], "size": [0, 30, 0], "measure": 30, "facing": [[0, 0, -1], [1, 0, 0]]},
-                      {"type": "line", "at": [0, -15, 0], "size": [40, 0, 0], "measure": 40, "facing": [[0, -1, 0], [0, 0, -1]]},
-                      {"type": "line", "at": [0, -15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, -1, 0], [0, 0, 1]]},
-                      {"type": "line", "at": [0, 15, 0], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, -1], [0, 1, 0]]},
-                      {"type": "line", "at": [0, 15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
-                    ],
-                    "pass": 0
+                  "expect": "unset",
+                  "cases": {
+                    "a9dkqejw6u#0": {
+                      "count": 12,
+                      "types": [
+                        "line"
+                      ],
+                      "shape": {"centre": [0, 0, 10], "size": [40, 30, 20], "mean": [0, 0, 10]},
+                      "elements": [
+                        {"type": "line", "at": [-20, -15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, -1, 0]]},
+                        {"type": "line", "at": [-20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, 1]]},
+                        {"type": "line", "at": [-20, 15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[-1, 0, 0], [0, 1, 0]]},
+                        {"type": "line", "at": [-20, 0, 0], "size": [0, 30, 0], "measure": 30, "facing": [[-1, 0, 0], [0, 0, -1]]},
+                        {"type": "line", "at": [20, -15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[0, -1, 0], [1, 0, 0]]},
+                        {"type": "line", "at": [20, 0, 20], "size": [0, 30, 0], "measure": 30, "facing": [[0, 0, 1], [1, 0, 0]]},
+                        {"type": "line", "at": [20, 15, 10], "size": [0, 0, 20], "measure": 20, "facing": [[0, 1, 0], [1, 0, 0]]},
+                        {"type": "line", "at": [20, 0, 0], "size": [0, 30, 0], "measure": 30, "facing": [[0, 0, -1], [1, 0, 0]]},
+                        {"type": "line", "at": [0, -15, 0], "size": [40, 0, 0], "measure": 40, "facing": [[0, -1, 0], [0, 0, -1]]},
+                        {"type": "line", "at": [0, -15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, -1, 0], [0, 0, 1]]},
+                        {"type": "line", "at": [0, 15, 0], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, -1], [0, 1, 0]]},
+                        {"type": "line", "at": [0, 15, 20], "size": [40, 0, 0], "measure": 40, "facing": [[0, 0, 1], [0, 1, 0]]}
+                      ]
+                    }
                   }
                 },
                 "radius": {

@@ -29,15 +29,19 @@ public static partial class SketchNodes
 
     // ----- The operations
 
-    // How each kind's arguments read in the text form, in order: a reference (R), an optional one (R?), a point (P), an
-    // optional point after "at" (@P), a length (L), a word that's there or not (within), and a word always written
-    // between two references (about).
+    // How each kind's arguments read in the text form, in order: a reference (R), an optional one (R?), a point (P), three
+    // or more points, as many as there are (P+), an optional point after "at" (@P), a length (L), a word that's there or
+    // not (within), and a word always written between two references (about).
     private static readonly Dictionary<string, (string Name, string Slot)[]> Shapes = new(StringComparer.Ordinal)
     {
         ["point"] = [("at", "P")],
         ["line"] = [("start", "P"), ("end", "P")],
         ["circle"] = [("center", "P"), ("radius", "L")],
         ["arc"] = [("center", "P"), ("start", "P"), ("end", "P")],
+        ["ellipse"] = [("center", "P"), ("major", "P"), ("minor", "L")],
+        ["spline"] = [("points", "P+")],
+        // An edge of the model (S: a selector of edges), which the text form doesn't write: it is the graph's.
+        [ModelEdges.Kind] = [(ModelEdges.Of, "S")],
         ["coincident"] = [("a", "R"), ("b", "R")],
         ["on"] = [("point", "R"), ("curve", "R"), ("within", "within")],
         ["horizontal"] = [("a", "R"), ("b", "R?")],
@@ -59,6 +63,8 @@ public static partial class SketchNodes
         ["diameter"] = [("curve", "R")],
         ["angle"] = [("a", "R"), ("b", "R")],
         ["arc-angle"] = [("arc", "R")],
+        ["major-radius"] = [("ellipse", "R")],
+        ["minor-radius"] = [("ellipse", "R")],
     };
 
     private static readonly Dictionary<string, (string Display, string Doc)> Kinds = new(StringComparer.Ordinal)
@@ -67,8 +73,26 @@ public static partial class SketchNodes
         ["line"] = ("Line", "A straight line from its start to its end."),
         ["circle"] = ("Circle", "A circle: its centre and radius."),
         ["arc"] = ("Arc", "An arc about its centre, counter-clockwise from its start to its end."),
+        ["ellipse"] = ("Ellipse", "An ellipse: its centre, the end of its major axis (major), and its minor radius, its minor axis a quarter turn " +
+                                  "counter-clockwise from its major. Its points are center and major; its major and minor radii can be dimensioned."),
+        ["spline"] = ("Spline", "A smooth curve steered by its control points: it starts at the first and ends at the last, leaving and arriving " +
+                                "along the first and last legs between them, and is drawn towards the points between, which it doesn't pass " +
+                                "through. A cubic B-spline (a quadratic with three points). Its points are start, p1, p2, …, end, each held " +
+                                "and dimensioned like any point; an end's leg held tangent holds the direction it leaves or arrives in."),
+        [ModelEdges.Kind] = ("Model edge", "An edge of the model, seen on the sketch's plane: a line, circle or arc held where the model puts it, " +
+                                           "for the sketch's own geometry to be held to and dimensioned from. It moves with the edge when the model " +
+                                           "changes, and the sketch follows it there step by step, as it follows a drag, its values going with it; " +
+                                           "something gone across what it is measured from on the way, or turned over on the way (a line now running " +
+                                           "the other way), is a warning, and where the sketch can't follow it there (there is no answer on the way) " +
+                                           "the sketch has none, which is its error. It isn't part of the sketch's " +
+                                           "faces. A line's start is the end that keeps it running within a quarter turn of the way it ran when the " +
+                                           "sketch was last drawn, whichever way the model's edge runs, and it warns where it has turned more than 45°; " +
+                                           "turned more than 135°, nothing can tell (a turn of 150° looks like one of 30° the other way, a half turn " +
+                                           "like none), so its ends are taken the other way round, and nothing says so but the selector, where it now " +
+                                           "selects an edge that has moved. When it is made, its start is its end with the smaller x on the sketch's " +
+                                           "plane (the smaller y, where it stands upright)."),
         ["coincident"] = ("Coincident", "Two points in the same place: joins lines and arcs end to end."),
-        ["on"] = ("On", "A point on a line, circle or arc; within its ends if asked."),
+        ["on"] = ("On", "A point on a line, circle, arc, ellipse or spline; within a line's or an arc's ends if asked."),
         ["horizontal"] = ("Horizontal", "A line horizontal, or two points level."),
         ["vertical"] = ("Vertical", "A line vertical, or two points one above the other."),
         ["parallel"] = ("Parallel", "Two lines parallel."),
@@ -88,6 +112,8 @@ public static partial class SketchNodes
         ["diameter"] = ("Diameter", "A circle's or an arc's diameter."),
         ["angle"] = ("Angle", "The angle between two lines."),
         ["arc-angle"] = ("Arc angle", "How far round an arc goes."),
+        ["major-radius"] = ("Major radius", "An ellipse's major radius: from its centre to the end of its major axis."),
+        ["minor-radius"] = ("Minor radius", "An ellipse's minor radius: from its centre to its rim, square to its major axis."),
     };
 
     /// <summary>The kind a node's operation draws or constrains ("line", "coincident", "length"), or null.</summary>
@@ -99,15 +125,16 @@ public static partial class SketchNodes
 
     /// <summary>The operation of a kind: geometry.line, constraint.horizontal, dimension.length.</summary>
     public static string OperationOf(string kind) =>
-        (Drawing.Entities.Contains(kind) ? GeometryPrefix : Drawing.Dimensions.Contains(kind) ? DimensionPrefix : RelationPrefix) + kind;
+        (Drawing.Named(kind) ? GeometryPrefix : Drawing.Dimensions.Contains(kind) ? DimensionPrefix : RelationPrefix) + kind;
 
     /// <summary>Whether an operation only belongs in a sketch: what's drawn, constrained or measured.</summary>
-    public static bool InSketchOnly(string operation) => KindOf(operation) is { } kind && Shapes.ContainsKey(kind);
+    public static bool InSketchOnly(string operation) =>
+        KindOf(operation) is { } kind && (Shapes.ContainsKey(kind) || Drawing.Derived.Contains(kind) && operation.StartsWith(GeometryPrefix, StringComparison.Ordinal));
 
     /// <summary>Whether a node of an operation may go in a sketch: its own nodes, and numbers worked out beside them.</summary>
     public static bool Allowed(string operation) => InSketchOnly(operation) || operation is "value.number";
 
-    /// <summary>Whether a node is geometry: a point, line, circle or arc.</summary>
+    /// <summary>Whether a node is geometry: a point, line, circle, arc, ellipse, spline or model edge.</summary>
     public static bool IsGeometry(Node node) => node.Operation.StartsWith(GeometryPrefix, StringComparison.Ordinal) && InSketchOnly(node.Operation);
 
     /// <summary>Whether a node is a constraint or a dimension.</summary>
@@ -121,7 +148,10 @@ public static partial class SketchNodes
 
     /// <summary>Every kind's operation. The evaluator works them out with their sketch, so their own Evaluate is never
     /// called.</summary>
-    public static IEnumerable<Operation> Operations() => Shapes.Keys.Select(Make);
+    public static IEnumerable<Operation> Operations() => All.Value;
+
+    // Made once: what reads a node's operation asks often (what a node is called, a pattern read).
+    private static readonly Lazy<Operation[]> All = new(() => [.. Shapes.Keys.Select(Make), .. DerivedOperations()]);
 
     private static Operation Make(string kind)
     {
@@ -141,20 +171,39 @@ public static partial class SketchNodes
                 "L" => new Parameter(name, Title(name), ValueKind.Number)
                 {
                     Dimension = Dimension.Length, Default = new NumberValue(10, Dimension.Length), Minimum = 0, MinimumExclusive = true,
-                    Documentation = "The radius it was drawn with, in millimetres. The solve may change it.",
+                    Documentation = $"The {(kind == "ellipse" ? "minor radius" : "radius")} it was drawn with, in millimetres. The solve may change it.",
+                },
+                "P+" => new Parameter(name, Title(name), ValueKind.List)
+                {
+                    Documentation = $"Its control points where they were drawn, {Drawing.FewestSplinePoints} or more, each (x, y) in millimetres, from " +
+                                    "its start to its end. The solve may move them.",
                 },
                 "within" => new Parameter(name, "Within its ends", ValueKind.Boolean)
                 {
                     Default = new BooleanValue(false), Documentation = "Keep the point between the curve's ends, not anywhere along it.",
                 },
+                "S" => new Parameter(name, "Edge", ValueKind.Edges)
+                {
+                    Documentation = "The one edge of the model it is: a selector of the edges of a shape before the sketch, which remembers " +
+                                    "the edge it selected and warns if it now selects another. Picked in the view in sketch mode, with Model edge.",
+                },
                 _ => new Parameter(name, Title(name), ValueKind.Any)
                 {
-                    Documentation = slot == "R?" ? "A second point, to line up with the first (level for Horizontal, one above the other for Vertical); or nothing, for a line." : "A point, line, circle or arc of the sketch, or a point of one (bottom.end).",
+                    Documentation = slot == "R?" ? "A second point, to line up with the first (level for Horizontal, one above the other for Vertical); or nothing, for a line."
+                        : name == "ellipse" ? "An ellipse of the sketch."
+                        : "A point, line, circle, arc, ellipse or spline of the sketch, or a point of one (bottom.end).",
                 },
             });
         }
 
-        if (geometry)
+        // A model edge is the model's, not drawn, so it is never construction: it is never part of the faces anyway. It
+        // stores where it was when the sketch was last drawn, as drawn geometry stores where it was drawn.
+        if (kind == ModelEdges.Kind)
+        {
+            parameters.AddRange(ModelEdges.StoredParameters());
+        }
+
+        if (geometry && Drawing.Drawn.Contains(kind))
         {
             parameters.Add(new Parameter("construction", "Construction", ValueKind.Boolean)
             {
@@ -178,7 +227,8 @@ public static partial class SketchNodes
 
         return new Operation
         {
-            Id = OperationOf(kind), DisplayName = display, Icon = "pen-line", NameStem = kind,
+            Id = OperationOf(kind), DisplayName = display, Icon = "pen-line",
+            NameStem = kind == ModelEdges.Kind ? ModelEdges.Stem : kind,
             Category = geometry ? "Sketch geometry" : dimension ? "Sketch dimensions" : "Sketch constraints",
             Documentation = doc + " Only in a sketch.",
             Parameters = parameters,
@@ -192,7 +242,8 @@ public static partial class SketchNodes
 
     private static string Title(string name) => name switch
     {
-        "a" => "First", "b" => "Second", "at" => "At", "center" => "Centre",
+        "a" => "First", "b" => "Second", "at" => "At", "center" => "Centre", "major" => "Major axis's end", "minor" => "Minor radius",
+        "points" => "Control points",
         _ => char.ToUpperInvariant(name[0]) + name[1..],
     };
 
@@ -235,6 +286,21 @@ public static partial class SketchNodes
     /// <summary>Whether a reference in the text form is to the sketch's origin.</summary>
     public static bool IsOrigin(string reference) => reference == Origin;
 
+    /// <summary>
+    /// The names of a sketch's own axes in the text form (draft 37; C20): its X axis and its Y axis, lines through its
+    /// origin that the solve never moves, named by its constraints and dimensions wherever a line can be
+    /// (<c>angle x-axis line1 = 30°</c>), as the origin is a point. In the file, <see cref="SketchFrame.Horizontal"/> and
+    /// <see cref="SketchFrame.Vertical"/> (<c>{"sketch": "x"}</c>, <c>{"sketch": "y"}</c>, F9b's), no node's id. Never drawn as
+    /// lines a maker can grab.
+    /// </summary>
+    public const string XAxis = "x-axis", YAxis = "y-axis";
+
+    /// <summary>Whether a reference in the text form is to one of the sketch's own axes.</summary>
+    public static bool IsAxis(string reference) => reference is XAxis or YAxis;
+
+    /// <summary>Whether a reference in the text form is to a part of the sketch's own frame: its origin or an axis.</summary>
+    public static bool IsFrame(string reference) => IsOrigin(reference) || IsAxis(reference);
+
     /// <summary>What each of a sketch's geometry nodes is called in the text form.</summary>
     public static Dictionary<NodeId, string> Names(Node sketch) => NodesOf(sketch).Where(IsGeometry).ToDictionary(n => n.Id, n => n.Name ?? Unnamed(n));
 
@@ -247,7 +313,7 @@ public static partial class SketchNodes
     private static string Exactly(Argument argument) => argument switch
     {
         NodeReference r => $"@{r.Node.Value}",
-        SketchFrame f => f.Part,
+        SketchFrame f => f.InSketch,
         PathReference p => Exactly(p.Root) + string.Concat(p.Steps.Select(s => s.ToString())),
         Call c => $"{c.Operation}/{c.Version}({string.Join(", ", c.Arguments.OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}: {Exactly(a.Value)}"))})",
         Literal { Value: NumberValue } n => Typed(n),
@@ -265,6 +331,11 @@ public static partial class SketchNodes
         Func<Node, Argument, string?>? value = null)
     {
         var kind = KindOf(node.Operation)!;
+        if (Drawing.Derived.Contains(kind))
+        {
+            return ReadDerived(node, kind, names, sketch, value);
+        }
+
         var entity = Drawing.Entities.Contains(kind);
         var points = new List<VectorValue>();
         var references = new List<string>();
@@ -284,6 +355,19 @@ public static partial class SketchNodes
 
                     points.Add(v);
                     break;
+                case "P+":
+                    if (given is not Literal { Value: ListValue list } || list.Items.Any(i => i is not VectorValue))
+                    {
+                        return (null, $"{Title(name)} must be a list of points, each written (x, y).");
+                    }
+
+                    if (list.Items.Count < Drawing.FewestSplinePoints)
+                    {
+                        return (null, $"A spline needs {Drawing.FewestSplinePoints} or more control points, and this has {list.Items.Count}.");
+                    }
+
+                    points.AddRange(list.Items.Cast<VectorValue>());
+                    break;
                 case "@P":
                     if (given is Literal { Value: VectorValue at })
                     {
@@ -302,17 +386,19 @@ public static partial class SketchNodes
                 case "within":
                     within = given is Literal { Value: BooleanValue { Boolean: true } };
                     break;
+                case "S":
+                    break; // a model edge's edge: where it is comes from the evaluation (SketchInput.Item.Projected)
                 default:
                     if (given is null && slot == "R?")
                     {
                         break;
                     }
 
-                    if (Reference(given, names) is not { } written)
+                    if (Reference(given, names, sketch as IReadOnlyList<Node> ?? [.. sketch]) is not { } written)
                     {
                         return (null, given is null
-                            ? $"{Kinds[kind].Display} needs {Title(name).ToLowerInvariant()}: a point, line, circle or arc of the sketch."
-                            : $"{Title(name)} must be a point, line, circle or arc of the sketch, or a point of one (bottom.end).");
+                            ? $"{Kinds[kind].Display} needs {Title(name).ToLowerInvariant()}: a point, line, circle, arc, ellipse or spline of the sketch."
+                            : $"{Title(name)} must be a point, line, circle, arc, ellipse or spline of the sketch, or a point of one (bottom.end).");
                     }
 
                     references.Add(written);
@@ -337,6 +423,10 @@ public static partial class SketchNodes
                 case NodeReference r when value is null && sketch.FirstOrDefault(d => d.Id == r.Node) is { Name: { } local }:
                     key = local;
                     break;
+                // Its value went with what it used (a Number or a named dimension deleted): said by what it measures, as the
+                // question before the delete said it, and what went.
+                case Missing:
+                    return (null, MissingValues(sketch, [node]));
                 default:
                     return (null, "A dimension's value is typed, or a number it can see: a Number node or a named dimension.");
             }
@@ -367,7 +457,7 @@ public static partial class SketchNodes
         }
 
         words.Add(item.Kind);
-        words.AddRange(WordsOf(item, units));
+        words.AddRange(item.IsDerived ? DerivedWords(item, units) : WordsOf(item, units));
         if (item.Construction)
         {
             words.Add("construction");
@@ -395,7 +485,7 @@ public static partial class SketchNodes
 
     /// <summary>An item as the text form's words for it, its kind first, without its name, construction, label or value:
     /// how a refusal of Kerf's names it.</summary>
-    internal static string Words(SketchInput.Item item) => $"{item.Kind} {string.Join(' ', WordsOf(item, units: false))}";
+    internal static string Words(SketchInput.Item item) => $"{item.Kind} {string.Join(' ', item.IsDerived ? DerivedWords(item, units: false) : WordsOf(item, units: false))}";
 
     // An entity's name, then each argument's words in the kind's order.
     private static List<string> WordsOf(SketchInput.Item item, bool units)
@@ -415,6 +505,10 @@ public static partial class SketchNodes
                 case "P":
                     words.Add(P(item.Points[p++]));
                     break;
+                case "P+":
+                    words.AddRange(item.Points.Skip(p).Select(P));
+                    p = item.Points.Count;
+                    break;
                 case "@P":
                     if (item.At is { } at)
                     {
@@ -433,6 +527,8 @@ public static partial class SketchNodes
                     }
 
                     break;
+                case "S":
+                    break; // a model edge's edge is the graph's selector, not the text's
                 default:
                     if (r >= item.References.Count)
                     {
@@ -460,11 +556,14 @@ public static partial class SketchNodes
     /// <summary>A number as typed, with its unit (D8): 1 in, 40 mm, 30°.</summary>
     internal static string Typed(Literal n) => N(n.Written.Number) + (n.Written.Unit?.Written ?? "");
 
-    private static string? Reference(Argument? argument, IReadOnlyDictionary<NodeId, string> names) => argument switch
+    private static string? Reference(Argument? argument, IReadOnlyDictionary<NodeId, string> names, IReadOnlyList<Node>? nodes = null) => argument switch
     {
         NodeReference r when names.TryGetValue(r.Node, out var name) => name,
-        SketchFrame f => f.Part,
-        PathReference { Root: NodeReference r, Steps: [NameStep step] } when names.TryGetValue(r.Node, out var name) => $"{name}.{step.Name}",
+        SketchFrame f => f.InSketch,
+        // Into a pattern or an offset (C20): a copy, or an offset's curve, by the id its geometry has (row[2]/hole.center).
+        PathReference p when nodes is not null && DerivedReference(p, names, nodes) is { } derived => derived,
+        PathReference { Root: NodeReference r, Steps: [NameStep step] } when names.TryGetValue(r.Node, out var name) &&
+                                                                          (nodes?.FirstOrDefault(n => n.Id == r.Node) is not { } root || !IsDerived(root)) => $"{name}.{step.Name}",
         _ => null,
     };
 
@@ -542,6 +641,18 @@ public static partial class SketchNodes
                 // Geometry by name: the node of that name, if there was one, keeps its id.
                 var name = line.Words[0];
                 var old = nodes.FirstOrDefault(n => IsGeometry(n) && (n.Name ?? Unnamed(n)) == name && n.Operation == node!.Operation);
+                if (line.Kind == ModelEdges.Kind)
+                {
+                    // Its edge is its node's selector, which the text doesn't carry: the model edge there is is kept whole,
+                    // with what it remembers; one the sketch hasn't got can't be made from words alone.
+                    if (old is null)
+                    {
+                        return (null, $"Line {line.Number}: {NoModelEdgeInText(name)}");
+                    }
+
+                    node = old;
+                }
+
                 node = old is not null ? node! with { Id = old.Id } : node;
                 read.Geometry[name] = node!.Id;
                 names[node.Id] = node.Name ?? Unnamed(node);
@@ -582,6 +693,11 @@ public static partial class SketchNodes
         // The geometry by name, for the lines added to name. A sketch made some other way than the text (a file, a rename)
         // may have two of one name, or one called origin: refused, saying which, as nothing added could say which it meant.
         var geometry = new Dictionary<string, NodeId>(StringComparer.Ordinal);
+        if (SketchInput.Clash(nodes, Names(sketch)) is { } clash)
+        {
+            return (null, clash.Problem);
+        }
+
         foreach (var (id, name) in Names(sketch))
         {
             if (name == Origin)
@@ -589,9 +705,14 @@ public static partial class SketchNodes
                 return (null, $"Something in the sketch is called {Origin}, which is the sketch's own origin, the point (0, 0) on its plane: rename it first.");
             }
 
+            if (IsAxis(name))
+            {
+                return (null, $"Something in the sketch is called {name}, which is the sketch's own axis, a line through its origin: rename it first.");
+            }
+
             if (!geometry.TryAdd(name, id))
             {
-                return (null, $"Two of the sketch's points, lines, circles or arcs are called {name}: rename one first.");
+                return (null, $"Two of the sketch's points, lines, circles, arcs, ellipses or splines are called {name}: rename one first.");
             }
         }
 
@@ -599,6 +720,11 @@ public static partial class SketchNodes
         var added = new List<Node>();
         foreach (var line in drawing.Lines)
         {
+            if (line.Kind == ModelEdges.Kind)
+            {
+                return (null, $"Line {line.Number}: {NoModelEdgeInText(line.Words[0])}");
+            }
+
             var (node, problem) = Convert(line, read);
             if (problem is not null)
             {
@@ -621,6 +747,12 @@ public static partial class SketchNodes
     // name, and else what the caller finds.
     private sealed record Reading(List<Node> Earlier, Dictionary<string, NodeId> Geometry, Func<string, Dimension, Argument?>? Resolve, NumberUnit Bare);
 
+    // A model edge written in the text that the sketch hasn't got: the text can't say which edge, so it isn't guessed.
+    private static string NoModelEdgeInText(string name) =>
+        $"there's no model edge called {name} in the sketch. A model edge is made by picking the edge in sketch mode (Model edge, N), or by " +
+        $"adding a {ModelEdges.Operation} node to the sketch with its edge as a selector (of=edges(@plate: …)); the text form keeps the model " +
+        "edges a sketch has, by name, but can't make one.";
+
     private static string Refused(string where) =>
         $"{where}: this document isn't in millimetres, so a length needs its unit: write it, as (40 mm, 0 mm) or 1.5 in.";
 
@@ -636,24 +768,48 @@ public static partial class SketchNodes
         var words = line.Words.ToList();
         var arguments = new List<(string, Argument)>();
         string? name = line.Name;
-        if (Drawing.Entities.Contains(kind))
+        if (Drawing.Named(kind))
         {
             name = words[0];
             words.RemoveAt(0);
+            // A / or a bracket names a copy (row[2]/hole, C20), so no name of the maker's has one.
+            if (name.Any(c => c is '/' or '[' or ']'))
+            {
+                return (null, Where($"\"{name}\" can't be a name: a / or a bracket names a pattern's copy or an offset's curve (row[2]/hole)."));
+            }
+
             if (name == Origin)
             {
                 return (null, Where($"{Origin} is the sketch's own origin, the point (0, 0) on its plane: give the {kind} another name, and hold it " +
                                     $"to the origin with coincident, as in: coincident c.center {Origin}."));
             }
 
-            if (read.Geometry.ContainsKey(name))
+            if (IsAxis(name))
             {
-                return (null, Where($"there's already a point, line, circle or arc called {name}."));
+                return (null, Where($"{name} is the sketch's own axis, a line through its origin: give the {kind} another name, and hold it " +
+                                    $"to the axis with a constraint, as in: angle {name} line1 = 30°."));
+            }
+
+            // Unique among everything in the sketch, ignoring case, as the graph's names are (C7): never beside a Circle1, or
+            // a Number of the sketch called the same, so what refers to it by name can only mean one thing.
+            if (read.Geometry.Keys.FirstOrDefault(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase)) is { } same)
+            {
+                return (null, Where($"there's already a point, line, circle, arc, ellipse or spline called {same}."));
+            }
+
+            if (read.Earlier.FirstOrDefault(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)) is { Name: { } other })
+            {
+                return (null, Where($"there's already something in the sketch called {other}."));
             }
         }
         else if (name is not null && read.Earlier.Any(n => string.Equals(n.Name, name, StringComparison.OrdinalIgnoreCase)))
         {
             return (null, Where($"there's already something in the sketch called {name}."));
+        }
+
+        if (Drawing.Derived.Contains(kind))
+        {
+            return ConvertDerived(line, read, Where);
         }
 
         var w = 0;
@@ -670,6 +826,20 @@ public static partial class SketchNodes
 
                     arguments.Add((parameter, new Literal(new VectorValue(point.X, point.Y, 0))));
                     break;
+                case "P+":
+                {
+                    // Every point written, in order: a spline's control points (Drawing has checked there are enough).
+                    var list = new List<Value>();
+                    while (w < words.Count && Drawing.Point(words[w]) is { } each)
+                    {
+                        list.Add(new VectorValue(each.X, each.Y, 0));
+                        w++;
+                    }
+
+                    arguments.Add((parameter, new Literal(new ListValue(list.ToSchematiqList()))));
+                    break;
+                }
+
                 case "@P":
                     if (w < words.Count && words[w] == "at")
                     {
@@ -700,6 +870,8 @@ public static partial class SketchNodes
                     }
 
                     break;
+                case "S":
+                    break; // a model edge's edge: kept from the node of its name (WithText), never read from the text
                 default:
                     if (slot == "about")
                     {
@@ -736,9 +908,33 @@ public static partial class SketchNodes
                         break;
                     }
 
+                    if (IsAxis(entity))
+                    {
+                        // One of the sketch's own axes (draft 37): a line, an argument of its own, as the origin is.
+                        if (part is not null)
+                        {
+                            return (null, Where($"{entity} is the sketch's own axis, a line without end: it has no {part}. Write {entity} alone."));
+                        }
+
+                        arguments.Add((parameter, entity == XAxis ? SketchFrame.Horizontal : SketchFrame.Vertical));
+                        break;
+                    }
+
+                    // A pattern's copy or an offset's curve (C20): a path into the node that makes it.
+                    if (entity.Contains('/', StringComparison.Ordinal) || entity.Contains('[', StringComparison.Ordinal))
+                    {
+                        if (DerivedArgument(entity, part, read.Geometry) is not { } copy)
+                        {
+                            return (null, Where($"there's no pattern or offset called {entity.Split('/')[0].Split('[')[0]} above it, for {entity}."));
+                        }
+
+                        arguments.Add((parameter, copy));
+                        break;
+                    }
+
                     if (!read.Geometry.TryGetValue(entity, out var target))
                     {
-                        return (null, Where($"there's no point, line, circle or arc called {entity} above it."));
+                        return (null, Where($"there's no point, line, circle, arc, ellipse or spline called {entity} above it."));
                     }
 
                     arguments.Add((parameter, part is null
@@ -824,28 +1020,238 @@ public static partial class SketchNodes
     public static Node With(Node sketch, NodeId id, Func<Node, Node> change) =>
         sketch.WithBlocks(Block.Of(Nodes, [.. NodesOf(sketch).Select(n => n.Id == id ? change(n) : n)]));
 
-    /// <summary>A sketch with every entity drawn where a solution put it (to the thousandth of a millimetre), so it
-    /// solves to the same place next time; <paramref name="ids"/> gives each of the solution's ids its node.</summary>
+    /// <summary>
+    /// The sketch's snapshot written whole (D11, C20): every entity drawn where a solution put it (to the thousandth of a
+    /// millimetre), so it solves to the same place next time, and every model edge's place stored as the same solution had
+    /// it, so the two are of one moment: the sketch as it was last drawn, solved against the model as it then was. The one
+    /// writer of either; a model edge the solution hasn't got (its edge gone, nothing held to it) stores nothing, rather
+    /// than a place from another moment. <paramref name="ids"/> gives each of the solution's ids its node.
+    /// </summary>
     public static Node WithPositions(Node sketch, SketchSolution solution, IReadOnlyDictionary<string, NodeId> ids)
     {
-        static Literal P(Point2D p) => new(new VectorValue(Math.Round(p.X, 3) + 0.0, Math.Round(p.Y, 3) + 0.0, 0)); // + 0.0: never -0
         var byNode = ids.ToDictionary(kv => kv.Value, kv => kv.Key);
+        var entities = solution.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal);
+        SketchEntity? Of(NodeId node) => byNode.TryGetValue(node, out var id) ? entities.GetValueOrDefault(id) : null;
+        var geometry = NodesOf(sketch).Where(n => IsGeometry(n) && !ModelEdges.Is(n)).ToList();
+        // Points the solve put at one place (ends joined) are written as one: where any of them moved, all are written to the
+        // same thousandth, so what was joined stays exactly joined and the drawing solves as the drag's preview showed (the
+        // review: a corner's two ends, rounded each on its own, came apart and the faces changed when let go).
+        var joined = Joined([.. geometry.SelectMany(n => Of(n.Id) is { } e ? PointsOf(n, e) : [])]);
         return sketch.WithBlocks(Block.Of(Nodes, [.. NodesOf(sketch).Select(n =>
-            !IsGeometry(n) || !byNode.TryGetValue(n.Id, out var id) ? n
-            : solution.Entities.FirstOrDefault(e => e.Id == id) switch
-            {
-                SketchPoint e => n.WithArgument("at", P(e.Position)),
-                SketchLine e => n.WithArgument("start", P(e.Start)).WithArgument("end", P(e.End)),
-                SketchCircle e => n.WithArgument("center", P(e.Center)).WithArgument("radius", new Literal(new NumberValue(Math.Round(e.Radius, 3), Dimension.Length))),
-                SketchArc e => n.WithArgument("center", P(e.Center)).WithArgument("start", P(e.Start)).WithArgument("end", P(e.End)),
-                _ => n,
-            })]));
+            // A pattern in a line (draft 38): with a driven spacing, its step where the solve put it, signed along its way, so
+            // the next solve starts there; with a spacing given, none.
+            IsDerived(n) && KindOf(n.Operation) == PatternLine && n.Name is { } rule
+                ? WithStep(n, n.Arguments.ContainsKey("spacing") ? null : SketchDerived.StepOf(solution, rule))
+            : !IsGeometry(n) || !byNode.ContainsKey(n.Id) ? n
+            // A model edge is where the model puts it: stored as it is now, so a later change to the model can be followed.
+            : ModelEdges.Is(n) ? Stored(n, Of(n.Id))
+            : Positioned(n, Of(n.Id), joined))]));
     }
+
+    /// <summary>A line pattern with its stored step (draft 38) as given: one copy's step along its way, to the thousandth of
+    /// a millimetre, kept as it was where that is the same; none, taken out.</summary>
+    public static Node WithStep(Node pattern, double? step)
+    {
+        if (step is not { } length)
+        {
+            return pattern.Arguments.ContainsKey(StepArgument) ? pattern with { Arguments = pattern.Arguments.Remove(StepArgument) } : pattern;
+        }
+
+        return pattern.Arguments.GetValueOrDefault(StepArgument) is Literal { Value: NumberValue kept } && Math.Abs(kept.Number - length) <= 5e-4
+            ? pattern : pattern.WithArgument(StepArgument, new Literal(new NumberValue(Math.Round(length, 3) + 0.0, Dimension.Length)));
+    }
+
+    // Each point of an entity, where the solve put it, and as its node holds it.
+    private static IEnumerable<(Point2D At, VectorValue? Stored)> PointsOf(Node n, SketchEntity e)
+    {
+        VectorValue? At(string name) => n.Arguments.GetValueOrDefault(name) is Literal { Value: VectorValue v } ? v : null;
+        switch (e)
+        {
+            case SketchPoint p:
+                yield return (p.Position, At("at"));
+                break;
+            case SketchLine l:
+                yield return (l.Start, At("start"));
+                yield return (l.End, At("end"));
+                break;
+            case SketchCircle c:
+                yield return (c.Center, At("center"));
+                break;
+            case SketchArc a:
+                yield return (a.Center, At("center"));
+                yield return (a.Start, At("start"));
+                yield return (a.End, At("end"));
+                break;
+            case SketchEllipse o:
+                yield return (o.Center, At("center"));
+                yield return (o.MajorAxisEnd, At("major"));
+                break;
+            case SketchSpline sp:
+                var was = n.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue list } ? list.Items : null;
+                for (var i = 0; i < sp.ControlPoints.Length; i++)
+                {
+                    yield return (sp.ControlPoints[i], was is not null && i < was.Count ? was[i] as VectorValue : null);
+                }
+
+                break;
+        }
+    }
+
+    // Where each solved point is written when it moved: the points within a billionth of a millimetre of one another one
+    // place, written to the thousandth from the first, where any of them moved; null where none did.
+    private static Func<Point2D, Literal?> Joined(IReadOnlyList<(Point2D At, VectorValue? Stored)> points)
+    {
+        const double cell = 1e-6;
+        static (long, long) Key(Point2D p) => ((long)Math.Floor(p.X / cell), (long)Math.Floor(p.Y / cell));
+        var groups = new List<(Point2D First, bool Moved)>();
+        var grid = new Dictionary<(long, long), List<int>>();
+        int GroupOf(Point2D p, bool add)
+        {
+            var (kx, ky) = Key(p);
+            for (var dx = -1; dx <= 1; dx++)
+            {
+                for (var dy = -1; dy <= 1; dy++)
+                {
+                    foreach (var g in grid.GetValueOrDefault((kx + dx, ky + dy)) ?? [])
+                    {
+                        if (Math.Abs(groups[g].First.X - p.X) <= 1e-9 && Math.Abs(groups[g].First.Y - p.Y) <= 1e-9)
+                        {
+                            return g;
+                        }
+                    }
+                }
+            }
+
+            if (!add)
+            {
+                return -1;
+            }
+
+            groups.Add((p, false));
+            (grid.TryGetValue((kx, ky), out var list) ? list : grid[(kx, ky)] = []).Add(groups.Count - 1);
+            return groups.Count - 1;
+        }
+
+        foreach (var (at, stored) in points)
+        {
+            var g = GroupOf(at, add: true);
+            if (stored is not { } v || !Near(v, at))
+            {
+                groups[g] = groups[g] with { Moved = true };
+            }
+        }
+
+        return p => GroupOf(p, add: false) is var g and >= 0 && groups[g].Moved ? Rounded(groups[g].First) : null;
+    }
+
+    // An entity's node with where a solve put it: each value the solve moved written to the thousandth of a millimetre (a
+    // point joined to others as they are, Joined), and each it left where it is drawn (within a billionth) kept exactly as
+    // written, so a drag rounds only what it changed: an imported drawing's curves, a hole's radius, a spline's other control
+    // points stay as the file had them (Make editable, 23 November 2026, and its review).
+    private static Node Positioned(Node n, SketchEntity? solved, Func<Point2D, Literal?> joined)
+    {
+        Literal P(string name, Point2D p) => joined(p) ?? (n.Arguments.GetValueOrDefault(name) is Literal { Value: VectorValue v } kept && Near(v, p) ? kept : Rounded(p));
+        Literal L(string name, double x) => n.Arguments.GetValueOrDefault(name) is Literal { Value: NumberValue v } kept && Math.Abs(v.Number - x) <= 1e-9
+            ? kept : new Literal(new NumberValue(Math.Round(x, 3), Dimension.Length));
+        Literal Points(SketchSpline e)
+        {
+            var was = n.Arguments.GetValueOrDefault("points") is Literal { Value: ListValue list } && list.Items.Count == e.ControlPoints.Length ? list.Items : null;
+            return SketchNodes.Points(e.ControlPoints.Select((p, i) => joined(p)?.Value ?? (was?[i] is VectorValue v && Near(v, p) ? v : (Value)Rounded(p).Value)));
+        }
+
+        // An arc's ends are written as any point is (to the thousandth where moved, as one with the ends joined to them),
+        // and its centre, where anything of it moved, worked out from those ends and the radius the solve gave it, on the
+        // side the solve put it, unrounded: so both ends lie on its circle exactly and it meets what it is joined to. Its
+        // ends are what other curves share, so they are what must stay put; the centre is its own. A centre rounded on its
+        // own left the ends off the circle (radii 5.5085 and 5.5087), the arc missed the joined line and the faces changed
+        // when let go (the review's fourth round).
+        Node Arc(SketchArc e)
+        {
+            var (start, end, centre) = (P("start", e.Start), P("end", e.End), P("center", e.Center));
+            var stored = n.Arguments;
+            if (ReferenceEquals(start, stored.GetValueOrDefault("start")) && ReferenceEquals(end, stored.GetValueOrDefault("end")) &&
+                ReferenceEquals(centre, stored.GetValueOrDefault("center")))
+            {
+                return n;
+            }
+
+            var (a, b) = ((VectorValue)start.Value, (VectorValue)end.Value);
+            var radius = Math.Sqrt(((e.Start.X - e.Center.X) * (e.Start.X - e.Center.X)) + ((e.Start.Y - e.Center.Y) * (e.Start.Y - e.Center.Y)));
+            var (mx, my) = ((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            var (dx, dy) = (b.X - a.X, b.Y - a.Y);
+            var chord = Math.Sqrt((dx * dx) + (dy * dy));
+            if (chord > 1e-12)
+            {
+                // Along the chord's normal, as far as the radius puts the centre, on the solved centre's side.
+                var (nx, ny) = (-dy / chord, dx / chord);
+                var away = Math.Sqrt(Math.Max(0, (radius * radius) - (chord * chord / 4)));
+                var side = (((e.Center.X - mx) * nx) + ((e.Center.Y - my) * ny)) < 0 ? -1.0 : 1.0;
+                centre = new Literal(new VectorValue(mx + (side * away * nx) + 0.0, my + (side * away * ny) + 0.0, 0));
+            }
+
+            return n.WithArgument("center", centre).WithArgument("start", start).WithArgument("end", end);
+        }
+
+        return solved switch
+        {
+            SketchPoint e => n.WithArgument("at", P("at", e.Position)),
+            SketchLine e => n.WithArgument("start", P("start", e.Start)).WithArgument("end", P("end", e.End)),
+            SketchCircle e => n.WithArgument("center", P("center", e.Center)).WithArgument("radius", L("radius", e.Radius)),
+            SketchArc e => Arc(e),
+            SketchEllipse e => n.WithArgument("center", P("center", e.Center)).WithArgument("major", P("major", e.MajorAxisEnd)).WithArgument("minor", L("minor", e.MinorRadius)),
+            SketchSpline e => n.WithArgument("points", Points(e)),
+            _ => n,
+        };
+    }
+
+    private static bool Near(VectorValue v, Point2D p) => Math.Abs(v.X - p.X) <= 1e-9 && Math.Abs(v.Y - p.Y) <= 1e-9;
+
+    private static Literal Rounded(Point2D p) => new(new VectorValue(Math.Round(p.X, 3) + 0.0, Math.Round(p.Y, 3) + 0.0, 0)); // + 0.0: never -0
+
+    /// <summary>A sketch's Faces from (<see cref="SketchFaces"/>, draft 32): its argument's key, Every region where it has
+    /// none.</summary>
+    public const string FacesFrom = "faces", EveryRegion = "regions", ClosedPaths = "paths";
+
+    /// <summary>Whether a sketch's faces are its closed curves' by the even-odd rule (Faces from: Every closed path).</summary>
+    public static bool EveryClosedPath(Node sketch) =>
+        sketch.Arguments.GetValueOrDefault(FacesFrom) is Literal { Value: ChoiceValue { Choice: ClosedPaths } };
+
+    /// <summary>A spline's control points as its node holds them: a list of points.</summary>
+    public static Literal Points(IEnumerable<Value> points) => new(new ListValue(points.ToSchematiqList()));
+
+    // A model edge with where it is in a solution stored, in place of whatever it stored before; nothing, where the solution
+    // hasn't got it.
+    private static Node Stored(Node edge, SketchEntity? solved)
+    {
+        ModelEdges.Projection? now = solved switch
+        {
+            SketchLine e => new("line", [e.Start, e.End]),
+            SketchCircle e => new("circle", [e.Center], e.Radius),
+            SketchArc e => new("arc", [e.Center, e.Start, e.End], e.Radius),
+            _ => null,
+        };
+        var cleared = edge with { Arguments = ModelEdges.StoredArguments.Aggregate(edge.Arguments, (a, name) => a.Remove(name)) };
+        return now is null ? cleared : now.Arguments().Aggregate(cleared, (n, a) => n.WithArgument(a.Name, a.Value));
+    }
+
+    // A failed solve's words where it names a copy's hold (SketchDerived.Explained), as a node's error.
+    private static ErrorValue Said(SketchDerived.Trouble trouble) => new(trouble.Code, trouble.Words + ".")
+    {
+        Where = [.. trouble.Geometry.Select(Explain.Sketch)], KerfCodes = [trouble.Code],
+    };
 
     // ----- The solve, and each node's result
 
     /// <summary>A sketch worked out: its own result, and each of its geometry and constraint nodes'.</summary>
-    public sealed record Solved(Value Result, IReadOnlyDictionary<NodeId, Value> Nodes);
+    public sealed record Solved(Value Result, IReadOnlyDictionary<NodeId, Value> Nodes)
+    {
+        /// <summary>
+        /// For a sketch that owes its snapshot (<see cref="Sketching.Snapshot.Owes"/>) and solved against the model as it
+        /// is: the snapshot this solve gives, written whole (<see cref="WithPositions"/>), every geometry where the solve put
+        /// it and every model edge where the model puts it. What the graph that owes it is paid (D11, C20). Null otherwise.
+        /// </summary>
+        public Node? Snapshot { get; init; }
+    }
 
     /// <summary>
     /// The value each dimension's value argument refers to, to be worked out before the solve: the argument, found by
@@ -967,66 +1373,176 @@ public static partial class SketchNodes
     /// name those values in Kerf's messages. The solver's input is read from the nodes (<see cref="SketchInput"/>), not
     /// through the text form.
     /// </summary>
-    public static Solved Evaluate(Node sketch, IReadOnlyDictionary<NodeId, Value> values, Func<NodeId, string?> nameOf)
+    /// <param name="edges">Each model edge's edge seen on the sketch's plane (<see cref="ModelEdges.Project"/>), by its
+    /// node: its projection's named values, or why it has none. That is the node's error, and the sketch's if anything in
+    /// the sketch is held to it; if nothing is, it is a warning on the model edge and on the sketch, and stops nothing.</param>
+    /// <param name="sizes">Each of its patterns' and offsets' sizes that names something (<see cref="Sizes"/>), worked out,
+    /// by its node and parameter; an error there is that node's, and the sketch's.</param>
+    public static Solved Evaluate(Node sketch, IReadOnlyDictionary<NodeId, Value> values, Func<NodeId, string?> nameOf,
+        IReadOnlyDictionary<NodeId, Value>? edges = null, IReadOnlyDictionary<(NodeId Node, string Parameter), Value>? sizes = null)
     {
         var nodes = NodesOf(sketch);
         var all = nodes.Where(InSketchOnly).ToList();
         var parts = new Dictionary<NodeId, Value>();
-        Solved Failed(NodeId at, ErrorValue error, string code)
+        Solved Failed(NodeId at, ErrorValue error, string code, string? more = null)
         {
             foreach (var node in all)
             {
                 parts[node.Id] = node.Id == at ? error with { Cause = error.Cause ?? at } : ErrorValue.NotRun("the sketch's " + code, error, at);
             }
 
-            return new Solved(error with { Message = $"{Label(sketch, at)}: {error.Message}", Cause = error.IsNotRun ? error.Cause : null }, parts);
+            return new Solved(error with { Message = $"{Opening(sketch, at)}: {error.Message}{more}", Cause = error.IsNotRun ? error.Cause : null }, parts);
         }
 
-        if (values.FirstOrDefault(v => v.Value is ErrorValue) is { Value: ErrorValue bad } failed)
+        // Every dimension whose value failed is named, in the sketch's order, not only the first (a delete that took a
+        // Number two dimensions used leaves both without a value): the first, then up to three more of those that failed
+        // themselves (not those that only didn't run because something before them failed), then how many beyond.
+        var order = nodes.Select((n, i) => (n.Id, i)).GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().i);
+        var bad = values.Where(v => v.Value is ErrorValue).Select(v => (Id: v.Key, Failure: (ErrorValue)v.Value))
+                        .OrderBy(v => order.GetValueOrDefault(v.Id, int.MaxValue)).ThenBy(v => v.Id.Value, StringComparer.Ordinal).ToList();
+        if (bad.Count > 0)
         {
-            return Failed(failed.Key, bad, "dimensions");
+            var others = bad.Skip(1).Where(b => !b.Failure.IsNotRun).ToList();
+            var more = string.Concat(others.Take(MoreNamed).Select(o => $" {Opening(sketch, o.Id)}: {o.Failure.Message}")) +
+                       (others.Count > MoreNamed ? $" And {others.Count - MoreNamed} more of its dimensions can't be worked out." : "");
+            return Failed(bad[0].Id, bad[0].Failure, "dimensions", more.Length == 0 ? null : more);
         }
 
-        var (key, dimensions) = Keys(nodes, values, nameOf);
-        var (input, problem, at) = SketchInput.Of(sketch, key);
+        // What a model edge says travels with the sketch, and with what is made from it (C24: said once, at the model edge,
+        // with what carries it under it): a changed selection, a pick by number, ends that changed places, an edge the
+        // model can't give that nothing is held to. Never quietly dropped, whatever becomes of the solve.
+        edges ??= new Dictionary<NodeId, Value>();
+        var carried = new List<Notice>();
+        IReadOnlyList<Notice> Raised(Node edge, IEnumerable<Notice> notices)
+        {
+            var own = notices.Select(w => w with { RaisedAt = w.RaisedAt ?? edge.Id }).ToList();
+            carried.AddRange(own.Select(w => w.After(edge.Name ?? Unnamed(edge))));
+            return own;
+        }
+
+        Value Carrying(Value value) =>
+            carried.Count == 0 ? value : value with { Warnings = [.. carried, .. value.Warnings.Where(w => !carried.Contains(w))] };
+
+        // A model edge whose edge has gone, or can't be held by a sketch: if anything is held to it, its error and the
+        // sketch's, naming what (never a sketch solved as if the edge were somewhere else, or not there); if nothing is, a
+        // warning on it, and the sketch solves without it (one hole's rim gone from a face clicked whole stops nothing).
+        foreach (var edge in nodes.Where(ModelEdges.Is))
+        {
+            var given = edges.GetValueOrDefault(edge.Id);
+            if (ModelEdges.Projection.From(given) is not null)
+            {
+                continue;
+            }
+
+            var held = HeldBy(nodes, edge);
+            if (given is GroupValue said && held.Count == 0)
+            {
+                // Already said as a warning, where it was worked out before (the view's, given the results): kept as it is.
+                parts[edge.Id] = said with { Warnings = Raised(edge, said.Warnings) };
+                continue;
+            }
+
+            var error = given as ErrorValue ?? new ErrorValue("swarf.internal", "Where its edge is wasn't worked out.");
+            if (held.Count > 0)
+            {
+                return Failed(edge.Id, error, "model edges", $" {Listed(held)} {(held.Count == 1 ? "is" : "are")} held to it.");
+            }
+
+            // The model edge's own error (Swarf's words, ModelEdges.Project's or the selector's; Kerf's are its detail),
+            // said as a warning, with why it stops nothing.
+            var told = error with { Message = $"{error.Message} Nothing in the sketch is held to it, so the sketch is worked out without it." };
+            var words = told.Message;
+            parts[edge.Id] = new GroupValue(SchematiqDictionary.Empty<string, Value>(StringComparer.Ordinal))
+            {
+                Warnings = Raised(edge, [new Notice(told.Code, words) { Try = told.Try, Where = told.Where, Detail = told.Detail }]),
+            };
+        }
+
+        // A pattern's or an offset's size that couldn't be worked out is its error, and the sketch's, as a dimension's value's is.
+        if (sizes?.Where(v => v.Value is ErrorValue).OrderBy(v => order.GetValueOrDefault(v.Key.Node, int.MaxValue)).FirstOrDefault() is { Value: ErrorValue failedSize } size)
+        {
+            return Failed(size.Key.Node, failedSize with { Message = $"Its {size.Key.Parameter} can't be worked out: {failedSize.Message}" }, "sizes");
+        }
+
+        var (key, dimensions) = Keys(nodes, values, nameOf, sizes);
+        var (input, problem, at) = SketchInput.Of(sketch, key, edges.GetValueOrDefault);
         if (input is null)
         {
             return Failed(at!.Value, new ErrorValue("swarf.drawing", problem!), "drawing");
         }
 
-        if (input.Items.Count == 0)
+        // A model edge is where the model puts its edge, whatever becomes of the solve: so sketch mode can draw it, and
+        // snap to it, while nothing else is drawn or the drawing can't be built. With what its selector says, and whether
+        // its ends could be told apart by where they were (ModelEdges.Project).
+        foreach (var item in input.Items.Where(i => i.Kind == ModelEdges.Kind))
         {
-            return new Solved(ConstrainedSketches.Empty, parts); // nothing drawn yet (D11): a value, saying nothing
+            var edge = nodes.First(n => n.Id == item.Node);
+            var said = Raised(edge, [.. edges[item.Node].Warnings.Distinct()]);
+            parts[item.Node] = said.Count > 0 ? edges[item.Node] with { Warnings = said } : edges[item.Node] with { Warnings = [] };
         }
 
-        var outcome = ConstrainedSketches.Solve(input, dimensions);
+        if (input.Items.All(i => i.Kind == ModelEdges.Kind))
+        {
+            // Nothing drawn yet (D11): a value, saying nothing of its own. Model edges alone draw nothing of the maker's:
+            // they are what the drawing will be held to.
+            return new Solved(Carrying(ConstrainedSketches.Empty), parts);
+        }
+
+        var outcome = ConstrainedSketches.Solve(input, dimensions, EveryClosedPath(sketch));
         if (outcome.Solution is not { } solution)
         {
             // Not built: the node it names is the one at fault, its message without the sketch's words around it; the
             // sketch's error names it.
             var refused = outcome.Refused;
-            foreach (var node in all)
+            foreach (var node in all.Where(n => !ModelEdges.Is(n) || n.Id == refused?.At))
             {
                 parts[node.Id] = node.Id == refused?.At
-                    ? new ErrorValue("swarf.drawing", (refused.Words is null ? refused.Problem : $"{refused.Words}): {refused.Problem}").TrimStart(' ', ':', '(').Trim())
+                    ? new ErrorValue(refused.Code ?? "swarf.drawing", (refused.Words is null ? refused.Problem : $"{refused.Words}): {refused.Problem}").TrimStart(' ', ':', '(').Trim())
                     {
                         Cause = refused.At, Detail = (outcome.Result as ErrorValue)?.Detail,
                     }
                     : ErrorValue.NotRun("the sketch's drawing", null, refused?.At ?? sketch.Id);
             }
 
-            return new Solved(outcome.Result is ErrorValue failure && refused is not null
-                ? failure with { Message = refused.Words is null ? $"{Label(sketch, refused.At)}: {failure.Message}" : $"{Label(sketch, refused.At)} ({refused.Words}): {failure.Message}" }
-                : outcome.Result, parts);
+            return new Solved(Carrying(outcome.Result is ErrorValue failure && refused is not null
+                ? failure with { Message = refused.Words is null ? $"{Opening(sketch, refused.At)}: {failure.Message}" : $"{Opening(sketch, refused.At)} ({refused.Words}): {failure.Message}" }
+                : outcome.Result), parts);
         }
 
-        var errors = solution.Issues.Where(i => i.Severity == Severity.Error).ToList();
-        var warnings = solution.Issues.Where(i => i.Severity == Severity.Warning).ToList();
+        var errors = solution.Diagnostics.Where(i => i.Severity == Severity.Error).ToList();
+        var warnings = solution.Diagnostics.Where(i => i.Severity == Severity.Warning).ToList();
+        // A failed solve's error names only the constraints still unmet; the fewest that may not hold together are Kerf's
+        // warning beside it (Kerf 0.10.0, sketching.suspected-conflict). Each of those has the failure as its error too,
+        // naming those fewest alone, so its error names only what it is suspected with.
+        var suspected = solution.Diagnostics.FirstOrDefault(i => i.Code == SketchingDiagnostics.SuspectedConflict);
         var free = outcome.Failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
+        Dictionary<string, SketchEntity>? solved = null;
         var named = new Dictionary<string, Value>(StringComparer.Ordinal);
+        // Where the failure names what holds a pattern's or an offset's copies (request 36), Swarf's words, on every node
+        // they name, the pattern or offset among them.
+        var copies = outcome.Failed ? SketchDerived.Explained(solution) : null;
         foreach (var item in input.Items)
         {
-            var error = errors.FirstOrDefault(x => x.Ids.Contains(item.Id));
+            if (copies is not null && copies.Geometry.Contains(item.Id))
+            {
+                // Kerf's words kept as the detail (D17): the error that names this node, else the solve's first.
+                parts[item.Node] = Said(copies) with { Cause = item.Node, Detail = (errors.FirstOrDefault(x => x.Ids.Contains(item.Id)) ?? errors.FirstOrDefault())?.Message };
+                continue;
+            }
+
+            var error = errors.FirstOrDefault(x => x.Ids.Contains(item.Id)) ?? (suspected is { } s && s.Ids.Contains(item.Id) ? errors.FirstOrDefault()?.WithIds(s.Ids) : null);
+            if (item.Kind == ModelEdges.Kind)
+            {
+                // A model edge is where the model puts it whatever the solve did: what conflicts with it is the maker's
+                // geometry or constraints, whose errors name it. Its result, and what it says, were given above.
+                if (nodes.First(n => n.Id == item.Node).Name is { } edgeName)
+                {
+                    named[edgeName] = parts[item.Node];
+                }
+
+                continue;
+            }
+
             if (outcome.Failed)
             {
                 parts[item.Node] = error is not null ? ConstrainedSketches.ErrorOf(error) with { Cause = item.Node } : ErrorValue.NotRun("the sketch's solve", null, sketch.Id);
@@ -1035,8 +1551,10 @@ public static partial class SketchNodes
 
             Value value = item.Kind switch
             {
-                "point" or "line" or "circle" or "arc" => Entity(solution.Entity(item.Id), free.TryGetValue(item.Id, out var loose) ? loose : null, item.Id),
-                _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id), item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
+                _ when Drawing.Drawn.Contains(item.Kind) => Entity(solution.Entity(item.Id), free.TryGetValue(item.Id, out var loose) ? loose : null, item.Id),
+                // A pattern's copies, or an offset's curves, as the solve holds them (C20).
+                _ when item.IsDerived => DerivedValue(item, input.Items, solved ??= solution.Entities.ToDictionary(e => e.Id, StringComparer.Ordinal)),
+                _ when Drawing.Dimensions.Contains(item.Kind) => new NumberValue(solution.Measure(item.Id) is var measure ? measure.Distance ?? measure.Angle!.Value.Degrees : 0, item.Kind is "angle" or "arc-angle" ? Dimension.Angle : Dimension.Length),
                 _ => new BooleanValue(true),
             };
             var said = warnings.Where(x => x.Ids.Contains(item.Id)).Select(ConstrainedSketches.NoticeOf).ToList();
@@ -1047,26 +1565,165 @@ public static partial class SketchNodes
             }
         }
 
-        return new Solved(outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result, parts);
+        var result = Carrying(outcome.Result is SketchValue sketched ? sketched with { Parts = named } : outcome.Result);
+        if (Snapshot.Owes(sketch) && !outcome.Failed && result is SketchValue && input.Items.Any(i => i.Kind == ModelEdges.Kind))
+        {
+            // No place of its model edges is stored, so nothing was followed: this was one solve from the drawing, checked
+            // against nothing. Said, so it is never quietly shown as surely right; and the snapshot it gives is reported, for
+            // the graph that owes it to remember (the app's store, the assistants' tools, the kept files), after which a
+            // change to the model is followed from this moment and this warning has gone.
+            var ids = input.Items.ToDictionary(i => i.Id, i => i.Node, StringComparer.Ordinal);
+            return new Solved(result with { Warnings = [.. result.Warnings, NotRemembered()] }, parts) { Snapshot = WithPositions(sketch, solution, ids) };
+        }
+
+        return new Solved(result, parts);
     }
+
+    /// <summary>What a sketch says while its snapshot is owed (<see cref="Sketching.Snapshot.NotRemembered"/>).</summary>
+    public static Notice NotRemembered() =>
+        new(Sketching.Snapshot.NotRemembered,
+            "Where its model edges were when it was drawn isn't remembered yet (it was written without that), so it was solved in one go against the model " +
+            "as it is, and a change to the model can't be followed surely from here: what is held to a model edge could land on its other side.")
+        {
+            Try = "Work it out in Swarf, or with the assistants' tools: where its model edges are is then remembered with the drawing, and saved with the next " +
+                  "save. Or open the sketch and draw, add or delete something, which stores it so.",
+        };
+
+    // The maker's geometry held to a model edge, by name, in the sketch's order: what a constraint or dimension that names
+    // the edge (or one of its points) also names; the constraint itself where it names nothing else of the maker's.
+    private static List<string> HeldBy(ISchematiqList<Node> nodes, Node edge)
+    {
+        static NodeId? Of(Argument a) => a switch
+        {
+            NodeReference r => r.Node,
+            PathReference { Root: NodeReference p } => p.Node,
+            _ => null,
+        };
+
+        var held = new List<string>();
+        foreach (var constraint in nodes.Where(IsConstraint))
+        {
+            var named = constraint.Arguments.Values.Select(Of).OfType<NodeId>().ToList();
+            if (!named.Contains(edge.Id))
+            {
+                continue;
+            }
+
+            var others = named.Where(id => id != edge.Id).Select(id => nodes.FirstOrDefault(n => n.Id == id)).OfType<Node>()
+                              .Where(n => IsGeometry(n) && !ModelEdges.Is(n)).Select(n => n.Name ?? Unnamed(n)).ToList();
+            held.AddRange(others.Count > 0 ? others : [Label(nodes, constraint)]);
+        }
+
+        return [.. held.Distinct(StringComparer.Ordinal)];
+    }
+
+    private static string Label(ISchematiqList<Node> nodes, Node constraint) => Called(nodes, constraint);
+
+    /// <summary>
+    /// What a maker calls one of a sketch's nodes, the one way it is said wherever it's said (the sketch's own problems,
+    /// a question, what an edit changed, a missing input): by its name if it has one; an unnamed shape as the drawing
+    /// writes it (<c>circle_…</c>); a dimension by what it measures ("the length of left", "the distance between
+    /// bottom.start and top.end"); a constraint by what it holds ("the horizontal constraint on bottom"). Never by its
+    /// place among the sketch's nodes.
+    /// </summary>
+    public static string Called(Node sketch, Node node) => Called(NodesOf(sketch), node);
+
+    private static string Called(IEnumerable<Node> nodes, Node node)
+    {
+        if (node.Name is { } name)
+        {
+            return name;
+        }
+
+        if (IsGeometry(node))
+        {
+            return Unnamed(node);
+        }
+
+        var kind = KindOf(node.Operation) ?? "line";
+        var what = Kinds.TryGetValue(kind, out var k) ? k.Display.ToLowerInvariant() : kind;
+        string? Subject(Argument argument) => argument switch
+        {
+            NodeReference r => nodes.FirstOrDefault(n => n.Id == r.Node) is { } n ? n.Name ?? Unnamed(n) : null,
+            PathReference { Root: NodeReference r, Steps: [NameStep step] } => nodes.FirstOrDefault(n => n.Id == r.Node) is { } n ? $"{n.Name ?? Unnamed(n)}.{step.Name}" : null,
+            _ => null,
+        };
+
+        // In the order the operation takes them, never the order a dictionary keeps.
+        var subjects = (Operations().FirstOrDefault(o => o.Id == node.Operation)?.Parameters ?? [])
+            .Where(p => p.Kind == ValueKind.Any && node.Arguments.ContainsKey(p.Name)).Select(p => Subject(node.Arguments[p.Name])).OfType<string>().ToList();
+        var on = subjects.Count switch
+        {
+            0 => "",
+            1 => subjects[0],
+            _ => $"{string.Join(", ", subjects.Take(subjects.Count - 1))} and {subjects[^1]}",
+        };
+        if (Drawing.Dimensions.Contains(kind))
+        {
+            return on.Length == 0 ? $"the {what} dimension" : $"the {what} {(subjects.Count > 1 ? "between" : "of")} {on}";
+        }
+
+        return on.Length == 0 ? $"the {what} constraint" : $"the {what} constraint on {on}";
+    }
+
+    private static string Listed(IReadOnlyList<string> names) =>
+        names.Count == 1 ? Capital(names[0]) : $"{Capital(string.Join(", ", names.Take(names.Count - 1)))} and {names[^1]}";
+
+    // How many more a sketch's problem names after the first, where several of its dimensions have no value; beyond them,
+    // it says how many.
+    private const int MoreNamed = 3;
+
+    /// <summary>
+    /// What a sketch says where dimensions' values are missing (each's source was deleted, or couldn't come with a paste):
+    /// one by what it measures, as the question before the delete said it; several, each named, the first four and then how
+    /// many more, and what went. Null for none.
+    /// </summary>
+    internal static string? MissingValues(IEnumerable<Node> sketch, IReadOnlyList<Node> dimensions)
+    {
+        var gone = dimensions.Select(d => (Called: d.Name ?? Called(sketch, d), Missing: (Missing)d.Arguments["value"])).ToList();
+        if (gone.Count == 0)
+        {
+            return null;
+        }
+
+        string Undo(IEnumerable<Missing> missing) => missing.All(m => m.Gone == Missing.WasDeleted) ? "the delete" : missing.All(m => m.Gone != Missing.WasDeleted) ? "the paste" : "the delete and the paste";
+        if (gone.Count == 1)
+        {
+            var (called, missing) = gone[0];
+            return $"{Capital(called)}'s value is missing: {missing.Deleted} {missing.Gone}. Give it a value, or undo {Undo([missing])}.";
+        }
+
+        var named = gone.Take(MoreNamed + 1).ToList();
+        var causes = gone.Select(g => $"{g.Missing.Deleted} {g.Missing.Gone}").Distinct(StringComparer.Ordinal).ToList();
+        // One cause said once ("width was deleted"); several, each beside the dimension it took the value of.
+        var list = causes.Count == 1 ? named.Select(g => g.Called).ToList() : named.Select(g => $"{g.Called} ({g.Missing.Deleted} {g.Missing.Gone})").ToList();
+        var listed = gone.Count > named.Count
+            ? $"{string.Join(", ", list)} and {gone.Count - named.Count} more"
+            : $"{string.Join(", ", list.Take(list.Count - 1))} and {list[^1]}";
+        return $"{gone.Count} dimensions' values are missing: {listed}{(causes.Count == 1 ? $", as {causes[0]}" : "")}. Give each a value, or undo {Undo(gone.Select(g => g.Missing))}.";
+    }
+
+    private static string Capital(string text) => text.Length > 0 && text.StartsWith("the ", StringComparison.Ordinal) ? "T" + text[1..] : text;
 
     // The name each value from elsewhere goes to Kerf by, as a dimension is read, and the values by those names: one of
     // the sketch's own numbers or dimensions by its name (names are unique in a sketch); anything else named for what it
     // is, made unique among the sketch's names and the other values'. Named in the nodes' order, as they're read.
     private static (Func<Node, Argument, string?> Key, Dictionary<string, Value> Values) Keys(ISchematiqList<Node> nodes, IReadOnlyDictionary<NodeId, Value> values,
-        Func<NodeId, string?> nameOf)
+        Func<NodeId, string?> nameOf, IReadOnlyDictionary<(NodeId Node, string Parameter), Value>? sizes = null)
     {
         var used = new HashSet<string>(nodes.Select(n => n.Name).OfType<string>(), StringComparer.Ordinal);
-        var keys = new Dictionary<NodeId, string>();
+        var keys = new Dictionary<(NodeId, string), string>();
         var dimensions = new Dictionary<string, Value>(StringComparer.Ordinal);
         string? Key(Node constraint, Argument argument)
         {
-            if (!values.TryGetValue(constraint.Id, out var given))
+            // A dimension's value; or one of a pattern's or an offset's sizes (C20), found by the argument it is.
+            var parameter = values.ContainsKey(constraint.Id) ? "value" : constraint.Arguments.FirstOrDefault(a => ReferenceEquals(a.Value, argument) || a.Value.Equals(argument)).Key;
+            if (!values.TryGetValue(constraint.Id, out var given) && (parameter is null || sizes?.TryGetValue((constraint.Id, parameter), out given) != true))
             {
                 return null;
             }
 
-            if (!keys.TryGetValue(constraint.Id, out var key))
+            if (!keys.TryGetValue((constraint.Id, parameter!), out var key))
             {
                 var stem = argument switch
                 {
@@ -1087,19 +1744,24 @@ public static partial class SketchNodes
                     }
                 }
 
-                keys[constraint.Id] = key;
-                dimensions[key] = given;
+                keys[(constraint.Id, parameter!)] = key;
+                dimensions[key] = given!;
             }
 
-            return keys[constraint.Id];
+            return keys[(constraint.Id, parameter!)];
         }
 
         return (Key, dimensions);
     }
 
+    // A node as a message about it begins: what it's called, with a capital where that's the sketch's words for it ("The
+    // length of left"), never where it's the node's own name, which keeps its case ("the bottom" stays as it was named).
+    private static string Opening(Node sketch, NodeId? id) =>
+        NodesOf(sketch).FirstOrDefault(n => n.Id == id) is { Name: { } own } ? own : Capital(Label(sketch, id));
+
     private static string Label(Node sketch, NodeId? id) =>
         NodesOf(sketch).FirstOrDefault(n => n.Id == id) is { } node
-            ? node.Name ?? $"the {Kinds[KindOf(node.Operation) ?? "line"].Display.ToLowerInvariant()} constraint"
+            ? Called(sketch, node)
             : "the sketch";
 
     // A solved entity as a group of values: where it ended up, how big, and what of it is still free, if anything.
@@ -1112,7 +1774,12 @@ public static partial class SketchNodes
             SketchPoint p => [("at", P(p.Position))],
             SketchLine l => [("start", P(l.Start)), ("end", P(l.End)), ("length", L(Math.Sqrt(Math.Pow(l.End.X - l.Start.X, 2) + Math.Pow(l.End.Y - l.Start.Y, 2))))],
             SketchCircle c => [("center", P(c.Center)), ("radius", L(c.Radius))],
-            SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("angle", new NumberValue(a.SweepAngle, Dimension.Angle))],
+            SketchArc a => [("center", P(a.Center)), ("start", P(a.Start)), ("end", P(a.End)), ("radius", L(a.Radius)), ("angle", new NumberValue(a.SweepAngle.Degrees, Dimension.Angle))],
+            // Its points by Kerf's names, its radii, and which way its major axis points (from the sketch's X, counter-clockwise).
+            SketchEllipse e => [("center", P(e.Center)), ("major", P(e.MajorAxisEnd)), ("major_radius", L(e.MajorRadius)), ("minor_radius", L(e.MinorRadius)),
+                                ("angle", new NumberValue(Math.Atan2(e.MajorAxisEnd.Y - e.Center.Y, e.MajorAxisEnd.X - e.Center.X) * 180 / Math.PI, Dimension.Angle))],
+            // Each control point by Kerf's name for it: start, p1, …, end.
+            SketchSpline s => [.. s.ControlPoints.Select((q, i) => (SketchGeometry.ControlPoint(i, s.ControlPoints.Length), P(q)))],
             _ => [],
         };
         if (free is { Count: > 0 })

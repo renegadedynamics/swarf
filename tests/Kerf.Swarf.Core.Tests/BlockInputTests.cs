@@ -98,8 +98,8 @@ public sealed class BlockInputTests
         var results = await Run(Graph.Of(small, large, group, list));
         Assert.Equal(8000, VolumeOf(results[inGroup.Id]), 6); // the large box, the node before the group
         Assert.Equal(8000, VolumeOf(results[inList.Id]), 6);  // the group before the list, as its shape
-        Assert.Equal(5, Assert.IsType<PartValue>(results[inList.Id]).Part.Bounds().Min.Y + 10, 6);
-        Assert.Equal(5, Assert.IsType<PartValue>(results[inList.Id]).Part.Bounds().Min.X + 10, 6); // moved by the group's node too
+        Assert.Equal(5, Assert.IsType<PartValue>(results[inList.Id]).Part.Bounds().Value.Minimum.Y + 10, 6);
+        Assert.Equal(5, Assert.IsType<PartValue>(results[inList.Id]).Part.Bounds().Value.Minimum.X + 10, 6); // moved by the group's node too
     }
 
     [Theory]
@@ -115,7 +115,7 @@ public sealed class BlockInputTests
         test = test.WithBlocks(Block.Of("then", inElse ? [] : [group]), Block.Of("else", inElse ? [group] : []));
         var results = await Run(Graph.Of(box, test));
         Assert.Equal(1000, VolumeOf(results[moved.Id]), 6);
-        Assert.Equal(0, Assert.IsType<PartValue>(results[moved.Id]).Part.Bounds().Min.X, 6);
+        Assert.Equal(0, Assert.IsType<PartValue>(results[moved.Id]).Part.Bounds().Value.Minimum.X, 6);
     }
 
     [Fact]

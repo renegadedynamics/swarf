@@ -37,12 +37,22 @@ public sealed partial class AssistantTools
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"State: {view.State}");
             text.AppendLine(CultureInfo.InvariantCulture, $"Entities, where the solve put them ({Graph.Settings.Length.Key}):");
-            foreach (var e in view.Solution.Entities)
+            var ids = SketchText.Ids(Graph, sketch);
+            foreach (var e in Core.Sketching.SketchGeometry.Drawn(view.Solution))
             {
                 var state = view.Entities.FirstOrDefault(x => x.Id == e.Id);
                 var free = state is { Free.Count: > 0 } ? $"  free: {string.Join(", ", state.Free)}" : "";
                 var construction = state?.Construction == true ? " (construction)" : "";
-                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e, Graph.Settings.Length)}{construction}{free}");
+                // A model edge (F11b): the edge of the model it is, by its selector, which the drawing's text doesn't carry.
+                var modelEdge = state?.Kind == Core.Sketching.ModelEdges.Kind && ids.TryGetValue(e.Id, out var edgeNode) &&
+                                Graph.Find(edgeNode)?.Node.Arguments.GetValueOrDefault(Core.Sketching.ModelEdges.Of) is Selector edge
+                    ? $" (a model edge, held where the model puts it: {Selectors.Written(Graph, edgeNode, edge)})"
+                    : "";
+                // A pattern's copy or an offset's curve (C20): worked out from what it copies, which is what to move or size.
+                var derived = e.Id.Contains('/', StringComparison.Ordinal)
+                    ? $" (made by {e.Id.Split('/')[0].Split('[')[0]}, from {e.Id[(e.Id.LastIndexOf('/') + 1)..]}: it follows that, and can be held to but not moved)"
+                    : "";
+                text.AppendLine(CultureInfo.InvariantCulture, $"  {e.Id}: {Place(e, Graph.Settings.Length)}{construction}{modelEdge}{derived}{free}");
             }
 
             text.AppendLine("Constraints and dimensions (id: line):");
@@ -74,8 +84,11 @@ public sealed partial class AssistantTools
         {
             SketchLine l => $"line {P(l.Start)} to {P(l.End)}, {N(Math.Sqrt(Math.Pow(l.End.X - l.Start.X, 2) + Math.Pow(l.End.Y - l.Start.Y, 2)))} long",
             SketchCircle c => $"circle at {P(c.Center)}, radius {N(c.Radius)}",
-            SketchArc a => $"arc about {P(a.Center)} from {P(a.Start)} to {P(a.End)}, radius {N(a.Radius)}, {N(a.SweepAngle)}°",
+            SketchArc a => $"arc about {P(a.Center)} from {P(a.Start)} to {P(a.End)}, radius {N(a.Radius)}, {N(a.SweepAngle.Degrees)}°",
             SketchPoint p => $"point {P(p.Position)}",
+            SketchEllipse el => $"ellipse about {P(el.Center)}, its major axis to {P(el.MajorAxisEnd)}, radii {N(el.MajorRadius)} and {N(el.MinorRadius)}",
+            SketchSpline s => $"spline of {s.ControlPoints.Length} control points from {P(s.Start)} to {P(s.End)}, through only its ends: " +
+                              string.Join(" ", s.ControlPoints.Select(P)),
             _ => e.Id,
         };
     }
@@ -84,6 +97,9 @@ public sealed partial class AssistantTools
     /// that can't be read is refused, saying which and why. One undo step.</summary>
     public async Task<string> SketchAdd(string node, string lines, CancellationToken cancellationToken = default)
     {
+        // The model worked out first: what is added is at the positions the solve shows now, so the drawing beside it is
+        // brought up to date from the same solve (SketchCommands.Redrawn).
+        await Settled(cancellationToken).ConfigureAwait(false);
         var id = SketchNode(node);
         var before = DrawingText(Graph[id]);
         var added = lines.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
@@ -97,7 +113,7 @@ public sealed partial class AssistantTools
             throw new AssistException($"Nothing added. {Renumber(problem, 0)}");
         }
 
-        Edit(s => Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Add(s.Graph[id], added, SketchText.Reader(s.Graph, id, InMillimetres), s.Graph.Settings.Length, refuseBare: !InMillimetres).Sketch!), s.Selected));
+        Edit(s => Sketched(s, id, k => Core.Sketching.SketchNodes.Add(k, added, SketchText.Reader(s.Graph, id, InMillimetres), s.Graph.Settings.Length, refuseBare: !InMillimetres).Sketch!));
         return await SketchReport("Added to", id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -105,9 +121,16 @@ public sealed partial class AssistantTools
     /// by its id. One undo step.</summary>
     public async Task<string> SketchRemove(string node, string what, CancellationToken cancellationToken = default)
     {
+        await Settled(cancellationToken).ConfigureAwait(false);
         var id = SketchNode(node);
+        // A drawing that can't be read has no id that means one thing (two things of one name, from a file): said as it is.
+        if (SketchText.Of(Graph, Graph[id]).Problem is { } unreadable)
+        {
+            throw new AssistException($"Nothing removed. {unreadable}");
+        }
+
         Edit(s => SketchText.Ids(s.Graph, s.Graph[id]).TryGetValue(what.Trim(), out var gone)
-                ? Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Without(s.Graph[id], gone)), s.Selected)
+                ? Sketched(s, id, k => Core.Sketching.SketchNodes.Without(k, gone))
                 : s,
             mustChange: $"The sketch has no entity, constraint or dimension \"{what}\". `sketch` lists their ids.");
         return await SketchReport("Removed from", id, cancellationToken).ConfigureAwait(false);
@@ -120,6 +143,7 @@ public sealed partial class AssistantTools
     /// </summary>
     public async Task<string> SketchDimension(string node, string dimension, string name, string value, CancellationToken cancellationToken = default)
     {
+        await Settled(cancellationToken).ConfigureAwait(false);
         var id = SketchNode(node);
         var kind = dimension.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToLowerInvariant() ?? "";
         if (!SketchDrawing.Dimensions.Contains(kind) || dimension.Contains('=', StringComparison.Ordinal))
@@ -140,7 +164,7 @@ public sealed partial class AssistantTools
             throw new AssistException($"Nothing added. {problem}");
         }
 
-        Edit(s => Commands.Edit(s, s.Graph.Replace(Core.Sketching.SketchNodes.Add(s.Graph[id], [line], SketchText.Reader(s.Graph, id, InMillimetres), s.Graph.Settings.Length, refuseBare: !InMillimetres).Sketch!), s.Selected));
+        Edit(s => Sketched(s, id, k => Core.Sketching.SketchNodes.Add(k, [line], SketchText.Reader(s.Graph, id, InMillimetres), s.Graph.Settings.Length, refuseBare: !InMillimetres).Sketch!));
         return await SketchReport("Dimensioned", id, cancellationToken).ConfigureAwait(false);
     }
 
@@ -157,12 +181,22 @@ public sealed partial class AssistantTools
     private string DrawingText(Node node) => SketchText.Of(Graph, node, units: !InMillimetres).Text;
 
     // A starter's drawing, written by Swarf in millimetres (its sizes read with their units already), whatever the
-    // document's unit.
-    private static AppState SetDrawing(AppState s, NodeId id, string text) =>
+    // document's unit. Through the one way a sketch is written: the text's positions are taken as of now, beside its model
+    // edges where they are now.
+    private AppState SetDrawing(AppState s, NodeId id, string text) =>
         text == SketchText.Of(s.Graph, s.Graph[id]).Text ? s
-        : Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre) is ({ } sketch, null)
-            ? Commands.Edit(s, s.Graph.Replace(sketch), id)
+        : Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre) is ({ }, null)
+            ? Sketched(s, id, k => Core.Sketching.SketchNodes.WithText(k, text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre).Sketch!, id)
             : throw new AssistException($"Nothing changed. {Core.Sketching.SketchNodes.WithText(s.Graph[id], text, SketchText.Reader(s.Graph, id), NumberUnit.Millimetre).Problem}");
+
+    // An edit to a sketch made through the one way a sketch is written (SketchCommands.Redrawn): its drawing and its model
+    // edges brought up to date together first, so they are stored of one moment; refused, saying why, where they can't be.
+    // Whatever it takes out of the sketch that something else used is left missing, saying so, as a delete in sketch mode
+    // leaves it, and the reply says what (SketchCommands.Rewritten): never a path left naming nothing.
+    private AppState Sketched(AppState s, NodeId id, Func<Node, Node> change, NodeId? select = null) =>
+        SketchCommands.Rewritten(s, Registry, id, change, select) is ({ } state, _)
+            ? state
+            : throw new AssistException(SketchCommands.Rewritten(s, Registry, id, change, select).Refused!);
 
     // "Line 7: …" in the whole drawing as "Line 2 of what you added: …".
     private static string Renumber(string problem, int offset) =>

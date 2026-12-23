@@ -1,0 +1,53 @@
+{
+  "1": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 1600.0000000000002,
+    "area": 880,
+    "bounds": [
+      -5,
+      -10,
+      0,
+      5,
+      10,
+      8
+    ],
+    "warnings": []
+  },
+  "2": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 1600.0000000000002,
+    "area": 880,
+    "bounds": [
+      0,
+      -10,
+      0,
+      10,
+      10,
+      8
+    ],
+    "warnings": []
+  },
+  "3": {
+    "kind": "part",
+    "solids": 1,
+    "faces": 6,
+    "edges": 12,
+    "volume": 3200.0000000000005,
+    "area": 1440,
+    "bounds": [
+      0,
+      -10,
+      0,
+      20,
+      10,
+      8
+    ],
+    "warnings": []
+  }
+}

@@ -25,6 +25,12 @@ public static partial class SketchCommands
     // Where two curves meet, within both their extents.
     private static IEnumerable<Point2D> Meet(SketchEntity a, SketchEntity b)
     {
+        if (a is SketchEllipse or SketchEllipseArc or SketchSpline || b is SketchEllipse or SketchEllipseArc or SketchSpline)
+        {
+            // An ellipse or a spline: where the curves cross (or one ends on the other), found on the curves themselves.
+            return SketchGeometry.Crossing(a, b).Where(p => a is SketchEllipse or SketchEllipseArc or SketchSpline || Within(a, p));
+        }
+
         IEnumerable<Point2D> all = (a, b) switch
         {
             (SketchLine p, SketchLine q) => LinesMeet(p.Start, p.End, q.Start, q.End),
@@ -48,8 +54,10 @@ public static partial class SketchCommands
     private static bool Within(SketchEntity e, Point2D p) => e switch
     {
         SketchLine l => Along(l, p) is var t && t >= -Near / Math.Max(l.Length, Near) && t <= 1 + Near / Math.Max(l.Length, Near),
-        SketchArc a => Round(a, p) is var u && (u <= a.SweepAngle * Math.PI / 180 + Near / a.Radius || u >= 2 * Math.PI - Near / a.Radius),
+        SketchArc a => Round(a, p) is var u && (u <= a.SweepAngle.Degrees * Math.PI / 180 + Near / a.Radius || u >= 2 * Math.PI - Near / a.Radius),
         SketchCircle => true,
+        // Where an ellipse or a spline is met is found on it, within its ends (SketchGeometry.Crossing).
+        SketchEllipse or SketchEllipseArc or SketchSpline => true,
         _ => false,
     };
 
@@ -143,7 +151,7 @@ public static partial class SketchCommands
     // How far a curve runs: a line 1, an arc its sweep, a circle all the way round.
     private static double Span(SketchEntity e) => e switch
     {
-        SketchArc a => a.SweepAngle * Math.PI / 180,
+        SketchArc a => a.SweepAngle.Degrees * Math.PI / 180,
         SketchCircle => 2 * Math.PI,
         _ => 1,
     };
@@ -155,7 +163,9 @@ public static partial class SketchCommands
         var cuts = new List<Cut>();
         var span = Span(x);
         var scale = x is SketchLine l ? Math.Max(l.Length, Near) : Round(x)!.Value.Radius;
-        foreach (var y in view.Solution.Entities.Where(e => e.Id != x.Id && e is SketchLine or SketchArc or SketchCircle))
+        // Every curve cuts it: an ellipse or a spline too, where it crosses (SketchGeometry), so a piece is never taken
+        // away past one that crosses it unseen.
+        foreach (var y in Core.Sketching.SketchGeometry.Drawn(view.Solution).Where(e => e.Id != x.Id && e is not SketchPoint))
         {
             foreach (var p in Meet(x, y))
             {
@@ -165,12 +175,10 @@ public static partial class SketchCommands
                     continue; // at its own end, or (an arc's) beyond it
                 }
 
-                var end = y switch
+                var end = SketchGeometry.Ends(y) switch
                 {
-                    SketchLine q when Distance(q.Start, p) <= Near * 10 => $"{q.Id}.start",
-                    SketchLine q when Distance(q.End, p) <= Near * 10 => $"{q.Id}.end",
-                    SketchArc q when Distance(q.Start, p) <= Near * 10 => $"{q.Id}.start",
-                    SketchArc q when Distance(q.End, p) <= Near * 10 => $"{q.Id}.end",
+                    var (start, _) when Distance(start, p) <= Near * 10 => $"{y.Id}.start",
+                    var (_, finish) when Distance(finish, p) <= Near * 10 => $"{y.Id}.end",
                     _ => null,
                 };
                 cuts.Add(new Cut(at, p, y.Id, end));
@@ -206,9 +214,10 @@ public static partial class SketchCommands
         return (low?.At ?? 0, high?.At ?? Span(x), low, high);
     }
 
-    // The curve a click is on, if it's a line, an arc or a circle.
+    // The curve a click is on, if it's a line, an arc or a circle of the maker's: a model edge (F11b) is where the model puts
+    // it, so it is never trimmed or carried on, though it cuts and stops what is.
     private static SketchEntity? CurveAt(SketchView view, Point2D at, double tolerance) =>
-        EntityAt(view, at, tolerance) is { } id && view.Solution.Entity(id) is var e && e is SketchLine or SketchArc or SketchCircle ? e : null;
+        EntityAt(view, at, tolerance) is { } id && view.Solution.Entity(id) is var e && e is SketchLine or SketchArc or SketchCircle && !e.IsReference ? e : null;
 
     // A piece of a curve as the preview draws it.
     private static IEnumerable<SketchStroke> PieceStrokes(SketchEntity x, double from, double to)
@@ -257,13 +266,19 @@ public static partial class SketchCommands
     // moving that start along the line changes what it measures).
     private static bool MeasuredFromStart(SketchView view, IReadOnlyDictionary<NodeId, string> kerf, Node n, NodeId self, SketchEntity x) =>
         Kind(n) == "distance" && n.Arguments.TryGetValue("a", out var a) && IsEntity(a, self) && n.Arguments.TryGetValue("b", out var b) &&
-        b is NodeReference r && kerf.TryGetValue(r.Node, out var other) && view.Solution.Entities.FirstOrDefault(e => e.Id == other) is SketchLine o &&
+        b is NodeReference r && kerf.TryGetValue(r.Node, out var other) && Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == other) is SketchLine o &&
         x is SketchLine l && !Parallel(l, o);
 
     // ----- Trim
 
     private static AppState TrimClick(AppState s, SketchMode m, SketchView view, Point2D at, double tolerance)
     {
+        if (EntityAt(view, at, tolerance) is { } id && view.Solution.Entity(id) is { IsReference: false } whole && whole is SketchEllipse or SketchSpline)
+        {
+            // Cut nowhere, it goes whole, as any curve does; cut, there's no piece of it Swarf can keep (below).
+            return CutAnywhere(view, whole) ? Refuse(s, m, TrimCurve(whole)) : TrimAll(s, m, view, whole);
+        }
+
         if (CurveAt(view, at, tolerance) is not { } x)
         {
             return Refuse(s, m, "Trim takes away a piece of a line, arc or circle: click the piece to take away.");
@@ -282,6 +297,20 @@ public static partial class SketchCommands
 
         return Trim(s, m, view, x, cuts, PieceAt(x, cuts, at));
     }
+
+    // Whether anything crosses an ellipse or a spline, or ends on it, away from its own ends.
+    private static bool CutAnywhere(SketchView view, SketchEntity x) =>
+        Core.Sketching.SketchGeometry.Drawn(view.Solution).Where(e => e.Id != x.Id && e is not SketchPoint).SelectMany(e => SketchGeometry.Crossing(x, e))
+            .Any(p => SketchGeometry.Ends(x) is not var (start, end) || Distance(p, start) > Near * 10 && Distance(p, end) > Near * 10);
+
+    /// <summary>Why Trim can't take a piece of an ellipse or a spline that something crosses: what's left of an ellipse would
+    /// be an elliptical arc, which a drawing hasn't got, and a spline's ends are its first and last control points, which no
+    /// cut can move along it.</summary>
+    public static string TrimCurve(SketchEntity x) => x is SketchEllipse
+        ? $"Trim can't take a piece of {x.Id} away: what's left of an ellipse would be an elliptical arc, which Swarf's sketches can't draw yet. " +
+          "Trim the curves that cross it instead, or delete it and draw what's wanted with arcs."
+        : $"Trim can't take a piece of {x.Id} away: a spline ends at its first and last control points, so it can't be cut short where something " +
+          "crosses it. Move its end point to where it should end (drag it, or join it there with Coincident), or trim the curves that cross it instead.";
 
     // A curve that crosses nothing, taken away whole, as other programs' trim does, with what held it, each said.
     private static AppState TrimAll(AppState s, SketchMode m, SketchView view, SketchEntity x)
@@ -453,7 +482,7 @@ public static partial class SketchCommands
             };
             bool TangentAtFarEnd(Node n) => Kind(n) == "tangent" &&
                 n.Arguments.Values.FirstOrDefault(a => a is NodeReference r && r.Node != self) is NodeReference other &&
-                kerf.TryGetValue(other.Node, out var otherId) && view.Solution.Entities.FirstOrDefault(e => e.Id == otherId) is { } curve &&
+                kerf.TryGetValue(other.Node, out var otherId) && Core.Sketching.SketchGeometry.Drawn(view.Solution).FirstOrDefault(e => e.Id == otherId) is { } curve &&
                 EndsAt(curve, far) && !EndsAt(curve, near);
 
             var moving = new HashSet<NodeId>();
@@ -493,7 +522,7 @@ public static partial class SketchCommands
                     return n;
                 },
             };
-            said = $"Trimmed: {x.Id} is in two, {x.Id} and {part}, ending where {low.By} and {high.By} cut it, joined there; " +
+            said = $"Trimmed: {x.Id} is in two, {x.Id} and {part}, ending where {(low.By == high.By ? low.By : $"{low.By} and {high.By}")} cut{(low.By == high.By ? "s" : "")} it, joined there; " +
                    (fixedWhole ? $"{part} is fixed, as {x.Id} was." : x is SketchLine ? $"{part} is held in line with {x.Id}." : $"{part} is held on {x.Id}'s circle.");
         }
 
@@ -542,11 +571,14 @@ public static partial class SketchCommands
 
         Cut? best = null;
         var bestBy = double.MaxValue;
-        foreach (var y in view.Solution.Entities.Where(e => e.Id != x.Id && e is SketchLine or SketchArc or SketchCircle))
+        // Every curve stops it: an ellipse or a spline too, where the way on crosses it, so an extension never runs on
+        // through one unseen.
+        foreach (var y in Core.Sketching.SketchGeometry.Drawn(view.Solution).Where(e => e.Id != x.Id && e is not SketchPoint))
         {
             // The whole line (or circle) of this one, met within the other's extent, beyond this end.
             IEnumerable<Point2D> meets = x switch
             {
+                _ when y is SketchEllipse or SketchEllipseArc or SketchSpline => SketchGeometry.Crossing(OnFrom(x, end, y), y),
                 SketchLine l when y is SketchLine q => LinesMeet(l.Start, l.End, q.Start, q.End),
                 SketchLine l when Round(y) is var (c, r) => LineMeetsCircle(l.Start, l.End, c, r),
                 SketchArc a when y is SketchLine q => LineMeetsCircle(q.Start, q.End, a.Center, a.Radius),
@@ -565,7 +597,7 @@ public static partial class SketchCommands
                 {
                     var arc = (SketchArc)x;
                     var u = Round(arc, p); // from the start, counter-clockwise
-                    var sweep = arc.SweepAngle * Math.PI / 180;
+                    var sweep = arc.SweepAngle.Degrees * Math.PI / 180;
                     by = end == "end" ? u - sweep : 2 * Math.PI - u;
                     if (u <= sweep)
                     {
@@ -575,12 +607,10 @@ public static partial class SketchCommands
 
                 if (by > 0 && by < bestBy)
                 {
-                    var joinEnd = y switch
+                    var joinEnd = SketchGeometry.Ends(y) switch
                     {
-                        SketchLine q when Distance(q.Start, p) <= Near * 10 => $"{q.Id}.start",
-                        SketchLine q when Distance(q.End, p) <= Near * 10 => $"{q.Id}.end",
-                        SketchArc q when Distance(q.Start, p) <= Near * 10 => $"{q.Id}.start",
-                        SketchArc q when Distance(q.End, p) <= Near * 10 => $"{q.Id}.end",
+                        var (start, _) when Distance(start, p) <= Near * 10 => $"{y.Id}.start",
+                        var (_, finish) when Distance(finish, p) <= Near * 10 => $"{y.Id}.end",
                         _ => null,
                     };
                     (best, bestBy) = (new Cut(by, p, y.Id, joinEnd), by);
@@ -591,8 +621,34 @@ public static partial class SketchCommands
         return best is null ? null : (end, best);
     }
 
+    // The way a line or an arc would carry on from one of its ends, as a curve of its own, to find where it crosses an
+    // ellipse or a spline: a line straight on, past the furthest of the other's box; an arc round the rest of its circle.
+    private static SketchEntity OnFrom(SketchEntity x, string end, SketchEntity other)
+    {
+        var sketch = new ConstrainedSketch();
+        if (x is SketchArc a)
+        {
+            return sketch.Arc("on", a.Center, a.End, a.Start).Entity("on");
+        }
+
+        var l = (SketchLine)x;
+        var (from, away) = end == "end" ? (l.End, l.Start) : (l.Start, l.End);
+        var d = Unit(Minus(from, away));
+        var (min, max) = SketchGeometry.Box(other);
+        var reach = new[] { min, max, new Point2D(min.X, max.Y), new Point2D(max.X, min.Y) }.Max(c => Distance(c, from)) + 1;
+        return sketch.Line("on", from, Plus(from, d, reach)).Entity("on");
+    }
+
     private static AppState ExtendClick(AppState s, SketchMode m, SketchView view, Point2D at, double tolerance)
     {
+        if (EntityAt(view, at, tolerance) is { } id && view.Solution.Entity(id) is { IsReference: false } curve && curve is SketchEllipse or SketchSpline)
+        {
+            return Refuse(s, m, curve is SketchEllipse
+                ? $"Extend carries a line or an arc on, and {curve.Id} is an ellipse, which has no ends to carry on from."
+                : $"Extend can't carry {curve.Id} on: a spline ends at its last control point, and carried on it would be another curve. Drag its end point to " +
+                  "where it should end, or join it there with Coincident.");
+        }
+
         if (CurveAt(view, at, tolerance) is not { } x || x is SketchCircle)
         {
             return Refuse(s, m, "Extend carries a line or an arc on: click near the end of one to carry on.");

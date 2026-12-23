@@ -21,6 +21,7 @@ public static partial class SketchCommands
         SketchTool.Mirror => MirrorClick(s, m, view, at, tolerance),
         SketchTool.Trim => TrimClick(s, m, view, at, tolerance),
         SketchTool.Extend => ExtendClick(s, m, view, at, tolerance),
+        _ when Copies(m.Tool) => CopyingClick(s, m, view, at, tolerance),
         _ => s,
     };
 
@@ -31,6 +32,7 @@ public static partial class SketchCommands
             SketchTool.Fillet => FilletPreview(s, m, view, pointer),
             SketchTool.Trim => TrimPreview(view, pointer, tolerance),
             SketchTool.Extend => ExtendPreview(view, pointer, tolerance),
+            _ when Copies(m.Tool) => CopyingPreview(s, m, view, pointer, tolerance),
             _ => [],
         };
 
@@ -121,10 +123,19 @@ public static partial class SketchCommands
             return s;
         }
 
-        var ids = SketchText.Ids(s.Graph, place.Node);
-        if (Rewritten(s, m.Node, place.Node, before.Solution, ids, rewrite) is not { } changed)
+        // Through the one way a sketch is written (Redrawn); the rewrite draws every entity where the view's solve put it,
+        // which is that very snapshot.
+        var unwritten = false;
+        var (changed, cant) = Redrawn(s, m.Node, (sketch, ids) => Rewritten(s, m.Node, sketch, before.Solution, ids, rewrite) ?? Unwritten(sketch));
+        Node Unwritten(Node sketch)
         {
-            return Refuse(s, m, $"{tool} wasn't done: the change couldn't be written into the sketch, so the sketch was left as it was. Make it by hand instead.");
+            unwritten = true;
+            return sketch;
+        }
+
+        if (unwritten || changed is null)
+        {
+            return Refuse(s, m, cant ?? $"{tool} wasn't done: the change couldn't be written into the sketch, so the sketch was left as it was. Make it by hand instead.");
         }
 
         var edited = Commands.Edit(s, s.Graph.Replace(changed), s.Selected);
@@ -163,7 +174,7 @@ public static partial class SketchCommands
         var solved = !before.State.StartsWith(NotSolved, StringComparison.Ordinal);
         if (solved && after.State.StartsWith(NotSolved, StringComparison.Ordinal))
         {
-            var clash = Naming(after, after.Solution.Issues.Where(i => i.Severity == Kerf.Severity.Error).SelectMany(i => i.Ids));
+            var clash = Naming(after, ConstrainedSketches.InConflict(after.Solution.Diagnostics));
             return new SketchSaid($"{tool} wasn't done: with it, the sketch couldn't be solved{(clash.Length > 0 ? $" ({clash} can't all hold)" : "")}, {left}. " +
                                   "Take away what it would fight, or change a size, then try again.", Problem: true)
             {
@@ -172,15 +183,15 @@ public static partial class SketchCommands
         }
 
         var had = Warnings(before);
-        if (after.Solution.Issues.FirstOrDefault(i => Warnings(after).GetValueOrDefault(i.Code.Value) > had.GetValueOrDefault(i.Code.Value)) is not { } issue)
+        if (after.Solution.Diagnostics.FirstOrDefault(i => Warnings(after).GetValueOrDefault(i.Code.Value) > had.GetValueOrDefault(i.Code.Value)) is not { } issue)
         {
             return null;
         }
 
         var named = Naming(after, issue.Ids);
-        var why = issue.Code.Value == Redundancy
+        var why = issue.Code == SketchingDiagnostics.Redundant
             ? $"with it, {(named.Length > 0 ? named : "something")} would hold what's already held, {left}. Take away one of the two holds first, then try again."
-            : issue.Code.Value == AmbiguousCode
+            : issue.Code == SketchingDiagnostics.Ambiguous
                 ? $"with it, {(named.Length > 0 ? named : "two curves")} would only just touch, so how much the sketch is held couldn't be counted for certain, {left}. " +
                   "Join them where they touch first (a Coincident), then try again."
                 : $"it would leave the sketch with a warning{(named.Length > 0 ? $" ({named})" : "")}, {left}.";
@@ -192,7 +203,7 @@ public static partial class SketchCommands
     {
         var words = ids.Distinct(StringComparer.Ordinal)
                        .Select(id => view.Solution.Sketch.Constraints.FirstOrDefault(c => c.Id == id) is { } c ? Held(c)
-                                   : view.Solution.Entities.Any(e => e.Id == id) ? id
+                                   : Core.Sketching.SketchGeometry.Drawn(view.Solution).Any(e => e.Id == id) ? id
                                    : null)
                        .OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         return words.Count == 0 ? "" : words.Count == 1 ? words[0] : $"{string.Join("; ", words.SkipLast(1))} and {words[^1]}";

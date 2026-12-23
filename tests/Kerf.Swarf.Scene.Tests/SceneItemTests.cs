@@ -1,5 +1,6 @@
 using System.Numerics;
 using Kerf.Geometry;
+using Kerf.Measurement;
 using Kerf.Modeling;
 using Kerf.Topology;
 using Xunit;
@@ -14,17 +15,17 @@ public sealed class SceneItemTests
     internal static Part Filleted()
     {
         Part box = new Box(30, 20, 10);
-        return Fillet(box, box.Edges().GroupBy(Axis.Z).Last(), 2).Value;
+        return Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).Value;
     }
 
     private static void Near(Bounds actual, BoundingBox expected, double tolerance)
     {
-        Assert.InRange(actual.Min.X, expected.Min.X - tolerance, expected.Min.X + tolerance);
-        Assert.InRange(actual.Min.Y, expected.Min.Y - tolerance, expected.Min.Y + tolerance);
-        Assert.InRange(actual.Min.Z, expected.Min.Z - tolerance, expected.Min.Z + tolerance);
-        Assert.InRange(actual.Max.X, expected.Max.X - tolerance, expected.Max.X + tolerance);
-        Assert.InRange(actual.Max.Y, expected.Max.Y - tolerance, expected.Max.Y + tolerance);
-        Assert.InRange(actual.Max.Z, expected.Max.Z - tolerance, expected.Max.Z + tolerance);
+        Assert.InRange(actual.Min.X, expected.Minimum.X - tolerance, expected.Minimum.X + tolerance);
+        Assert.InRange(actual.Min.Y, expected.Minimum.Y - tolerance, expected.Minimum.Y + tolerance);
+        Assert.InRange(actual.Min.Z, expected.Minimum.Z - tolerance, expected.Minimum.Z + tolerance);
+        Assert.InRange(actual.Max.X, expected.Maximum.X - tolerance, expected.Maximum.X + tolerance);
+        Assert.InRange(actual.Max.Y, expected.Maximum.Y - tolerance, expected.Maximum.Y + tolerance);
+        Assert.InRange(actual.Max.Z, expected.Maximum.Z - tolerance, expected.Maximum.Z + tolerance);
     }
 
     [Fact]
@@ -43,20 +44,20 @@ public sealed class SceneItemTests
         var part = Filleted();
         var mesh = part.Triangulate();
         var item = SceneItem.FromMesh("part", mesh);
-        var tolerance = mesh.Tolerances.Linear * 2 + 1e-3;
+        var tolerance = mesh.Options.LinearDeflection!.Value * 2 + 1e-3;
 
         var faces = part.Faces();
         Assert.Equal(faces.Count, item.FaceCount);
         for (var i = 0; i < faces.Count; i++)
         {
-            Near(item.BoundsOf(ElementKind.Face, i), faces[i].Bounds(), tolerance);
+            Near(item.BoundsOf(ElementKind.Face, i), faces[i].Bounds().Value, tolerance);
         }
 
         var edges = part.Edges();
         Assert.Equal(edges.Count, item.EdgeCount);
         for (var i = 0; i < edges.Count; i++)
         {
-            Near(item.BoundsOf(ElementKind.Edge, i), edges[i].Bounds(), tolerance);
+            Near(item.BoundsOf(ElementKind.Edge, i), edges[i].Bounds().Value, tolerance);
         }
 
         var vertices = part.Vertices();
@@ -95,7 +96,7 @@ public sealed class SceneItemTests
     [Fact]
     public void An_empty_shape_makes_an_empty_item()
     {
-        var item = SceneItem.FromMesh("nothing", ShapeMesh.Empty);
+        var item = SceneItem.FromMesh("nothing", ViewerMesh.Empty);
         Assert.Equal((0, 0, 0), (item.FaceCount, item.EdgeCount, item.VertexCount));
         Assert.True(item.Bounds.IsEmpty);
         Assert.False(item.Tree.Nearest(new Ray(Vector3.Zero, Vector3.UnitX), out _, out _));

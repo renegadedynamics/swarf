@@ -60,6 +60,7 @@ namespace Kerf.Swarf.App.Tests;
 /// machine, where it took about four minutes before.
 /// </para>
 /// </summary>
+[Kerf.Swarf.Tests.RunsLong(59, "Every edit of every kept file: 3 minutes in all, up to a minute a case (24 November 2026).")]
 public sealed class EditSweepTests
 {
     private static readonly Registry Registry = Registry.Default;
@@ -68,11 +69,13 @@ public sealed class EditSweepTests
     /// shape on, a Boolean, a feature that joins, a selector node, flow, a group, a plane and an axis (D10), and steps
     /// that take one; and, since F5, each of the four whose base is the shape its selection is of (D4): Fillet, Chamfer,
     /// Shell and Draft, the last two by faces; and, since F10's review, Join, Intersect and Offset, whose result's kind
-    /// follows what they are given.</summary>
+    /// follows what they are given; and, since F12, a Hole, whose lead is where it goes and whose base is its target, and
+    /// a Choice node.</summary>
     private static readonly string[] Kinds =
     [
         "value.number", "part.cylinder", "op.fillet", "op.move", "op.cut", "op.extrude", "select.edges", "flow.if", "flow.repeat", "value.group",
         "plane.offset", "axis.of-face", "op.mirror", "op.rotate", "op.chamfer", "op.shell", "op.draft", "op.join", "op.intersect", "op.offset",
+        "op.hole", "value.choice",
     ];
 
     /// <summary>The graphs whose runs can't move, and why: the sweep says so of them rather than pass by counting moves
@@ -85,10 +88,12 @@ public sealed class EditSweepTests
         ["driven"] = (true, "plate, corners, eased needs which above it and everything below needs it; the run from the loop on needs everything above it and is last"),
     };
 
-    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched"];
+    public static TheoryData<string> Graphs => ["bracket", "sketched-link", "constrained-link", "hole-plate", "spacer", "program", "switched", "planed", "selected", "driven", "ruled", "merged", "sketched",
+                                                "holed", "insert-mount"];
 
     private static Graph GraphOf(string name) => name switch
     {
+        "holed" => Holed(),
         "planed" => Planed(),
         "sketched" => Sketched(),
         "merged" => Merged(),
@@ -100,6 +105,10 @@ public sealed class EditSweepTests
         "constrained-link" => Examples.ConstrainedLink(),
         "hole-plate" => Examples.HolePlate(),
         "spacer" => Examples.Spacer(),
+        // Of the sample models, the board mount. The Gridfinity bin is too large to sweep (its hundred nodes, each edited
+        // two dozen ways, each a few seconds' work); the lidded box's edits found moves and pastes into a List holding a
+        // group that don't say the swarf.part-again they raise (5 December 2026), which is to be mended before it joins.
+        "insert-mount" => Examples.InsertMount(),
         "switched" => Switched(),
         _ => Program(),
     };
@@ -226,6 +235,44 @@ public sealed class EditSweepTests
     }
 
     /// <summary>
+    /// Holes and driven choices (D12, D15, D18; pull request F12): a Hole in each form, at a point sized by a row of the
+    /// document's table, at a placed sketch's points by numbers typed in, and at a list of points with its kind and size
+    /// driven by two Choice nodes, the graph's parameters; and an extrusion whose Result a third Choice node drives, so its
+    /// base is decided by a value. Each Hole works on the one before it, its target the chain.
+    /// </summary>
+    public static Graph Holed()
+    {
+        static Literal Mm(double x) => new(new NumberValue(x, Dimension.Length));
+        static NodeReference Ref(Node node) => new(node.Id);
+        static Node N(string operation, params (string, Argument)[] arguments) => Node.Create(operation, 1, arguments);
+        static Literal Choice(string key) => new(new ChoiceValue(key));
+        static Literal Offering(string key, params string[] of) => new(new ChoiceValue(key) { Of = of });
+
+        var finish = N(BuiltIn.ChoiceNode, ("value", Offering("counterbored", "plain", "counterbored"))).WithName("finish") with { IsParameter = true };
+        var screw = N(BuiltIn.ChoiceNode, ("value", Offering("M4", "M3", "M4"))).WithName("screw") with { IsParameter = true };
+        var how = N(BuiltIn.ChoiceNode, ("value", Offering("join", "join", "new"))).WithName("how");
+        var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(8))).WithName("plate");
+        var first = N("op.hole", ("at", Literals.Vector(-20, 0, 8)), ("target", Ref(plate)), ("size", Choice("M3"))).WithName("first");
+        var points = Core.Sketching.SketchNodes.Create("point a (-5, 0)\npoint b (5, 0)\nfix a\nfix b").WithName("points");
+        var top = Sel.Faces(Ref(first), ".GroupBy(Axis.Z).Last()");
+        var placed = N("sketch.place", ("sketch", Ref(points)), ("plane", top)).WithName("placed");
+        var second = N("op.hole", ("at", Ref(placed)), ("target", Ref(first)), ("size", Choice("custom")), ("diameter", Mm(2)), ("extent", Choice("to-depth")),
+                       ("depth", Mm(3))).WithName("second");
+        var spots = N(Flow.List).WithName("spots").WithBlocks(Block.Of("items", N("value.vector", ("x", Mm(18)), ("z", Mm(8))),
+                                                                       N("value.vector", ("x", Mm(24)), ("z", Mm(8)))));
+        var third = N("op.hole", ("at", Ref(spots)), ("target", Ref(second)), ("kind", Ref(finish)), ("size", Ref(screw))).WithName("third");
+        var disc = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Circle(10)).WithName("disc");
+        var boss = N("op.extrude", ("profile", Ref(disc)), ("distance", Mm(12)), ("result", Ref(how)), ("target", Ref(third))).WithName("boss");
+        var graph = Graph.Of(finish, screw, how, plate, first, points, placed, second, spots, third, disc, boss);
+        foreach (var key in new[] { "M3", "M4" })
+        {
+            graph = graph.WithRow(TableKind.Screws, TableLibrary.Swarf.Row(TableKind.Screws, key)!);
+        }
+
+        return graph;
+    }
+
+    /// <summary>
     /// Planes and axes (D10; pull request F9): a bored plate; a work plane, its top face's, at the face's centre; a sketch
     /// placed on the work plane moved up, extruded and joined; the plate mirrored about its own side face; and the result
     /// turned about the bore's axis, an axis node. So deleting, duplicating and adding beside plane and axis nodes, and
@@ -259,7 +306,8 @@ public sealed class EditSweepTests
     /// own origin, extruded and joined; and a sketch on a plane of the plate's end face with its origin at the face's
     /// centre, a circle held to that origin, cut in. So a step added before the sketches re-points their planes (D2 rule
     /// 3), and deleting, duplicating and moving a sketch whose constraints hold things to its origin are swept; and Text on
-    /// the plate's front face, engraved. (Sketches holding references to the model's edges aren't built yet: D11's second bullet, left by F11.)
+    /// the plate's front face, engraved. The boss's sketch holds a reference to the plate's left top edge (F11b), so a step
+    /// added before it re-points that selector too, and deleting the plate leaves it missing.
     /// The hole's depth is a number at the top, so the plate, the boss drawn on it and its extrusion, a run of three, can
     /// be moved above it, by its head, its middle and its tail: a run with a sketch on a face in its middle.
     /// </summary>
@@ -273,6 +321,9 @@ public sealed class EditSweepTests
         var plate = N("part.box", ("length", Mm(60)), ("width", Mm(30)), ("height", Mm(6))).WithName("plate");
         var boss = Core.Sketching.SketchNodes.Create(Core.Sketching.Starters.Slot(20, 4))
             .WithArgument("plane", Sel.Faces(Ref(plate), ".GroupBy(Axis.Z).Last()")).WithName("boss");
+        // A reference to the plate's left top edge (F11b), a selector of the plate inside the sketch, which every edit
+        // that walks references must reach: held to nothing, so the slot is as it was.
+        boss = Core.Sketching.ModelEdges.Add(boss, Sel.Edges(Ref(plate), ".ParallelTo(Axis.Y).GroupBy(Axis.Z).Last().GroupBy(Axis.X).First()"), "left").Sketch;
         var raised = N("op.extrude", ("profile", Ref(boss)), ("distance", Mm(3)), ("result", new Literal(new ChoiceValue("join"))), ("target", Ref(plate))).WithName("raised");
         var side = N("plane.of-face", ("face", Sel.Faces(Ref(plate), ".GroupBy(Axis.X).Last()")), ("origin", new Literal(new ChoiceValue("centre")))).WithName("side");
         var hole = Core.Sketching.SketchNodes.Create("circle c (1, 1) 2\ncoincident c.center origin\ndiameter c = 4 mm").WithArgument("plane", Ref(side)).WithName("hole");
@@ -402,7 +453,8 @@ public sealed class EditSweepTests
         Assert.All(graph.Nodes, n => Assert.Empty(results[n.Id].Warnings));
         // Seven selectors, the faces inside each "of" step among them (one in the function's body), each paid what it selects.
         Assert.Equal(7, Selectors.All(graph).Count());
-        Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
+        // Each remembers: outside every block its expect, inside a loop or a function a case for each pass and call (C14).
+        Assert.All(Selectors.All(graph), found => Assert.True(found.Selector.Expect is not null || !found.Selector.Cases.IsEmpty, $"{found.Place} remembers nothing"));
         Assert.Contains(Selectors.All(graph), found => found.Place.Path == "edges/steps/0/faces");
     }
 
@@ -457,9 +509,10 @@ public sealed class EditSweepTests
         Assert.All(graph.Nodes.Where(n => n.Operation != "op.join"), n => Assert.Empty(results[n.Id].Warnings));
         // In the graph, in the loop's body and in the function's body: none is left owed.
         Assert.Equal(3, Selectors.All(graph).Count());
-        Assert.All(Selectors.All(graph), found => Assert.NotNull(found.Selector.Expect));
-        // The loop's is its last pass's: the top after one pass has raised it a millimetre, at 11, not the plate's 10.
-        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Expect!.Around.Centre);
+        // Each remembers: outside every block its expect, inside a loop or a function a case for each pass and call (C14).
+        Assert.All(Selectors.All(graph), found => Assert.True(found.Selector.Expect is not null || !found.Selector.Cases.IsEmpty, $"{found.Place} remembers nothing"));
+        // The loop's last pass's case: the top after one pass has raised it a millimetre, at 11, not the plate's 10.
+        Assert.Equal([0, 0, 11], Selectors.All(graph).Single(found => graph.Find(found.Place.Node)!.Node.Name == "pass").Selector.Cases.Entries.Last().Value.Expect.Around.Centre);
     }
 
     [Fact]
@@ -1058,6 +1111,26 @@ public sealed class EditSweepTests
             }
         }
 
+        // 1b. A selector outside every loop and function that remembered what it selected before the edit (the maker's,
+        // not only as made: C14) still does: an edit keeps it, or the maker would see a selection the graph never checked.
+        // Inside a block a selector that just entered one remembers nothing until the run reaching each pass or call pays
+        // it, noted as not checked yet (C14, the code review of 3 December 2026), so that is what the results below are
+        // judged by: the graph as the store pays it.
+        var remembered = Selectors.All(graph).Where(found => found.Selector.Expect is not null || found.Selector.Cases.Entries.Any(e => !e.Value.AsMade))
+                                  .Select(found => found.Place.Written).ToHashSet();
+        // A copy's node is checked as its original: a copy keeps what its original remembered (C14).
+        var originals = copied is { } of && after.Told?.Node is { } copyOf && graph.Find(of) is { } originalAt && after.Graph.Find(copyOf) is { } copyAt
+            ? Deleting.Inside(copyAt.Node).Zip(Deleting.Inside(originalAt.Node)).ToDictionary(p => p.First, p => p.Second)
+            : new Dictionary<NodeId, NodeId>();
+        foreach (var found in Selectors.All(after.Graph))
+        {
+            var was = found.Place.Written with { Node = originals.GetValueOrDefault(found.Place.Node, found.Place.Node) };
+            if (Selectors.Outside(after.Graph, found.Place, found.Selector) && remembered.Contains(was))
+            {
+                failures.Add($"{Called(after.Graph, found.Place.Node)}'s {found.Place.Path} remembered what it selected, and the edit left it owed.");
+            }
+        }
+
         // What the edit reported by name: an input changed or left missing, an owner whose result changed, a switch
         // whose case was added or removed. An account kept from before the edit isn't this edit's.
         var told = after.Told;
@@ -1083,10 +1156,13 @@ public sealed class EditSweepTests
         foreach (var node in reported)
         {
             var called = Called(question is { Length: > 0 } ? graph : after.Graph, node);
-            // A tool's reply names a node by its address, with its name ("4 (rounded)"), and may start a sentence with it.
+            // A tool's reply names a node by its address, with its name ("4 (rounded)"), and may start a sentence with it; so may
+            // a question, with a sketch's node as the sketch calls it ("The length of left's value will be missing").
             var address = words is null || after.Graph.Find(node) is null ? null : Assist.Addresses.Of(after.Graph, node);
-            if (!said.Contains(called, StringComparison.Ordinal) && !(words is not null && (said.Contains(char.ToUpperInvariant(called[0]) + called[1..], StringComparison.Ordinal) ||
-                                                                                          address is not null && said.Contains(address, StringComparison.Ordinal))))
+            var capital = char.ToUpperInvariant(called[0]) + called[1..];
+            if (!said.Contains(called, StringComparison.Ordinal) &&
+                !((words is not null || question is { Length: > 0 }) && said.Contains(capital, StringComparison.Ordinal)) &&
+                !(words is not null && address is not null && said.Contains(address, StringComparison.Ordinal)))
             {
                 failures.Add($"{called} is changed, and \"{said}\" doesn't name it.");
             }
@@ -1122,7 +1198,8 @@ public sealed class EditSweepTests
         // A node moved, and what is in it, gives what it gives where it now is (in a branch not taken, nothing): that is
         // the move itself, which the maker made, not a change to another node.
         var follows = Follows(after.Graph, [.. reported, .. about ?? [], .. (moved ?? []).SelectMany(m => after.Graph.Find(m) is { } p ? Deleting.Inside(p.Node) : [])], told?.Node, told?.Owners.Select(o => o.Function).OfType<string>().ToList() ?? []);
-        var results = await evaluator.Evaluate(after.Graph, TestContext.Current.CancellationToken);
+        // As the store pays it (1b): a pass or call's selection is checked once it remembers one.
+        var results = await evaluator.Evaluate(await Sel.Filled(after.Graph, evaluator), TestContext.Current.CancellationToken);
         var compared = 0;
         foreach (var (id, was) in before)
         {
@@ -1297,10 +1374,10 @@ public sealed class EditSweepTests
         static string Shape(ModelShape shape)
         {
             var (faces, edges) = (shape.Faces().Count, shape.Edges().Count);
-            var bounds = shape.Bounds();
+            var bounds = shape.Bounds().Value;
             return faces == 0 && edges == 0 ? "empty"
-                : $"{faces}f {edges}e area {F(shape.Area)} from {F(bounds.Min.X)},{F(bounds.Min.Y)},{F(bounds.Min.Z)} " +
-                  $"to {F(bounds.Max.X)},{F(bounds.Max.Y)},{F(bounds.Max.Z)}";
+                : $"{faces}f {edges}e area {F(shape.Area)} from {F(bounds.Minimum.X)},{F(bounds.Minimum.Y)},{F(bounds.Minimum.Z)} " +
+                  $"to {F(bounds.Maximum.X)},{F(bounds.Maximum.Y)},{F(bounds.Maximum.Z)}";
         }
 
         var said = value switch

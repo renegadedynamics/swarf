@@ -24,7 +24,7 @@ public sealed class PlaneEditorUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 1200, Content = view };
         window.Show();
         return (window, view);
@@ -126,6 +126,43 @@ public sealed class PlaneEditorUiTests
     }
 
     [AvaloniaFact]
+    public async Task A_revolves_axis_offers_the_sketchs_own_first_and_says_where_each_is_now()
+    {
+        // F9b (D10): the sketch's vertical, a new Revolve's, and its horizontal head the list, by the words the messages
+        // use; the words under the input say which line each is now. A fixed axis is chosen as before.
+        var (_, view) = Open();
+        var registry = view.Store.Registry;
+        view.Store.Dispatch(s => Commands.AddNode(s, registry, Core.Operations.Flow.Sketch));
+        await Settle(view);
+        var sketch = view.Store.State.Graph.Nodes[^1].Id;
+        view.Store.Dispatch(s => Commands.SetArgument(s, sketch, "plane", new Literal(PlaneValue.Named("XZ")!), registry));
+        view.Store.Dispatch(s => Commands.AddNode(s with { Sketching = null, Selected = sketch }, registry, "op.revolve"));
+        await Settle(view);
+        Assert.Same(SketchFrame.Vertical, Argument(view, "axis"));
+        Assert.Equal("the sketch's vertical: Z", Find<TextBlock>(view, "Words.axis").Text);
+        var source = Find<ComboBox>(view, "Source.axis");
+        Assert.Equal(["The sketch's vertical", "The sketch's horizontal", "X", "Y", "Z", "An edge or a face, picked in the view"],
+            source.Items.Take(6).Select(i => i!.ToString()));
+        Assert.Equal("The sketch's vertical", source.SelectedItem!.ToString());
+
+        source.SelectedItem = source.Items.First(i => i!.ToString() == "The sketch's horizontal");
+        await Settle(view);
+        Assert.Same(SketchFrame.Horizontal, Argument(view, "axis"));
+        Assert.Equal("the sketch's horizontal: X", Find<TextBlock>(view, "Words.axis").Text);
+
+        // Its sketch put on YZ, the same choice is now YZ's horizontal, Y: it went with the sketch.
+        view.Store.Dispatch(s => Commands.SetArgument(s, sketch, "plane", new Literal(PlaneValue.Named("YZ")!), registry));
+        await Settle(view);
+        Assert.Equal("the sketch's horizontal: Y", Find<TextBlock>(view, "Words.axis").Text);
+
+        source = Find<ComboBox>(view, "Source.axis");
+        source.SelectedItem = source.Items.First(i => i!.ToString() == "Z");
+        await Settle(view);
+        Assert.Equal(new Literal(AxisValue.Named("Z")!), Argument(view, "axis"));
+        Assert.Equal("Z", Find<TextBlock>(view, "Words.axis").Text);
+    }
+
+    [AvaloniaFact]
     public async Task An_axis_is_chosen_from_the_list_and_offers_an_edge_or_a_round_face()
     {
         var (_, view) = Open();
@@ -134,7 +171,7 @@ public sealed class PlaneEditorUiTests
         await Settle(view);
         Assert.Equal("Z", Find<TextBlock>(view, "Words.axis").Text);
         var source = Find<ComboBox>(view, "Source.axis");
-        Assert.Equal(["X", "Y", "Z", "An edge or a round face, picked in the view"], source.Items.Take(4).Select(i => i!.ToString()));
+        Assert.Equal(["X", "Y", "Z", "An edge or a face, picked in the view"], source.Items.Take(4).Select(i => i!.ToString()));
         source.SelectedItem = source.Items.First(i => i!.ToString() == "X");
         await Settle(view);
         Assert.Equal(new Literal(AxisValue.Named("X")!), Argument(view, "axis"));
@@ -157,7 +194,7 @@ public sealed class PlaneEditorUiTests
         Assert.Equal(new Literal(AxisValue.Named("Z")!), Argument(view, "axis")); // unchanged: still Z
         Assert.IsType<PartValue>(view.Store.State.ResultOf(rotate));
         Assert.Equal("Nothing picked yet: Z until one is", Find<TextBlock>(view, "Words.axis").Text);
-        Assert.Equal("Pick a straight edge or a round face in the view, then Use for Rotate's Axis.", Find<TextBlock>(view, "Hint.axis").Text);
+        Assert.Equal("Pick a straight edge, or a round face (its axis) or a flat face (its normal), in the view, then Use for Rotate's Axis.", Find<TextBlock>(view, "Hint.axis").Text);
         Assert.False(Find<TextBlock>(view, "Refused.axis").IsVisible);
         Assert.StartsWith("An edge", Find<ComboBox>(view, "Source.axis").SelectedItem!.ToString());
 

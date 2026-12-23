@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
@@ -11,6 +13,7 @@ using Kerf.Swarf.State;
 using Kerf.Swarf.Theme;
 using Kerf.Swarf.Scene;
 using Kerf.Swarf.Viewer;
+using Kerf.Swarf.Viewer.Drawing;
 
 namespace Kerf.Swarf.App.Views;
 
@@ -22,7 +25,45 @@ namespace Kerf.Swarf.App.Views;
 public sealed partial class ModelView : UserControl
 {
     // Meshes by solid, so going back to a node doesn't mesh it again; dropped with the solid.
-    private static readonly ConditionalWeakTable<ModelShape, Task<ShapeMesh>> Meshes = new();
+    private static readonly ConditionalWeakTable<ModelShape, Task<ViewerMesh>> Meshes = new();
+
+    // The solids Kerf can't bound (ViewTolerances), meshed by their edges' extent, so the status line says so while one is shown.
+    // Each with what the status line says of it (ViewTolerances.Said): no box finite, or only a coarser one.
+    private static readonly ConditionalWeakTable<ModelShape, string> Unbounded = new();
+
+    /// <summary>A solid's mesh for the view, off the UI thread, once: at Kerf's own tolerances where Kerf can bound it, and
+    /// by its edges' extent where it can't (a damaged face), which is remembered to be said.</summary>
+    private static Task<ViewerMesh> MeshOf(ModelShape shape) => Meshes.GetValue(shape, p => Task.Run(() =>
+    {
+        var (tolerances, bounded) = ViewTolerances.For(p);
+        if (!bounded)
+        {
+            Unbounded.AddOrUpdate(p, ViewTolerances.Said(p));
+        }
+
+        return p.Triangulate(tolerances);
+    }));
+
+    // Whether a solid shown now is one Kerf can't bound: said on the status line, in the warning's colour.
+    private bool _unboundedShown;
+
+    // What the status line says of the first shape shown that Kerf can't bound exactly, while _unboundedShown.
+    private string _unboundedSaid = ViewTolerances.Unbounded;
+
+    // Whether any of these is a shape Kerf can't bound exactly, remembering what is said of the first.
+    private bool AnyUnbounded(IEnumerable<ModelShape> shapes)
+    {
+        foreach (var shape in shapes)
+        {
+            if (Unbounded.TryGetValue(shape, out var said))
+            {
+                _unboundedSaid = said;
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private readonly AppStore _store;
     private readonly TextBlock _status;
@@ -52,6 +93,7 @@ public sealed partial class ModelView : UserControl
     private readonly Border _sketchBar;
     private readonly Dictionary<SketchTool, ToggleButton> _tools = [];
     private readonly ToggleButton _construction;
+    private readonly ToggleButton _modelBehind;
     private readonly TextBlock _sketchHint;
     private readonly Control _sketchSaidIcon;
     private readonly Button _free;
@@ -81,6 +123,11 @@ public sealed partial class ModelView : UserControl
         }
 
         _dragTo = null;
+        if (grab.Refused is not null)
+        {
+            return; // nothing moves: letting go says why
+        }
+
         _grab = SketchCommands.DragTo(grab, to);
         var selected = _store.State.Sketching?.Selected.ToHashSet(StringComparer.Ordinal) ?? [];
         Draw(SketchView.OfDrag(_grab.Drawing, _grab.Solution, selected, _store.State.Graph.Settings.Length));
@@ -89,12 +136,31 @@ public sealed partial class ModelView : UserControl
         var hover = Session.Colours.Hover;
         Session.Notes = [.. _sketchNotes, .. SketchCommands.DropWords(_store.State, _grab, to, tolerance, !AltHeld)
                                                          .Select(w => new Note(World(w.At), w.Words, hover))];
+        // A large sketch (a drawing made editable) shows its curves as they move, and works its faces out when let go:
+        // working them out at each step would keep the drag from following the pointer (said, so the faces' standing
+        // still isn't taken for the answer).
+        if (_grab.Drawing.Profile.Count > LargeSketch)
+        {
+            _dragNote = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"This sketch has {_grab.Drawing.Profile.Count:N0} curves: its faces are worked out when you let go.");
+            ShowStatus();
+            return;
+        }
+
         _facesWanted = _grab;
         if (!_facesBusy)
         {
             Shown = DragFaces();
         }
     }
+
+    /// <summary>The most curves a sketch has for its faces to be worked out at each step of a drag; past it, the curves
+    /// alone follow the pointer, and the faces come when it is let go. Measured (<c>EditableDragCostTests</c>, Release, this
+    /// Mac, 23 November 2026): a step's solve 3 ms at 90 curves, 16 ms at 1,800, so the curves follow at 60 frames a second
+    /// and more; a step's faces 80 ms at 90 curves and 101 at 180 by Every closed path, 33 and 44 by Every region, 464 and
+    /// 180 at 1,800. At 150 the faces keep to about 10 a second.</summary>
+    public const int LargeSketch = 150;
+
+    private string? _dragNote;
 
     // The faces keeping up with a drag: worked out off the UI thread from the newest step's solution (steps that come
     // while one is being worked out are skipped, not queued), with the same call the node uses, so they're what letting go
@@ -120,13 +186,44 @@ public sealed partial class ModelView : UserControl
                 }
 
                 var frame = _frame;
+                // Its Faces from, as the node keeps its faces (C20): every region, or by its closed paths, even-odd.
+                var everyClosedPath = grab.Node is { } dragged && _store.State.Graph.Find(dragged)?.Node is { } sketchNode && Core.Sketching.SketchNodes.EveryClosedPath(sketchNode);
                 var (item, problem) = await Task.Run(() =>
                 {
-                    var faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution);
-                    // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11).
-                    return faces.TryGetValue(out var sketch)
-                        ? (SceneItem.FromMesh(grab.Node.Value, (Core.Operations.BuiltIn.IsXY(frame) ? sketch : new Kerf.Modeling.Location(frame) * sketch).Triangulate()), (string?)null)
-                        : ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
+                    Kerf.Result<Kerf.Modeling.Sketch> faces;
+                    try
+                    {
+                        faces = Core.Sketching.ConstrainedSketches.Faces(grab.Drawing, grab.Solution, everyClosedPath);
+                    }
+                    catch (Core.Refused refused)
+                    {
+                        // Every closed path can't be said here (its paths branch): said, as the node will say it.
+                        return ((SceneItem?)null, (string?)refused.Said);
+                    }
+
+                    if (!faces.TryGetValue(out var sketch))
+                    {
+                        return ((SceneItem?)null, Core.Values.Explain.Error(Core.Operations.Flow.Sketch, "Sketch", null, Core.Values.ErrorValue.From(faces)) is var e && e.Detail is { } d ? $"{e.Message} Kerf: {d}" : e.Message);
+                    }
+
+                    // Solved in the sketch's own XY, then put on its plane, as the node's result is (D11). Faces none of which
+                    // Kerf can mesh fail (meshing.failed, from Kerf 0.10.0-offline.22), where they gave an empty mesh: what
+                    // Kerf throws, sorted by the one rule (C10), is said as this step's problem and never leaves the drag's
+                    // loop; anything else goes on as thrown, as before.
+                    try
+                    {
+                        return (SceneItem.FromMesh(grab.Node.Value, Core.Values.Boxes.Triangulated(Core.Operations.BuiltIn.IsXY(frame) ? sketch : Kerf.Topology.Placement.FromFrame(frame) * sketch)), (string?)null);
+                    }
+                    catch (Exception x) when (Core.KerfFaults.Catches(x, asWas: false, out var threw))
+                    {
+                        // Kerf's code only where Kerf marked the refusal as its own: one told by its frames alone would read
+                        // as engine.fault, a bug, beside words that say Kerf refused (as Choose.Whose sorts it).
+                        return ((SceneItem?)null, threw == Core.KerfThrew.Bug
+                            ? $"Kerf met a fault of its own meshing them, a bug in Kerf, not a problem with the sketch; please report it ({Core.KerfFaults.Fault})."
+                            : x is Kerf.Modeling.ModelingException m ? $"Kerf couldn't mesh them to draw ({m.Error.Code.Value})."
+                            : Core.KerfMarks.Marked(x) ? $"Kerf couldn't mesh them to draw ({Core.KerfMarks.DiagnosticOf(x).Code.Value})."
+                            : "Kerf couldn't mesh them to draw.");
+                    }
                 });
                 if (version != _version || _store.State.Sketching?.Node != grab.Node)
                 {
@@ -137,6 +234,7 @@ public sealed partial class ModelView : UserControl
                 if (item is not null)
                 {
                     _item = item;
+                    _unboundedShown = false; // the dragged sketch's flat faces alone are shown now
                     Session.Printed = new HashSet<string>(); // a sketch's faces: not a print
                     Session.Scene = new SceneModel([item]);
                 }
@@ -151,25 +249,32 @@ public sealed partial class ModelView : UserControl
     }
     private IReadOnlyList<Note> _sketchNotes = [];
 
-    public ModelView(AppStore store)
+    public ModelView(AppStore store, TimeProvider? time = null)
     {
         _store = store;
-        Session = ViewerControls.NewSession();
-        // The view is about the node (it shows it): the node's keys are its (Ui.KeysOf).
+        Session = ViewerControls.NewSession(time);
+        // The view is about the node (it shows it): the node's keys are its (Ui.Keeps).
         var viewer = ViewerControls.Create(Session).AboutTheNode();
         _viewer = viewer;
         _status = Ui.Text("");
         _status.TextWrapping = TextWrapping.Wrap;
         _status.FontSize = Tokens.TextSmall;
         _status.Name = "ViewStatus";
+        // The view itself, which is drawn and holds nothing assistive technology can walk, is named and described by the
+        // status line's words. The line isn't live: it changes as the pointer moves, and what must be heard of it is said
+        // once, by the app's announcements (C26).
+        viewer.Named(ViewName);
+        AutomationProperties.SetIsControlElementOverride(viewer, true);
+        AutomationProperties.SetControlTypeOverride(viewer, AutomationControlType.Image);
         // The view's options, beside the status (C15: in the app state, not undone).
-        _filter = Choice("Filter", ["Faces, edges and vertices", "Faces", "Edges", "Vertices"], "What hovering and picking find (the selection filter)");
+        _filter = Choice("Filter", ["Faces, edges and vertices", "Faces", "Edges", "Vertices"], "What hovering and picking find (the selection filter)", "Selection filter");
         _section = Choice("Section", ["No section", "Section across X", "Section across Y", "Section across Z", "Section box"],
-                          "A section plane or box, with its cut faces filled and hatched; drag its handles in the view");
+                          "A section plane or box, with its cut faces filled and hatched; drag its handles in the view", "Section");
         _flip = Ui.IconButton(Icons.ArrowUp, "Keep the other side of the section", () => _store.Dispatch(st => Commands.View(st, v => v with { SectionFlipped = !v.SectionFlipped })), "FlipSection");
-        _orthographic = Toggle("Orthographic", "Orthographic", "Parallel lines stay parallel, as in a drawing, rather than perspective (5)");
+        _orthographic = Toggle("Orthographic", "Orthographic", OrthographicTip);
         _hidden = Toggle("HiddenEdges", "Hidden edges", "Draw edges hidden behind faces, dashed");
-        _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted");
+        _operands = Toggle("Operands", "Tool", "Show a Boolean's tool, ghosted", "Tool: a Boolean's tool, ghosted in the view");
+        MakeContextControls();
         _showAll = Ui.Button("Show all", () => _store.Dispatch(Commands.ShowAll));
         _showAll.Name = "ShowAll";
         // Exploding (docs/picking-and-seeing.md, part 3): shown only while several shapes are, from together to apart.
@@ -187,8 +292,9 @@ public sealed partial class ModelView : UserControl
             Orientation = Orientation.Horizontal, Spacing = 4, VerticalAlignment = VerticalAlignment.Center, IsVisible = false,
             Children = { Ui.Text("Explode", Tokens.TextSmall, Tokens.Muted), _explode },
         };
+        AutomationProperties.SetLabeledBy(_explode, _exploding.Children[0]); // the slider is called by the word beside it
         _exploding.Children[0].VerticalAlignment = VerticalAlignment.Center;
-        ToolTip.SetTip(_showAll, "Show the faces peeled away (H peels the face under the cursor, I isolates the picked faces), and the shapes ghosted round a focused one (Q focuses)");
+
         _filter.SelectionChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Filter = Filters[Math.Max(0, _filter.SelectedIndex)] }));
         _section.SelectionChanged += (_, _) => ChooseSection(_section.SelectedIndex);
         _orthographic.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Orthographic = _orthographic.IsChecked == true }));
@@ -196,13 +302,13 @@ public sealed partial class ModelView : UserControl
         _operands.IsCheckedChanged += (_, _) => _store.Dispatch(st => Commands.View(st, v => v with { Operands = _operands.IsChecked == true }));
         // The grid, the origin and the printer's bed: on or off, and while the bed is shown, which printer's and where.
         _grid = Toggle("Grid", "Grid", "The ground grid on Z = 0, the print bed's plane: 1, 10 and 100 mm squares as you zoom");
-        _origin = Toggle("Origin", "Origin", "The origin, with the X, Y and Z axes in red, green and blue, each labelled");
+        _origin = Toggle("Origin", "Origin", "The origin, with the X, Y and Z axes in red, green and blue, each labelled", "Origin: the axes, drawn in the view");
         _bed = Toggle("Bed", "Bed", "Your printer's bed and build height, with a warning in the view when the model doesn't fit");
-        _printer = Choice("Printer", [.. PrinterBed.Common.Select(b => b.Name), "Custom size"], "Which printer's bed");
-        _placed = Choice("BedPlaced", ["Corner at origin", "Centred"], "The bed's front-left corner at the origin, where most printers count from, or its centre there");
-        _bedWidth = SizeBox("BedWidth", "Width (X), mm");
-        _bedDepth = SizeBox("BedDepth", "Depth (Y), mm");
-        _bedHeight = SizeBox("BedHeight", "Build height (Z), mm");
+        _printer = Choice("Printer", [.. PrinterBed.Common.Select(b => b.Name), "Custom size"], "Which printer's bed", "Printer");
+        _placed = Choice("BedPlaced", ["Corner at origin", "Centred"], "The bed's front-left corner at the origin, where most printers count from, or its centre there", "Where the bed is placed");
+        _bedWidth = SizeBox("BedWidth", "The bed's width, along X, in mm");
+        _bedDepth = SizeBox("BedDepth", "The bed's depth, along Y, in mm");
+        _bedHeight = SizeBox("BedHeight", "The build height, along Z, in mm");
         _bedSize = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center,
@@ -229,9 +335,9 @@ public sealed partial class ModelView : UserControl
         {
             Orientation = Orientation.Horizontal, ItemSpacing = Tokens.SpaceS, LineSpacing = 4, VerticalAlignment = VerticalAlignment.Center,
             ItemsAlignment = WrapPanelItemsAlignment.End,
-            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _grid, _origin, _bed, _bedOptions },
+            Children = { _showAll, _exploding, _filter, _section, _flip, _orthographic, _hidden, _operands, _modelBehindView, _grid, _origin, _bed, _bedOptions },
         };
-        var barContent = new StatusBarPanel { Name = "ViewBar" };
+        var barContent = new StatusBarPanel { Name = "ViewBar" }.Pane("The view's bar", AutomationLandmarkType.Region);
         // The model's problems, counted first on the line, opening the list under the view (no dialogue: the model stays
         // in reach).
         Problems = new ProblemsPanel(store, FrameProblem);
@@ -241,9 +347,18 @@ public sealed partial class ModelView : UserControl
             CornerRadius = new CornerRadius(Tokens.RadiusS), VerticalAlignment = VerticalAlignment.Center, Classes = { "flat" }, Name = "ProblemsCount",
         };
         _count.Click += (_, _) => Problems.Toggle();
-        barContent.Children.Add(_count);
+        // Beside it, how many nodes are off (D2, "Suppress"): never a problem, always said; a press selects the next.
+        _off = new Button
+        {
+            Padding = new Thickness(6, 2), Margin = new Thickness(0, 0, Tokens.SpaceS, 0), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(Tokens.RadiusS), VerticalAlignment = VerticalAlignment.Center, Classes = { "flat" }, Name = "SuppressedCount", IsVisible = false,
+        };
+        _off.Click += (_, _) => store.Dispatch(NextSuppressed);
+        barContent.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { _count, _off } });
         barContent.Children.Add(_status);
         barContent.Children.Add(options);
+        // The text box a handle's value is typed into, out of sight (ModelView.Handles), as sketch mode's is in its bar.
+        barContent.Children.Add(HandleEntryBox());
         Problems.Changed += ShowCount;
         ShowCount();
         var bar = new Border { Child = barContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 1, 0, 0) }
@@ -251,17 +366,32 @@ public sealed partial class ModelView : UserControl
         // Sketch mode's bar: the tools, construction, the hint, and Finish.
         // The tools wrap onto a second line in a narrow view rather than push Finish out of sight.
         var tools = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = 2, LineSpacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        foreach (var (tool, label, _, _, key) in SketchTools)
+        // Their keys are the key table's, named once the window has it (ShowToolKeys).
+        foreach (var (tool, label) in SketchTools)
         {
-            var button = Toggle($"Sketch{tool}", label, $"{label} ({key})");
+            var button = Toggle($"Sketch{tool}", label, null);
             button.Click += (_, _) => _store.Dispatch(st => SketchCommands.Tool(st, tool));
             _tools[tool] = button;
             tools.Children.Add(button);
         }
 
-        _construction = Toggle("SketchConstruction", "Construction", "Draw construction geometry: it helps, but isn't part of the sketch's faces");
+        // Pattern and offset (C20): on the bar after the drawing and editing tools, with no key of their own.
+        foreach (var (tool, label, tip) in CopyingTools)
+        {
+            var button = Toggle($"Sketch{tool}", label, tip);
+            button.Click += (_, _) => _store.Dispatch(st => SketchCommands.Tool(st, tool));
+            _tools[tool] = button;
+            tools.Children.Add(button);
+        }
+
+        _construction = Toggle("SketchConstruction", "Construction", "Draw construction geometry: it helps, but isn't part of the sketch's faces", "Construction: draw construction geometry");
         _construction.Click += (_, _) => _store.Dispatch(st => SketchCommands.Construction(st, _construction.IsChecked == true));
         tools.Children.Add(_construction);
+        // The model behind the sketch (F11b), ghosted, to see and to pick edges of: shown unless hidden here.
+        _modelBehind = Toggle("SketchModelBehind", "Model: Ghosted", SketchBehindTip, "Model: the model behind the sketch, Ghosted");
+        ToolTip.SetShowOnDisabled(_modelBehind, true); // disabled, it says why
+        _modelBehind.Click += (_, _) => Ui.Run(() => _store.Dispatch(st => Commands.View(st, v => v with { ModelBehindSketch = _modelBehind.IsChecked == true })));
+        tools.Children.Add(_modelBehind);
         var finish = Ui.Button("Finish", () => _store.Dispatch(SketchCommands.Exit), accent: true);
         finish.Name = "SketchFinish";
         _sketchHint = Ui.Text("", Tokens.TextSmall, Tokens.Muted);
@@ -310,16 +440,28 @@ public sealed partial class ModelView : UserControl
         saidRow.Children.Add(_sketchHint);
         var sketchContent = new StackPanel { Children = { toolRow, saidRow } };
         _sketchBar = new Border { Child = sketchContent, Padding = new Thickness(Tokens.SpaceM, 4), BorderThickness = new Thickness(0, 0, 0, 1), IsVisible = false, Name = "SketchBar" }
+            .Pane("Sketch mode's bar", AutomationLandmarkType.Region)
             .Token(Border.BackgroundProperty, Tokens.Surface).Token(Border.BorderBrushProperty, Tokens.Border);
 
-        var dock = new DockPanel();
-        DockPanel.SetDock(bar, Dock.Bottom);
-        DockPanel.SetDock(Problems, Dock.Bottom);
-        DockPanel.SetDock(_sketchBar, Dock.Top);
-        dock.Children.Add(bar);
-        dock.Children.Add(Problems);
-        dock.Children.Add(_sketchBar);
-        dock.Children.Add(viewer);
+        // Choosing for a selector (Choose): its own bar, above the view as sketch mode's is, shown only while choosing.
+        Choosing = new ChoosingBar(store).Pane("Choosing's bar", AutomationLandmarkType.Region);
+        // Top to bottom as drawn, and in that order as children, so Tab and assistive technology's tree both go down the
+        // view as it is drawn: the bar of the mode the maker is in (sketch mode's, choosing's) first, then the view, the
+        // problems list, and the status line's bar with the view's standing options. (A dock put the bottom bar first,
+        // as it lays out its children in order, and the view last, as it fills.)
+        // The print checks under it, as the problems list is: one place for will it print.
+        Print = new PrintPanel(store, this, () => _preferences);
+        // Check fit beside them: the same place, for whether the parts fit together.
+        Fit = new FitPanel(store, this, () => _preferences);
+        // The list of faces, edges and vertices (pick by keys): under the view, before the problems, where Tab reaches it next.
+        Elements = new ElementsPanel(this, store);
+        var dock = new Grid { RowDefinitions = new RowDefinitions("Auto,Auto,*,Auto,Auto,Auto,Auto,Auto") };
+        foreach (var (row, child) in new[] { (0, (Control)_sketchBar), (1, Choosing), (2, viewer), (3, Elements), (4, Problems), (5, Print), (6, Fit), (7, bar) })
+        {
+            Grid.SetRow(child, row);
+            dock.Children.Add(child);
+        }
+
         Content = dock;
 
         // A press anywhere on the view takes the keyboard's focus to it, away from any text box, in both heads: the keys
@@ -329,29 +471,77 @@ public sealed partial class ModelView : UserControl
         Session.EntryPressed += EntryPressed;
         Session.CameraChanged += ResizeArrows;
         Session.HoverChanged += _ => ShowStatus();
-        Session.Failed += _ => ShowStatus();
-        Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
-        Session.Picked += (pick, modifiers) =>
+        Session.KeyPointerChanged += ShowStatus;
+        // The keyboard pointer follows the window's focus, by every route (pick by keys): see PointerFocusMoved.
+        _viewer.LostFocus += (_, _) => PointerFocusMoved();
+        AttachedToVisualTree += (_, _) =>
         {
-            // Several shapes shown together (a list, a group showing all): a pick would be on no one node's solid, so a
-            // click selects the node it came from instead, where it can be picked on.
-            if (_shown is { IsWhole: true } whole)
+            _focusWindow = TopLevel.GetTopLevel(this);
+            _focusWindow?.AddHandler(GotFocusEvent, PointerFocusMoved, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+            if (_focusWindow is WindowBase window)
             {
-                if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item)?.Node is { } node)
-                {
-                    _store.Dispatch(s => Commands.Select(s, node));
-                }
-
-                return;
+                window.Activated += PointerWindowActivated;
+            }
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _focusWindow?.RemoveHandler(GotFocusEvent, PointerFocusMoved);
+            if (_focusWindow is WindowBase window)
+            {
+                window.Activated -= PointerWindowActivated;
             }
 
-            _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
+            _focusWindow = null;
         };
-        Session.BoxPicked += (box, _) =>
+        Session.Failed += _ => ShowStatus();
+        Session.MarkHovered += mark => PlaceHovered?.Invoke(mark is { } m && m < _placeOf.Count ? _placeOf[m] : null);
+        // Who a click on the model belongs to, in this order: sketch mode's (the viewer sends it as a click on the drawing
+        // plane, PlaneClicked, while one is drawn); choosing for a selector's (Choose: each click adds or takes away, and
+        // what isn't on the selector's shape is refused, saying why); otherwise it picks, and what's picked is measured
+        // (ViewMeasures). Sketch mode and choosing never overlap: each ends the other on entering.
+        Session.Picked += (pick, modifiers) => OnPicked(pick, modifiers);
+        // The status line says the roll as it changes, and only then (an orbit changes the camera every frame).
+        Session.CameraChanged += () =>
         {
-            if (_shown is not { IsWhole: true })
+            SketchPointerFollowsCamera();
+            if ((Session.Rolled ? Session.RollDegrees : (int?)null) != _shownRoll)
             {
-                _store.Dispatch(s => Commands.Pick(s, s.Picked.Concat(box).ToHashSet())); // a box adds to the picks
+                ShowStatus();
+            }
+        };
+
+        // What a left drag is, decided by the mode, ahead of the preset and Left drag orbits (Keys 3): in sketch mode, a
+        // box of the sketch's own lines and points with the Select tool once its plane is known, and otherwise the tool's
+        // (a drawing or editing tool, Model edge, the plane not known yet), a click where it is let go; picking a reference
+        // image's two points, the click's too. Never a box of the model's picks there.
+        Session.LeftDragIs = () => LeftDragNow(_store.State);
+        Session.BoxPicked += (box, keys) =>
+        {
+            if (_store.State.Sketching is { } sketching)
+            {
+                if (sketching.Tool == SketchTool.Select && Session.LastBox is { } drawn && SketchView.Of(_store.State, sketching.Node) is { } view)
+                {
+                    var r = drawn.Box;
+                    var caught = SketchCommands.InBox(view, p => Session.Camera.Project(World(p), Session.Width, Session.Height) is { } q ? (q.X, q.Y) : null,
+                                                      (r.X, r.Y, r.X + r.Width, r.Y + r.Height), drawn.Inside);
+                    // The selection as it is when the box lands, not when it was drawn.
+                    _store.Dispatch(s => s.Sketching is { } now ? SketchCommands.BoxSelected(s, BoxPicks.Apply(now.Selected, caught, keys)) : s);
+                }
+
+                return; // in sketch mode a box is never the model's picks
+            }
+
+            if (_store.State.Choosing is not null)
+            {
+                // A box that caught nothing of the kind wanted is looked at again for the other, so that is said. Its keys
+                // do as any box's: none replaces, Shift adds, Ctrl toggles (BoxPicks).
+                var caught = box.Count == 0 && Session.LastBox is { } last ? Session.InBox(last.Box, last.Inside, ElementKinds.Edges | ElementKinds.Faces) : box;
+                var on = caught.Count > 0 ? ShapeClicked(caught.First()) : null;
+                _store.Dispatch(s => Choose.Box(s, caught, on, _store.Search, (picked, fits) => BoxPicks.Apply(picked, fits, keys)));
+            }
+            else if (_shown is not { IsWhole: true })
+            {
+                _store.Dispatch(s => Commands.Pick(s, new PickList(BoxPicks.Apply(PickList.Ordered(s.Picked) ?? [.. s.Picked], box, keys))));
             }
         };
         Session.SectionChanged += plane =>
@@ -364,13 +554,24 @@ public sealed partial class ModelView : UserControl
         Session.SectionBoxChanged += box => _store.Dispatch(st => Commands.View(st, v => v with { SectionBox = (box.Min, box.Max) }));
         Session.PlaneClicked += (point, modifiers) =>
         {
+            if (ScalingClick(point))
+            {
+                return; // a point on a reference image being scaled
+            }
+
             // Within a few pixels snaps; Alt draws exactly where clicked; Shift adds to the selection. A click on a
-            // dimension's value selects the dimension.
+            // dimension's value selects the dimension. Enter with the keyboard pointer at a point of the grid, or one J
+            // jumped to, clicks at that point exactly (piece D), the rest as the mouse's click.
             var tolerance = Session.WorldPerPixel(point) * 8;
             var dimension = DimensionAt(point);
-            _store.Dispatch(st => SketchCommands.Click(st, Local(point), tolerance, !modifiers.HasFlag(Modifiers.Alt),
+            var at = Session.KeyClicking && SketchKeyPoint() is { } exact ? exact : Local(point);
+            _store.Dispatch(st => SketchCommands.Click(st, at, tolerance, !modifiers.HasFlag(Modifiers.Alt),
                                                        modifiers.HasFlag(Modifiers.Shift), dimension));
         };
+        // A double-click on a sketch's lines, where the view shows the sketch (selected, or the nearest above, or among
+        // several), enters sketch mode on it, selecting what was double-clicked: what a newcomer expects of lines they see.
+        // On anything else (a solid's face) it faces the surface, as it always has (C17).
+        Session.DoubleClickTaken = SketchDoubleClicked;
         // A double-click on a dimension's value opens it to type over, where it is.
         Session.PlaneDoubleClicked += point =>
         {
@@ -441,6 +642,7 @@ public sealed partial class ModelView : UserControl
             var grab = _grab;
             _grab = null;
             _dragProblem = null; // the node's own result says what's wrong from here
+            _dragNote = null;
 
             if (moved && grab is not null)
             {
@@ -460,18 +662,47 @@ public sealed partial class ModelView : UserControl
         };
         Session.ToolbarClicked += id =>
         {
-            if (_store.State.Sketching is not null)
+            if (_store.State.Sketching is not null && id == "delete" && SketchDelete is { } delete)
             {
-                _store.Dispatch(st => SketchCommands.Apply(st, _store.Registry, id));
+                delete(); // asked first where something uses what goes, as the key is
                 return;
             }
 
-            if (PicksPanel.Read(_store.State).Picks is { } picks)
+            if (_store.State.Sketching is not null)
             {
-                PicksPanel.Act(_store, picks, id);
+                var graph = _store.State.Graph;
+                _store.Dispatch(st => SketchCommands.Apply(st, _store.Registry, id));
+                // A constraint or dimension put on from the bar is what Repeat starts again, as from the palette or a key.
+                if (!ReferenceEquals(graph, _store.State.Graph) && SketchCommands.Relations.Any(r => r.Id == id))
+                {
+                    Made?.Invoke(SwarfKeys.Relation(id));
+                }
+
+                return;
+            }
+
+            // The toolbar's buttons are the pick's actions (PickActions), each run as the panel and the menu run it.
+            if (_store.State.Choosing is null && _toolbarActions.FirstOrDefault(a => a.Id == id) is { } action)
+            {
+                Ui.Run(() => action.Invoke(say => Said?.Invoke(say)));
             }
         };
-        store.Changed += (_, _) => Update();
+        Session.MenuRequested += (pick, x, y) => Ui.Run(() => Menu(pick, x, y));
+        // The list under the pointer says each entry in measured words, as the list of faces, edges and vertices does.
+        Session.ElementWords = WordsOf;
+        // The selected node's handles (ModelView.Handles): pressed, dragged, let go.
+        HandleEvents();
+        store.Changed += (before, after) =>
+        {
+            KeepHandleDragTrue();
+            // Turned for printing or back as drawn: which bed is drawn follows (C29: one bed at a time).
+            if (before.Graph.Settings.Print.IsAsDrawn != after.Graph.Settings.Print.IsAsDrawn)
+            {
+                ShowSurroundings();
+            }
+
+            Update();
+        };
         ActualThemeVariantChanged += (_, _) =>
         {
             // The viewer's colours, and everything drawn in them: a sketch's marks, a Boolean's ghosted tool.
@@ -490,10 +721,181 @@ public sealed partial class ModelView : UserControl
 
     public ViewerSession Session { get; }
 
+    // A double-click on the model, outside sketch mode and choosing: on a sketch the view shows (a Sketch node's, by itself
+    // or among several), sketch mode on it, what is under the pointer selected in it; anything else isn't taken, and the
+    // view faces the surface. The ghosted rest of the model can't be picked, so it is never what is double-clicked.
+    private bool SketchDoubleClicked(PickResult pick)
+    {
+        var s = _store.State;
+        if (s.Sketching is not null || s.Choosing is not null || pick.Top is not { } top)
+        {
+            return false;
+        }
+
+        var item = top.Element.Item;
+        Core.Graphs.NodeId? node = _shown is { IsWhole: true } whole ? whole.Items.FirstOrDefault(i => i.Id == item)?.Node
+            : _shown is { } one && item == one.Node.Value ? one.Node : null;
+        if (node is not { } of || s.Graph.Find(of)?.Node is not { } shown ||
+            (shown.Operation != Core.Operations.Flow.Sketch && State.Tree.SketchOf(s.Graph, of) is null))
+        {
+            return false;
+        }
+
+        // Where on the sketch, as drawn (an exploded view draws it moved), and within a few pixels there, as a click is.
+        var at = top.Point - Session.Scene.OffsetOf(item);
+        var tolerance = Session.WorldPerPixel(top.Point) * 8;
+        _store.Dispatch(st => SketchCommands.EnterAt(st, of, at, tolerance));
+        return true;
+    }
+
+    /// <summary>
+    /// What a pick does, however it came (a click, a box's single pick, the list under the pointer, a click by a key, the
+    /// list of faces, edges and vertices): the one handler, so every way in reaches the same state.
+    /// </summary>
+    private void OnPicked(PickResult pick, Modifiers modifiers, bool byClick = true)
+    {
+        // Sketch mode's Model edge (F11b): an edge of the model behind the sketch, or a face for each edge round its
+        // outside. Through the sketch's own faces, which lie on the face it is drawn on and may be nearer the eye: the
+        // nearest hit on the model behind is taken, an edge before a face; and a click on nothing of it says what to click.
+        if (_store.State.Sketching is { Tool: SketchTool.ModelEdge })
+        {
+            ShownItem? Behind(Hit h) => _shown?.Others.FirstOrDefault(o => o.Id == h.Element.Item && o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal));
+            var hits = (pick.Top is { } top ? [top, .. pick.Stack] : pick.Stack).Where(h => Behind(h) is not null).ToList();
+            var chosen = pick.Top is { } first && Behind(first) is not null ? first
+                : hits.Cast<Hit?>().FirstOrDefault(h => h!.Value.Element.Kind == ElementKind.Edge && h.Value.Offset <= 1) ?? hits.Cast<Hit?>().FirstOrDefault(h => h!.Value.Element.Kind == ElementKind.Face);
+            if (chosen is { } hit && Behind(hit) is { Node: { } of } item)
+            {
+                _store.Dispatch(s => SketchCommands.PickModelEdge(s, of, item.Shape, hit.Element.Kind, hit.Element.Index));
+            }
+            else
+            {
+                _store.Dispatch(SketchCommands.MissedModelEdge);
+            }
+
+            return;
+        }
+
+        if (_store.State.Choosing is not null)
+        {
+            // With the shape the click was on: the rule is found on what was clicked, as part of the click, even
+            // before the graph's evaluation has given the selector its shape (a click straight after adding the node).
+            // Hovering finds only the kind wanted, so a click on the other kind (the middle of a face, while edges
+            // are chosen) finds nothing: looked at again for any kind, so the bar says what to click instead.
+            var element = pick.Top?.Element ??
+                          (Session.LastClickAt is { } at ? Session.PickAt(at.X, at.Y, ElementKinds.Edges | ElementKinds.Faces).Top?.Element : null);
+            var on = element is { } clicked ? ShapeClicked(clicked) : null;
+            _store.Dispatch(s => Choose.Click(s, element, on, _store.Search));
+            return;
+        }
+
+        // Several shapes shown together (a list, a group showing all): a pick would be on no one node's solid, so a
+        // click selects the node it came from instead, where it can be picked on.
+        if (_shown is { IsWhole: true } whole)
+        {
+            if (pick.Top is { } top && whole.Items.FirstOrDefault(i => i.Id == top.Element.Item) is { } item)
+            {
+                // A shape no node stands behind (a loop's or a call's list) has no node to select: said, never a click
+                // that seems to be ignored.
+                _store.Dispatch(s => item.Node is { } node ? Commands.Select(s, node) : s with { Refusal = Unrowed(s, whole.Node) });
+            }
+
+            return;
+        }
+
+        // Where on the face the click was, for Hole here. A pick made some other way (the list of faces, edges and vertices)
+        // was no click, so it records none and leaves the last real one be: Hole here uses that only where the one face
+        // picked is the face clicked (ClickedAt), so it never stands for a pick that wasn't a click on it.
+        if (byClick)
+        {
+            Clicked(pick);
+        }
+
+        _store.Dispatch(s => Commands.Pick(s, Picks(s, pick, modifiers)));
+    }
+
+    /// <summary>Picks one element as a click on it would (Enter in the list of faces, edges and vertices), or adds it to the
+    /// picks or takes it away as a Shift+click would (<paramref name="adding"/>: Space there), through the view's one pick
+    /// handler: choosing, Model edge, several shapes shown and the picks all as a click.</summary>
+    public void PickElement(ElementRef element, bool adding) =>
+        OnPicked(new PickResult(new Hit(element, ElementPoint(element), 0, 0, true), []), adding ? Modifiers.Shift : Modifiers.None, byClick: false);
+
+    // The shape shown that an element picked in the view is on: the one shown, where the element is that node's (C17);
+    // null for anything else (a shape shown among others), which a choice then reads from what the graph gives.
+    private ModelShape? ShapeClicked(ElementRef element) =>
+        _shown is { IsWhole: false } shown && element.Item == shown.Node.Value ? shown.Shape : null;
+
+    /// <summary>The bar shown while the view chooses for a selector (D7 of docs/format-4.md).</summary>
+    public ChoosingBar Choosing { get; }
+
     // ----- Measuring (the roadmap's "Measure and context")
 
     /// <summary>What's picked, measured, and the measurements kept on screen: the view's, never the document's.</summary>
     public ViewMeasures Measures { get; } = new();
+
+    /// <summary>The window's keys as the maker reads them, for the words and tooltips here that name a key (the status
+    /// line, the problems' buttons, the measure panel): set by the window, and shown again whenever they change.</summary>
+    public KeyNames Keys
+    {
+        get => _keyNames;
+        set
+        {
+            _keyNames.Changed -= KeysChanged;
+            _keyNames = value;
+            Measures.Keys = value;
+            Problems.Keys = value;
+            value.Changed += KeysChanged;
+            KeysChanged();
+        }
+    }
+
+    private KeyNames _keyNames = KeyNames.Swarfs;
+
+    // What sketch mode said that was last announced, so it is announced once.
+    private SketchSaid? _announcedSaid;
+
+    private const string OrthographicTip = "Parallel lines stay parallel, as in a drawing, rather than perspective";
+
+    // The view's own buttons that name a key: named as the keys are now, a key taken away named no more.
+    private void ShowViewKeys()
+    {
+        static void Accelerator(Control c, string? keys)
+        {
+            if (keys is null)
+            {
+                c.ClearValue(AutomationProperties.AcceleratorKeyProperty);
+            }
+            else
+            {
+                AutomationProperties.SetAcceleratorKey(c, keys);
+            }
+        }
+
+        string? Clause(string command, string does) => Keys.Of(command) is { } k ? $"{k} {does}" : null;
+        var peel = new[] { Clause("view.peel", "peels the face under the cursor"), Clause("view.isolate", "isolates the picked faces") }.OfType<string>().ToList();
+        ToolTip.SetTip(_showAll, "Show the faces peeled away" + (peel.Count > 0 ? $" ({string.Join(", ", peel)})" : "") +
+                                 ", and the shapes ghosted round a focused one" + (Keys.Of("view.focus") is { } q ? $" ({q} focuses)" : ""));
+        var ortho = Keys.Of("view.orthographic");
+        _orthographic.Explained(OrthographicTip, ortho);
+        Accelerator(_orthographic, ortho);
+        if (_modelBehindView is { } behind && _modelBehind is { } sketchBehind)
+        {
+            ShowRestControls();
+            Accelerator(behind, Keys.Of("view.model-behind"));
+            Accelerator(sketchBehind, Keys.InSketchMode("view.model-behind"));
+        }
+    }
+
+    // Whatever names a key once (a tooltip) names it again; the status line is worked out afresh.
+    private void KeysChanged()
+    {
+        ShowViewKeys();
+        ShowCount();
+        ShowStatus();
+        if (_store.State.Sketching is not null)
+        {
+            UpdateSketchMode();
+        }
+    }
 
     private IReadOnlyList<MeasureMark> _measureMarks = [];
 
@@ -527,11 +929,14 @@ public sealed partial class ModelView : UserControl
             var shown = pin.Measured.Mark is not { } mark ? null
                 : pin.Followed ? mark with { Label = $"{pin.Number}: {mark.Label} {FollowedMark}", Lines = [.. mark.Lines.Select(l => l with { Dashed = true })] }
                 : mark with { Label = $"{pin.Number}: {mark.Label}" };
-            if (shown is not null && Placed(pin.Node, pin.Shape, shown, pin.Followed ? warning : null) is { } kept)
+            if (shown is not null && !pin.Picks.Any(Session.Concealed) && Placed(pin.Node, pin.Shape, shown, pin.Followed ? warning : null) is { } kept)
             {
                 marks.Add(kept);
             }
         }
+
+        // Check fit's, drawn where the model is (its pairs are between bodies, so not on one shape's place alone).
+        marks.AddRange(_fitMarks);
 
         // Set only when it changes, so the renderer builds the lines again only then.
         if (!marks.SequenceEqual(_measureMarks))
@@ -544,7 +949,7 @@ public sealed partial class ModelView : UserControl
     /// <summary>What a pin followed by its number says on its label in the view, after its value.</summary>
     public const string FollowedMark = "(check)";
 
-    /// <summary>Keeps the current measurement on screen (M); what's wrong, if it can't be.</summary>
+    /// <summary>Keeps the current measurement on screen (I); what's wrong, if it can't be.</summary>
     public string? PinMeasurement() => Measures.Pin();
 
 
@@ -553,7 +958,27 @@ public sealed partial class ModelView : UserControl
     /// <summary>The model's problems, listed under the view.</summary>
     public ProblemsPanel Problems { get; }
 
+    /// <summary>The print checks, under the view.</summary>
+    public PrintPanel Print { get; }
+
+    /// <summary>Check fit, under the view beside the print checks.</summary>
+    public FitPanel Fit { get; }
+
+    /// <summary>What Check fit draws over the model (a host's marks, as the measurements are): drawn with them.</summary>
+    public IReadOnlyList<MeasureMark> FitMarks
+    {
+        get => _fitMarks;
+        set
+        {
+            _fitMarks = value;
+            ShowMeasures();
+        }
+    }
+
+    private IReadOnlyList<MeasureMark> _fitMarks = [];
+
     private readonly Button _count;
+    private readonly Button _off;
 
     // The shape the item in the view was meshed from, so marks are only put on the shape they were numbered against.
     private ModelShape? _itemShape;
@@ -561,6 +986,10 @@ public sealed partial class ModelView : UserControl
     /// <summary>A place's mark in the view is hovered, by its number as Problems.PlacesOf numbers the selected node's
     /// places (null: none), so the inspector can show its mention.</summary>
     public event Action<int?>? PlaceHovered;
+
+    /// <summary>The bar's Delete in sketch mode: the main view's, which asks first where something uses what goes, as the
+    /// Delete key does (MainView.SketchDeleteAsync). Null, as in a view on its own, deletes at once.</summary>
+    public Action? SketchDelete { get; set; }
 
     /// <summary>Shows a place's mark hovered, by its number as Problems.PlacesOf numbers them: its mention is hovered.</summary>
     public void HoverPlace(int? place) =>
@@ -751,7 +1180,7 @@ public sealed partial class ModelView : UserControl
     private void ShowCount()
     {
         var p = Problems.Current;
-        var (text, colour) = p.Items.Count > 0 ? (p.Counted.Replace(" and ", ", ", StringComparison.Ordinal), p.Errors > 0 ? Tokens.Error : Tokens.Warning)
+        var (text, colour) = p.Items.Count > 0 ? (p.Counted.Replace(", and ", ", ", StringComparison.Ordinal).Replace(" and ", ", ", StringComparison.Ordinal), p.Errors + p.Grave > 0 ? Tokens.Error : Tokens.Warning)
             : p.Working ? ("Working…", Tokens.Muted)
             : ("No problems", Tokens.Muted);
         var label = Ui.Text(text, Tokens.TextSmall, colour, p.Items.Count > 0 ? FontWeight.SemiBold : FontWeight.Normal);
@@ -759,8 +1188,41 @@ public sealed partial class ModelView : UserControl
         _count.Content = p.Items.Count > 0
             ? new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(Icons.CircleAlert, 12, colour), label } }
             : label;
-        ToolTip.SetTip(_count, $"The model's problems: open or close the list ({Ui.Keys(MainView.NextProblemKeys)} steps to the next, " +
-                               $"{Ui.Keys(MainView.PreviousProblemKeys)} the previous)");
+        var (nextKeys, previousKeys) = (Keys.Of("problems.next"), Keys.Of("problems.previous"));
+        ToolTip.SetTip(_count, "The model's problems: open or close the list" +
+                               (nextKeys is null && previousKeys is null ? "" : $" ({string.Join(", ", new[] { nextKeys is null ? null : $"{nextKeys} steps to the next", previousKeys is null ? null : $"{previousKeys} the previous" }.OfType<string>())})"));
+
+        _off.IsVisible = p.Off is not null;
+        if (p.Off is { } off)
+        {
+            var words = Ui.Text(off, Tokens.TextSmall, Tokens.Muted);
+            words.Name = "SuppressedCountText";
+            _off.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Tokens.SpaceXs, Children = { Icons.Create(Icons.ToggleLeft, 12, Tokens.Muted), words } };
+            _off.Named($"{off}: select the next suppressed node");
+            ToolTip.SetTip(_off, $"{off}. The model is worked out without {(p.Suppressed.Count == 1 ? "it" : "them")}. Press to select the next suppressed node, then switch it back on in the inspector{(Keys.Of("node.suppress-toggle") is { } toggle ? $", or {toggle}" : "")}.");
+        }
+    }
+
+    /// <summary>The next suppressed node after the one selected, in the graph's order, selected and shown (C26: the press is
+    /// the way through them, for a maker who can't see the dimmed rows).</summary>
+    private static AppState NextSuppressed(AppState s)
+    {
+        var off = Suppressing.Suppressed(s.Graph);
+        if (off.Count == 0)
+        {
+            return s;
+        }
+
+        var at = s.Selected is { } selected ? off.ToList().IndexOf(selected) : -1;
+        var next = off[(at + 1) % off.Count];
+        // One in a function's body: the function opened, as the graph shows a body only while it is edited.
+        var function = s.Graph.Find(next)?.Function?.Id;
+        if (function != s.Editing)
+        {
+            s = Commands.EditFunction(s, function);
+        }
+
+        return Commands.Reveal(Commands.Select(s, next));
     }
 
     // ----- What's drawn round the model
@@ -788,6 +1250,9 @@ public sealed partial class ModelView : UserControl
         _preferences = preferences;
         _surroundings = Surroundings.Load(preferences);
         ShowSurroundings();
+        _ghostLook = GhostLook.Load(preferences);
+        _keptLook = _ghostLook;
+        ShowGhostLook();
     }
 
     private void ChangeSurroundings(Func<Surroundings, Surroundings> change)
@@ -804,7 +1269,9 @@ public sealed partial class ModelView : UserControl
         var v = _surroundings;
         Session.ShowGrid = v.Grid;
         Session.ShowOrigin = v.Origin;
-        Session.Bed = v.Bed ? v.Printer : null;
+        // One bed: on Z = 0 under the model as drawn; while the part is turned for printing, the bed it prints on is the one
+        // Print checks draws against the face chosen, so this one isn't drawn (two beds at once would say two things).
+        Session.Bed = v.Bed && _store.State.Graph.Settings.Print.IsAsDrawn ? v.Printer : null;
         _showingSurroundings = true;
         _grid.IsChecked = v.Grid;
         _origin.IsChecked = v.Origin;
@@ -851,8 +1318,7 @@ public sealed partial class ModelView : UserControl
     /// a length, edged in the error colour and not taken, rather than quietly read as something else.</summary>
     private TextBox SizeBox(string name, string tip)
     {
-        var box = new TextBox { Name = name, Width = 52, FontSize = Tokens.TextSmall, Padding = new Thickness(4, 2), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
-        ToolTip.SetTip(box, tip);
+        var box = new TextBox { Name = name, Width = 52, FontSize = Tokens.TextSmall, Padding = new Thickness(4, 2), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center }.Tip(tip);
         void Take()
         {
             if (_showingSurroundings)
@@ -863,8 +1329,12 @@ public sealed partial class ModelView : UserControl
             if (Surroundings.Length(box.Text) is not { } length)
             {
                 box.Token(TextBox.BorderBrushProperty, Tokens.Error);
+                // The red edge in words, for a maker who can't see it: its help while it stands, and heard at once (C26).
+                Ui.Refuse(box, $"\"{box.Text}\" isn't a length, so the bed is as it was.");
                 return;
             }
+
+            Ui.Refuse(box, null);
 
             ChangeSurroundings(v => v with
             {
@@ -891,22 +1361,22 @@ public sealed partial class ModelView : UserControl
         var items = new List<PaletteItem>
         {
             new("Grid, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Grid = !_surroundings.Grid },
-                Description: "The ground grid on Z = 0, the print bed's plane: lines every 1, 10 or 100 mm as you zoom, every tenth heavier."),
+                Description: "The ground grid on Z = 0, the print bed's plane: lines every 1, 10 or 100 mm as you zoom, every tenth heavier.", Command: "view.grid"),
             new("Origin and axes, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Origin = !_surroundings.Origin },
-                Description: "The origin, with the X, Y and Z axes in red, green and blue, each labelled with its letter; faintly through the model where it's hidden."),
+                Description: "The origin, with the X, Y and Z axes in red, green and blue, each labelled with its letter; faintly through the model where it's hidden.", Command: "view.origin"),
             new("Printer bed, shown or hidden", "View", Icons.Search, () => Surroundings = _surroundings with { Bed = !_surroundings.Bed },
-                Description: $"Your printer's bed and build height ({_surroundings.Printer.Describe()}); the view warns when the model doesn't fit."),
+                Description: $"Your printer's bed and build height ({_surroundings.Printer.Describe()}); the view warns when the model doesn't fit.", Command: "view.bed"),
             new("Printer bed centred on the origin", "View", Icons.Search,
-                () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Centre } }),
+                () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Centre } }, Command: "view.bed-centred"),
             new("Printer bed with its front-left corner at the origin", "View", Icons.Search,
                 () => Surroundings = _surroundings with { Bed = true, Printer = _surroundings.Printer with { Origin = BedOrigin.Corner } },
-                Description: "As most printers number their beds: X to the right, Y to the back."),
+                Description: "As most printers number their beds: X to the right, Y to the back.", Command: "view.bed-corner"),
             new("Printer bed: a size of your own", "View", Icons.Search, () =>
             {
                 ChoosePrinter(PrinterBed.Common.Count);
                 _bedWidth.Focus();
                 _bedWidth.SelectAll();
-            }, Description: "Type your bed's width, depth and build height in millimetres, under the view."),
+            }, Description: "Type your bed's width, depth and build height in millimetres, under the view.", Command: "view.bed-own"),
         };
         for (var i = 0; i < PrinterBed.Common.Count; i++)
         {
@@ -940,17 +1410,70 @@ public sealed partial class ModelView : UserControl
 
     private static readonly ElementKinds[] Filters = [ElementKinds.All, ElementKinds.Faces, ElementKinds.Edges, ElementKinds.Vertices];
 
-    private static ComboBox Choice(string name, string[] items, string tip)
+    // A choice in the view's bar, with no label beside it (its face shows what is chosen): called <paramref name="said"/>
+    // for assistive technology, its value being the choice, and its tooltip its help.
+    private static ComboBox Choice(string name, string[] items, string tip, string said)
     {
         var combo = new ComboBox { ItemsSource = items, SelectedIndex = 0, Name = name, FontSize = Tokens.TextSmall, MinWidth = 0, Padding = new Thickness(8, 2) };
         ToolTip.SetTip(combo, tip);
-        return combo;
+        return combo.Named(said);
     }
 
-    private static ToggleButton Toggle(string name, string text, string tip)
+    // An option of the view's bar, called by its words (or <paramref name="said"/>, where two would read the same), its
+    // key, if it has one, given as its accelerator key, and its tooltip its help.
+    // A tooltip of none, where it would only say the words and the key ("Line (L)"): shown so, with no help.
+    /// <summary>
+    /// Names each sketch tool's keys on its button, as the key table has them now (<paramref name="keysOf"/>, a command id's
+    /// keys as the maker reads them, or null for none): the window calls it once it has the table, and again whenever the
+    /// maker changes a key, so a button never names a key that does something else.
+    /// </summary>
+    public void ShowToolKeys(Func<string, string?> keysOf)
+    {
+        foreach (var (tool, label) in SketchTools)
+        {
+            var keys = keysOf(SwarfKeys.Tool(tool));
+            _tools[tool].Tip(label, keys);
+            Accelerator(_tools[tool], keys);
+        }
+
+        foreach (var (tool, _, tip) in CopyingTools)
+        {
+            var keys = keysOf(SwarfKeys.Tool(tool));
+            _tools[tool].Explained(tip, keys);
+            Accelerator(_tools[tool], keys);
+        }
+
+        // A key taken away is no longer named to assistive technology either.
+        static void Accelerator(Control button, string? keys)
+        {
+            if (keys is null)
+            {
+                button.ClearValue(AutomationProperties.AcceleratorKeyProperty);
+            }
+            else
+            {
+                AutomationProperties.SetAcceleratorKey(button, keys);
+            }
+        }
+    }
+
+    private static ToggleButton Toggle(string name, string text, string? tip, string? said = null, string? keys = null)
     {
         var toggle = new ToggleButton { Content = text, Name = name, FontSize = Tokens.TextSmall, Padding = new Thickness(8, 3), CornerRadius = new CornerRadius(Tokens.RadiusS) };
-        ToolTip.SetTip(toggle, tip);
+        if (tip is null && keys is not null)
+        {
+            toggle.Tip(text, keys);
+        }
+        else
+        {
+            toggle.Explained(tip, keys);
+        }
+
+        if (said is not null)
+        {
+            AutomationProperties.SetName(toggle, said);
+        }
+
         return toggle;
     }
 
@@ -1002,7 +1525,24 @@ public sealed partial class ModelView : UserControl
     private void ApplyView()
     {
         var v = _store.State.View;
-        Session.Filter = v.Filter;
+        // While choosing for a selector, hovering and picking find only what it selects: a newcomer sees only edges
+        // light up under the pointer when edges are wanted. The maker's own filter is kept for afterwards.
+        var choosing = _store.State.Choosing;
+        Session.Filter = choosing is null ? v.Filter : choosing.Selects == Core.Selection.Selects.Edges ? ElementKinds.Edges : ElementKinds.Faces;
+        // The list of faces, edges and vertices lists only what can be picked now: built again when that changes.
+        if (Elements is { IsVisible: true } list && list.BuiltFor != Session.Filter)
+        {
+            list.Refresh();
+        }
+
+        _filter.IsEnabled = choosing is null;
+        // Disabled, it says why (C26); enabled, its tooltip is its help.
+        AutomationProperties.SetHelpText(_filter, choosing is null ? "What hovering and picking find (the selection filter)"
+            : $"Off while choosing: only {Choose.Plural(choosing.Selects)} can be picked until choosing ends");
+        // A second click on an edge picked takes it away: never half of a double-click that turns the view. Nor, picking
+        // model edges in sketch mode, would a second click on the model turn the view away from the sketch: it is a pick,
+        // which says the edge is a model edge already.
+        Session.DoubleClickFaces = choosing is null && _store.State.Sketching is not { Tool: SketchTool.ModelEdge };
         Session.HiddenEdges = v.HiddenEdges;
         Session.Orthographic = v.Orthographic;
         Session.Peeled = v.Peeled;
@@ -1017,7 +1557,8 @@ public sealed partial class ModelView : UserControl
         _hidden.IsChecked = v.HiddenEdges;
         _orthographic.IsChecked = v.Orthographic;
         _operands.IsChecked = v.Operands;
-        _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null;
+        ShowRestControls();
+        _showAll.IsVisible = v.Peeled.Count > 0 || v.Focus is not null || _bodies.Bodies.Any(b => b.Hidden); // only for what is drawn now
         _exploding.IsVisible = BodiesOf(_shown) is not null;
         _showingExplode = true;
         _explode.Value = Explosion();
@@ -1044,7 +1585,8 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        var bodies = scene.Items.Where(i => i.Id != _tool?.Id).ToList();
+        // Not the rest of the model, ghosted behind: it stays where the model is.
+        var bodies = scene.Items.Where(i => i.Id != _tool?.Id && !i.Id.EndsWith(State.Shown.ContextSuffix, StringComparison.Ordinal)).ToList();
         var exploded = scene.WithOffsets(Exploding.Offsets(bodies, amount));
         (_explodedScene, _explodedBy) = (exploded, amount);
         if (scene.Moved || exploded.Moved)
@@ -1060,7 +1602,7 @@ public sealed partial class ModelView : UserControl
     private SceneModel? _explodedScene;
     private float _explodedBy;
 
-    /// <summary>Peels away the face under the cursor (H).</summary>
+    /// <summary>Peels away the face under the cursor (V).</summary>
     public void PeelHovered()
     {
         if (Session.Hover.Top is { Element.Kind: ElementKind.Face } h)
@@ -1069,7 +1611,7 @@ public sealed partial class ModelView : UserControl
         }
     }
 
-    /// <summary>Isolates the picked faces (I): every other face of their solid peeled away.</summary>
+    /// <summary>Isolates the picked faces ("."): every other face of their solid peeled away.</summary>
     public void IsolatePicked()
     {
         if (_item is { } item)
@@ -1078,11 +1620,21 @@ public sealed partial class ModelView : UserControl
         }
     }
 
-    /// <summary>The selected Boolean's tool, to show ghosted: red for a cut, green for a join, blue for an intersection.</summary>
+    /// <summary>The selected Boolean's tool, to show ghosted: red for a cut, green for a join, blue for an intersection; or
+    /// what a selected Mirror or pattern is about (its plane, axis, direction or path: <see cref="Guides"/>), in blue.</summary>
     private (Part Part, string Id, System.Numerics.Vector3 Tint)? Tool(AppState s, Shown? shown)
     {
-        if (!s.View.Operands || shown is null || s.SelectedNode is not { } node || node.Id != shown.Node ||
-            node.Operation is not ("op.cut" or "op.join" or "op.intersect") || !node.Arguments.TryGetValue("tool", out var tool) ||
+        if (!s.View.Operands || shown is null || s.SelectedNode is not { } node || node.Id != shown.Node)
+        {
+            return null;
+        }
+
+        if (Guides.For(s, node.Id) is { } guide)
+        {
+            return (guide, $"{node.Id.Value}/guide", Tokens.ViewerColour(Tokens.Uses, ActualThemeVariant));
+        }
+
+        if (node.Operation is not ("op.cut" or "op.join" or "op.intersect") || !node.Arguments.TryGetValue("tool", out var tool) ||
             State.Shown.SolidOf(s, node.Id, tool) is not { Part: Part part })
         {
             return null;
@@ -1099,13 +1651,27 @@ public sealed partial class ModelView : UserControl
 
     /// <summary>What's ghosted: a Boolean's tool in its tint, and while focused the other shapes round the focused one,
     /// in a neutral grey.</summary>
-    private Dictionary<string, System.Numerics.Vector3> Ghosts(Shown shown, (Part Part, string Id, System.Numerics.Vector3 Tint)? tool)
+    private Dictionary<string, Ghost> Ghosts(Shown shown, (Part Part, string Id, System.Numerics.Vector3 Tint)? tool)
     {
         var grey = System.Numerics.Vector3.Lerp(Session.Colours.CubeText, Session.Colours.Background, 0.35f);
-        var ghosts = shown.Others.ToDictionary(o => o.Id, _ => grey);
+        // The model behind a sketch (F11b) is ghosted, quieter than the sketch and see-through, so what of it stands in
+        // front of the sketch's plane doesn't hide the sketch; with Model edge chosen it is drawn solid, its edges to be
+        // picked, as ghosts never are. It is drawn as the maker's ghosts look (E3); focus's others keep their grey.
+        var referring = _store.State.Sketching is { Tool: SketchTool.ModelEdge };
+        var behind = _ghostLook.Over(grey);
+        var ghosts = shown.Others.Where(o => !(referring && o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)))
+                                 .ToDictionary(o => o.Id, o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal) ? behind : (Ghost)grey);
         if (tool is { } g)
         {
             ghosts[g.Id] = g.Tint;
+        }
+
+        // The rest of the model behind the selected node: never picked, never measured, quieter than the grey round a
+        // focused shape, and as the maker's ghosts look (E3).
+        var context = _ghostLook.Over(ContextGrey);
+        foreach (var rest in shown.Context)
+        {
+            ghosts[rest.Id] = context;
         }
 
         return ghosts;
@@ -1129,7 +1695,9 @@ public sealed partial class ModelView : UserControl
         {
             if (Session.Hover.Top is not { } hover || whole.Items.FirstOrDefault(i => i.Id == hover.Element.Item)?.Node is not { } node)
             {
-                return "Point at one of the shapes shown and press Q to focus on it, or select it in the graph and focus on it there.";
+                return Keys.Of("view.focus") is { } focus
+                    ? $"Point at one of the shapes shown and press {focus} to focus on it, or select it in the graph and focus on it there."
+                    : "Select one of the shapes shown in the graph and focus on it there.";
             }
 
             _store.Dispatch(st => Commands.Focus(Commands.Select(st, node), whole.Node));
@@ -1151,9 +1719,21 @@ public sealed partial class ModelView : UserControl
         return null;
     }
 
+    /// <summary>What a left drag is in the mode now (Keys 3): sketch mode's Select tool boxes the sketch, once its plane is
+    /// known; any other sketch tool, sketch mode with no plane yet, and a reference image's two points take it as the
+    /// tool's; otherwise the preset says.</summary>
+    internal LeftDrag LeftDragNow(AppState s) => s.Sketching switch
+    {
+        { Tool: SketchTool.Select } m when SketchCommands.Frame(s, m.Node) is not null => LeftDrag.Box,
+        not null => LeftDrag.Tool,
+        _ when Scaling => LeftDrag.Tool,
+        _ => LeftDrag.Preset,
+    };
+
     private static IReadOnlySet<ElementRef> Picks(AppState s, PickResult pick, Modifiers modifiers)
     {
-        var picked = new HashSet<ElementRef>(modifiers.HasFlag(Modifiers.Shift) ? s.Picked : []);
+        // In the order picked: a placement reads its two faces so (the part to move first, then what it goes against).
+        var picked = new PickList(modifiers.HasFlag(Modifiers.Shift) ? s.Picked : []);
         if (pick.Top is { } top && !picked.Remove(top.Element))
         {
             picked.Add(top.Element);
@@ -1164,8 +1744,12 @@ public sealed partial class ModelView : UserControl
 
     private void Update()
     {
-        var shown = State.Shown.For(_store.State);
-        var tool = Tool(_store.State, shown);
+        // Choosing, while the graph is worked out again after the choice's own change (or the radius typed beside it),
+        // shows the shape picked on (Shown.Chosen, from Choosing.On), so a click meanwhile counts; once the evaluation has
+        // answered, its answer.
+        var shown = State.Shown.For(Viewed);
+
+        var tool = Tool(Viewed, shown);
         // Shapes shown together are the same when their items are: their combined shape is made afresh each time.
         var samePart = shown is not null && _shown is not null && shown.Node == _shown.Node && ReferenceEquals(tool?.Part, _tool?.Part) &&
                        (shown.IsWhole
@@ -1173,18 +1757,34 @@ public sealed partial class ModelView : UserControl
                              shown.Items.Zip(_shown.Items).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape))
                            : !_shown.IsWhole && ReferenceEquals(shown.Shape, _shown.Shape)) &&
                        shown.Others.Count == _shown.Others.Count &&
-                       shown.Others.Zip(_shown.Others).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
+                       shown.Others.Zip(_shown.Others).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape)) &&
+                       shown.Context.Count == _shown.Context.Count &&
+                       shown.Context.Zip(_shown.Context).All(p => p.First.Id == p.Second.Id && ReferenceEquals(p.First.Shape, p.Second.Shape));
+        var shownChanged = !ReferenceEquals(_shown, shown);
         _shown = shown;
         _tool = tool;
-        if (shown is null && _store.State.Sketching is null)
+        if (shownChanged)
+        {
+            Elements.Refresh(); // the list of faces, edges and vertices follows what's shown
+        }
+
+        _handleCommitted &= shown is null;
+        if (shown is null && _store.State.Sketching is null && _handleCommitted)
+        {
+            // A handle just let go (a Move added, worked out now): the scene as it was until the new one is in, so the view
+            // isn't emptied and fitted afresh, turning the camera away from where the maker was dragging.
+        }
+        else if (shown is null && _store.State.Sketching is null)
         {
             _item = null;
+            _unboundedShown = false;
             Session.Scene = SceneModel.Empty;
             InScene = null;
             _loadedVersion = _version;
         }
         else if (shown is null)
         {
+
             // Sketch mode: while an edit is worked out, keep showing the sketch as it was. An empty view in between would
             // make the next sketch a first scene, which the viewer fits from the default angle, turning the camera away.
         }
@@ -1192,9 +1792,14 @@ public sealed partial class ModelView : UserControl
         {
             Shown = Load(shown, tool, ++_version);
         }
-        else if (Ghosts(shown, tool) is var ghosts && !ghosts.OrderBy(g => g.Key).SequenceEqual(Session.Ghosts.OrderBy(g => g.Key)))
+        else if (Ghosts(shown, tool) is var ghosts && !ghosts.OrderBy(g => g.Key, StringComparer.Ordinal).SequenceEqual(Session.Ghosts.OrderBy(g => g.Key, StringComparer.Ordinal)))
         {
             Session.Ghosts = ghosts; // the theme changed
+        }
+
+        if (samePart || shown is null)
+        {
+            ShowBodies(shown); // a body hidden or shown, or the theme: what's drawn is the same (a new shape's are shown once it's meshed)
         }
 
         ApplyView();
@@ -1206,6 +1811,8 @@ public sealed partial class ModelView : UserControl
         UpdateSketchMode();
         UpdateToolbar();
         ShowSketch();
+        ShowHandles();
+        ShowPictures();
         ShowStatus();
     }
 
@@ -1221,7 +1828,16 @@ public sealed partial class ModelView : UserControl
             OnFrame(known);
         }
 
-        Session.DrawingPlane = frame is null ? null : DrawingPlane();
+        // With Model edge, a click picks the model's edges, not a point on the plane (F11b).
+        Session.DrawingPlane = frame is null || mode?.Tool == SketchTool.ModelEdge ? null : DrawingPlane();
+        if (mode is null && ScalingPicture() is { } picture)
+        {
+            // Picking a reference image's two points: a click is a point on its plane, never a pick of the model.
+            var normal = System.Numerics.Vector3.Normalize(new System.Numerics.Vector3((float)picture.Plane.ZDirection.X, (float)picture.Plane.ZDirection.Y, (float)picture.Plane.ZDirection.Z));
+            var origin = new System.Numerics.Vector3((float)picture.Plane.Origin.X, (float)picture.Plane.Origin.Y, (float)picture.Plane.Origin.Z);
+            Session.DrawingPlane = new System.Numerics.Plane(normal, -System.Numerics.Vector3.Dot(normal, origin));
+        }
+
         _sketchBar.IsVisible = mode is not null;
         if (mode is null)
         {
@@ -1254,19 +1870,64 @@ public sealed partial class ModelView : UserControl
         }
 
         _construction.IsChecked = mode.Construction;
+        ShowRestControls();
         ShowToolOptions(mode);
         // What sketch mode has said, until the next thing done there; else what to do next.
-        _sketchHint.Text = frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hint;
+        // A key the state names by a placeholder is named as the maker's keys are now (KeyText).
+        _sketchHint.Text = Keys.Fill(frame is null ? SketchCommands.Working : mode.Said?.Text ?? mode.Hint);
         _sketchHint.Token(TextBlock.ForegroundProperty, mode.Said is { Problem: true } ? Tokens.Error : mode.Said is not null ? Tokens.Text : Tokens.Muted);
         _sketchSaidIcon.IsVisible = mode.Said is { Problem: true };
         // Kerf's own words for a refusal, after Swarf's: the detail, on hovering the bar, never in place of the words.
-        ToolTip.SetTip(_sketchHint, mode.Said?.Detail);
+        ToolTip.SetTip(_sketchHint, mode.Said?.Detail is { } detail ? Keys.Fill(detail) : null);
+        // What sketch mode says, once, when it says it: never again because a key or its label changed (the bar's words
+        // are named again then, quietly), so a screen reader isn't told a refusal twice.
+        if (mode.Said is { } said && frame is not null && !ReferenceEquals(said, _announcedSaid))
+        {
+            _announcedSaid = said;
+            Announcer.Say(this, Keys.Fill(said.Text), urgent: said.Problem); // a refusal at once
+        }
+
+        DescribeView();
+    }
+
+    /// <summary>
+    /// The view described for assistive technology, from the words the bars show (one source, so the two agree): in
+    /// sketch mode, the tool, what sketch mode says and how free the sketch is; what is picked, by kind; then the status
+    /// line (what is shown, its size where nothing is picked, what is measured). The model's faces and edges themselves
+    /// can't be walked by a screen reader: the view is drawn (conventions, names for assistive technology).
+    /// </summary>
+    private void DescribeView()
+    {
+        var words = new List<string>();
+        if (_store.State.Sketching is { } mode)
+        {
+            var tool = SketchTools.Where(t => t.Tool == mode.Tool).Select(t => t.Label).Concat(CopyingTools.Where(t => t.Tool == mode.Tool).Select(t => t.Label)).FirstOrDefault() ?? mode.Tool.ToString();
+            words.Add($"Sketch mode, {tool}: {_sketchHint.Text}");
+            if (!string.IsNullOrEmpty(_freeText.Text))
+            {
+                words.Add(_freeText.Text);
+            }
+        }
+
+        if (PickedWords(_store.State.Picked) is { } picked)
+        {
+            words.Add(picked);
+        }
+
+        // The selected node's handles: what can be changed here, and what can't, with why (C26).
+        if (Handles.Words(_store.State, _handles) is { } handles)
+        {
+            words.Add(handles.TrimEnd('.'));
+        }
+
+        words.Add(_status.Text ?? "");
+        AutomationProperties.SetHelpText(_viewer, string.Join(". ", words.Where(w => w.Length > 0)));
     }
 
     private (Core.Graphs.NodeId?, Core.Graphs.Graph, IReadOnlyDictionary<Core.Graphs.NodeId, Core.Values.Value>, ThemeVariant)? _sketchKey;
 
     // The plane sketch mode last turned the camera to: it turns again only when the plane does.
-    private Kerf.Modeling.Plane? _sketchFrame;
+    private global::Kerf.Geometry.Frame3D? _sketchFrame;
 
     // The view the maker had before sketch mode turned the camera, given back when it ends.
     private CameraPose? _viewBeforeSketch;
@@ -1330,10 +1991,15 @@ public sealed partial class ModelView : UserControl
             SketchMark.Preview => c.Hover,
             SketchMark.Free => dark ? new(0.35f, 0.62f, 1f) : new(0.1f, 0.42f, 0.9f),
             SketchMark.Construction => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.55f),
+            // A violet none of the sketch's other lines has, beside its long dashes and its words in the legend, so a
+            // model edge is never told by colour alone.
+            SketchMark.ModelEdge => dark ? new(0.78f, 0.52f, 1f) : new(0.52f, 0.22f, 0.78f),
             SketchMark.Conflict => Tokens.ViewerColour(Tokens.Error, ActualThemeVariant),
             SketchMark.Warning => Tokens.ViewerColour(Tokens.Warning, ActualThemeVariant),
             SketchMark.Dimension => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.2f),
             SketchMark.Constraint => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.45f),
+            // Lighter than the curve it steers, as a guide; its fine dashes and its words in the legend tell it apart too.
+            SketchMark.ControlPolygon => System.Numerics.Vector3.Lerp(c.CubeText, c.Background, 0.4f),
             _ => c.CubeText,
         };
         _sketchLines = [.. Styled(view.Lines, Colour)];
@@ -1404,7 +2070,7 @@ public sealed partial class ModelView : UserControl
             panel.Children.Insert(0, _freeIcon);
         }
 
-        ToolTip.SetTip(_free, freedom.Tip);
+        _free.TipBeyond(freedom.Tip, freedom.Label); // help: only what the tooltip says beyond the button's words
     }
 
     // The sketch's lines as marks, and the view and colour its arrows of what's free were drawn from: the arrows are drawn
@@ -1470,6 +2136,91 @@ public sealed partial class ModelView : UserControl
         Session.Notes = [.. _sketchNotes, .. notes.Select(n => new Note(World(n.At), n.Text, hover))];
     }
 
+    // The pick's actions the toolbar shows now, by their ids.
+    private IReadOnlyList<PickAction> _toolbarActions = [];
+
+    /// <summary>Says why something asked of the view can't be done now (the main view's banner).</summary>
+    public event Action<string>? Said;
+
+    /// <summary>Told where Hole here put a hole (the main view says what it is held to, and opens its size).</summary>
+    public Action<HoleSpot>? HoleMade { get; set; }
+
+    // The last click on a face, where on it, and how far a hole may snap from there: Hole here's point (C15, proposed).
+    private (ElementRef Face, System.Numerics.Vector3 At, double Reach)? _clicked;
+
+    /// <summary>What a click on a shape shown together with others says where no node stands behind it (one of the shapes
+    /// a loop or a call gives in a list): there is nothing of its own to select or pick on.</summary>
+    internal static string Unrowed(AppState s, Kerf.Swarf.Core.Graphs.NodeId whole) =>
+        $"This shape is one of those {Tree.Label(s.Graph, whole)} gives, made by no node of its own (a loop's or a call's), so it can't be selected " +
+        $"or picked on by itself: to work on it, add a step after {Tree.Label(s.Graph, whole)} that takes it.";
+
+    private void Clicked(PickResult pick)
+    {
+        if (pick.Top is { Element.Kind: ElementKind.Face } top)
+        {
+            var at = top.Point - Session.Scene.OffsetOf(top.Element.Item); // as drawn: an exploded view moves it
+            _clicked = (top.Element, at, Session.WorldPerPixel(top.Point) * HoleSpot.SnapPixels);
+        }
+    }
+
+    /// <summary>Where on the one face picked the last click on it was, and how far a hole may snap from there; null where
+    /// the face was picked some other way (a box, an assistant).</summary>
+    public (System.Numerics.Vector3 At, double Reach)? ClickedAt(PicksPanel.Picks picks) =>
+        _clicked is { } c && picks.Of == Core.Selection.Selects.Faces && picks.Numbers is [var face] &&
+        c.Face == new ElementRef(picks.Source.Value, ElementKind.Face, face) ? (c.At, c.Reach) : null;
+
+    /// <summary>Whether a control is the view's own (the viewer's control, which takes the keyboard's focus).</summary>
+    public bool IsViewer(Visual v) => ReferenceEquals(v, _viewer) || Avalonia.VisualTree.VisualExtensions.GetVisualAncestors(v).Contains(_viewer);
+
+    /// <summary>The menu asked for in the view (a right-click, Ctrl+click on a Mac, or the menu key): told to the main
+    /// view, which builds it, with what it is for.</summary>
+    public event Action<ViewMenu>? MenuAsked;
+
+    // A right-click in the view: in sketch mode, on what's under it in the sketch (selected first, as a click would, if it
+    // isn't already); else on a face or an edge (picked alone first, unless it's picked already), a vertex, or nothing.
+    private void Menu(PickResult pick, double x, double y)
+    {
+        var s = _store.State;
+        var at = new Point(x / Session.Scale, y / Session.Scale);
+        if (s.Sketching is { } sketching)
+        {
+            if (Session.OnPlane(x, y) is { } point && SketchView.Of(s, sketching.Node) is { } view)
+            {
+                var local = Local(point);
+                var tolerance = Session.WorldPerPixel(point) * 8;
+                var hit = DimensionAt(point) ?? SketchCommands.PointAt(view, local, tolerance) ?? SketchCommands.EntityAt(view, local, tolerance);
+                if (hit is not null && !sketching.Selected.Contains(hit))
+                {
+                    _store.Dispatch(st => st.Sketching is { } m ? SketchCommands.Selecting(st, m, [hit]) : st);
+                }
+            }
+
+            MenuAsked?.Invoke(new ViewMenu(ViewMenuKind.Sketch, at, null));
+            return;
+        }
+
+        // While choosing, or with several shapes shown (where a click selects a node, not a pick), and over nothing: the
+        // view's own menu.
+        if (s.Choosing is not null || _shown is { IsWhole: true } || pick.Top is not { } top)
+        {
+            MenuAsked?.Invoke(new ViewMenu(ViewMenuKind.View, at, null));
+            return;
+        }
+
+        // A right-click on what's picked keeps the picks (several, to act on together); on anything else it picks that alone.
+        if (!s.Picked.Contains(top.Element))
+        {
+            Clicked(pick);
+            _store.Dispatch(st => Commands.Pick(st, new HashSet<ElementRef> { top.Element }));
+        }
+        else if (top.Element.Kind == ElementKind.Face)
+        {
+            Clicked(pick);
+        }
+
+        MenuAsked?.Invoke(new ViewMenu(top.Element.Kind == ElementKind.Vertex ? ViewMenuKind.Vertex : ViewMenuKind.Picks, at, top.Element));
+    }
+
     /// <summary>The toolbar near the selection (C17): what can be done to the picks, beside their centre.</summary>
     private void UpdateToolbar()
     {
@@ -1484,9 +2235,9 @@ public sealed partial class ModelView : UserControl
             return;
         }
 
-        if (_store.State.Sketching is not null)
+        if (_store.State.Sketching is not null || _store.State.Choosing is not null)
         {
-            Session.SetToolbar([], null);
+            Session.SetToolbar([], null); // choosing: the picks are a selector's, and its bar says what to do with them
             return;
         }
 
@@ -1503,13 +2254,10 @@ public sealed partial class ModelView : UserControl
             bounds = bounds.Union(_item.BoundsOf(kind, n));
         }
 
-        IReadOnlyList<ToolbarItem> items = picks.Of == Core.Selection.Selects.Edges && picks.Part is Sketch
-            ? [new("selector", "Selector"), new("similar", "Similar")]
-            : picks.Of == Core.Selection.Selects.Edges
-            ? [new("fillet", "Fillet"), new("chamfer", "Chamfer"), new("selector", "Selector"), new("similar", "Similar")]
-            : picks.Part is Sketch
-            ? [new("extrude", "Extrude"), new("selector", "Selector"), new("similar", "Similar")]
-            : [new("extrude", "Extrude"), new("shell", "Shell"), new("selector", "Selector"), new("similar", "Similar")];
+        // What the pick's actions offer on the toolbar (PickActions: the one place they're declared), each made with the
+        // simplest rule for the picks, found when pressed.
+        _toolbarActions = [.. PickActions.For(_store, picks, () => PicksPanel.Simplest(_store, picks), ClickedAt(picks), HoleMade).Where(a => a.Toolbar is not null)];
+        IReadOnlyList<ToolbarItem> items = [.. _toolbarActions.Select(a => new ToolbarItem(a.Id, a.Toolbar!))];
         // Beside the picks where they're drawn, which an exploded view moves.
         Session.SetToolbar(items, bounds.IsEmpty ? null : bounds.Moved(Session.Scene.OffsetOf(_item.Id)).Centre);
     }
@@ -1525,21 +2273,26 @@ public sealed partial class ModelView : UserControl
                 return;
             }
 
-            var mesh = await Meshes.GetValue(shown.Shape, p => Task.Run(() => p.Triangulate()));
+            var mesh = await MeshOf(shown.Shape);
             var item = await Task.Run(() => SceneItem.FromMesh(shown.Node.Value, mesh));
             var ghosted = new List<SceneItem>();
-            if (tool is { } t)
+            var besideFailed = new List<string>();
+            if (tool is { } t && await Beside(t.Id, t.Part, besideFailed) is { } toolItem)
             {
-                var toolMesh = await Meshes.GetValue(t.Part, p => Task.Run(() => p.Triangulate()));
-                ghosted.Add(await Task.Run(() => SceneItem.FromMesh(t.Id, toolMesh)));
+                ghosted.Add(toolItem);
             }
 
             foreach (var other in shown.Others)
             {
-                var otherMesh = await Meshes.GetValue(other.Shape, p => Task.Run(() => p.Triangulate()));
-                ghosted.Add(await Task.Run(() => SceneItem.FromMesh(other.Id, otherMesh)));
+                if (await Beside(other.Id, other.Shape, besideFailed) is { } otherItem)
+                {
+                    ghosted.Add(otherItem);
+                }
             }
 
+            var (context, contextProblem) = await ContextScene(shown);
+            ghosted.AddRange(context);
+            await MapBodies(shown);
             if (version != _version)
             {
                 return;
@@ -1547,9 +2300,17 @@ public sealed partial class ModelView : UserControl
 
             _item = item;
             _itemShape = shown.Shape;
-            Session.Printed = shown.Shape is Part ? new HashSet<string> { item.Id } : new HashSet<string>(); // a sketch isn't a print
+            _besideFailed = besideFailed;
+            _unboundedShown = AnyUnbounded([shown.Shape, .. tool is { } solid ? [solid.Part] : Array.Empty<ModelShape>(),
+                                            .. shown.Others.Select(o => o.Shape), .. shown.Context.Select(c => c.Shape)]);
+            // A sketch isn't a print; a mesh is, as an STL or 3MF writes it, so the bed's fit counts it.
+            Session.Printed = shown.Shape is Part || Core.Values.MeshValue.IsMesh(shown.Shape) ? new HashSet<string> { item.Id } : new HashSet<string>();
             Session.Scene = new SceneModel([item, .. ghosted]);
+            _contextProblem = contextProblem;
             Session.Ghosts = Ghosts(shown, tool);
+            // The model behind a sketch is drawn under it, ghosted or solid, so the sketch is always drawn over it (F11b).
+            Session.Underlay = shown.Others.Where(o => o.Id.EndsWith(SketchCommands.BehindSuffix, StringComparison.Ordinal)).Select(o => o.Id).ToHashSet(StringComparer.Ordinal);
+            ShowBodies(shown);
             Explode();
             if (shown.FocusedAmong is { } among && _fitted != (among, shown.Node))
             {
@@ -1580,10 +2341,15 @@ public sealed partial class ModelView : UserControl
             if (version == _version)
             {
                 _item = null;
+                _unboundedShown = false;
+                _besideFailed = [];
                 Session.Scene = SceneModel.Empty;
-                _meshFailure = $"The solid couldn't be meshed for the view. Kerf: {e.Message}";
+                // Swarf's words on the status line; Kerf's, never a message of their own, in its tip and the error log, and
+                // in LoadFailure for the start-up check's report.
+                _meshFailure = (MeshFailed, $"Kerf: {e.Message}");
+                Console.Error.WriteLine($"Swarf view: the solid couldn't be meshed. {e}");
                 InScene = null;
-                LoadFailure = _meshFailure;
+                LoadFailure = $"{MeshFailed} Kerf: {e.Message}";
                 _loadedVersion = version;
             }
         }
@@ -1591,7 +2357,56 @@ public sealed partial class ModelView : UserControl
         ShowStatus();
     }
 
-    private string? _meshFailure;
+    private (string Message, string Detail)? _meshFailure;
+
+    // Kerf's words for each shape drawn beside the one shown (a tool's ghost, another shown with it, one of several shown
+    // together) that couldn't be meshed for the view, and was left out; said on the status line while the view shows the rest.
+    private List<string> _besideFailed = [];
+
+    /// <summary>What the status line says where shapes drawn beside the one shown couldn't be meshed for the view and are
+    /// left out, the rest shown, before how many.</summary>
+    public const string BesideMeshFailed = "couldn't be meshed for the view, so not shown; the rest is (why is in this line's tip)";
+
+    /// <summary>
+    /// A shape drawn beside the one shown, meshed for the scene, or null where Kerf can't mesh it, what was wrong kept in
+    /// <paramref name="failed"/> to be said: one such shape is left out, never taking the rest of the view with it. From Kerf
+    /// 0.10.0-offline.22 (its decisions 5201 to 5203) a shape none of whose faces meshes fails (<c>meshing.failed</c>) where
+    /// it gave an empty mesh. Sorted by the one rule for what Kerf throws (C10, <see cref="Core.KerfFaults.Catches(Exception, bool, out Core.KerfThrew)"/>):
+    /// Kerf's refusal is said with Kerf's words in the tip; a bug in Kerf as Kerf's (<c>engine.fault</c>), to be reported;
+    /// anything else as a fault of Swarf's own, or, where this build can't tell whose, of Swarf's or Kerf's, to be reported,
+    /// never as Kerf's refusal. All
+    /// three leave that shape out rather than go on: the view's load runs in a task nothing awaits, whose fault would reach
+    /// no one. The mesh is forgotten, so the next result is tried afresh.
+    /// </summary>
+    private static async Task<SceneItem?> Beside(string id, ModelShape shape, List<string> failed)
+    {
+        try
+        {
+            BesideThrows?.Invoke(shape)?.Invoke();
+
+            var mesh = await MeshOf(shape);
+            return await Task.Run(() => SceneItem.FromMesh(id, mesh));
+        }
+        catch (Exception e) when (e is not OperationCanceledException and not OutOfMemoryException)
+        {
+            Meshes.Remove(shape);
+            Console.Error.WriteLine($"Swarf view: a shape beside the one shown couldn't be meshed. {e}");
+            failed.Add(Core.KerfFaults.Threw(e) switch
+            {
+                Core.KerfThrew.Refusal => $"Kerf: {e.Message}",
+                Core.KerfThrew.Bug => $"Kerf met a fault of its own meshing it, a bug in Kerf, not a problem with the model; please report it ({Core.KerfFaults.Fault}). Kerf: {e.Message}",
+                // Not Kerf's by its marks, and where this build can't read the frames that would say (the web app compiled
+                // ahead of time, where every bug in Kerf it doesn't mark lands here), Swarf's or Kerf's: said so (as
+                // Choose.FaultSaid says it), never put on Swarf alone.
+                _ when Core.KerfFaults.Whose(e) == Core.FaultOf.Unknown => $"A fault in Swarf or in Kerf (Swarf can't tell which here), not in the model; please report it: {e.GetType().Name}: {e.Message}",
+                _ => $"A fault in Swarf's own code, not in Kerf or the model; please report it: {e.GetType().Name}: {e.Message}",
+            });
+            return null;
+        }
+    }
+
+    /// <summary>What the status line says when the selected node's shape can't be meshed for the view.</summary>
+    public const string MeshFailed = "The solid couldn't be meshed for the view, so it isn't shown. Kerf's words are in this line's tip.";
 
     // The focused shape last fitted, and what it was among, so the view fits once on focusing, not on every edit.
     private (Core.Graphs.NodeId Among, Core.Graphs.NodeId Node)? _fitted;
@@ -1601,21 +2416,38 @@ public sealed partial class ModelView : UserControl
     private async Task LoadWhole(Shown shown, int version)
     {
         var items = new List<SceneItem>();
+        var failed = new List<string>();
         foreach (var shownItem in shown.Items)
         {
-            var mesh = await Meshes.GetValue(shownItem.Shape, p => Task.Run(() => p.Triangulate()));
-            items.Add(await Task.Run(() => SceneItem.FromMesh(shownItem.Id, mesh)));
+            if (await Beside(shownItem.Id, shownItem.Shape, failed) is { } made)
+            {
+                items.Add(made);
+            }
         }
 
+        // Every one failed: said as the view's failure, as one shape alone would be.
+        if (items.Count == 0 && failed.Count > 0)
+        {
+            throw new InvalidOperationException(string.Join(" ", failed.Select(f => f.StartsWith("Kerf: ", StringComparison.Ordinal) ? f[6..] : f)));
+        }
+
+        var (context, contextProblem) = await ContextScene(shown);
+        await MapBodies(shown);
         if (version != _version)
         {
             return;
         }
 
         _item = null;
-        Session.Printed = shown.Items.Where(i => i.Shape is Part).Select(i => i.Id).ToHashSet();
-        Session.Scene = new SceneModel(items);
-        Session.Ghosts = new Dictionary<string, System.Numerics.Vector3>();
+        _besideFailed = failed;
+        _unboundedShown = AnyUnbounded([.. shown.Items.Select(i => i.Shape), .. shown.Context.Select(c => c.Shape)]);
+        // A mesh beside the solids is printed with them (an export writes it beside them), so the bed's fit counts it.
+        Session.Printed = shown.Items.Where(i => i.Shape is Part || Core.Values.MeshValue.IsMesh(i.Shape)).Select(i => i.Id).ToHashSet();
+        Session.Scene = new SceneModel([.. items, .. context]);
+        _contextProblem = contextProblem;
+        Session.Ghosts = Ghosts(shown, null);
+        Session.Underlay = new HashSet<string>();
+        ShowBodies(shown);
         Explode();
         UpdateToolbar();
         if (_fitPending)
@@ -1646,9 +2478,25 @@ public sealed partial class ModelView : UserControl
         Session.Highlighted = highlighted;
     }
 
+    // The roll the status line says now, or null while the view is level.
+    private int? _shownRoll;
+
     private void ShowStatus()
     {
         var parts = new List<string>();
+        var details = new List<string>(); // Kerf's own words, for the line's tip, never on the line
+        if (_note is { } passing)
+        {
+            parts.Add(passing);
+        }
+
+        // The roll, while there is one (the roll ruling in C15): "Rolled 30°", clockwise positive.
+        _shownRoll = Session.Rolled ? Session.RollDegrees : null;
+        if (_shownRoll is { } roll)
+        {
+            parts.Add(ViewerSession.RolledWords(roll));
+        }
+
         if (Session.Failure is { } failure)
         {
             parts.Add(failure);
@@ -1659,17 +2507,46 @@ public sealed partial class ModelView : UserControl
             parts.Add(dragging);
         }
 
+        if (_dragNote is { } note)
+        {
+            parts.Add(note);
+        }
+
+        // A handle being dragged: its figure, and whether what is shown is settled, or refused (C17's rule for results
+        // shown before they're worked out).
+        if (HandleStatus is { } handle)
+        {
+            parts.Add(handle);
+        }
+
+        if (_unboundedShown)
+        {
+            parts.Add($"{_unboundedSaid[..1].ToUpperInvariant()}{_unboundedSaid[1..]}");
+        }
+
         if (_meshFailure is { } m)
         {
-            parts.Add(m);
+            parts.Add(m.Message);
+            details.Add(m.Detail);
             _meshFailure = null;
+        }
+
+        if (_besideFailed.Count > 0)
+        {
+            parts.Add($"{(_besideFailed.Count == 1 ? "A shape" : $"{_besideFailed.Count} shapes")} drawn with it {BesideMeshFailed}");
+            details.AddRange(_besideFailed);
         }
 
         var s = _store.State;
         if (_shown is { } shown)
         {
             var label = Tree.Label(s.Graph, shown.Node);
-            if (shown.Inspecting is { } parameter && s.SelectedNode is { } selected)
+            if (shown.Choosing is { } choosing)
+            {
+                var name = s.Graph.Find(choosing.Node)?.Node.Name ?? Tree.Label(s.Graph, choosing.Node);
+                parts.Add($"Choosing the {Choose.Plural(choosing.Selects)} for {name}, on {label}");
+            }
+            else if (shown.Inspecting is { } parameter && s.SelectedNode is { } selected)
             {
                 var op = _store.Registry.Find(selected.Operation);
                 var display = op?.Parameter(parameter)?.DisplayName ?? parameter;
@@ -1677,7 +2554,13 @@ public sealed partial class ModelView : UserControl
             }
             else
             {
-                parts.Add(shown.Note ?? $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph.Find(shown.Node)?.Node.Name is { } n ? $", {n}" : "")}");
+                parts.Add(shown.Note is { } shownNote ? Keys.Fill(shownNote) : $"{char.ToUpperInvariant(label[0])}{label[1..]}{(s.Graph.Find(shown.Node)?.Node.Name is { } n ? $", {n}" : "")}");
+            }
+
+            // Several selected (C15): how many, the view showing the primary's model, as it always shows one node's.
+            if (s.Selection.Several && s.Selected is { } primary)
+            {
+                parts.Add($"{s.Selection.Count} nodes selected, the view showing {Tree.Label(s.Graph, primary)}");
             }
 
             if (Explosion() > 0)
@@ -1689,6 +2572,8 @@ public sealed partial class ModelView : UserControl
             {
                 parts.Add($"Focused among the {shown.Others.Count + 1} shapes of {Tree.Label(s.Graph, among)}; Q or Show all shows them all");
             }
+
+            ContextStatus(shown, parts, details);
             if (shown.Edges.Count > 0)
             {
                 parts.Add($"{shown.Edges.Count} edge{(shown.Edges.Count == 1 ? "" : "s")} selected by {Tree.Label(s.Graph, s.Selected ?? shown.Node)}");
@@ -1723,18 +2608,50 @@ public sealed partial class ModelView : UserControl
         if (Measures.Pinned.Count is var pinned and > 0)
         {
             var followed = Measures.Pinned.Count(p => p.Followed);
-            parts.Add($"{pinned} measurement{(pinned == 1 ? "" : "s")} pinned{(followed > 0 ? $", {followed} to check" : "")} ({Ui.Keys("Shift+M")} clears)");
+            parts.Add($"{pinned} measurement{(pinned == 1 ? "" : "s")} pinned{(followed > 0 ? $", {followed} to check" : "")}" +
+                      (Keys.Of("measure.clear") is { } clears ? $" ({clears} clears)" : ""));
         }
 
+        PointerStatus(parts);
         if (_surroundings.Problem is { } kept)
         {
             parts.Insert(0, kept);
         }
 
+        // How ghosts look, where the preferences couldn't be read: said where it's seen, not only in the Ghosts panel.
+        if (_ghostLook.Problem is { } look)
+        {
+            parts.Insert(0, look);
+        }
+
+        PictureStatus(parts);
+
         // The document's length unit (D8 of docs/format-4.md), always in view: what a bare number typed into a length means.
+        ToolTip.SetTip(_status, details.Count == 0 ? null : string.Join(Environment.NewLine, details));
         _status.Text = (parts.Count == 0 ? $"Add a node to make a solid: {Ui.Keys("Ctrl+K")}." : string.Join(" · ", parts)) + $" · lengths in {s.Graph.Settings.Length.Key}";
+        // The view described as the status line says it: what is shown, picked and measured. One source, so the two agree.
+        DescribeView();
         _status.Token(TextBlock.ForegroundProperty, Session.Failure is not null || _dragProblem is not null ? Tokens.Error
-                                                    : _surroundings.Problem is not null || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
+                                                    : _surroundings.Problem is not null || _ghostLook.Problem is not null || _unboundedShown || Measures.Pinned.Any(p => p.Followed) ? Tokens.Warning : Tokens.Muted);
+    }
+
+    /// <summary>What the view is called for assistive technology: it is drawn, so it is one thing to a screen reader,
+    /// described by what the status line says (<see cref="PickedWords"/>).</summary>
+    public const string ViewName = "The view";
+
+    /// <summary>What is picked in the view, in words, for assistive technology ("2 faces and 1 edge picked"), as the
+    /// status line has room only for the count; null with nothing picked.</summary>
+    public static string? PickedWords(IReadOnlySet<ElementRef> picked)
+    {
+        if (picked.Count == 0)
+        {
+            return null;
+        }
+
+        var kinds = picked.GroupBy(p => p.Kind).OrderBy(g => g.Key)
+            .Select(g => g.Count() == 1 ? $"1 {g.Key switch { ElementKind.Face => "face", ElementKind.Edge => "edge", _ => "vertex" }}"
+                : $"{g.Count()} {g.Key switch { ElementKind.Face => "faces", ElementKind.Edge => "edges", _ => "vertices" }}").ToList();
+        return (kinds.Count == 1 ? kinds[0] : $"{string.Join(", ", kinds[..^1])} and {kinds[^1]}") + " picked";
     }
 
     /// <summary>Looks at the whole model.</summary>

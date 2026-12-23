@@ -40,6 +40,14 @@ public enum SketchMark
 
     /// <summary>A preview in sketch mode: what a click will make.</summary>
     Preview,
+
+    /// <summary>A model edge (F11b): an edge of the model seen on the sketch's plane, held where the model puts it, not the
+    /// maker's own geometry, and not part of the faces.</summary>
+    ModelEdge,
+
+    /// <summary>A spline's control polygon: the legs between its control points, which steer it, drawn so the points can
+    /// be seen and grabbed; not geometry of the sketch's own.</summary>
+    ControlPolygon,
 }
 
 /// <summary>A stroke of the sketch, in the sketch's coordinates (XY, millimetres).</summary>
@@ -80,6 +88,9 @@ public sealed record SketchView(
 
     /// <summary>The drawing it was solved from.</summary>
     public SketchDrawing Drawing { get; init; } = null!;
+
+    /// <summary>Whether the solve failed, so <see cref="Solution"/> is only where it stopped.</summary>
+    public bool Failed { get; init; }
 
     /// <summary>The view of a node, if it's a sketch whose drawing can be read and built. Worked out once for each graph,
     /// its results, the node and what's selected: sketch mode asks for it as the pointer moves (the preview, what a click
@@ -127,18 +138,21 @@ public sealed record SketchView(
     {
         // Solved from the nodes, as the evaluator solves them; its marks drawn from the text form written from the same
         // reading, so the two name everything alike.
-        if (SketchInput.Of(node, SketchText.Writer(s.Graph)).Input is not { } input ||
+        // Each model edge where the evaluation put it (F11b): its node's result, as the solve was given it.
+        if (SketchInput.Of(node, SketchText.Writer(s.Graph), id => s.Results.GetValueOrDefault(id)).Input is not { } input ||
             SketchText.Of(s.Graph, node) is not { Problem: null } written || SketchDrawing.Read(written.Text) is not ({ } drawing, _))
         {
             return null;
         }
 
-        if (input.Build(SketchText.Values(s, node)) is not ({ } sketch, null))
+        // As the evaluator solves it (SketchInput.Solve): from the drawing as stored, following its model edges from where
+        // they were when it was last drawn to where the evaluation put them, step by step; the very follow the evaluation
+        // made, where it made one (SketchInput keeps it, keyed by all it depends on), not a second.
+        if (input.Solve(SketchText.Values(s, node)) is not { Sketch: { } sketch, Refused: null, Solved: { } solved } solving)
         {
             return null;
         }
 
-        var solved = sketch.Solve();
         var failed = !solved.TryGetValue(out var solution);
         if (failed && !solved.TryGetInvalid(out solution))
         {
@@ -147,7 +161,10 @@ public sealed record SketchView(
 
         // What's selected (above): in sketch mode, its selection; else the node selected in the graph, if it's one of this
         // sketch's (docs/sketch-nodes.md: the graph and the view are two ways into the same thing).
-        return Make(drawing, sketch, solution!, failed, failed ? Said(solved) : null, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing };
+        // Following that couldn't be finished is said in its own words: what is shown is the drawing as stored solved in one go
+        // with its model edges where they now are (what an edit stores now), drawn as failed, never as the sketch's answer.
+        var error = !failed ? null : solving.Unfinished is { } unfinished ? $"{unfinished.Message} {unfinished.Try}" : Said(solved);
+        return Make(drawing, sketch, solution!, failed, error, selected, s.Graph.Settings.Length, showingFree) with { Solution = solution!, Drawing = drawing, Failed = failed };
     }
 
     /// <summary>The view of a solution being dragged (part 4): drawn as the node's would be, before it's written back.</summary>
@@ -166,19 +183,29 @@ public sealed record SketchView(
     private static SketchView Make(SketchDrawing drawing, ConstrainedSketch sketch, SketchSolution solution, bool failed, string? error,
                                    IReadOnlySet<string> selected, NumberUnit length, bool showingFree = false)
     {
-        var conflict = solution.Issues.Where(i => i.Severity == Severity.Error).SelectMany(i => i.Ids).ToHashSet(StringComparer.Ordinal);
-        var warned = solution.Issues.Where(i => i.Severity == Severity.Warning).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
+        // In conflict: what the error names, and the fewest Kerf suspects, not certainly, can't hold together, its warning
+        // beside it (ConstrainedSketches.InConflict); drawn as in conflict, never as warned, until the owner says whether a
+        // suspected conflict should look different.
+        var conflict = ConstrainedSketches.InConflict(solution.Diagnostics).ToHashSet(StringComparer.Ordinal);
+        var warned = solution.Diagnostics.Where(i => i.Severity == Severity.Warning && i.Code != SketchingDiagnostics.SuspectedConflict).SelectMany(i => i.Ids.Take(1)).ToHashSet(StringComparer.Ordinal);
         var free = failed ? [] : solution.FreeEntities.ToDictionary(f => f.Id, f => f.Coordinates, StringComparer.Ordinal);
         var construction = drawing.Lines.Where(l => l.Construction).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
+        // A pattern's copy or an offset's curve (C20) is drawn as what it stands for is: construction where that is, free
+        // where that is (it moves with it), never as a model edge though the solve holds it as one.
+        var from = SketchDerived.ShapesOf(solution).ToDictionary(d => d.Id, d => d.From, StringComparer.Ordinal);
+        construction.UnionWith(from.Where(d => construction.Contains(d.Value)).Select(d => d.Key));
+        // The sketch's model edges (F11b), drawn as what they are: not the maker's own, never free.
+        var referred = drawing.Lines.Where(l => l.Kind == ModelEdges.Kind).Select(l => l.Words[0]).ToHashSet(StringComparer.Ordinal);
 
         static Vector3 V(Point2D p) => new((float)p.X, (float)p.Y, 0);
-        var points = solution.Entities.SelectMany(e => e switch
+        var points = Core.Sketching.SketchGeometry.Drawn(solution).SelectMany(e => e switch
         {
             SketchLine l => [l.Start, l.End],
             SketchCircle c => [new Point2D(c.Center.X - c.Radius, c.Center.Y - c.Radius), new Point2D(c.Center.X + c.Radius, c.Center.Y + c.Radius)],
             SketchArc a => [a.Center, a.Start, a.End],
             SketchPoint p => [p.Position],
-            _ => Array.Empty<Point2D>(),
+            // An ellipse's or a spline's box round its curve (a spline's, its control points too).
+            _ => SketchGeometry.Box(e) is var (min, max) ? new[] { min, max } : Array.Empty<Point2D>(),
         }).ToList();
         var size = points.Count == 0 ? 10 : Math.Max(1, Math.Sqrt(Math.Pow(points.Max(p => p.X) - points.Min(p => p.X), 2) + Math.Pow(points.Max(p => p.Y) - points.Min(p => p.Y), 2)));
         var gap = (float)(size * 0.05); // how far symbols and dimension lines stand off
@@ -188,11 +215,12 @@ public sealed record SketchView(
             selected.Contains(entity) && !showingFree ? SketchMark.Selected
             : conflict.Contains(entity) || failed ? SketchMark.Conflict
             : warned.Contains(entity) ? SketchMark.Warning
+            : referred.Contains(entity) ? SketchMark.ModelEdge
             : construction.Contains(entity) ? SketchMark.Construction
-            : free.ContainsKey(entity) ? SketchMark.Free
+            : free.ContainsKey(from.GetValueOrDefault(entity) ?? entity) ? SketchMark.Free
             : SketchMark.Fixed;
 
-        foreach (var entity in solution.Entities)
+        foreach (var entity in Core.Sketching.SketchGeometry.Drawn(solution))
         {
             var kind = KindOf(entity.Id);
             switch (entity)
@@ -204,7 +232,7 @@ public sealed record SketchView(
                     lines.AddRange(Arc(c.Center, c.Radius, 0, 360, kind));
                     break;
                 case SketchArc a:
-                    lines.AddRange(Arc(a.Center, a.Radius, Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X) * 180 / Math.PI, a.SweepAngle, kind));
+                    lines.AddRange(Arc(a.Center, a.Radius, Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X) * 180 / Math.PI, a.SweepAngle.Degrees, kind));
                     break;
                 case SketchPoint p:
                     var q = V(p.Position);
@@ -212,6 +240,32 @@ public sealed record SketchView(
                     lines.Add(new(q - new Vector3(r, 0, 0), q + new Vector3(r, 0, 0), kind));
                     lines.Add(new(q - new Vector3(0, r, 0), q + new Vector3(0, r, 0), kind));
                     break;
+                default:
+                {
+                    // An ellipse or a spline, along its curve; a spline's control polygon too, its points small crosses on it,
+                    // which steer it and can be grabbed (its curve passes through only its ends).
+                    var path = SketchGeometry.Path(entity);
+                    for (var i = 0; i + 1 < path.Count; i++)
+                    {
+                        lines.Add(new(V(path[i]), V(path[i + 1]), kind));
+                    }
+
+                    var polygon = SketchGeometry.ControlPolygon(entity);
+                    for (var i = 0; i + 1 < polygon.Count; i++)
+                    {
+                        lines.Add(new(V(polygon[i]), V(polygon[i + 1]), SketchMark.ControlPolygon));
+                    }
+
+                    foreach (var point in polygon)
+                    {
+                        var at = V(point);
+                        var cross = gap / 5;
+                        lines.Add(new(at - new Vector3(cross, cross, 0), at + new Vector3(cross, cross, 0), SketchMark.ControlPolygon));
+                        lines.Add(new(at - new Vector3(cross, -cross, 0), at + new Vector3(cross, -cross, 0), SketchMark.ControlPolygon));
+                    }
+
+                    break;
+                }
             }
         }
 
@@ -219,22 +273,10 @@ public sealed record SketchView(
         // its entity isn't selected. A selection left over from an edit that took the entity away is skipped.
         // A selected entity has the same squares at its points (its grips), so it's told from the rest by them as well as by
         // its colour and weight.
-        var grips = solution.Entities.Where(e => selected.Contains(e.Id)).SelectMany(e => e switch
-        {
-            SketchLine => new[] { $"{e.Id}.start", $"{e.Id}.end" },
-            SketchArc => [$"{e.Id}.start", $"{e.Id}.end", $"{e.Id}.center"],
-            SketchCircle => [$"{e.Id}.center"],
-            _ => [e.Id], // a point entity: itself
-        });
+        var grips = Core.Sketching.SketchGeometry.Drawn(solution).Where(e => selected.Contains(e.Id)).SelectMany(e => SketchGeometry.Points(e).Select(p => p.Reference));
         // Only a point the solution has (its entity there, and of a kind with that point: an arc that was a circle has no
         // start), as asking Kerf for any other throws.
-        var known = solution.Entities.SelectMany(e => e switch
-        {
-            SketchLine => new[] { $"{e.Id}.start", $"{e.Id}.end" },
-            SketchArc => [$"{e.Id}.start", $"{e.Id}.end", $"{e.Id}.center"],
-            SketchCircle => [$"{e.Id}.center"],
-            _ => [],
-        }).ToHashSet(StringComparer.Ordinal);
+        var known = Core.Sketching.SketchGeometry.Drawn(solution).Where(e => e is not SketchPoint).SelectMany(e => SketchGeometry.Points(e).Select(p => p.Reference)).ToHashSet(StringComparer.Ordinal);
         foreach (var reference in selected.Where(known.Contains).Concat(grips).Distinct(StringComparer.Ordinal))
         {
             var q = V(solution.Position(reference));
@@ -260,6 +302,9 @@ public sealed record SketchView(
                 SketchCircle c => V(c.Center) + new Vector3((float)(c.Radius * 0.7071), (float)(c.Radius * 0.7071), 0),
                 SketchArc a => V(Along(a, 0.5)),
                 SketchPoint p => V(p.Position),
+                // An ellipse's rim an eighth of the way round from its major axis's end; a spline's middle, along its curve.
+                SketchEllipse e when SketchGeometry.Path(e) is { Count: > 0 } rim => V(rim[rim.Count / 8]),
+                var e when SketchGeometry.Path(e) is { Count: > 0 } path => V(path[path.Count / 2]),
                 _ => Vector3.Zero,
             };
         }
@@ -281,7 +326,15 @@ public sealed record SketchView(
         var states = new List<SketchConstraintState>();
         foreach (var c in solution.Sketch.Constraints)
         {
-            var line = drawing.Lines.FirstOrDefault(l => !SketchDrawing.Entities.Contains(l.Kind) && Id(drawing, l) == c.Id);
+            // What Swarf adds to hold a pattern's or an offset's copies (C20, request 36: a copy's Translated, Rotated or
+            // Offset, a step's place, an offset's joins) is the pattern's or the offset's, never a constraint of the maker's:
+            // no mark and no row, as the copies show it.
+            if (SketchDerived.IsOwn(c.Id) || c.IsCopy)
+            {
+                continue;
+            }
+
+            var line = drawing.Lines.FirstOrDefault(l => !SketchDrawing.Named(l.Kind) && Id(drawing, l) == c.Id);
             // Selected (from the graph: a constraint is a node), else how it stands.
             var kind = selected.Contains(c.Id) ? SketchMark.Selected
                 : conflict.Contains(c.Id) ? SketchMark.Conflict : warned.Contains(c.Id) ? SketchMark.Warning : SketchMark.Constraint;
@@ -324,8 +377,9 @@ public sealed record SketchView(
         void Dimension(SketchConstraint c, System.Collections.Immutable.ImmutableArray<string> r, SketchMark kind, SketchDrawing.Line? line)
         {
             var written = line?.Value;
-            var measured = solution.Measure(c.Id);
-            var angle = c.Kind is SketchConstraintKind.Angle or SketchConstraintKind.Sweep;
+            var measure = solution.Measure(c.Id);
+            var measured = measure.Distance ?? measure.Angle!.Value.Degrees;
+            var angle = c.Kind is SketchConstraintKind.Angle or SketchConstraintKind.SweepAngle;
             // A length in the document's unit (D8 of docs/format-4.md), as every length is shown.
             var number = angle ? $"{Round(measured)}°" : Round(length.FromValue(measured));
             var named = written is not null && !char.IsDigit(written.TrimStart('-')[0]) ? written : null;
@@ -346,7 +400,8 @@ public sealed record SketchView(
                     SketchArc ar => V(ar.Center),
                     _ => Where(r[0]),
                 },
-                SketchConstraintKind.Sweep => Where(r[0]),
+                SketchConstraintKind.MajorRadius or SketchConstraintKind.MinorRadius when solution.Entity(r[0]) is SketchEllipse el => V(el.Center),
+                SketchConstraintKind.SweepAngle => Where(r[0]),
                 _ when r.Length >= 2 => (Where(r[0]) + Where(r[1])) / 2,
                 _ => Where(r[0]),
             };
@@ -393,7 +448,24 @@ public sealed record SketchView(
                     break;
                 }
 
-                case SketchConstraintKind.Sweep:
+                case SketchConstraintKind.MajorRadius or SketchConstraintKind.MinorRadius when solution.Entity(r[0]) is SketchEllipse ellipse:
+                {
+                    // Along the half-axis it measures, from the centre out to the rim (the minor's a quarter turn
+                    // counter-clockwise from the major's), its value beyond it.
+                    var quadrants = SketchGeometry.Quadrants(ellipse);
+                    var rim = V(quadrants[c.Kind == SketchConstraintKind.MajorRadius ? 0 : 2]);
+                    lines.Add(new(anchor, rim, kind));
+                    var outward = Vector3.Distance(rim, anchor) > 1e-6f ? Vector3.Normalize(rim - anchor) : Vector3.UnitX;
+                    if (placed is { } q && Vector3.Distance(q, anchor) > Vector3.Distance(rim, anchor))
+                    {
+                        lines.Add(new(rim, q, kind));
+                    }
+
+                    Note(rim + outward * gap * 1.5f);
+                    break;
+                }
+
+                case SketchConstraintKind.SweepAngle:
                     Note(Beside(r[0]));
                     break;
                 default: // an angle, between its lines' middles
@@ -428,23 +500,18 @@ public sealed record SketchView(
         // Where two curves meet: their nearest ends, or the first's middle.
         Vector3 Contact(string a, string b)
         {
-            Vector3[] Ends(string id) => solution.Entity(id) switch
-            {
-                SketchLine l => [V(l.Start), V(l.End)],
-                SketchArc arc => [V(arc.Start), V(arc.End)],
-                _ => [],
-            };
+            // Of a curve, its ends; of a curve's end (a spline's, held tangent there), that point.
+            Vector3[] Ends(string id) => id.Contains('.', StringComparison.Ordinal) ? [V(solution.Position(id))]
+                : SketchGeometry.Ends(solution.Entity(id)) is var (start, end) ? [V(start), V(end)] : [];
 
             var pairs = Ends(a).SelectMany(p => Ends(b), (p, q) => (p, q)).ToList();
             return pairs.Count == 0 ? Beside(a) : pairs.MinBy(x => Vector3.Distance(x.p, x.q)) is var (p1, q1) ? (p1 + q1) / 2 + new Vector3(gap, gap, 0) * 0.5f : Beside(a);
         }
 
-        var entities = solution.Entities.Select(e => new SketchEntityState(e.Id, e switch
+        var entities = Core.Sketching.SketchGeometry.Drawn(solution).Select(e => new SketchEntityState(e.Id, e switch
         {
-            SketchLine => "line",
-            SketchCircle => "circle",
-            SketchArc => "arc",
-            _ => "point",
+            _ when referred.Contains(e.Id) => ModelEdges.Kind,
+            _ => SketchGeometry.Kind(e),
         }, construction.Contains(e.Id), free.TryGetValue(e.Id, out var f) ? [.. f.Select(x => x.StartsWith(e.Id + ".", StringComparison.Ordinal) ? x[(e.Id.Length + 1)..] : x)] : [])).ToList();
 
         var state = failed ? $"Not solved: {error}"
@@ -484,7 +551,7 @@ public sealed record SketchView(
     private static Point2D Along(SketchArc a, double t)
     {
         var start = Math.Atan2(a.Start.Y - a.Center.Y, a.Start.X - a.Center.X);
-        var angle = start + a.SweepAngle * Math.PI / 180 * t;
+        var angle = start + a.SweepAngle.Degrees * Math.PI / 180 * t;
         return new Point2D(a.Center.X + a.Radius * Math.Cos(angle), a.Center.Y + a.Radius * Math.Sin(angle));
     }
 

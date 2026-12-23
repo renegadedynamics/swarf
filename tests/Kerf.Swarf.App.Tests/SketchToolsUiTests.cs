@@ -20,7 +20,7 @@ public sealed class SketchToolsUiTests
 {
     private static (Window Window, MainView View) Open()
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         return (window, view);
@@ -67,8 +67,19 @@ public sealed class SketchToolsUiTests
     public async Task Each_new_tool_has_its_key_and_a_figure_typed_is_a_size_never_a_tool()
     {
         var (window, view, _) = await Sketch(Core.Sketching.Drawing.Rectangle);
-        foreach (var (tool, _, key, shift, keys) in ModelView.SketchTools)
+        // Each tool's key is its row in the key table's sketching context.
+        foreach (var (tool, _) in ModelView.SketchTools)
         {
+            // The three-point arc and the slot have no key of Swarf's own (the common core gave theirs to the tangent arc and Offset).
+            if (KeyTable.Defaults.Of(SwarfKeys.Tool(tool)) is [])
+            {
+                Assert.Contains(tool, new[] { SketchTool.ThreePointArc, SketchTool.Slot });
+                continue;
+            }
+
+            var row = Assert.Single(KeyTable.Defaults.Of(SwarfKeys.Tool(tool)));
+            Assert.Equal(KeyContext.Sketching, row.Context);
+            var (key, shift, keys) = (row.Chord.Key, row.Chord.Shift, row.Chord.Text);
             window.KeyPress(key, shift ? RawInputModifiers.Shift : RawInputModifiers.None, PhysicalKey.None, null);
             window.KeyRelease(key, shift ? RawInputModifiers.Shift : RawInputModifiers.None, PhysicalKey.None, null);
             await Settle(view);
@@ -76,12 +87,12 @@ public sealed class SketchToolsUiTests
             Assert.True(tool == SketchTool.Mirror ? view.Store.State.Sketching!.Said!.Problem : view.Store.State.Sketching!.Tool == tool, $"{keys} didn't choose {tool}");
         }
 
-        // A fillet's radius typed: E, the corner, then a figure starts the radius, and letters are part of it.
-        Type(window, Key.E, PhysicalKey.E, "e");
+        // A fillet's radius typed: Shift+F, the corner, then a figure starts the radius, and letters are part of it.
+        Type(window, Key.F, PhysicalKey.F, "F", RawInputModifiers.Shift);
         view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(40, 0), 1, true, false));
         await Settle(view);
         Type(window, Key.D4, PhysicalKey.Digit4, "4");
-        Type(window, Key.X, PhysicalKey.X, "x"); // part of the size, not Trim
+        Type(window, Key.X, PhysicalKey.X, "x"); // part of the size, not Extend
         await Settle(view);
         Assert.Equal(SketchTool.Fillet, view.Store.State.Sketching!.Tool);
         Assert.Equal(("4x", "Radius"), (view.Model.Session.Entry!.Text, view.Model.Session.Entry.Label));
@@ -121,7 +132,7 @@ public sealed class SketchToolsUiTests
     {
         var (window, view, sketch) = await Sketch("line h (0, 0) (40, 0)\nline v (30, -10) (30, 10)\nlength h = 40 mm\nfix v");
         var before = Core.Sketching.SketchNodes.Text(view.Store.State.Graph[sketch]).Text;
-        Type(window, Key.X, PhysicalKey.X, "x");
+        Type(window, Key.T, PhysicalKey.T, "t"); // Trim (the common core's T; it was X)
         view.Store.Dispatch(s => SketchCommands.Click(s, new Kerf.Geometry.Point2D(35, 0), 1, true, false));
         await Settle(view);
         var banner = view.GetVisualDescendants().OfType<TextBlock>().First(t => t.Name == "BannerText" && t.IsEffectivelyVisible).Text;
@@ -139,6 +150,8 @@ public sealed class SketchToolsUiTests
     /// with what its next click will do; the mirror's, the copies made.</summary>
     [AvaloniaTheory]
     [InlineData("sketch-three-point-arc", SketchTool.ThreePointArc, 26, 13)]
+    [InlineData("sketch-ellipse", SketchTool.Ellipse, 6, 9)]
+    [InlineData("sketch-spline", SketchTool.Spline, 40, 20)]
     [InlineData("sketch-centre-rectangle", SketchTool.CentreRectangle, 20, 10)]
     [InlineData("sketch-polygon", SketchTool.Polygon, 15, 4)]
     [InlineData("sketch-fillet", SketchTool.Fillet, 34, 0)]
@@ -147,7 +160,7 @@ public sealed class SketchToolsUiTests
     [InlineData("sketch-extend", SketchTool.Extend, 14, 0)]
     public async Task The_guides_pictures_of_the_tools_show_them_at_work(string scene, SketchTool tool, double x, double y)
     {
-        var view = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles());
+        var view = new MainView(new AppStore(OnUi.Post()), new FakeFiles());
         var window = new Window { Width = 1440, Height = 900, Content = view };
         window.Show();
         var run = DocScenes.Run(view, scene);
@@ -159,7 +172,7 @@ public sealed class SketchToolsUiTests
             Assert.True(DateTime.UtcNow < deadline, $"The scene {scene} didn't finish.");
         }
 
-        await run;
+        Assert.Null(await run); // the scene's own failure, if it failed, rather than what is then missing
         var m = view.Store.State.Sketching!;
         Assert.Equal(tool, m.Tool);
         Assert.Null(m.Said is { Problem: true } said ? said.Text : null);
@@ -180,7 +193,7 @@ public sealed class SketchToolsUiTests
     [AvaloniaFact]
     public void The_palette_finds_each_tool_by_the_words_other_programs_use()
     {
-        var items = new MainView(new AppStore(a => Dispatcher.UIThread.Post(a)), new FakeFiles()).PaletteCommands();
+        var items = new MainView(new AppStore(OnUi.Post()), new FakeFiles()).PaletteCommands();
         foreach (var (query, title) in new[]
                  {
                      ("trim", "Sketch: Trim"), ("power trim", "Sketch: Trim"), ("3 point arc", "Sketch: Three-point arc"),
@@ -230,7 +243,7 @@ public sealed class SketchToolsUiTests
     {
         var v = ViewOf(view);
         Assert.DoesNotContain("Not solved", v.State, StringComparison.Ordinal);
-        Assert.True(v.Solution.Issues.Length == 0, string.Join("\n", v.Solution.Issues.Select(i => i.Message)));
+        Assert.True(v.Solution.Diagnostics.Length == 0, string.Join("\n", v.Solution.Diagnostics.Select(i => i.Message)));
     }
 
     private static async Task Choose(MainView view, SketchTool tool)
