@@ -80,7 +80,8 @@ one undoable, marked until you accept them." Its **Disconnect** button ends the 
 ![The banner across the top of the graph saying an assistant is connected, with the Disconnect button.](../../../assets/generated/screens/assistant-banner.png)
 
 If Swarf isn't running, `swarf mcp` still works, on `.swarf` files: Claude names the file in each request, and you open
-it in Swarf afterwards.
+it in Swarf afterwards. Open Swarf later, and Claude finds it the next time it needs the open graph. If you close Swarf, or
+click **Disconnect**, reconnect `swarf` with `/mcp` in Claude Code.
 
 ## Step 3, the file way: install the Swarf skill
 

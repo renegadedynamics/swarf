@@ -154,6 +154,8 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **A menu stays open.** One opened by a right-click on a node, or with Shift+F10, closed by itself when a volume or a result
   arrived a moment later.
 - **Every closed path takes regions metres across.** Kerf couldn't settle on a point inside one, and the node failed.
+- **Claude Desktop and Claude Code find a Swarf opened after them.** They looked once, for half a second, as they started, and
+  from then on said Swarf wasn't open. They look again whenever a tool needs the open graph.
 
 ## 0.12.0 (not yet released)
 

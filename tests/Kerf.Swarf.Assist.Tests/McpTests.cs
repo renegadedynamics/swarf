@@ -177,8 +177,94 @@ public sealed class McpTests : IDisposable
         await using var host = new AssistHost(() => live, _pipe);
         host.Start();
         await using var client = await StartSwarfMcp();
-        await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Cylinder", ["name"] = "peg" }, cancellationToken: Token);
+        var added = await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Cylinder", ["name"] = "peg" }, cancellationToken: Token);
+        Assert.True(added.IsError is null or false, TextOf(added));
+        Assert.Contains("Added 1 peg", TextOf(added), StringComparison.Ordinal);
         Assert.Equal("peg", Assert.Single(live.State.Graph.Nodes).Name);
+    }
+
+    [Fact]
+    public async Task Swarf_mcp_finds_a_Swarf_opened_after_it_and_still_works_on_files()
+    {
+        var file = Path.Combine(_folder, "part.swarf");
+        await using var client = await StartSwarfMcp();
+        var before = await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
+        Assert.True(before.IsError is true);
+        Assert.Contains("Swarf isn't open", TextOf(before), StringComparison.Ordinal);
+        await client.CallToolAsync("new_graph", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token);
+
+        var live = new FileWorkspace(Graph.Empty);
+        await using var host = new AssistHost(() => live, _pipe);
+        host.Start();
+        // Several at once, as an assistant may send them: each lands once, over one connection.
+        var added = await Task.WhenAll(Enumerable.Range(1, 3).Select(i => client.CallToolAsync("add", new Dictionary<string, object?>
+        {
+            ["operation"] = "Cylinder", ["name"] = $"peg{i}", ["file"] = null,
+        }, cancellationToken: Token).AsTask()));
+        Assert.All(added, a => Assert.True(a.IsError is null or false, TextOf(a)));
+        Assert.Equal(["peg1", "peg2", "peg3"], live.State.Graph.Nodes.Select(n => n.Name).Order());
+        Assert.Equal(1, host.Connected);
+        Assert.Contains("No node is selected", TextOf(await client.CallToolAsync("selection", new Dictionary<string, object?>(), cancellationToken: Token)), StringComparison.Ordinal);
+        Assert.IsType<ImageContentBlock>((await client.CallToolAsync("picture", new Dictionary<string, object?>(), cancellationToken: Token)).Content[0]);
+
+        // A call that names a file is the file's, never the open graph's.
+        var filed = await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Sphere", ["file"] = file }, cancellationToken: Token);
+        Assert.Contains("Added 1", TextOf(filed), StringComparison.Ordinal);
+        Assert.Equal(3, live.State.Graph.Nodes.Count);
+        Assert.Single((await GraphFiles.Load(file, Token)).Nodes);
+    }
+
+    [Fact]
+    public async Task A_maker_who_disconnects_a_late_assistant_isnt_connected_to_again()
+    {
+        var live = new FileWorkspace(Graph.Empty);
+        await using var client = await StartSwarfMcp();
+        await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
+        await using var host = new AssistHost(() => live, _pipe);
+        host.Start();
+        Assert.True((await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token)).IsError is null or false);
+
+        host.DisconnectAll();
+        var after = await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Box" }, cancellationToken: Token);
+
+        Assert.True(after.IsError is true);
+        Assert.Contains("the maker disconnected you", TextOf(after), StringComparison.Ordinal);
+        Assert.Contains("reconnect the swarf server", TextOf(after), StringComparison.Ordinal);
+        Assert.Empty(live.State.Graph.Nodes);
+        Assert.Equal(0, host.Connected);
+    }
+
+    [Fact]
+    public async Task A_call_cut_off_part_way_says_it_may_have_been_carried_out_and_is_sent_once()
+    {
+        var asked = 0;
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hold = new ManualResetEventSlim();
+        await using var client = await StartSwarfMcp();
+        await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
+        await using var host = new AssistHost(() =>
+        {
+            Interlocked.Increment(ref asked);
+            reached.TrySetResult();
+            hold.Wait(Token);
+            return new FileWorkspace(Graph.Empty);
+        }, _pipe);
+        host.Start();
+        try
+        {
+            var call = client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Box" }, cancellationToken: Token).AsTask();
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(60) * Machine.Slower, Token);
+            host.DisconnectAll();
+            var reply = await call.WaitAsync(TimeSpan.FromSeconds(60) * Machine.Slower, Token);
+            Assert.True(reply.IsError is true);
+            Assert.Contains("may or may not have been carried out", TextOf(reply), StringComparison.Ordinal);
+            await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Box" }, cancellationToken: Token);
+            Assert.Equal(1, asked);
+        }
+        finally
+        {
+            hold.Set();
+        }
     }
 }
 

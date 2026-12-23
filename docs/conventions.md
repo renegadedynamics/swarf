@@ -10518,7 +10518,11 @@ Claude comes to them through an app the maker already has:
   Apache 2.0), on a named pipe only the current user can open (`swarf-assist-<user>`), working on the open sheet
   through the app's store on the UI thread. `swarf mcp`, which Claude Desktop and Claude Code start, relays its
   standard input and output to that pipe, or serves the same tools itself on files when Swarf isn't running. Every
-  tool takes an optional `file`; without one it works on the open sheet. `selection` gives what the maker has picked,
+  tool takes an optional `file`; without one it works on the open sheet. *Changed* (*proposed*, 23 December 2026): **a Swarf
+  opened after it is found.** Serving files, it looks for Swarf's pipe again at each call that names no `file`, and hands that
+  call over, once. Where Swarf is open but doesn't answer, nothing was done, and it says to call again. A call cut off part way
+  may have been carried out: it says so, and isn't sent again. Once a connection has ended, Swarf closed or **Disconnect**
+  clicked, it isn't opened again by itself: the maker reconnects the assistant. `selection` gives what the maker has picked,
   with selectors that pick exactly that. A banner shows while an assistant is connected, with **Disconnect**. The
   command line ships in a `cli` folder beside the app (on Windows `swarf.exe` and `Swarf.exe` can't share a folder).
   The palette's **Add Swarf to Claude Desktop** adds it to Claude Desktop's settings, after asking, keeping the rest
