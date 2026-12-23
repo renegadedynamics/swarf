@@ -3097,7 +3097,11 @@ written inline in an argument.
     hundredth of the shape's size each way); and it warns, as F9 made it, when a face's frame has turned. So a
     look-alike added later, or one beside another at a shaft's shoulder, warns; holes kept in place, top edges at any
     length, a boss's or a fillet's radius changed, a pocket made larger, a part with one way round moved or turned a
-    quarter, don't. Said plainly: a part turned by any other angle warns, and is remembered anew; so does a half turn
+    quarter, don't. Said plainly: a part turned by any other angle warns, and is remembered anew; **and so does a cutter turned
+    about its own axis**, a drill's say, though its hole is the same: a known false alarm, as the point remembered on a rim or
+    a round wall goes round with its seam. A rule that kept quiet where the box and the corners' mean agreed with such a turn was tried and
+    taken out (23 December 2026): a row's pitch changed, and a part turned half round, can agree with one too, and
+    another circle was selected unsaid (`CirclesChangedTests`). Matching places, as joint frames are to do, may settle it. So does a half turn
     of a part about its own box's axis. What it says names, for each remembered element not given back, a point on it
     then and on what is selected in its place ("the circle through (9, 0, 2.5) mm in place of the one through (-3, 0,
     2.5) mm"), and never that an element moved. Measuring 256 remembered elements against a shape of 3,000 edges
@@ -5866,7 +5870,8 @@ the choices are there for those who want them.
   body written, and, on the graph open in Swarf, says that the bodies the maker has hidden are written too. Every
   refusal there has a code: a node that isn't there (`swarf.export-no-such-node`), no `--out` (`swarf.export-no-out`), a
   format that isn't one (`swarf.export-unknown-format`), a face that isn't a number from 0 (`swarf.export-no-such-face`),
-  an empty sketch as STEP (`swarf.export-nothing`). A name of nothing but spaces is no name. No coordinate in a 3MF is
+  an empty sketch as STEP (`swarf.export-nothing`). *Changed* (*proposed*, 23 December 2026): a list of points alone is
+  refused by the same code, as points and not as empty, counting those shown. A name of nothing but spaces is no name. No coordinate in a 3MF is
   written with an exponent (Kerf's writer, from 0.10.0-offline.3: its numbers the shortest that read back the same).
   *Changed* (24 November 2026): one within a millionth of a millimetre of nothing was written 0 by Swarf's own writer; Kerf
   writes the number it is, in full, which reads back as itself, and no kept file depends on it;
@@ -6165,7 +6170,7 @@ node after the selected one, named after the file, one undo step. Every head imp
   - **STEP** writes a mesh as its solid, alone or in a list beside solids and sketches; a mesh that bounds none
     **refuses the whole file**, naming the mesh, its file and the fault, with "Leave that node out of the export, or mend
     the mesh." (*settled*, the coordinator, 4 December 2026: a STEP that quietly lacked a part looks complete once it leaves
-    Swarf). `swarf.export-mesh-left-out` is no longer given for STEP.
+    Swarf). A mesh shown twice is written twice, as a solid shown twice is (*proposed*, 23 December 2026). `swarf.export-mesh-left-out` is no longer given for STEP.
   - **The cost:** the conversion and the Boolean run in the node's evaluation, off the app's thread and stopped by the
     next edit, as every node's work is; measured figures are in the pull request (`MeshesInBooleansAppTests`,
     `SWARF_MESH_COST=1`).
@@ -6946,7 +6951,8 @@ want them. Advice from the geometry, said as such: Swarf isn't a slicer (vision:
   box, and is still the face. Where the face chosen doesn't touch the bed (a lower face, facing the same way, does), the
   words say so ("printed with the face chosen for the bed downwards, though it doesn't touch the bed: the part rests on
   what lies lower, N mm below it"), in the panel, the checks and the export's note, and the bed is drawn where the part
-  rests. In doubt, the checks say so
+  rests. *Changed* (*proposed*, 23 December 2026): what lies lower is measured on the bodies shown, as they are what is written and
+  checked; and where the face chosen is on a body hidden in the view, the words say that, an assembly's note too. In doubt, the checks say so
   (`swarf.print-way-up-in-doubt`) and take the part as drawn; the panel says so and offers **Keep the face found now**
   (the selectors' remedy) beside choosing again; an export is never turned by guesswork: it goes out as drawn, saying
   so (`swarf.export-not-turned`). Measured: a Rotate of 90° about Z added after is in doubt (said); the plate the face
@@ -9799,8 +9805,8 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   - *A run that lies just where it was remembered is the one that was accepted* (owner's coordinator, 22 December 2026): every corner
     in place, the same way round, from the same point. Then nothing is said, whatever the edges' numbers say, so a hole, a pocket or a
     boss put in a plain plate is no warning: it is too common an edit, and a warning for nothing there teaches makers to pass over the
-    real ones. The same for a meeting where the curve, the places, their count and the number are as remembered. One exception, for a start: where the
-    edges are numbered as they were and show the part turned onto itself (a rectangle turned by half, and nothing else), it is still said.
+    real ones. The same for a meeting where the curve, the places, their count and the number are as remembered. One exception, for a start
+    that was given: where the edges are numbered as they were and show the part turned onto itself (a rectangle turned by half, and nothing else), it is still said.
   - *Where the edges are numbered afresh* and the run doesn't lie so (a rounded corner, or a hole and then another size), the start is
     the same only where the run is plainly where it was, and is a shape that fits itself no other way; or where its edges are in the
     same order among themselves and lie so and no other way. **Otherwise it says that it can't be told.**
@@ -9820,14 +9826,14 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
     wall says nothing. A curve typed as points is numbered by their order, which says nothing of which end they were typed from: so it
     must lie as it did (a line whose ends were swapped is said, until they are swapped back), and one with half its points just where
     others of them were can't be told from one that lost its first and gained a last.
-  - ***Known limits: what stays silent.*** `SpaceStartSweepTests` tries 3,760 edits against the true corner: 1,724 moved the start,
-    none silently; 2,036 didn't, of which 400 said "can't be told" and none that it moved. In those, all but
+  - ***Known limits: what stays silent.*** `SpaceStartSweepTests` tries 3,760 edits against the true corner, with no start given: 1,630 moved the start,
+    none silently; 94 put the outline back exactly, corner for corner, and say nothing (above); 2,036 didn't, of which 400 said "can't be told" and none that it moved. In those, all but
     16 list an outline's points afresh.
     Silent still:
     - A block that looks the same turned round (a rectangle), made another way *and* turned by half or a quarter: 1,008 of 1,632 such
       edits. The new part lies just where the old one did.
     - A plate that looks the same turned round, turned by half (or a square one by a quarter) *and* given a hole: it lies just where it did
-      when it was accepted. The turn alone is said; the hole then takes the warning away.
+      when it was accepted. The turn alone is said where the start was given; the hole then takes the warning away.
     - A meeting on a part turned onto itself, where every place is where one was and the one taken is where it was.
     - A round edge spun about its own axis: it starts at the same place in the model, on another part of the rim.
     - A typed comb moved by a pitch and a bit is, point for point, one that lost its first tooth, gained a last and moved by
@@ -9910,8 +9916,9 @@ starting point"): **a curve starts where the maker picks.**
   typed, and nothing is said of the part moving under it (`closed-start`).
 - **A curve given no start says nothing of a part turned over, or mirrored, that leaves its outline exactly where it was**
   (*proposed*, 23 December 2026, by the owner's rule of 22 December): Swarf's rule goes by place, so the start, and all that is made
-  along the curve, is where it was. Where the outline moved, by so much as one corner's going elsewhere, it is said. (A half turn
-  that brings the same edges, by their numbers, onto one another's places is still said.)
+  along the curve, is where it was. Where the outline moved, by so much as one corner's going elsewhere, it is said. That is so of a
+  half turn that brings the same edges, by their numbers, onto one another's places too (it was said until 23 December 2026); a
+  start that was given is still said then, as it names a corner.
 - **A sweep that starts near a corner** and is refused as too tight there says how far off it may start, from Kerf's own figures, or
   to start at the corner; only where that edge has room for the turns at both its ends, or neither would help.
 
@@ -10568,7 +10575,11 @@ Claude comes to them through an app the maker already has:
   Apache 2.0), on a named pipe only the current user can open (`swarf-assist-<user>`), working on the open sheet
   through the app's store on the UI thread. `swarf mcp`, which Claude Desktop and Claude Code start, relays its
   standard input and output to that pipe, or serves the same tools itself on files when Swarf isn't running. Every
-  tool takes an optional `file`; without one it works on the open sheet. `selection` gives what the maker has picked,
+  tool takes an optional `file`; without one it works on the open sheet. *Changed* (*proposed*, 23 December 2026): **a Swarf
+  opened after it is found.** Serving files, it looks for Swarf's pipe again at each call that names no `file`, and hands that
+  call over, once. Calls waiting at once share one look. Where Swarf is open but doesn't answer, nothing was done, and it says to call again. A call cut off part way
+  may have been carried out: it says so, and isn't sent again. Once a connection has ended, Swarf closed or **Disconnect**
+  clicked, it isn't opened again by itself: the maker reconnects the assistant. `selection` gives what the maker has picked,
   with selectors that pick exactly that. A banner shows while an assistant is connected, with **Disconnect**. The
   command line ships in a `cli` folder beside the app (on Windows `swarf.exe` and `Swarf.exe` can't share a folder).
   The palette's **Add Swarf to Claude Desktop** adds it to Claude Desktop's settings, after asking, keeping the rest

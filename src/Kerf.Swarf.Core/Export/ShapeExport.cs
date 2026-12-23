@@ -301,10 +301,13 @@ public static class ShapeExport
     /// solid unnamed is written): the mesh itself, or for a 3MF's of several bodies each body its own, named as its file names
     /// it ("label, body", as the view and Check fit name it), with its own health; <paramref name="before"/> bodies before it.
     /// </summary>
-    public static IReadOnlyList<ExportMesh> MeshesOf(MeshValue mesh, string? label, int before = 0) =>
-        mesh.Bodies.Count > 1
-            ? [.. mesh.Bodies.Select(b => new ExportMesh(label is null ? b.Name : BodyName(label, 0, 1, b.Name), b.Mesh, b.Health, before) { Source = mesh, Label = label })]
-            : [new ExportMesh(label, mesh.Mesh, mesh.Health, before) { Source = mesh, Label = label }];
+    public static IReadOnlyList<ExportMesh> MeshesOf(MeshValue mesh, string? label, int before = 0)
+    {
+        var showing = new object();
+        return mesh.Bodies.Count > 1
+            ? [.. mesh.Bodies.Select(b => new ExportMesh(label is null ? b.Name : BodyName(label, 0, 1, b.Name), b.Mesh, b.Health, before) { Source = mesh, Label = label, Showing = showing })]
+            : [new ExportMesh(label, mesh.Mesh, mesh.Health, before) { Source = mesh, Label = label, Showing = showing }];
+    }
 
     /// <summary>
     /// A node's result as the shape an export writes, and how messages name it. Throws <see cref="ShapeExportException"/>,
@@ -419,6 +422,11 @@ public static class ShapeExport
                 throw NeedsHidden(target, format);
             }
 
+            if (target.Surfaces.Count == 0 && PointsAlone(target, format) is { } points)
+            {
+                throw points;
+            }
+
             if (target.Surfaces.Count > 0 && target.Flat.Count > 0)
             {
                 throw NoSolid(target, format);
@@ -470,6 +478,12 @@ public static class ShapeExport
         var notes = new List<Notice>(target.Notes);
         if (IsExact(format) && target.Surfaces.Count == 0 && (shape.IsEmpty || shape.Edges().Count == 0))
         {
+            // Points alone are something drawn, so never called empty.
+            if (PointsAlone(target, format) is { } points)
+            {
+                throw points;
+            }
+
             throw new ShapeExportException($"{what} is empty: there is nothing in it to write.", "swarf.export-nothing")
             {
                 Try = "Draw something in the sketch first, or export another node.",
@@ -577,6 +591,20 @@ public static class ShapeExport
         return new ShapeFile(data, target.Node, notes) { Triangles = (int)triangles, Bodies = meshes.Count, BodyNames = [.. target.Bodies.Select(b => b.Name)], Turned = target.Turned };
     }
 
+    // The refusal of what is shown where that is points and nothing else, as a sketch of hole centres is; null for any other. Where the
+    // shapes are apart, those shown are counted: the whole has the hidden ones in it.
+    private static ShapeExportException? PointsAlone(ExportTarget target, ShapeFormat format)
+    {
+        var shown = target.Partial || target.Flat.Count > 0 ? target.Flat.Select(f => f.Shape).ToList() : [target.Shape];
+        var points = shown.Sum(s => s.IsEmpty ? 0 : s.Vertices().Count);
+        return points == 0 || shown.Any(s => !s.IsEmpty && s.Edges().Count > 0) ? null : new ShapeExportException(
+            $"{target.What} is {(points == 1 ? "a point" : $"{points} points")} and nothing else, with no line, face or solid; {TypeName(format)} needs {(IsExact(format) ? "a solid, or a sketch with a line or a shape in it" : "a solid")}.",
+            IsExact(format) ? "swarf.export-nothing" : "swarf.export-not-a-solid")
+        {
+            Try = "Points say where holes and copies go: export the solid they are used on" + (IsExact(format) ? ", or put them in a list with one, and the file holds both." : "."),
+        };
+    }
+
     // A STEP of a shape, by Kerf's writer.
     private static ShapeFile Stepped(ExportTarget target, ModelShape written, List<Notice> notes, CancellationToken cancellationToken)
     {
@@ -626,7 +654,7 @@ public static class ShapeExport
     {
         var bodies = new List<ExportBody>();
         var notes = new List<Notice>(target.Notes);
-        foreach (var mesh in target.Meshes.GroupBy(m => (object?)m.Source ?? m).Select(g => g.First()))
+        foreach (var mesh in target.Meshes.GroupBy(m => m.Showing ?? m.Source ?? (object)m).Select(g => g.First()))
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (mesh.Source is not { } source)
@@ -654,7 +682,7 @@ public static class ShapeExport
                         bodies.Add(new ExportBody(name, solids[i]));
                     }
 
-                    notes.AddRange(made.Warnings.Where(w => !w.Note));
+                    notes.AddRange(made.Warnings.Where(w => !w.Note && !notes.Any(n => n.Code == w.Code && n.Message == w.Message)).ToList());
                     break;
             }
         }

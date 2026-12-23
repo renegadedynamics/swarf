@@ -190,6 +190,29 @@ public sealed class AssemblyExportTests
         Assert.Equal(6, Exports.Write(none, ShapeFormat.Stl, withHidden: true, cancellationToken: Token).Bodies);
     }
 
+    [Theory]
+    [InlineData("", "is of one shape")]
+    [InlineData("small", "is of one shape")]
+    [InlineData("big", "is on a body hidden in the view, so it isn't in the file")]
+    public async Task An_assembly_that_isnt_turned_says_so_of_the_face_only_where_it_is_shown(string hide, string said)
+    {
+        var (big, small) = (Assembled.Box("block", 30, 20, 10), Assembled.Box("chip", 4, 3, 2));
+        var together = Assembled.Assembly("both", Assembled.Part("big", big, Assembled.Grounded), Assembled.Part("small", small, Assembled.At(0, 0, 10)));
+        var s = await Assembled.Evaluated(Graph.Of([big]), big.Id);
+        var printed = PrintFace.Printed(s)!.Value.Shape;
+        var put = PrintFace.PutOnBed(s, printed, Enumerable.Range(0, 6).Single(i => printed.Faces()[i].NormalAt().Y < -0.99));
+        Assert.Null(put.Refusal);
+        s = await Assembled.Evaluated(Graph.Of([big, small, together]) with { Settings = put.Graph.Settings }, together.Id);
+        if (hide.Length > 0)
+        {
+            s = Bodies.Show(s, Bodies.Of(s, Shown.For(s)).Bodies.Single(b => b.Name == hide), shown: false);
+        }
+
+        var file = Exports.Write(s, ShapeFormat.ThreeMf, cancellationToken: Token);
+
+        Assert.Contains(said, Assert.Single(file.Warnings, w => w.Code == "swarf.export-not-turned").Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task An_outline_a_part_selected_an_empty_assembly_and_a_list_with_one_are_refused_and_a_group_is_its_assembly()
     {

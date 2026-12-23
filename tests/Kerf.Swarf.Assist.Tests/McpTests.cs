@@ -4,6 +4,7 @@ using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Values;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 using Xunit;
 
 namespace Kerf.Swarf.Assist.Tests;
@@ -177,9 +178,192 @@ public sealed class McpTests : IDisposable
         await using var host = new AssistHost(() => live, _pipe);
         host.Start();
         await using var client = await StartSwarfMcp();
-        await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Cylinder", ["name"] = "peg" }, cancellationToken: Token);
+        var added = await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Cylinder", ["name"] = "peg" }, cancellationToken: Token);
+        Assert.True(added.IsError is null or false, TextOf(added));
+        Assert.Contains("Added 1 peg", TextOf(added), StringComparison.Ordinal);
         Assert.Equal("peg", Assert.Single(live.State.Graph.Nodes).Name);
     }
+
+    [Fact]
+    public async Task Swarf_mcp_finds_a_Swarf_opened_after_it_and_still_works_on_files()
+    {
+        var file = Path.Combine(_folder, "part.swarf");
+        await using var client = await StartSwarfMcp();
+        var before = await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
+        Assert.True(before.IsError is true);
+        Assert.Contains("Swarf isn't open", TextOf(before), StringComparison.Ordinal);
+        await client.CallToolAsync("new_graph", new Dictionary<string, object?> { ["file"] = file }, cancellationToken: Token);
+
+        // The open graph as the app has it: a store changed on one UI thread alone, so that calls at once are safe.
+        using var ui = new UiThread();
+        var live = new StoreWorkspace(new State.AppStore(ui.Post), ui.Invoke);
+        await using var host = new AssistHost(() => live, _pipe);
+        host.Start();
+        // Several at once, as an assistant may send them: each lands once, over one connection.
+        var added = await Task.WhenAll(Enumerable.Range(1, 3).Select(i => client.CallToolAsync("add", new Dictionary<string, object?>
+        {
+            ["operation"] = "Cylinder", ["name"] = $"peg{i}", ["file"] = null,
+        }, cancellationToken: Token).AsTask()));
+        Assert.All(added, a => Assert.True(a.IsError is null or false, TextOf(a)));
+        Assert.Equal(["peg1", "peg2", "peg3"], live.State.Graph.Nodes.Select(n => n.Name).Order());
+        Assert.Equal(1, host.Connected);
+        Assert.Contains("No node is selected", TextOf(await client.CallToolAsync("selection", new Dictionary<string, object?>(), cancellationToken: Token)), StringComparison.Ordinal);
+        Assert.IsType<ImageContentBlock>((await client.CallToolAsync("picture", new Dictionary<string, object?>(), cancellationToken: Token)).Content[0]);
+
+        // A call that names a file is the file's, never the open graph's.
+        var filed = await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Sphere", ["file"] = file }, cancellationToken: Token);
+        Assert.Contains("Added 1", TextOf(filed), StringComparison.Ordinal);
+        Assert.Equal(3, live.State.Graph.Nodes.Count);
+        Assert.Single((await GraphFiles.Load(file, Token)).Nodes);
+    }
+
+    [Fact]
+    public async Task Calls_waiting_at_once_share_one_look()
+    {
+        // A Swarf that lets an assistant in and never says hello. Each call looked in turn, so the fourth waited four times as long.
+        var let = 0;
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        var held = new List<NamedPipeServerStream>();
+        var silent = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                var pipe = new NamedPipeServerStream(_pipe, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Byte,
+                                                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                held.Add(pipe);
+                await pipe.WaitForConnectionAsync(stop.Token);
+                Interlocked.Increment(ref let);
+            }
+        }, Token);
+        await using var later = new LaterSwarf(_pipe, look: TimeSpan.FromSeconds(30) * Machine.Slower, answer: TimeSpan.FromSeconds(3) * Machine.Slower);
+        var (there, back) = (new System.IO.Pipelines.Pipe(), new System.IO.Pipelines.Pipe());
+        await using var server = McpServer.Create(new StreamServerTransport(there.Reader.AsStream(), back.Writer.AsStream(), "swarf"), later.Join(McpTools.Options(() => null, _folder)));
+        var running = server.RunAsync(stop.Token);
+        await using (var client = await McpClient.CreateAsync(new StreamClientTransport(there.Writer.AsStream(), back.Reader.AsStream()), cancellationToken: Token))
+        {
+            Task<CallToolResult> Show(CancellationToken token) => client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: token).AsTask();
+            using var given = CancellationTokenSource.CreateLinkedTokenSource(Token);
+            var first = Show(given.Token); // the one that began the look, given up on: the rest still have its answer
+            while (Volatile.Read(ref let) == 0)
+            {
+                await Task.Delay(10, Token);
+            }
+
+            var rest = Enumerable.Range(0, 4).Select(_ => Show(Token)).ToList();
+            await given.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+            Assert.All(await Task.WhenAll(rest), r => Assert.Contains("didn't answer, so nothing was done", TextOf(r), StringComparison.Ordinal));
+            Assert.Equal(1, let);
+
+            // And a call after it looks afresh.
+            Assert.Contains("didn't answer, so nothing was done", TextOf(await Show(Token)), StringComparison.Ordinal);
+            Assert.Equal(2, let);
+        }
+
+        await stop.CancelAsync();
+        await ((Task)Task.WhenAll(silent, running)).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+        held.ForEach(p => p.Dispose());
+    }
+
+    [Fact]
+    public async Task A_maker_who_disconnects_a_late_assistant_isnt_connected_to_again()
+    {
+        var live = new FileWorkspace(Graph.Empty);
+        await using var client = await StartSwarfMcp();
+        await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
+        await using var host = new AssistHost(() => live, _pipe);
+        host.Start();
+        Assert.True((await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token)).IsError is null or false);
+
+        host.DisconnectAll();
+        var after = await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Box" }, cancellationToken: Token);
+
+        Assert.True(after.IsError is true);
+        Assert.Contains("the maker disconnected you", TextOf(after), StringComparison.Ordinal);
+        Assert.Contains("reconnect the swarf server", TextOf(after), StringComparison.Ordinal);
+        Assert.Empty(live.State.Graph.Nodes);
+        Assert.Equal(0, host.Connected);
+    }
+
+    [Fact]
+    public async Task A_call_cut_off_part_way_says_it_may_have_been_carried_out_and_is_sent_once()
+    {
+        var asked = 0;
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hold = new ManualResetEventSlim();
+        await using var client = await StartSwarfMcp();
+        await client.CallToolAsync("show", new Dictionary<string, object?>(), cancellationToken: Token);
+        await using var host = new AssistHost(() =>
+        {
+            Interlocked.Increment(ref asked);
+            reached.TrySetResult();
+            hold.Wait(Token);
+            return new FileWorkspace(Graph.Empty);
+        }, _pipe);
+        host.Start();
+        try
+        {
+            var call = client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Box" }, cancellationToken: Token).AsTask();
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(60) * Machine.Slower, Token);
+            host.DisconnectAll();
+            var reply = await call.WaitAsync(TimeSpan.FromSeconds(60) * Machine.Slower, Token);
+            Assert.True(reply.IsError is true);
+            Assert.Contains("may or may not have been carried out", TextOf(reply), StringComparison.Ordinal);
+            await client.CallToolAsync("add", new Dictionary<string, object?> { ["operation"] = "Box" }, cancellationToken: Token);
+            Assert.Equal(1, asked);
+        }
+        finally
+        {
+            hold.Set();
+        }
+    }
+}
+
+/// <summary>A thread that does what it's given in turn, as the app's UI thread does.</summary>
+internal sealed class UiThread : IDisposable
+{
+    private readonly System.Collections.Concurrent.BlockingCollection<Action> _work = [];
+
+    public UiThread() => new Thread(() =>
+    {
+        foreach (var action in _work.GetConsumingEnumerable())
+        {
+            action();
+        }
+    }) { IsBackground = true }.Start();
+
+    /// <summary>Has it done later. Nothing is, once the thread is finished with.</summary>
+    public void Post(Action action)
+    {
+        try
+        {
+            _work.Add(action);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    /// <summary>Has it done, and waits: what it throws is thrown here.</summary>
+    public void Invoke(Action action)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _work.Add(() =>
+        {
+            try
+            {
+                action();
+                done.SetResult();
+            }
+            catch (Exception e)
+            {
+                done.SetException(e);
+            }
+        });
+        done.Task.GetAwaiter().GetResult();
+    }
+
+    public void Dispose() => _work.CompleteAdding();
 }
 
 /// <summary>Setting up Claude's apps (C21): Swarf added to Claude Desktop's settings, everything else kept.</summary>
