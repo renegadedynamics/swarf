@@ -73,6 +73,8 @@ public static class PickActions
             actions.Add(new("point", "Point along it", "circle-dot", () => Add("point.along")));
             // They as one curve, for what follows a curve.
             actions.Add(new("curve", "Curve from them", "route", () => Add("curve.of-edges")));
+            // A surface across the loop they make.
+            actions.Add(new("patch", "Patch across them", "layers", () => Add("op.patch")));
         }
         else if (picks.Of == Selects.Faces)
         {
@@ -183,7 +185,7 @@ public static class PickActions
     /// similar, clear, use for an input) or has no palette command of its own (mirror about it, put on the bed).</summary>
     public static string? Repeats(string id) => id switch
     {
-        "fillet" or "chamfer" or "sweep" or "extrude" or "thicken" or "shell" or "draft" or "hole" => "op." + id,
+        "fillet" or "chamfer" or "sweep" or "extrude" or "thicken" or "shell" or "draft" or "hole" or "patch" => "op." + id,
         "sketch" => Core.Operations.Flow.Sketch,
         "between" => "plane.between",
         "point" => "point.along",

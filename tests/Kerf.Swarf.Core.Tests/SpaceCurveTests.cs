@@ -1,6 +1,7 @@
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Swarf.Core.Evaluation;
+using Kerf.Swarf.Core.Export;
 using Kerf.Swarf.Core.Files;
 using Kerf.Swarf.Core.Graphs;
 using Kerf.Swarf.Core.Operations;
@@ -52,6 +53,46 @@ public sealed class SpaceCurveTests
         Runs(Curve(await Last(Node("curve.line", ("start", Vector(0, 0, 0)), ("end", Vector(0.001, 0, 0))))), (0, 0, 0), (0.001, 0, 0), 0.001);
         Runs(Curve(await Last(Node("curve.line", ("start", Vector(0, 0, 0)), ("end", Vector(0, 0, 1e6))))), (0, 0, 0), (0, 0, 1e6), 1e6);
         Assert.Equal("swarf.points-together", ErrorOf(await Last(Node("curve.line", ("start", Vector(1, 2, 3)), ("end", Vector(1, 2, 3.00001))))).Code);
+    }
+
+    // A point that is off inside a List leaves another curve, so it is said: in the graph, from the exported code, and of one added to by a Push. And
+    // what is wrong with a point is said by the place it has in the List as it is seen.
+    [Fact]
+    public async Task A_point_that_is_off_in_a_List_is_said_on_the_curve_made_without_it()
+    {
+        static Node Point(double x, double y, double z, bool on = true) => Node("value.vector", ("x", Mm(x)), ("y", Mm(y)), ("z", Mm(z))) with { Suppressed = !on };
+        static Node Points(params Node[] items) => Node("value.list").WithBlocks(Graphs.Block.Of("items", items));
+        var token = TestContext.Current.CancellationToken;
+        async Task Says(string words, params Node[] nodes)
+        {
+            foreach (var ending in new[] { Polyline(Up), Polyline(Up, "closed"), Spline(Up), Spline(Up, "both", (0, 0, 1), (1, 0, 0)) })
+            {
+                var graph = Linked([.. nodes, ending]);
+                var value = Curve((await new Evaluator().Evaluate(graph, token))[graph.Nodes[^1].Id]);
+                Assert.Equal(words, Assert.Single(value.Warnings, w => w.Code == BuiltIn.PointOff).Message);
+                var kept = new List<IReadOnlyList<string>>();
+                var built = Assert.Single(ExportSweep.Build([CSharpExport.Export(graph)], null, words: kept));
+                Assert.True(ExportSweep.Same(value, built, out var why), why);
+                Assert.Contains(kept.Single(), w => w.Contains(words, StringComparison.Ordinal));
+            }
+        }
+
+        const string second = "Item 2 of the list of points is off, so the curve was made without it.";
+        var four = Points(Point(0, 0, 0), Point(5, 5, 5, on: false), Point(0, 0, 20), Point(30, 0, 20));
+        await Says(second, four);
+        await Says(second, four, Node("list.push", ("list", Up), ("item", Vector(30, 40, 20))));
+        await Says("Items 1 and 3 of the list of points are off, so the curve was made without them.", Points(Point(9, 9, 9, on: false), Point(0, 0, 0), Point(5, 5, 5, on: false), Point(0, 0, 20), Point(30, 0, 20)));
+        async Task Refuses(string words, params Node[] points)
+        {
+            foreach (var ending in new[] { Polyline(Up), Spline(Up) })
+            {
+                var error = ErrorOf(await Last(Points(points), ending));
+                Assert.Contains(words, $"{error.Message} {error.Try}", StringComparison.Ordinal);
+            }
+        }
+
+        await Refuses("Points 2 and 4 are at one place", Point(0, 0, 0), Point(0, 0, 20), Point(5, 5, 5, on: false), Point(0, 0, 20));
+        await Refuses("Or turn on those in the list that are off.", Point(0, 0, 0), Point(0, 0, 20, on: false));
     }
 
     [Fact]

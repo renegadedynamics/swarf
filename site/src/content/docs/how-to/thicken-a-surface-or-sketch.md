@@ -46,7 +46,7 @@ along Z or a cylinder's side that goes more than half way round, is an error tha
 
 ## A surface made a solid
 
-A [Surface loft](/swarf/how-to/make-a-surface/) makes a surface with no thickness. Add a **Thicken** after it, and it takes the
+A [Surface loft](/swarf/how-to/make-a-surface/) or a [Patch](/swarf/how-to/fill-an-opening/) makes a surface with no thickness. Add a **Thicken** after it, and it takes the
 whole surface. **Out** is the side drawn plain in the view, and **In** is the darker, striped side.
 
 ## If it goes wrong

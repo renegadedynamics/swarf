@@ -145,7 +145,7 @@ public sealed class ThreadCarryTests
         ["axis.of-edge"] = "an axis", ["axis.of-face"] = "an axis", ["plane.between"] = "a plane", ["plane.of-face"] = "a plane",
         ["point.along"] = "a point", ["point.meeting"] = "a point", ["curve.of-edges"] = "a curve",
         ["select.edges"] = "a selection", ["select.faces"] = "a selection",
-        ["sketch.project"] = "a sketch", ["sketch.section"] = "a sketch", ["op.surface-loft"] = "a surface",
+        ["sketch.project"] = "a sketch", ["sketch.section"] = "a sketch", ["op.surface-loft"] = "a surface", ["op.patch"] = "a surface",
         ["sketch.name-point"] = "a sketch, of a sketch's edges and not the plate's", ["sketch.full-round"] = "a sketch, of a sketch's edges and not the plate's",
         ["op.thread"] = "the tapped plate has no round outer face to thread (a tapped part with a boss is threaded in ThreadMarkTests)",
     };
@@ -168,6 +168,12 @@ public sealed class ThreadCarryTests
         "op.sweep" =>
         [
             ("sketch", new NodeReference(low.Id)), ("path", new Selector(Selects.Edges, new NodeReference(block.Id), SelectorSteps.Parse(".ParallelTo(Axis.Z).GroupBy(Axis.X).First().GroupBy(Axis.Y).First()"), null)),
+            ("result", new Literal(new ChoiceValue("join"))), ("target", new NodeReference(tapped.Id)),
+        ],
+        // The block built again from its own faces, joined to the plate drilled in it.
+        "op.enclose" =>
+        [
+            ("faces", new Selector(Selects.Faces, new NodeReference(block.Id), SelectorSteps.Parse(""), null)),
             ("result", new Literal(new ChoiceValue("join"))), ("target", new NodeReference(tapped.Id)),
         ],
         // Two of the plate along its own 40 mm top edge, at its ends: the copies 40 mm apart, so neither fills the other's hole.

@@ -152,7 +152,9 @@ proved** (CI's "Rebuilt with a changed Kerf" follows the README: Kerf packed at 
 the web app's build published AOT against it, checked and started). The desktop keeps Kerf's assemblies as separate
 files. Local builds and pull requests stay interpreted (quicker to build); CI builds AOT on `main` and the release
 branches, and every deploy. It was: the browser ships only as the interpreted build, in which Kerf's assemblies stay
-separate files, until the owner decides on AOT (if and when it runs). The text as first proposed follows. This matches
+separate files, until the owner decides on AOT (if and when it runs). *Changed* (owner, 23 December 2026): `/basic/` ships interpreted again, as two
+builds compiled ahead of time are over the web host's 250 MB ([web-app.md](web-app.md), "Risks"); it works out models four to
+five times more slowly, for the few browsers that can't run the full one. The text as first proposed follows. This matches
 Kerf.Modeling. Note that Kerf.Kernel is LGPL 2.1 with Open
 CASCADE's exception, which allows linking provided users can replace the library. On the desktop, Kerf's assemblies are
 separate files, so that holds. In the browser, ahead-of-time (AOT) compilation merges everything into one WebAssembly
@@ -9904,6 +9906,8 @@ built, draft 24): **patterns and mirrors about any plane or axis, and along a pa
   saying where). It is a curve, and right as one; a sweep along it is what fails, and Kerf refuses that: one that turns
   straight back on itself, naming where.
 - **A polyline keeps its corners:** one straight segment a leg, for the Sweep's Corners to join.
+- *Proposed* (23 December 2026): **a point that is off inside a List is said on the Polyline or Curve through points made without it** (`swarf.curve-item-off`, in
+  the graph and the exported C#), as a loft says of its sections; and a point that is refused is named by its place in the List as it is seen, those that are off counted.
 
 *Settled* (owner, 23 December 2026; proposed 22 December 2026; the owner's decision that day: "keep the rule, add the ability to use a selector for the
 starting point"): **a curve starts where the maker picks.**
@@ -10131,7 +10135,7 @@ rail.**
   loft's own list, one that is off turns the loft off, as before. **What a list was made without goes with the list** (*settled*, owner, 23 December 2026,
   22 December 2026), whatever hands it on: a path, a group, a function, a loop, an If, a Push. In the graph the list's value holds
   it (`ListValue.LeftOut`); in the C#, whose lists are plain ones, it is kept beside the list itself (`Lists`), and only in a
-  program with such a list and a loft. .NET has one empty list for all, so a list with every item off that is then pushed onto isn't
+  program with such a list and something that says so (a loft, a curve through points, a Patch, an Enclose). .NET has one empty list for all, so a list with every item off that is then pushed onto isn't
   exported (`swarf.export-csharp-unwritten`). A Push that is itself off hands its list on, and leaves nothing out of it. A group
   given for a list gives its own list without what is off, as the C# always did.
 - **How square a loft is to its centreline is Kerf's figure** (`CenterlineReport.LargestTilt`), over 0.00001 rad refused
@@ -10200,7 +10204,7 @@ rail.**
   `swarf.surface-not-taken`, naming the input and the node it came from, on its own or anywhere in a list or a group. So an
   operation written later refuses one until it is made to work with it. A sweep over every input of every operation holds
   this (`SurfaceSweepTests`), and the list of those that take one is written out there. Kerf alone wouldn't do: an Intersect by a
-  surface succeeds with no volume. Thicken's Faces and Split's Plane work with one; If, Switch and the loops pass one on; Push and Count
+  surface succeeds with no volume. Thicken's Faces, Split's Plane, a Patch's Edges and Faces and an Enclose's Faces work with one; If, Switch and the loops pass one on; Push and Count
   keep or count one. The exported C# refuses with the node's own code, also where only the running code can tell what it was
   given. A function may have a surface for an input.
 - **Move, Rotate and Mirror place one and give one** (owner, 22 December 2026); Scale and the patterns refuse one. The side it
@@ -10241,6 +10245,54 @@ rail.**
 - **It isn't the model's end** (C17), as a sketch isn't: the last solid is.
 - **A file of surfaces alone is still refused on import,** saying what it holds. An import that gives a surface needs a node
   whose kind doesn't follow its file, so it isn't built.
+
+*Proposed* (23 December 2026; step 14 of docs/kerf-features.md; what each does, and that a gap is an error, are the owner's): **a patch fills a loop, and faces that
+close enclose a solid.**
+
+- **A Patch needs only its edges** (`op.patch`). They are one pick, in any order; or a sketch, a closed curve or a surface's open
+  edge; or a List of these, for a loop across several solids. The rest is asked for: **Beside the loop**, Free or Carry on
+  faces, with the faces picked; and **Through points**, under More options.
+- **How close it must come isn't an input.** It is a hundred-thousandth of the loop's size (0.0003 mm for 30 mm), Kerf's own bound: a looser
+  one would only make a patch that no longer closes. Past it, it is refused. The node always says how far off its edges it is, off its points, along how many
+  edges it carries on and within what angle, and how far it rises past them. Past 0.001 mm, which only a loop of about 100 mm or more allows (one 85 mm across did), it warns
+  (`swarf.patch-off`). It carries on to within 0.1°.
+- **What it rises is the surface's, not its edges'.** It is measured by the boxes Kerf works out exactly, straight out from the loop, so a wave or a crest of an
+  edge is never read as a rise. A patch that goes more than half way round has no one way straight out from it, and the node says that instead.
+- **It faces up;** else towards +X, else +Y; where it carries on faces, the way they do; and where it is a wall that goes more than half way round, as a C-shaped one does, outwards,
+  as the outside of a solid does. So Thicken's Out and Split's Top don't hang on the order of the picks. **A wall is told by its own shape,** whatever its flare, lean or height, never
+  by its loop: seen along the way it stands (that in which how it faces varies least), it faces more than half way round a middle of its own, which isn't within its loop, as a
+  dome's is; it isn't all but flat; and it faces away from that middle, or towards it, more than it winds both ways. A belt of a ball is asked the same though Kerf makes it
+  exactly, so it faces out as one a hair off a ball does; and as every line square to a ball goes through its middle, which way it stands is asked of its edges: the way they bend round most.
+- **On a ball Kerf takes the smaller of the two parts a loop leaves,** and the other could be meant only where the loop goes round and comes back beside itself, as round a belt
+  with a slit: there the smaller may be the two caps and the slit. So where the part taken has two places straight opposite each other on the ball, the areas of both are said
+  (`swarf.patch-smaller-part`). No cap, star or strip that half a ball holds has two such places, so nothing is said of those.
+- **Its side never turns over under a small change unsaid.** Where the shape is balanced between a wall and a cover (within 2° of half way round, say) and the two would face
+  different ways, or it stands within 1° of upright and faces up only by that lean, it is warned of (`swarf.patch-side-unsure`). So is one that nothing decides (an even twist
+  round an axis), as its side then does go by how its edges were drawn.
+- **That a patch passes through itself is proved, either way,** never looked for with a grid, between whose places a narrow crossing would fall unseen. Each piece of it lies within
+  its control points' hull, and is halved until every two are proved to be apart, or to lie in one stretch that bends too little to come back to itself; or one is proved to go
+  through another, which is refused (`swarf.patch-crosses`), however small the crossing. Turns of a scroll 0.02 mm apart are proved sound. What isn't settled in so many
+  halvings (a count, never a time, so every computer says the same), or by the time the pieces are a hundred-thousandth of the patch's size, is warned of by name
+  (`swarf.patch-not-checked`): one that only touches itself, for example. That size is the surface's own, not its control points', which for a dome through a point off its middle
+  swing millions of millimetres off it. A bound on what rounding can have moved each control point is counted against every proof. The warning says it isn't known, never that anything is wrong.
+- **Swarf looks for a fold itself,** as Kerf checks only some of its ways of making a patch, in steps of about 10° of its bending, its edges' included, up to 60,000 of them; one
+  bent too finely for those is said not to have been checked, by the same warning. One that folds back over itself is warned of (`swarf.patch-folds`). A fold is judged where it is, by
+  a crease: the surface comes nearly to one and faces the other way past it. One that only bends round, however far, is none. One with no crease that yet reaches outside its own edges, seen
+  straight on, by more than a hundredth of its size has a milder warning (`swarf.patch-past-outline`). It is asked only where the loop has a corner that turns inwards, which raised does it, with no faces to carry on and no points, where its
+  edges, seen so, don't cross each other, and where they hold at least half the patch's area, as a wall's don't: a channel whose sides lean in reaches outside its ends too, and is said nothing of. One that swells past its loop, and past its points, by more than
+  three quarters of the loop's width is warned of (`swarf.patch-swells`; a half ball is half).
+- **Try for bounds the whole of a Patch,** Kerf's making it and Swarf's looking it over, and is 2 minutes unless chosen, not the 20 seconds of other features: a plain
+  loop of five sides takes 2 to 12. Out of time, it is refused (`swarf.patch-out-of-time`), never shown unchecked. Kerf looks at its
+  time between its own steps and not within one, so it may run on a few seconds past it.
+- **An item that is off is said,** of the edges, the faces to carry on, the points and an Enclose's faces, in a list inside a list too, by its place in its own list
+  (`swarf.patch-item-off`, `swarf.enclose-item-off`). A list of points with none in it is said to be (`swarf.patch-no-points`).
+- **Enclose makes a solid of faces that meet edge to edge all round** (`op.enclose`): surfaces, sketches of closed shapes, and faces picked
+  on solids. Which way each faces doesn't matter. It has the Result of an Extrude. A solid itself is refused, in words: its faces can be picked.
+- **A gap is an error, saying where and how wide** (`swarf.enclose-open`), however narrow, down to a millionth of a millimetre, under which Kerf joins the edges. Edges that run
+  beside each other more than 0.01 mm apart could be a gap or the two sides of a narrow face left out (a ring), so both are said. A wider opening, where a face is
+  missing, is told from these and said beside them, and a face that joins no other is named. Each gap is named, the widest three with their places. Nothing closes a gap by itself: a solid closed over one isn't what was drawn.
+- **One face given twice is one face; two that lie on each other are refused** (`swarf.enclose-twice`), as which closes the solid can't be told. Two separate
+  solids, or one inside another, are refused: Enclose makes one, with no space inside it.
 
 *Settled* by use (owner, 6 December 2026; *proposed* in threads and insert pockets, 22 November 2026; `docs/format-4.md`, D18's addition, draft 29): **a thread is
 real geometry, sized so the printed part works.**

@@ -5,7 +5,7 @@ namespace Kerf.Swarf.Core.Values;
 
 /// <summary>
 /// A surface: faces joined edge to edge into one sheet with no thickness, which encloses nothing (docs/kerf-features.md,
-/// step 13; the owner's choice of 21 December 2026). What a Surface loft makes. It is shown and measured, and Thicken and
+/// step 13; the owner's choice of 21 December 2026). What a Surface loft and a Patch make. It is shown and measured, and Thicken and
 /// Split take it; everywhere else it is refused by name (<see cref="Operations.Parameter.TakesSurface"/>), as a surface
 /// quietly read as a solid would be one of no volume, and a Cut by it a Cut by nothing. Equality by identity, as a solid's.
 /// </summary>
@@ -54,8 +54,13 @@ public sealed record SurfaceValue : Value
     /// <summary>What the loft that made it did (<see cref="PartValue.Loft"/>), wherever that is said. Never part of what the value is.</summary>
     public Operations.LoftFound? Loft { get; init; }
 
-    /// <summary>What the node that made it found of it, a line each (<see cref="PartValue.Figures"/>).</summary>
-    public IReadOnlyList<Figure> Figures => Loft?.Figures ?? [];
+    /// <summary>What the node that made this surface found of it that a maker can act on (a loft's bulge, how near a patch comes to its loop), a
+    /// line each, as a solid's (<see cref="PartValue.Figures"/>); on that node's own result only. Never part of what the value is.</summary>
+    public IReadOnlyList<Figure> Figures
+    {
+        get => Loft?.Figures ?? field;
+        init;
+    } = [];
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ModelShape, SurfaceValue> Known = new();
 

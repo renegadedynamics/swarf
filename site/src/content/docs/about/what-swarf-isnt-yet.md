@@ -5,9 +5,9 @@ sidebar:
   order: 2
 ---
 
-Swarf makes parts for making: for a 3D printer, a CNC router or a laser cutter. This page says plainly what it
-doesn't do, why, and when it might. The "when" comes from Swarf's roadmap, which sets an order of work, not dates: where
-it says "after 1.0", that's all there is to say, and none of it is promised.
+Swarf is for designing things you'll 3D print, cut or machine. This page says plainly what it doesn't do, why, and when
+it might. The "when" comes from Swarf's roadmap, which sets an order of work, not dates: where it says "after 1.0",
+that's all there is to say, and none of it is promised.
 
 ## 2D drawings
 

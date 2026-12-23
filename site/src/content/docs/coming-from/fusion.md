@@ -90,7 +90,7 @@ it matched. A few to know:
 
 [What Swarf isn't (yet)](/swarf/about/what-swarf-isnt-yet/) has the whole list, with why and when for each.
 
-Swarf makes parts for making. Several things Fusion does, it doesn't:
+Swarf is for designing things you'll 3D print, cut or machine. Several things Fusion does, it doesn't:
 
 - **Joints.** Parts can be [put together in an assembly](/swarf/how-to/put-parts-together/), each by an offset and a turn,
   and checked for overlaps (**Check fit**), but no component moves against another. Joints are planned.

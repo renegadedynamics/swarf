@@ -1,0 +1,13 @@
+{
+  "1": {
+    "kind": "curve",
+    "count": 2,
+    "warnings": []
+  },
+  "2": {
+    "kind": "error",
+    "code": "swarf.patch-open",
+    "cause": "2",
+    "warnings": []
+  }
+}
