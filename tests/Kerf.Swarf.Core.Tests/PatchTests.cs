@@ -622,6 +622,18 @@ public sealed class PatchTests
         Assert.Empty(Patches.Filled(new List<Edge> { Half(1), Half(-1) }, null, new[] { new Point3D(x, 0, up) }, 600 * Machine.Slower).Said);
     }
 
+    // A corner that turns inwards, raised: past the crease of a fold, it still bulges outside its edges, until it is steep enough not to.
+    [Theory]
+    [InlineData(2, "swarf.patch-folds")]
+    [InlineData(3, "swarf.patch-past-outline")]
+    [InlineData(4, "swarf.patch-past-outline")]
+    [InlineData(10, null)]
+    public void A_patch_that_reaches_outside_its_edges_is_said_to(double up, string? code)
+    {
+        Point3D[] at = [new(0, 0, 0), new(20, 0, 0), new(5, 5, up), new(0, 20, 0)];
+        Assert.Equal(code is null ? [] : [code], Fill(at.Select((p, k) => Straight(p, at[(k + 1) % 4]))).Said.Select(s => s.Code));
+    }
+
     [Theory]
     [InlineData(188, 172)]
     [InlineData(172, 188)]

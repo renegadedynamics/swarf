@@ -97,7 +97,7 @@ More of what Kerf can do ([the plan](docs/kerf-features.md)). Files saved by 0.1
 - **Patch: a surface across a loop of edges.** Pick the edges round an opening and Patch fills it, flat or curved. It can
   carry on the faces beside it with no crease, and pass through points you give. The node says how close it came to its edges and
   points, and how far it rises. One that folds back on itself, or swells far past its loop, warns; one that passes through itself,
-  however narrowly, or can't come near enough, is an error; and where Swarf can't tell, it warns. On a ball, it warns too where either part the loop leaves
+  however narrowly, or can't come near enough, is an error; and where Swarf can't tell, it warns. It warns too of one that reaches outside its own edges, and, on a ball, where either part the loop leaves
   could be meant. **Try for** says how long it may take, 2 minutes unless you choose.
 - **Enclose: a solid from the faces that close round it.** Put patches, other surfaces, sketches and faces picked on solids in a
   List, and Enclose makes a solid of them, or joins it to a target or cuts it from one. A gap is an error that says where it is and how wide.

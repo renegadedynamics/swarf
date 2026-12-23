@@ -229,6 +229,13 @@ public static class Patches
         }
 
         var wraps = wall is { Sure: >= 0, Stands: true } && !folds;
+        // Of a cover only: a wall, which hardly any of its loop is seen of from any one way, has no way straight on.
+        if (seen is not null && !folds && !wraps && across.Magnitude > 0.5 * seen.Area && beside.Count == 0 && through.Count == 0 && way is { } straight && Outside(seen, ring, straight) is var past && past > 0.01 * rims.Max(q => q.DistanceTo(rims[0])))
+        {
+            said.Add(("swarf.patch-past-outline", $"Seen straight on, the patch reaches {F(System.Math.Round(past, 3))} mm outside its own edges.",
+                "A loop with a corner that turns inwards does this. If it isn't meant, fill it in parts, with an edge drawn across from that corner."));
+        }
+
         check();
         var middle = Middle(rims);
         var width = 2 * rims.Max(p => p.DistanceTo(middle));
@@ -377,6 +384,68 @@ public static class Patches
         }
 
         return null;
+    }
+
+    // How far a patch reaches past its own edges, seen along a way; 0 where it doesn't, or has no corner that turns inwards (by 20° or more), or
+    // where the edges seen so cross each other and have no inside. It can't, unless some of it faces away.
+    private static double Outside(Looked seen, System.Collections.Generic.IReadOnlyList<Point3D> ring, Vector3D way)
+    {
+        var side = seen.Facing.Dot(way) < 0 ? -1 : 1;
+        if (seen.Facings.All(f => f.Unit.Dot(way) * side > -0.01))
+        {
+            return 0;
+        }
+
+        var x = Unit(way.Cross(System.Math.Abs(way.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0)));
+        var y = way.Cross(x);
+        (double X, double Y) Seen(Point3D p) => ((p - ring[0]).Dot(x), (p - ring[0]).Dot(y));
+        var at = ring.Select(Seen).ToList();
+        var hair = 1e-6 * at.Max(p => System.Math.Abs(p.X) + System.Math.Abs(p.Y));
+        at = [.. at.Where((p, k) => k == 0 || System.Math.Abs(p.X - at[k - 1].X) + System.Math.Abs(p.Y - at[k - 1].Y) > hair)];
+        static double Turn((double X, double Y) a, (double X, double Y) b, (double X, double Y) c) => ((b.X - a.X) * (c.Y - a.Y)) - ((b.Y - a.Y) * (c.X - a.X));
+        for (var i = 0; i < at.Count; i++)
+        {
+            for (var j = i + 2; j < at.Count && (j + 1) % at.Count != i; j++)
+            {
+                var (a, b, c, d) = (at[i], at[i + 1], at[j], at[(j + 1) % at.Count]);
+                if (Turn(a, b, c) * Turn(a, b, d) < 0 && Turn(c, d, a) * Turn(c, d, b) < 0)
+                {
+                    return 0;
+                }
+            }
+        }
+
+        // Only for a corner that turns inwards: a channel whose sides lean in reaches outside its ends too, and that is its shape.
+        var area = Enumerable.Range(0, at.Count).Sum(k => (at[k].X * at[(k + 1) % at.Count].Y) - (at[(k + 1) % at.Count].X * at[k].Y));
+        if (!Enumerable.Range(0, at.Count).Any(k =>
+        {
+            var (a, b, c) = (at[k], at[(k + 1) % at.Count], at[(k + 2) % at.Count]);
+            var turn = System.Math.Atan2(Turn(a, b, c), ((b.X - a.X) * (c.X - b.X)) + ((b.Y - a.Y) * (c.Y - b.Y)));
+            return turn * System.Math.Sign(area) < -0.35;
+        }))
+        {
+            return 0;
+        }
+
+        var most = 0.0;
+        // Places of its far side and those about it: enough of them, never all of a finely looked-at one.
+        foreach (var p in seen.Places.Where((_, k) => k % (1 + (seen.Places.Count / 5000)) == 0).Select(Seen))
+        {
+            var (near, inside) = (double.MaxValue, false);
+            for (var k = 0; k < at.Count; k++)
+            {
+                var (s, t) = (at[k], at[(k + 1) % at.Count]);
+                var (lx, ly) = (t.X - s.X, t.Y - s.Y);
+                var along = (lx * lx) + (ly * ly) is > 0 and var l ? System.Math.Clamp((((p.X - s.X) * lx) + ((p.Y - s.Y) * ly)) / l, 0, 1) : 0;
+                var (ox, oy) = (s.X + (along * lx) - p.X, s.Y + (along * ly) - p.Y);
+                near = System.Math.Min(near, (ox * ox) + (oy * oy));
+                inside ^= s.Y > p.Y != t.Y > p.Y && p.X < s.X + ((p.Y - s.Y) / (t.Y - s.Y) * (t.X - s.X));
+            }
+
+            most = inside ? most : System.Math.Max(most, near);
+        }
+
+        return System.Math.Sqrt(most);
     }
 
     // Whether a surface is a wall that goes more than half way round a middle of its own, which isn't within its loop as a dome's is, and whether it

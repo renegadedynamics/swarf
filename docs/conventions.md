@@ -10191,7 +10191,9 @@ close enclose a solid.**
   swing millions of millimetres off it. A bound on what rounding can have moved each control point is counted against every proof. The warning says it isn't known, never that anything is wrong.
 - **Swarf looks for a fold itself,** as Kerf checks only some of its ways of making a patch, in steps of about 10° of its bending, its edges' included, up to 60,000 of them; one
   bent too finely for those is said not to have been checked, by the same warning. One that folds back over itself is warned of (`swarf.patch-folds`). A fold is judged where it is, by
-  a crease: the surface comes nearly to one and faces the other way past it. One that only bends round, however far, is none. One that swells past its loop, and past its points, by more than
+  a crease: the surface comes nearly to one and faces the other way past it. One that only bends round, however far, is none. One with no crease that yet reaches outside its own edges, seen
+  straight on, by more than a hundredth of its size has a milder warning (`swarf.patch-past-outline`). It is asked only where the loop has a corner that turns inwards, which raised does it, with no faces to carry on and no points, where its
+  edges, seen so, don't cross each other, and where they hold at least half the patch's area, as a wall's don't: a channel whose sides lean in reaches outside its ends too, and is said nothing of. One that swells past its loop, and past its points, by more than
   three quarters of the loop's width is warned of (`swarf.patch-swells`; a half ball is half).
 - **Try for bounds the whole of a Patch,** Kerf's making it and Swarf's looking it over, and is 2 minutes unless chosen, not the 20 seconds of other features: a plain
   loop of five sides takes 2 to 12. Out of time, it is refused (`swarf.patch-out-of-time`), never shown unchecked. Kerf looks at its
