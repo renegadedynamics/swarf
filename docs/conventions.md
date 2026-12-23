@@ -9858,9 +9858,13 @@ starting point"): **a curve starts where the maker picks.**
   curve passes twice (`swarf.start-unclear`); a rule that selects nothing, or a point deleted or left out: each is an error.
 - **Remembered:** the start's edges, as any selector's; which way round a closed one goes, still the rule's; and, for a start by
   edges, which corner of the part it was (`closed-corner` in the code; the file is as it was). A rule that finds the front left corner finds
-  another once the part is turned, mirrored or turned over, and that is said, as it is for a curve given no start. It isn't said
+  another once the part is turned, mirrored or turned over, and that is said. It isn't said
   where the corner is the same one: the part made longer, or a hole cut in it. A point is a place, not a corner: it stays where it was
   typed, and nothing is said of the part moving under it (`closed-start`).
+- **A curve given no start says nothing of a part turned over, or mirrored, that leaves its outline exactly where it was**
+  (*proposed*, 23 December 2026, by the owner's rule of 22 December): Swarf's rule goes by place, so the start, and all that is made
+  along the curve, is where it was. Where the outline moved, by so much as one corner's going elsewhere, it is said. (A half turn
+  that brings the same edges, by their numbers, onto one another's places is still said.)
 - **A sweep that starts near a corner** and is refused as too tight there says how far off it may start, from Kerf's own figures, or
   to start at the corner; only where that edge has room for the turns at both its ends, or neither would help.
 
